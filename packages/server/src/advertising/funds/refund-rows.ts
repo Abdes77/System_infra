@@ -124,14 +124,15 @@ export async function readRefundFacts(
 ): Promise<RefundFacts> {
   const notes: Stripe.CreditNote[] = [];
   const refunds: Stripe.Refund[] = [];
-  // The notes first: the refund of every note read here is then among the refunds.
-  for await (const note of stripe.creditNotes.list({ invoice: invoiceId, limit: 100 })) {
-    notes.push(note);
-  }
+  // The refunds first: the note of every refund read here is then among the notes, so that one of
+  // ours, which only its note names, is never taken for a refund made outside.
   for (const payment of payments) {
     for await (const refund of stripe.refunds.list({ ...payment, limit: 100 })) {
       refunds.push(refund);
     }
+  }
+  for await (const note of stripe.creditNotes.list({ invoice: invoiceId, limit: 100 })) {
+    notes.push(note);
   }
   return { notes, refunds };
 }

@@ -129,6 +129,15 @@ export async function chargeOf(db: Reader, id: string): Promise<ChargeRow> {
   return charge;
 }
 
+/** Another text after each change of the row, so that a reader sees whether somebody wrote it since. */
+export async function versionOf(db: Reader, id: string): Promise<string> {
+  const [row] = await db.query(
+    'select xmin::text as version from tenant.ads_charges where tenant_id = $1::uuid and id = $2::uuid',
+    [db.tenantId, id],
+  );
+  return String(row?.version);
+}
+
 /**
  * The charge that holds this invoice; when none does, the one the invoice names in its metadata.
  * What our row holds goes before what stands at Stripe, where metadata can be edited.

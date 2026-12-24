@@ -1,13 +1,12 @@
 /** The branch of Stripe's webhook for advertising invoices (Q41.513), through the whole app. */
 
 import { platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildEvent } from '../../../../../tools/stripe-mock/server.mjs';
 import { type FundsAlarm, setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import { chargeOf } from '../../../src/advertising/funds/charges.ts';
-import { FUNDS_FEATURE, fundsOn } from '../../../src/advertising/funds/deps.ts';
+import { fundsOn } from '../../../src/advertising/funds/deps.ts';
 import { onFundsEvent } from '../../../src/advertising/funds/events.ts';
 import { ensureInvoice, payInvoice } from '../../../src/advertising/funds/invoice.ts';
 import { onBillingEvent } from '../../../src/billing/events.ts';
@@ -15,12 +14,12 @@ import { recorded, subscriptionsOf } from '../../billing/support.ts';
 import {
   claimedCharge,
   type FundsRig,
-  type FundsTenant,
   type FundsTenantOptions,
   fund,
   fundsRig,
   ledgerRows,
   START,
+  switchOff,
   withCall,
 } from './support.ts';
 
@@ -144,15 +143,26 @@ const disputeAnd = (act?: string) => async (id: string) => {
   const { id: dispute } = await rig.control<Stripe.Dispute>(`/mock/invoices/${id}/dispute`);
   if (act) await rig.control(`/mock/disputes/${dispute}/${act}`);
 };
-const AFTER_PAYMENT: [string, (id: string) => Promise<unknown>][] = [
-  ['credit_note.created', (id) => rig.control(`/mock/invoices/${id}/credit-note`)],
-  ['refund.created', refundAnd()],
-  ['refund.updated', refundAnd('fail')],
-  ['refund.failed', refundAnd('fail')],
-  ['charge.dispute.created', disputeAnd()],
-  ['charge.dispute.funds_withdrawn', disputeAnd()],
-  ['charge.dispute.funds_reinstated', disputeAnd('win')],
-  ['charge.dispute.closed', disputeAnd('lose')],
+/** The event, what makes it, and the kind of loss that stands in the ledger after it. */
+const AFTER_PAYMENT: [string, (id: string) => Promise<unknown>, 'refunded' | 'disputed' | null][] =
+  [
+    ['credit_note.created', (id) => rig.control(`/mock/invoices/${id}/credit-note`), 'refunded'],
+    ['refund.created', refundAnd(), 'refunded'],
+    ['refund.updated', refundAnd('fail'), null],
+    ['refund.failed', refundAnd('fail'), null],
+    ['charge.dispute.created', disputeAnd(), 'disputed'],
+    ['charge.dispute.funds_withdrawn', disputeAnd(), 'disputed'],
+    ['charge.dispute.funds_reinstated', disputeAnd('win'), null],
+    ['charge.dispute.closed', disputeAnd('lose'), 'disputed'],
+  ];
+/** The row of a loss of all that was paid, whoever it names. */
+const lossOf = (kind: 'refunded' | 'disputed', chargeId: string) => [
+  kind,
+  expect.stringMatching(kind === 'refunded' ? /^refund:re_\w+:1$/ : /^dispute:du_\w+:1$/),
+  -MEDIA,
+  -FEE,
+  -TAX,
+  chargeId,
 ];
 
 /** The event of this type among those held back. */
@@ -165,21 +175,22 @@ async function heldOf(type: string): Promise<Stripe.Event> {
 describe('funds events: repeated, late, reordered, dropped', () => {
   it.each(AFTER_PAYMENT)(
     '%s: alone it books the payment that was missed, repeated and late nothing more',
-    async (type, make) => {
+    async (type, make, loss) => {
       const paid = await invoiced();
+      const rows = [paid.received, ...(loss ? [lossOf(loss, paid.charge.id)] : [])];
       await mode('hold');
       await payOnPage(paid.id);
       await make(paid.id);
       const event = await heldOf(type);
       // `invoice.paid` was lost: this event alone brings the ledger up to date.
       expect(await rig.deliver(event)).toBe(200);
-      expect(await ledgerRows(paid.db)).toEqual([paid.received]);
+      expect(await ledgerRows(paid.db)).toEqual(rows);
       expect(await rig.deliver(event)).toBe(200);
       await rig.advance(40 * 86_400);
       expect(await rig.deliver(event)).toBe(200);
       expect(await syncedAt(paid)).toEqual(rig.now());
-      expect(await ledgerRows(paid.db)).toEqual([paid.received]);
-      expect(alarms).toEqual([]);
+      expect(await ledgerRows(paid.db)).toEqual(rows);
+      expect(alarms.map(({ code }) => code)).toEqual(loss === 'disputed' ? ['dispute'] : []);
       expect(await recorded(event.id)).toBe(false);
     },
   );
@@ -227,7 +238,7 @@ describe('funds events: repeated, late, reordered, dropped', () => {
   });
 
   it('invoice.paid: twice at once, repeated, and after the events that followed it', async () => {
-    const { db, id, received } = await invoiced();
+    const { db, id, charge, received } = await invoiced();
     await mode('hold');
     await payOnPage(id);
     await rig.control(`/mock/invoices/${id}/dispute`);
@@ -240,7 +251,7 @@ describe('funds events: repeated, late, reordered, dropped', () => {
       ['charge.dispute.created', 200],
       ['invoice.paid', 200],
     ]);
-    expect(await ledgerRows(db)).toEqual([received]);
+    expect(await ledgerRows(db)).toEqual([received, lossOf('disputed', charge.id)]);
   });
 });
 
@@ -340,7 +351,7 @@ describe('funds events: a failure is sent again', () => {
   });
 
   it('a refund whose payment cannot be looked up is not taken for a foreign one', async () => {
-    const { db, id, received } = await invoiced();
+    const { db, id, charge, received } = await invoiced();
     await mode('hold');
     await payOnPage(id);
     await rig.control(`/mock/invoices/${id}/refund`);
@@ -351,20 +362,9 @@ describe('funds events: a failure is sent again', () => {
     expect(await rig.deliver(event)).toBe(500);
     rig.appDeps.stripe = rig.stripe;
     expect(await rig.deliver(event)).toBe(200);
-    expect(await ledgerRows(db)).toEqual([received]);
+    expect(await ledgerRows(db)).toEqual([received, lossOf('refunded', charge.id)]);
   });
 });
-
-/** Takes the feature key away again. */
-async function switchOff({ tenantId }: FundsTenant): Promise<void> {
-  await withConn('migrator', 'platform', (c) =>
-    c.query(
-      `update platform.tenant_overrides set features = features || $2::jsonb
-        where tenant_id = $1::uuid`,
-      [tenantId, JSON.stringify({ [FUNDS_FEATURE]: false })],
-    ),
-  );
-}
 
 describe('funds events: key off', () => {
   it('a payment is booked all the same', async () => {

@@ -453,14 +453,23 @@ describe('refund: an answer lost', () => {
 });
 
 describe('refund: refused by Stripe', () => {
-  /** What must hold when the refund was booked before Stripe refused it. */
-  async function expectRefused(tenant: Tenant, errorCode: string, left = MEDIA): Promise<void> {
+  /** What must hold when the refund was booked before Stripe refused it; `outside`: refunds not ours. */
+  async function expectRefused(
+    tenant: Tenant,
+    errorCode: string,
+    left = MEDIA,
+    outside: string[] = [],
+  ): Promise<void> {
     const { db } = tenant;
     const [row, ...more] = await refundRows(db);
     expect(more).toEqual([]);
     expect(row).toMatchObject({ state: 'failed', errorCode, stripeCreditNoteId: null });
     const booked = (await ledgerRows(db)).filter(([kind]) => kind === 'refunded');
-    expect(booked.map(([, key]) => key)).toEqual([`refund:${row?.id}`, `refund_failed:${row?.id}`]);
+    expect(booked.map(([, key]) => key)).toEqual([
+      `refund:${row?.id}`,
+      `refund_failed:${row?.id}`,
+      ...outside,
+    ]);
     expect(await leftOf(db)).toBe(left);
     expect(alarms).toEqual([failure(tenant, row as RefundRow)]);
     expect((await fundingOf(db)).refundAfter).toBeNull();
@@ -476,15 +485,20 @@ describe('refund: refused by Stripe', () => {
       () => rig.control(`/mock/invoices/${invoiceOf(tenant)}/refund`),
     );
     expect(answer).toEqual({ refundMinor: 0, isShareOpen: false });
-    await expectRefused(tenant, 'invalid_request_error');
-    expect(moneyBackAt(rig, tenant.customer).refunds).toHaveLength(1);
+    const { refunds } = moneyBackAt(rig, tenant.customer);
+    expect(refunds).toHaveLength(1);
+    // Booked back and taken by the refund of the dashboard in one change.
+    await expectRefused(tenant, 'invalid_request_error', 0, [`refund:${refunds[0]?.id}:1`]);
+    await expectAgreed(tenant);
   });
 
-  it('a disputed payment', async () => {
+  it('what is left of a payment that is disputed in part', async () => {
     const tenant = await stoppedTenant(rig, [MEDIA]);
-    await rig.control(`/mock/invoices/${invoiceOf(tenant)}/dispute`);
+    await rig.control(`/mock/invoices/${invoiceOf(tenant)}/dispute`, { amount: TOTAL / 2 });
+    expect(alarms.map(({ code }) => code)).toEqual(['dispute']);
+    alarms.length = 0;
     expect(await refund(tenant.db)).toMatchObject({ refundMinor: 0 });
-    await expectRefused(tenant, 'charge_disputed');
+    await expectRefused(tenant, 'charge_disputed', MEDIA / 2);
   });
 
   it('the tax is another one than at the preview', async () => {
@@ -505,10 +519,14 @@ describe('refund: refused by Stripe', () => {
 
   it.each([
     [
-      'more than can be credited, since a part was refunded in the dashboard',
+      'more than a line has left, since the dashboard credited the media alone',
       'invalid_request_error',
       async (tenant: Tenant) => {
-        await rig.control(`/mock/invoices/${invoiceOf(tenant)}/refund`, { amount: 100 });
+        const { lines } = await rig.stripe.invoices.retrieve(invoiceOf(tenant));
+        const media = lines.data.find(({ amount }) => amount === MEDIA);
+        await rig.control(`/mock/invoices/${invoiceOf(tenant)}/credit-note`, {
+          lines: [{ type: 'invoice_line_item', invoice_line_item: media?.id, amount: 10_000 }],
+        });
         return rig.stripe;
       },
     ],
@@ -525,12 +543,13 @@ describe('refund: refused by Stripe', () => {
     const tenant = await stoppedTenant(rig, [MEDIA]);
     const { db } = tenant;
     const stripe = await prepare(tenant);
+    const [ledger, mediaMinor] = [await ledgerRows(db), await leftOf(db)];
     expect(await refund(db, 'stopped', { ...rig.deps(), stripe })).toMatchObject({
       refundMinor: 0,
     });
     const row = await lastRow(db);
-    expect(row).toMatchObject({ state: 'failed', errorCode, mediaMinor: MEDIA, refundMinor: 0 });
-    expect((await ledgerRows(db)).filter(([kind]) => kind === 'refunded')).toEqual([]);
+    expect(row).toMatchObject({ state: 'failed', errorCode, mediaMinor, refundMinor: 0 });
+    expect(await ledgerRows(db)).toEqual(ledger);
     expect(alarms).toEqual([failure(tenant, row)]);
     expect((await fundingOf(db)).refundAfter).toBeNull();
     await expectOver(tenant);

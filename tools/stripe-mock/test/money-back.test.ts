@@ -789,6 +789,39 @@ describe('stand-in disputes', () => {
     expect((await dispute(refunded)).amount).toBe(12_500);
   });
 
+  it('a lost dispute gives a part back, and the rest with a late win', async () => {
+    const paid = await paidInvoice([10_000]);
+    const { id } = await dispute(paid);
+    const give = `/mock/disputes/${id}/return`;
+    await controlRefused(give, { amount: 5_000 });
+    await decide(id, 'lose');
+    for (const wrong of [{}, { amount: 0 }, { amount: 12_500 }, { part: 1 }])
+      await controlRefused(give, wrong);
+    const n = sent.length;
+    const amounts = (d: Stripe.Dispute) => [d.status, d.balance_transactions.map((t) => t.amount)];
+    // In dollars at 1.1, 3,333 is 3,666.3.
+    expect(amounts(await control<Stripe.Dispute>(give, { amount: 3_333 }))).toEqual([
+      'lost',
+      [-13_750, 3_666],
+    ]);
+    expect(since(n)).toEqual([['charge.dispute.funds_reinstated', id]]);
+    const gone = async () => {
+      const path = `/mock/ledger?customer=${paid.customer}`;
+      const { invoices } = await read<{ invoices: { disputedMinor: number }[] }>(path);
+      return invoices.map(({ disputedMinor }) => disputedMinor);
+    };
+    expect(await gone()).toEqual([9_167]);
+    // Still charged back; and no more than what is still gone can come back.
+    expect(await refused(stripe.refunds.create({ payment_intent: paid.intent }))).toEqual([
+      400,
+      REFUSED,
+      'charge_disputed',
+    ]);
+    await controlRefused(give, { amount: 9_167 });
+    expect(amounts(await decide(id, 'win'))).toEqual(['won', [-13_750, 3_666, 10_084]]);
+    expect(await gone()).toEqual([0]);
+  });
+
   it('a disputed payment cannot be refunded until it is won; credit to the balance can', async () => {
     const paid = await paidInvoice([10_000]);
     const { id } = await dispute(paid, { amount: 1_000 });

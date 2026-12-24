@@ -425,6 +425,17 @@ export async function messagesOf(db: TenantDb): Promise<Message[]> {
   });
 }
 
+/** Takes the feature key away again. */
+export async function switchOff({ tenantId }: FundsTenant): Promise<void> {
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `update platform.tenant_overrides set features = features || $2::jsonb
+        where tenant_id = $1::uuid`,
+      [tenantId, JSON.stringify({ [FUNDS_FEATURE]: false })],
+    ),
+  );
+}
+
 type Call = (...args: unknown[]) => Promise<unknown>;
 
 /**
@@ -451,6 +462,25 @@ export function withCall(
     },
   });
 }
+
+/**
+ * The client whose lists of this kind (`refunds.list`) are read as usual, with `before` run just
+ * before Stripe is asked and `after` before the code gets the answer.
+ */
+export const aroundList = (
+  stripe: Stripe,
+  path: `${string}.list`,
+  { before, after }: { before?: () => Promise<unknown>; after?: () => Promise<unknown> },
+): Stripe => {
+  // `for await` takes the list itself, so what stands in for it is no promise.
+  async function* listed(call: Call, args: unknown[]) {
+    await before?.();
+    const { data } = (await call(...args)) as { data: unknown[] };
+    await after?.();
+    yield* data;
+  }
+  return withCall(stripe, path, listed as never);
+};
 
 /** What Stripe has of a customer's invoices now, oldest first, with their lines and payments. */
 export async function invoicesAt(stripe: Stripe, customer: string) {
@@ -610,6 +640,28 @@ export async function refundRows(db: TenantDb): Promise<RefundRow[]> {
 
 /** What is left, by the tenant's ledger. */
 export const leftOf = async (db: TenantDb): Promise<number> => (await db.read(ledgerOf)).leftMinor;
+
+/**
+ * What was left and what we carried after each change that wrote to the ledger, oldest first: all
+ * that anybody else could ever read.
+ */
+export async function leftMoments(db: TenantDb): Promise<[left: number, absorbed: number][]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ media: string; absorbed: string }>(
+      `select sum(media_minor)::text as media,
+          coalesce(sum(media_minor) filter (where kind = 'absorbed'), 0)::text as absorbed
+        from tenant.ads_funds where tenant_id = $1::uuid group by xmin::text order by min(id::text)`,
+      [db.tenantId],
+    ),
+  );
+  let left = 0;
+  let absorbed = 0;
+  return rows.map((row) => {
+    left += Number(row.media);
+    absorbed += Number(row.absorbed);
+    return [left, absorbed];
+  });
+}
 
 /** By invoice, what went back or is on its way: by our ledger, and by the stand-in's own. */
 export async function wentBack(rig: FundsRig, { db, customer }: FundsTenant) {

@@ -5,7 +5,8 @@
  *
  * Stripe is read first. Then one change under the lock on `ads_funding` books all that was found,
  * decided by the rows as they stand there, so that a repeat, a late call or a second process
- * changes nothing. Alarms are raised after the commit. It writes two things at Stripe: before that
+ * changes nothing: the payment, then our own refunds, then what was lost outside (`dispute.ts`), so
+ * that nobody ever sees a state between two of them. Alarms are raised after the commit. It writes two things at Stripe: before that
  * change, customer credit given back for an invoice that no money came for; after it, the refunds of
  * ours that Stripe does not have yet (`continueRefund`).
  */
@@ -26,8 +27,10 @@ import {
   isUnpaid,
   saveCharge,
   unpaidCharges,
+  versionOf,
 } from './charges.ts';
 import { changeFunds, type FundsDeps, fundsActor, fundsOn } from './deps.ts';
+import { type LossStage, readLossFacts, StaleFacts, syncLosses } from './dispute.ts';
 import { customerIdOf, INVOICE_KIND, invoiceAt, isRefusal, isRight, markVoid } from './invoice.ts';
 import { splitLoss } from './loss.ts';
 import { continueRefund } from './refund.ts';
@@ -36,7 +39,6 @@ import {
   type PaymentSource,
   type RefundFacts,
   type RefundRow,
-  readRefundFacts,
   refundsOf,
   saveRefund,
 } from './refund-rows.ts';
@@ -80,6 +82,10 @@ interface Stage {
   alarm: FundsAlarmCode | null;
 }
 const NOTHING: Stage = { booked: 0, events: [], alarm: null };
+
+const NO_LOSS: LossStage = { booked: 0, keys: [], disputes: [], events: [] };
+/** How often Stripe is read anew because another sync finished meanwhile. */
+const ROUNDS = 5;
 
 /** The charge is over and so is this invoice of it: an earlier sync, or the void, has decided. */
 const isSettled = ({ state, nextAt, stripeInvoiceId }: ChargeRow, invoiceId: string): boolean =>
@@ -379,7 +385,7 @@ async function bookBack(tx: TenantWriteTx, row: RefundRow, parts: Parts): Promis
  * booked in the same change.
  *
  * Only what carries the id of a row is looked at: a credit note that gave customer credit back
- * (`metadata.restores`) is no refund, and whatever was made outside is not ours.
+ * (`metadata.restores`) is no refund, and whatever was made outside is for the next stage.
  */
 async function syncRefunds(
   tx: TenantWriteTx,
@@ -427,11 +433,29 @@ async function syncRefunds(
  * paid yet books nothing; one that does not match, or was paid without money, raises an alarm too.
  * Last it goes on with the refunds that Stripe does not have yet; when Stripe is silent there, this
  * throws, and all that was found before is booked.
+ *
+ * Stripe is read outside the lock, so two syncs can finish in another order than they read. What was
+ * lost outside is booked only by an answer that no other sync has overtaken; else it is read again.
  */
 export async function syncInvoice(
   invoiceId: string,
   deps: FundsDeps = {},
   opts: SyncOptions = {},
+): Promise<SyncResult> {
+  for (let round = 0; round < ROUNDS; round += 1) {
+    try {
+      return await syncOnce(invoiceId, deps, opts);
+    } catch (error) {
+      if (!(error instanceof StaleFacts)) throw error;
+    }
+  }
+  throw new Error('advertising funds: another sync finished each time an invoice was read');
+}
+
+async function syncOnce(
+  invoiceId: string,
+  deps: FundsDeps,
+  opts: SyncOptions,
 ): Promise<SyncResult> {
   const stripe = deps.stripe ?? stripeClient();
   const facts = await readInvoiceFacts(stripe, invoiceId);
@@ -458,41 +482,56 @@ export async function syncInvoice(
   }
 
   const chargeId = found.id;
-  // Most charges have no refund, and are read again every day.
-  const hasRefunds = (await db.read((tx) => refundsOf(tx, chargeId))).length > 0;
-  const refundFacts = hasRefunds ? await readRefundFacts(stripe, invoiceId, facts.payments) : null;
+  // Before Stripe is asked what went back: whoever changes the charge from here on may know more.
+  const { version, hasRefunds } = await db.read(async (tx) => ({
+    version: await versionOf(tx, chargeId),
+    hasRefunds: (await refundsOf(tx, chargeId)).length > 0,
+  }));
+  // Nothing can go back of an invoice that is not paid.
+  const lossFacts =
+    hasRefunds || invoice.status === 'paid'
+      ? await readLossFacts(stripe, invoiceId, facts.payments)
+      : null;
   // Only the payment of a renewal is told: at every other one the person is in front of the page.
   const mayRenew = found.purpose === 'renewal' && isUnpaid(found) && invoice.status === 'paid';
   const userIds =
     mayRenew && (await fundsOn(db.tenantId, deps)) ? await fundsRecipients(db.tenantId, deps) : [];
   const now = deps.now?.() ?? new Date();
-  const { stage, refunds, state } = await changeFunds(db, fundsActor(), {
+  const { stage, refunds, losses, state } = await changeFunds(db, fundsActor(), {
     action: 'advertising.funds.synced',
     apply: async (tx) => {
       const funding = await lockFunding(tx);
+      const isStale = (await versionOf(tx, chargeId)) !== version;
       const stage = await syncReceived(tx, facts, await chargeOf(tx, chargeId), funding, now);
-      const refunds = await syncRefunds(tx, refundFacts, chargeId, opts, now);
+      const refunds = await syncRefunds(tx, lossFacts, chargeId, opts, now);
+      const losses = lossFacts
+        ? await syncLosses(tx, lossFacts, { invoiceId, charge: found, isStale }, now)
+        : NO_LOSS;
       await saveCharge(tx, chargeId, { syncedAt: now });
       const after = await chargeOf(tx, chargeId);
       if (mayRenew && after.state === 'paid') await tellFundsIn(tx, 'renewed', after, userIds);
-      return { stage, refunds, state: after.state };
+      return { stage, refunds, losses, state: after.state };
     },
-    audit: ({ stage: { booked, alarm }, refunds, state }) => ({
+    audit: ({ stage: { booked, alarm }, refunds, losses, state }) => ({
       chargeId,
       invoiceId,
-      booked: booked + refunds.booked,
+      booked: booked + refunds.booked + losses.booked,
       alarm,
       state,
       ...(refunds.failed.length > 0 && { failedRefunds: refunds.failed }),
+      ...(losses.keys.length > 0 && { losses: losses.keys }),
     }),
-    events: ({ stage }) => stage.events,
+    events: ({ stage, losses }) => [...stage.events, ...losses.events],
   });
   if (stage.alarm) await fundsAlarm({ code: stage.alarm, tenantId, chargeId, invoiceId });
   for (const refundId of refunds.failed) {
     await fundsAlarm({ code: 'refund_failed', tenantId, chargeId, invoiceId, refundId });
   }
+  for (const disputeId of losses.disputes) {
+    await fundsAlarm({ code: 'dispute', tenantId, chargeId, invoiceId, disputeId });
+  }
   if (opts.sends !== false) {
     for (const id of refunds.sending) await continueRefund(db, id, deps);
   }
-  return { tenantId, chargeId, booked: stage.booked + refunds.booked, state };
+  return { tenantId, chargeId, booked: stage.booked + refunds.booked + losses.booked, state };
 }

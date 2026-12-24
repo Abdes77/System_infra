@@ -101,6 +101,8 @@ export function createMoneyBack(core) {
     creditNotes: new Map(),
     refunds: new Map(),
     disputes: new Map(),
+    /** What came back of a lost dispute, in the currency of the payment, by dispute id. */
+    returnedOf: new Map(),
     /** What `next-refund` and `next-credit-note` asked for, by `<customer> <kind>`. */
     nextMoneyBack: new Map(),
     /** The mode of `POST /mock/events`. */
@@ -131,8 +133,9 @@ export function createMoneyBack(core) {
   const unrefunded = (payment) =>
     payment.amount_paid - total(refundsOf(intentOf(payment)), (refund) => refund.amount);
   /** The disputed money that is gone, in the currency of the payment. */
-  const withdrawn = (payment) =>
-    total(disputesOf(intentOf(payment)).filter(isWithdrawn), (dispute) => dispute.amount);
+  const withdrawn = (payment) => total(disputesOf(intentOf(payment)).filter(isWithdrawn), goneOf);
+  /** What of a withdrawn dispute has not come back. */
+  const goneOf = (dispute) => dispute.amount - (state.returnedOf.get(dispute.id) ?? 0);
 
   function positive(value, param) {
     const amount = integer(value, param);
@@ -744,11 +747,15 @@ export function createMoneyBack(core) {
    * https://docs.stripe.com/api/balance_transactions/object,
    * https://docs.stripe.com/reports/balance-transaction-types (`adjustment`, "Disputes" and
    * "Dispute reversals"), https://docs.stripe.com/disputes/how-disputes-work, "Dispute fees" (read
-   * 2026-12-22): the fee is taken with the amount and does not come back.
+   * 2026-12-22): the fee is taken with the amount and does not come back. `minor`: how much of the
+   * payment moves; all that is still gone comes back to the unit, whatever was rounded before.
    */
-  function moveFunds(dispute, isBack) {
+  function moveFunds(dispute, isBack, minor = dispute.amount) {
     const rate = dispute.currency === ACCOUNT_CURRENCY ? null : EXCHANGE_RATE;
-    const amount = halfUp(dispute.amount * (rate ?? 1)) * (isBack ? 1 : -1);
+    const isRest = isBack && minor === goneOf(dispute);
+    const amount = isRest
+      ? -total(dispute.balance_transactions, (t) => t.amount)
+      : halfUp(minor * (rate ?? 1)) * (isBack ? 1 : -1);
     const fee = isBack ? 0 : DISPUTE_FEE;
     const at = now();
     const words = isBack ? 'Chargeback reversal' : 'Chargeback withdrawal';
@@ -875,6 +882,7 @@ export function createMoneyBack(core) {
    * - `win`: `won`, the money comes back: `charge.dispute.closed`, then
    *   `charge.dispute.funds_reinstated` ("after a dispute is closed"). Also after it was lost.
    * - `lose`: `lost`, the money stays away: `charge.dispute.closed`.
+   *   What `return` gave back before does not come twice.
    * - `close`: an inquiry ends as `warning_closed`, no money moved: `charge.dispute.closed`.
    */
   function decideDispute(id, act, input) {
@@ -904,11 +912,37 @@ export function createMoneyBack(core) {
       }
       dispute.status = { close: 'warning_closed', lose: 'lost', win: 'won' }[act];
       if (act === 'win') {
-        moveFunds(dispute, true);
+        moveFunds(dispute, true, goneOf(dispute));
+        state.returnedOf.delete(id);
         markRefundable(payment);
       }
       emit('charge.dispute.closed', dispute);
       if (act === 'win') emit('charge.dispute.funds_reinstated', dispute);
+      return dispute;
+    });
+  }
+
+  /**
+   * POST /mock/disputes/:id/return { amount }: a part of a lost dispute comes back, in the currency of
+   * the payment. https://docs.stripe.com/disputes/best-practices, "Disputes on partially refunded
+   * payments" (read 2026-12-24): where a payment refunded in part was disputed in full, and the
+   * dispute "is fully resolved in your favor, you receive the entire amount back. If it's not, you
+   * only receive the partially refunded amount. In this case, the dispute's `status` is set to
+   * `lost`." It stays `lost`; sends `charge.dispute.funds_reinstated`. The page does not say whether
+   * the money comes with the closing or after it: `hold` and `release` play both.
+   */
+  function returnPart(id, input) {
+    only(input, ['amount']);
+    const amount = positive(required(input, 'amount'), 'amount');
+    return performed((emit) => {
+      const dispute = state.disputes.get(id);
+      if (!dispute) throw missing(`No such dispute: '${id}'`, 'id');
+      if (dispute.status !== 'lost' || amount >= goneOf(dispute)) {
+        throw fail(400, 'Only a part of a lost dispute can come back.', { param: 'amount' });
+      }
+      moveFunds(dispute, true, amount);
+      state.returnedOf.set(id, dispute.amount - goneOf(dispute) + amount);
+      emit('charge.dispute.funds_reinstated', dispute);
       return dispute;
     });
   }
@@ -1009,7 +1043,7 @@ export function createMoneyBack(core) {
    *   least its total; one under the minimum, marked paid, is not;
    * - `refundedMinor`: refunds, pending ones too, but not failed or canceled ones, and what credit
    *   notes put on the customer's balance;
-   * - `disputedMinor`: disputed money that is withdrawn now. With `refundedMinor` it can be above
+   * - `disputedMinor`: disputed money that is withdrawn now and did not come back. With `refundedMinor` it can be above
    *   what was paid: a customer may dispute what was refunded.
    */
   function ledger(req) {
@@ -1074,6 +1108,8 @@ export function createMoneyBack(core) {
     }
     m = path.match(/^\/mock\/refunds\/([^/]+)\/(succeed|fail|cancel)$/);
     if (m) return settleRefund(m[1], m[2], input);
+    m = path.match(/^\/mock\/disputes\/([^/]+)\/return$/);
+    if (m) return returnPart(m[1], input);
     m = path.match(/^\/mock\/disputes\/([^/]+)\/(escalate|win|lose|close)$/);
     return m ? decideDispute(m[1], m[2], input) : undefined;
   }
