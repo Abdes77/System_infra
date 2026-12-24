@@ -1876,7 +1876,8 @@ alert again (migration `5982`, applied before the new code like the others).
   afterwards. Write what was done, when, and the invoice number of Stripe.
 - Two alerts cannot be closed by hand though their text lets you cancel in Stripe yourself:
   `billing_duplicate` (or `_late`) in state `not_cancelled_yet`, and `billing_unprovisioned` with reason
-  `failed`. If one stays after you cancelled and refunded, acknowledge it; it stays on the list.
+  `failed`. Such a one can then stay open for good (a known limit): nothing but a payment event that is
+  still to come ends it. Acknowledge it, and do not take it for a new case.
 
 The staff app has no page for alerts yet (TUI19 builds it, with the
 button); until then the call needs a signed-in staff session, and an alert that is dealt with may stay
