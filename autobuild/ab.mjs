@@ -242,25 +242,46 @@ function protectRestore(files, tree) {
   for (const f of files) if (!old.includes(f)) { try { fs.rmSync(f, { force: true }); } catch { /* named by the caller */ } }
   for (const f of old) git('restore', `--source=${tree}`, '--worktree', '--', spec(f));
 }
-// What merges of the default branch brought in since the commit `base`, among the given files, as
-// file to tree: the tree holds what merging that branch into `base` gives by itself (a file that
-// merge leaves in conflict is not named). `same` are those that are so in the tree `after`: they
-// are not the agent's work, and putting them back would undo what is in the default branch.
-function fromMain(base, files, after) {
-  const brought = new Map();
-  if (!base || !files.length) return { brought, same: [] };
-  const mains = ['origin/HEAD', 'origin/main', 'origin/master'].filter((x) => git('rev-parse', '-q', '--verify', `${x}^{commit}`).status === 0);
-  const merges = git('rev-list', '--first-parent', '--merges', '--parents', `${base}..HEAD`).stdout.split('\n').filter(Boolean);
-  // Newest first, so a file is named with the newest merge that has it.
-  for (const p of merges.flatMap((l) => l.split(' ').slice(2))) {
-    if (!mains.some((m) => git('merge-base', '--is-ancestor', p, m).status === 0)) continue;
-    const r = git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', base, p);
-    if (r.status !== 0 && r.status !== 1) continue;
-    const [tree, ...conflicts] = r.stdout.split('\0');
-    for (const f of protectDiff([], base, tree)) if (files.includes(f) && !conflicts.includes(f) && !brought.has(f)) brought.set(f, tree);
+const originUrl = () => { const r = git('remote', 'get-url', 'origin'); return r.status === 0 ? r.stdout.trim() : null; };
+// The newest commit of the default branch, asked of the remote itself: a local branch or tag called
+// origin/main, or the remote-tracking ref, can be set to anything by the agent that is judged here.
+// `known` is the hash of the remote's address when the step was issued. Null without that remote.
+function defaultBranchTip(known) {
+  const url = originUrl();
+  if (!url || (known && sha(url) !== known)) return null;
+  let err = '';
+  for (let i = 0; i < 3; i++) {
+    const r = spawnSync('git', ['fetch', '-q', '--no-tags', url, 'HEAD'], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    if (r.status === 0) return git('rev-parse', 'FETCH_HEAD').stdout.trim() || null;
+    err = tail(r.stderr || String(r.error || ''), 300);
+    if (i < 2) sleep(2000 * 2 ** i);
   }
-  const differs = new Map([...new Set(brought.values())].map((tree) => [tree, new Set(protectDiff([], after, tree))]));
-  return { brought, same: [...brought.keys()].filter((f) => !differs.get(brought.get(f)).has(f)) };
+  throw new Error(`the default branch could not be read from origin: ${err}`);
+}
+// What the default branch gave this branch since the commit `base`, under the given paths: `tree`
+// is what merging it into `base` gives by itself, `files` are those it changed, `clash` those it
+// changed in conflict with this branch, for which there is no such answer. Null when nothing came.
+// The files of `files` have to look as in `tree`: an edit in the merge commit, a merge that drops
+// one side (-s ours) or an edit after it is not what the default branch gave.
+function fromMain(base, paths, known) {
+  if (!base || !paths.length || !isRepo() || head() === base) return null;
+  const tip = defaultBranchTip(known);
+  const common = (c) => git('merge-base', c, tip).stdout.trim();
+  const p = tip && common('HEAD');
+  if (!p || p === common(base)) return null;
+  const r = git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', base, p);
+  if (r.status !== 0 && r.status !== 1) throw new Error(`git merge-tree failed (${r.status}): ${tail(r.stderr || '', 300)}`);
+  const [tree, ...conflicts] = r.stdout.split('\0');
+  const all = protectDiff(paths, base, tree);
+  return { tree, files: new Set(all.filter((f) => !conflicts.includes(f))), clash: all.filter((f) => conflicts.includes(f)) };
+}
+// The files that are not as they were in `before` or, where the default branch changed them, not as
+// it gave them.
+function notAsGiven(paths, before, after, main) {
+  const files = protectDiff(paths, before, after);
+  if (!main) return files;
+  const wrong = protectDiff(paths, main.tree, after).filter((f) => main.files.has(f));
+  return [...new Set([...files.filter((f) => !main.files.has(f)), ...wrong])].sort();
 }
 const some = (files, n = 20) => `${files.slice(0, n).join(', ')}${files.length > n ? ` and ${files.length - n} more` : ''}`;
 // Protected paths that match nothing in the repository now.
@@ -528,7 +549,7 @@ function setGuard(protect) {
   const files = {};
   for (const f of guardFiles()) files[f] = sha(read(f));
   const paths = Array.isArray(protect) && protect.length ? protect : null;
-  writeJSON(GUARD, { files, state: read(P.state), head: head(), tree: treeHash(), protect: paths && isRepo() ? { paths, tree: protectTree(paths) } : null });
+  writeJSON(GUARD, { files, state: read(P.state), head: head(), origin: originUrl() ? sha(originUrl()) : 'none', tree: treeHash(), protect: paths && isRepo() ? { paths, tree: protectTree(paths) } : null });
 }
 // The guard is armed between "next issued an agent" and "gate judged it".
 function guardArmed() {
@@ -547,38 +568,41 @@ function issuedAt(g) {
 function checkGuard() {
   const g = readJSON(GUARD);
   if (!g || !g.files) return [];
-  let changed = Object.keys(g.files).filter((f) => sha(read(f)) !== g.files[f]);
   // A guard written by an older version of this script holds no commit; the state in it does.
   const base = g.head || issuedAt(g);
   // This script and its rules also change when the default branch is merged while a step is issued.
-  const shared = changed.filter((f) => [P.self, P.orch, P.rules, ...Object.values(AGENTS)].includes(f));
-  if (shared.length && isRepo()) {
-    const { same } = fromMain(base, shared, protectTree(shared, { lost: [] }));
-    changed = changed.filter((f) => !same.includes(f));
+  const shared = [P.self, P.orch, P.rules, ...Object.values(AGENTS)].filter((f) => f in g.files);
+  const paths = (g.protect && g.protect.paths) || [];
+  const main = fromMain(base, [...shared, ...paths], g.origin);
+  let changed = Object.keys(g.files).filter((f) => sha(read(f)) !== g.files[f]);
+  if (main) {
+    const wrong = protectDiff(shared, main.tree, protectTree(shared, { lost: [] }));
+    changed = changed.filter((f) => !(shared.includes(f) && main.files.has(f)));
+    changed.push(...wrong.filter((f) => main.files.has(f)));
   }
   for (const f of changed) {
     if (f === P.state) writeFile(P.state, g.state);
-    else if (isRepo()) git('checkout', 'HEAD', '--', f);
+    // Not from HEAD: an agent that committed its edit would get it back from there.
+    else if (isRepo()) git('checkout', main && main.files.has(f) ? main.tree : base || 'HEAD', '--', f);
   }
   // Paths the step was told to leave alone, typically tests written by an earlier, stronger step.
   if (g.protect) {
-    const { paths } = g.protect;
     // A guard written by an older version of this script holds no tree; the commit stands in.
-    const before = g.protect.tree || 'HEAD';
+    const before = g.protect.tree || base || 'HEAD';
     const compare = () => {
       const lost = [];
       const after = protectTree(paths, { ignored: !!g.protect.tree, lost });
-      const files = protectDiff(paths, before, after);
-      const { same, brought } = fromMain(base, files, after);
-      return { lost, brought, files: files.filter((f) => !same.includes(f)) };
+      return { lost, files: notAsGiven(paths, before, after, main) };
     };
-    const { lost, files, brought } = compare();
-    if (files.length || lost.length) {
+    const { lost, files } = compare();
+    const clash = main ? protectDiff(paths, base, main.tree).filter((f) => main.clash.includes(f)) : [];
+    if (files.length || lost.length || clash.length) {
       if (lost.length) git('clean', '-ffdq', '--', ...lost.map(topSpec));
-      protectRestore(files.filter((f) => !brought.has(f)), before);
-      for (const [f, tree] of brought) if (files.includes(f)) protectRestore([f], tree);
+      protectRestore(files.filter((f) => !(main && main.files.has(f))), before);
+      if (main) protectRestore(files.filter((f) => main.files.has(f)), main.tree);
       const left = compare();
-      changed.push(`${some([...new Set([...lost, ...files])])} (protected for this step: make the code satisfy these files instead of changing them)`);
+      if (files.length || lost.length) changed.push(`${some([...new Set([...lost, ...files])])} (protected for this step: make the code satisfy these files instead of changing them)`);
+      if (clash.length) changed.push(`${some(clash)} (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator)`);
       if (left.files.length || left.lost.length) changed.push(`${some([...new Set([...left.lost, ...left.files])])} (protected as well, and could not be put back: undo that change yourself)`);
     }
   }
@@ -971,9 +995,10 @@ function reviewedProtected(step, c) {
   const built = c.built && git('cat-file', '-e', `${c.built}^{commit}`).status === 0 ? c.built : 'HEAD';
   const lost = [];
   const after = protectTree(step.protect, { ignored: false, lost });
-  const files = [...new Set([...lost, ...protectDiff(step.protect, built, after)])];
-  const { same } = fromMain(built, files, after);
-  return files.filter((f) => !same.includes(f));
+  // Without an answer of the remote the files of the default branch are named too: too many, not too few.
+  let main = null;
+  try { main = fromMain(built, step.protect, null); } catch { /* named below */ }
+  return [...new Set([...lost, ...notAsGiven(step.protect, built, after, main), ...(main ? main.clash : [])])].sort();
 }
 
 function finalize(plan, s, step, review, strict = true) {
@@ -1036,7 +1061,10 @@ async function cmdGate(args) {
   // Undo any edit an agent made to the protected files before trusting what they say.
   const pidNow = readJSON(PID);
   const busy = readJSON(RESULT) || (pidNow && alive(pidNow.pid));
-  const tampered = guardArmed() && !busy ? checkGuard() : [];
+  let tampered = [];
+  try { if (guardArmed() && !busy) tampered = checkGuard(); } catch (e) {
+    die(`The protected files could not be judged, so the step was not: ${e.message}`, { hint: 'Nothing was decided. Run the same gate command again; when it goes on, repair what the message names.' });
+  }
   const { plan, error } = loadPlan();
   if (!plan) die(error);
   const s = loadState() || die(`No ${P.state}. Run init first.`);

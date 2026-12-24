@@ -499,12 +499,26 @@ describe('ab.mjs protected paths in the review', () => {
 
 // The default branch merged into the build's branch while a step is issued.
 describe('ab.mjs and a merge of the default branch during a step', () => {
-  const merged = (ref = 'refs/remotes/origin/main', older = false) => {
+  type Merge = {
+    older?: boolean;
+    /** What is done instead of pushing the merged branch to the default branch of the remote. */
+    instead?: (r: ReturnType<typeof protectedStep>) => void;
+    /** The merge; a plain clean one without it. */
+    merge?: (r: ReturnType<typeof protectedStep>) => void;
+    remote?: boolean;
+  };
+  /** A step in progress, its remote (default branch `trunk`), and a branch merged into the build's. */
+  const merged = ({ older = false, instead, merge, remote = true }: Merge = {}) => {
     const r = protectedStep(['frozen']);
+    const bare = mkdtempSync(join(tmpdir(), 'ab-selftest-remote-'));
+    dirs.push(bare);
+    r.git('init', '-q', '--bare', '-b', 'trunk', bare);
+    if (remote) r.git('remote', 'add', 'origin', bare);
+    expect(r.git('push', '-q', bare, 'main:trunk').status).toBe(0);
     r.issue();
     if (older) {
       const guard = r.file('autobuild/logs/guard.json');
-      const { head: _head, ...g } = JSON.parse(readFileSync(guard, 'utf8'));
+      const { head: _head, origin: _origin, ...g } = JSON.parse(readFileSync(guard, 'utf8'));
       writeFileSync(guard, JSON.stringify({ ...g, protect: { paths: ['frozen'], hash: 'old' } }));
     }
     r.agent('S1');
@@ -516,11 +530,14 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
     writeFileSync(script, `${readFileSync(script, 'utf8')}// a newer version\n`);
     r.git('commit', '-q', '-a', '-m', 'main moved');
     r.git('checkout', '-q', 'main');
-    r.git('update-ref', ref, 'other');
-    expect(r.git('merge', '-q', '--no-ff', '--no-edit', 'other').status).toBe(0);
+    if (instead) instead(r);
+    else expect(r.git('push', '-q', bare, 'other:trunk').status).toBe(0);
+    if (merge) merge(r);
+    else expect(r.git('merge', '-q', '--no-ff', '--no-edit', 'other').status).toBe(0);
     expect(r.git('stash', 'pop', '-q').status).toBe(0);
-    return r;
+    return { ...r, bare };
   };
+  const RED = { result: 'fail', id: 'S1' };
 
   it.each([
     ['this version', false],
@@ -528,7 +545,7 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
   ])(
     'with a guard of %s, what it brought is not the work of the agent and stays',
     (_what, older) => {
-      const r = merged(undefined, older);
+      const r = merged({ older });
       expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1', done: true });
       expect(r.git('show', 'HEAD:frozen/a.txt').stdout).toBe('from main\n');
       expect(existsSync(r.file('frozen/b.txt'))).toBe(false);
@@ -548,12 +565,118 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
     expect(existsSync(r.file('frozen/b.txt'))).toBe(false);
   }, 120_000);
 
-  it('a merge of any other branch does not excuse the change', () => {
-    const r = merged('refs/heads/unrelated');
+  it.each<[string, Merge]>([
+    ['a branch the remote does not have as its default', { instead: () => {} }],
+    [
+      'a remote-tracking ref the agent moved',
+      { instead: (r) => r.git('update-ref', 'refs/remotes/origin/main', 'other') },
+    ],
+    [
+      'a local branch and a tag called origin/main',
+      {
+        instead: (r) => {
+          r.git('branch', 'origin/main', 'other');
+          r.git('tag', 'origin/main', 'other');
+        },
+      },
+    ],
+    [
+      'a remote whose address the agent changed',
+      {
+        instead: (r) => {
+          const own = mkdtempSync(join(tmpdir(), 'ab-selftest-own-'));
+          dirs.push(own);
+          r.git('init', '-q', '--bare', '-b', 'trunk', own);
+          r.git('push', '-q', own, 'other:trunk');
+          r.git('remote', 'set-url', 'origin', own);
+        },
+      },
+    ],
+    [
+      'a remote the agent added',
+      {
+        remote: false,
+        instead: (r) => {
+          const own = mkdtempSync(join(tmpdir(), 'ab-selftest-own-'));
+          dirs.push(own);
+          r.git('init', '-q', '--bare', '-b', 'trunk', own);
+          r.git('push', '-q', own, 'other:trunk');
+          r.git('remote', 'add', 'origin', own);
+        },
+      },
+    ],
+  ])(
+    'a merge does not excuse the change: %s',
+    (_what, options) => {
+      const r = merged(options);
+      const g = r.gate();
+      expect(g).toMatchObject(RED);
+      expect(String(g.summary)).toContain('frozen/a.txt, frozen/b.txt');
+      expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('a\n');
+      expect(readFileSync(r.file('frozen/b.txt'), 'utf8')).toBe('b\n');
+    },
+    120_000,
+  );
+
+  it('an edit made in the merge commit itself is caught', () => {
+    const r = merged({
+      merge: (x) => {
+        x.git('merge', '-q', '--no-ff', '--no-commit', 'other');
+        writeFileSync(x.file('frozen/a.txt'), 'changed in the merge\n');
+        writeFileSync(x.file('frozen/c.txt'), 'new\n');
+        x.git('add', '-A');
+        expect(x.git('commit', '-q', '-m', 'merge').status).toBe(0);
+      },
+    });
     const g = r.gate();
-    expect(g.result).toBe('fail');
+    expect(g).toMatchObject(RED);
+    expect(String(g.summary)).toContain('frozen/a.txt, frozen/c.txt');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+    expect(existsSync(r.file('frozen/c.txt'))).toBe(false);
+  }, 120_000);
+
+  it('a merge that drops what the default branch changed is caught, and that is put back', () => {
+    const r = merged({
+      merge: (x) => {
+        expect(x.git('merge', '-q', '-s', 'ours', '--no-edit', 'other').status).toBe(0);
+      },
+    });
+    const g = r.gate();
+    expect(g).toMatchObject(RED);
     expect(String(g.summary)).toContain('frozen/a.txt, frozen/b.txt');
-    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('a\n');
-    expect(readFileSync(r.file('frozen/b.txt'), 'utf8')).toBe('b\n');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+    expect(existsSync(r.file('frozen/b.txt'))).toBe(false);
+  }, 120_000);
+
+  it('a fast-forward to the default branch is left alone like a merge', () => {
+    const r = merged({ merge: (x) => x.git('merge', '-q', '--ff-only', 'other') });
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+  }, 120_000);
+
+  it('decides nothing while the remote cannot be read', () => {
+    const r = merged();
+    renameSync(r.bare, `${r.bare}-away`);
+    const g = r.ab('gate', '--wait', '60');
+    expect(g.status).toBe(1);
+    expect(g.json).toMatchObject({ result: 'error' });
+    expect(String(g.json.message)).toContain('could not be read from origin');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+    renameSync(`${r.bare}-away`, r.bare);
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+  }, 120_000);
+
+  it('an edit the agent committed itself is put back from before it', () => {
+    const r = protectedStep(['frozen']);
+    const orch = r.file('autobuild/RULES.md');
+    writeFileSync(orch, 'rules\n');
+    r.git('add', '-A');
+    r.git('commit', '-q', '-m', 'rules');
+    r.issue();
+    writeFileSync(orch, 'looser rules\n');
+    r.agent('S1');
+    r.git('add', '-A');
+    r.git('commit', '-q', '-m', 'mine');
+    expect(r.gate()).toMatchObject(RED);
+    expect(readFileSync(orch, 'utf8')).toBe('rules\n');
   }, 120_000);
 });
