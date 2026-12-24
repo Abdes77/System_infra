@@ -1749,3 +1749,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T15D-start | KS2 | split of 2000000 records in 4.6 min; longest lock 7 ms | target met; 1001 tenants moved |
 | 2026-12-23 | T15D-start | K3 | list p95 34.7 ms; total 502 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | T15D-start | K6 | navigation p95 53.7 ms; shell 319.7 kB gzip | target met; visited p95 53.7 ms, hovered p95 34.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | T15IS02b | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3325 ms, p95 6967 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |

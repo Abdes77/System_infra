@@ -172,6 +172,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   rt_invoice_line: { restore: 'guard' },
   rt_invoice_tax: { restore: 'guard' },
   document_renders: { restore: 'guard' },
+  // T15I: the payments of invoices, voided but never changed or deleted.
+  invoicing_payments: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content.
   restore_stage: { restore: 'transient' },

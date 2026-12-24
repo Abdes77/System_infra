@@ -1,10 +1,20 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "01Mqro98Md2TF28HbUgSMA4t",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15IS02b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "33306b705b5a418bcac649cd3251725fd01e1892",
+    "issued": false,
+    "issued_at": "2026-12-24T04:01:02Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -80,7 +90,9 @@
     },
     "T15IS02b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "T15IS01b": {
       "status": "todo",
@@ -177,5 +189,12 @@
   ],
   "watchdog": "trig_015sKHNgfFDnvTqz1tY7p7sq",
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "reason": "merge 2a: T15D through T15DS02 (3b1fec3e1)"
+  "last_failure": {
+    "id": "T15IS02b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15IS02b.md) says:\n# T15IS02b · Table `tenant.invoicing_payments` (migration 1520)\n\n**Why blocked:** the code is finished and every check of this step passes, but the one full `pnpm verify` ended with exit 1. One of the failed files, `apps/client/test/page-data-settings.test.tsx`\n(12 cases, not this track's), is not on the brief's list and most of its messages are assertion errors, so the brief does not let it be closed as \"time only\". Nothing was repaired and verify was not run a second time.\nWhat is needed: a decision of the orchestrator, see \"What is missing\" below.\n\nA side agent wrote the code. I read it against the brief, design 3.3 and migrations 1510, 1511 and 1410 before migrating, and corrected nothing. 1520 is now applied to `erp_dev` and `erp_test` and must not be edited.\nPlatform-specific code, so nothing generic was searched for. No UI.\n\n## The full verify\n\nVerify: exit 1 in 2295 s\n\nLog `.tmp/T15IS02b-verify.log`. Typecheck, lint and check passed; `pnpm test`: 62,939 passed, 13 failed, 52 skipped, and one suite hook failed. Test is the last phase. No code changed after it started.\n\n| Failed | Message | Afterwards |\n|---|---|---|\n| `apps/client/test/page-data-settings.test.tsx`, all 12 ca",
+    "log": null,
+    "at": "2026-12-24T04:00:14Z"
+  }
 }

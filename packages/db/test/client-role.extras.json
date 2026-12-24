@@ -150,5 +150,6 @@
   "SELECT, INSERT, UPDATE on tenant.rt_invoice_line",
   "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
   "SELECT, INSERT on tenant.document_renders",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings",
+  "SELECT, INSERT, UPDATE on tenant.invoicing_payments"
 ]
