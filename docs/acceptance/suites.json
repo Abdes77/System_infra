@@ -65,9 +65,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 38.8,
-    "at": "2026-12-23T09:01:29.002Z",
-    "tail": "selftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest ok: 203 fixtures of 37 checks"
+    "seconds": 26.4,
+    "at": "2026-12-24T20:09:02.682Z",
+    "tail": "selftest: rollup-importers/store-reexport fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest: site-script/foreign-import fails as expected\nselftest: site-script/inner-html fails as expected\nselftest: site-script/over-limit fails as expected\nselftest ok: 205 fixtures of 39 checks"
   },
   {
     "id": "rehearse:restore",
@@ -445,8 +445,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 3.3,
-    "at": "2026-12-23T09:01:32.324Z",
+    "seconds": 2,
+    "at": "2026-12-24T20:09:04.646Z",
     "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
   },
   {
@@ -454,8 +454,8 @@
     "command": "node tools/checks/e2e-gate.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 0,
-    "at": "2026-12-23T09:01:32.360Z",
+    "seconds": 0.1,
+    "at": "2026-12-24T20:09:04.702Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
