@@ -1,5 +1,6 @@
 // The rules the model runs, as one value, and the planted faults: wrong variants that live only here
-// (Q41.1282). A run takes the value it is given, so a fault is one switch.
+// (Q41.1282; the last three were added by the review of TADMS20b). A run takes the value it is given, so a
+// fault is one switch.
 import type {
   AccountMoney,
   DepositFact,
@@ -94,5 +95,20 @@ export const faults = {
   },
   /** A loss stands for good, also when its money lies there again. */
   loss_not_reversed: { ...rules, lossToReverse: () => 0 },
+  /** The limit of the month holds nothing back. */
+  limit_ignored: {
+    ...rules,
+    amountIn: (input) => rules.amountIn({ ...input, monthMinor: input.freeMinor }),
+  },
+  /** A deposit in doubt stays open until staff answer, however often the list did not have it. */
+  doubt_never_ends: { ...rules, judgeDoubt: () => 'ask_staff' },
+  /** The list shows money that somebody put in by hand, and nobody writes it down. */
+  hand_ignored: {
+    ...rules,
+    matchTransfers(accountId, rows, entries) {
+      const { matched, outside } = rules.matchTransfers(accountId, rows, entries);
+      return { matched, outside: outside.filter((entry) => entry.deltaMinor < 0) };
+    },
+  },
 } satisfies Record<string, Rules>;
 export type Fault = keyof typeof faults;

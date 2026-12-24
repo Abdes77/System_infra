@@ -75,6 +75,44 @@ function twoTransfersBack(played: Rules): number {
   return platform.outMinor;
 }
 
+/**
+ * Paid 100, all in one account, 50 spent and unreported; the 50 that lie there are asked back, no answer comes
+ * and nothing moves. What a second account gets.
+ */
+function backInDoubt(played: Rules): number {
+  const { world, books, platform } = hundred(played);
+  world.moveTo(10 * HOUR);
+  platform.spend(50, 34 * HOUR);
+  platform.plans = [plan({ answer: 'none', movesAt: null })];
+  books.read();
+  expect(books.sendBack({ how: 'amount', minor: 50 })).toBe(-50);
+  return world.account('second').books.run(MUCH, MUCH, null);
+}
+
+/**
+ * Paid 60. In 30, silence, in 30 again; the first arrives and its entry goes to the second row, which is still
+ * on its way. Were staff to call the first one failed before the second can no longer move, 30 more would go.
+ */
+const twoAlikeInDoubt: History = {
+  turnAfter: 20,
+  limitMinor: 250,
+  needMinor: 30,
+  minInMinor: null,
+  staffDays: 1,
+  paidMinor: 30,
+  answers: [73, 117].map((late) => ({
+    how: 'late',
+    late: late * HOUR,
+    listedAfter: HOUR,
+    early: 0,
+    tax: null,
+  })),
+  events: [
+    [70 * HOUR, { kind: 'paid', minor: 30 }],
+    [90 * HOUR, { kind: 'spent', percent: 100, lag: 24 * HOUR, listed: false }],
+  ],
+};
+
 describe('what must come out', () => {
   it.each(timelines)('$id: $title', (timeline) => {
     expect(playTimeline(timeline, rules)).toEqual([]);
@@ -86,6 +124,24 @@ describe('what must come out', () => {
 
   it('two transfers back of one amount, one of them lost: never more than 100 leaves', () => {
     expect(twoTransfersBack(rules)).toBe(100);
+  });
+
+  it('money back in doubt is not given to another account', () => {
+    expect(backInDoubt(rules)).toBe(0);
+  });
+
+  it('two deposits of one amount in doubt: no third one goes until neither can move', () => {
+    const { wrong, kinds } = runHistory(twoAlikeInDoubt, rules);
+    expect(kinds.get('answer_late')).toBe(2);
+    expect([...wrong]).toEqual([]);
+  });
+
+  it('the month turns on the day the history says', () => {
+    const turns = [3, 27].map((turnAfter) => {
+      const one: History = { ...twoAlikeInDoubt, turnAfter, events: [[1, { kind: 'job' }]] };
+      return runHistory(one, rules).kinds.get('month_turned');
+    });
+    expect(turns).toEqual([1, undefined]);
   });
 });
 
@@ -176,6 +232,20 @@ describe('planted faults', () => {
 
   it('back_counts_early is found by the two transfers back', () => {
     expect(twoTransfersBack(faults.back_counts_early)).toBeGreaterThan(100);
+  });
+
+  it('back_counts_early is found by a second account while the money back is in doubt', () => {
+    expect(backInDoubt(faults.back_counts_early)).toBe(50);
+  });
+
+  it.each<[Fault, Wrong]>([
+    ['limit_ignored', 'over_month'],
+    ['doubt_never_ends', 'starved'],
+    ['hand_ignored', 'over'],
+  ])('%s is found by the first histories: %s', async (fault, kind) => {
+    const histories = await fc.sample(history, { seed: SEED, numRuns: 100 });
+    const found = histories.flatMap((one) => [...runHistory(one, faults[fault]).wrong]);
+    expect(found).toContain(kind);
   });
 
   it('old_gap_again is found by seed 225', async () => {

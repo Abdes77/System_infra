@@ -119,6 +119,7 @@ export interface Played {
   kinds: Map<string, number>;
 }
 
+const MINUTE_MS = 60_000;
 const FIRST_OF_MONTH = Date.UTC(2027, 0, 1);
 const DAILY = 4 * HOUR;
 /** Quiet days at the end, so that what must happen within 8 days can be seen missing. */
@@ -145,7 +146,7 @@ class Run implements Played {
     private readonly given: History,
     rules: Rules,
   ) {
-    this.world = new World(rules, FIRST_OF_MONTH - given.turnAfter * DAY);
+    this.world = new World(rules, FIRST_OF_MONTH - given.turnAfter * DAY * MINUTE_MS);
     this.world.receivedMinor = given.paidMinor;
     this.account = this.world.account('one');
     this.answers = [...given.answers];
@@ -165,7 +166,7 @@ class Run implements Played {
     const { books, platform } = this.account;
     const [next] = this.answers;
     platform.plans = next ? [planOf(next, this.world.now())] : [];
-    const sent = this.account.claim(send);
+    const sent = this.account.claim(this.given.limitMinor, send);
     if (sent !== 0) {
       this.happened(sent > 0 ? 'sent_in' : 'sent_back');
       const refused = books.rows.at(-1)?.state === 'failed';

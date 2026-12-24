@@ -343,7 +343,8 @@ export class Books {
 
   /**
    * Staff look at TikTok's page, `takes` after they were asked: at an entry of an unclear type, and at a row in
-   * doubt or silent once nothing can move any more. They answer right; an entry that another row has is no
+   * doubt or silent once nothing can move any more, for it or for another row of the same amount: TikTok's
+   * page does not say which of the two an entry is. They answer right; an entry that another row has is no
    * proof for this one.
    */
   staff(settledAfter: number, takes: number): void {
@@ -351,7 +352,9 @@ export class Books {
     const page = this.answers.page();
     const taken = new Set(this.rows.map((row) => row.transactionId));
     for (const row of this.rows) {
-      const asked = isOpen(row) || isSilent(row) ? row.sentMinute + settledAfter : row.sentMinute;
+      const alike = this.rows.filter((one) => one.sentAt && one.deltaMinor === row.deltaMinor);
+      const lastSent = Math.max(...alike.map((one) => one.sentMinute));
+      const asked = isOpen(row) || isSilent(row) ? lastSent + settledAfter : row.sentMinute;
       if (now < asked + takes) continue;
       if (row.cause === 'outside' && !row.transfer && row.state === 'done') {
         if (page.find((entry) => entry.id === row.transactionId)?.ours) row.transfer = true;

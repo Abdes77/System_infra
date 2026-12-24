@@ -1,12 +1,12 @@
 // One tenant with its payments and a list of TikTok accounts: the truth (`platform.ts`) beside what we know
 // (`books.ts`). Whoever drives it says what happens at which minute. Only the counts look at both sides;
 // they compare with what is really there, not with what a rule answered.
-import { Books, isOpen, isSilent, type Tenant } from './books.ts';
-import { DAY, type Entry, Platform } from './platform.ts';
+import { Books, isOpen, isSilent, type Row, type Tenant } from './books.ts';
+import { DAY, type Entry, HOUR, Platform } from './platform.ts';
 import type { Rules } from './rules.ts';
 
 /** What must never happen (Q41.1282); every count is 0 with the real rules. */
-export const wrongs = ['over', 'starved', 'loss_stands', 'unseen'] as const;
+export const wrongs = ['over', 'starved', 'loss_stands', 'unseen', 'over_month'] as const;
 export type Wrong = (typeof wrongs)[number];
 
 const sum = (amounts: readonly number[]) => amounts.reduce((all, one) => all + one, 0);
@@ -28,6 +28,7 @@ export class Account {
   private unforeseen = 0;
   /** Really used up at the last reading of the old month, as the rule may take it for the new one. */
   private monthBase = { month: '', old: 0, now: 0 };
+  private overMonth = false;
   private readonly starved = new Since(3 * DAY);
   private readonly lossStands = new Since(8 * DAY);
 
@@ -59,9 +60,9 @@ export class Account {
     return Math.max(0, this.platform.inMinor + this.platform.comingMinor() - inRows);
   }
 
+  /** The entries no answer of the list had yet, whatever the rules did with those it had. */
   private unread(): Entry[] {
-    const known = new Set(this.books.rows.map((row) => row.transactionId));
-    return this.platform.entries.filter((entry) => !known.has(entry.id));
+    return this.platform.entries.filter((entry) => !entry.shown);
   }
 
   /** What TikTok kept of money back whose entry nobody has read. */
@@ -70,19 +71,81 @@ export class Account {
     return sum(back.map((entry) => entry.outMinor - entry.deltaMinor));
   }
 
+  /**
+   * Money put in by hand that the list had, as long as it did not have a deposit of ours of the same amount:
+   * which of the two an entry is cannot be told, so our row may take the wrong one.
+   */
+  private mistakable(): number {
+    const { entries } = this.platform;
+    const byHand = entries
+      .filter((entry) => entry.shown && entry.ours && entry.clear && entry.request === null)
+      .map((entry) => entry.outMinor);
+    const own = [...this.unread().map((entry) => entry.askedMinor), ...this.platform.comingAsked()];
+    const alike = own.filter((asked) => {
+      const at = asked > 0 ? byHand.indexOf(asked) : -1;
+      if (at >= 0) byHand.splice(at, 1);
+      return at >= 0;
+    });
+    return sum(alike);
+  }
+
+  /**
+   * What went in beyond what we asked for (by hand, tax on top) and no answer of the list had. A deposit of
+   * our own is never among it: we know that we asked for it.
+   */
+  private inUnread(): number {
+    const { platform } = this;
+    const beyond = this.unread().map(({ ours, outMinor, askedMinor }) =>
+      ours && outMinor > 0 ? outMinor - askedMinor : 0,
+    );
+    const comingBeyond = platform.comingMinor() - sum(platform.comingAsked());
+    return sum(beyond) + comingBeyond + this.mistakable();
+  }
+
   /** The spending in the figures and what really lies there: nobody may count less as put in. */
   private visible(): number {
     const month = this.world.month(this.world.now()).from;
     return this.platform.figures(month).totalMinor + this.platform.balance();
   }
 
+  private limits(limitMinor: number): number {
+    // The 7 days that are needed may reach into the next month: its limit counts too.
+    const { to } = this.world.month(this.world.now());
+    return limitMinor * (this.world.now() + 7 * DAY > to ? 2 : 1);
+  }
+
+  /**
+   * After a claim: really spent this month and still there or on its way, against the limit. Only as long as
+   * nothing but our own deposits and spending touched the account: a credit is not the customer's money, and a
+   * suspension, a transfer by hand, a write-off or money back that moved after it was called silent can make
+   * the base of a month too high (TADM-F20).
+   */
+  private passes(limitMinor: number): boolean {
+    const { platform, books } = this;
+    const lateBack = books.rows.some(
+      (row) =>
+        row.deltaMinor < 0 &&
+        platform.entries.some(
+          (entry) => entry.request === row.id && entry.at >= row.sentMinute + DAY - HOUR,
+        ),
+    );
+    if (platform.touched || lateBack || books.rows.some((row) => row.cause === 'loss')) {
+      return false;
+    }
+    const { from } = this.world.month(this.world.now());
+    const there = platform.balance() + platform.arrivingMinor();
+    return platform.spentSince(from) + there > this.limits(limitMinor);
+  }
+
   /** Runs the claim of a deposit: from one in on, only what is unknown at this moment excuses more. */
-  claim(send: () => number): number {
+  claim(limitMinor: number, send: () => number): number {
     const { unforeseen, platform } = this;
     const hidden = Math.max(0, platform.outMinor + platform.comingMinor() - this.visible());
-    this.unforeseen = Math.min(this.withoutRow() + this.keptUnread(), hidden);
+    const unknown = Math.min(this.withoutRow(), this.inUnread()) + this.keptUnread();
+    this.unforeseen = Math.min(unknown, hidden);
     const sent = send();
     if (sent <= 0) this.unforeseen = unforeseen;
+    else this.overMonth ||= this.passes(limitMinor);
     return sent;
   }
 
@@ -90,12 +153,31 @@ export class Account {
     return this.unforeseen;
   }
 
+  /** The list showed the entry of this very row, and no other row of ours took it for its own. */
+  private settled(row: Row): boolean {
+    const own = this.platform.entries.find((entry) => entry.request === row.id && entry.shown);
+    const takers = this.books.rows.filter((one) => one.transactionId === own?.id);
+    return own !== undefined && !takers.some((one) => one.sentAt !== null);
+  }
+
+  /**
+   * An open row holds the account up (Q41.1242) until three complete reads, the last a day after it was
+   * sent, did not have it; longer only when the balance says that the money moved.
+   */
+  private rightlyOpen(row: Row): boolean {
+    const { deltaMinor, sentMinute, reads, lastCompleteAt, balanceSince, balanceBefore } = row;
+    if (reads < 3 || lastCompleteAt === null || lastCompleteAt < sentMinute + DAY) return true;
+    if (balanceSince === null) return false;
+    return deltaMinor > 0
+      ? balanceSince > balanceBefore
+      : balanceSince <= balanceBefore + deltaMinor;
+  }
+
   /** How much of what we count is rightly in doubt: the rules take it against us. */
   private doubt(): number {
     const rows = this.books.rows.filter(
       (row) =>
-        isOpen(row) ||
-        isSilent(row) ||
+        ((isOpen(row) || isSilent(row)) && !this.settled(row)) ||
         (row.cause === 'outside' && !row.transfer && row.state === 'done'),
     );
     return (
@@ -108,6 +190,10 @@ export class Account {
   private given(): number {
     const { outMinor, spentMinor } = this.platform;
     return Math.max(outMinor, spentMinor + this.platform.balance());
+  }
+
+  private missing(): number {
+    return Math.max(0, this.platform.outMinor - this.visible());
   }
 
   private noteReading(): void {
@@ -123,14 +209,16 @@ export class Account {
   /** Room, need and funds by the truth, less everything that may rightly be held against us. */
   private couldGet(want: { needMinor: number; limitMinor: number; minInMinor: number | null }) {
     const { platform } = this;
-    if (platform.suspended || this.books.openRow()) return false;
+    const open = this.books.openRow();
+    if (platform.suspended || (open && this.rightlyOpen(open))) return false;
     const balance = platform.balance();
     const doubt = this.doubt();
-    const spent = platform.spentSince(this.world.month(this.world.now()).from);
+    const { from } = this.world.month(this.world.now());
+    const spent = platform.spentSince(from);
     const usedThisMonth = Math.max(spent, this.given() - balance - this.monthBase.old);
-    const room = want.limitMinor - usedThisMonth - balance - doubt;
+    const room = this.limits(want.limitMinor) - usedThisMonth - balance - doubt;
     const funds = this.world.receivedMinor - this.given() - doubt;
-    return Math.min(want.needMinor - balance, room, funds) >= (want.minInMinor ?? 1);
+    return want.needMinor > balance && Math.min(room, funds) >= (want.minInMinor ?? 1);
   }
 
   /** `sent`: a deposit in was claimed at this moment. */
@@ -139,14 +227,17 @@ export class Account {
     const now = world.now();
     const found: Wrong[] = [];
     if (this.starved.holds(!sent && this.couldGet(want), now)) found.push('starved');
-    const missing = Math.max(0, platform.outMinor - this.visible());
-    const tooMuch = books.lossesMinor() - missing - this.doubt() > 0;
+    const tooMuch = books.lossesMinor() - this.missing() - this.doubt() > 0;
     if (this.lossStands.holds(tooMuch, now)) found.push('loss_stands');
     // From when the list has it: the weekly long look and a day. Hours in the dark do not count.
-    const unseen = this.unread().some(
-      (entry) => now - entry.listedAt - (platform.darkTotal - entry.darkBefore) > 8 * DAY,
+    const known = new Set(books.rows.map((row) => row.transactionId));
+    const unseen = platform.entries.some(
+      (entry) =>
+        !known.has(entry.id) &&
+        now - entry.listedAt - (platform.darkTotal - entry.darkBefore) > 8 * DAY,
     );
     if (unseen) found.push('unseen');
+    if (this.overMonth) found.push('over_month');
     return found;
   }
 }

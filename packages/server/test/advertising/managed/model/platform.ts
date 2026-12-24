@@ -43,9 +43,13 @@ export interface Entry {
   ours: boolean;
   /** The row of ours it was sent for; null: by hand, or no transfer. */
   request: string | null;
+  /** What our row asked for, 0 when there is none. */
+  askedMinor: number;
   listedAt: number;
   /** How long the list could not be read, before the money moved. */
   darkBefore: number;
+  /** An answer of the list had it: from then on our side can know of it. */
+  shown: boolean;
 }
 
 /** What a transfer changes in the account, and what it costs or brings us. */
@@ -65,6 +69,8 @@ export class Platform implements Answers {
   outMinor = 0;
   /** What ever went in, tax included; never lowered. */
   inMinor = 0;
+  /** Somebody moved money by hand, TikTok gave a credit, or it suspended the account. */
+  touched = false;
   darkUntil = 0;
   darkTotal = 0;
   readonly entries: Entry[] = [];
@@ -109,16 +115,20 @@ export class Platform implements Answers {
 
   list(from: string): TransferEntry[] | null {
     if (this.now < this.darkUntil) return null;
-    return this.entries
-      .filter((entry) => entry.listedAt <= this.now && this.instant(entry.at) >= from)
-      .map((entry) => ({
+    const listed = this.entries.filter(
+      (entry) => entry.listedAt <= this.now && this.instant(entry.at) >= from,
+    );
+    return listed.map((entry) => {
+      entry.shown = true;
+      return {
         id: entry.id,
         accountId: this.id,
         deltaMinor: entry.deltaMinor,
         outOfCenterMinor: entry.outMinor,
         at: this.instant(entry.at),
         transfer: entry.clear,
-      }));
+      };
+    });
   }
 
   page() {
@@ -160,7 +170,7 @@ export class Platform implements Answers {
     const due = this.pending.filter((one) => one.at <= now);
     this.pending = this.pending.filter((one) => one.at > now);
     for (const { deltaMinor, plan, request } of due) {
-      this.move(deltaMinor, plan, { clear: true, request });
+      this.move(deltaMinor, plan, { clear: true, request, askedMinor: deltaMinor });
     }
   }
 
@@ -170,10 +180,21 @@ export class Platform implements Answers {
     return ins.reduce((sum, one) => sum + moved(one.deltaMinor, one.plan.tax).outMinor, 0);
   }
 
+  /** What our rows asked for with each of them. */
+  comingAsked(): number[] {
+    return this.pending.flatMap((one) => (one.deltaMinor > 0 ? one.deltaMinor : []));
+  }
+
+  /** What of it will lie in the account, when all of it still can. */
+  arrivingMinor(): number {
+    const ins = this.pending.filter((one) => one.deltaMinor > 0);
+    return ins.reduce((sum, one) => sum + moved(one.deltaMinor, one.plan.tax).arrives, 0);
+  }
+
   private move(
     deltaMinor: number,
     how: Pick<Plan, 'listedAfter' | 'early' | 'tax'>,
-    whose: Pick<Entry, 'clear' | 'request'>,
+    whose: Pick<Entry, 'clear' | 'request' | 'askedMinor'>,
   ): boolean {
     if (this.balanceMinor + deltaMinor < 0) return false;
     const { arrives, outMinor } = moved(deltaMinor, how.tax);
@@ -187,14 +208,15 @@ export class Platform implements Answers {
   /** Somebody moves money between us and the account without our jobs; false: not so much is there. */
   byHand(deltaMinor: number, listedAfter: number, clear: boolean): boolean {
     const how = { listedAfter, early: 0, tax: null };
-    const done = this.move(deltaMinor, how, { clear, request: null });
+    const done = this.move(deltaMinor, how, { clear, request: null, askedMinor: 0 });
+    if (done) this.touched = true;
     if (done && deltaMinor > 0) this.unasked(deltaMinor);
     return done;
   }
 
   /** An entry of the list, whatever stands behind it. */
   enter(
-    what: Pick<Entry, 'deltaMinor' | 'outMinor' | 'clear' | 'ours' | 'request'>,
+    what: Pick<Entry, 'deltaMinor' | 'outMinor' | 'clear' | 'ours' | 'request' | 'askedMinor'>,
     how: { listedAfter: number; early: number },
   ): void {
     this.entries.push({
@@ -203,6 +225,7 @@ export class Platform implements Answers {
       at: this.now - how.early,
       listedAt: this.now + how.listedAfter,
       darkBefore: this.darkTotal,
+      shown: false,
     });
   }
 
@@ -214,13 +237,14 @@ export class Platform implements Answers {
 
   /** An entry of an unclear type that is no money of ours: spending below 0, a credit above. */
   unclear(minor: number, listedAfter: number): void {
-    const whose = { clear: false, ours: false, request: null };
+    const whose = { clear: false, ours: false, request: null, askedMinor: 0 };
     this.enter({ deltaMinor: minor, outMinor: minor, ...whose }, { listedAfter, early: 0 });
   }
 
   /** TikTok gives an advertising credit. */
   credit(minor: number, listedAfter: number): void {
     this.balanceMinor += minor;
+    this.touched = true;
     this.unclear(minor, listedAfter);
   }
 
@@ -234,6 +258,7 @@ export class Platform implements Answers {
   /** The platform shows no balance and takes no transfer until it lifts that, if ever, and keeps a part. */
   suspend(liftAt: number | null, keepsPercent = 0): void {
     this.suspended = true;
+    this.touched = true;
     if (liftAt !== null) this.lifts.push({ at: liftAt, keepsPercent });
   }
 

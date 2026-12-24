@@ -132,6 +132,20 @@ describe('single rules', () => {
     });
   });
 
+  it('counts what the figures of the month show when the base says less', () => {
+    const input = {
+      limitMinor: 100,
+      nextLimitMinor: null,
+      figuresMonthMinor: 60,
+      putInMinor: 80,
+      balanceMinor: 20,
+      spentBeforeMonthMinor: 0,
+    };
+    // The base was taken while the account was suspended, so it is 50 too high.
+    expect(monthMinor({ ...input, baseMinor: 50 })).toBe(20);
+    expect(monthMinor({ ...input, baseMinor: 0, figuresMonthMinor: 10 })).toBe(20);
+  });
+
   it('answers free 0 for any unknown figure, and below 0 only when all are known', () => {
     const all = { receivedMinor: 100, costs: [80], putIns: [50] };
     expect(freeMinor(all)).toBe(-30);
