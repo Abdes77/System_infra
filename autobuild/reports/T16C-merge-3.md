@@ -26,4 +26,6 @@ It brings T15DS08 (`packages/records/src/store/documents.ts`) and T15DS09 (`take
 Test database rebuilt before (`erp_test` dropped, `pnpm db:setup`, `pnpm db:migrate`, exit 0).
 
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
-- Full `pnpm verify`: see the end of this report.
+- Full `pnpm verify`: **exit 1**: 84,852 passed, 62 skipped, 1 failed: `packages/db/test/feed-roles.test.ts`, "feed.expire() as erp_client keeps today and the 13 days before…",
+  a lock timeout on the feed's parts, which all test files share. Alone it passes, 10 of 10. The merge changes nothing in `packages/db`; the file equals main's. Not run a second time: the
+  full verify of T16CS05b, the next step, is the green run this tree still lacks.

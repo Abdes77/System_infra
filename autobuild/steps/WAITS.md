@@ -29,6 +29,14 @@ tracks, `docs/contracts/tenancy.md`, `schema/tenant.ts`, the `finance` contract 
 **The tool.** `state.json` still has the old T16CS01 as issued, and its guard file is gone with the old machine (it was taken before the two merges). The plan has no step of that id any more (T16CS01a, T16CS01b): `next` then drops it and issues
 T16CS01a afresh. `replan` refuses while a step is in progress.
 
+**State since 24 December 2026, after the merge of T15D `20fa276b6` (T15DS08, T15DS09), which goes before the lines below:** T16CS05b is new and first; T16CS01b and everything
+up to T16CS13 is free as well. Only T16CS16 (needs T15IS14) and what follows it waits.
+
+**At the merge of `main`** (board order 270; main was `cc4631227`): between two steps, a real merge commit. `autobuild/ab.mjs` comes from main. `fingerprint` in
+`packages/server/test/isolation/world.ts` is main's whole version with `whole.ts`, plus only our fixtures and platform tables. A test named in `docs/security/findings.json` exists, unskipped.
+`sso/entry.test.ts`, `tools/test/e2e-shards.test.ts` and `packages/db/test/snapshot.test.ts` are no longer red by chance: a red one is a finding for the chain session. A new action in CI is pinned to a commit id.
+Promises nobody waits for are a lint error in all code. For each conflict file, lines missing from main's side are explained or put back.
+
 ## Which spec step became which plan step
 
 | Spec | Plan | Why split |

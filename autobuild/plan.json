@@ -720,6 +720,91 @@
       }
     },
     {
+      "id": "T16CS05b",
+      "title": "Repairs of the second review of the warehouse settings",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Lock order between two writers and a refusal in the permissions package: concurrency across packages, so opus at high.",
+      "depends_on": [
+        "T16CS01a"
+      ],
+      "covers": [
+        "Q16.15"
+      ],
+      "checks": [
+        "! grep -n '@erp/records/system' packages/server/src/inventory/warehouses.ts",
+        "grep -qF lockEntitiesIn packages/server/src/inventory/warehouses.ts",
+        "grep -qF warehouse_in_use packages/permissions/src/server/org.ts",
+        {
+          "cmd": "pnpm test packages/server/test/inventory packages/server/test/procedures/inventory.test.ts packages/permissions/test",
+          "timeout_s": 1200
+        },
+        "grep -q '^- T16CS05b:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T16CS05b:'; exit 1; }",
+        "grep -q '^Verify: exit 0' autobuild/reports/T16CS05b.md || { echo 'autobuild/reports/T16CS05b.md lacks the line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "e2e",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "packages/stock",
+        "packages/money",
+        "autobuild/steps",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "docs/contracts",
+        "templates",
+        "tools/checks",
+        "tools/kpi",
+        "packages/db",
+        "packages/records",
+        "packages/runtime",
+        "packages/api-contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "T16CS02b",
       "title": "Table of moves and lines (1601) and the registry of the five typed tables",
       "milestone": "M2",
@@ -729,7 +814,8 @@
       "why": "Document guards, grants and a frozen clause are tenant isolation: opus builds, an independent opus review.",
       "depends_on": [
         "T16CS01a",
-        "T16CS02a"
+        "T16CS02a",
+        "T16CS05b"
       ],
       "covers": [
         "Q16.11"
@@ -1312,7 +1398,8 @@
       "why": "One transaction with ordered locks, a gap-free number and system writes for a person: concurrency and permissions, so opus at high.",
       "depends_on": [
         "T16CS01b",
-        "T16CS06b"
+        "T16CS06b",
+        "T16CS05b"
       ],
       "covers": [
         "Q16.13",
