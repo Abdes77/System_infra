@@ -36,6 +36,7 @@ import {
   testRules,
 } from '../schedule/support.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+import { withoutIds } from '../without-ids.ts';
 import {
   AMOUNT,
   answer,
@@ -45,6 +46,7 @@ import {
   type Member,
   NAME,
   objectOf,
+  ROLE_IDS,
   STAGE,
   type Workspace,
 } from './support.ts';
@@ -490,7 +492,7 @@ describe('audit.list: record values through the record store', () => {
     const changes = dealDetail?.changes as Record<string, unknown>;
     expect(Object.keys(changes)).toContain(NAME);
     expect(Object.keys(changes)).not.toContain(AMOUNT);
-    expect(JSON.stringify(dealDetail)).not.toContain('4200');
+    expect(withoutIds(JSON.stringify(dealDetail))).not.toContain('4200');
     // A type the auditor cannot read, and a record nobody can read now (deleted): `{}`.
     expect(asAuditor(company.data.id)).toEqual({});
     expect(JSON.stringify(await walk({ objectKind: 'record' }, 100, auditor))).not.toContain(
@@ -515,7 +517,15 @@ describe('audit.list: record values outside the plain record writes', () => {
     const settings = await setRules(t, testRules({ maxDaysAhead: 14 }));
     const { store, actor } = memberOf(t);
     const now = new Date('2031-03-03T12:00:00Z');
-    const slots = await scheduleSlots({ store, bindings, settings, now, from: now, days: 1 });
+    const slots = await scheduleSlots({
+      store,
+      bindings,
+      settings,
+      now,
+      from: now,
+      days: 1,
+      calendarBusy: [],
+    });
     const booked = await bookSlot({
       db: ws.db,
       store,
@@ -523,6 +533,7 @@ describe('audit.list: record values outside the plain record writes', () => {
       settings,
       actor,
       now,
+      calendarBusy: [],
       slotId: slots[0]?.id as string,
       customer: { name: 'Ada Lovelace' },
       title: 'Audited call',
@@ -1136,6 +1147,90 @@ describe('audit.list: counts of records', () => {
         expect(await narrow(action, conversationId), action).toEqual(exchange);
       });
     }
+  });
+
+  it('the rows of API keys count calls and no records: whole for who manages the keys', async () => {
+    // T09A: as `api-keys/store.ts` and the job `api_keys.audit` write them. No member of theirs
+    // names a record type or counts records, so there is no type to name, and `apiKeys.list` and
+    // `apiKeys.usage` show the same to the same grant.
+    await overrideFeatures(ws.tenantId, { 'api.keys': true });
+    const id = newId();
+    const admin = testApp().as(ws.members.admin.session, ws.host);
+    const roleId = NARROW;
+    const made = await answer<{ id: string; key: string }>(
+      admin.call('apiKeys.create', { id, name: 'Counted', roleId }),
+    );
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const usage = {
+      hour: '2026-03-03T03:00:00.000Z',
+      calls: 12,
+      errors: 3,
+      addresses: ['203.0.113.7'],
+    };
+    await seedRows([
+      {
+        table: 'tenant.audit_log_v2',
+        action: 'api_key.usage',
+        kind: 'api_key',
+        object: id,
+        detail: usage,
+      },
+    ]);
+    const last4 = made.data.key.slice(-4);
+    const created = { name: 'Counted', roleId, expiresAt: null, last4 };
+    const rowsOf = async (member: Member) =>
+      Object.fromEntries(
+        (await walk({ objectKind: 'api_key' }, 100, member)).map((i) => [i.action, i.detail]),
+      );
+    for (const member of [ws.members.admin, auditor]) {
+      expect(await rowsOf(member)).toEqual({ 'api_key.create': created, 'api_key.usage': usage });
+    }
+    // Only the deals of one stage, and no other type: these numbers tell nothing of either.
+    await asRole(NARROW, async (detailOf) => {
+      expect(await detailOf('api_key.usage', id)).toEqual(usage);
+      expect(await detailOf('api_key.create', id)).toEqual(created);
+    });
+    expect(await exported('jsonl', auditor)).not.toContain(made.data.key.slice(-43));
+  });
+
+  it('what a key writes names its type: cut and hidden as a member’s own row is', async () => {
+    const id = newId();
+    const admin = testApp().as(ws.members.admin.session, ws.host);
+    const made = await answer<{ key: string }>(
+      admin.call('apiKeys.create', { id, name: 'Writer', roleId: ROLE_IDS.admin }),
+    );
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const write = async (typeId: string, values: Record<string, unknown>) => {
+      const res = await testApp().fetch(
+        new Request(`https://${ws.host}/api/v1/records/create`, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${made.data.key}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ typeId, values }),
+        }),
+      );
+      const row = (await res.json()) as { id: string };
+      expect(res.status, JSON.stringify(row)).toBe(200);
+      return row.id;
+    };
+    const deal = await write(DEAL, {
+      [NAME]: 'By a key',
+      [STAGE]: 'lead',
+      [AMOUNT]: { amount: 4_711, currency: 'EUR' },
+    });
+    const company = await write(COMPANY, { [COMPANY_NAME]: 'By a key' });
+    const rows = await walk({ action: 'record.create' }, 100, auditor);
+    const row = (object: string) => rows.find((i) => i.objectId === object);
+    expect(row(deal)?.detail).toMatchObject({
+      typeId: DEAL,
+      changes: { [NAME]: [null, 'By a key'] },
+    });
+    expect(withoutIds(JSON.stringify(row(deal)?.detail))).not.toContain('4711');
+    expect(row(company)?.detail).toEqual({});
+    expect(row(deal)).toMatchObject({ actorUserId: null, actorStaffId: null });
+    expect(row(deal)?.requestId).toMatch(new RegExp(`^apikey:${id}:`));
   });
 
   it('a scheduled import: {} for an unreadable type, no count under a read rule', async () => {

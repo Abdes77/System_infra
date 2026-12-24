@@ -7,6 +7,7 @@
 import type { UsageItem } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import type { FrontDoor } from '../../src/limits/front-door.ts';
 import { type MemoryRateStore, memoryRateStore, rateKey } from '../../src/limits/rate.ts';
@@ -62,6 +63,7 @@ async function sessions(host: string, owner: string, member: string) {
   };
   await findOrCreateUser(owner, auth);
   await ok(authPost(host, '/email-otp/request-password-reset', { email: owner }));
+  await afterAnswerDone();
   await ok(
     authPost(host, '/email-otp/reset-password', {
       email: owner,

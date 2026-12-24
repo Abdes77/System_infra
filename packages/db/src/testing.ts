@@ -482,6 +482,17 @@ export function unsafeDbEnv(kind: 'superuser' | 'owner'): Record<string, string>
   return out;
 }
 
+/**
+ * Environment of a worker entry whose queue is a closed port: it starts and keeps trying, and takes
+ * no job of the shared test database. Merge it over the environment of the entry.
+ */
+export function closedQueueEnv(): Record<string, string> {
+  const names = Object.keys(process.env).filter((name) =>
+    /^DISPATCH_TENANT_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name),
+  );
+  return Object.fromEntries(names.map((name) => [name, 'postgres://nobody:none@127.0.0.1:1/none']));
+}
+
 /** A `withTempObjects` session: `query` sends a statement as it is; `attempt` isolates one. */
 export interface TempConn extends SqlRunner {
   /** One statement inside a savepoint: its rows, or the error, without ending the transaction. */

@@ -16,14 +16,11 @@
 // - `status` reads `tenant.computed_fields`; `retry` restarts a `failed` field in one
 //   `commitChange` that also queues `formula.recalc` for its type.
 import { type ConfigStack, type EffectiveConfig, effectiveConfig, toSchemaView } from '@erp/config';
-import { holderAttributes, loadConfigInput } from '@erp/config/server';
 import { type Change, commitChange, ValidationError } from '@erp/db';
 import type { FormulaIssue, FType, Node, Plan } from '@erp/formula';
 import { toExpr } from '@erp/formula/expr';
 import { functionList } from '@erp/formula/functions';
 import { jobEvent } from '@erp/jobs';
-import { grantsOf } from '@erp/permissions';
-import { getUserRoleIds } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import {
   COMPUTED_FIELD_TYPES,
@@ -41,7 +38,8 @@ import {
 } from '@erp/records/model';
 import { FORMULA_RECALC_JOB } from '../jobs/formula-recalc.ts';
 import { tenantContext } from '../middleware/context.ts';
-import { hiddenFor, type PublishHolder, publishedHolder } from '../workflows/publish-check.ts';
+import { callerHolder } from '../workflows/caller-holder.ts';
+import { hiddenFor, type PublishHolder } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 import { draftWithLayers } from './builder.ts';
 import { mapped } from './records.ts';
@@ -49,9 +47,6 @@ import { visibleSchema } from './workflows.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Hidden = (typeId: string, fieldId: string) => boolean;
-
-/** The rights of nobody: every type unreadable, every field hidden. */
-const NOBODY: PublishHolder = { policy: { types: {} }, grants: grantsOf([]) };
 
 /** Not a field id: `hidden(typeId, NO_FIELD)` is true exactly when the type cannot be read. */
 const NO_FIELD = '';
@@ -196,21 +191,6 @@ export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): Form
     if (translated.ok) out.expr = translated.expr;
   }
   return out;
-}
-
-/** The caller's rights in the published configuration; null for staff (their work is not
- * checked against rights, as publishing does not). */
-async function callerHolder(t: ReturnType<typeof tenantContext>): Promise<PublishHolder | null> {
-  const staff = t.actor.staffId !== null && t.actor.staffId !== undefined;
-  if (staff) return null;
-  const userId = t.actor.userId;
-  if (userId === null || userId === undefined) return NOBODY;
-  const published = await loadConfigInput(t.db.tenantId);
-  const stack: ConfigStack = { layers: published.layers, doc: published.doc };
-  // The holder's attributes, only when a live role of the published configuration names a role
-  // variable (design part 12, 2.8), as `workflows.check` reads them.
-  const attributes = await holderAttributes(published, t.db, userId);
-  return publishedHolder(stack, await getUserRoleIds(t.db, userId), userId, attributes);
 }
 
 /** The draft schema as the holder may see it (the whole one for staff). */
