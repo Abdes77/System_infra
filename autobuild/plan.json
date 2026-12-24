@@ -83,7 +83,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "at most 350 kB gzip, p95 at most 150 ms, first load at most 1 kB above the 331.47 kB measured at main 3dc414200",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, first load at most 1 kB above the 319.62 kB measured at main 1a4435b2d",
       "how": "pnpm kpi:k6",
       "step": "TUI18S24"
     }
@@ -1130,6 +1130,94 @@
       "skip_verify": true
     },
     {
+      "id": "TUI18S12A",
+      "title": "Repairs after the look back, and the first load",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Faults found in forms of S03 to S10 by a look back, thin tests of four of them, and 1.18 kB of first load where 1 kB is allowed; opus at high because the repairs decide what is written over stored settings.",
+      "depends_on": [
+        "TUI18S12"
+      ],
+      "covers": [
+        "QU18.15",
+        "QU18.16"
+      ],
+      "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S12A.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S12A.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 319.62, at most 320.62');process.exit(k<=320.62?0:1)\"",
+          "timeout_s": 300
+        }
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "e2e",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUI18S13",
       "title": "Chat client: stored session, peek, and no nameless conversation",
       "milestone": "M2",
@@ -1701,7 +1789,7 @@
           "timeout_s": 180
         },
         {
-          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 331.47, at most 332.47');process.exit(k<=332.47?0:1)\"",
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 319.62, at most 320.62');process.exit(k<=320.62?0:1)\"",
           "timeout_s": 300
         },
         "test -s apps/client/dist/widget/v1/chat.js && test -s apps/client/dist/sw.js && ! grep -q \"widget/v1\" apps/client/dist/sw.js && test ! -e apps/client/dist/widget/v1/chat.js.map",
@@ -2007,7 +2095,8 @@
       "why": "Twenty steps meet here, and the entries depend on what another track has landed; opus at high, reviewed.",
       "depends_on": [
         "TUI18S06",
-        "TUI18S21"
+        "TUI18S21",
+        "TUI18S12A"
       ],
       "covers": [
         "QU18.16",
@@ -2041,7 +2130,7 @@
           "timeout_s": 180
         },
         {
-          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 331.47, at most 332.47');process.exit(k<=332.47?0:1)\"",
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 319.62, at most 320.62');process.exit(k<=320.62?0:1)\"",
           "timeout_s": 300
         },
         {
@@ -2281,7 +2370,7 @@
           "cmd": "K6_STEP=TUI18S24 pnpm accept:run --only kpi:k6 --strict",
           "timeout_s": 600
         },
-        "node -e \"const k=require('./autobuild/kpi.json').K6.value.shellKb;console.log('first load '+k+' kB, at most 332.47');process.exit(k<=332.47?0:1)\"",
+        "node -e \"const k=require('./autobuild/kpi.json').K6.value.shellKb;console.log('first load '+k+' kB, at most 320.62');process.exit(k<=320.62?0:1)\"",
         "node tools/accept/run.mjs --floor",
         "node -e \"const {execSync:x}=require('node:child_process');const g=c=>x(c,{encoding:'utf8'}).trim();const m=(j,i)=>j.suites.find(s=>s.id===i).minPassed;const old=JSON.parse(g('git show '+g('git merge-base HEAD origin/main')+':tools/accept/suites.json'));const now=require('./tools/accept/suites.json');let bad=0;for(const [i,n] of [['test:e2e',6],['test:a11y',1]]){const d=m(now,i)-m(old,i);console.log(i+' floor '+m(old,i)+' to '+m(now,i));if(d<n)bad=1}process.exit(bad)\"",
         "node tools/checks/findings.mjs --schema"

@@ -255,7 +255,7 @@ Never touched: `packages/ui/**`, `apps/client/src/views/shell.tsx`, `packages/ui
 | KW1 client | every contract case on the fake and the real routes, `sendFile` included | `pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts` |
 | Browser time (order 109) | at most 40 s added, measured, in every report from the browser step on | the sum of Playwright's own times in its JSON report of the three new files, by the gate |
 | K1, K2 | 0 leaks, `chat-script.test.ts` counted; 100 % | `pnpm kpi:k1` (configuration `tools/kpi/k1.vitest.config.ts`), `pnpm kpi:k2`; `pnpm kpi:k1:selftest --whole` once, in the step that adds the file |
-| K6 | first load at most 1 kB above the 331.47 kB measured at main 3dc414200 (`pnpm bundle:report`) | `pnpm kpi:k6` |
+| K6 | first load at most 1 kB above the 319.62 kB measured at main 1a4435b2d (`pnpm bundle:report`) | `pnpm kpi:k6` |
 
 ## 9. Where the first cut is corrected
 
