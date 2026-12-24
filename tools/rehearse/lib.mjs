@@ -3,7 +3,7 @@
 // 127.0.0.1 on the port and names the host in the `Host` header, through `node:http` (Node's
 // `fetch` replaces that header with the address it dials).
 import { readdirSync, readFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { Agent, request } from 'node:http';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { newestSignInCode } from '../e2e/sign-in-code.mjs';
@@ -36,6 +36,16 @@ export function hostRequest(port, host, path, options = {}) {
     req.end();
   });
 }
+
+/**
+ * An agent that keeps connections open and never sends on one its server may be closing: that
+ * request would be lost, and counted as a loss of the product. A connection without a request is
+ * dropped after `idleMs`, which must be shorter than the server keeps it, and one second before
+ * the end the server names in its `Keep-Alive` header (Node reads that header only when the agent
+ * has a `timeout`). A request that takes longer than `idleMs` is not cut.
+ */
+export const keepAliveAgent = (maxSockets, idleMs) =>
+  new Agent({ keepAlive: true, maxSockets, timeout: idleMs });
 
 /** Messages of the fake inbox (`FAKE_INBOX_DIR`) for an address, oldest first. */
 export function inboxFor(dir, email) {
