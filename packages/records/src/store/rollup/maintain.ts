@@ -55,6 +55,20 @@ export class TotalsBusy extends Error {
 const switchedOff = () => new TotalsBusy('stored totals: a rollup is not in the expected state');
 
 /**
+ * A change would leave stored rows of a rollup with fewer records than none, or take a record from
+ * a row that is not there: the rows do not hold what the members say, so the rollup is to be built
+ * again (`rebuildRollups`, reason `mismatch`). Its message holds the id and a count only.
+ */
+export class TotalsMismatch extends Error {
+  readonly rollupId: string;
+  constructor(rollupId: string, rows: number) {
+    super(`stored totals: ${rows} rows of rollup ${rollupId} would count records they never held`);
+    this.name = 'TotalsMismatch';
+    this.rollupId = rollupId;
+  }
+}
+
+/**
  * True for an error of the database about a value it refuses (SQLSTATE class 22: a text that is
  * no date in a date field, a number out of range). Its message may hold that value.
  */
@@ -239,8 +253,11 @@ export async function updateRollups(
   return rows.length;
 }
 
-/** The states in which a rollup is kept up to date. For this folder only. */
+/** The states in which a rollup is kept up to date. */
 export const ACTIVE = ['building', 'live'] as const;
+/** Whether a rollup is kept up to date: `building` or `live`. */
+export const isActive = (rollup: Pick<RollupDef, 'state'>): boolean =>
+  ACTIVE.some((state) => state === rollup.state);
 
 /**
  * Moves rollups to `state` with the reason; how many. `live` is reached from `building` only,
@@ -331,9 +348,9 @@ export function contributionSql(rollup: RollupDefinition, type: RecordTypeDef): 
 /**
  * Runs one statement planned without a sort wherever another plan exists, and never compiled (JIT);
  * the transaction's two settings are put back after it. A statement that fails ends the
- * transaction, and the settings with it.
+ * transaction, and the settings with it. For this folder only.
  */
-async function forLookups<T>(tx: TenantWriteTx, run: () => Promise<T>): Promise<T> {
+export async function forLookups<T>(tx: TenantReadTx, run: () => Promise<T>): Promise<T> {
   const set = (sort: string, jit: string) =>
     tx.query<{ sort: string; jit: string }>(
       `select s.sort, s.jit, set_config('enable_sort', $1, true), set_config('jit', $2, true)
@@ -351,6 +368,7 @@ async function forLookups<T>(tx: TenantWriteTx, run: () => Promise<T>): Promise<
  * Makes the stored rows hold exactly what the records `ids` contribute now, whatever was applied
  * before; how many of them changed anything. A record changed when it is live and not a member, a
  * member and not live, or its version differs from its member's. The caller holds the lock.
+ * Throws `TotalsMismatch` when a stored row lacks what a member is to be taken from.
  *
  * One statement: the records and their members, the sum of what is added and what is taken away
  * per stored row, then the rows and the members. What is added and what is taken away reach
@@ -469,11 +487,7 @@ export async function applyRecords(
     ),
   );
   if (!r || r.changed === 0) return { applied: 0 };
-  if (r.broken > 0) {
-    throw new Error(
-      `stored totals: ${r.broken} rows of rollup ${rollup.id} would count records they never held`,
-    );
-  }
+  if (r.broken > 0) throw new TotalsMismatch(rollup.id, r.broken);
   await updateRollups(
     tx,
     [rollup.id],

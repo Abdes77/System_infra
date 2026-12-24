@@ -20,6 +20,7 @@ import {
 import type { AccessRule, SchemaView } from '@erp/records';
 import {
   insertRollup,
+  isActive,
   lockTotals,
   markUnneeded,
   readPass,
@@ -39,7 +40,7 @@ import {
   TOTALS_PLAN_FROM,
   TOTALS_UNUSED_DAYS,
 } from '@erp/records/rollup-plan';
-import { isActive, TOTALS_SYNC_JOB } from '../jobs/totals-sync.ts';
+import { TOTALS_SYNC_JOB } from '../jobs/totals-sync.ts';
 import { publishedConfigOf } from '../usage-sweep.ts';
 import { totalsShapesOf } from './shapes.ts';
 

@@ -21,7 +21,9 @@ import {
   applyRecords,
   contributionSql,
   FIRST_ID,
+  forLookups,
   insertRollup,
+  isActive,
   type StoredRollup,
   setRollupState,
   storedRollups,
@@ -71,8 +73,6 @@ export async function readPass(tx: TenantReadTx): Promise<Pass> {
   if (!row) throw new Error('stored totals: the change feed gave no horizon');
   return { horizon: BigInt(row.horizon), at: row.at, epoch: Number(row.epoch) };
 }
-
-const isActive = (rollup: StoredRollup) => ACTIVE.some((state) => state === rollup.state);
 
 /**
  * One batch of a pass: applies the records of the next `TOTALS_BATCH` change-log rows from the
@@ -325,6 +325,12 @@ export async function checkRows(
  *
  * One statement, so records, members, the change log and the cursor are of one moment. A value the
  * database refuses throws (`isDataError`). Never compiled, as `checkRows`.
+ *
+ * The members are read in the order of their primary key, `limit + 1` of them. A rollup the
+ * statistics do not know yet counts as one member, and then reading all of it by its other index
+ * and sorting looks cheaper: seconds per call at 2,000,000 members, against a statement limit of
+ * 10 s (measured by TS9BS15). `forLookups` excludes that plan, as for `applyRecords`; the sorts of
+ * the few thousand rows of the comparison itself still run.
  */
 export async function checkMembers(
   tx: TenantReadTx,
@@ -334,8 +340,9 @@ export async function checkMembers(
 ): Promise<{ ok: boolean; next: string | null }> {
   await readSettings(tx);
   // Each side alone holds every id of the first `limit + 1` of both together that it has at all.
-  const [r] = await tx.query<{ ok: boolean; next: string | null }>(
-    `with live as materialized (
+  const [r] = await forLookups(tx, () =>
+    tx.query<{ ok: boolean; next: string | null }>(
+      `with live as materialized (
        select t.cursor_txid from tenant.totals_rollups t
         where t.tenant_id = $1::uuid and t.id = $2::uuid and t.state = 'live'
      ), records as materialized (
@@ -372,7 +379,8 @@ export async function checkMembers(
             ) as ok,
             case when (select count(*) from ahead) > (select count(*) from page)
                  then (select p.id::text from page p order by p.id desc limit 1) end as next`,
-    [tx.tenantId, rollup.id, type.id, rollup.checkAfter ?? FIRST_ID, limit],
+      [tx.tenantId, rollup.id, type.id, rollup.checkAfter ?? FIRST_ID, limit],
+    ),
   );
   if (!r) throw new Error('stored totals: the comparison gave no answer');
   return r;

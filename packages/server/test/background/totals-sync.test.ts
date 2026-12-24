@@ -27,6 +27,7 @@ import {
   definition,
   expectedRows,
   faults,
+  horizonPast,
   idOf,
   inChange,
   putRecords,
@@ -54,6 +55,8 @@ import {
 } from './totals-support.ts';
 
 const POLLING_SECONDS = 2;
+/** How long a test of 60 seconds waits for the transactions of other test files to end. */
+const HORIZON_MS = 30_000;
 const f = (key: string) => idOf(TYPE, key);
 const def = definition(TYPE, {
   dateField: f('date'),
@@ -95,6 +98,25 @@ const isIn = async (db: TenantDb, rollupId: string, recordId: string, version: n
       ),
     )
   ).length === 1;
+
+/**
+ * Whether some transaction holds the tenant's lock on its stored totals. Read from the database's
+ * list of locks: asking by taking the lock would take it from the run that is to hold it, which
+ * then ends with nothing done (a key of 64 bits is listed as two halves, the high one first).
+ */
+const lockHeld = async (db: TenantDb): Promise<boolean> =>
+  (
+    await db.read((tx) =>
+      tx.query(
+        `select 1 from pg_locks l
+          where l.locktype = 'advisory' and l.granted and l.objsubid = 1
+            and l.database = (select d.oid from pg_database d where d.datname = current_database())
+            and ((l.classid::bigint << 32) | l.objid::bigint)
+                  = hashtextextended('erp.totals:' || ($1::uuid)::text, 0)`,
+        [tx.tenantId],
+      ),
+    )
+  ).length > 0;
 
 const processed = async (db: TenantDb, event: string): Promise<boolean> => {
   const [row] = await db.read((tx) =>
@@ -177,6 +199,9 @@ describe('totals.sync', () => {
         { topic: 'record.restored', payload: { typeId: TYPE.id, id: third.id, version: 3 } },
       ],
     });
+    // Only a pass that begins after every older transaction of the shared database has ended
+    // leaves nothing to do for the next run.
+    await horizonPast(db, HORIZON_MS);
     await loop.next(db);
     await expectRows(db, id, def, [...records, created]);
     expect(await isIn(db, id, third.id, 3)).toBe(true);
@@ -267,12 +292,9 @@ describe('totals.sync', () => {
     await holding;
     const first = loop.run(one);
     try {
-      await pollUntil(() =>
-        inChange(db, (tx) => lockTotals(tx, 'try')).then(
-          () => false,
-          () => true,
-        ),
-      );
+      await pollUntil(() => lockHeld(db));
+      // Held by the first run: nobody else gets it.
+      await expect(inChange(db, (tx) => lockTotals(tx, 'try'))).rejects.toThrow();
       const before = await trace(db, id);
       expect(await loop.run(two)).toBe('again');
       expect(runs.at(-1)).toMatchObject({ left: true, changes: [] });
@@ -436,6 +458,8 @@ describe('totals.sync', () => {
       TYPE,
       records.map((r) => r.id),
     );
+    // A cursor stops at the horizon: it reaches this transaction once every older one has ended.
+    await horizonPast(db, HORIZON_MS);
     seams.sliceMs = 0;
     await loop.start(db);
     // The first run stops inside the transaction, the second begins there and ends the pass.
@@ -497,6 +521,44 @@ describe('totals.sync', () => {
     ]);
     expect(logged.join('\n')).not.toContain(secret);
     expect(JSON.stringify(await auditOf(db, TOTALS_SYNC_JOB))).not.toContain(secret);
+  }, 60_000);
+
+  // TS9BS16: such a rollup failed every run before the others were reached, until the daily check.
+  it('a rollup whose stored rows lack what a member is taken from is replaced; the others go on, and the log holds ids only', async () => {
+    const logged: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...args) => void logged.push(args.join(' ')));
+    const db = await tenantWith('on');
+    const records = many(30);
+    const damaged = await live(db, def, records);
+    const good = await live(db, byChoice, []);
+    await inChange(db, (tx) =>
+      tx.query(
+        `delete from tenant.totals_rollup_rows where tenant_id = $1::uuid and rollup_id = $2::uuid`,
+        [tx.tenantId, damaged],
+      ),
+    );
+    const [gone] = records as [TestRecord];
+    gone.deleted = true;
+    await storeOf(db).remove(TYPE.id, gone.id, { expectedVersion: 1 });
+    await loop.start(db);
+    expect(await loop.next(db)).toMatchObject({ outcome: 'again' });
+    expect(await rollupOf(db, damaged)).toMatchObject({ state: 'disabled', reason: 'mismatch' });
+    expect(runs.at(-1)?.changes).toContainEqual({ rebuilt: 1 });
+    // The other one was kept up to date by the same run.
+    await expectRows(db, good, byChoice, records);
+    expect(logged.filter((l) => l.startsWith('totals.'))).toEqual([
+      expect.stringMatching(
+        /^totals\.mismatch \{"tenantId":"[0-9a-f-]{36}","rollupId":"[0-9a-f-]{36}","kind":"apply"\}$/,
+      ),
+    ]);
+    // The definition is built anew, from the records.
+    await loop.next(db);
+    const anew = (await db.read((tx) => storedRollups(tx, { states: ['live'] }))).find(
+      (r) => r.defHash === def.defHash,
+    );
+    expect(anew?.id).not.toBe(damaged);
+    await expectRows(db, anew?.id as string, def, records);
+    expect((await rollupOf(db, damaged)).memberCount).toBe(0);
   }, 60_000);
 
   it('a rollup whose definition the schema gives another hash is replaced, and the new one is built in the same run', async () => {

@@ -572,6 +572,28 @@ describe.each(STORAGES)('stored totals follow the change log, %s storage', (stor
     expect(await rowSlices(db, id)).toEqual([true]);
   });
 
+  // TS9BS16: a rollup the statistics do not know made the planner read every member and sort them.
+  it('check-member: the members are compared with no sort where another plan exists, and the setting is put back', async () => {
+    const db = await tenantDb();
+    const id = await built(db, type, def, mixed(12));
+    const during: string[] = [];
+    await underLock(db, id, async (tx, r) => {
+      const sort = async () =>
+        (await tx.query<{ s: string }>(`select current_setting('enable_sort') as s`))[0]?.s;
+      const before = await sort();
+      const watched: typeof tx = {
+        ...tx,
+        query: async (text, params) => {
+          if (/^\s*with live\b/.test(text)) during.push(String(await sort()));
+          return tx.query(text, params);
+        },
+      };
+      expect(await checkMembers(watched, r, type)).toEqual({ ok: true, next: null });
+      expect([before, await sort()]).toEqual(['on', 'on']);
+    });
+    expect(during).toEqual(['off']);
+  });
+
   it('check-slices: with small limits the comparison of many keys and of one key ends after several slices and finds what is wrong in the last one', async () => {
     const db = await tenantDb();
     const records = mixed(120);

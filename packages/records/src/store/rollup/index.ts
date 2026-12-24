@@ -4,10 +4,12 @@
 // maintenance code listed in tools/checks/rollup-importers.json may import it (the check
 // `rollup-importers`); a request answers from stored totals through the record store.
 export {
+  ACTIVE,
   applyRecords,
   buildBatch,
   contributionSql,
   insertRollup,
+  isActive,
   isDataError,
   lockTotals,
   markUnneeded,
@@ -19,6 +21,7 @@ export {
   TOTALS_PURGE_BATCH,
   TOTALS_SAVING_FROM,
   TotalsBusy,
+  TotalsMismatch,
 } from './maintain.ts';
 export {
   checkMembers,

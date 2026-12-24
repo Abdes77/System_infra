@@ -6,7 +6,7 @@
 // on both storage settings (`pnpm test:legacy` runs the legacy layout).
 import { bumpFeedEpoch, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import * as formulaServer from '../../src/formula/server.ts';
 import * as publicEntry from '../../src/index.ts';
 import {
@@ -63,6 +63,7 @@ import {
   buildAll,
   byId,
   definition,
+  horizonPast,
   idOf,
   inChange,
   putRecords,
@@ -178,17 +179,15 @@ const pendingOf = async (db: TenantDb, type: RecordTypeDef) =>
   (await db.read((tx) => rollupsOf(tx, type.id))).rollups[0]?.pending;
 
 /**
- * Passes until nothing is pending: a transaction of another test file that is still open holds the
- * horizon, and changes above it are read again by the next pass.
+ * A pass that leaves nothing pending: a transaction of another test file that is still open holds
+ * the horizon, and a change above it stays pending whatever a pass does. So the horizon is waited
+ * for first, with reads, and then one pass does it.
  */
-const caughtUp = (db: TenantDb, id: string, type: RecordTypeDef) =>
-  vi.waitFor(
-    async () => {
-      await runPass(db, id, type);
-      expect(await pendingOf(db, type)).toBe(false);
-    },
-    { timeout: 20_000, interval: 50 },
-  );
+const caughtUp = async (db: TenantDb, id: string, type: RecordTypeDef) => {
+  await horizonPast(db);
+  await runPass(db, id, type);
+  expect(await pendingOf(db, type)).toBe(false);
+};
 
 const setLiveCount = (db: TenantDb, type: RecordTypeDef, n: number) =>
   inChange(db, (tx) =>
@@ -400,12 +399,19 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     const [stored] = await both(db, type, COUNT);
     expect(countOf(stored)).toBe(5);
     expect(stored.computedAt).toBe((await rollupOf(db, id)).syncedAt?.toISOString());
-    // Nothing pending: the age of the last pass does not matter within the hour.
-    await caughtUp(db, id, type);
-    await set(db, id, `synced_at = now() - interval '50 minutes'`);
-    expect(countOf(await served(db, type, COUNT))).toBe(6);
+    // A pass has the save in, whatever it leaves pending: seconds old, it answers with it.
+    await runPass(db, id, type);
+    const [passed] = await both(db, type, COUNT);
+    expect([countOf(passed), passed.computedAt !== undefined]).toEqual([6, true]);
+    // Nothing pending: the age of the last pass does not matter within the hour. The six records
+    // were all there before their rollup, so nothing is pending whatever transaction another test
+    // file holds open (`fresh-pending-live` has the way from a save to nothing pending).
+    const still = await world(type, [...owned(), record({ choice: 'todo' })]);
+    expect(await pendingOf(still.db, type)).toBe(false);
+    await set(still.db, still.id, `synced_at = now() - interval '50 minutes'`);
+    expect(countOf(await served(still.db, type, COUNT))).toBe(6);
     // The time given is that of the answer, not of the pass: never over 120 seconds ago (§6.7).
-    const [idle] = await both(db, type, COUNT);
+    const [idle] = await both(still.db, type, COUNT);
     expect(Date.now() - Date.parse(idle.computedAt ?? '')).toBeLessThan(120_000);
   });
 

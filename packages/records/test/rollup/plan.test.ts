@@ -482,6 +482,36 @@ describe('planRollups step 7: the diff', () => {
     expect(p).toEqual({ keep: [], create: [c], unneeded: [] });
   });
 
+  // TS9BS16: a row staff switched off stays until its data is deleted, also beside a newer rollup.
+  it('of the switched-off rollups of a definition the one made last decides, in whatever order they are given', () => {
+    const id = (n: number) => `0190e000-0000-7000-8000-0000000ee0${n}`;
+    const byStaff = existing(a, 'disabled', 'plan', 'staff', id(1));
+    const unused = existing(a, 'disabled', 'plan', 'unused', id(2));
+    const rebuilt = existing(a, 'disabled', 'plan', 'rebuild', id(3));
+    // Switched off by staff, switched on again, and that newer one went away as unused: planned.
+    for (const rows of [
+      [byStaff, unused],
+      [unused, byStaff],
+      [byStaff, unused, rebuilt],
+    ]) {
+      expect(plan({ shapes: [shape(T1, D(T1, 1))], existing: rows }).create).toEqual([a]);
+    }
+    // Staff's "off", bad data and no saving count when they are the last word.
+    for (const [state, reason] of [
+      ['disabled', 'staff'],
+      ['disabled', 'no_saving'],
+      ['failed', 'data'],
+    ] as const) {
+      const last = existing(a, state, 'plan', reason, id(4));
+      for (const rows of [
+        [unused, last],
+        [last, unused],
+      ]) {
+        expect(plan({ shapes: [shape(T1, D(T1, 1))], existing: rows }).create).toEqual([]);
+      }
+    }
+  });
+
   it('a definition never created again leaves its place to the next', () => {
     const sets = fourSets(T1).slice(0, 9);
     const all = sets.map((dims, i) => ({ dims, n: 9 - i }));

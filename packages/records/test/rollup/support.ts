@@ -3,7 +3,7 @@
 // an own calculation in JavaScript of what should be.
 import { commitChange, getTenantDb, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { createTestTenant, pollUntil, purgeTenant } from '@erp/db/testing';
 import { afterAll } from 'vitest';
 import type { FieldDef, Money, RecordTypeDef } from '../../src/index.ts';
 import { defHash, type PlannedRollup, type RollupDefinition } from '../../src/rollup/index.ts';
@@ -207,6 +207,25 @@ export const watchingJit = (tx: TenantWriteTx, compiled: boolean[]): TenantWrite
 // ---------- upkeep ----------
 
 export const passOf = (db: TenantDb): Promise<Pass> => db.read((tx) => readPass(tx));
+
+/**
+ * Waits until every transaction older than the tenant's last change-log row has ended, in the whole
+ * database: only a pass that begins after that leaves nothing pending. Every test file shares the
+ * database, and an open transaction of any of them holds the horizon back. Asked with a read, which
+ * has no transaction number and so holds nothing back itself.
+ */
+export const horizonPast = (db: TenantDb, timeoutMs?: number): Promise<true> =>
+  pollUntil(async () => {
+    const [row] = await db.read((tx) =>
+      tx.query<{ past: boolean }>(
+        `select pg_snapshot_xmin(pg_current_snapshot())::text::bigint
+                  > coalesce((select max(c.txid) from tenant.change_log c
+                               where c.tenant_id = $1::uuid), 0) as past`,
+        [tx.tenantId],
+      ),
+    );
+    return row?.past === true;
+  }, timeoutMs);
 
 /** One whole pass over a rollup, a change per batch, as the upkeep job does; what was applied. */
 export async function runPass(db: TenantDb, id: string, type: RecordTypeDef): Promise<number> {

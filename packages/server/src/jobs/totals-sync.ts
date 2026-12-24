@@ -12,13 +12,18 @@
 // held elsewhere (staff, the plan, a restore), or a rollup was switched off meanwhile, the run ends
 // without an error and counts as work left. A value the database refuses sets its rollup `failed`
 // and the others go on: the log line holds ids and the error's code, never its message, which
-// quotes the value. A run started by an event returns no `again`: its first change closes the event,
-// and the continuation would be skipped (see formula-recalc.ts).
+// quotes the value. A rollup whose stored rows do not hold what its members say (`TotalsMismatch`)
+// is replaced by a new one, as the daily check would, and the others go on: left as it was, every
+// run would fail on it first and none of the tenant's rollups would be kept up to date. A run
+// started by an event returns no `again`: its first change closes the event, and the continuation
+// would be skipped (see formula-recalc.ts).
 import type { Json, TenantWriteTx } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import type { RecordTypeDef, SchemaView } from '@erp/records';
 import {
+  ACTIVE,
   buildBatch,
+  isActive,
   isDataError,
   lockTotals,
   type PassPosition,
@@ -32,6 +37,7 @@ import {
   syncBatch,
   syncNeeded,
   TotalsBusy,
+  TotalsMismatch,
 } from '@erp/records/rollup-maintenance';
 import { TOTALS_BATCH, TOTALS_SYNC_SECONDS } from '@erp/records/rollup-plan';
 import { SLICE_MS } from '../limits/bulk.ts';
@@ -75,9 +81,7 @@ export interface TotalsSyncOptions extends TotalsJobOptions {
   onRun?: (run: TotalsRun) => void | Promise<void>;
 }
 
-const ACTIVE = ['building', 'live'] as const;
 const OFF = ['disabled', 'failed'] as const;
-export const isActive = (r: StoredRollup) => r.state === 'building' || r.state === 'live';
 /** A rollup that is switched off and still holds copies of records. */
 export const holdsData = (r: StoredRollup) => !isActive(r) && r.memberCount + r.rowCount > 0;
 
@@ -89,8 +93,10 @@ export interface TotalsWork {
   /** False when first asked, so every run moves its work on. */
   expired: () => boolean;
   changes: TotalsCounts[];
-  /** The rollups this run set `failed`: nothing more to do for them but the deletion. */
+  /** The rollups this run set `failed` or replaced: nothing more to do for them but the deletion. */
   failed: Set<string>;
+  /** The record types of the run, once read: a replaced rollup gets its hash against them. */
+  schema?: SchemaView;
 }
 
 export function startWork(
@@ -208,14 +214,21 @@ async function inChanges<P>(
       });
       todo = after;
     } catch (error) {
-      if (!(error instanceof RollupDataError)) throw error;
-      const { rollupId, cause } = error;
-      await changeTotals(work, async (tx) => ({
-        failed: await setRollupState(tx, [rollupId], 'failed', 'data'),
-      }));
-      logDataError(work.ctx.tenantId, rollupId, cause);
-      work.failed.add(rollupId);
-      todo.delete(rollupId);
+      if (error instanceof RollupDataError) {
+        const { rollupId, cause } = error;
+        await changeTotals(work, async (tx) => ({
+          failed: await setRollupState(tx, [rollupId], 'failed', 'data'),
+        }));
+        logDataError(work.ctx.tenantId, rollupId, cause);
+      } else if (error instanceof TotalsMismatch) {
+        const { rollupId } = error;
+        await changeTotals(work, async (tx) => ({
+          rebuilt: (await rebuildRollups(tx, [rollupId], 'mismatch', work.schema)).disabled,
+        }));
+        logRollup('totals.mismatch', work.ctx.tenantId, rollupId, { kind: 'apply' });
+      } else throw error;
+      work.failed.add(error.rollupId);
+      todo.delete(error.rollupId);
     }
   }
   return true;
@@ -246,6 +259,7 @@ async function runPhases(
   const stored = await db.read((tx) => storedRollups(tx));
   if (!stored.some(isActive)) return { left: !(await purge(work, stored)), active: false };
   const schema = await schemaOf(tenantId);
+  work.schema = schema;
   const types = new Map(schema.types.map((t) => [t.id, t]));
   const typeOf = (r: StoredRollup) => types.get(r.typeId) as RecordTypeDef;
   // The pass is read after the rollups: against an older one a cursor that has moved on would look

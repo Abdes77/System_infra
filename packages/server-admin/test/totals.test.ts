@@ -18,6 +18,7 @@ import { planRollups } from '@erp/records/rollup-plan';
 import { publishedConfigOf, registerServerJobs } from '@erp/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  buildAll,
   definition,
   putRecords,
   record,
@@ -579,6 +580,31 @@ describe('totalsRollups.setEnabled', () => {
     expect(rows[0]?.id).not.toBe(old);
     expect(await planned(w, [F.status])).toEqual([]);
     expect((await staffRows(w)).at(-1)?.detail).toMatchObject({ newRollupId: rows[0]?.id });
+  }, 60_000);
+
+  // TS9BS16 (reported by TS9BS11): the row staff switched off stays until its data is deleted.
+  it('staff-switch: off, then on before the data is deleted: the old row does not hold the definition off once the newer rollup is gone', async () => {
+    const w = await workspace({ records: 3 });
+    const old = await startRollup(w.db, definition(w.deal, { dims: [F.status] }));
+    await buildAll(w.db, old, w.deal);
+    await setEnabled(w, old, false);
+    await setEnabled(w, old, true);
+    const [off, on] = await stored(w);
+    expect([off?.id, off?.state, off?.reason, off?.memberCount]).toEqual([
+      old,
+      'disabled',
+      'staff',
+      3,
+    ]);
+    expect(on).toMatchObject({ state: 'building', dims: [F.status] });
+    expect(await planned(w, [F.status])).toEqual([]);
+
+    const next = on?.id as string;
+    await underLock(w.db, next, (tx) => setRollupState(tx, [next], 'disabled', 'unused'));
+    expect(await planned(w, [F.status])).toHaveLength(1);
+    // Staff's "off" of the newer one is the last word again.
+    await setEnabled(w, next, false);
+    expect(await planned(w, [F.status])).toEqual([]);
   }, 60_000);
 
   it('staff-switch: off holds when the feature comes back, and leaves the successor of a replaced rollup on', async () => {

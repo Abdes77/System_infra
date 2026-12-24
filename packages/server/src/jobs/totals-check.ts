@@ -16,6 +16,7 @@ import type { RecordTypeDef } from '@erp/records';
 import {
   checkMembers,
   checkRows,
+  isActive,
   isDataError,
   readPass,
   rebuildReasonOf,
@@ -30,7 +31,6 @@ import { SLICE_MS } from '../limits/bulk.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 import {
   changeTotals,
-  isActive,
   logDataError,
   logRollup,
   purge,

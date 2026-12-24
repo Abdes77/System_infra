@@ -7,8 +7,11 @@
 //
 // Read are apps, packages, tools and templates, without tests. Every quoted path counts, in
 // whatever way it is loaded (import, export from, import(), require, a type import, a comment that
-// quotes one): the package entry, a relative path into the folder from outside
-// packages/records/src/store/, and a path written out from the root.
+// quotes one): the package entry, a relative path into the folder, and a path written out from the
+// root. The record store itself (packages/records/src/store/, outside the folder) may load the two
+// files a request needs, `store-totals.ts` and `switch-off.ts`, and nothing else of the folder:
+// through one `export ... from` in a file of the store the maintenance code would otherwise reach
+// every importer of `@erp/records` unseen.
 import { readFileSync } from 'node:fs';
 import { join, matchesGlob, posix } from 'node:path';
 import {
@@ -27,6 +30,8 @@ const ALLOW_FILE = 'tools/checks/rollup-importers.json';
 const ENTRY = '@erp/records/rollup-maintenance';
 const STORE = 'packages/records/src/store/';
 const FOLDER = `${STORE}rollup`;
+/** What the record store loads of the folder: the answer of a request, and the switch-off of a save. */
+const REQUEST_SIDE = new Set([`${FOLDER}/store-totals.ts`, `${FOLDER}/switch-off.ts`]);
 // The closing quote is not consumed: an apostrophe earlier in the line cannot hide a path.
 const quoted = /(?<=(['"`]))([^'"`\n]+)(?=\1)/g;
 
@@ -52,9 +57,8 @@ const inFolder = (path) => path === FOLDER || path.startsWith(`${FOLDER}/`);
 function reaches(rel, spec) {
   if (spec === ENTRY || spec.startsWith(`${ENTRY}/`)) return true;
   if (/^\.{1,2}\//.test(spec)) {
-    return (
-      !rel.startsWith(STORE) && inFolder(posix.normalize(posix.join(posix.dirname(rel), spec)))
-    );
+    const target = posix.normalize(posix.join(posix.dirname(rel), spec));
+    return inFolder(target) && !(rel.startsWith(STORE) && REQUEST_SIDE.has(target));
   }
   const path = spec.replace('@erp/records/', 'packages/records/');
   const at = path.lastIndexOf('packages/records/');

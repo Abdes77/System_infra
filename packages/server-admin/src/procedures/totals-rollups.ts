@@ -24,7 +24,9 @@ import {
 import { jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
 import {
+  ACTIVE,
   insertRollup,
+  isActive,
   lockTotals,
   rebuildRollups,
   type StoredRollup,
@@ -48,7 +50,6 @@ const FEATURE = 'totals.rollups';
 /** The reason of a rollup that a staff rebuild replaced. */
 const REBUILT = 'rebuild';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ACTIVE = ['building', 'live'] as const;
 
 type Raise = Record<string, (options?: unknown) => Error>;
 
@@ -59,7 +60,6 @@ const conflict = (errors: unknown, reason: 'exists' | 'busy'): Error =>
 const notFound = (errors: unknown): Error => (errors as Raise).NOT_FOUND?.() as Error;
 
 const iso = (value: Date | null): string | null => (value === null ? null : value.toISOString());
-const isActive = (r: StoredRollup) => r.state === 'building' || r.state === 'live';
 
 /** The runtime row of the tenant; `VALIDATION` for no id, `NOT_FOUND` for no tenant. */
 async function tenantOf(tenantId: string, errors: unknown) {

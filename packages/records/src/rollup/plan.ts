@@ -217,8 +217,9 @@ function addScopeDims(group: Group, needs: Map<string, number> | undefined): voi
 /**
  * Design 2.17: the rollups to keep, to create and to mark unneeded. Only shapes of `types` are
  * planned; roles count for a type when `scopeFieldsOf` maps their read rule. `create` never holds
- * two definitions with one hash, nor a definition an existing rollup has (active, switched off
- * for `no_saving` or by staff, or failed on bad data); staff rollups are never unneeded.
+ * two definitions with one hash, nor a definition an existing rollup has (active, or the last one
+ * made of it was switched off for `no_saving` or by staff, or failed on bad data); staff rollups
+ * are never unneeded.
  */
 export function planRollups(input: PlanInput): PlanResult {
   const types = typesById(input.types);
@@ -250,14 +251,24 @@ export function planRollups(input: PlanInput): PlanResult {
     });
   }
 
-  // Step 7, first half: definitions an existing rollup already has or must not get again.
+  // Step 7, first half: definitions an existing rollup already has or must not get again. Of the
+  // switched-off rollups of a definition the one made last decides (ids are in the order of their
+  // making): a rollup staff switched off and then on again keeps its old row until its data is
+  // deleted, and that row must not hold the definition off for good once the newer one goes away.
   const active = new Map<string, string[]>();
-  const refused = new Set<string>();
+  const lastOff = new Map<string, ExistingRollup>();
   for (const r of input.existing) {
     if (ACTIVE.has(r.state)) active.set(r.defHash, [...(active.get(r.defHash) ?? []), r.id]);
-    else if (r.state === 'disabled' && FINAL_REASONS.has(r.reason ?? '')) refused.add(r.defHash);
+    else {
+      const before = lastOff.get(r.defHash);
+      if (!before || byText(before.id, r.id) < 0) lastOff.set(r.defHash, r);
+    }
+  }
+  const refused = new Set<string>();
+  for (const [hash, r] of lastOff) {
+    if (r.state === 'disabled' && FINAL_REASONS.has(r.reason ?? '')) refused.add(hash);
     // The same definition would fail on the same data every day; staff can rebuild it.
-    else if (r.state === 'failed' && r.reason === 'data') refused.add(r.defHash);
+    else if (r.state === 'failed' && r.reason === 'data') refused.add(hash);
   }
 
   // Step 5: the most used definitions first, within the limits per type and per tenant.
