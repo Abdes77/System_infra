@@ -431,3 +431,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 02:05 UTC: fourth look at bundle 4: OK to merge, no finding (report with all four looks in autobuild/reports/BUNDLE4.review.md on this branch; the commit on 155 has three).
 - 2026-12-24 02:11 UTC: check-in: 26 of 26 held, all sessions working; orders read to 191; 171 at the head, 155 second with GitHub's checks running; main 564ffce5f green.
 - 2026-12-24 02:11 UTC: TUI01 2 of 9 of part A; guess: ready this evening UTC; record page header moved to part B.
+- 2026-12-24 02:15 UTC: bundle 4 at a steady load: p50 26.2 ms against main's 25.1, p95 35.9 against 34.6: K4's latency is the queue. One commit with this figure stays local (73474f7fa, pushed after 155 lands). The database goes to repairs 4.
