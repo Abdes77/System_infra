@@ -122,7 +122,7 @@ export function columnsOf(
     names: fields.map((field) => COLUMNS[field][0]),
     marks: fields.map((field, i) => {
       const type = COLUMNS[field][1];
-      // As text first: the driver would write the JSON text as a JSON string.
+      // As text first; `$n::jsonb` stores the same on every connection (`JSON_TYPES` of packages/db).
       return `$${used + i + 1}::${type === 'jsonb' ? 'text::jsonb' : type}`;
     }),
     params: fields.map((field) => {

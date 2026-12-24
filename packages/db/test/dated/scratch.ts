@@ -14,6 +14,7 @@ import postgres from 'postgres';
 import { afterAll } from 'vitest';
 import { dropDatabase } from '../../../../tools/db/lib.mjs';
 import { localDbEnv } from '../../src/env.ts';
+import { JSON_TYPES } from '../../src/json-types.ts';
 import { defaultMigrationsDir, type MigrateResult, migrate } from '../../src/migrate.ts';
 import { createFromScratchTemplate } from '../../src/testing.ts';
 
@@ -160,7 +161,7 @@ export function scratchDatabases(prefix: string): ScratchDatabases {
       connect: (role = 'migrator') => {
         const url = env[`${ROLE_PREFIX[role]}TENANT_DATABASE_URL`];
         if (!url) throw new Error(`no URL of ${role} for ${name}`);
-        const sql = postgres(url, { max: 1, onnotice: () => {} });
+        const sql = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
         conns.push(sql);
         return sql;
       },

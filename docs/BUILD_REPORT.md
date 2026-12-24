@@ -6884,3 +6884,43 @@ No file was copied and no package added; `jose` became a runtime dependency of `
 **After the merge of `main` (21abb65dc), 23 December 2026, each command alone on the container:** `pnpm verify` exit 0 (1,883 test files and 78,114 tests passed, 27 files and 50 tests skipped, 1,809 s); `pnpm test:e2e` exit 0, 190 passed; `pnpm check:licences` exit 0; K1 0 leaks in 3,174 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54); K2 100 %, 19,052 of 19,052; K4 0 failed of 5,110 (p50 40 ms, p95 2,052 ms), 0 jobs lost or run twice; K6 navigation p95 60.8 ms, shell 321.44 kB gzip, target met, the shell 1.71 kB larger than `main`'s last recorded reading (319.73 kB).
 
 **After the second merge of `main` (0f71ee659) and the repair of the first hop of a sign-in, 24 December 2026, each command alone on the container:** `pnpm verify` exit 0 (1,928 test files and 79,653 tests passed, 28 files and 51 tests skipped, 1,894 s); K1 0 leaks in 3,181 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54); K2 100 %, 19,063 of 19,063. K4, K6 and `pnpm test:e2e` were not repeated after this merge: their readings are those above.
+
+## Keeper's repairs 1b: one JSON encoding (24 December 2026)
+
+The fault, the repair and the open proposal: `autobuild/FINDINGS.md`; the rulings: `docs/DECISIONS.md`; the review:
+`autobuild/reports/keeper-repairs-1b.review.md`. No hosted database was read.
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+- Order with migration 5984 (track TUI08, turns the old rows into objects; not pushed when this was written):
+  either order is safe. The new servers read both forms. An old server reads objects right, and only its staff
+  screens read the string form right, so 5984 run first repairs old servers too.
+- Best order: this release first, then 5984 once the last old server (client and admin) has stopped. Until it
+  stops, an old admin server still stores a string when staff save a plan's description or a trial offer's limits.
+  If 5984 ran before that, a row saved in between stays a string. A migration runs once, so its statement then
+  has to be sent again in a later migration.
+- Side by side: a new server stores objects, an old one strings. A public, active plan saved as a string gives a
+  500 from `billing.plans` on the old client servers only (where `billing.self_service` is on), as today. A trial
+  on an offer in the old form gets the offer's limits from a new client server and the plan's from an old one,
+  until the last old one stops.
+- What changes for customers: the limits staff set on a trial offer start to hold for the trials that run on it,
+  from the first new client server on, or from 5984 if that runs first. Every key of the offer wins over the plan:
+  a lower limit, a higher one, and one the plan does not have. Ended offers count too, because a running trial
+  keeps its offer. The offers this touches, before 5984 (superuser or migrator, platform database; `tenants`
+  counts every workspace that started on the offer, also those no longer in trial):
+
+  ```sql
+  select o.id, o.scope, o.code, o.plan_key, o.status, o.limits #>> '{}' as limits,
+         count(*) as tenants
+    from platform.trial_offers o
+    join platform.tenant_billing b on b.trial_offer_id = o.id
+   where jsonb_typeof(o.limits) = 'string'
+   group by o.id;
+  ```
+
+- The tolerant reads may go when both counts are 0 after the last old server stopped:
+  `select count(*) from platform.plans where jsonb_typeof(description) = 'string'` and
+  `select count(*) from platform.trial_offers where jsonb_typeof(limits) = 'string'`.
+- Going back to the old build breaks nothing new: it reads the objects stored meanwhile. The old faults come back
+  for rows still in the old form (the 500, and trial limits that do not hold), and its admin server stores strings
+  again, so 5984's statement has to be sent again after the next release.

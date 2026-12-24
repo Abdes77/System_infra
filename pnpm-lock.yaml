@@ -1592,6 +1592,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(pg@8.23.1)(postgres@4.2.0)
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       fflate:
         specifier: 'catalog:'
         version: 0.8.4
@@ -1751,6 +1754,9 @@ importers:
 
   packages/tax:
     devDependencies:
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

@@ -146,7 +146,7 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
           async saveState(state) {
             await sql.unsafe(
               `update ${table} set state = $2::jsonb, updated_at = now() where id = $1`,
-              [step.id, sql.json(state)],
+              [step.id, state === null ? null : JSON.stringify(state)],
             );
             ctx.state = state;
           },

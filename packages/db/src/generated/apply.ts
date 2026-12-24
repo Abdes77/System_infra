@@ -796,7 +796,7 @@ async function indexFailed(
     if (failed) {
       await tx.unsafe(
         'update tenant.record_type_placements set last_error = $2::jsonb where type_id = $1',
-        // An object: the driver serialises a jsonb parameter itself.
+        // An object: the connection encodes a jsonb parameter once (json-types.ts).
         [row.typeId, { code: 'index_failed', fieldId }],
       );
     }
@@ -1026,7 +1026,7 @@ async function applyOne(
           row.typeId,
           now.pending,
           now.state,
-          // An object or null: the driver serialises a jsonb parameter itself.
+          // An object or null: the connection encodes a jsonb parameter once (json-types.ts).
           (error ?? now.lastError) as postgres.JSONValue,
         ],
       ),

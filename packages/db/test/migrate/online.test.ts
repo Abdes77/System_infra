@@ -60,6 +60,29 @@ describe('db:online', () => {
     expect(seen).toHaveLength(2);
   });
 
+  it('saves any state as the value it is, a text too', async () => {
+    const states: Json[] = [{ n: 1 }, [1, 'b'], 'abc', '12', '{"n":1}', 12, true];
+    current = scratch();
+    const s = current;
+    const step: OnlineStep = {
+      id: '0001_states',
+      async run(ctx: OnlineStepContext) {
+        for (const state of states) {
+          await ctx.saveState(state);
+          expect((await savedState(s, step.id))?.state).toEqual(state);
+        }
+        await ctx.saveState(null as unknown as Json);
+      },
+    };
+    await runOnline(options(s, [step]));
+    // Null is no state at all, not a JSON null.
+    const [row] = await s.sql.unsafe(
+      `select state is null as none from ${s.meta}.online_steps where id = $1`,
+      [step.id],
+    );
+    expect(row?.none).toBe(true);
+  });
+
   it('runs steps in order and stops at the first one that fails', async () => {
     current = scratch();
     const s = current;
