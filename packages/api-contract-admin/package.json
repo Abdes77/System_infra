@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./roles": "./src/roles.ts"
+    "./roles": "./src/roles.ts",
+    "./trial-defaults": "./src/trial-defaults.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

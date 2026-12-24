@@ -4,6 +4,8 @@
 // the audit rows, and the permissions. Plans and offers made here have unique keys and are removed.
 
 import type { TrialOffer } from '@erp/api-contract-admin';
+import { TRIAL_DEFAULTS } from '@erp/api-contract-admin/trial-defaults';
+import { platformApi } from '@erp/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { removeTestRows } from '../plans/support.ts';
@@ -14,6 +16,7 @@ import {
   newTenant,
   removeOffers,
   setTrialEnd,
+  setTrialOffer,
   sql,
   staffAuditRows,
   testKey,
@@ -270,6 +273,142 @@ describe('trials.offers.save', () => {
     const res = await call('trials.offers.save', campaign(planKey, { code, days: 0 }));
     expect(res.status).toBe(422);
     expect(await sql('select 1 from platform.trial_offers where code = $1', [code])).toEqual([]);
+  });
+});
+
+describe('the guards of a trial (limits against its abuse)', () => {
+  /** What the server sets where staff set nothing, written out: a change of it is a decision. */
+  const GUARDS = {
+    'email.external': 0,
+    'ai.tokens_month': 200_000,
+    'storage.bytes': 1_073_741_824,
+    'rate.key': 60,
+  };
+
+  /** An offer as a save before this rule could leave it: `limits` as given, guards or not. */
+  async function oldOffer(planKey: string, limits: Record<string, number>): Promise<TrialOffer> {
+    const offer = await saveOffer(campaign(planKey));
+    await sql('update platform.trial_offers set limits = $2::text::jsonb where id = $1::uuid', [
+      offer.id,
+      JSON.stringify(limits),
+    ]);
+    return { ...offer, limits };
+  }
+  const change = (offer: TrialOffer, over: Record<string, unknown> = {}) =>
+    saveOffer(campaign(offer.planKey, { id: offer.id, code: offer.code, ...over }));
+  const storedLimits = async (id: string): Promise<unknown> => {
+    const [row] = await sql(
+      'select limits::text as limits from platform.trial_offers where id = $1::uuid',
+      [id],
+    );
+    return JSON.parse((row as { limits: string }).limits);
+  };
+
+  it('the shared defaults are those of the columns in the database', async () => {
+    const planKey = await newPlan();
+    const id = crypto.randomUUID();
+    offers.push(id);
+    await sql(
+      `insert into platform.trial_offers (id, scope, plan_key, days, card_required, created_by)
+       values ($1::uuid, 'plan', $2, 7, false, $3::uuid)`,
+      [id, planKey, owner.staffId],
+    );
+    const [row] = await sql(
+      `select limits::text as limits, array_to_json(features_off)::text as off
+         from platform.trial_offers where id = $1::uuid`,
+      [id],
+    );
+    const { limits, off } = row as { limits: string; off: string };
+    expect({ limits: JSON.parse(limits), featuresOff: JSON.parse(off) }).toEqual(TRIAL_DEFAULTS);
+    expect(TRIAL_DEFAULTS).toEqual({ limits: GUARDS, featuresOff: ['domains.custom'] });
+  });
+
+  it.each([
+    ['none', undefined, GUARDS],
+    ['{}', {}, GUARDS],
+    ['one that is no guard', { 'records.count': 100 }, { ...GUARDS, 'records.count': 100 }],
+    [
+      'a lower and a higher guard',
+      { 'rate.key': 5, 'email.external': 25 },
+      { ...GUARDS, 'rate.key': 5, 'email.external': 25 },
+    ],
+    ['a guard of 0', { 'ai.tokens_month': 0 }, { ...GUARDS, 'ai.tokens_month': 0 }],
+  ] as [string, Record<string, number> | undefined, Record<string, number>][])(
+    'a new offer with the limits: %s',
+    async (_name, limits, stored) => {
+      const offer = await saveOffer(campaign(await newPlan(), { limits }));
+      expect(offer.limits).toEqual(stored);
+      expect(await storedLimits(offer.id)).toEqual(stored);
+    },
+  );
+
+  it.each([
+    // Left out: the stored ones stay, an explicit value of staff among them.
+    ['none', undefined, { ...GUARDS, 'email.external': 25, 'records.count': 100 }],
+    ['{}', {}, GUARDS],
+    ['one that is no guard', { 'records.count': 7 }, { ...GUARDS, 'records.count': 7 }],
+    [
+      'a higher guard',
+      { 'storage.bytes': 5_000_000_000 },
+      { ...GUARDS, 'storage.bytes': 5_000_000_000 },
+    ],
+  ] as [string, Record<string, number> | undefined, Record<string, number>][])(
+    'a change with the limits: %s',
+    async (_name, limits, stored) => {
+      const offer = await saveOffer(
+        campaign(await newPlan(), { limits: { 'email.external': 25, 'records.count': 100 } }),
+      );
+      expect((await change(offer, { limits, days: 21 })).limits).toEqual(stored);
+      expect(await storedLimits(offer.id)).toEqual(stored);
+    },
+  );
+
+  it('an old offer without guards gets them at its next save, and the trials on it with it', async () => {
+    const offer = await oldOffer(await newPlan(), { 'rate.key': 500 });
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, 5);
+    await setTrialOffer(tenantId, offer.id);
+    const limits = async () => (await platformApi('admin').billing_state(tenantId)).trialLimits;
+    expect(await limits()).toEqual({ 'rate.key': 500 });
+    const saved = await change(offer, { days: 21 });
+    expect(saved).toMatchObject({ days: 21, limits: { ...GUARDS, 'rate.key': 500 } });
+    expect(await limits()).toEqual({ ...GUARDS, 'rate.key': 500 });
+  });
+
+  it('limits that staff set hold in the trial, also those once stored as one JSON string', async () => {
+    const own = { 'email.external': 25, 'rate.key': 5 };
+    const offer = await saveOffer(campaign(await newPlan(), { limits: own }));
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, 5);
+    await setTrialOffer(tenantId, offer.id);
+    const limits = async () => (await platformApi('admin').billing_state(tenantId)).trialLimits;
+    expect(await limits()).toEqual({ ...GUARDS, ...own });
+    await sql('update platform.trial_offers set limits = to_jsonb($2::text) where id = $1::uuid', [
+      offer.id,
+      JSON.stringify(own),
+    ]);
+    expect((await change(offer, { days: 21 })).limits).toEqual({ ...GUARDS, ...own });
+    expect(await limits()).toEqual({ ...GUARDS, ...own });
+  });
+
+  it('the features off: the default when a new offer leaves them out, an empty list stands', async () => {
+    const planKey = await newPlan();
+    expect((await saveOffer(campaign(planKey, { limits: {} }))).featuresOff).toEqual([
+      'domains.custom',
+    ]);
+    const none = await saveOffer(campaign(planKey, { featuresOff: [] }));
+    expect(none.featuresOff).toEqual([]);
+    expect((await change(none)).featuresOff).toEqual([]);
+  });
+
+  it('the audit row says what was stored, not only what was sent', async () => {
+    const offer = await saveOffer(campaign(await newPlan(), { limits: { 'records.count': 100 } }));
+    await change(offer, { featuresOff: [], limits: { 'email.external': 25 } });
+    const rows = await staffAuditRows(owner.staffId, `trial_offer:${offer.id}`);
+    expect(rows.map((row) => JSON.parse(row.detail as string).stored)).toEqual([
+      { featuresOff: ['domains.custom'], limits: { ...GUARDS, 'records.count': 100 } },
+      { featuresOff: [], limits: { ...GUARDS, 'email.external': 25 } },
+    ]);
   });
 });
 

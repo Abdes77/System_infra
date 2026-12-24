@@ -1377,8 +1377,13 @@ export const trialOfferSaveInputSchema = z.object({
   email: z.string().nullable().optional(),
   days: z.number().int(),
   cardRequired: z.boolean(),
-  /** Omitted: the column's default for a new offer, unchanged for an edit. */
+  /** Omitted: `TRIAL_DEFAULTS` (./trial-defaults.ts) for a new offer, unchanged for an edit. */
   featuresOff: z.array(z.string()).optional(),
+  /**
+   * Omitted: the defaults for a new offer, unchanged for an edit. Given: all limits of the offer,
+   * but a guard of `TRIAL_DEFAULTS.limits` that is absent, here or in the edited offer, is stored
+   * with its default.
+   */
   limits: z.record(z.string(), z.number().int()).optional(),
   maxUses: z.number().int().nullable().optional(),
   validUntil: z.string().nullable().optional(),

@@ -10,6 +10,7 @@ import {
   type TrialOfferSaveInput,
   trialOfferSaveInputSchema,
 } from '@erp/api-contract-admin';
+import { TRIAL_DEFAULTS, withTrialGuards } from '@erp/api-contract-admin/trial-defaults';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -24,7 +25,6 @@ import {
   offerState,
   offersQuery,
   signupLink,
-  TRIAL_DEFAULTS,
   validateTrialsSearch,
 } from '../src/routes/trials/queries';
 import {
@@ -228,6 +228,7 @@ beforeEach(() => {
     const next = offer({
       ...(current ?? { uses: 0, createdAt: '2026-12-04T00:00:00.000Z' }),
       ...(values as Partial<TrialOffer>),
+      limits: withTrialGuards(values.limits ?? current?.limits ?? {}),
       id: id ?? 'o9',
       version: `${current?.version ?? 'v'}+`,
     });
@@ -503,6 +504,59 @@ describe('a new offer', () => {
     const { 'email.external': _, ...rest } = TRIAL_DEFAULTS.limits;
     expect(lastSaved()).toMatchObject({ featuresOff: [] });
     expect(lastSaved().limits).toEqual(rest);
+  });
+
+  it('says that a guard that is not in the list is set to its default by a save', async () => {
+    const told = (...keys: string[]) =>
+      tx('trialsPage.guardsFilled', {
+        limits: keys
+          .map((key) => {
+            const amount = new Intl.NumberFormat('en').format(TRIAL_DEFAULTS.limits[key] ?? -1);
+            return `${tx(`limitNames.${key.replaceAll('.', '_')}`)}: ${amount}`;
+          })
+          .join(', '),
+      });
+    const toAdd = () => field(dialog(), label('newLimit'));
+    const help = () => {
+      const id = toAdd().getAttribute('aria-describedby');
+      return id ? dialog().querySelector(`[id="${id}"]`)?.textContent : undefined;
+    };
+    const remove = (key: string) =>
+      click(button(dialog(), tx('trialsPage.removeLimit', { name: tx(`limitNames.${key}`) })));
+    await draw();
+    await openNew();
+    expect(help()).toBeUndefined();
+    await remove('ai_tokens_month');
+    // The focus is on the control that carries it, so a screen reader says it at once.
+    expect(document.activeElement).toBe(toAdd());
+    expect(help()).toBe(told('ai.tokens_month'));
+    await remove('email_external');
+    expect(help()).toBe(told('email.external', 'ai.tokens_month'));
+    await choose(toAdd(), 'email.external');
+    await click(button(dialog(), label('addLimit')));
+    await type(field(dialog(), tx('limitNames.email_external')), '20');
+    expect(help()).toBe(told('ai.tokens_month'));
+    await type(field(dialog(), named('code')), 'open');
+    await choose(planSelect(), 'pro');
+    await type(field(dialog(), named('days')), '7');
+    await save();
+    // What was said is what the offer has when it is opened again.
+    await openOffer('open');
+    expect(field(dialog(), tx('limitNames.ai_tokens_month')).value).toBe('200000');
+    expect(field(dialog(), tx('limitNames.email_external')).value).toBe('20');
+    expect(help()).toBeUndefined();
+  });
+
+  it('an old offer without the guards says so where it can be saved, and only there', async () => {
+    const start = tx('trialsPage.guardsFilled', { limits: '' }).slice(0, 30);
+    await draw();
+    await openOffer('spring-24');
+    expect(dialog().textContent).toContain(start);
+    await page.unmount();
+    fake.permissions = ['tenants.read'];
+    await draw();
+    await click(button(page.host, tx('trialsPage.viewName', { who: 'spring-24' })));
+    expect(dialog().textContent).not.toContain(start);
   });
 
   it('says at a limit what 0 does where 0 does not block, as the page of a plan does', async () => {
