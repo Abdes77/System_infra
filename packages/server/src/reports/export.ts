@@ -19,7 +19,7 @@ import { type BuiltDocument, PrintLimitError } from '@erp/print';
 import { buildXlsx } from '@erp/print/xlsx';
 import type { ScopeValue } from '@erp/records/expr';
 import { renderPdf } from '../adapters/pdf.ts';
-import { permissionsVersion } from '../context.ts';
+import { accessVersion } from '../context.ts';
 import { exportAccess, printAccess } from '../print/access.ts';
 import { type BuildNotice, type BuiltPrint, buildPrint } from '../print/build.ts';
 import { PrintDeadlineError, PrintRenderError } from '../print/load.ts';
@@ -68,7 +68,7 @@ export interface ExportedReport {
   contentType: string;
   /** Catalog keys and counts only. */
   notices: BuildNotice[];
-  /** The `permissionsVersion` of the access the file was built with (design 2.19, T10AS12). */
+  /** The `accessVersion` of the access the file was built with (design 2.19, T10AS12). */
   permVersion: number;
 }
 
@@ -151,10 +151,7 @@ export async function exportReport(
     }),
   );
   inTime();
-  const permVersion = permissionsVersion(
-    found.access.config.heldRoleIds,
-    found.access.configVersion,
-  );
+  const permVersion = accessVersion(found.access);
 
   if (format === 'xlsx') {
     const bytes = await inLimits(() => buildXlsx(built.sheets ?? []));

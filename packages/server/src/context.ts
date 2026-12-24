@@ -219,6 +219,17 @@ export interface MemberAccess {
 }
 
 /**
+ * `permissionsVersion` of an access (permissions.md §7.5): the roles it holds, its configuration
+ * version and the attributes it was built with. The one place that puts the three together: what
+ * a request answers as its number and what a made file is recorded and judged by are the same.
+ */
+export function accessVersion(
+  access: Pick<MemberAccess, 'config' | 'configVersion' | 'attributesHash'>,
+): number {
+  return permissionsVersion(access.config.heldRoleIds, access.configVersion, access.attributesHash);
+}
+
+/**
  * The access of one member, the one way it is built: `config`, `schema` and `policy` from
  * `loadAccess` (the roles the member holds, read through the role cache), and the record store
  * bound to them and to `actor`. A request (`withAccess`) and a job that reads as a member

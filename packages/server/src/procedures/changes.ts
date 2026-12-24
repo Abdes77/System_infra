@@ -5,7 +5,7 @@
 // `withAccess` as for any procedure) only for the database way. Everything a database answer
 // names comes from the caller's own store (`feed/filter.ts`); the two versions are those of
 // `me.get`.
-import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, permissionsVersion } from '../context.ts';
+import { accessVersion, PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../context.ts';
 import { type PollOptions, pollChanges, type SinceCaller } from '../feed/since.ts';
 import { type RequestContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -20,11 +20,7 @@ function sinceCallerOf(context: RequestContext): SinceCaller {
     policy: ctx.policy,
     store: ctx.store,
     userId: ctx.user.id,
-    permissionsVersion: permissionsVersion(
-      ctx.config.heldRoleIds,
-      ctx.configVersion,
-      ctx.attributesHash,
-    ),
+    permissionsVersion: accessVersion(ctx),
     configVersion: ctx.configVersion,
   };
 }

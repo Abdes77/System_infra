@@ -28,7 +28,7 @@ import {
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
-import { PREVIEW_HEADER, permissionsVersion, previewOptions } from '../context.ts';
+import { accessVersion, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import type { TenantContext } from '../middleware/context.ts';
 
 /** How long an output is kept after it was asked for. */
@@ -245,7 +245,8 @@ export interface StoredOutputFile {
  * row's when given.
  * `permVersion` is the `permissionsVersion` of the access the file was built with (design 2.19:
  * the one "recorded when it was made"); it replaces the one of the request, which the person's
- * roles or a publish may have changed before the job ran. Without it the row keeps its own.
+ * roles, units, groups or a publish may have changed before the job ran. Without it the row keeps
+ * its own.
  * Answers the row, or null when it is no longer the person's running row with that file (then
  * nothing is written).
  */
@@ -427,7 +428,7 @@ export async function copyAllowed(
   // Judged on the person's own published access only: under a preview the roles and the version
   // of `ctx` may be others' (a preview as the roles a file was made under would pass the rule).
   if (isPreviewRequest(ctx)) throw downloadRefusal('print_preview');
-  const { config, configVersion, store } = ctx;
+  const { store } = ctx;
   if (
     row.state !== 'done' ||
     !row.fileId ||
@@ -436,7 +437,7 @@ export async function copyAllowed(
   ) {
     throw downloadRefusal('print_not_ready');
   }
-  if (row.permVersion !== permissionsVersion(config.heldRoleIds, configVersion)) {
+  if (row.permVersion !== accessVersion(ctx)) {
     throw downloadRefusal('print_stale');
   }
   // Any file about one record follows that record (permissions.md §5.2), whatever its source: a
@@ -462,9 +463,10 @@ export async function copyAllowed(
  *   `{ path: 'outputId', code: 'print_preview' }`;
  * - state `done` with a file and not past `expires_at`, else `ValidationError`
  *   `{ path: 'outputId', code: 'print_not_ready' }`;
- * - the row's `perm_version` equal to the caller's `permissionsVersion` now (their held roles and
- *   the configuration version of this request), and for a file about one record (whatever its
- *   source: a print or a report export), the caller's `store.get` of that record still a row;
+ * - the row's `perm_version` equal to the caller's `accessVersion` now (their held roles, the
+ *   configuration version of this request and, when a role of the configuration reads them, their
+ *   units, groups and colleagues: permissions.md §7.5), and for a file about one record (whatever
+ *   its source: a print or a report export), the caller's `store.get` of that record still a row;
  *   else `{ path: 'outputId', code: 'print_stale' }`.
  *
  * Answers the row; the caller signs the download.

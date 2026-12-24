@@ -2,7 +2,9 @@
 // - templates: the print templates of the caller's resolved configuration for one record type.
 // - preview: the document of a template for one record, built in the request with the request's
 //   own access (so the builder's preview header is honoured exactly as `withAccess` decided) and
-//   the logo of `brandingOf`; `strictProblems` are the hidden used fields of a `legal` template.
+//   the logo of `brandingOf`; `strictProblems` are the hidden used fields of a `legal` template,
+//   for a caller whose own published grants hold `config.edit.pages` only: anyone else gets `[]`,
+//   not a word about a field hidden from them.
 // - render: asks for the PDF. `FORBIDDEN` for a record the caller reads but may not export (design
 //   part 12, 2.14); the job builds the document under the caller's export rules. Refused under an
 //   honoured preview header (a kept file is a copy, so it comes only from the published
@@ -11,7 +13,8 @@
 //   claims the `commandId` (a repeat answers the first output), counts the caller's `queued` and
 //   `running` outputs (10 at most), creates the row with the caller's `permissionsVersion`, and
 //   queues the job `print.render`, which makes the file as the caller.
-// - outputGet, outputList: the caller's own rows only (`user_id` in every statement).
+// - outputGet, outputList: the caller's own rows only (`user_id` in every statement), without the
+//   notice of hidden fields a report's row may hold.
 // - outputDownload: `outputForDownload` (the copy rule of permissions.md §5.2, judged on the
 //   caller's own published access: refused with `print_preview` under an honoured preview header),
 //   `FORBIDDEN` when the caller may no longer export the output's record (design part 12, 2.14),
@@ -46,7 +49,7 @@ import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
 import { pdfRendererMode } from '../adapters/pdf.ts';
 import { brandingOf } from '../branding.ts';
-import { permissionsVersion } from '../context.ts';
+import { accessVersion } from '../context.ts';
 import { cleanFileName } from '../files/detect.ts';
 import { PRINT_RENDER_JOB } from '../jobs/print-render.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -135,13 +138,17 @@ function templateOf(ctx: TenantContext, pageId: string) {
 const titleOf = (config: ResolvedConfig, row: OutputRow): string =>
   titleOfPage(config, row.pageId, row.lang);
 
-/** The notices of a row: catalog keys and counts only. */
+/** The notice that counts the fields hidden from the person: never answered, also of old rows. */
+const HIDDEN_FIELDS_NOTICE = 'reports:notice.hidden';
+
+/** The notices of a row a person is told: catalog keys and counts only, nothing about hidden fields. */
 function noticesOf(value: Json): { key: string; count: number }[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((n) => {
     const o = n as { key?: unknown; count?: unknown } | null;
     return o &&
       typeof o.key === 'string' &&
+      o.key !== HIDDEN_FIELDS_NOTICE &&
       typeof o.count === 'number' &&
       Number.isInteger(o.count)
       ? [{ key: o.key, count: o.count }]
@@ -327,7 +334,11 @@ export const print = {
         dir: doc.dir,
         title: built.title,
         notices: built.notices,
-        strictProblems: found.settings.legal === true ? built.hiddenFieldIds : [],
+        // Their own published grants (`ctx.grants`), never those of a preview's configuration.
+        strictProblems:
+          found.settings.legal === true && ctx.grants['config.edit.pages'] === true
+            ? built.hiddenFieldIds
+            : [],
       };
     }),
   ),
@@ -389,7 +400,7 @@ export const print = {
         throw refuse('pageId', 'print_unavailable');
       }
       const logoFileId = (await brandingOf(ctx.tenant)).logoFileId ?? null;
-      const permVersion = permissionsVersion(ctx.config.heldRoleIds, ctx.configVersion);
+      const permVersion = accessVersion(ctx);
       const pageId = found.page.id;
       const recordId = record.id;
       const outputId = newId();

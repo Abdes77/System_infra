@@ -35,7 +35,7 @@ import { jobEvent } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
 import { pdfRendererMode } from '../adapters/pdf.ts';
-import { permissionsVersion } from '../context.ts';
+import { accessVersion } from '../context.ts';
 import { REPORTS_EXPORT_PDF_JOB, REPORTS_EXPORT_XLSX_JOB } from '../jobs/reports-export.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { createOutput, isPreviewRequest, type OutputFormat } from '../print/outputs.ts';
@@ -172,7 +172,7 @@ export const reports = {
       if (objectStore() === null || (format === 'pdf' && pdfRendererMode() === null)) {
         throw refuse('pageId', 'print_unavailable');
       }
-      const permVersion = permissionsVersion(ctx.config.heldRoleIds, ctx.configVersion);
+      const permVersion = accessVersion(ctx);
       const pageId = page.id;
       const outputId = newId();
       const ids = { outputId, pageId, format };

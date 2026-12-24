@@ -22,7 +22,7 @@ export const PRINT_OUTPUT_LIST_DEFAULT = 20;
 export const printOutputStateSchema = z.enum(['queued', 'running', 'done', 'failed', 'expired']);
 export type PrintOutputState = z.infer<typeof printOutputStateSchema>;
 
-/** A catalog key of the print namespace and how often it applied; never record data. */
+/** A catalog key and how often it applied; never record data, never a word about hidden fields. */
 export const printNoticeSchema = z.object({ key: z.string(), count: z.number().int() });
 
 /** One file a person asked for, as that person sees it. */
@@ -80,7 +80,9 @@ export const print = {
   /**
    * The document of a template for one record, built in the request as the caller may see it
    * (with the builder's preview header, as the preview rules say). `strictProblems` lists the
-   * hidden fields the template uses when it is marked `legal`, else it is empty.
+   * fields hidden from the caller that a template marked `legal` uses, for a caller whose own
+   * published grants hold `config.edit.pages`; for anyone else, and for any other template, it is
+   * empty: that a hidden field exists is not said.
    */
   preview: procedure({ ...templates, effect: 'read' })
     .input(z.object(docInput))
@@ -135,7 +137,8 @@ export const print = {
   /**
    * A 60-second download link of one of the caller's own files. `VALIDATION`
    * `{ path: 'outputId', code }`: `print_not_ready` until it is `done` and after it expired;
-   * `print_stale` when the caller's permissions changed since it was made (roles, a publish) or
+   * `print_stale` when the caller's permissions changed since it was made (roles, a publish, and
+   * where a role reads them their units, the units below, groups, colleagues or first unit) or
    * the record is no longer theirs to read: the file is made again; `print_preview` under the
    * builder's preview header when the server honours it (the rule is judged on the caller's own
    * published access, never a preview's).
