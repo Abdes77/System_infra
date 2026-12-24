@@ -74,6 +74,9 @@ Every new screen and state of the track scanned and seen (`autobuild/SPEC.md` se
 - Every `@erp/ui` part a lazy page uses lands in the first load today; chain A repairs it (`packages/ui/package.json` stays untouched). When you use a part that no
   page used before, name it in the report with the bytes `pnpm kpi:k6` shows for it (copy `autobuild/kpi.json` before and put it back after).
 - `DialogContent` of `@erp/ui` sits off centre in right-to-left: a dialog of yours takes the class `rtl:translate-x-1/2` as `views/settings/legal-entities.tsx` has it (said in the report; the shared part is not changed here).
+- **The `Verify:` line comes only from this step's own run**: its files are named after the step (`verify-<step id>.log`, `.done`), the `.done` file is deleted before the start and read only after
+  the log ends with `verify: ok in ... s`. A scratch folder is shared with earlier steps and holds their old files (S03's first report quoted the run of the step before). Never copy a file from there into the tree unless you wrote it in this step. You wait for the end of verify yourself: when you end, it is killed.
+- Learned in S03's review: a dialog stays open while its call runs, so that a refusal is seen; it never stays on "Loading…" after a refusal; after each change the list is read again.
 
 ## Out of scope
 

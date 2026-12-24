@@ -79,6 +79,10 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
   page used before, name it in the report with the bytes `pnpm kpi:k6` shows for it.
 - `DialogContent` of `@erp/ui` sits off centre in right-to-left: a dialog of yours takes the class `rtl:translate-x-1/2` as `views/settings/legal-entities.tsx` has it (said in the report; the shared part is not changed here).
 - Main has the field type `legalEntity` (pull request 158). If main is in this branch by now, every screen of this track that lists field types has its entry for it, and the whole of `packages/server` is tested; if not, the report says so under `Open:` for the merge at closing.
+- **The `Verify:` line comes only from this step's own run**: its files are named after the step (`verify-<step id>.log`, `.done`), the `.done` file is deleted before the start and read only after
+  the log ends with `verify: ok in ... s`. A scratch folder is shared with earlier steps and holds their old files (S03's first report quoted the run of the step before). Never copy a file from there into the tree unless you wrote it in this step. You wait for the end of verify yourself: when you end, it is killed.
+- Learned in S03's review: a dialog stays open while its call runs, so that a refusal is seen; it never stays on "Loading…" after a refusal; after each change the list is read again.
+- If main is merged by now (order 198): tests that call the audit or schedule procedures give `calendarBusy`; our lists of limits, field types, restore kinds and connection uses have main's new entries; a fake a test closes gives the shared one back; the whole of `packages/server` runs on a rebuilt `erp_test`. The menu entries stand in one place, since TUI01's part A may come later than this step.
 
 ## Out of scope
 

@@ -39,3 +39,8 @@ key. The check is not touched. The names changed in the spec, the plan and the o
 
 The open briefs say: rebuild the local test database before a full verify, await every promise in tests, no call of a procedure named `bind` and
 the like, name the bytes of a newly used `@erp/ui` part. S15b and the merge at closing look at the field type `legalEntity`.
+
+## Orders 182, 186, 193 and 198, and the lessons of S03
+
+The open briefs say that the `Verify:` line comes from the step's own files only (S03's first report quoted an older run and was sent back; the
+true run took 1,845 s), how a dialog behaves while its call runs, which members an import line may have, and what the merge of main needs.
