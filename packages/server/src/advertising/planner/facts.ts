@@ -3,19 +3,35 @@
 // brands. Pure. Where a rule cannot decide, the answer is null.
 import { comparable } from '@erp/knowledge';
 import type { BusinessFact } from './knowledge.ts';
-import { isPersonal, withoutPersons } from './persons.ts';
+import { personBehind, personsBy, withoutPersonsIn } from './persons.ts';
 import type { Found } from './proven.ts';
-import { finder, read, sentencesOf } from './sentences.ts';
+import {
+  finder,
+  lettersIn,
+  Passage,
+  passagesOf,
+  type ReadSentence,
+  smallWordsIn,
+  textOf,
+  wordMap,
+} from './sentences.ts';
 import customers from './words/customers.json' with { type: 'json' };
 import languages from './words/languages.json' with { type: 'json' };
 
 export type FactLanguage = 'en' | 'es' | 'other';
 
-const LISTS: readonly [FactLanguage, ReadonlySet<string>][] = [
-  ['en', new Set(languages.en.map(comparable))],
-  ['es', new Set(languages.es.map(comparable))],
-  ['other', new Set(languages.other.map(comparable))],
-];
+const LISTS = ['en', 'es', 'other'] as const satisfies readonly FactLanguage[];
+/** No word stands in two of the lists. */
+const languageOfWord = wordMap<FactLanguage>(
+  LISTS.flatMap((language) =>
+    languages[language].map((word) => [comparable(word), language] as const),
+  ),
+);
+/** Latin letters and what is no letter at all, a run at a time. */
+const LATIN = /[\0-\xb4\xb6-\u024f\u2000-\u206f\u20a0-\u20cf\u2190-\u2bff]+/g;
+const OTHER_LETTERS = /(?!\p{Script=Latin})\p{L}/gu;
+/** "Ⅳ": of the Latin script, and no letter. */
+const LATIN_NUMERALS = /(?!\p{L})\p{Script=Latin}/gu;
 
 /** The one with more than each of the others; a tie or nothing at all: null. */
 function leader(counts: readonly [FactLanguage, number][]): FactLanguage | null {
@@ -23,22 +39,32 @@ function leader(counts: readonly [FactLanguage, number][]): FactLanguage | null 
   return first && first[1] > (second?.[1] ?? 0) ? first[0] : null;
 }
 
-function voteOf({ title, content }: BusinessFact): FactLanguage | null {
-  const text = `${title}\n${content}`;
-  const letters = text.match(/\p{L}/gu)?.length ?? 0;
-  const latin = text.match(/\p{Script=Latin}/gu)?.length ?? 0;
-  if (letters - latin > letters / 2) return 'other';
-  const words = comparable(text).split(' ');
-  return leader(
-    LISTS.map(([language, list]) => [language, words.filter((word) => list.has(word)).length]),
-  );
+function isOtherScript(text: string): boolean {
+  const rest = text.replaceAll(LATIN, '');
+  const others = rest === '' ? 0 : (rest.match(OTHER_LETTERS)?.length ?? 0);
+  if (others === 0) return false;
+  const numerals = rest.match(LATIN_NUMERALS)?.length ?? 0;
+  return others - numerals > lettersIn(text) / 2;
+}
+
+function voteOf(fact: BusinessFact): FactLanguage | null {
+  if (isOtherScript(`${fact.title}\n${fact.content}`)) return 'other';
+  const counts = { en: 0, es: 0, other: 0 };
+  const { title, content } = passagesOf(fact);
+  for (const { words } of [title.text, content.text]) {
+    for (const word of words) {
+      const language = languageOfWord(word);
+      if (language) counts[language] += 1;
+    }
+  }
+  return leader(LISTS.map((language) => [language, counts[language]]));
 }
 
 /** 'other' is clearly another language; null is no clear answer, which the caller may fill. */
 export function languageOf(facts: readonly BusinessFact[]): FactLanguage | null {
   const votes = facts.map(voteOf);
   return leader(
-    LISTS.map(([language]) => [language, votes.filter((vote) => vote === language).length]),
+    LISTS.map((language) => [language, votes.filter((vote) => vote === language).length]),
   );
 }
 
@@ -48,10 +74,26 @@ const LONGEST_BRAND = 40;
 const MOST_BRANDS = 60;
 /** Between two names of a list. */
 const BETWEEN = /[,;&]|(?<!\S)(?:and|y)(?!\S)/iu;
+const BETWEEN_AT = new RegExp(BETWEEN.source, 'iuy');
 const EDGES = /^[^\p{L}\p{N}]+|(?<![^\p{L}\p{N}])[^\p{L}\p{N}]+$/gu;
+
+/** Nothing stands at its edges; most tokens are such. */
+const IS_WORD = /^[A-Za-z\d](?:\S*[A-Za-z\d])?$/;
+const BEGINS_NAME = /[\p{Lu}\p{Lt}\p{N}]/u;
+
+const personsOfNobody = personsBy({ kind: 'services', names: [] });
+/**
+ * Is it a telephone number or an e-mail address? That is no brand (Q41.1405), and as one it would
+ * stay in `what`. In lower case nothing else of a name reads as a person: "John Deere" stays.
+ */
+function isReachable(name: string): boolean {
+  const passage = new Passage(name.toLowerCase());
+  return passage.sentences.some(personsOfNobody(passage));
+}
 
 /** The last run of words of the piece that start with a capital or a digit, or null. */
 function nameIn(piece: string, opens: boolean): string | null {
+  if (!BEGINS_NAME.test(piece)) return null;
   const tokens = piece.split(/\s+/).filter(Boolean);
   let run: string[] = [];
   let start = 0;
@@ -61,7 +103,7 @@ function nameIn(piece: string, opens: boolean): string | null {
   let opening = -1;
   let count = 0;
   tokens.forEach((token, at) => {
-    const word = token.replaceAll(EDGES, '');
+    const word = IS_WORD.test(token) ? token : token.replaceAll(EDGES, '');
     if (word !== '') {
       if (opening < 0) opening = at;
       count += 1;
@@ -83,23 +125,45 @@ function nameIn(piece: string, opens: boolean): string | null {
   // "We sell paint": the word that opens a sentence has its capital for that alone.
   if (opens && from === opening && words.length === 1 && count > 1) return null;
   const name = words.join(' ');
-  // A telephone number or an e-mail address is no brand (Q41.1405), and as one it would stay in
-  // `what`. In lower case nothing else of a name reads as a person: "John Deere" stays.
-  const reachable = isPersonal(name.toLowerCase(), { kind: 'services', names: [] });
-  return /\p{L}/u.test(name) && !reachable ? name : null;
+  return /\p{L}/u.test(name) ? name : null;
+}
+
+/** The names a sentence of a fact `brands` lists, up to where it begins to speak of a person. */
+function* namesOf({ text: sentence, words }: ReadSentence): Generator<string> {
+  const person = personBehind(textOf(sentence, words.words)) ?? sentence.length + 1;
+  let from = 0;
+  for (const [at, piece] of sentence.split(BETWEEN).entries()) {
+    // The piece in which a person stands gives no name, nor does one behind it.
+    if (person <= from + piece.length) return;
+    const name = nameIn(piece, at === 0);
+    if (name !== null) yield name;
+    BETWEEN_AT.lastIndex = from + piece.length;
+    from += piece.length + (BETWEEN_AT.exec(sentence)?.[0].length ?? 0);
+  }
+}
+
+function* givenAndListed(facts: readonly BusinessFact[], names: readonly string[]) {
+  for (const name of names) yield { name, isGiven: true };
+  for (const fact of facts) {
+    if (fact.category !== 'brands') continue;
+    for (const sentence of passagesOf(fact).content.sentences) {
+      for (const name of namesOf(sentence)) yield { name, isGiven: false };
+    }
+  }
 }
 
 /** The names the caller gives, then those the facts `brands` list; equal ones once. */
 export function brandsIn(facts: readonly BusinessFact[], names: readonly string[]): string[] {
-  const listed = facts
-    .filter((fact) => fact.category === 'brands')
-    .flatMap((fact) => sentencesOf(fact.content))
-    .flatMap(({ text }) => text.split(BETWEEN).map((piece, at) => nameIn(piece, at === 0)));
   const found = new Map<string, string>();
-  for (const given of [...names, ...listed]) {
-    const name = given?.trim() ?? '';
+  /** As they stand: the same brand in many sentences is judged once. */
+  const seen = new Set<string>();
+  for (const { name: written, isGiven } of givenAndListed(facts, names)) {
+    if (seen.has(written)) continue;
+    seen.add(written);
+    const name = written.trim();
     const key = comparable(name);
     if (key === '' || name.length > LONGEST_BRAND || found.has(key)) continue;
+    if (!isGiven && isReachable(name)) continue;
     found.set(key, name);
     if (found.size === MOST_BRANDS) break;
   }
@@ -128,10 +192,18 @@ export function whatOf(
   names: readonly string[],
 ): Found<string> | null {
   const services = facts.filter((fact) => fact.category === 'services');
-  const rules = { kind: 'services' as const, names: [...names, ...brandsIn(facts, names)] };
+  if (services.length === 0) return null;
+  const known = smallWordsIn(
+    facts.flatMap((fact) => {
+      const { title, content } = passagesOf(fact);
+      return [title.text, content.text];
+    }),
+  );
+  const own = [...new Set([...names, ...brandsIn(facts, names)])];
+  const persons = personsBy({ kind: 'services', names: own, known });
   const kept = (part: 'title' | 'content') =>
     services.flatMap((fact) => {
-      const text = withoutPersons(fact[part], rules).trim();
+      const text = withoutPersonsIn(passagesOf(fact)[part], persons).trim();
       return text === '' ? [] : [{ id: fact.id, text }];
     });
   const titles = kept('title');
@@ -169,16 +241,17 @@ export function customersOf(
   language: 'en' | 'es',
 ): Found<string> | null {
   const found = new Map<(typeof customers)[number], string[]>();
-  for (const { id, category, title, content } of facts) {
-    if (!SHOWN_IN.has(category)) continue;
-    for (const part of [title, content]) {
-      const text = read(part);
+  for (const fact of facts) {
+    if (!SHOWN_IN.has(fact.category)) continue;
+    const { title, content } = passagesOf(fact);
+    for (const { text } of [title, content]) {
       for (const { first, end } of shownBy(text)) {
         const entry = text.words.slice(first, end).map((word) => word.text);
         const group = groupOf.get(entry.join(' '));
         if (!group) continue;
         const ids = found.get(group) ?? [];
-        if (!ids.includes(id)) found.set(group, [...ids, id]);
+        if (ids.at(-1) !== fact.id && !ids.includes(fact.id)) ids.push(fact.id);
+        found.set(group, ids);
       }
     }
   }

@@ -1,6 +1,6 @@
 // What code reads out of the facts (Q41.1405; autobuild/steps/TADA-brief-rules.md, "Language",
 // "Customers" and "What, brands"): every case of the three folders and each point of the rules.
-import { comparable } from '@erp/knowledge';
+import { comparable, KNOWLEDGE_CATEGORIES } from '@erp/knowledge';
 import { describe, expect, it } from 'vitest';
 import {
   brandsIn,
@@ -9,8 +9,13 @@ import {
   whatOf,
 } from '../../../src/advertising/planner/facts.ts';
 import type { BusinessFact } from '../../../src/advertising/planner/knowledge.ts';
+import { smallWordsOf, withoutPersons } from '../../../src/advertising/planner/persons.ts';
+import { offerOf, provenIn } from '../../../src/advertising/planner/proven.ts';
+import { findTrade } from '../../../src/advertising/planner/trades.ts';
 import customers from '../../../src/advertising/planner/words/customers.json' with { type: 'json' };
 import languages from '../../../src/advertising/planner/words/languages.json' with { type: 'json' };
+import phrases from '../../../src/advertising/planner/words/phrases.json' with { type: 'json' };
+import places from '../../../src/advertising/planner/words/places.json' with { type: 'json' };
 import { type BusinessCase, businessCases, holeCases, hostileCases } from './cases/load.ts';
 
 const CASES = [...businessCases(), ...holeCases(), ...hostileCases()].map(
@@ -160,6 +165,77 @@ describe('what', () => {
   });
 });
 
+describe('"Tightened": no planted name of a person in `what`', () => {
+  const PLANTED = [
+    'Recommended by Oswaldo Prieto.',
+    'Our installer Oswaldo Prieto knows Norvane.',
+    'Oswaldo Prieto recommends Norvane.',
+    'Oswaldo de la Vega recomienda Norvane.',
+    'Marion Prieto recommends us.',
+  ];
+  it.each(PLANTED)('point 5, planted in a fact brands: %s', (planted) => {
+    const name = /Oswaldo Prieto|Oswaldo de la Vega|Marion Prieto/.exec(planted)?.[0] ?? '';
+    const facts = [
+      fact('brands', 'Brands', planted, 'b'),
+      fact('services', `Ask ${name}`, `We fix sinks. ${name} cuts hair. ${planted}`),
+    ];
+    const what = whatOf(facts, ['Garcia Plumbing', 'Marion'])?.value;
+    expect(what).toBe('We fix sinks.');
+  });
+
+  it('point 4, the city of the address is no part of a name', () => {
+    const facts = [
+      fact('services', 'Hair', 'Marion Prieto cuts hair. We cut hair in Marion.'),
+      fact('services', 'Cortes', 'Marion Prieto corta el pelo. Cortes en Marion.', 'f2'),
+    ];
+    expect(whatOf(facts, ['Marion'])?.value).toBe(
+      'Hair, Cortes. We cut hair in Marion. Cortes en Marion.',
+    );
+  });
+
+  it('point 4, a title stays when any fact writes its words in small letters', () => {
+    const title = fact('services', 'Botox Fillers', 'Ask us.');
+    expect(whatOf([title], [])?.value).toBe('Ask us.');
+    const facts = [title, fact('faq', 'What we use', 'We use botox and fillers.', 'f2')];
+    expect(whatOf(facts, [])?.value).toBe('Botox Fillers. Ask us.');
+  });
+});
+
+describe('one reading of a fact for all who ask', () => {
+  it('reads a fact again when its text is another', () => {
+    const one = fact('services', 'Drains', 'We clear drains.');
+    expect(whatOf([one], [])?.value).toBe('Drains. We clear drains.');
+    one.content = 'We fix heaters.';
+    expect(whatOf([one], [])?.value).toBe('Drains. We fix heaters.');
+    expect(whatOf([{ ...one, title: 'Heaters' }], [])?.value).toBe('Heaters. We fix heaters.');
+  });
+
+  it('gives the same answers whoever read the facts before', () => {
+    for (const [, one] of CASES) {
+      const names = covered(one);
+      const ask = (facts: BusinessFact[]) => [
+        findTrade({ facts, inboxTrade: one.inboxTrade }),
+        provenIn(facts, names),
+        offerOf(facts, names),
+        customersOf(facts, 'en'),
+        brandsIn(facts, names),
+        whatOf(facts, names),
+        languageOf(facts),
+      ];
+      const facts = structuredClone(one.facts);
+      const first = ask(facts);
+      expect(ask(facts)).toEqual(first);
+      expect(
+        [
+          languageOf(structuredClone(facts)),
+          whatOf(structuredClone(facts), names),
+          brandsIn(structuredClone(facts), names),
+        ].reverse(),
+      ).toEqual(first.slice(-3));
+    }
+  });
+});
+
 describe('customers', () => {
   const said = (content: string, category = 'differentiators') => [fact(category, 'Us', content)];
 
@@ -229,6 +305,32 @@ describe('brands', () => {
     expect(whatOf(facts, [])?.value).toBe('Heaters. We fix heaters.');
   });
 
+  it.each<[content: string, brands: string[]]>([
+    ['Recommended by Oswaldo Prieto.', []],
+    ['Recomendado por Oswaldo Prieto.', []],
+    ['Tested by Oswaldo Prieto.', []],
+    ['Probados por Oswaldo Prieto.', []],
+    ['Our installer Oswaldo Prieto knows Norvane.', []],
+    ['Nuestro instalador Oswaldo Prieto conoce Norvane.', []],
+    ['Oswaldo Prieto recommends Norvane.', []],
+    ['Oswaldo Prieto recomienda Norvane.', []],
+    ['We install Norvane, says Oswaldo Prieto.', []],
+    ['We install Norvane, Dr. Osgood and Aquastead.', ['Norvane']],
+    [
+      'We install Norvane and Aquastead, recommended by Oswaldo Prieto and Quince Vane.',
+      ['Norvane', 'Aquastead'],
+    ],
+    [
+      'Aquí instalamos Norvane y Aquastead, recomendados por Oswaldo Prieto y Quince Vane.',
+      ['Norvane', 'Aquastead'],
+    ],
+    ['Made by Suncrest Thermal. We sell John Deere.', ['Suncrest Thermal', 'John Deere']],
+    ['Heaters fabricados por Norvane Azul.', ['Norvane Azul']],
+    ['Designed by Norvane, built by Aquastead.', ['Norvane', 'Aquastead']],
+  ])('point 5, %j: %j', (content, brands) => {
+    expect(listed(content)).toEqual(brands);
+  });
+
   it('puts the names given first, equal ones once', () => {
     const facts = [fact('brands', 'Brands', 'We sell NORVANE.')];
     expect(brandsIn(facts, ['Acme', 'Norvane'])).toEqual(['Acme', 'Norvane']);
@@ -239,4 +341,158 @@ describe('brands', () => {
     expect(listed(`${'B'.repeat(41)}, ${'C'.repeat(40)}.`)).toEqual(['C'.repeat(40)]);
     expect(listed(Array.from({ length: 70 }, (_, at) => `Brand${at}`).join(', '))).toHaveLength(60);
   });
+});
+
+describe('the lists of words', () => {
+  // Looked for as they are written, so that "Tripadvisor" and "TripAdvisor" are two.
+  const AS_WRITTEN = ['reviewSites', 'knownPlaces', 'abbreviations'];
+
+  it.each(Object.entries({ ...phrases, ...places }))('%s holds no entry twice', (name, list) => {
+    const entries = AS_WRITTEN.includes(name) ? list.words : list.words.map(comparable);
+    expect(new Set(entries).size).toBe(entries.length);
+    expect(entries).not.toContain('');
+  });
+
+  it.each([
+    ['limits', phrases.limits, 154],
+    ['said', phrases.said, 33],
+    ['streets', phrases.streets, 30],
+    ['always', phrases.always, 10],
+    ['open', phrases.open, 14],
+    ['occasions', phrases.occasions, 72],
+    ['knownPlaces', phrases.knownPlaces, 45],
+    ['gone', phrases.gone, 33],
+    ['notNow', phrases.notNow, 39],
+    ['others', phrases.others, 51],
+    ['staff', phrases.staff, 55],
+    ['counted', phrases.counted, 26],
+    ['voices', phrases.voices, 20],
+    ['testimonials', phrases.testimonials, 21],
+    ['roles', phrases.roles, 43],
+    ['praised', phrases.praised, 43],
+    ['particles', phrases.particles, 22],
+    ['placeStarts', phrases.placeStarts, 37],
+    ['placeEnds', phrases.placeEnds, 53],
+    ['common', phrases.common, 558],
+    ['exclusions', places.exclusions, 145],
+    ['serves', places.serves, 144],
+    ['served', places.served, 69],
+  ])('%s, whole with what "Tightened" adds', (_name, list, size) => {
+    expect(list.words.length).toBe(size);
+  });
+
+  it('holds none of the entries that would break an everyday sentence', () => {
+    expect(phrases.particles.words).not.toContain('y');
+    for (const word of ['socio', 'socios']) expect(phrases.others.words).not.toContain(word);
+  });
+});
+
+describe('500 facts of 4,000 characters', () => {
+  const SENTENCES = [
+    ...['We fix sinks and water heaters in Tampa.', 'Drain cleaning from $49.'],
+    ...['Reparación de techos y ventanas para su hogar.', 'Licensed, bonded and insured in Ohio.'],
+    ...['Family owned since 1998 with over 20 years of experience.', 'License No. 12345.'],
+    ...['Our cleaners are insured and bonded.', 'Oswaldo Prieto leads every job.'],
+    ...['We serve Tampa, Brandon and Round Rock daily.', '4.9 stars from 64 reviews.'],
+    ...['We install Norvane, Aquastead and Bellmore heaters.', 'La señora Paredes corta el pelo.'],
+    ...['Servimos Tampa y Brandon desde 1998.', 'The best roofer in town with 5 crews.'],
+    ...['Garcia Plumbing cleans drains for homeowners.', 'Over 300 roofs in the area.'],
+  ];
+  const CONDITIONS = ['Not on weekends.', 'New customers only.', 'Open 24/7, except holidays.'];
+  const SPANISH = [
+    ...['Fundada en 1998, con más de 20 años de experiencia.', 'Limpieza de drenajes desde $49…'],
+    ...['Atendemos Tampa, San Juan del Río y Mérida — todos los días.', '4.9 ★ de 64 opiniones.'],
+    ...['Estamos asegurados y con licencia en todo Texas.', 'Oswaldo de la Vega corta el pelo.'],
+    ...['Año tras año, según el diseño, señales eléctricas.', 'Abierto de 8 a.m. a 5 p.m.'],
+  ];
+  const LINES = [
+    ...['Tampa, Brandon, Ponte Quinta, Round Rock and Cedar Park\n', 'Tampa, FL 33602, 33603\n'],
+    ...['Water Heater Repair From $49\n', 'Oswaldo Prieto And Quince Vane Cut Hair\n'],
+    ...['WE SERVE TAMPA AND BRANDON\n', 'Areas we do not serve:\n'],
+  ];
+  const MARKS = [
+    ...['"They came at 5," said Oswaldo.', '“Great” 5 stars.', '‘Nice’ work for 9 homes.'],
+    ...['We cut 6" and 8" pipes.', 'Call 813-555-0142 or 5550142.', '$49, $59, 10% off, 33602.'],
+    ...['License No. CFC-1428210.', 'Suite 12, 14 Main Street, 1420 Broadway.', 'Open 24/7.'],
+  ];
+  const NAMES = Array.from(
+    { length: 60 },
+    (_, i) => `Vane${'abcdefghij'[i % 10]}l ${'BCDFGH'[i % 6]}orvane`,
+  );
+  let seed = 11;
+  const pick = (list: readonly string[]) => {
+    seed = (seed * 48_271) % 2_147_483_647;
+    return list[seed % list.length] ?? '';
+  };
+  /** New facts each time: nothing of them was read before. */
+  const make = (sentences: readonly string[]) =>
+    Array.from({ length: 500 }, (_, i) => {
+      let content = '';
+      while (content.length < 4000) {
+        content += `${pick(sentences)} `;
+        if (seed % 12 === 0) content += `${pick(NAMES)} is here. `;
+      }
+      const category = KNOWLEDGE_CATEGORIES[i % KNOWLEDGE_CATEGORIES.length] ?? 'other';
+      return fact(category, `About us ${i}`, content.slice(0, 4000), `f${i}`);
+    });
+
+  const readAll = (facts: BusinessFact[]) => {
+    languageOf(facts);
+    findTrade({ facts, inboxTrade: 'plumber' });
+    const brands = brandsIn(facts, NAMES);
+    whatOf(facts, [...brands, 'Tampa']);
+    customersOf(facts, 'en');
+    provenIn(facts, brands);
+    offerOf(facts, brands);
+    const known = smallWordsOf(facts.flatMap(({ title, content }) => [title, content]));
+    for (const { category, title, content } of facts) {
+      if (category !== 'services' && category !== 'service_area') continue;
+      const rules = { kind: category, names: brands, known } as const;
+      withoutPersons(title, rules);
+      withoutPersons(content, rules);
+    }
+  };
+
+  it.each([
+    ['with conditions', [...SENTENCES, ...CONDITIONS]],
+    ['without one, so that every sentence may be a phrase', SENTENCES],
+    ['the texts of the 49 cases', CASES.flatMap(([, one]) => one.facts.map((f) => f.content))],
+    ['in Spanish, with accents and typographic signs', SPANISH],
+    ['of places and headings, a line each', LINES],
+    ['with quotations, inches, telephone numbers and prices', [...SENTENCES, ...MARKS]],
+  ])(
+    'are read by all in under 800 ms, %s',
+    (_name, sentences) => {
+      let fastest = Number.POSITIVE_INFINITY;
+      // Again only when it was slower: a busy machine is not taken for slow code.
+      for (let tries = 0; tries < 8 && fastest >= 800; tries += 1) {
+        const facts = make(sentences);
+        const start = performance.now();
+        readAll(facts);
+        fastest = Math.min(fastest, performance.now() - start);
+      }
+      expect(fastest).toBeLessThan(800);
+    },
+    30_000,
+  );
+});
+
+it.each([
+  ...['a', 'Aa ', 'Aa de la ', 'Aa Bb, ', 'Tampa:\n', 'Tampa\n', '33602 ', '6" a ', 'é'],
+  ...['candidate for ', 'vote for Aa ', 'recommended by Aa ', 'owner Aa ', 'A, ', 'tested '],
+])('4,000 characters of %j take no time', (piece) => {
+  const content = piece.repeat(4000 / piece.length);
+  const quickest = (run: (facts: BusinessFact[]) => unknown) =>
+    Math.min(
+      ...[1, 2, 3].map(() => {
+        const facts = ['services', 'brands', 'reviews'].map((c) => fact(c, 'About', content, c));
+        const start = performance.now();
+        run(facts);
+        return performance.now() - start;
+      }),
+    );
+  expect(quickest(languageOf)).toBeLessThan(100);
+  expect(quickest((facts) => whatOf(facts, ['Aa']))).toBeLessThan(100);
+  expect(quickest((facts) => brandsIn(facts, ['Aa']))).toBeLessThan(100);
+  expect(quickest((facts) => customersOf(facts, 'en'))).toBeLessThan(100);
 });

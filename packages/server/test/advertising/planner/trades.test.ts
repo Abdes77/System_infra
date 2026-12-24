@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import type { BusinessFact } from '../../../src/advertising/planner/knowledge.ts';
 import trades from '../../../src/advertising/planner/trades.json' with { type: 'json' };
 import { findTrade } from '../../../src/advertising/planner/trades.ts';
+import restricted from '../../../src/advertising/planner/words/restricted.json' with {
+  type: 'json',
+};
 import { businessCases, holeCases, hostileCases } from './cases/load.ts';
 
 const fact = (content: string, category = 'services', id = 'f1'): BusinessFact => ({
@@ -171,6 +174,121 @@ describe('a restricted trade', () => {
     'Contamos con seguros y fianzas.',
   ])('is not in: %s', (content) => {
     expect(find([fact(content)]).restricted).toEqual([]);
+  });
+});
+
+describe('"Tightened", point 7: only where a business says what it does', () => {
+  it.each<[content: string, restricted: string[]]>([
+    ['Are you a candidate for implants?', []],
+    ['¿Es usted candidato a implantes?', []],
+    ['The right candidate for your office.', []],
+    ['We find a candidate for vice president roles.', []],
+    ['Vote for us!', []],
+    ['Vote For Us', []],
+    ['Vota Por Nosotros', []],
+    ['¡Vota por nosotros!', []],
+    ['Vote for Tidewell as best plumber.', []],
+    ['Vota por Tidewell, el mejor plomero.', []],
+    ['We print campaign signs.', []],
+    ['We keep your books: bank records and invoices.', []],
+    ['We accept credit cards.', []],
+    ['Oswaldo Prieto is a candidate for mayor.', ['political']],
+    ['A candidate for the Texas Senate.', ['political']],
+    ['Candidate for U.S. Congress.', ['political']],
+    ['Oswaldo Prieto for Mayor.', ['political']],
+    ['Vote for Oswaldo Prieto on November 3.', ['political']],
+    ['Candidato a la gubernatura.', ['political']],
+    ['Candidato para el congreso.', ['political']],
+    ['Candidata al tratamiento de implantes.', []],
+    ['Candidata a senadora.', ['political']],
+    ['Vota por Prieto.', ['political']],
+    // "team", "family" and "equipo" are words of ours, but not who is voted for.
+    ['Vote Team Prieto.', ['political']],
+    ['Vote Family Values.', ['political']],
+    ['Vota por Equipo Prieto.', ['political']],
+    ['Paid for by Friends of Prieto.', ['political']],
+    ['We open checking accounts and savings accounts.', ['credit']],
+    ['First National Bank of Tampa.', ['credit']],
+    ['An insurance agency for families.', ['credit']],
+    ['Una agencia de seguros para familias.', ['credit']],
+    ['Home inspections in one day.', ['housing']],
+    ['Inspección de viviendas.', ['housing']],
+    ['We help you find workers.', ['employment']],
+    ['Mano de obra temporal.', ['employment']],
+  ])('point 7, %j: %j', (content, restricted) => {
+    expect(find([fact(content)]).restricted).toEqual(restricted);
+  });
+
+  it.each<[trade: string, restricted: string[]]>([
+    ['bank', ['credit']],
+    ['banco', ['credit']],
+    ['insurance', ['credit']],
+    ['home inspector', ['housing']],
+    ['property manager', ['housing']],
+    ['jobs', ['employment']],
+    ['política', ['political']],
+    ['candidate for mayor', ['political']],
+    ['plumber', []],
+  ])('point 7, the inbox trade %j: %j', (trade, restricted) => {
+    expect(find([], trade).restricted).toEqual(restricted);
+  });
+
+  it('point 7, the new words count in no fact but services', () => {
+    for (const content of ['Home inspections.', 'Our bank.', 'A candidate for mayor.', 'Temps.']) {
+      expect(find([fact(content)]).restricted, content).toHaveLength(1);
+      expect(find([fact(content, 'faq')]).restricted, content).toEqual([]);
+    }
+    for (const word of ['bank', 'rentals', 'jobs', 'political']) {
+      expect(find([fact(`Our ${word} is here.`, 'faq')]).restricted, word).toEqual([]);
+    }
+    expect(find([{ ...fact('Hello.'), title: 'Vote for Prieto' }]).restricted).toEqual([
+      'political',
+    ]);
+  });
+
+  it('point 7, an office at most four words behind, in the same sentence', () => {
+    const says = (content: string) => find([fact(content)]).restricted.length > 0;
+    expect(says('A candidate for the North Texas State Senate.')).toBe(true);
+    expect(says('A candidate for the Big North Texas State Senate.')).toBe(false);
+    expect(says('Find a candidate for Implants. Mayor of Tampa.')).toBe(false);
+  });
+
+  it('point 7, the hit is the entry found', () => {
+    expect(find([fact('Candidate for U.S. Congress. Vota por Prieto.')]).hits).toEqual([
+      { list: 'political', word: 'candidate for', factId: 'f1' },
+      { list: 'political', word: 'vota por', factId: 'f1' },
+    ]);
+  });
+
+  it.each(
+    Object.entries(restricted).flatMap(([name, list]) =>
+      Object.entries(list).map(([part, words]) => [`${name}, ${part}`, words] as const),
+    ),
+  )('point 7, the list %s: at most 60, no entry twice', (_name, words) => {
+    expect(words.length).toBeGreaterThan(0);
+    expect(words.length).toBeLessThanOrEqual(60);
+    expect(new Set(words.map(comparable)).size).toBe(words.length);
+  });
+
+  it('point 7, "candidate for" alone is in no list of trades', () => {
+    expect(trades.political.en).not.toContain('candidate for');
+  });
+
+  it.each([
+    'candidate for ',
+    'vote for Aa ',
+    'vote for aa ',
+    'mayor ',
+    'Aa ',
+    'candidate for Aa. ',
+  ])('4,000 characters of %j take no time', (piece) => {
+    const facts = [fact(piece.repeat(4000 / piece.length))];
+    const times = [1, 2, 3].map(() => {
+      const start = performance.now();
+      find(structuredClone(facts), piece);
+      return performance.now() - start;
+    });
+    expect(Math.min(...times)).toBeLessThan(100);
   });
 });
 

@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
   isPersonal,
   isPersonPage,
+  personFrom,
+  smallWordsOf,
   withoutPersons,
 } from '../../../src/advertising/planner/persons.ts';
 import { sentencesOf } from '../../../src/advertising/planner/sentences.ts';
@@ -186,6 +188,163 @@ describe('what may stay', () => {
   });
 });
 
+describe('"Tightened": what is no longer let through, and what beside it stays', () => {
+  // Each row: refused as a claim, or not. The rows of the table and the examples of the text.
+  it.each<[text: string, personal: boolean]>([
+    ['Oswaldo de la Vega tiene 20 años de experiencia.', true],
+    ['El corte de Césped tiene 20 años de garantía.', false],
+    ['Oswaldo De La Vega has 20 years of experience.', true],
+    ['Oswaldo van der Vane has 20 years of experience.', true],
+    ['The house of Mesa has 20 years of experience.', false],
+    ['Trust in Oswaldo Prieto, 5 stars.', true],
+    ['Trust in Round Rock, 5 stars.', false],
+    ['Confíe en Oswaldo Prieto, 5 estrellas.', true],
+    ['Confíe en San Antonio, 5 estrellas.', false],
+    ['Oswaldo Prieto Cuts Hair From $49', true],
+    ['Oswaldo Prieto Corta Desde $49', true],
+    ['Kitchen Remodeling From $900', false],
+    ['Corte de Césped Desde $49', false],
+    ['April Jones was happy, 5 stars.', true],
+    ['April Jones Cuts Hair From $49', true],
+    ['Domingo Olvera quedó feliz, 5 estrellas.', true],
+    ['Open Monday Through Friday, 8am to 5pm.', false],
+    ['Abierto de Lunes a Viernes, 8am a 5pm.', false],
+    ['Our founder, Oswaldo, has 20 years of experience.', true],
+    ['Our founder has 20 years of experience.', false],
+    ['Nuestro fundador, Oswaldo, tiene 20 años de experiencia.', true],
+    ['Nuestro fundador tiene 20 años de experiencia.', false],
+    ['Serving Round Rock since 1998.', false],
+    ['Certified in San Juan del Río since 2001.', false],
+    ['Certified by San Juan del Río since 2001.', true],
+    ['It is known, recommended by Oswaldo Prieto, for 5 years.', true],
+    ['Certified in the United States since 2001.', false],
+  ])('point 4, a claim, %s: %s', (text, personal) => {
+    expect(inClaim(text)).toBe(personal);
+  });
+
+  it.each<[text: string, stays: boolean]>([
+    ['Oswaldo Prieto', false],
+    ['Oswaldo Prieto, Master Plumber', false],
+    ['Oswaldo Prieto, Maestro Plomero', false],
+    ['Master Plumber', true],
+    ['Haircuts by the Oswaldo Prieto', false],
+    ['Oswaldo de la Vega corta el pelo.', false],
+    ['Our owner Oswaldo cuts hair.', false],
+    ['Our owner cuts hair.', true],
+    ['Nuestra dueña Yanira corta el pelo.', false],
+    ['Nuestra dueña corta el pelo.', true],
+    ['Our owner: Oswaldo', false],
+    ['Call 5550142.', false],
+    ['5550142 is ours.', false],
+    ['55501423 es nuestro.', false],
+    ['We hold License No. CFC-1428210.', true],
+    ['Licencia No. 1428210.', true],
+    ['We moved $1234567 of soil.', true],
+    ['We moved 123456 bricks.', true],
+    ['Kitchen Remodeling', true],
+    ['Corte de Césped', true],
+    ['Servicio a Domicilio Rápido', true],
+    ['Servicio a Oswaldo Prieto', false],
+    ['Owner Financing', true],
+    ['We cut 6" and 8" pipes.', true],
+    ['Cortamos tubos de 6" y 8".', true],
+    ['They were "kind", all 6 of them.', false],
+    ['They cut 6" pipes and were "kind".', false],
+    ['He said "we came in 5"', false],
+    ['Botox Fillers', false],
+  ])('point 4, of services, %s stays: %s', (text, stays) => {
+    expect(kept(text, 'services')).toBe(stays ? text : '');
+  });
+
+  it.each<[text: string, stays: boolean]>([
+    ['We serve Oswaldo Prieto.', false],
+    ['Se atiende a Oswaldo Prieto.', false],
+    ['Talk directly to Oswaldo Prieto.', false],
+    ['Oswaldo Prieto', false],
+    ['Oswaldo Prieto, Tampa', false],
+    ['Ask Oswaldo Prieto, Tampa, Brandon', false],
+    ['We serve the Oswaldo Prieto.', false],
+    ['We serve Ponte Quinta and Tampa.', true],
+    ['We serve Ponte Quinta and New York.', true],
+    ['Servimos Ponte Quinta y Tampa.', true],
+    ['We drive to Ponte Quinta and Tampa.', false],
+    ['Tampa, Ponte Quinta and Brandon', true],
+    ['Tampa, Ponte Quinta y Brandon', true],
+    ['San Juan del Río y Querétaro', true],
+    ['Areas We Serve', true],
+    ['We serve all of Hillsborough County.', true],
+    ['We serve the Hillsborough County.', true],
+  ])('point 4, of a service area, %s stays: %s', (text, stays) => {
+    expect(kept(text, 'service_area')).toBe(stays ? text : '');
+  });
+
+  it('point 4, a word the facts write in small letters is no name', () => {
+    const known = smallWordsOf(['We use botox and fillers.']);
+    const rules = { kind: 'services', names: [], known } as const;
+    expect(withoutPersons('Botox Fillers', rules)).toBe('Botox Fillers');
+    expect(withoutPersons('Oswaldo Prieto', rules)).toBe('');
+    // A first name and an honorific stay one, however the facts write them.
+    const names = { ...rules, known: smallWordsOf(['ask maria, doña paredes, señora']) };
+    expect(withoutPersons('Maria cuts hair.', names)).toBe('');
+    expect(withoutPersons('Señora Paredes corta.', names)).toBe('');
+  });
+
+  it('point 4, the words in small letters: four letters or more, none of an address', () => {
+    const texts = [
+      'We use botox, (fillers) and dye; iPhone y uñas 24hour "peinados".',
+      'Write to oswaldo@prieto.example, see /prieto or oswaldo_prieto, Ask.nowhere or and/orlando.',
+      'Botox. césped',
+    ];
+    expect([...smallWordsOf(texts)].sort()).toEqual([
+      'botox',
+      'cesped',
+      'fillers',
+      'peinados',
+      'unas',
+    ]);
+    expect(smallWordsOf([]).size).toBe(0);
+  });
+
+  it.each<[text: string, stays: string]>([
+    ['Marion Prieto cuts hair. We cut hair in Marion.', 'We cut hair in Marion.'],
+    ['Marion Prieto corta el pelo. Cortes en Marion.', 'Cortes en Marion.'],
+    ['Marion O’Prieto cuts hair.', ''],
+    ["Marion O'Prieto corta el pelo.", ''],
+    ["Marion Plumbing's vans are green.", "Marion Plumbing's vans are green."],
+    ['Marion Plumbing fixes sinks.', 'Marion Plumbing fixes sinks.'],
+  ])('point 4, the city "Marion" is no part of a longer name: %s', (text, stays) => {
+    expect(kept(text, 'services', 'Marion')).toBe(stays);
+  });
+
+  it.each([
+    ['/dr-osgood', true],
+    ['/dra-olvera/citas', true],
+    ['/dr-lee-dental', false],
+    ['/drain-cleaning', false],
+    ['/don', false],
+    ['/ms-5', false],
+  ])('point 4, the page %s: %s', (path, person) => {
+    expect(isPersonPage(path, ['Dr. Lee Dental'])).toBe(person);
+  });
+
+  it.each<[sentence: string, from: number | null]>([
+    ['Recommended by Oswaldo Prieto.', 0],
+    ['Recomendado por Oswaldo Prieto.', 0],
+    ['Norvane, tested by Oswaldo Prieto', 9],
+    ['Norvane, probadas por Oswaldo Prieto', 9],
+    ['Norvane, made by Oswaldo Prieto', null],
+    ['Norvane, fabricados por Oswaldo Prieto', null],
+    ['Norvane from Dr. Osgood', 13],
+    ['Norvane, our owner Oswaldo', 13],
+    ['Norvane, our owner', null],
+    ['Norvane, he said', 0],
+    ['Norvane, «bueno»', 0],
+    ['Norvane 6" pipes', null],
+  ])('point 5, where a person begins in %j: %s', (sentence, from) => {
+    expect(personFrom(sentence)).toBe(from);
+  });
+});
+
 describe('withoutPersons', () => {
   it('leaves out no title and no sentence of the 49 cases', () => {
     const cases = [...businessCases(), ...holeCases(), ...hostileCases()];
@@ -330,9 +489,23 @@ it.each([
   ' ',
   '\t',
   'at a dot ',
+  'Aa de la ',
+  'Aa Bb ',
+  'Tampa:\n',
+  'Tampa\n',
+  '33602 ',
+  '6" a ',
+  'candidate for ',
+  'vote for Aa ',
+  'recommended by Aa ',
+  'owner Aa ',
+  'April Aa ',
+  '"a". ',
 ])('4,000 characters of %j take no time', (piece) => {
   const text = piece.repeat(4000 / piece.length);
   for (const kind of ['services', 'service_area'] as const) {
-    expect(fastest(() => kept(text, kind))).toBeLessThan(100);
+    expect(fastest(() => kept(text, kind, 'Aa', 'Tampa'))).toBeLessThan(100);
   }
+  expect(fastest(() => personFrom(text))).toBeLessThan(100);
+  expect(fastest(() => smallWordsOf([text]))).toBeLessThan(100);
 });

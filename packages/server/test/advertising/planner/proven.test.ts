@@ -13,8 +13,10 @@ import {
 } from '../../../src/advertising/planner/proven.ts';
 import {
   finder,
+  literal,
   numbersIn,
   read,
+  replacer,
   sentencesOf,
 } from '../../../src/advertising/planner/sentences.ts';
 import phrases from '../../../src/advertising/planner/words/phrases.json' with { type: 'json' };
@@ -140,6 +142,181 @@ describe('the table', () => {
   });
 });
 
+describe('"Tightened", point 1: matching', () => {
+  it.each([
+    ['License No. CFC-1428', false],
+    ['license no CFC-1428', false],
+    ['Licencia No. CFC-1428', false],
+    ['License No. pending', true],
+    ['License no fee', true],
+    ['No. CFC-1428', true],
+    ['It didnt work', true],
+    ['It didn’t work', true],
+    ['We cant say', true],
+  ])('point 1, a condition in "%s": %s', (text, want) => {
+    expect(finder(phrases.limits)(text).length > 0).toBe(want);
+  });
+});
+
+describe('"Tightened", point 2: whose claim it is', () => {
+  const none = (text: string): [string, string[]] => [`${text}.`, [text]];
+  const cut = (text: string, form: string): [string, string[]] => [`${text}.`, [text, form]];
+  it.each<[content: string, want: string[]]>([
+    none('Our subcontractors are licensed and insured'),
+    none('License No. 555 of our supplier'),
+    none('License No. 5 stars'),
+    none('License #1 plumber'),
+    none('Licensed and insured in 2015'),
+    none('Licensed and insured in May'),
+    none('Asegurados y con licencia en mayo'),
+    none('With 20 years of experience expected'),
+    none('Our neighbors and our plumbers are licensed and insured'),
+    none('Nuestros subcontratistas tienen licencia No. 555'),
+    ['Our supplier is Acme. License No. 555.', ['License No. 555']],
+    ['Nuestro proveedor es Acme. Licencia No. 555.', ['Licencia No. 555']],
+    ['Our supplier is Acme. Family owned since 1998.', ['Family owned since 1998']],
+    ['Somos vecinos. Tenemos 20 años de experiencia.', ['Tenemos 20 años de experiencia']],
+    cut('We are licensed and insured in Ohio', 'licensed and insured'),
+    cut('Licensed and insured in the state of Ohio', 'Licensed and insured'),
+    cut('Our cleaners are insured and bonded', 'insured and bonded'),
+    cut('Family owned, we are licensed and insured', 'licensed and insured'),
+    cut('Estamos asegurados y con licencia en todo Texas', 'asegurados y con licencia'),
+    cut('Licencia No. 12345 en Texas', 'Licencia No. 12345'),
+    cut('Licencia No. 12345 en el estado de Texas', 'Licencia No. 12345'),
+    cut('Our license No. CFC-1428', 'license No. CFC-1428'),
+    cut('Licensed and insured; ask us', 'Licensed and insured'),
+  ])('point 2, %j: %j', (content, want) => {
+    expect(proves(content)).toEqual(want);
+  });
+});
+
+describe('"Tightened", point 3: what is no claim at all', () => {
+  const NONE: string[] = [];
+  it.each([
+    'License No. 12345 expired in 2020.',
+    'Our license No. 12345 was revoked.',
+    'Licencia No. 12345, vencida.',
+    'Next year we are licensed and insured.',
+    'We were licensed and insured.',
+    'Licensed and insured drivers wanted.',
+    'Pronto tendremos licencia.',
+    'Over 300 roofs. Ask us. Neither on weekends nor at night.',
+    'Over 300 roofs. Ask us. Tampoco los domingos.',
+    'Over 300 roofs. Ask us. This ended in May.',
+    'Over 300 roofs. Ask us. It didnt work at night.',
+    'Over 300 roofs. Ask us. The permit is suspended.',
+    'Certified shop at 12 main street.',
+    'Licensed shop at 1420 Broadway.',
+    'Taller certificado en calle 5 norte.',
+    'Certified shop at 12 St. Marks.',
+    ...['avenue', 'boulevard', 'blvd', 'highway', 'hwy'].map(
+      (s) => `Certified shop at 12 main ${s}.`,
+    ),
+    ...['avenida', 'carretera', 'bulevar'].map((s) => `Taller certificado en ${s} central 12.`),
+    'Certified shop on Main St Tampa, 5 doors.',
+  ])('point 3, nothing: %j', (content) => {
+    expect(proves(content)).toEqual(NONE);
+  });
+
+  it.each([
+    'Certified in St. Petersburg since 1998',
+    'Certificados en San Antonio, 5 estrellas',
+    'Certified for every street of the town, all 40 of them',
+    'We have been licensed for 9 years',
+    'Tenemos licencia para 9 oficios',
+    'Over 300 roofs',
+  ])('point 3, still the whole: %j', (content) => {
+    expect(proves(`${content}.`)).toEqual([content]);
+  });
+
+  it.each<[title: string, content: string, proven: boolean]>([
+    ['Old prices', 'Drain cleaning $49', false],
+    ['Prices of our competitors', 'Drain cleaning $49', false],
+    ['Black Friday', 'Drain cleaning $49', false],
+    ['December prices', 'Drain cleaning $49', false],
+    ['Prices 2019', 'Drain cleaning $49', false],
+    ['Precios anteriores', 'Limpieza de drenajes $49', false],
+    ['Precios de diciembre', 'Limpieza de drenajes $49', false],
+    ['Drain cleaning', 'Drain cleaning $49', true],
+    ['Prices', 'Drain cleaning $49', true],
+    ['Precios', 'Limpieza de drenajes $49', true],
+    ['December prices', 'Drain cleaning $49 in December', true],
+    // The same of the three: a month in the title is not named by a year.
+    ['December prices', 'Drain cleaning $49 in 2026', false],
+    ['Prices 2026', 'Drain cleaning $49 in 2026', true],
+    ['Black Friday', 'Black Friday: drain cleaning $49', true],
+  ])('point 3, under the title %j, %j in pricing: %s', (title, content, proven) => {
+    const want = proven ? [content] : NONE;
+    expect(proves(`${content}.`, 'pricing', title)).toEqual(want);
+  });
+
+  it.each<[title: string, proven: boolean]>([
+    ['Our suppliers', false],
+    ['Pending licenses', false],
+    ['Nuestros proveedores', false],
+    ['Licencia vencida', false],
+    ['Our licenses', true],
+    ['Nuestras licencias', true],
+  ])('point 3, the title %j over a licence: %s', (title, proven) => {
+    const text = 'Licensed since 1998';
+    expect(proves(`${text}.`, 'licenses', title)).toEqual(proven ? [text] : NONE);
+  });
+
+  it.each<[content: string, title: string, want: string[]]>([
+    ['Drain cleaning $49*', 'Prices', NONE],
+    ['Limpieza de drenajes $49†', 'Precios', NONE],
+    ['20%‡ off roofs', 'Prices', NONE],
+    ['Over 300 roofs', 'Roofs*', NONE],
+    ['* Licensed and insured', 'About us', ['* Licensed and insured']],
+    ['* Certificados\n* Asegurados', 'Sobre', ['* Certificados', '* Asegurados']],
+  ])('point 3, a star: %j under %j: %j', (content, title, want) => {
+    expect(proves(content, 'licenses', title)).toEqual(want);
+  });
+
+  it.each([
+    "We're open 24/7. The lobby has shorter hours",
+    'Open 24 / 7 for you, 24 7. The lobby has shorter hours',
+    'Open 24 hours, 7 days. The lobby has shorter hours',
+    '5 of us are open day and night. The lobby has shorter hours',
+    'Abrimos las 24 horas. La oficina tiene su horario',
+  ])('point 3, always open takes the whole fact along: %j', (content) => {
+    expect(proves(`${content}.`, 'hours')).toEqual([content]);
+  });
+
+  it('point 3, a service round the clock is not always open', () => {
+    expect(proves('24/7 emergency service. The lobby has shorter hours.', 'hours')).toEqual([
+      '24/7 emergency service',
+    ]);
+    expect(proves('Emergencias 24 horas. La oficina tiene su horario.', 'hours')).toEqual([
+      'Emergencias 24 horas',
+    ]);
+  });
+
+  it.each<[content: string, title: string, category: string]>([
+    ['They were the best movers we ever had!', 'About us', 'reviews'],
+    ['Best movers in town!', 'About us', 'reviews'],
+    ['Amazing, 5 stars.', 'About us', 'reviews'],
+    ['My 5 kids and 3 other customers love it.', 'About us', 'reviews'],
+    ['¡Los mejores plomeros!', 'Sobre', 'reviews'],
+    ['Me ayudaron 3 veces, 5 clientes más.', 'Sobre', 'reviews'],
+    ['The best movers in town, 10 out of 10.', 'What our customers say', 'differentiators'],
+    ['Los mejores, 10 de 10.', 'Testimonios', 'differentiators'],
+  ])('point 3, a customer’s words: %j under %j in %s', (content, title, category) => {
+    expect(proves(content, category, title)).toEqual(NONE);
+  });
+
+  it.each([
+    '4.9 stars from 64 reviews',
+    'Rated 4.9 by 208 customers',
+    'Voted best cake shop in Charleston in 2024',
+    '4.9 stars on Google Reviews',
+    '4.9 estrellas de 64 clientes',
+  ])('point 3, what is counted or won in a review: %j', (content) => {
+    expect(proves(`${content}.`, 'reviews')).toEqual([content]);
+    expect(proves(`${content}.`, 'differentiators', 'Testimonials')).toEqual([content]);
+  });
+});
+
 describe('matching', () => {
   const has = (entry: string, text: string) =>
     finder(/[%#$/]/.test(entry) ? { words: [], signs: [entry] } : { words: [entry], signs: [] })(
@@ -184,14 +361,49 @@ describe('matching', () => {
     expect(finder(places.exclusions)(text).length > 0).toBe(want);
   });
 
-  it.each(['Nº 5, ½ off™', 'ŞİMŞEK №7', 'a\u200bb', 'naïve—yes', 'Ⓝⓞⓣ here', '٣ stars', '', ' … '])(
-    'reads %j as `comparable` does',
-    (text) => {
-      const { words } = read(text);
-      expect(words.map((w) => w.text).join(' ')).toBe(comparable(text));
-      for (const { from, to } of words) expect(text.slice(from, to).trim()).not.toBe('');
-    },
-  );
+  it.each([
+    ...['Nº 5, ½ off™', 'ŞİMŞEK №7', 'a\u200bb', 'naïve—yes', 'Ⓝⓞⓣ here', '٣ stars', '', ' … '],
+    ...['aŀa Ŀ', 'ΟΔΟΣ οδος', 'กำ', 'x\u00a0y\u3000z\ufeffw', '“Ñandú”/ÉL.ya', 'ﬁn ºª ² ß'],
+  ])('reads %j as `comparable` does', (text) => {
+    const { words } = read(text);
+    expect(words.map((w) => w.text).join(' ')).toBe(comparable(text));
+    for (const { from, to } of words) expect(text.slice(from, to).trim()).not.toBe('');
+  });
+
+  it('cuts a line where the rules of Unicode do, whatever sign stands there', () => {
+    const segmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
+    const signs = [
+      ...Array.from({ length: 0x250 - 0x20 }, (_, i) => String.fromCharCode(0x20 + i)),
+      ...'–—―‘’“”„†•․…‰‹›‼⁇™→★✓❛❝。中жЖ\u0301\u00ad\u200b\u2009'.split(''),
+    ].filter((sign) => sign !== '\u0085');
+    for (const sign of signs) {
+      const lines = [
+        `xxa.${sign}Xxb xxa! ${sign} Xxb`,
+        `xxa. ${sign} xxb ${sign}. 5 xxa.${sign} Xx`,
+      ];
+      for (const line of lines) {
+        const cut = [...segmenter.segment(line)].map(({ segment }) => segment.trim());
+        // A letter before a full stop is an initial or an abbreviation, which `sentencesOf` keeps.
+        if (cut.some((segment) => /(?:^|\P{L})\p{L}{1,2}\.$/u.test(segment))) continue;
+        const found = sentencesOf(line).map(({ from, to }) => line.slice(from, to));
+        expect([sign, ...found]).toEqual([sign, ...cut.filter(Boolean)]);
+      }
+    }
+  });
+
+  it.each([
+    ['Acme and Acme Plumbing, Acme\n Plumbing', ['Acme', 'Acme Plumbing']],
+    ['O’Prieto, Prieto’s, xPrieto Prietox Prieto5 5Prieto', ['Prieto', 'O’Prieto']],
+    ['A\t1 A 1 A1 A  12', ['A 1']],
+    ['É, É\u0301 é 𝐀É ÉÉ', ['É']],
+    ['Acme™ Acme® ™Acme "Acme"', ['Acme™', '"Acme']],
+    ['中文 中文字 a中文', ['中文']],
+    ['We, Acme  and Acme', [' Acme', 'Acme  ']],
+    ['nothing of it', ['', ' ']],
+  ])('replaces in %j what the expression of the names finds', (text, names) => {
+    const want = text.replace(literal(names, 'gu') ?? /(?!)/g, (name) => `<${name}>`);
+    expect(replacer(names)(text, (name) => `<${name}>`)).toBe(want);
+  });
 
   it.each([
     ['$49', 'price'],
@@ -268,9 +480,9 @@ describe('sentences', () => {
 describe('1: the categories', () => {
   it.each(KNOWLEDGE_CATEGORIES)('%s', (category) => {
     const may = ['licenses', 'warranties', 'pricing', 'reviews', 'differentiators', 'hours'];
-    expect(proves('Licensed since 1998.', category)).toEqual(
-      may.includes(category) ? ['Licensed since 1998'] : [],
-    );
+    // In a review only what is counted or won is a claim ("Tightened", point 3).
+    const text = category === 'reviews' ? 'Voted best of 1998' : 'Licensed since 1998';
+    expect(proves(`${text}.`, category)).toEqual(may.includes(category) ? [text] : []);
   });
 });
 
@@ -319,7 +531,7 @@ describe('3: conditions stay with it', () => {
     ['a price with a hyphen', 'hours', 'We do 49-dollar drain cleaning. Parts come on top'],
     ['a price in "dls"', 'licenses', 'Un destape por 49 dls. Las piezas van por su cuenta'],
     ['a percentage with a hyphen', 'hours', 'A 10-percent rebate. Ask at the desk'],
-    ['a percentage', 'reviews', 'Known to 20 percent of the town. Ask around'],
+    ['a percentage', 'differentiators', 'Known to 20 percent of the town. Ask around'],
     ['an offer', 'licenses', 'Free estimate by certified roofers. Ask at the desk'],
     ['two prices', 'pricing', 'A roof costs $900. A door costs $90'],
     ['always open', 'hours', 'We are always open 24 hours a day. The shop has its own times'],
@@ -401,7 +613,8 @@ describe('4: the short forms', () => {
     ['Trabajo asegurado y con licencia en Ohio', []],
     ['We hold License No. 12345', ['License No. 12345']],
     ['Licencia Nº 12-34/AC en Ohio', ['Licencia Nº 12-34/AC']],
-    ['Permit #55 of Ohio', ['Permit #55']],
+    ['Permit #55 of Ohio', []],
+    ['Permit #55 in Ohio', ['Permit #55']],
     ['Our supplier holds License No. 555', []],
     ['License for 2 trucks', []],
     ['License No. 50% done', []],
@@ -548,7 +761,8 @@ describe('6: order, equal ones, most', () => {
 
   it('"$10 off" is not "10% off", which `comparable` alone would say', () => {
     expect(values([fact('pricing', '10% off'), fact('pricing', '$10 off')])).toHaveLength(2);
-    expect(values([fact('reviews', 'Rated 4.9'), fact('reviews', 'Rated 4-9')])).toHaveLength(2);
+    const rated = ['4.9', '4-9'].map((n) => fact('reviews', `Rated ${n} by 208 customers`));
+    expect(values(rated)).toHaveLength(2);
   });
 
   it('at most as many as asked, else all', () => {
@@ -760,9 +974,26 @@ it.each([
   '‘',
   " 'a",
   "'a",
+  'Aa de la ',
+  'Aa Bb, ',
+  'Tampa:\n',
+  'Tampa\n',
+  '33602 ',
+  '6" a ',
+  'candidate for ',
+  'vote for Aa ',
+  'recommended by Aa ',
+  'owner Aa ',
+  'License 1 ',
+  'licensed and ',
+  '24/7 open ',
+  'St Aa ',
+  '1 street ',
+  'Until 5. ',
 ])('4,000 characters of %j take no time', (piece) => {
   const content = `Best ${piece.repeat(4000 / piece.length)}`.slice(0, 4000);
-  for (const category of ['licenses', 'pricing']) {
+  for (const category of ['licenses', 'pricing', 'reviews']) {
     expect(fastest(() => proves(content, category))).toBeLessThan(100);
   }
+  expect(fastest(() => offersIn([fact('pricing', content)], ['Aa']))).toBeLessThan(100);
 });
