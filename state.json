@@ -42,7 +42,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T12:55:30.625Z",
+   "beat": "2026-12-24T12:56:00.912Z",
    "slots": 14,
    "read": 346
   }
@@ -680,6 +680,14 @@
    "chain": "d",
    "deploy": "nothing: no migration, no variable, no start-up check; lands after 204 (TIMPA), which it carries",
    "at": "2026-12-24T11:40:14.180Z"
+  },
+  {
+   "pr": 206,
+   "what": "TUI05 part A: the formula editor (steps S00, S01, S04, S06 of TUI05; TUI04 and other screen tracks build on it)",
+   "branch": "claude/final-build-tui05-early",
+   "chain": "d",
+   "deploy": "nothing: no migration, procedure, permission or feature key",
+   "at": "2026-12-24T12:56:00.912Z"
   }
  ],
  "laneHeadSince": "2026-12-24T09:03:14.345Z",

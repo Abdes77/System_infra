@@ -362,6 +362,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 6. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 7. Pull request 204, TIMPA, chain d. Deploy: nothing: no migration, no variable, no start-up check; the key intake.ai is off and in no plan
 8. Pull request 205, TIMPP, chain d. Deploy: nothing: no migration, no variable, no start-up check; lands after 204 (TIMPA), which it carries
+9. Pull request 206, TUI05 part A: the formula editor (steps S00, S01, S04, S06 of TUI05; TUI04 and other screen tracks build on it), chain d. Deploy: nothing: no migration, procedure, permission or feature key
 
 ## Who builds what
 
@@ -448,7 +449,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 347; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 347; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T12:55Z, orders read 347 of 347; 12 places
-- d: last heard from 2026-12-24T12:55Z, orders read 346 of 347; 14 places
+- d: last heard from 2026-12-24T12:56Z, orders read 346 of 347; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 347; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
