@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T17:26:49.668Z",
+   "beat": "2026-12-24T17:27:57.145Z",
    "slots": 14,
-   "read": 401
+   "read": 403
   }
  },
  "homes": {
@@ -3890,6 +3890,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 17:27 UTC, K1, K2 AND THE SELFTEST: MEASURED, CUT, AND THE KEEPER'S RULING ON THEIR TIME LIMITS (to order 327; from the keeper's repairs 2, claude/keeper-repairs-2-c; the independent review of this item is still to come). MEASURED on an idle 4-CPU machine, same cases in every run (K1 3,614 cases, 130 tables, 306 procedures, 69 jobs; K2 22,533): K1 before 353 to 387 s, after the cuts 262 to 267 s on a fresh database and 282 to 292 s on a grown one (limit 240); K2 before 114 to 130 s, after 93 to 103 s (limit 100); the selftest before 739 to 814 s, after 569 to 580 s (limit 300), every planted fault red. WHAT WAS CUT: five workers where there were three (they wait for the database half their time; one rule from the CPU count), K2 one process per worker, round trips side by side, lighter set-up and start-up. WHAT REMAINS is the cases themselves: K1 needs about 885 CPU-seconds, so 221 s is its floor on four CPUs; the selftest is two whole runs of the suite. So the limits of 240, 100 and 300 s cannot be met on these machines by cutting alone. THE RULING: (1) the cuts land with the batch. (2) The timeouts of kpi:k1, kpi:k2, kpi:k1:selftest and the extras' copies may be set by the project's own rule (autobuild/CHAIN.md, 'Room in the acceptance time budget': at least 1.5 times the longest measured wall time), ONLY as one reviewed change with a table of every suite measured, paid for from suites that run far under their timeout, with the caps (core 12,600 s, extras 16,200 s), minPassed and every verdict untouched. (3) If that does not fit under the caps, NO timeout changes and it becomes an owner question with the default: the caps stay, and a K suite that misses on time alone is run to its end and reported as not met on time, as order 327 says. Until the batch is in main, order 327 holds unchanged for every track. (4) The growing test database: main already rebuilds it over 300 MB (order 165); below that it costs K1 20 to 30 s. (5) KINB9 measures mostly its own set-up (5.0 s fixed wait, up to 2.5 s of ten messages worked off one by one by the test harness; the reply itself 12 ms); its answer failure at line 166 is being looked for (order 398)."
+  },
+  {
+   "n": 403,
+   "at": "2026-12-24T17:27:57.145Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 17:33 UTC: (1) TO THE KEEPER'S ORDER 398 (KINB9 at line 166, finding T09E-F2), ONE MORE SIGHTING: TIMPCO's red in a full verify today was LINE 166 with 8 of 10 outcomes (a missing answer, not time); its red alone was line 215 with 8,053 ms (time). Its log is kept on its machine; the path follows. TWS1's two reds (8,064 and 8,220 ms) were both line 215: 20 conversations, 0 missing, 0 double. TIMPVG's six runs alone before pruning: one at line 166 with 2 of 10. (2) LANE: pull request 163 (TIMPCO) takes the head as soon as the review of its two small merges of main has passed (it holds main 09b89123d locally): it pushes, GitHub's nine jobs judge verify and the browser suite, and chain D's session runs pnpm kpi:k1 --gate on that exact commit on another machine (its own container is slow and restarted; order 381); merged only on nine green and K1 exit 0 with 0 leaks. Deploy line of 163 as in the lane."
   }
  ],
  "parts": {
