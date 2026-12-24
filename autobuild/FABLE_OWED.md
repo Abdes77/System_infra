@@ -504,3 +504,15 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
 | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+| TUI08 | TUI08S01 | contracts: what the customer's and the staff's plan and trial procedures give away (independent review done on Opus at high) | `git log --oneline --grep '^TUI08S01'` |
+| TUI08 | TUI08S12 | money: `billing.status` (`portal`, `subscribed`), the first payment and the state after paying (independent review done on Opus at high) | `packages/server/src/procedures/billing.ts`, `apps/client/src/views/billing` |
+| TUI08 | TUI08S12a | money: one payment page per workspace, a paid signup is finished once (migrations 5980, 5981) (independent review done on Opus at high) | `packages/server/src/billing/{checkout,open-checkout}.ts` |
+| TUI08 | TUI08S12c | money: events that come late or twice; the overdue clock stops only when nothing is owed (`nothingOwed`); a bank debit on its way is no ended subscription (independent review done on Opus at high) | `packages/server/src/billing/events.ts` |
+| TUI08 | TUI08S12d | money: the alert of a signup paid twice and closing an alert (migration 5982) (independent review done on Opus at high) | `packages/server-admin/src/fleet` |
+| TUI08 | TUI08S13 | money: preview and confirm of a change; nothing is sent later or for another user (independent review done on Opus at high) | `apps/client/src/views/billing/change-plan.tsx` |
+| TUI08 | TUI08S13a | money: what a change costs, the shared table of Stripe's decimals, another currency refused (independent review done on Opus at high) | `packages/server/src/billing/change.ts`, `packages/server/src/adapters/stripe-decimals.ts` |
+| TUI08 | TUI08S13b | money: the order of events (migration 5983) (independent review done on Opus at high) | `packages/server/src/billing/events.ts` |
+| TUI08 | TUI08S13c | money: two changes at once (independent review done on Opus at high) | `packages/server/src/billing/change.ts` |
+| TUI08 | TUI08S14 (page) | sign-up: the page of an offer and the code step; what sign-out and a refused session drop (independent review done on Opus at high) | `apps/client/src/views/signup`, `apps/client/src/api.ts` |
+| TUI08 | trial limits | money: limits of a trial stored readably, migration 5984 and `pnpm db:repair-5984` (independent review done on Opus at high) | `packages/server-admin/src/procedures/{trials,plans}.ts`, `packages/db/src/repair-5984.ts` |
+| TUI08 | fixed dates | access after non-payment: fixed dates end with the debt (migration 5985) (independent review done on Opus at high) | `packages/db/migrations/platform/5985_billing_fixed_dates_settled.sql` |
