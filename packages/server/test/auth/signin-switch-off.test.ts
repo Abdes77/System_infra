@@ -15,6 +15,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import {
   type AuthDeps,
   authRouter,
@@ -125,6 +126,7 @@ async function signInByPassword(
   const { router, box } = s;
   await findOrCreateUser(email, s.auth);
   const asked = await router.fetch(post(host, '/email-otp/request-password-reset', { email }));
+  await afterAnswerDone();
   expect(asked.status).toBe(200);
   const otp = box.codes.get(email);
   const set = await router.fetch(

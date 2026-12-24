@@ -289,6 +289,16 @@ with `finish(name, errors, summary)` from `tools/checks/lib.mjs`. Add an entry t
 arguments. Add at least one fixture folder under `tools/checks/fixtures/<name>/<case>/` (the
 case folder is the root the check scans; an `expect.txt` there holds text the failure must
 contain) so `pnpm check:selftest` proves it fails when it should. Run `pnpm check`.
+The self-test starts the check once per fixture and passes `--no-build`, `--no-database` and
+`--dist=client-dist`: a check that builds or needs a database leaves that out for a fixture. Keep
+the start of a check cheap (`pnpm check:selftest` has 60 s for all).
+
+A promise in test code that is neither awaited nor returned is refused by `pnpm lint`
+(`noFloatingPromises` in the overrides of `biome.json`, held by
+`tools/checks/test/floating-promises.test.ts`): await `fc.assert(...)`, `expect(...).rejects` and a
+helper that returns them.
+It does not see the browser suite's own promises: `expect(page.locator('a')).toBeVisible()` or `page.goto('/')`
+without `await` in `e2e/` passes the lint and proves nothing. Await each; reviewers look for it.
 
 ## Add a workflow step type
 
@@ -404,7 +414,7 @@ test under `e2e/`, the word `retries` there, an axe scan that leaves something o
 `.include(`, `.disableRules(`, `.withRules(`, `.withTags(`, `.options(`), a Playwright
 configuration whose `retries` is not `0` or that sets `grep` or `grepInvert`, a `testIgnore` other
 than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
-`--grep-invert`, `-g` or `--last-failed`.
+`--grep-invert`, `-g`, `--last-failed` or `--shard`.
 
 1. The default is to repair the test, never to skip it. `only`, `retries`, the configurations and
    the scripts can never be excepted.
@@ -418,7 +428,7 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
    that is not in the file, and a form the file does not hold (a stale entry).
 4. The report is written after the step's gate, so `pnpm verify` cannot ask for it:
    `node tools/checks/e2e-gate.mjs --reviewed` does, at the track's acceptance (suite
-   `e2e-gate:reviewed`) and on every pull request into `main` (job `verify` of the workflow). When the track closes, its reports move to
+   `e2e-gate:reviewed`) and on every pull request into `main` (job `static` of the workflow). When the track closes, its reports move to
    `autobuild/archive/<track id>/reports/`; the check finds them in either place.
 
 ## Add a connector
@@ -481,6 +491,47 @@ then these.
    `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
    behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
 
+## Say that your module uses a connection
+
+A module that keeps the id of a connection registers itself, so that `connectionUses` can say
+what would be cut off. The registry is `packages/server/src/connectors/uses.ts`; its kinds are
+registered at the end of that file.
+
+1. A tenant table with a column `connection_id`: add one line there with `tableUse` (your kind and
+   your table), like this one:
+
+   ```ts
+   defineConnectionUse(tableUse('inbox', 'inbox_channels'));
+   ```
+
+2. Anything else: call `defineConnectionUse` with your own `count(ctx, connectionId)`. A
+   configuration object goes through `configUse(kind, names)`, which reads the published version and
+   the open draft; `names` gets the body and the connection's id and key (null when it has none).
+   For what the loader cannot apply or read, `names` gets the stored patch (`{ set: { '/member': … } }`)
+   or the whole stored entry instead of a body: judge a form that is no valid body by its text, as
+   `workflowNames` does, or by its members wherever they stand, as `dataSourceNames` does for a
+   connection named by its key, or such a use is left out without an error. `configUse`,
+   `connectionUses`, `defineConnectionUse` and `tableUse` come from
+   `packages/server/src/connectors/index.ts`. Where to register: at the end of `uses.ts`, when your
+   `count` needs only `@erp/*` packages and SQL. The registry is complete only when every registration
+   is loaded, and that file is loaded with `connectionUses` itself. A `count` that needs other code of
+   the server registers in a module of its own, and every module that asks `connectionUses` must
+   import that one: nothing fails when it is forgotten, the use is just missing from the answer.
+3. A `count` counts only this workspace (`ctx.db`, with `tenant_id` in the query) and answers a
+   whole number of 0 or more, else `connectionUses` throws: no name, id or text of what uses the connection. `connectionUses` judges no person: a
+   procedure that answers it asks for `config.edit.workflows` first. The same kind twice stops the start.
+   `removeConnectionUseForTests` is for tests only: it stays in `uses.ts`, beside the private map it
+   changes and because `uses.test.ts` imports it there, and `index.ts` does not export it.
+
+The catalog test in `packages/server/test/connectors/uses.test.ts` reads the tenant databases and
+fails for a table with a `connection_id` that is neither registered nor an exception, until this is
+done; the test itself needs no change. A table is an exception instead
+(`CONNECTION_USE_EXCEPTIONS` in `uses.ts`) when its rows are no use of the connection, so nothing is
+cut off when it goes: `integration_oauth` is the connection's own sign-in state and is deleted with
+it; `connector_calls` is the record of its calls and stays until the cleanup job. The test does not see
+a use held by key, inside JSON or in a table of schema `platform`: each of those needs its own
+`count`, and nothing fails when it is missing.
+
 ## Call an outside system
 
 Server code reaches another host only through `egress()` of `packages/server/src/adapters/egress.ts`
@@ -511,7 +562,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm kpi:k3 --scoped [--gate]` | the scoped-read benchmark: a list under the role scopes `orgUnits` and `orgUnitsBelow` at 13, 201, 2,000 and 10,000 unit ids over a ready indexed `orgUnit` field; writes `docs/acceptance/k3-scoped.json`; `--gate` exits 1 when a size needs more than 300 ms (list p95 plus policy build) |
 | `node tools/kpi/k4-compare.mjs --base <commit> [--head <commit>] [--rounds <n>] [--gate]` | runs K4 on a base commit and on the head (default: the working tree) in alternating rounds (default 3) on this machine and writes `docs/acceptance/k4-vs-base.json`; `--gate` exits 1 when the verdict is `above level` |
 | `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` | deletes the closed test tenants past the cutoff from the local test databases; refuses any hosted URL or host; prints `deleted <n>, failed <n>, left <n>` |
-| `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each |
+| `pnpm kpi:k1:selftest` | plants four leaks and requires the isolation suite to fail on each; a leak of the request path runs only the files listed for it (`FAULT_CASES` in `tools/kpi/k1-selftest.mjs`); `pnpm kpi:k1:selftest --whole` runs every leak over the whole suite (about 20 minutes): run it before a release and when you add a file under `packages/server/test/isolation` |
 | `pnpm accept:run [--extras]` | runs every suite and records `pass`, `fail`, `missed`, `not built` or `skipped` in `docs/acceptance/suites.json` |
 | `pnpm accept:run --only <ids> --strict` | runs the named suites (comma-separated ids), merges their entries into `docs/acceptance/suites.json`, and exits 1 when one is fail, missed or not built |
 | `node tools/accept/run.mjs --floor [--raise]` | runs nothing: checks that every browser suite has a passing entry with at least `minPassed` passed tests and none failed, skipped, flaky or not run; `--raise` lifts `minPassed` in `tools/accept/suites.json` to the count that passed. A track that adds browser tests raises `minPassed` this way; no number is ever lowered |
@@ -583,7 +634,7 @@ time, never while `pnpm dev:stack --target e2e` runs. Stop every server you star
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start. They run in
 the Chromium that `tools/e2e/browser.mjs` chooses: with `E2E_BROWSER` unset the pre-installed
 one at `/opt/pw-browsers/chromium` (never run `playwright install` on the build machine); with
-`E2E_BROWSER=bundled`, as in job `e2e` of `.github/workflows/ci.yml`, the one that
+`E2E_BROWSER=bundled`, as in job `browser` of `.github/workflows/ci.yml`, the one that
 `pnpm exec playwright install --with-deps chromium` installed.
 
 ## Add a named action
@@ -824,6 +875,75 @@ logos (`logo`) are the two that exist.
    `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
    A, and run `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/files` and `pnpm verify`.
 
+## Attach a file from a job
+
+For a job that has bytes (from a file a person gave it, or from a connected platform) and must put
+them on a record as that person. The functions are in `packages/server/src/kept-files/`; what each
+promises is in `docs/ARCHITECTURE.md`, "Files kept for a job". `actor` is the person
+(`actor.userId` is required). Only `releaseForAttach` takes a transaction. Call every other function
+with **no transaction open**: they make their own changes and call the scanner, the store and other
+hosts.
+
+```ts
+// 1. Room. It reserves nothing: two jobs can see the same room. When the limit must hold exactly,
+//    keep first and ask with `add` 0 afterwards, or let one job at a time store files.
+if (await storageLeft({ tenantId: db.tenantId, limits }, db, size)) return leaveOut('storage_full');
+
+// 2. Bytes from a platform's answer (bytes from elsewhere skip this).
+const got = await fetchLink({ url, hosts: PLATFORM_HOSTS, maxBytes, timeoutMs });
+if (!got.ok) return leaveOut(got.reason);
+
+// 3. Keep. `fileId` comes from newId(), stored by the job so a repeat uses the same one.
+const kept = await keepBytes(db, actor, { fileId, name, bytes: got.bytes });
+if (!kept.ok) return leaveOut(kept.reason);
+
+// 4. Judge.
+const verdict = await scanKept(db, actor, fileId);
+if (verdict === 'pending') return askAgainLater();
+if (verdict !== 'clean') return leaveOut(verdict); // the bytes are already removed
+
+// 5. Release, in a change of your own, then save the record the ordinary way.
+await commitChange(db, {
+  ...yourAuditAndEvent,
+  apply: (tx) => releaseForAttach(tx, fileIds, actor.userId),
+});
+//    `store` acts as the same person. The value is the whole list of the field: a file left out of
+//    it is detached and later deleted. So `row` is read just before, and its files stay in.
+const held = (row.values[field] ?? []) as string[];
+try {
+  await store.update(type, row.id, {
+    expectedVersion: row.version,
+    values: { [field]: [...new Set([...held, ...fileIds])] },
+  });
+} catch (error) {
+  await takeBack(db, actor, fileIds); // undoes step 5 for files no record claimed
+  throw error; // to try again: release and save once more
+}
+```
+
+What to do on each outcome:
+
+- `leaveOut`: show the reason for that file and go on. `file_type`, `file_size`, `empty`: the bytes
+  are refused. `taken`: the id belongs to another file or a judged one; do not reuse it.
+- `fetchLink`: `not_allowed` and `too_large` stay so for that link. `timeout` and `unreachable` may
+  pass, and `refused` is every status but 200, an expired link among them: ask the platform for a
+  new link and try a limited number of times. `timeoutMs` is at most 15,000; more is an error of the
+  program.
+- `scanKept` throws when the store or the scanner cannot be asked (within 24 hours): let the job
+  retry. After 24 hours without a verdict it answers `failed`.
+- `releaseForAttach` answers how many it changed. A file whose verdict came after the transaction
+  began is not counted: release again in a new one.
+- A failed save: `takeBack`, then either release and save again or `dropKept` to give the file up.
+  A released file that nothing claims or takes back is removed by `files.sweep` after 24 hours.
+- Giving up on a file (the job is cancelled or fails for good): `dropKept`. No sweep cleans a kept
+  file. When a `keepBytes` ended in an error or was cut after its file was dropped, call `dropKept`
+  for the id again: bytes may be left under the deleted row.
+
+A new caller of `keepBytes`, `releaseForAttach` or `fetchLink` must be added to the pinned list in
+the test `importers:` of `packages/server/test/isolation/kept-files.test.ts`, with an independent
+review. `fetchLink` takes only a link that a platform's answer gave, on a host that is a constant of
+the caller's code. An address found in a record, a cell or a file is never passed to it (P20).
+
 ## Send email
 
 Every call of `sendEmail` (`@erp/server/adapters`) chooses whose mail it is. A call that chooses neither or both does not compile and is refused at run time.
@@ -1058,6 +1178,9 @@ The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
 
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
+- **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
+- **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule.
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
 - **Prove that no test was lost:** `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` lists every added test and fails for a baseline test that is missing, renamed, newly skipped or failed. When you moved tests between files, pass `--moves <json>` with the listed moves; prefer repairing a file to splitting it.
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
@@ -1939,3 +2062,74 @@ A failed `start` leaves the status `idle`, or `refused`.
 - An e-mail address or phone number typed in is **unproven**: it is never a sign-in and is never shown as verified.
 - A session revoked (by `inbox.widget.rotateKey` or a change of its row) before its first good list or send leaves the page `reconnecting`, its sends failing with `unreachable` (the words stay as `failed`), until the 12-hour renewal, `stop` and `start`, or a reload, which loses the failed words (finding F-TWEM-1).
 - The assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
+
+## Add a header to the intake dictionary
+
+A header is a word a file may carry above a column, such as `Postnr`. The package is `packages/intake`
+(`docs/ARCHITECTURE.md`, 6j).
+
+1. Open `packages/intake/dictionaries/<language>.json` (`en.json`, `sv.json`) and add the header, as people
+   write it, to the list of the one concept it means (`person.email`, `record.due_at`).
+2. The rules (TIMPKS04, D1 to D5):
+   - D1: two headers are the same after lower case, accents folded and everything but letters and digits
+     removed, so list `E-mail` once, not also `Email`. No positional names (`Field 1`).
+   - D2: a header stands under one concept of a language. A word that means several things (`Number`, `Type`,
+     `Date`) stands in none; only `Name` and `Namn` do. An open column costs a question, a wrong one a wrong
+     import.
+   - D3: general words only. A concept name carries no record type of a template.
+   - D4: usual abbreviations belong in their language's file. A header means the same in every file, unless
+     `test/language-differences.json` gives a reason.
+   - D5: every word of a listed header counts as a real word, never as a misspelling of another, so list the
+     usual headers that hold look-alike words (`contact`, `contract`).
+3. Never add a wording that only one customer uses: it would claim columns in everybody's files.
+4. A new language is a new file `dictionaries/<language>.json` and one import line with its entry in
+   `LANGUAGES` of `src/dictionary.ts`. Add the file to `FILES` in `test/dictionary.test.ts`, or D1 to D3 are not
+   checked on it, and its bare word for a name (as `Namn`) to `BARE_NAMES` in `src/propose.ts`, or that word alone
+   can decide a table's type.
+5. Run `pnpm test packages/intake`.
+
+## Add a transform to the import plan
+
+A transform turns the text of one cell into one value. Stored plans of version 1 must stay valid: add a kind,
+never change or remove what an existing one accepts.
+
+1. `packages/intake/src/types.ts`: add the kind to `Transform`, and to `IntakeValue` or `RowIssue` when it
+   gives a new value or issue code.
+2. `src/plan.ts`: its strict object in the schema, its field types in `FILLS`, and in `planIssues` whatever is
+   wrong in it that the schema cannot say. A kind that reads a second column, as `money` does for the currency,
+   also goes into `namedColumns` there and into `src/apply.ts`.
+3. `src/transforms.ts`: the reading of a text. A text that could be two things is an issue; nothing throws,
+   nothing reads a clock or a locale, the length is checked before any pattern.
+4. `src/propose.ts`, only if rules can choose it from a column's profile and the field's type.
+5. The fixed cases (`test/transforms-run.ts`, `test/plan.test.ts`), a plan sample (`test/plan-samples.ts`) and
+   the generator (`test/generate.ts`), so that the generated rows reach it.
+6. Run `pnpm test packages/intake`, then `pnpm verify`.
+
+## Read a file of a new format in intake
+
+The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 and 14.2; what is built:
+`docs/ARCHITECTURE.md` section 6k).
+
+1. **Choose a package** (builder rule 14): installed ones first, then the npm registry; MIT, Apache-2.0,
+   BSD or ISC and maintained. Try it on a real file and on a hostile one before anything else: does it have
+   limits, can it be stopped, is its time linear? Where it has no limits, scan the file yourself first, as
+   the workbook reader does. Add it to the catalog of `pnpm-workspace.yaml`, the pins of
+   `tools/checks/pins.mjs`, the package's `package.json` and `test/packages.ts`, and write a line in
+   `docs/DECISIONS.md`.
+2. **Add the kind.** A member of `SourceBundle.kind` (`src/table.ts` follows design 14.1, so the design
+   changes with it), and tell the kind from the bytes in `src/detect.ts` or `src/kind.ts`, never from the
+   file name alone. A new binary kind must also be skipped or read inside a zip (`src/zip.ts`).
+3. **Write the reader** in its own file and name it in `src/readers.ts`. It takes the `Budget` and calls
+   the `take...` method before it uses the memory: table, columns, rows, cells, characters, names. Cut long
+   cells with `cells.ts`. Anything a small file can repeat that no member of `ReadLimits` counts gets a
+   fixed number in `src/limits.ts`, with a test at the number and one above it.
+4. **Cases.** At least 12 fixed files with the bundle expected (a module in `test/make/`, listed with the
+   cases in `test/cases/`, fixtures written by `test/make-fixtures.ts`) and hostile cases with the code or
+   bundle expected: cut off, over each limit, encrypted if the format can be, text that looks like a formula.
+5. **Damage.** Give the new fixed files a group, so that the damaged copies of KIMP10 (`test/damage/`) are
+   made from them too.
+6. **Codes.** Use the existing notice and error codes. A new one changes design 14.2 first: `result.ts` is
+   word for word the design, and `timpr-checks.mjs surface` compares them.
+7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
+   Read a file near the limits in a process of its own and write down time and peak.
+
