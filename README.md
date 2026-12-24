@@ -529,7 +529,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TPO10: chain a, since 2026-12-24T05:27Z
 - TPO9: chain e, since 2026-12-24T21:35Z
 - TS10B: chain e, since 2026-12-24T21:50Z
-- TS10S: chain a, since 2026-12-22T21:17Z
+- TS10S: chain f, since 2026-12-24T23:10Z
 - TS6B: chain f, since 2026-12-24T23:10Z
 - TS6C: chain e, since 2026-12-24T21:50Z
 - TS6D: chain e, since 2026-12-24T21:50Z

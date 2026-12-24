@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-24T23:10:33.236Z",
+   "beat": "2026-12-24T23:10:38.575Z",
    "slots": 27,
    "read": 466
   }
@@ -167,9 +167,10 @@
    "from": "a"
   },
   "TS10S": {
-   "chain": "a",
-   "at": "2026-12-22T21:17:22.659Z",
-   "session": "session_016VpDmpRwWrLqvLio2qFADb"
+   "chain": "f",
+   "at": "2026-12-24T23:10:38.575Z",
+   "branch": "claude/final-build-ts10s-f",
+   "from": "a"
   },
   "TS6B": {
    "chain": "f",
