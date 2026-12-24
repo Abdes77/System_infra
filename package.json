@@ -23,6 +23,7 @@
     "settings:docs": "node tools/settings/docs.mjs",
     "db:migrate": "tsx packages/db/src/migrate.ts",
     "db:online": "tsx packages/db/src/online.ts",
+    "db:repair-5984": "tsx packages/db/src/repair-5984.ts",
     "db:parts": "tsx tools/db/parts.mjs",
     "db:logs": "tsx tools/db/logs.mjs",
     "db:storage": "tsx tools/db/storage.mjs",
