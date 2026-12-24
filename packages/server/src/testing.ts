@@ -88,6 +88,7 @@ export interface PortalTestApp {
 // A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*`, `access.rules` and `access.explain`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` and `ai.history` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities`, `money.currencies`, `money.packs` and `money.numbering` of part 14; `audit.log` of part 12, which a test grants by override; `datasources.core` and `imports.scheduled` of part 9, which a test grants by override; `webhooks.core` of part 9, which a test grants by override).
 // `ai.builder` of part 13 (builder help) is off unless granted: a test grants it by override.
 // `assistant.screens` (screens the assistant makes) likewise.
+// `finance.nexus` of part 15 (sales against the US states' thresholds) likewise.
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -144,7 +145,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'money.packs' &&
     key !== 'assistant.files' &&
     key !== 'assistant.screens' &&
-    key !== 'webhooks.core',
+    key !== 'webhooks.core' &&
+    key !== 'finance.nexus',
 );
 
 /**

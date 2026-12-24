@@ -6,7 +6,7 @@
 import { ConfigConflictError, effectiveConfig } from '@erp/config';
 import { loadConfigInput, rolesOf, toSchemaView } from '@erp/config/server';
 import { getTenantDb, platformApi } from '@erp/db';
-import { grantsOf } from '@erp/permissions';
+import { type GrantKey, grantsOf } from '@erp/permissions';
 import { getUserRoleIds } from '@erp/permissions/server';
 import { type ClientAuth, listTenantMembers } from './auth/index.ts';
 
@@ -16,8 +16,12 @@ export interface TenantAdmin {
   name: string;
 }
 
-/** The ids of the members whose roles hold `manageMembers` (none for a tenant without configuration). */
-async function grantHolders(tenantId: string, userIds: readonly string[]): Promise<Set<string>> {
+/** The ids among `userIds` whose roles hold `grant` (none for a tenant without configuration). */
+export async function grantHolders(
+  tenantId: string,
+  userIds: readonly string[],
+  grant: GrantKey = 'manageMembers',
+): Promise<Set<string>> {
   let loaded: Awaited<ReturnType<typeof loadConfigInput>>;
   try {
     loaded = await loadConfigInput(tenantId);
@@ -38,7 +42,7 @@ async function grantHolders(tenantId: string, userIds: readonly string[]): Promi
   };
   for (const userId of userIds) {
     const roles = rolesOf(effective, await getUserRoleIds(db, userId), schemaOf);
-    if (grantsOf(roles).manageMembers) holders.add(userId);
+    if (grantsOf(roles)[grant]) holders.add(userId);
   }
   return holders;
 }

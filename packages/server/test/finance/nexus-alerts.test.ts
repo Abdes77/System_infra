@@ -12,6 +12,7 @@ import {
   acknowledgeNexusAlert,
   type NexusAlertContext,
   NexusAlertNotFound,
+  type NexusAudience,
   newestNexusAlerts,
   raiseNexusAlert,
 } from '../../src/finance/nexus-alerts.ts';
@@ -22,6 +23,8 @@ const DAY = '2026-12-23';
 const LAST_YEAR: NexusRange = { from: '2025-01-01', to: '2025-12-31' };
 const THIS_YEAR: NexusRange = { from: '2026-01-01', to: DAY };
 const PACK = '2026.1';
+/** Nobody is told in this file: `nexus-notice.test.ts` has the notices. */
+const NOBODY: NexusAudience = { userIds: [], features: [] };
 
 let a: TestTenant;
 let b: TestTenant;
@@ -49,7 +52,15 @@ const raise = (
   region: string,
   range: NexusRange,
   { db = dbA, day = DAY, packVersion = PACK } = {},
-) => raiseNexusAlert(as(db), { legalEntityId, region, range, day, packVersion });
+) =>
+  raiseNexusAlert(as(db), {
+    legalEntityId,
+    region,
+    range,
+    day,
+    packVersion,
+    audience: NOBODY,
+  });
 
 async function raised(...args: Parameters<typeof raise>): Promise<string> {
   const alert = await raise(...args);
@@ -128,6 +139,7 @@ describe('raiseNexusAlert', () => {
       day: DAY,
       packVersion: PACK,
       sales: 77_123_456,
+      audience: NOBODY,
     };
     const answer = await raiseNexusAlert(as(dbA, user), input);
     const id = answer?.id as string;
@@ -277,6 +289,7 @@ describe('raiseNexusAlert', () => {
       range: THIS_YEAR,
       day: DAY,
       packVersion: PACK,
+      audience: NOBODY,
     };
     expect(await errorOf(raiseNexusAlert(as(dbA, 'nobody'), input))).toMatchObject({
       code: '22P02',

@@ -6935,6 +6935,7 @@ Both answer `NOT_FOUND` when the tenant has no connection with that id.
 - Routes (`routes/oauth-callback.ts`): `GET /api/connections/oauth/callback` on the app host and `GET /api/connections/oauth/finish` on a tenant's own host. Neither logs its query string.
 - Job `connections.oauth.refresh` (`jobs/connections-oauth-refresh.ts`): schedule every 1800 seconds, at most 20 connections a run, 15 seconds, `again` after 60 seconds when some are left.
 - Notification kind `connections.oauth.failed` (feature `connectors.oauth`): the tenant's administrators are told once when a connection turns from working to refused; the subject holds the connection id and the failure code only.
+- Notification kind `finance.nexus.reached` (feature `finance.nexus`, track T15N): the members who hold `customize` (the 200 oldest at most, no fallback) are told once per alert, in the change of `raiseNexusAlert` that stores it; the caller reads them before the change with `nexusAudience`. The subject holds the company id, the state's code and the alert id only.
 
 ### Interfaces for later tracks
 

@@ -51,6 +51,29 @@ describe('the kinds', () => {
     expect(notificationText('connections.oauth.failed.body')).toMatch(/refused to renew/);
   });
 
+  it('defines finance.nexus.reached with its defaults, feature, no link and its four texts', () => {
+    const kind = getKind('finance.nexus.reached');
+    expect(kind).toMatchObject({
+      key: 'finance.nexus.reached',
+      feature: 'finance.nexus',
+      defaults: { inbox: true, email: 'instant', push: false },
+      titleKey: 'finance.nexus.reached.title',
+      bodyKey: 'finance.nexus.reached.body',
+    });
+    expect(kind?.link).toBeUndefined();
+    for (const key of [
+      'finance.nexus.reached.title',
+      'finance.nexus.reached.title.noRecord',
+      'finance.nexus.reached.body',
+      'finance.nexus.reached.label',
+    ]) {
+      expect(hasNotificationText(key), key).toBe(true);
+      // General words only: no placeholder that could carry a name, a state or a figure.
+      expect(notificationText(key), key).not.toMatch(/[{}\d]/);
+    }
+    expect(notificationText('finance.nexus.reached.body')).toMatch(/holds no registration/);
+  });
+
   it('gives every defined kind its title, title without a record, body and label', () => {
     for (const kind of notificationKinds()) {
       expect(hasNotificationText(kind.titleKey), kind.titleKey).toBe(true);

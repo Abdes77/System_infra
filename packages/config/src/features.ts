@@ -394,6 +394,11 @@ export const FEATURES = [
     description:
       "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
   },
+  {
+    key: 'finance.nexus',
+    description:
+      "Economic nexus per US state: sales against each state's threshold and alerts; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

@@ -4,17 +4,26 @@
 // region, `acknowledgeNexusAlert` closes it. No row, audit detail or event holds an amount or a
 // count: the figures are computed through the caller's store each time.
 //
+// Raising an alert tells the people of `nexusAudience`, in the same change (`notify`, kind
+// `finance.nexus.reached`); `notified_at` is set when at least one of them got a notification and
+// stays null otherwise.
+//
 // This file does not check that the legal entity exists, nor who may call: the procedures check
 // the grant (T15NS05), and the daily check works through the entities it has read (T15NS06).
 import {
   type Actor,
   commitChange,
+  platformApi,
   type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { NexusRange } from '@erp/tax';
+import { listTenantMembers } from '../auth/index.ts';
+import { FINANCE_NEXUS_REACHED } from '../notifications/kinds.ts';
+import { MAX_RECIPIENTS, notify } from '../notifications/notify.ts';
+import { grantHolders } from '../tenant-admins.ts';
 import { isUncovered } from './nexus-figures.ts';
 
 export interface NexusAlertContext {
@@ -37,6 +46,13 @@ export interface NexusAlert {
   acknowledgedBy: string | null;
 }
 
+/** Who is told of an alert, and the tenant's features, both read before the change. */
+export interface NexusAudience {
+  /** At most `MAX_RECIPIENTS`; empty: the alert is raised and nobody is told. */
+  userIds: string[];
+  features: readonly string[];
+}
+
 export interface RaiseNexusAlertInput {
   legalEntityId: string;
   region: string;
@@ -44,6 +60,11 @@ export interface RaiseNexusAlertInput {
   /** The day the threshold was found reached. */
   day: string;
   packVersion: string;
+  /**
+   * `nexusAudience` of the same tenant, worked out before the call: read inside the change, it
+   * would ask for a second connection while the lock of the company is held.
+   */
+  audience: NexusAudience;
 }
 
 export interface NewestNexusAlert {
@@ -114,15 +135,31 @@ function isAlertKeyViolation(error: unknown): boolean {
 }
 
 /**
+ * The people an alert of the tenant is told to: the members whose roles hold `customize`, oldest
+ * member first, at most `MAX_RECIPIENTS` (`notify` refuses more). Empty when nobody holds it: the
+ * person responsible for payment is not told instead, as they may not read the figures.
+ */
+export async function nexusAudience(tenantId: string): Promise<NexusAudience> {
+  const members = (await listTenantMembers(tenantId)).map((m) => m.userId);
+  const holders = await grantHolders(tenantId, members, 'customize');
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  return {
+    userIds: members.filter((id) => holders.has(id)).slice(0, MAX_RECIPIENTS),
+    features: runtime?.features ?? [],
+  };
+}
+
+/**
  * Raises the alert that the company reached the threshold of `region` in `range`; `null`, with
  * nothing written, when an earlier alert covers the range (`isUncovered`, decided under the lock).
- * One `commitChange`: the row, audit and event `finance.nexus.reached`. `notified_at` stays null.
+ * One `commitChange`: the row, audit and event `finance.nexus.reached`, and one notification for
+ * each of `audience` who has a channel on. `notified_at` is set when one was created, else null.
  */
 export async function raiseNexusAlert(
   ctx: NexusAlertContext,
   input: RaiseNexusAlertInput,
 ): Promise<{ id: string } | null> {
-  const { region, range, day, packVersion } = input;
+  const { region, range, day, packVersion, audience } = input;
   // The stored form, so the audit row and the event name the company as the row does.
   const legalEntityId = input.legalEntityId.toLowerCase();
   const id = newId();
@@ -148,6 +185,23 @@ export async function raiseNexusAlert(
            values ($1::uuid, $2::uuid, $3::uuid, $4, $5::date, $6::date, $7::date, $8)`,
           [tx.tenantId, id, legalEntityId, region, day, range.from, range.to, packVersion],
         );
+        const told = await notify(
+          tx,
+          {
+            kind: FINANCE_NEXUS_REACHED.key,
+            userIds: audience.userIds,
+            subject: { legalEntityId, region, alertId: id },
+            dedupeKey: `${FINANCE_NEXUS_REACHED.key}:${id}`,
+          },
+          { features: audience.features },
+        );
+        if (told.created > 0) {
+          await tx.query(
+            `update tenant.tax_nexus_alerts set notified_at = now()
+              where tenant_id = $1::uuid and id = $2::uuid`,
+            [tx.tenantId, id],
+          );
+        }
         return { id };
       },
       audit: () => ({

@@ -168,6 +168,21 @@ export const CONNECTIONS_OAUTH_FAILED = defineNotificationKind({
 });
 
 /**
+ * The sales of a company reached the sales tax threshold of a US state (Q15.150, track T15N):
+ * raised by `raiseNexusAlert` (`finance/nexus-alerts.ts`) in the change that stores the alert, for
+ * the members who hold `customize`; one per alert (`dedupeKey`). The subject holds the ids of the
+ * company and the alert and the state's code, no amount and no count. No link until its screen
+ * exists (track TUI11).
+ */
+export const FINANCE_NEXUS_REACHED = defineNotificationKind({
+  key: 'finance.nexus.reached',
+  feature: 'finance.nexus',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'finance.nexus.reached.title',
+  bodyKey: 'finance.nexus.reached.body',
+});
+
+/**
  * A customer wrote in a conversation (docs/design/part-36.md D14; QINB.16): raised by the ingest
  * (`inbox/ingest.ts`) in the change that stores the message, for the conversation's assignee (else
  * its lead's), only when that member may read the conversation now; one per conversation and hour
