@@ -39,7 +39,10 @@ export interface MoveEvent {
     | 'declined'
     | 'applied'
     | 'returned'
-    | 'finished';
+    | 'finished'
+    | 'worse'
+    | 'off'
+    | 'on';
   detail: Readonly<Record<string, Json>>;
   origin: By['origin'];
   staffId: string | null;
@@ -557,6 +560,23 @@ export function waitMove(row: TestRow, winner: VersionKey, by: By, now: Date, se
   };
 }
 
+/**
+ * What the watch writes down without moving the test, so the row keeps its `rev`: the winner that staff
+ * put into use turned `worse`, or testing was seen switched `off` or `on` again. `seen` as in
+ * `stopMove`.
+ */
+export function watchNote(
+  row: TestRow,
+  event: 'worse' | 'off' | 'on',
+  detail: MoveEvent['detail'],
+  now: Date,
+  seen?: number,
+): MoveEvent {
+  if (!isOpen(row.state)) throw new ExperimentError('wrong_state');
+  mustHaveSeen(row, seen);
+  return eventOf(event, { rev: row.rev, ...detail }, WATCH, now.toISOString());
+}
+
 /** The winner that waited is not used: staff keep the old version, or nobody decided in time. */
 export function declineMove(row: TestRow, by: By, now: Date, seen?: number): Move {
   if (nextState(row.state, 'decline') === null) throw new ExperimentError('wrong_state');
@@ -651,6 +671,9 @@ export function finishMove(
   return endOf(row, 'finished', { outcome: 'applied', code }, { version: row.winner }, by, now);
 }
 
+/** The end of a test whose winner cannot be taken back, because something else is in use by now. */
+export const UNDO_BLOCKED = { outcome: 'stopped', code: 'undo_blocked' } as const;
+
 /**
  * How a test ends whose stop could not bring back the version before, because something else is in use.
  * A kind that watches itself may have put it back just before, so for it the outcome it asked for
@@ -662,4 +685,4 @@ export const blockedStop = (
 ): { why: { outcome: Outcome; code: string }; countsAsUndone: boolean } =>
   by.origin === 'kind'
     ? { why, countsAsUndone: true }
-    : { why: { outcome: 'stopped', code: 'undo_blocked' }, countsAsUndone: false };
+    : { why: UNDO_BLOCKED, countsAsUndone: false };

@@ -5,7 +5,7 @@
 // a state directly is written by SQL as the owner of the tables, past every rule. The group `arm` is
 // here as far as both homes have it; its faults need a test file that wires faulty-db.ts. The group
 // `apply` is here for a home that says how it moves (`ApplyMoves`); what is in use are rows of
-// apply-kinds.ts. Whoever connects the group `watch` adds it here.
+// apply-kinds.ts. The group `watch` is here for a home that says how it ticks (`WatchMoves`).
 import { authDb, platformApi, type SqlRunner, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -57,6 +57,8 @@ import {
   undoApply,
 } from '../../src/experiments/index.ts';
 import { recheckStep } from '../../src/experiments/steps/recheck.ts';
+import { returnsStep } from '../../src/experiments/steps/returns.ts';
+import { watchStep } from '../../src/experiments/steps/watch.ts';
 import { setVerdictsForTests } from '../../src/experiments/verdict.ts';
 import { type Call, dyingAfter, forgetThings, putThing, swapFns, thingsOf } from './apply-kinds.ts';
 import type * as Home from './guard/home.ts';
@@ -102,9 +104,14 @@ export interface ApplyMoves {
   ): Promise<readonly { id: string; ref: string; by: Origin; undone: boolean }[]>;
   /** The records whose undo was refused and not made since. */
   refused(kinds: readonly string[]): Promise<readonly { kind: string; subject: string }[]>;
+  /** The things whose winner staff are warned about; a home without the group `watch` has none. */
+  warned?(kinds: readonly string[]): Promise<readonly { kind: string; subject: string }[]>;
   /** The process dies in `fn` after its first write, or once the first transaction that wrote is in. */
   killed(at: 'write' | 'commit', fn: () => Promise<unknown>): Promise<void>;
 }
+
+/** How a home watches its tests, for the group `watch`; the clock is the home's. */
+export type WatchMoves = Pick<Home.WatchGroup, 'tick' | 'loseFeature'>;
 
 const asOwner = (text: string, params: unknown[]) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
@@ -187,6 +194,11 @@ export abstract class StoredGuardHome implements Home.GuardHome {
 
   /** Null: the home has no group `apply`. */
   protected applyMoves(): ApplyMoves | null {
+    return null;
+  }
+
+  /** Null: the home has no group `watch`. */
+  protected watchMoves(): WatchMoves | null {
     return null;
   }
 
@@ -498,6 +510,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
 
   private readonly verdicts = new Map<string, Verdict>();
   private undoVerdicts = () => {};
+  private haveFiguresFailed = false;
   /** Each name of a story is one staff member. */
   private readonly staff = new Map<string, string>();
   private staffNamed(name: Home.Staff): By {
@@ -509,7 +522,10 @@ export abstract class StoredGuardHome implements Home.GuardHome {
   get apply(): Home.ApplyGroup | undefined {
     const moves = this.applyMoves();
     if (moves && !this.group) {
-      this.undoVerdicts = moves.useVerdicts((id) => this.verdicts.get(id) ?? null);
+      this.undoVerdicts = moves.useVerdicts((id) => {
+        if (this.haveFiguresFailed) throw new Error('the figures cannot be read');
+        return this.verdicts.get(id) ?? null;
+      });
       this.group = this.applyGroup(moves);
     }
     return this.group;
@@ -552,12 +568,28 @@ export abstract class StoredGuardHome implements Home.GuardHome {
       records: (kind, subject) => moves.records(kind, subject),
       killedAfterFirstWrite: (fn) => moves.killed('write', fn),
       killedAfterFirstCommit: (fn) => moves.killed('commit', fn),
-      told: async () =>
-        (await moves.refused([...this.kinds.keys()])).map(({ kind, subject }) => ({
-          what: 'undo_refused' as const,
-          kind,
-          subject,
-        })),
+      told: async () => {
+        const kinds = [...this.kinds.keys()];
+        const [refused, warned = []] = [await moves.refused(kinds), await moves.warned?.(kinds)];
+        return [
+          ...refused.map(({ kind, subject }) => ({ what: 'undo_refused' as const, kind, subject })),
+          ...warned.map(({ kind, subject }) => ({ what: 'worse' as const, kind, subject })),
+        ];
+      },
+    };
+  }
+
+  get watch(): Home.WatchGroup | undefined {
+    const moves = this.watchMoves();
+    if (!moves) return undefined;
+    return {
+      ...moves,
+      figuresFail: async (fn) => {
+        this.haveFiguresFailed = true;
+        await fn().finally(() => {
+          this.haveFiguresFailed = false;
+        });
+      },
     };
   }
 
@@ -589,29 +621,29 @@ export abstract class StoredGuardHome implements Home.GuardHome {
 export class PlatformGuardHome extends StoredGuardHome {
   readonly name = 'platform';
 
-  /** How a story kills this process, and whether it is dead. */
-  private kill: { at: 'write' | 'commit'; isDead: boolean } | null = null;
-  /** One transaction of this process. */
-  private async moved<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
-    const { kill } = this;
-    if (!kill) return this.db.transaction(fn);
-    if (kill.isDead) throw new Error('the process is dead');
+  /** One transaction of this process, which dies at its first one that writes. */
+  private async dies<T>(
+    at: 'write' | 'commit',
+    run: (work: (tx: SqlRunner) => Promise<T>) => Promise<T>,
+    fn: (tx: SqlRunner) => Promise<T>,
+  ): Promise<T> {
     let writes = () => 0;
-    const answer = await this.db.transaction(async (tx) => {
-      const dying = dyingAfter(tx, kill.at === 'write' ? 1 : Number.POSITIVE_INFINITY);
+    const answer = await run(async (tx) => {
+      const dying = dyingAfter(tx, at === 'write' ? 1 : Number.POSITIVE_INFINITY);
       writes = dying.writes;
       try {
         const result = await fn(dying.tx);
-        if (kill.at === 'write' && writes() > 0) throw new Error('the process died before the end');
+        if (at === 'write' && writes() > 0) throw new Error('the process died before the end');
         return result;
       } finally {
-        if (kill.at === 'write') kill.isDead = writes() > 0;
+        if (at === 'write') dbFaults.dead = writes() > 0;
       }
     });
     if (writes() === 0) return answer;
-    kill.isDead = true;
+    dbFaults.dead = true;
     throw new Error('the process died after its first commit');
   }
+  private readonly moved = <T>(fn: (tx: SqlRunner) => Promise<T>) => this.db.transaction(fn);
   private readonly moves: ApplyMoves = {
     register: (kind, fns) => registerPlatformApply(kind, fns),
     unregister: (kind) => void platformApplies.removeForTests(kind),
@@ -635,17 +667,43 @@ export class PlatformGuardHome extends StoredGuardHome {
           where undone_at is null and undo_refused_at is not null and kind = any($1::text[])`,
         [kinds],
       ),
+    warned: (kinds) =>
+      this.db.query<{ kind: string; subject: string }>(
+        `select distinct e.kind, e.subject
+           from platform.experiment_events v join platform.experiments e on e.id = v.test_id
+          where v.event = 'worse' and e.kind = any($1::text[])`,
+        [kinds],
+      ),
+    // The faults of faulty-db.ts, so that the steps of the tick die like the moves of a story.
     killed: async (at, fn) => {
-      const kill = { at, isDead: false };
-      this.kill = kill;
-      await fn()
-        .catch(() => undefined)
-        .finally(() => {
-          this.kill = null;
-        });
-      if (!kill.isDead) throw new Error('nothing was written, so nothing was killed');
+      dbFaults.move = (run, work) => this.dies(at, run, work);
+      await fn().catch(() => undefined);
+      const isDead = dbFaults.dead;
+      Object.assign(dbFaults, { move: null, dead: false });
+      if (!isDead) throw new Error('nothing was written, so nothing was killed');
     },
   };
+  /** The steps that look at open tests, in the order of the tick; one that throws stops no other. */
+  protected override watchMoves(): WatchMoves {
+    return {
+      tick: async () => {
+        const errors: unknown[] = [];
+        for (const step of [returnsStep, recheckStep, watchStep]) {
+          await step.run(this.context()).catch((error) => errors.push(error));
+        }
+        if (errors.length > 0) throw errors[0];
+      },
+      loseFeature: async () => {
+        throw new Error('the platform is no tenant');
+      },
+    };
+  }
+  private context = () => ({
+    now: new Date(this.now()),
+    left: () => 60_000,
+    cursorPrefix: 'guard',
+    kinds: [...this.kinds.keys()],
+  });
   protected override applyMoves(): ApplyMoves {
     return this.moves;
   }
@@ -662,12 +720,7 @@ export class PlatformGuardHome extends StoredGuardHome {
     this.moved((tx) => setPlatformShares(tx, id, shares, by, now));
   protected stored = (id: string) => readPlatformTest(this.db, id);
   async recheck(): Promise<void> {
-    await recheckStep.run({
-      now: new Date(this.now()),
-      left: () => 60_000,
-      cursorPrefix: 'guard',
-      kinds: [...this.kinds.keys()],
-    });
+    await recheckStep.run(this.context());
   }
   async events(id: string): Promise<readonly Home.TestEvent[]> {
     const rows = await this.db.query<{ event: string; version: Key | null }>(

@@ -8,7 +8,7 @@ import type { VersionKey } from '@erp/experiments';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { DeadlineError, withinDeadline } from '../../deadline.ts';
 import { reportError } from '../../middleware/report.ts';
-import { ExperimentError } from '../errors.ts';
+import { hasMovedOn } from '../errors.ts';
 import { type Reader, type TestKind, testKind } from '../kinds.ts';
 import { dropMove, type Move, recheckedMove, returnWantedMove } from '../moves.ts';
 import { type Policy, policyOf } from '../policy.ts';
@@ -23,8 +23,6 @@ const USE = 'use';
 const RUN_MS = 5_000;
 /** The facts of one test that take longer do not come; a kind that hangs must not hold up the rest. */
 const FACTS_MS = 2_000;
-/** What a move is refused with when the test moved since it was read: the next tick looks again. */
-const MOVED_ON: readonly string[] = ['changed_since', 'wrong_state', 'not_found'];
 
 /** An open test the engine watches, without its versions. */
 type Listed = Pick<TestRow, 'id' | 'kind' | 'limitsRev' | 'rev'>;
@@ -110,7 +108,7 @@ async function recheckTest(
   try {
     after = await home.move(id, (locked) => recheckMoves(locked, broken, limits.rev, now, rev));
   } catch (error) {
-    if (error instanceof ExperimentError && MOVED_ON.includes(error.code)) return false;
+    if (hasMovedOn(error)) return false;
     throw error;
   }
   const { read } = home;

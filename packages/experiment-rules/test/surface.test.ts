@@ -24,6 +24,7 @@ const VALUES = [
   'modeInForce',
   'nextMove',
   'recheckEffect',
+  'refusalsToJudge',
   'splitIsBroken',
   'touchEffect',
   'valueFaults',

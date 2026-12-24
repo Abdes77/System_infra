@@ -2,6 +2,7 @@
 // in force, the form of a staff list, the engine's own two limits, what a touch does and who may put a version into
 // use. As everywhere in the package, every doubt refuses: what must hold is said, so that a missing member refuses.
 import { fail, isKey } from './check.ts';
+import { MIN_REFUSALS } from './constants.ts';
 import type {
   Facts,
   FactValue,
@@ -202,6 +203,28 @@ export function recheckEffect(
   if (answer.ok || (answer.kind !== 'never' && answer.kind !== 'most')) return null;
   const effect = key === 'a' ? 'count' : isWatchedWinner(test, key) ? 'return' : 'drop';
   return { effect, answer };
+}
+
+/** Whether `code` is what a `most` limit of the kind is refused with; one per currency names the currency. */
+const isOfMostLimit = (specs: readonly LimitSpec[], code: string): boolean =>
+  specs.some((spec) => {
+    if (spec.kind !== 'most') return false;
+    const isPerCurrency = 'staff' in spec.value && spec.value.per === 'currency';
+    return isPerCurrency ? takes(spec, code) : spec.code === code;
+  });
+
+/**
+ * What of the counted touches of a test `nextMove` has to judge as refusals: those of `most` limits, a row for each
+ * version and code. Empty while no version was refused often enough for the rule to speak, so that nobody counts acts
+ * for nothing. `specs`: the kind's own limits.
+ */
+export function refusalsToJudge<T extends { code: string; refused: number }>(
+  specs: readonly LimitSpec[],
+  touches: readonly T[],
+): T[] {
+  const counted = touches.filter(({ code }) => isOfMostLimit(specs, code));
+  // Said as what is too few: a count that is no number goes on, and `nextMove` refuses it.
+  return counted.every(({ refused }) => refused < MIN_REFUSALS) ? [] : counted;
 }
 
 /** Whether the verdict has a list of drops that can be read and does not name `version`. A hole cannot be read. */

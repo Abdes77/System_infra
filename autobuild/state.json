@@ -111,8 +111,12 @@
       "review": "none"
     },
     "TAB3S09a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:07:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB3S09b": {
       "status": "todo",

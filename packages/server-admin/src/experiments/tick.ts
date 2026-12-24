@@ -10,7 +10,9 @@ import { closingStep } from './close.ts';
 import { mendIndexStep } from './steps/mend-index.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
 import { recheckStep } from './steps/recheck.ts';
+import { returnsStep } from './steps/returns.ts';
 import { upkeepStep } from './steps/upkeep.ts';
+import { watchStep } from './steps/watch.ts';
 import { reportFailure } from './walk.ts';
 
 /** Longer than any tick works; a process that was killed holds the part up for so long. */
@@ -34,14 +36,17 @@ export interface PlatformTickStep {
 }
 
 /**
- * The steps in the order they run: returns wanted (track TAB3); closing; the open tests of a kind
- * whose list of limits is a newer one; watch and confirm (TAB3);
- * due units, then verdicts (TAB2); old units; the upkeep of tenants without the feature; the
- * index rows of every tenant put right.
+ * The steps in the order they run: `returns`, the returns that are wanted; `closing`; `recheck`, the
+ * open tests of a kind whose list of limits is a newer one; `watch`, the next move of each open test and
+ * then the confirmation that somebody watches; due units, then verdicts (TAB2); old units; the upkeep of
+ * tenants without the feature; the index rows of every tenant put right. That one stays last: it reads
+ * them all and takes what is left of the budget, and no return and no confirmation may wait for it.
  */
 export const PLATFORM_TICK_STEPS: readonly PlatformTickStep[] = [
+  returnsStep,
   closingStep,
   recheckStep,
+  watchStep,
   purgeUnitsStep,
   upkeepStep,
   mendIndexStep,

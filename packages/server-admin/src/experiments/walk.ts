@@ -5,6 +5,7 @@
 import { authDb, platformApi } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
+import { ExperimentError, testKind } from '@erp/server/experiments';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 import { duePass, type PageState, readCursor, updateCursor } from '../fleet/cursors.ts';
 import type { PlatformTickStep } from './tick.ts';
@@ -27,9 +28,11 @@ export const kindsOf = ({
 }: Pick<StepContext, 'kinds' | 'tenantIds'>): readonly string[] | null =>
   kinds ?? (tenantIds ? [] : null);
 
-/** The database of a tenant did not answer in time. */
+/** The code of what `answerOf` waited for in vain. */
+export const NO_ANSWER = 'no_answer';
+/** Something, most of all the database of a tenant, did not answer in time. */
 class NoAnswer extends Error {
-  readonly code = 'no_answer';
+  readonly code = NO_ANSWER;
 }
 
 /** What `read` answers, or `NoAnswer`: a database that hangs must not hold up the whole tick. */
@@ -57,6 +60,14 @@ export function reportFailure(error: unknown, step: string, where = ''): string 
     { requestId: 'experiments.tick' },
   );
   return code;
+}
+
+/** Nobody here can move or check a test whose kind this process does not know; each kind is said once. */
+export function reportUnknownKinds(step: string, tests: readonly { kind: string }[]): void {
+  for (const kind of new Set(tests.map((test) => test.kind))) {
+    if (testKind(kind)) continue;
+    reportFailure(new ExperimentError('unknown_kind'), step, ` for the kind ${kind}`);
+  }
 }
 
 async function pageAfter(

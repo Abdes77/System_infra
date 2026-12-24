@@ -60,6 +60,9 @@ const PROCEDURES: Readonly<Record<MoveEvent['event'], string>> = {
   applied: 'experiments.decide',
   returned: 'experiments.undo',
   finished: 'experiments.finish',
+  worse: 'experiments.worse',
+  off: 'experiments.off',
+  on: 'experiments.on',
 };
 
 async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow | null> {
@@ -179,8 +182,11 @@ export async function auditAuto(
 const touchesUse = ({ event, detail }: MoveEvent): boolean =>
   event === 'applied' || event === 'returned' || 'undone' in detail;
 
-/** The event of a move, and the audit row of a move that no person made. */
-async function record(tx: SqlRunner, testId: string, event: MoveEvent): Promise<void> {
+/**
+ * The event of a move, and the audit row of a move that no person made. For this folder only: the watch
+ * also writes events that move nothing (`watchNote`).
+ */
+export async function record(tx: SqlRunner, testId: string, event: MoveEvent): Promise<void> {
   await tx.query(
     `insert into platform.experiment_events (id, test_id, event, detail, origin, staff_id, at)
      values ($1::uuid, $2::uuid, $3, $4::text::jsonb, $5, $6::uuid, $7::timestamptz)`,

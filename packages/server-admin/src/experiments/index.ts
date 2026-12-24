@@ -28,3 +28,4 @@ export {
 } from './store.ts';
 export { experimentsPart, PLATFORM_TICK_STEPS, type PlatformTickStep } from './tick.ts';
 export { verdictOfTest } from './verdict.ts';
+export { watchPlatformTest } from './watch.ts';

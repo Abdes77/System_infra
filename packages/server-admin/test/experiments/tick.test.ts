@@ -158,8 +158,10 @@ describe('the part', () => {
       'sweep',
     ]);
     expect(PLATFORM_TICK_STEPS.map(({ name }) => name)).toEqual([
+      'returns',
       'closing',
       'recheck',
+      'watch',
       'purge-units',
       'upkeep',
       'mend-index',

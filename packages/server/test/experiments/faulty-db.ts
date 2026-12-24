@@ -18,11 +18,17 @@ export function dying<T extends SqlRunner>(tx: T): T {
   return { ...tx, query };
 }
 
+type Work<T> = (tx: SqlRunner) => Promise<T>;
+
 export const dbFaults: {
   /** `apply` of every change dies before its second write statement. */
   killing: boolean;
   /** Puts another change in the place of every one: a process that dies after a write of its choice. */
   change: (<T>(change: Change<T>) => Change<T>) | null;
+  /** Makes every transaction of `authDb`, with the real one as `run`. */
+  move: (<T>(run: (work: Work<T>) => Promise<T>, work: Work<T>) => Promise<T>) | null;
+  /** The process died: nothing it asks through `authDb` reaches the database any more. */
+  dead: boolean;
   /** Answers instead of the platform when an index row is written. */
   indexPut: PlatformApi['experiment_index_put'] | null;
   /** Answers instead of the platform when a touch is counted. */
@@ -36,6 +42,8 @@ export const dbFaults: {
 } = {
   killing: false,
   change: null,
+  move: null,
+  dead: false,
   indexPut: null,
   touch: null,
   note: null,
@@ -71,6 +79,25 @@ const counted = (api: PlatformApi, asked: string[]): PlatformApi =>
 export function faultyDb(real: typeof import('@erp/db')): typeof import('@erp/db') {
   return {
     ...real,
+    authDb: (...args) => {
+      const db = real.authDb(...args);
+      const alive = () => {
+        if (dbFaults.dead) throw new Error('the process is dead');
+      };
+      return {
+        ...db,
+        query: async (text, params) => {
+          alive();
+          return db.query(text, params);
+        },
+        transaction: async (work) => {
+          alive();
+          return dbFaults.move
+            ? dbFaults.move((fn) => db.transaction(fn), work)
+            : db.transaction(work);
+        },
+      };
+    },
     commitChange: <T>(db: TenantDb, given: Change<T>) => {
       const change = dbFaults.change?.(given) ?? given;
       return real.commitChange(

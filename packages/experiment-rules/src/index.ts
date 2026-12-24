@@ -34,6 +34,7 @@ export {
   leftToStaff,
   modeInForce,
   recheckEffect,
+  refusalsToJudge,
   touchEffect,
   valueFaults,
   withEngineValues,

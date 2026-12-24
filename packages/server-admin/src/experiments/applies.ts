@@ -38,6 +38,17 @@ export async function standingApply(tx: SqlRunner, testId: string): Promise<Appl
   return row ?? null;
 }
 
+/** The applies of these tests that were not undone, read without a lock. */
+export const standingApplies = (
+  conn: SqlRunner,
+  testIds: readonly string[],
+): Promise<ApplyRecord[]> =>
+  conn.query<Row & ApplyRecord>(
+    `select ${COLUMNS} from platform.experiment_applies
+      where test_id = any($1::uuid[]) and undone_at is null`,
+    [testIds],
+  );
+
 /** One record, or null; with `lock` its row stays locked. */
 export async function applyOf(
   conn: SqlRunner,

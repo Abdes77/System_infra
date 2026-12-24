@@ -28,3 +28,10 @@ export class ExperimentError extends Error {
     if (more.detail !== undefined) this.detail = more.detail;
   }
 }
+
+/** What a move is refused with when the test moved since it was read: the next tick looks again. */
+const MOVED_ON: readonly string[] = ['changed_since', 'wrong_state', 'not_found'];
+
+/** Whether a move of a tick lost to somebody else, who moved the test first. */
+export const hasMovedOn = (error: unknown): boolean =>
+  error instanceof ExperimentError && MOVED_ON.includes(error.code);

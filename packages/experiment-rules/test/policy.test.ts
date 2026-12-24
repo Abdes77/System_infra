@@ -24,6 +24,7 @@ import {
   missingCodes,
   modeInForce,
   recheckEffect,
+  refusalsToJudge,
   touchEffect,
   valueFaults,
   withEngineValues,
@@ -734,5 +735,61 @@ describe('applyRefusal', () => {
       ),
       SEED,
     );
+  });
+});
+
+describe('refusalsToJudge', () => {
+  const spec = (code: string, kind: LimitSpec['kind'], value: LimitSpec['value']): LimitSpec => ({
+    ...{ code, kind, act: 'use', fact: 'price', op: 'at_most', value },
+  });
+  const STAFF_VALUE = { staff: true, type: 'number' } as const;
+  const SPECS = [
+    spec('price_floor', 'never', STAFF_VALUE),
+    spec('discount_most', 'most', STAFF_VALUE),
+    spec('fixed_most', 'most', { fixed: 5 }),
+    spec('each_most', 'most', { ...STAFF_VALUE, per: 'currency' }),
+    spec('each_floor', 'never', { ...STAFF_VALUE, per: 'currency' }),
+  ];
+  const codesOf = (...codes: string[]) =>
+    refusalsToJudge(
+      SPECS,
+      codes.map((code) => ({ code, refused: 3 })),
+    ).map(({ code }) => code);
+
+  it('takes the codes of `most` limits, one per currency with its currency', () => {
+    const counted = ['discount_most', 'fixed_most', 'each_most:EUR', 'each_most:USD'];
+    expect(codesOf(...counted)).toEqual(counted);
+  });
+
+  it.each([
+    ['a `never` limit', 'price_floor'],
+    ['a `never` limit per currency', 'each_floor:EUR'],
+    ['a currency that is missing', 'each_most'],
+    ['what is no currency', 'each_most:euro'],
+    ['a currency behind a limit without one', 'discount_most:EUR'],
+    ['an act no limit names', 'unknown_act'],
+    ['the engine', 'engine.away'],
+    ['no limit of the kind', 'constructor'],
+  ])('leaves out %s', (_, code) => {
+    expect(codesOf(code)).toEqual([]);
+    expect(codesOf(code, 'fixed_most')).toEqual(['fixed_most']);
+  });
+
+  it('is empty until one row has three, and then has every row as it was given', () => {
+    const row = (key: Key, refused: number) => ({ key, code: 'discount_most', refused });
+    expect(refusalsToJudge(SPECS, [])).toEqual([]);
+    expect(refusalsToJudge(SPECS, [row('a', 2), row('b', 2)])).toEqual([]);
+    const rows = [row('a', 1), row('b', 3)];
+    expect(refusalsToJudge(SPECS, rows)).toEqual(rows);
+    // Many refusals by another limit do not make these enough.
+    const never = { key: 'b' as Key, code: 'price_floor', refused: 9 };
+    expect(refusalsToJudge(SPECS, [never, row('b', 2)])).toEqual([]);
+  });
+
+  it('hands on a count that is no number, which `nextMove` refuses', () => {
+    for (const other of junk.filter((one) => !(Number(one) < 3))) {
+      const rows = [{ code: 'discount_most', refused: as<number>(other) }];
+      expect(refusalsToJudge(SPECS, rows)).toEqual(rows);
+    }
   });
 });

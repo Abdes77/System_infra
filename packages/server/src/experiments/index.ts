@@ -21,12 +21,13 @@ export {
 } from './apply-fns.ts';
 export { armFor } from './arm.ts';
 export { type By, byOfActor, type SystemOrigin } from './by.ts';
-export { ExperimentError } from './errors.ts';
+export { ExperimentError, hasMovedOn } from './errors.ts';
 export {
   type Confirm,
   type GateAnswer,
   type GateRun,
   type GateTest,
+  isInUse,
   stageGate,
   startGate,
   withConfirmation,
@@ -61,8 +62,10 @@ export {
   startMove,
   startQuestion,
   stopMove,
+  UNDO_BLOCKED,
   WATCHED,
   waitMove,
+  watchNote,
 } from './moves.ts';
 export {
   forgetOpenTests,
@@ -110,4 +113,11 @@ export {
 export { noteTenantUnits } from './tenant-units.ts';
 export { tenantVerdictOfTest } from './tenant-verdict.ts';
 export { reportTouch, type Touch } from './touch.ts';
+export {
+  type CountedTouch,
+  moveInputOf,
+  type NotedEvent,
+  stateSince,
+  switchNoteOf,
+} from './watch-input.ts';
 export { oldUnitsBefore, removeUnits, TESTS_SLICE, type TenantWork, tenantWork } from './work.ts';
