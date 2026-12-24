@@ -16,9 +16,9 @@ export function at(x: unknown, ...path: (string | number)[]): unknown {
   return value;
 }
 
-/** A text that is not empty, as it can be stored (half a character becomes the replacement sign). */
+/** A text that is not empty, as PostgreSQL can hold it: half a character and U+0000 are replaced. */
 export const textOf = (x: unknown): string | null =>
-  typeof x === 'string' && x !== '' ? wellFormed(x) : null;
+  typeof x === 'string' && x !== '' ? wellFormed(x).replaceAll('\0', '\uFFFD') : null;
 
 /**
  * An id of 1 to 20 digits, sent as text or as a number, as text. `readJson` makes text of the long

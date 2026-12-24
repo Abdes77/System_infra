@@ -139,8 +139,9 @@ function sentIn(files: Files, name: string, isNotice: boolean): Sent & { file: M
   return { status: status as number, headers: headers as Record<string, string>, text, file };
 }
 
-/** Only these say no: a 408, a 5xx or a 3xx says nothing about what was done. */
-const isRefusal = (status: number) => status >= 400 && status <= 499 && status !== 408;
+/** A 1xx, 3xx, 408 or 5xx says nothing about what was done, whatever stands in the body. */
+const isLost = (status: number) =>
+  status < 200 || (status >= 300 && status <= 399) || status === 408 || status >= 500;
 
 const encoder = new TextEncoder();
 const response = ({ status, headers, text }: Sent, body = encoder.encode(text)): WireResponse => ({
@@ -318,6 +319,7 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
     add(`${name} is read as recorded`, () => {
       const { file, ...answer } = sent(name);
       check(Object.hasOwn(file, 'value'), `${name} has no "value"`);
+      check(!isLost(answer.status), `${name}: a status ${answer.status} is never a good answer`);
       expect(entry.read(response(answer)), name).toStrictEqual({ ok: true, value: file.value });
     });
     add(`${name} with unknown members is read the same`, () => {
@@ -335,9 +337,11 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
   for (const name of errors) {
     add(`${name} is read as recorded`, () => {
       const { file, ...answer } = sent(name);
-      const isLost = (answer.status < 200 || answer.status > 299) && !isRefusal(answer.status);
       const isUnclear = isMembers(file.error) && file.error.class === 'unclear';
-      check(!isLost || isUnclear, `${name}: a status ${answer.status} is always unclear`);
+      check(
+        !isLost(answer.status) || isUnclear,
+        `${name}: a status ${answer.status} is always unclear`,
+      );
       expect(entry.read(response(answer)), name).toStrictEqual({ ok: false, error: file.error });
     });
   }

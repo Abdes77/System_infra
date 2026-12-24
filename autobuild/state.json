@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T05:55:56Z",
   "runner": "016VpDmn92U1FVqSbP4nSQy6",
   "lean": true,
-  "current": {
-    "id": "TPO10S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ea8537b87e43813db986f8b0f8f920501572322e",
-    "issued": false,
-    "issued_at": "2026-12-24T06:28:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO10S01a": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TPO10S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:36:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPO10S03": {
       "status": "todo",
@@ -102,5 +97,6 @@
     "TPO10S15"
   ],
   "watchdog": "trig_01KaNWyasLKPdh3Pwvo9nxcx",
-  "runner_started_at": "2026-12-24T05:55:58Z"
+  "runner_started_at": "2026-12-24T05:55:58Z",
+  "reason": "account pause until 29 December 16:00 UTC (order of chain A, 24 December); resumes when the board lifts it"
 }

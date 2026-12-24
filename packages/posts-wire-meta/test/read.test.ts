@@ -149,6 +149,10 @@ describe('textOf', () => {
     expect(textOf('a\ud83d')).toBe('a\ufffd');
   });
 
+  it('holds no U+0000, which PostgreSQL refuses in text and in jsonb', () => {
+    expect(textOf(read('"a\\u0000b\\u0000"'))).toBe('a\ufffdb\ufffd');
+  });
+
   it.each([['', null, undefined, 1, true, ['a'], {}]])('is null for %j', (...values) => {
     for (const value of values) expect(textOf(value)).toBeNull();
   });

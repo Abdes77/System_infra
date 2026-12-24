@@ -95,6 +95,28 @@ describe('what is written', () => {
   });
 });
 
+describe('the words of Meta in a path', () => {
+  // As the "Method and path" lines of docs/research/posting-meta.md have them.
+  it.each([
+    '/me/accounts',
+    '/me/permissions',
+    '/3001/content_publishing_limit',
+    '/3001/photos',
+    '/3001/feed',
+    '/3001/video_reels',
+    '/3001/media',
+    '/3001/media_publish',
+    '/3001_9001',
+    '/3001_9001/comments',
+    '/3001/subscribed_apps',
+    '/9101/replies',
+    '/3001_9001/insights',
+    '/9101/video_insights',
+  ])('takes %s', (path) => {
+    expect(get(path, {}).url).toBe(`${G}${path}?${PROOF}`);
+  });
+});
+
 describe('objectId', () => {
   it.each(['1', '17841400000000001', '9'.repeat(20), '3001_9001'])('takes %s', (id) => {
     expect(objectId(id)).toBe(id);

@@ -176,7 +176,15 @@ function testViolations(file: string, source: string): string[] {
   if (/\b(?:it|test|describe)\s*\.\s*(?:skip|skipIf|runIf|todo|only|fails)\b/.test(code)) {
     found.push(`${file}: a test that does not run or may fail`);
   }
+  if (/\b(?:skip|todo|only|fails)\s*:\s*true\b/.test(code)) {
+    found.push(`${file}: a test that does not run or may fail, by an option`);
+  }
   if (/\bretry\s*:/.test(code)) found.push(`${file}: a test that is tried again`);
+  if (/\b(?:testT|t)imeout\s*:/.test(code)) found.push(`${file}: a time limit of its own`);
+  // Not `/docs/` in an address of Meta.
+  if (/(?:['"`]\/?|\.\.\/|\}\/)(?:docs|autobuild)['"`/]/.test(code)) {
+    found.push(`${file}: a path to docs/ or autobuild/`);
+  }
   return found;
 }
 
@@ -347,6 +355,11 @@ describe('packages/posts-wire-meta', () => {
     ['a skipped test', `// @vitest-environment node\n${'it'}.skip('a', () => {});`],
     ['a single test', `// @vitest-environment node\n${'describe'}.only('a', () => {});`],
     ['a second try', `// @vitest-environment node\nit('a', { ${'retry'}: 2 }, () => {});`],
+    ['a test skipped by option', `// @vitest-environment node\nit('a', { ${'skip'}: true }, f);`],
+    ['a longer time', `// @vitest-environment node\nit('a', { ${'timeout'}: 9000 }, f);`],
+    ['a document', `// @vitest-environment node\nread('../../${'../do'}cs/a.md');`],
+    ['a document by its folder', `// @vitest-environment node\njoin(root, ${"'do"}cs', 'a.md');`],
+    ['the plan of the build', `// @vitest-environment node\nread(${"'auto"}build/a.md');`],
   ])('refuses in a test file: %s', (_name, source) => {
     expect(testViolations('test/a.test.ts', source)).toHaveLength(1);
   });

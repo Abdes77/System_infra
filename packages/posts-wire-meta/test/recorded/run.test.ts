@@ -153,6 +153,7 @@ describe('a request that is not the recorded one', () => {
     ['no proof', (r) => ({ url: r.url.replace(/&appsecret_proof.*/, '') })],
     ['the proof not last', (r) => ({ url: r.url.replace(/\?(limit=5)&(.*)/, '?$2&$1') })],
     ['a fragment', (r) => ({ url: `${r.url}#x` })],
+    ['a second query', (r) => ({ url: `${r.url}?a=1` })],
     ['no token', () => ({ headers: { 'content-type': 'application/json' } })],
     [
       'the token of an upload',
@@ -266,9 +267,28 @@ describe('a file that is missing or wrong', () => {
     );
   });
 
-  it('an ordinary answer that is an error', () => {
-    const all = changed('answer.json', { answer: { ...ANSWER, status: 404 } });
-    expect(failing(right, all)).toContain('has its files');
+  it.each([404, 302])('an ordinary answer of status %i, also when it is believed', (status) => {
+    const all = changed('answer.json', { answer: { ...ANSWER, status } });
+    const entry = reader((r, json) => r.status === status && at(json, 'state') === 'done', asGood);
+    expect(failing(entry, all)).toContain('has its files');
+  });
+
+  it.each([102, 304, 503])('a good answer of status %i, also when it is believed', (status) => {
+    const all = changed('answer-open.json', { answer: { status, body: good('open') } });
+    const entry = reader(
+      (r, json) => r.status === status && at(json, 'state') === 'open' && !!at(json, 'data', 0),
+      () => ({ ok: true, value: { id: '9001', state: 'open' } }),
+    );
+    expect(failing(entry, all)).toEqual([OPEN]);
+  });
+
+  it('a good answer of status 400 passes: some codes are an answer', () => {
+    const all = changed('answer-open.json', { answer: { status: 400, body: good('open') } });
+    const entry = reader(
+      (r, json) => r.status === 400 && at(json, 'state') === 'open',
+      () => ({ ok: true, value: { id: '9001', state: 'open' } }),
+    );
+    expect(failing(entry, all)).toEqual([]);
   });
 
   it.each([
@@ -401,6 +421,40 @@ describe('an answer that is misread', () => {
     expect(failing(entry)).toContain('answer.json with unknown members is read the same');
   });
 
+  it('a reader that takes the last member for the state', () => {
+    const entry = reader(
+      (r, json) => lost(r) === null && !!at(json, 'data', 0, 'id') && !!at(json, 'state'),
+      (r) => ({
+        ok: true,
+        value: { id: '9001', state: Object.values(readJson(r.body) as object).at(-1) },
+      }),
+    );
+    expect(failing(entry)).toEqual([
+      'answer.json with unknown members is read the same',
+      'answer-open.json with unknown members is read the same',
+    ]);
+  });
+
+  it('a reader that takes the first id it finds at any depth', () => {
+    const firstId = (x: unknown): string | null =>
+      idOf(at(x, 'id')) ??
+      Object.values(Object(typeof x === 'object' ? x : null))
+        .map(firstId)
+        .find((id) => id !== null) ??
+      null;
+    const entry = reader(
+      (r, json) => lost(r) === null && !!at(json, 'data', 0, 'id') && !!at(json, 'state'),
+      (r) => {
+        const json = readJson(r.body);
+        return { ok: true, value: { id: firstId(json), state: at(json, 'state') } };
+      },
+    );
+    expect(failing(entry)).toEqual([
+      'answer.json with unknown members is read the same',
+      'answer-open.json with unknown members is read the same',
+    ]);
+  });
+
   it('a reader that does without a member that must be there', () => {
     const entry = reader((r, json) => lost(r) === null && Array.isArray(at(json, 'data')), asGood);
     const names = failing(entry);
@@ -449,6 +503,7 @@ describe('an answer that is misread', () => {
       'half a body is unclear',
     ],
     ['an empty body', (r) => r.body.length === 0, 'a body that is no JSON is unclear'],
+    ['a word', (r) => r.body[0] === 0x4f, 'a body that is no JSON is unclear'],
     [
       'a page of HTML with 200',
       (r) => r.status === 200 && r.body[0] === 0x3c,
