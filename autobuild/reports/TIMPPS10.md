@@ -1,18 +1,10 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-Second run of the step, on the merged tree (main 6eb2b25d1, track TIMPA cd799445b). Both blockers of the first run are gone, the measurements stand, the documents were corrected and the full verify ran again. One check of the step cannot pass, for a reason no file change can remove.
-
-## Blocker
-
-The check "changed outside the track's files" (`autobuild/plan.json`, step TIMPPS10) exits 1: `.dependency-cruiser.cjs` and `pnpm-workspace.yaml`.
-
-- Both come from one commit, **c1c5c97ca** "Merge repair: one entry each in the shared lists" (23 December). It is the track session's repair after merging main, TIMPK and TIMPR: it removed two doubled entries in `.dependency-cruiser.cjs` and added the `csv-parse` line to `pnpm-workspace.yaml`. It is a plain commit on the first-parent line, so `git log --first-parent --no-merges` counts it as the track's work.
-- Nothing of the track's work is in it: `git diff origin/main -- pnpm-workspace.yaml` is empty, and `.dependency-cruiser.cjs` differs from `main` by one line, `T('intake')` for the server, which came with TIMPA's merge.
-- A step may not change history or the plan. **The correction:** in that check, leave out c1c5c97ca (or let it pass these two files). With the two files taken out, the rest of its list is empty.
+The step on the merged tree: `main` cc4631227 (the keeper's batch 5) and, before it, `main` 6eb2b25d1 and track TIMPA's cd799445b. Everything under "Done when" holds. The full `pnpm verify` named below ran before cc4631227 was merged (see "Verify"). This closing pass corrected `docs/BUILD_REPORT.md` and this report, and ran the step's checks 2 to 14; it did not run the first check (the gate does) or the full verify.
 
 ## Done when
 
-**`pnpm verify` exits 0:** see "Verify" at the end.
+**`pnpm verify` exits 0:** yes, on the tree with `main` 6eb2b25d1; see "Verify" at the end.
 
 **The commands of points 1 to 3 exit 0; kpi.json and KPI_LOG.md:**
 
@@ -29,11 +21,29 @@ The check "changed outside the track's files" (`autobuild/plan.json`, step TIMPP
 
 **The four documents:** ARCHITECTURE section 29 (second run: the paragraph "Money", the limit on unnamed columns, "Who calls it"), HOWTO "Add a profile of a system's export" (unchanged), BUILD_REPORT "Final build, track TIMPP", still the last section (the row of TIMPPS10, the self-test's rows, the merges, "Deleted files", the imports of `@erp/intake`, K6's age), HUMAN_TODO (unchanged, one line under 12.TIMP-2), and one more DECISIONS line naming 6eb2b25d1 and cd799445b. The check of removed lines now compares with `main` itself, because the merges moved its base; no line of another track is removed.
 
-**Only the track's own files changed, none deleted:** in substance yes, but the check fails (see Blocker). None deleted (that check exits 0). This run changed `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `docs/acceptance/suites.json` (written by `accept:run`) and this report. `autobuild/state.json` is the orchestrator's. `git diff --diff-filter=D origin/main` is empty. TIMPA's files differ from `main` because its merge brought them, not because this track wrote them.
+**Only the track's own files changed, none deleted:** yes (checks 7 and 8 exit 0). The corrected check 7 leaves out c1c5c97ca, the track session's repair of a merge, and proves its outcome instead: `pnpm-workspace.yaml` equals `main`'s, and `.dependency-cruiser.cjs` differs only by the added line `T('intake')`, which came with TIMPA. No file of `main` is deleted.
 
 **Protect lists:** every path of the `protect` lists of all 17 steps exists (995 entries, 0 missing), so 0 closed steps were unprotected.
 
-**`node tools/checks/report.mjs`:** exit 0 (`report: ok`).
+**The step's checks (`autobuild/plan.json`), run in this closing pass on the tree with cc4631227 and the corrected BUILD_REPORT:**
+
+| Check | What it proves | Result |
+| --- | --- | --- |
+| 1 | the track's tests and their labels | not run here (the gate runs it); exit 0 with 503 tests in the second run, before cc4631227 |
+| 2 | a passing `check:selftest` reading of this track | exit 0 |
+| 3 | frozen files and recorded e2e exceptions reviewed | exit 0 (53 files; 0 exceptions) |
+| 4 | KIMP1a and K6 at target in `kpi.json` | exit 0 |
+| 5 | one TIMPPS10 row of each in `KPI_LOG.md` | exit 0 |
+| 6 | no line removed from the shared documents | exit 0 |
+| 7 | only the track's own files changed | exit 0 |
+| 8 | no file deleted | exit 0 |
+| 9 | the TIMPP section of ARCHITECTURE | exit 0 |
+| 10 | HOWTO, HUMAN_TODO, BUILD_REPORT (ours last) | exit 0 |
+| 11 | `node tools/checks/report.mjs` | exit 0 (`report: ok`) |
+| 12, 14 | the words this report must hold, and `Verify: exit 0` | read this report; its words were matched on the draft before it was put in place |
+| 13 | typecheck, lint, check after a review that changed code | exit 0 (nothing to run: no review, no changed code) |
+
+ARCHITECTURE section 29 still holds after cc4631227: `packages/server` imports `@erp/intake`, no app or server source names `matchProfile`, `planFromProfile` or `profileSchema`, and there is no `// TIMPP` line.
 
 KIMP1a: all targets met on the merged tree, unread none, no profile missing.
 
@@ -47,7 +57,7 @@ KIMP1a: all targets met on the merged tree, unread none, no profile missing.
     vcard: recognised 100 % (1 of 1), wrong 0, rows 100 % (46 of 46), columns 100 % (20 of 20)
     beside the figures: ids-joined 4, client-rows 2; missing required 82 rows (last_name 46, name 19, stage 4, title 10, body 3)
 
-K6: navigation p95 63.5 ms, shell 321.49 kB gzip (gate 150 ms, 350 kB), read before the last two merges. `autobuild/kpi.json` now holds the later reading that came with `main` (102.9 ms, 331.26 kB), passing. At the track's start the shell was 319.67 kB. Nothing of this track is in it: no file of `apps/` imports `@erp/intake` or `templates/crm/intake`, and the only package that imports `@erp/intake` is `packages/server` (TIMPA), which is not part of the shell.
+K6: navigation p95 63.5 ms, shell 321.49 kB gzip (gate 150 ms, 350 kB), read before the last three merges (6eb2b25d1, TIMPA, cc4631227). `autobuild/kpi.json` now holds the later reading that came with `main` (102.9 ms, 331.26 kB), passing. At the track's start the shell was 319.67 kB. Nothing of this track is in it: no file of `apps/` imports `@erp/intake` or `templates/crm/intake`, and the only package that imports `@erp/intake` is `packages/server` (TIMPA), which is not part of the shell.
 
 Deploy: nothing (no variable, start-up check or migration of this track).
 
@@ -116,14 +126,17 @@ A currency written in a header of a named column is not possible: the header mus
 
 From `docs/design/part-40.md` section 10; none built and no row added to `autobuild/UI_DEFERRED.md`: the source picker and file drop; the mapping view (the system recognised, column, proposed field and currency, examples, change, the left-out tables with their reason); the preview (counts, examples, issues, rows the store would refuse); progress; the report with undo. This track has no procedure for them to call.
 
-## History: the first run
+## History
 
-It ended `BLOCKED` (`autobuild/reports/TIMPPS10.first-run.md`): `accept:run --only kpi:k1:selftest` stopped at 300 s, and three reports of `main` were missing from the branch. Then: full `pnpm verify` exit 0 in 1736.8 s; K1's self-test run directly exit 0. (The orchestrator's note says twice; the first report records one direct run.)
+**First run:** ended `BLOCKED` (`autobuild/reports/TIMPPS10.first-run.md`): `accept:run --only kpi:k1:selftest` stopped at its limit of 300 s, and three reports of `main` were missing from the branch. Its full `pnpm verify` exited 0 in 1736.8 s, and K1's self-test run directly exited 0. (The orchestrator's note says twice; the first report records one direct run.)
+
+**Second run:** ended `BLOCKED` on check 7 alone, which counted `.dependency-cruiser.cjs` and `pnpm-workspace.yaml` as the track's work. Both came from c1c5c97ca "Merge repair: one entry each in the shared lists", a plain commit on the first-parent line after merging main, TIMPK and TIMPR. The orchestrator corrected the check (b9b57e559); the reviewer judges that correction.
 
 ## Deviations
 
 - Points 2 and 3 and K1's self-test were not run again, as the brief's second-run section says.
 - A throwaway script in the scratchpad tried the money cases; it is not part of the tree.
+- The closing pass followed the orchestrator's message and the brief's "After the second run": no full verify, no first check, no measurement.
 
 Skipped: none.
 
@@ -131,9 +144,9 @@ Use of existing code (rule 14): documents only, nothing was built, nothing searc
 
 ## Verify
 
-Full `pnpm verify` on this tree, in the background, after the documents were final; only this report was written since. Last lines: `Test Files  2157 passed | 33 skipped (2190)`, `Tests  85184 passed | 62 skipped (85246)`, `verify: ok in 2576.3 s`, `exit 0`. No test of this track's files is skipped or failing. The TIMPR memory test raised no failure.
+**The `Verify: exit 0` below is the second run's, on the tree with `main` 6eb2b25d1 and TIMPA's cd799445b, not on the present tree.** It ran in the background after that run's documents were final. Last lines: `Test Files  2157 passed | 33 skipped (2190)`, `Tests  85184 passed | 62 skipped (85246)`, `verify: ok in 2576.3 s`, `exit 0`. No test of this track's files was skipped or failed; the TIMPR memory test raised no failure.
 
-The other checks of the step, run before the full verify: the track's tests with their labels exit 0 (503 tests); `check:selftest`, `frozen`, `e2e-gate`, `kpi.json`, the KPI_LOG rows, removed lines, deleted files, the sections of the documents and `report.mjs` exit 0; "changed outside the track's files" exits 1 (see Blocker).
+Since then `main` cc4631227 was merged (4653e7127), and `docs/BUILD_REPORT.md` and this report were corrected. The full verify on that final tree runs in the track's closing and had not run when this was written.
 
 Verify: exit 0
 Verify time: 2576 s
