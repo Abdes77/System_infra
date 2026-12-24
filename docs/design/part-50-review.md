@@ -152,3 +152,18 @@ Verdict: the mechanism is sound, not ready before repairs: 4 musts and 6 shoulds
 | G-S5 | `ctx.commit` would end a job of two changes after the first | 6.5 "Booking"; TPREP5 Q50.506, S09 |
 | G-S6 | A `close_ready` queued anew ended at once | 14: the later of the two times |
 | Notes | The filter of `stats()`; which steps are open; wording of TPREP2S09; the key of following | 14, 4, 6.5; TPREP2S09. Known limit: readings completed more than 31 days before the second of two restores are written by hand |
+
+### Carried into the briefs (fifth reading)
+
+Verdict of the fifth reading, by the chain: **may land as it is**, no must. Eight points stand in the test column of the step that builds them, marked "carried in".
+
+| # | Point | Step |
+| --- | --- | --- |
+| C-1 | A card with `left_at` gives the unit's state back only when no card without `left_at` is open; else the column is only emptied (also a half sentence in 5.2) | TPREP2S17 |
+| C-2 | Every run of `processes.unit_state` ignores cards started before the day of `received_on` | TPREP2S17 |
+| C-3 | After a restore `state_since` is compared with the time of the start, cancelling, readiness or reopening itself, not with `moved_at` (also in the table of section 4) | TPREP2S10, TPREP2S17 |
+| C-4 | Every change that queues `transports.follow` also writes `follow_at` | TPREP5S07 |
+| C-5 | `rebuildPointers` after a restore starts a waiting event again from n = 0: the runs are counted; `docs/ARCHITECTURE.md` says that one waiting event keeps its day's part of the outbox for up to 30 days | TPREP1S09 |
+| C-6 | `stats()` touches the readiness of every chain: the step begins from the function as board orders 268 and 270 repaired it, says so, and records a further change as a board order first | TPREP1S09 |
+| C-7 | The runbook's line on a restore: a branch is not moved by itself, *Write it now* | TPREP5S09 |
+| C-8 | A card started before `received_on` is marked as from an earlier visit | TPREP2S17 |
