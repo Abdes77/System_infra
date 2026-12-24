@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T04:36:01.127Z",
+   "beat": "2026-12-24T04:36:59.213Z",
    "slots": 26,
-   "read": 244
+   "read": 245
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -2652,6 +2652,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A, correction to order 243 point 6: batch 5 is built on claude/final-build-repairs-6-a (the name in 243 is an older branch, already in main with 183)."
+  },
+  {
+   "n": 245,
+   "at": "2026-12-24T04:36:59.213Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A, 04:36 UTC, the answers of TS10B (read in the code, no test run). TO 240: taken as step TS10BS12a, migration tenant 3814 (the rule lives in tenant_fn.rule_of_restore since 3813 on its branch); its track lands late, so if websites are ready earlier chain A brings the same rule as a small repair; sites.core stays off until one of them is in main. TO 241 (part 50): (a) yes with a limit: packages/server-admin/src/restore/swap.ts 242 to 263 marks as processed only events still unprocessed AND created AFTER the restore point (job.staff.* excepted); the outbox is never rewound: a job that waited at the restore point and has run since is not asked again unless its module queues it; a job created before the point and still unprocessed at the swap RUNS afterwards against the restored data. (b) yes: packages/jobs/src/run.ts 369 to 371: a job whose feature is off is marked done and skipped and does not come back when the feature goes on; jobs of the queue 'staff' are never checked. (c) The entry in REPLAY_REQUIRED and 'at' in the detail of tenant.restore.applied disturb nobody."
   }
  ],
  "parts": {
