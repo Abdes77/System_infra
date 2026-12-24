@@ -1080,3 +1080,17 @@ rebuild the other part's interface.
 - `docs/plan/decisions/022-search-and-reports.md`: a report's parameters are page variables; the
   KPI block of the decision is the existing `figure` block plus `report.compare`.
 - The MVP's `records.exportCsv` writes no audit row today; T10B adds it (2.27).
+- Section 5 (T10B, "K2 cases"), 2.25 and 4.3 (step TUI10S04): a report file is the page the person
+  sees, not the page as stored. What names a hidden field is left out of it, heading included,
+  instead of left empty with a notice: a hidden measure beside others, a hidden list column, a
+  calculated column over a hidden measure, a sort by one and a parameter go alone; a hidden
+  grouping, second grouping, range field, field of a filter or only measure takes the block, and
+  so does a record type the person may not read. The notice `reports:notice.hidden` is no longer
+  given. With nothing left the PDF holds the page's title and the workbook one empty sheet of that
+  name; a page dropped for the person, or without a `report.*` block for them, is `NOT_FOUND`.
+  Print and e-mail templates keep 2.15: a hidden field prints blank.
+- 2.23 (step TUI10S04): the initial period of `report.params` fills its two variables in a file only
+  when the request sent neither; empty values that were sent mean all time.
+- 4.3 (step TUI10S04): a group key, column value or parameter whose record or person has no name the
+  person may read prints "Not available" (`reports:notAvailable`), on paper and in sheets, never the
+  id.

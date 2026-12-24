@@ -121,12 +121,41 @@ export function periodText(ctx: PrintCtx, period: ReportGroupPeriod, key: string
   }
 }
 
+/** The name of a record or a person, or the neutral words when the person may read none. */
+export const nameText = (ctx: PrintCtx, name: string | undefined): string =>
+  name || ctx.t('reports:notAvailable');
+
+/**
+ * The value of a field as a report prints it: as `ctx.format` prints it, but a reference and a
+ * person without a name the person may read are the neutral words, never the id. Several references
+ * are their names, and the words once when any of them has none (how many is not told).
+ */
+export function valueText(ctx: PrintCtx, field: FormatField, value: unknown): string {
+  if (value === null || value === undefined) return ctx.format(field, null);
+  const label = (id: unknown) =>
+    field.targetTypeId ? ctx.label(field.targetTypeId, String(id)) : undefined;
+  switch (field.type) {
+    case 'reference':
+      return nameText(ctx, label(value));
+    case 'user':
+      return nameText(ctx, ctx.person(String(value)));
+    case 'multiReference': {
+      const ids: unknown[] = Array.isArray(value) ? value : [value];
+      if (ids.length === 0) return ctx.format(field, null);
+      const names = ids.map(label).filter((name): name is string => !!name);
+      if (names.length < ids.length) names.push(nameText(ctx, undefined));
+      return names.join(', ');
+    }
+    default:
+      return ctx.format(field, value);
+  }
+}
+
 type GroupKey = string | number | boolean | null | undefined;
 
 /**
- * A group key as printed: a period as the period, a choice by its label, a reference by
- * `ctx.label`, a person by `ctx.person`, null as the paper text for empty; '' for a field the
- * person cannot see.
+ * A group key as printed: a period as the period, null as the paper text for empty, anything else
+ * as `valueText` prints it (a reference or a person by name); '' for a field the person cannot see.
  */
 export function keyText(
   ctx: PrintCtx,
@@ -135,13 +164,8 @@ export function keyText(
   key: GroupKey,
 ): string {
   if (!field) return '';
-  if (key === null || key === undefined) return ctx.format(field, null);
   if (period && typeof key === 'string') return periodText(ctx, period, key);
-  if (field.type === 'reference' && field.targetTypeId) {
-    return ctx.label(field.targetTypeId, String(key)) ?? ctx.format(field, key);
-  }
-  if (field.type === 'user') return ctx.person(String(key)) ?? ctx.format(field, key);
-  return ctx.format(field, key);
+  return valueText(ctx, field, key);
 }
 
 /**

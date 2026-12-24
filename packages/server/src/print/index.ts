@@ -77,6 +77,7 @@ export {
   findTemplate,
   hasReportBlocks,
   listTemplates,
+  reportPageOf,
   type TemplateItem,
   type TemplateRoot,
 } from './template.ts';

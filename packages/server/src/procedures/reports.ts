@@ -3,11 +3,11 @@
 // `reports.export.<format>` (jobs/reports-export.ts) as the person who asked, through their own
 // record store; this procedure only checks the request and writes the output row.
 //
-// - The page comes only from the caller's resolved configuration (`pagesAsStored` of
-//   `context.config`, as the job that makes the file reads it: a block that names a field hidden
-//   from the caller still counts as a report block, and its values are blank in the file), so a
-//   page of another tenant, a page the caller's roles do not reach and a page whose feature the
-//   tenant lacks are absent; a page without a `report.*` block is no report. All are `NOT_FOUND`,
+// - The page is the one the caller sees (`reportPageOf` of `context.config`, as the job that makes
+//   the file reads it: without the blocks, columns, sorts and parameters that name a field hidden
+//   from the caller or a record type they may not read), so a page of another tenant, a page the
+//   caller's roles do not reach, a page dropped for what it names and a page whose feature the
+//   tenant lacks are absent; a page on which the caller has no `report.*` block is no report. All are `NOT_FOUND`,
 //   as is every page while the tenant lacks `reports.pages` (its report blocks would all be left
 //   out of the file).
 // - `vars` are values, never conditions: only names the page declares, each of the declared type
@@ -21,7 +21,6 @@
 //   event and the job.
 import { Buffer } from 'node:buffer';
 import { ID_PATTERN, type PageVariable, type ResolvedPage } from '@erp/config';
-import { pagesAsStored } from '@erp/config/server';
 import {
   claimCommand,
   commitChange,
@@ -39,7 +38,7 @@ import { accessVersion } from '../context.ts';
 import { REPORTS_EXPORT_PDF_JOB, REPORTS_EXPORT_XLSX_JOB } from '../jobs/reports-export.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { createOutput, isPreviewRequest, type OutputFormat } from '../print/outputs.ts';
-import { hasReportBlocks } from '../print/template.ts';
+import { reportPageOf } from '../print/template.ts';
 import { REPORT_PAGES_FEATURE } from '../reports/export.ts';
 import { impl } from './base.ts';
 import {
@@ -165,8 +164,8 @@ export const reports = {
       const timeZone = zoneOf(input.timeZone);
       // A made file is a stored copy: it comes only from the published configuration.
       if (isPreviewRequest(ctx)) throw refuse('pageId', 'print_preview');
-      const page = pagesAsStored(ctx.config).find((p) => p.id === input.pageId);
-      if (!page || !hasReportBlocks(page)) throw new NotFoundError('unknown report');
+      const page = reportPageOf(ctx.config, input.pageId);
+      if (!page) throw new NotFoundError('unknown report');
       const vars = checkVars(page, input.vars);
       const format = input.format;
       if (objectStore() === null || (format === 'pdf' && pdfRendererMode() === null)) {

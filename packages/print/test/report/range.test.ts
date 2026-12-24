@@ -360,6 +360,34 @@ describe('withInitialPeriods', () => {
     });
   });
 
+  it('leaves a period alone when the request sent one of its variables, empty ones too', () => {
+    const root = page(params([period('thisMonth'), period('lastYear', 'a', 'b')]));
+    const vars = { from: null, to: null, a: null, b: null };
+    const lastYear = { a: '2025-01-01', b: '2025-12-31' };
+    // "All time": both sent as empty. The other period, of which nothing was sent, starts as set.
+    expect(withInitialPeriods(root, vars, '2026-05-15', ['from', 'to'])).toEqual({
+      from: null,
+      to: null,
+      ...lastYear,
+    });
+    // One of the two, empty or a date: both stay as they are.
+    for (const sent of [['from'], ['to']]) {
+      expect(withInitialPeriods(root, vars, '2026-05-15', sent)).toMatchObject({
+        from: null,
+        to: null,
+      });
+    }
+    expect(
+      withInitialPeriods(root, { ...vars, to: '2020-12-31' }, '2026-05-15', ['to']),
+    ).toMatchObject({ from: null, to: '2020-12-31' });
+    // Nothing sent, or other names only: as without the argument.
+    const started = withInitialPeriods(root, vars, '2026-05-15');
+    expect(started).toEqual({ from: '2026-05-01', to: '2026-05-31', ...lastYear });
+    for (const sent of [[], ['owner']]) {
+      expect(withInitialPeriods(root, vars, '2026-05-15', sent)).toEqual(started);
+    }
+  });
+
   it('passes over none, other items, other blocks and names a page cannot declare', () => {
     const root = page(
       params([

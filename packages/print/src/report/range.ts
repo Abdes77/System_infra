@@ -288,8 +288,17 @@ const isUnset = (vars: Vars, name: string): boolean => {
  * the page set, for an item whose two variables are **both** null (spec default: the initial
  * period applies only then). The settings are read as stored; anything that is not a period item
  * with two variable names and a known period is passed over. `vars` itself is not changed.
+ *
+ * `sent` are the names of the variables a request gave (an export): an item one of whose two
+ * variables was sent, also as empty, keeps both as they are, so "All time" and a single date stay
+ * what the person chose. Absent, no variable counts as sent (the start of a page).
  */
-export function withInitialPeriods(root: BlockNode, vars: Vars, today: string): Vars {
+export function withInitialPeriods(
+  root: BlockNode,
+  vars: Vars,
+  today: string,
+  sent: readonly string[] = [],
+): Vars {
   const out: Vars = { ...vars };
   const visit = (node: BlockNode): void => {
     if (node.type === 'report.params') {
@@ -300,6 +309,7 @@ export function withInitialPeriods(root: BlockNode, vars: Vars, today: string): 
         if (kind !== 'period' || !isPeriod(initial)) continue;
         if (typeof fromVar !== 'string' || typeof toVar !== 'string') continue;
         if (!NAME_PATTERN.test(fromVar) || !NAME_PATTERN.test(toVar)) continue;
+        if (sent.includes(fromVar) || sent.includes(toVar)) continue;
         if (!isUnset(out, fromVar) || !isUnset(out, toVar)) continue;
         const period = periodOf(initial, today);
         if (!period) continue;

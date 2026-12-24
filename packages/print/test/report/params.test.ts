@@ -174,9 +174,11 @@ describe('report.params print', () => {
     expect(printed(s, ctxOf(vars, { lang: 'nl' }))[3]?.value).toBe('Gewonnen');
   });
 
-  it('prints the empty text for what is not set, or not seen', () => {
+  it('prints the empty text for what is not set, the neutral words for a record not seen', () => {
     const rows = printed(s, ctxOf({ company: ACME }, { records: [] }));
-    expect(rows.map((r) => r.value)).toEqual(['—', '—', '—', '—', '—', '—', '—']);
+    expect(rows.map((r) => r.value)).toEqual(['—', '—', 'Not available', '—', '—', '—', '—']);
+    const unset = printed(s, ctxOf({}, { records: [] }));
+    expect(unset.map((r) => r.value)).toEqual(['—', '—', '—', '—', '—', '—', '—']);
   });
 
   it('falls back to the label of the record for a type without a label field', () => {

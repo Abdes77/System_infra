@@ -379,8 +379,8 @@ describe('report.table print', () => {
     expect(table.columns).toEqual(['Company', 'Owner', 'Count']);
     expect(table.rows).toEqual([
       ['Acme B.V.', 'Ann Smith', '2'],
-      ['Acme B.V.', 'u2', '1'],
-      [GLOBEX, '—', '4'],
+      ['Acme B.V.', 'Not available', '1'],
+      ['Not available', '—', '4'],
     ]);
   });
 

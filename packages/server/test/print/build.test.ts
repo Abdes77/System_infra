@@ -216,15 +216,17 @@ describe('buildPrint: a title that names a hidden field', () => {
     expect(theirs.document?.html).toContain('Slip {= amount }');
   });
 
-  it.each(['pdf', 'xlsx'] as const)('is empty in a report as %s', async (format) => {
-    const input = { pageId: SLIP_REPORT, root: 'report', format } as const;
-    const ours = await build(limited, input);
-    expect(ours.title).toBe('');
-    expect(ours.document?.html ?? '').not.toContain(AMOUNT);
-    const theirs = await build(admin, input);
-    expect(theirs.title).toBe(`Report ${AMOUNT}`);
-    if (format === 'pdf') expect(theirs.document?.html).toContain(`Report ${AMOUNT}`);
-  });
+  // TUI10S04: a report file is the page the person sees, and this page is not given to them.
+  it.each(['pdf', 'xlsx'] as const)(
+    'makes no report as %s: the page is dropped',
+    async (format) => {
+      const input = { pageId: SLIP_REPORT, root: 'report', format } as const;
+      await expect(build(limited, input)).rejects.toMatchObject({ code: 'print_template_missing' });
+      const theirs = await build(admin, input);
+      expect(theirs.title).toBe(`Report ${AMOUNT}`);
+      if (format === 'pdf') expect(theirs.document?.html).toContain(`Report ${AMOUNT}`);
+    },
+  );
 });
 
 describe('buildPrint: an e-mail', () => {

@@ -2,7 +2,7 @@
 // `exportReport` with format `xlsx`, unzipped with `fflate` and read as XML. The workbook holds
 // "Parameters" first, then "Figures" (the comparison) and one sheet per table and list in page
 // order; a list stops at 10,000 rows with a "first rows" line; a column the person may not see
-// is empty, with its notice; numbers, money and dates are typed cells, never text. No cell can
+// is not there, and nothing says so (step TUI10S04); numbers, money and dates are typed cells, never text. No cell can
 // run (T10BS09, property 6): record text shaped like a formula stays an inline string.
 import { newId } from '@erp/db/id';
 import { strFromU8, unzipSync } from 'fflate';
@@ -171,20 +171,22 @@ describe('exportReport: the spreadsheet', () => {
     expect(rowStarting(byStage, 'Lead').get('B')).toEqual({ t: 'n', s: 0, v: '1' });
   });
 
-  it('leaves a column the person may not see empty, with the notice', async () => {
+  it('has no column the person may not see, no heading of it and no notice', async () => {
     const { result, sheets } = await workbook(ws.members.limited.userId);
     const deals = sheetNamed(sheets, 'Deals');
     const alpha = rowStarting(deals, `${MARK} Alpha`);
-    expect(alpha.get('B')).toBeUndefined();
-    expect(alpha.get('C')?.v).toBe('40');
+    // The amount stood between the name and the probability.
+    expect(rowTexts(deals, 1)).toEqual(['Name', 'Probability', 'Expected close']);
+    expect(alpha.get('B')?.v).toBe('40');
     const byStage = sheetNamed(sheets, 'By stage');
-    // The hidden sum is empty, the count is there.
+    // The hidden sum has no column, the count is there.
+    expect(rowTexts(byStage, 1)).toEqual(['Stage', 'Count']);
     expect(rowStarting(byStage, 'Lead').get('C')).toBeUndefined();
     expect(rowStarting(byStage, 'Lead').get('B')?.v).toBe('1');
     expect(JSON.stringify([...deals.rows.values()].map((r) => [...r.values()]))).not.toContain(
       '1234.5',
     );
-    expect(result.notices).toContainEqual({ key: 'reports:notice.hidden', count: 1 });
+    expect(result.notices).toEqual([{ key: 'reports:notice.leftOut', count: 1 }]);
   });
 
   it('stops a list at 10,000 rows and says so in the sheet', async () => {

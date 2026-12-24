@@ -21,6 +21,7 @@ import {
   type ReportField,
   reportField,
   reportFormat,
+  valueText,
 } from './common.ts';
 import { blockFilter } from './range.ts';
 import { type ListSettings, listSettingsDef } from './settings/list.ts';
@@ -99,7 +100,9 @@ function printList(settings: ListSettings, ctx: PrintCtx): DocNode {
     {
       kind: 'table',
       columns: model.columns.map((f) => fieldHeading(ctx, f)),
-      rows: rows.map((r) => model.columns.map((f) => (f ? ctx.format(f, cellValue(r, f)) : ''))),
+      rows: rows.map((r) =>
+        model.columns.map((f) => (f ? valueText(ctx, f, cellValue(r, f)) : '')),
+      ),
       align: model.columns.map((f) =>
         f?.type === 'number' || f?.type === 'money' ? 'end' : 'start',
       ),
@@ -126,7 +129,7 @@ function listSheet(settings: ListSettings, ctx: PrintCtx): XlsxSheet {
       if (typeof value === 'number' && Number.isFinite(value)) return value;
       if (f.type === 'date' && typeof value === 'string' && DATE.test(value))
         return { date: value };
-      return ctx.format(f, value);
+      return valueText(ctx, f, value);
     }),
   );
   if (model.capped) {

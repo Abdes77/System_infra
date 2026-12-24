@@ -16,6 +16,8 @@
 // see as `null` in each group (that measure never reaches the store; with every measure hidden a
 // grouped need still gets its groups, by a count it never shows), is `null` when its
 // `groupBy` or `thenBy` is hidden or unknown, and gets labels and names for the ids of its keys.
+// That is the second lock: a report file is built from the page the person sees (`reportPageOf`,
+// ./template.ts), which holds no such need.
 // Print templates never set the flag and load as before. `deadline` stops a load before the next
 // store call (`PrintDeadlineError`), and `empty` says why lists and totals came back empty. The
 // people named by a report's person variables (`personVars`) are named as the others are.
@@ -715,6 +717,20 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
   // Labels of every reference value loaded, names of every person.
   const labelIds = new Map<string, Set<string>>();
   const peopleIds = new Set<string>();
+  // The system fields a list prints (`ownerId`, `id`): members of the row, not of its values.
+  for (const need of needs) {
+    if (need.source !== 'records' || need.kind !== 'list') continue;
+    const system = (need.fields ?? []).filter((f) => Object.hasOwn(SYSTEM_FIELDS, f));
+    if (system.length === 0) continue;
+    for (const row of lists.get(needKey(need)) ?? []) {
+      for (const ref of system) {
+        const value = (row as unknown as Record<string, unknown>)[ref];
+        if (typeof value !== 'string') continue;
+        if (ref === 'id') addTo(labelIds, need.typeId, value);
+        else if (fieldTypeOf(schema, need.typeId, ref)?.type === 'user') peopleIds.add(value);
+      }
+    }
+  }
   const loadedRows: RecordRow[] = [
     ...[...records.values()].filter((r): r is RecordRow => r !== null),
     ...[...lists.values()].flatMap((rows) => rows ?? []),
@@ -770,7 +786,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
       try {
         Object.assign(found, await store.labels(typeId, part));
       } catch {
-        // a type whose labels the person may not read prints the ids' fallback
+        // a type whose labels the person may not read: its records have no name for them
       }
     }
     labels.set(typeId, found);

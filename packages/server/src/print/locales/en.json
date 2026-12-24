@@ -11,6 +11,7 @@
   "reports": {
     "other": "Other",
     "total": "Total",
+    "notAvailable": "Not available",
     "asOf": "As of {time}",
     "calculatedInvalid": "{count} calculated columns could not be computed and are left empty",
     "measure": {

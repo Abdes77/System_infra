@@ -617,7 +617,11 @@ describe('reports.export: the hardening pass (T10BS09)', () => {
       const sheets = await sheetsOf(id);
       expect(amountOf(sheets)).toBeUndefined();
       expect(JSON.stringify(sheets.map(bodyTexts))).not.toContain('98765.43');
-      expect(done?.notices).toContainEqual({ key: 'reports:notice.hidden', count: 1 });
+      // The file has no column of the hidden field, and its stored row no notice of it.
+      expect(
+        JSON.stringify(sheets.map((sh) => [...sh.rows.values()].map((r) => [...r.values()]))),
+      ).not.toContain('Amount');
+      expect(done?.notices).toEqual([{ key: 'reports:notice.leftOut', count: 1 }]);
       // The person is told nothing of the field hidden from them (DU10.2).
       const told = await call<{ state: string; notices: { key: string }[] }>(
         sales,

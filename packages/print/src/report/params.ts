@@ -2,7 +2,8 @@
 // `keyValues` node of the values the page variables hold (the period from and to, the label of a
 // chosen record, a choice's option label, a person's name, text, a number), and in a spreadsheet
 // the rows of the sheet "Parameters". A record item with a value needs that record, whose label
-// is the value of its type's `labelFieldId`.
+// is the value of its type's `labelFieldId`. A record or person that is set but has no name the
+// person may read prints the neutral words of `nameText`; an unset one the empty text.
 
 import { pickText } from '../blocks/common.ts';
 import type { DocNode, XlsxCell } from '../model.ts';
@@ -13,7 +14,7 @@ import {
   type PrintNeedsEnv,
   type Scope,
 } from '../walk.ts';
-import { type ReportDef, reportField } from './common.ts';
+import { nameText, type ReportDef, reportField, valueText } from './common.ts';
 import { type ParamsItem, type ParamsSettings, paramsSettingsDef } from './settings/params.ts';
 
 type ParamsDef = ReportDef<ParamsSettings>;
@@ -89,10 +90,12 @@ function itemValue(item: ParamsItem, ctx: PrintCtx): ItemValue {
       };
     }
     case 'record': {
+      const label = title('reports:params.record');
       const id = recordId(scope, item);
+      if (id === null) return { label, texts: [empty], cells: [null] };
       const type = ctx.recordTypes.find((t) => t.id === item.typeId);
       let text: string | undefined;
-      if (id !== null && type) {
+      if (type) {
         const labelField = type.labelFieldId
           ? reportField(ctx.recordTypes, item.typeId, type.labelFieldId)
           : undefined;
@@ -101,13 +104,13 @@ function itemValue(item: ParamsItem, ctx: PrintCtx): ItemValue {
           const value = Object.hasOwn(row.values, type.labelFieldId)
             ? row.values[type.labelFieldId]
             : null;
-          text = ctx.format(labelField, value);
+          text = value === null ? undefined : valueText(ctx, labelField, value);
         } else if (row && !type.labelFieldId) {
           text = ctx.label(item.typeId, id);
         }
       }
-      const shown = text === undefined || text === '' ? empty : text;
-      return { label: title('reports:params.record'), texts: [shown], cells: [text ? text : null] };
+      const shown = nameText(ctx, text);
+      return { label, texts: [shown], cells: [shown] };
     }
     case 'choice': {
       const value = varValue(scope, item.var);
@@ -121,7 +124,7 @@ function itemValue(item: ParamsItem, ctx: PrintCtx): ItemValue {
     }
     case 'user': {
       const value = varValue(scope, item.var);
-      const name = typeof value === 'string' ? ctx.person(value) : undefined;
+      const name = typeof value === 'string' ? nameText(ctx, ctx.person(value)) : undefined;
       return {
         label: title('reports:params.user'),
         texts: [name ?? empty],
