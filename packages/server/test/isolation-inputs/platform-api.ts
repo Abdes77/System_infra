@@ -1340,4 +1340,21 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The release of the place catalogue in use (migration 3900): no argument, so no id of B to swap;
+  // it answers one release name or null, the same for every caller, as `design_default` does.
+  finder_catalogue_active: { args: [] },
+  // The same with the hashes of its index files (migration 3902).
+  finder_catalogue_in_use: { args: [] },
+  // Which of the given place ids staff took out of the catalogue (migration 3902). A place is of no
+  // tenant; an id of B, of any kind, is no place id and answers an empty list.
+  finder_removed: {
+    args: [
+      {
+        type: 'text[]',
+        value: (t) => `{${t.tenantId}}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
 };
