@@ -8,10 +8,11 @@
 import { designPack } from '@erp/config/design';
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, cn, DesignPreview } from '@erp/ui';
-import { useQuery } from '@tanstack/react-query';
+import { type QueryClient, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, meQuery, queryClient } from '../../api';
-import { cachedMe, loadFresh } from '../../page-data';
+import type { PageMe } from '../../page-chunk';
+import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 
 type Mode = 'light' | 'dark';
@@ -20,7 +21,7 @@ type Settings = Awaited<ReturnType<typeof api.design.settingsGet>>;
 const VIEW_KEY = ['settings-design'] as const;
 const viewQuery = () => ({ queryKey: VIEW_KEY, queryFn: () => api.design.settingsGet() });
 
-const mayOpen = (me: ReturnType<typeof cachedMe>) =>
+const mayOpen = (me: PageMe | undefined) =>
   me?.features.includes('design.packs') === true && me.grants.customize === true;
 
 /** One choice: `null` is the platform default. */
@@ -230,10 +231,10 @@ export function DesignSettingsPage() {
   );
 }
 
-/** Loads the page's settings before it shows, for a user the page lets in. */
-export async function loadDesignSettingsPage(): Promise<void> {
-  if (!mayOpen(cachedMe())) return;
-  await loadFresh(VIEW_KEY, () => queryClient.prefetchQuery(viewQuery()));
+/** Loads the page's settings before it shows, for a user the page lets in (`screens/`). */
+export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
+  if (!mayOpen(me)) return;
+  await loadFresh(VIEW_KEY, () => client.prefetchQuery(viewQuery()));
 }
 
 /** The page's loading text, as the route's pending view. */

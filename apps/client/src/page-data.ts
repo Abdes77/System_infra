@@ -4,6 +4,7 @@ import { createRuntimeQueryClient, loadPage, openablePages } from '@erp/runtime'
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { api, configQuery, errorCode, meQuery, queryClient } from './api';
 import { deviceBootFor } from './device';
+import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
 
 /**
@@ -78,6 +79,8 @@ const cachedConfig = () =>
 export async function loadRuntimePage(registry: BlockRegistry, href: string): Promise<void> {
   const me = cachedMe();
   const config = cachedConfig();
+  // The page of a locked module is drawn as the module page: nothing of it is read.
+  if (me && lockedModuleOf(me, href)) return;
   if (!me || me.locked || !config || (!runtime && deviceBootFor(me))) return;
   const openable = openablePages(config);
   await loadPage({ config, registry, api, openable }, runtimeClient(me), href, me);

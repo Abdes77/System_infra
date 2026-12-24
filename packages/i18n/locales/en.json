@@ -49,7 +49,18 @@
       "locked": "Modules that are not in the plan",
       "lockedHelp": "Whether a member who could use such a module sees it with a lock, or does not see it at all.",
       "show": "Show with a lock",
-      "hide": "Hide"
+      "hide": "Hide",
+      "trialNote": "This is part of your plan. It opens when the trial ends and the plan is paid.",
+      "plans": "Plans with this module",
+      "perMonth": "{{price}} per person and month",
+      "perYear": "{{price}} per person and year",
+      "priceOnRequest": "Price on request",
+      "current": "You pay now: {{price}}",
+      "seePlans": "See plans",
+      "ask": "Ask {{name}}",
+      "askAdmin": "Ask your administrator",
+      "loadFailed": "This could not be loaded.",
+      "retry": "Try again"
     },
     "navigation": {
       "label": "Navigation",

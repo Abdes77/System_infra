@@ -1,19 +1,23 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/design`, `/settings/staff-access`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
-import { PageView } from '@erp/runtime';
+import { PageView, useRuntime } from '@erp/runtime';
+import { useQuery } from '@tanstack/react-query';
 import {
   createRootRoute,
   createRoute,
   createRouter,
   Outlet,
   redirect,
+  useParams,
 } from '@tanstack/react-router';
 import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './api';
+import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
 import { pageChunk } from './page-chunk';
-import { homePageId, loadRuntimePage } from './page-data';
+import { cachedMe, homePageId, loadRuntimePage } from './page-data';
+import { ModuleView, screenRoutes } from './screens';
 import { BillingPage } from './views/billing/billing';
 import { BillingPending, loadBillingPage } from './views/billing/billing-data';
 import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
@@ -24,11 +28,6 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
-import {
-  DesignSettingsPage,
-  DesignSettingsPending,
-  loadDesignSettingsPage,
-} from './views/settings/design';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
 import {
   loadNavigationSettingsPage,
@@ -41,11 +40,6 @@ import {
   OrganisationPending,
   OrganisationRoute,
 } from './views/settings/org-pages';
-import {
-  loadStaffAccessPage,
-  StaffAccessPage,
-  StaffAccessPending,
-} from './views/settings/staff-access';
 import { registry, TenantShell } from './views/shell';
 import { SignupDonePage } from './views/signup/done';
 import { SignupPage } from './views/signup/signup';
@@ -81,7 +75,6 @@ const MembersPending = chunkPending('shell', 'members.loading');
 const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');
 const EmailPending = chunkPending('email', 'loading');
-const ConnectionsPending = chunkPending('connectors', 'loading');
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
@@ -94,12 +87,6 @@ async function hasSession(): Promise<boolean> {
     throw error;
   }
 }
-
-// The Connections page is its own chunk, so the shell does not grow (K6).
-const ConnectionsPage = pageChunk(
-  () => import('./views/settings/connections'),
-  (m) => m.ConnectionsPage,
-);
 
 const rootRoute = createRootRoute({ component: Root });
 
@@ -158,8 +145,31 @@ const pageRoute = createRoute({
   // the same page does not, nor a start from the device copy (TDSNS14a, `loadRuntimePage`). No
   // pending view: the previous content stays.
   gcTime: 0,
-  loader: ({ location }) => loadRuntimePage(registry, location.href),
-  component: () => (isAppHost() ? <NotFound /> : <PageView />),
+  loader: async ({ location }) => {
+    if (lockedModuleOf(cachedMe(), location.href)) await ModuleView.load();
+    await loadRuntimePage(registry, location.href);
+  },
+  component: () => (isAppHost() ? <NotFound /> : <RuntimePage />),
+});
+
+/** The page of the company's app, or the module page in the place of a locked module's page. */
+function RuntimePage() {
+  const rt = useRuntime('PageRoute');
+  const me = useQuery(meQuery(), queryClient).data;
+  const locked = lockedModuleOf(me, rt.location.pathname);
+  return locked ? <ModuleView moduleKey={locked} /> : <PageView />;
+}
+
+const moduleRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/module/$key',
+  loader: async () => {
+    if (!isAppHost()) await ModuleView.load();
+  },
+  component: function ModuleRoute() {
+    const { key } = useParams({ strict: false });
+    return isAppHost() ? <NotFound /> : <ModuleView key={key} moduleKey={key ?? ''} />;
+  },
 });
 
 const builderRoute = createRoute({
@@ -183,16 +193,6 @@ const membersRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <MembersPage />),
 });
 
-const staffAccessRoute = createRoute({
-  getParentRoute: () => authRoute,
-  path: '/settings/staff-access',
-  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
-  gcTime: 0,
-  loader: () => loadStaffAccessPage(),
-  pendingComponent: StaffAccessPending,
-  component: () => (isAppHost() ? <NotFound /> : <StaffAccessPage />),
-});
-
 const navigationSettingsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/navigation',
@@ -201,16 +201,6 @@ const navigationSettingsRoute = createRoute({
   loader: () => loadNavigationSettingsPage(),
   pendingComponent: NavigationSettingsPending,
   component: () => (isAppHost() ? <NotFound /> : <NavigationSettingsPage />),
-});
-
-const designSettingsRoute = createRoute({
-  getParentRoute: () => authRoute,
-  path: '/settings/design',
-  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
-  gcTime: 0,
-  loader: () => loadDesignSettingsPage(),
-  pendingComponent: DesignSettingsPending,
-  component: () => (isAppHost() ? <NotFound /> : <DesignSettingsPage />),
 });
 
 const organisationRoute = createRoute({
@@ -267,16 +257,6 @@ const emailRoute = createRoute({
   loader: () => LazyEmailPage.load(),
   pendingComponent: EmailPending,
   component: () => (isAppHost() ? <NotFound /> : <LazyEmailPage />),
-});
-
-const connectionsRoute = createRoute({
-  getParentRoute: () => authRoute,
-  path: '/settings/connections',
-  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
-  gcTime: 0,
-  loader: () => ConnectionsPage.load(),
-  pendingComponent: ConnectionsPending,
-  component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
 const billingRoute = createRoute({
@@ -339,16 +319,15 @@ export const router = createRouter({
       pageRoute,
       builderRoute,
       membersRoute,
-      staffAccessRoute,
       navigationSettingsRoute,
-      designSettingsRoute,
       organisationRoute,
       groupsRoute,
       domainRoute,
       emailRoute,
-      connectionsRoute,
       deviceRoute,
       billingRoute,
+      moduleRoute,
+      ...screenRoutes(import.meta.glob('./screens/*.tsx'), authRoute),
     ]),
   ]),
   defaultNotFoundComponent: NotFound,

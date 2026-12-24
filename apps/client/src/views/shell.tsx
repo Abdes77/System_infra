@@ -3,8 +3,8 @@
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell } from '@erp/runtime';
-import { BrandMark, useDesign } from '@erp/ui';
+import { AppRuntime, FEED_ME_POLL_MS, onFeed, RuntimeShell, useShellTexts } from '@erp/runtime';
+import { BrandMark, inAppHref, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef } from 'react';
@@ -14,7 +14,6 @@ import { holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-da
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { ReadOnlyBanner } from './billing/read-only-banner';
-import { canOpenBuilder } from './builder-access';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
 import { SupportBanner } from './support-banner';
@@ -72,13 +71,15 @@ function useMe() {
 }
 
 export function TenantShell() {
-  const { t } = useTranslation(['shell', 'auth', 'connectors', 'device']);
+  const { t } = useTranslation(['shell', 'auth']);
   const router = useRouter();
   // The layout of the design pack `Root` applies (QDSN.4); a new pack changes it in place.
   const { layout, sidebarVariant } = useDesign();
   // After the first render, what was seeded from the copy is read again once in the background.
   useEffect(() => refreshAfterStart(), []);
   const me = useMe();
+  // The words of the entries in the user menu, also of a namespace the app did not load.
+  const texts = useShellTexts(me.data?.shell);
   // The start from the device copy (or the profile opened in the background), for the runtime;
   // only while the signed-in user is the copy's.
   const device = useDeviceBoot(me.data);
@@ -211,94 +212,13 @@ export function TenantShell() {
           </div>
         }
         user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
+        {...(me.data.shell ? { shell: me.data.shell } : {})}
         userMenu={[
-          ...(me.data.features.includes('builder') && canOpenBuilder(me.data.grants)
-            ? [
-                {
-                  key: 'builder',
-                  label: t('shell:builder'),
-                  onSelect: () => router.navigate({ to: '/builder' }),
-                },
-              ]
-            : []),
-          ...(me.data.grants.manageMembers === true
-            ? [
-                {
-                  key: 'members',
-                  label: t('shell:members.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/members' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('org.units') && me.data.grants.manageMembers === true
-            ? [
-                {
-                  key: 'organisation',
-                  label: t('shell:organisation.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/organisation' }),
-                },
-                {
-                  key: 'groups',
-                  label: t('shell:userGroups.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/groups' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('settings.module') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'navigation',
-                  label: t('shell:navigation.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/navigation' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('design.packs') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'design',
-                  label: t('shell:design.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/design' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('domains.custom') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'domain',
-                  label: t('shell:domain.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/domain' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('email.domains') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'email',
-                  label: t('shell:email.menu'),
-                  onSelect: () => router.navigate({ to: '/settings/email' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('connectors.core') &&
-          me.data.grants['config.edit.workflows'] === true
-            ? [
-                {
-                  key: 'connections',
-                  label: t('connectors:menu'),
-                  onSelect: () => router.navigate({ to: '/settings/connections' }),
-                },
-              ]
-            : []),
-          ...(me.data.features.includes('device.copy') && me.data.grants.customize === true
-            ? [
-                {
-                  key: 'device',
-                  label: t('device:menu'),
-                  onSelect: () => router.navigate({ to: '/settings/device' }),
-                },
-              ]
-            : []),
+          ...(me.data.shell?.user ?? []).filter(texts.ready).map(({ key, labelKey, to }) => ({
+            key,
+            label: texts.t(labelKey),
+            onSelect: () => router.history.push(to),
+          })),
           {
             key: 'sign-out',
             label: t('auth:signOut'),
@@ -318,6 +238,20 @@ export function TenantShell() {
         }
       >
         {supportBanner}
+        {href.startsWith('/settings/') && me.data.shell && me.data.shell.settings.length > 0 ? (
+          <a
+            href="/settings"
+            data-slot="settings-back"
+            className="mb-4 inline-flex min-h-[2.75rem] items-center text-sm underline underline-offset-4"
+            onClick={(event) => {
+              if (inAppHref(event) === null) return;
+              event.preventDefault();
+              router.history.push('/settings');
+            }}
+          >
+            {t('shell:settings.menu')}
+          </a>
+        ) : null}
         {me.data.stage === 'restricted' ? (
           <ReadOnlyBanner shutAt={me.data.shutAt ?? null} onBillingPage={pathname === '/billing'} />
         ) : null}

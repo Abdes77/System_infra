@@ -1,0 +1,539 @@
+// The client draws the server's entries (TUI01S04): the user menu, `/settings`, the page of a
+// locked module, `/p/<id>` of one, the gate of the pages found by file. The real client router of
+// `src/router.tsx` with the real shell; the API is a fake that counts its calls, the host a flag.
+import { readFileSync } from 'node:fs';
+import { act, createElement } from 'react';
+import type { Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const fake = vi.hoisted(() => ({
+  host: { app: false },
+  me: null as unknown,
+  /** What `shell.module` answers, or the error code it fails with. */
+  module: null as unknown,
+  moduleError: undefined as string | undefined,
+  pages: [] as unknown[],
+  navigation: [] as unknown[],
+  counts: {} as Record<string, number>,
+}));
+
+function fakeApi(): unknown {
+  const answer = async (name: string): Promise<unknown> => {
+    fake.counts[name] = (fake.counts[name] ?? 0) + 1;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const fail = (code: string): never => {
+      throw Object.assign(new Error(code), { code });
+    };
+    switch (name) {
+      case 'me.get':
+        return structuredClone(fake.me);
+      case 'config.resolved':
+        return {
+          version: 1,
+          config: {
+            recordTypes: [],
+            navigation: fake.navigation,
+            pages: fake.pages,
+            roles: [],
+            heldRoleIds: [],
+            grants: {},
+          },
+        };
+      case 'branding.get':
+        return { name: 'Acme', logoUrl: null };
+      case 'shell.module':
+        return fake.moduleError ? fail(fake.moduleError) : structuredClone(fake.module);
+      case 'connections.list':
+        return { rows: [], nextCursor: null };
+      case 'connections.types':
+        return { types: [] };
+      case 'staffAccess.list':
+        return { items: [], nextCursor: null };
+      default:
+        return fail('NOT_FOUND');
+    }
+  };
+  const group = (groupName: string) =>
+    new Proxy(
+      {},
+      {
+        get: (_, procedure) =>
+          typeof procedure === 'string' ? () => answer(`${groupName}.${procedure}`) : undefined,
+      },
+    );
+  return new Proxy(
+    {},
+    { get: (_, name) => (typeof name === 'string' && name !== 'then' ? group(name) : undefined) },
+  );
+}
+
+vi.mock('@orpc/client', () => ({ createORPCClient: () => fakeApi() }));
+vi.mock('../src/host.ts', async (original) => ({
+  ...(await original<typeof import('../src/host.ts')>()),
+  isAppHost: () => fake.host.app,
+}));
+
+const GRANTS = {
+  customize: true,
+  manageMembers: true,
+  'config.edit.pages': false,
+  'config.edit.data': false,
+  'config.edit.workflows': true,
+  'config.edit.roles': false,
+  'config.publish': false,
+};
+type Entry = {
+  key: string;
+  labelKey: string;
+  to: string;
+  icon?: string;
+  group?: 'admin';
+  locked?: 'plan' | 'trial';
+  pageId?: string;
+};
+const entry = (key: string, labelKey: string, to: string, more: Partial<Entry> = {}): Entry => ({
+  key,
+  labelKey,
+  to,
+  ...more,
+});
+const BUILDER = entry('builder', 'shell:builder', '/builder');
+const SETTINGS = entry('settings', 'shell:settings.menu', '/settings', { group: 'admin' });
+const MEMBERS = entry('members', 'shell:members.menu', '/settings/members', { icon: 'users' });
+const CONNECTIONS = entry('connections', 'connectors:menu', '/settings/connections');
+const DOMAIN = entry('domain', 'shell:domain.menu', '/module/domain', { locked: 'plan' });
+
+const shellOf = (over: { user?: Entry[]; settings?: Entry[]; menu?: Entry[] } = {}) => ({
+  user: [],
+  settings: [],
+  menu: [],
+  numbers: [],
+  ask: false,
+  ...over,
+});
+const meOf = (over: Record<string, unknown> = {}) => ({
+  user: { id: 'u1', email: 'a@b.c', name: 'A' },
+  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
+  roles: [],
+  grants: GRANTS,
+  features: ['core', 'connectors.core'],
+  permissionsVersion: 1,
+  configVersion: 1,
+  billingAlert: null,
+  locked: false,
+  support: null,
+  shell: shellOf({
+    user: [BUILDER],
+    settings: [MEMBERS, CONNECTIONS],
+    menu: [SETTINGS],
+  }),
+  ...over,
+});
+
+const PRICE = { unitAmount: 2500, currency: 'eur', interval: 'month' };
+const moduleOf = (over: Record<string, unknown> = {}) => ({
+  key: 'domain',
+  labelKey: 'shell:domain.menu',
+  aboutKey: 'shell:domain.about',
+  icon: 'globe',
+  reason: 'plan',
+  plans: [
+    { key: 'standard', name: 'Standard', price: PRICE },
+    { key: 'large', name: 'Large', price: null },
+  ],
+  current: { unitAmount: 900, currency: 'eur', interval: 'year' },
+  canBuy: true,
+  payer: null,
+  ...over,
+});
+
+const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
+  shell: { domain: { about: string }; modules: Record<string, string> };
+};
+
+let mounted: { root: Root; host: HTMLElement } | null = null;
+
+async function settle(n = 15): Promise<void> {
+  for (let k = 0; k < n; k++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
+async function mountApp(path: string) {
+  window.history.replaceState(null, '', path);
+  const { I18nextProvider, initI18n } = await import('@erp/i18n');
+  const { QueryClientProvider } = await import('@tanstack/react-query');
+  const { RouterProvider } = await import('@tanstack/react-router');
+  const { createRoot } = await import('react-dom/client');
+  const { queryClient } = await import('../src/api.ts');
+  const { router } = await import('../src/router.tsx');
+  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  mounted = { root, host };
+  await act(async () => {
+    root.render(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(RouterProvider, { router }),
+        ),
+      ),
+    );
+  });
+  await settle();
+  const go = async (to: string) => {
+    await act(async () => {
+      router.history.push(to);
+    });
+    await settle();
+  };
+  const h1 = () => [...host.querySelectorAll('h1')].map((h) => h.textContent);
+  const at = () => router.state.location.pathname;
+  return { host, router, queryClient, go, h1, at };
+}
+
+/** Waits (the chunks are real and load when first asked for) until `check` holds. */
+const until = (check: () => void) => vi.waitFor(check, { timeout: 5000 });
+
+/** Opens the user menu with the keyboard and returns the labels of its lines. */
+async function userMenu(host: HTMLElement): Promise<string[]> {
+  const button = host.querySelector<HTMLButtonElement>('[data-slot="user-menu"]');
+  await act(async () => {
+    button?.focus();
+    button?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  await settle();
+  return [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent ?? '');
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  fake.host.app = false;
+  fake.me = meOf();
+  fake.module = moduleOf();
+  fake.moduleError = undefined;
+  fake.pages = [];
+  fake.navigation = [];
+  fake.counts = {};
+  vi.stubGlobal('__BUILD_ID__', 'test');
+  vi.stubGlobal('__APP_ENV__', 'test');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ colors: {} }), { status: 200 })),
+  );
+});
+
+afterEach(async () => {
+  if (mounted) {
+    const { root, host } = mounted;
+    await act(async () => root.unmount());
+    host.remove();
+    mounted = null;
+  }
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
+});
+
+describe('the user menu', () => {
+  it('holds what the server answers and signing out, whatever grants and features say', async () => {
+    const app = await mountApp('/');
+    expect(await userMenu(app.host)).toEqual(['Customize', 'Sign out']);
+  });
+
+  it('holds only signing out when the answer has no entry, or is not there', async () => {
+    fake.me = meOf({ shell: shellOf() });
+    let app = await mountApp('/');
+    expect(await userMenu(app.host)).toEqual(['Sign out']);
+    await act(async () => mounted?.root.unmount());
+    document.body.replaceChildren();
+    mounted = null;
+    vi.resetModules();
+    fake.me = meOf({ shell: undefined });
+    app = await mountApp('/');
+    expect(await userMenu(app.host)).toEqual(['Sign out']);
+  });
+
+  it('opening the shell sends no request that main does not send', async () => {
+    await mountApp('/');
+    // Counted on the code before this step: the second `me.get` is the welcome page's, which
+    // reads it in the page runtime's client.
+    expect(fake.counts).toEqual({ 'me.get': 2, 'config.resolved': 1, 'branding.get': 1 });
+  });
+});
+
+describe('/settings', () => {
+  const links = (host: HTMLElement) =>
+    [...host.querySelectorAll('[data-slot="settings-label"]')].map((l) => l.textContent);
+
+  it('lists the entries of the answer, each a link to its address', async () => {
+    const app = await mountApp('/settings');
+    await until(() => expect(app.h1()).toContain('Settings'));
+    expect(links(app.host)).toEqual(['Members', 'Connections']);
+    expect(app.host.querySelector('[data-setting="members"] svg')).not.toBeNull();
+    await act(async () => {
+      app.host.querySelector<HTMLAnchorElement>('[data-setting="connections"]')?.click();
+    });
+    await settle();
+    await until(() => expect(app.at()).toBe('/settings/connections'));
+    // Every page under it has one link back.
+    await until(() =>
+      expect(app.host.querySelector('[data-slot="settings-back"]')?.textContent).toBe('Settings'),
+    );
+    await act(async () => {
+      app.host.querySelector<HTMLAnchorElement>('[data-slot="settings-back"]')?.click();
+    });
+    await settle();
+    expect(app.at()).toBe('/settings');
+    expect(app.host.querySelector('[data-slot="settings-back"]')).toBeNull();
+  });
+
+  it('says of a locked entry that it is locked and leads to its module page', async () => {
+    fake.me = meOf({
+      shell: shellOf({ settings: [MEMBERS, DOMAIN], menu: [SETTINGS] }),
+    });
+    const app = await mountApp('/settings');
+    await until(() => expect(app.h1()).toContain('Settings'));
+    const locked = app.host.querySelector<HTMLAnchorElement>('[data-setting="domain"]');
+    expect(locked?.textContent).toBe('DomainNot in your plan');
+    expect(locked?.getAttribute('href')).toBe('/module/domain');
+    await act(async () => locked?.click());
+    await settle();
+    await until(() => expect(app.h1()).toContain('Domain'));
+    expect(app.at()).toBe('/module/domain');
+  });
+
+  it('is not found without entries', async () => {
+    fake.me = meOf({ shell: shellOf() });
+    const app = await mountApp('/settings');
+    await until(() => expect(app.h1()).toContain('Page not found'));
+  });
+});
+
+describe('the page of a locked module', () => {
+  const locked = () => meOf({ shell: shellOf({ settings: [DOMAIN], menu: [SETTINGS] }) });
+
+  it('says what it does and costs, and the buyer gets the button to the plan page', async () => {
+    fake.me = locked();
+    const app = await mountApp('/module/domain');
+    await until(() => expect(app.h1()).toContain('Domain'));
+    const text = app.host.textContent ?? '';
+    expect(text).toContain('Not in your plan');
+    expect(text).toContain(en.shell.domain.about);
+    expect(text).toContain('€25.00 per person and month');
+    expect(text).toContain('Price on request');
+    expect(text).toContain('You pay now: €9.00 per person and year');
+    expect(text).not.toContain('Ask ');
+    await act(async () => {
+      [...app.host.querySelectorAll('button')].find((b) => b.textContent === 'See plans')?.click();
+    });
+    await settle();
+    expect(app.at()).toBe('/billing');
+  });
+
+  it('tells someone who may not buy whom to ask, with the address', async () => {
+    fake.me = locked();
+    fake.module = moduleOf({ canBuy: false, payer: { name: 'Pat Payer', email: 'pat@b.c' } });
+    const app = await mountApp('/module/domain');
+    await until(() => expect(app.host.textContent).toContain('Ask Pat Payer'));
+    expect(app.host.querySelector('a[href="mailto:pat@b.c"]')?.textContent).toBe('pat@b.c');
+    expect(app.host.textContent).not.toContain('See plans');
+  });
+
+  it('says "Ask your administrator" when nobody is known, and what a trial leaves out', async () => {
+    fake.me = locked();
+    fake.module = moduleOf({
+      canBuy: false,
+      reason: 'trial',
+      plans: [{ key: 'standard', name: 'Standard', price: PRICE }],
+      current: PRICE,
+    });
+    const app = await mountApp('/module/domain');
+    await until(() => expect(app.host.textContent).toContain('Ask your administrator'));
+    expect(app.host.textContent).toContain(en.shell.modules.trialNote);
+    expect(app.host.textContent).toContain('Not in the free trial');
+    // The plan offered is the plan in force: its price is not said twice.
+    expect(app.host.textContent).not.toContain('You pay now');
+  });
+
+  it('shows a skeleton while loading, Page not found, and an error with another try', async () => {
+    fake.me = locked();
+    fake.moduleError = 'INTERNAL_SERVER_ERROR';
+    const app = await mountApp('/');
+    await app.go('/module/domain');
+    await until(() => expect(app.host.textContent).toContain(en.shell.modules.loadFailed));
+    fake.moduleError = undefined;
+    await act(async () => {
+      [...app.host.querySelectorAll('button')].find((b) => b.textContent === 'Try again')?.click();
+    });
+    await settle();
+    await until(() => expect(app.h1()).toContain('Domain'));
+    app.queryClient.removeQueries({ queryKey: ['shell-module'] });
+    fake.moduleError = 'NOT_FOUND';
+    await app.go('/');
+    await app.go('/module/domain');
+    await until(() => expect(app.h1()).toContain('Page not found'));
+  });
+
+  it('goes to an open module instead, replacing the history entry, and asks nothing', async () => {
+    const app = await mountApp('/');
+    const before = app.router.history.length;
+    await app.go('/module/connections');
+    await until(() => expect(app.at()).toBe('/settings/connections'));
+    expect(app.router.history.length).toBe(before + 1);
+    expect(fake.counts['shell.module']).toBeUndefined();
+  });
+
+  it('stands in the place of its page of the company app, which reads nothing', async () => {
+    const PAGE = '0190a2c4-0000-7000-8000-0000000000aa';
+    fake.me = meOf({
+      shell: shellOf({
+        menu: [
+          entry('domain', 'shell:domain.menu', '/module/domain', { locked: 'plan', pageId: PAGE }),
+        ],
+      }),
+    });
+    const app = await mountApp(`/p/${PAGE}`);
+    await until(() => expect(app.h1()).toContain('Domain'));
+    expect(app.host.textContent).not.toContain('Page not found');
+    expect(app.at()).toBe(`/p/${PAGE}`);
+    expect(Object.keys(fake.counts).filter((call) => call.startsWith('records.'))).toEqual([]);
+  });
+});
+
+describe('the gate of the pages found by file', () => {
+  it('opens by the address, by the entry, for every member; closed and locked otherwise', async () => {
+    const { gateOf, lockedModuleOf } = await import('../src/gate.ts');
+    const me = meOf({
+      shell: shellOf({
+        settings: [MEMBERS, DOMAIN],
+        menu: [
+          SETTINGS,
+          entry('domain', 'shell:domain.menu', '/module/domain', { locked: 'plan', pageId: 'p9' }),
+        ],
+      }),
+    }) as never;
+    expect(gateOf(me, { path: '/settings/members' })).toBe('open');
+    expect(gateOf(me, { path: '/settings/staff-access', entry: 'members' })).toBe('open');
+    expect(gateOf(me, { path: '/account', access: 'member' })).toBe('open');
+    expect(gateOf(me, { path: '/settings/domain', entry: 'domain' })).toEqual({
+      locked: 'domain',
+    });
+    // Its entry leads to the module page, so by address the screen is not found.
+    expect(gateOf(me, { path: '/settings/domain' })).toBe('closed');
+    expect(gateOf(me, { path: '/settings/posts/$id' })).toBe('closed');
+    expect(gateOf(me, { path: '/settings/posts/$id', entry: 'posts' })).toBe('closed');
+    expect(gateOf({ ...(me as object), shell: undefined } as never, { path: '/x' })).toBe(
+      'unknown',
+    );
+    expect(gateOf(undefined, { path: '/x' })).toBe('unknown');
+    expect(lockedModuleOf(me, '/p/p9?a=1')).toBe('domain');
+    expect(lockedModuleOf(me, '/p/other')).toBeUndefined();
+    expect(lockedModuleOf(me, '/settings')).toBeUndefined();
+  });
+
+  it('turns a file name into an address and reads a parameter', async () => {
+    const { screenPath, screenRoutes } = await import('../src/screens.tsx');
+    expect(screenPath('./screens/settings.connections.tsx')).toBe('/settings/connections');
+    expect(screenPath('./screens/settings.posts.$id.tsx')).toBe('/settings/posts/$id');
+
+    const { createMemoryHistory, createRootRoute, createRouter, RouterProvider, useParams } =
+      await import('@tanstack/react-router');
+    const { createRoot } = await import('react-dom/client');
+    const { QueryClientProvider } = await import('@tanstack/react-query');
+    const { I18nextProvider, initI18n } = await import('@erp/i18n');
+    const { queryClient, meQuery } = await import('../src/api.ts');
+    const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
+    let loaded = 0;
+    const Post = () =>
+      createElement('p', { 'data-testid': 'post' }, `post ${useParams({ strict: false }).id}`);
+    const root = createRootRoute();
+    const routes = screenRoutes(
+      {
+        './screens/settings.posts.$id.tsx': async () => ({
+          default: Post,
+          entry: 'members',
+          loadData: async () => {
+            loaded += 1;
+          },
+        }),
+        './screens/settings.posts.tsx': async () => ({ default: Post }),
+        './screens/account.tsx': async () => ({ default: Post, access: 'member' }),
+      },
+      root,
+    );
+    queryClient.setQueryData(meQuery().queryKey, meOf() as never);
+    const router = createRouter({
+      routeTree: root.addChildren(routes),
+      history: createMemoryHistory({ initialEntries: ['/settings/posts/7'] }),
+    });
+    const host = document.createElement('div');
+    document.body.append(host);
+    const view = createRoot(host);
+    mounted = { root: view, host };
+    await act(async () => {
+      view.render(
+        createElement(
+          I18nextProvider,
+          { i18n },
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(RouterProvider, { router: router as never }),
+          ),
+        ),
+      );
+    });
+    await settle();
+    await until(() => expect(host.textContent).toContain('post 7'));
+    expect(loaded).toBe(1);
+    const go = async (to: string) => {
+      await act(async () => {
+        router.history.push(to);
+      });
+      await settle();
+    };
+    // Neither `entry` nor `access`, and no entry with this address: nobody.
+    await go('/settings/posts');
+    await until(() => expect(host.textContent).toContain('Page not found'));
+    await go('/account');
+    await until(() => expect(host.querySelector('[data-testid="post"]')).not.toBeNull());
+    // A new answer asks the gate again.
+    await go('/settings/posts/8');
+    await until(() => expect(host.textContent).toContain('post 8'));
+    await act(async () => {
+      queryClient.setQueryData(meQuery().queryKey, meOf({ shell: shellOf() }) as never);
+    });
+    await settle();
+    await until(() => expect(host.textContent).toContain('Page not found'));
+  });
+
+  it('draws the module page for a locked screen and reads no data of it', async () => {
+    fake.me = meOf({
+      shell: shellOf({
+        settings: [entry('members', 'shell:members.menu', '/module/members', { locked: 'plan' })],
+        menu: [SETTINGS],
+      }),
+    });
+    fake.module = moduleOf({ key: 'members', labelKey: 'shell:members.menu' });
+    const app = await mountApp('/settings/staff-access');
+    await until(() => expect(app.h1()).toContain('Members'));
+    expect(fake.counts['staffAccess.list']).toBeUndefined();
+  });
+
+  it('is not found for a page whose entry the answer does not hold, with no data read', async () => {
+    fake.me = meOf({ shell: shellOf({ settings: [MEMBERS], menu: [SETTINGS] }) });
+    const app = await mountApp('/settings/connections');
+    await until(() => expect(app.h1()).toContain('Page not found'));
+    expect(fake.counts['connections.list']).toBeUndefined();
+  });
+});

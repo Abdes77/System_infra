@@ -11,8 +11,10 @@ import {
   type ReactNode,
   Suspense,
   useId,
+  useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
 import {
@@ -52,6 +54,9 @@ import { cn } from '../lib/utils';
 import type { DesignLayout, DesignSidebarVariant } from '../theme/design';
 import { type Dir, directionOf, useDesign } from '../theme/theme-provider';
 import { inAppHref } from './in-app-link';
+
+/** The lock of a module that is not in the plan, for pages that say it beside the menu. */
+export { LockIcon as NavLockIcon };
 
 export type NavItem = {
   key: string;
@@ -165,18 +170,50 @@ function useFollow(onNavigate: Navigate) {
 }
 
 /**
+ * A menu of the shell (the user menu, a menu of the bar, "More"). It is not modal: a modal menu
+ * hides the rest of the page from screen readers while its links and buttons still take the focus
+ * (axe `aria-hidden-focus`). What a modal menu also did is done here: a layer over the page takes
+ * the press outside, so that it opens nothing underneath, and the focus goes back to the button.
+ */
+function useShellMenu() {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return {
+    close: () => setOpen(false),
+    root: { open, onOpenChange: setOpen, modal: false },
+    button,
+    content: {
+      onCloseAutoFocus: (event: Event) => {
+        event.preventDefault();
+        button.current?.focus();
+      },
+    },
+    shield: open
+      ? createPortal(
+          <div
+            data-slot="menu-shield"
+            aria-hidden="true"
+            className="fixed inset-0 z-40 touch-none"
+          />,
+          document.body,
+        )
+      : null,
+  };
+}
+
+/**
  * The state of a menu of links. A menu closes by itself on a click that nothing prevented; a click
  * `onNavigate` takes is prevented, so the menu is closed here.
  */
 function useLinkMenu(onNavigate: Navigate) {
-  const [open, onOpenChange] = useState(false);
+  const menu = useShellMenu();
   const follow: Navigate =
     onNavigate &&
     ((href) => {
-      onOpenChange(false);
+      menu.close();
       onNavigate(href);
     });
-  return { menu: { open, onOpenChange }, follow };
+  return { ...menu, follow };
 }
 
 function initials(name: string): string {
@@ -515,13 +552,18 @@ function TopNavEntry({ item, onNavigate }: { item: NavItem; onNavigate?: Navigat
     );
   }
   return (
-    <DropdownMenu {...links.menu}>
-      <DropdownMenuTrigger data-active={holdsActive(item) || undefined} className={topEntryClass}>
+    <DropdownMenu {...links.root}>
+      {links.shield}
+      <DropdownMenuTrigger
+        ref={links.button}
+        data-active={holdsActive(item) || undefined}
+        className={topEntryClass}
+      >
         {Icon ? <Icon /> : null}
         <NavLabel item={item} ground="page" />
         <ChevronDownIcon className="text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-48">
+      <DropdownMenuContent {...links.content} align="start" className="min-w-48">
         {item.children.map((child) => (
           <TopMenuEntry key={child.key} item={child} onNavigate={links.follow} />
         ))}
@@ -694,8 +736,10 @@ function BottomNavMenu({
   const links = useLinkMenu(onNavigate);
   const waiting = holdsNumber(item);
   return (
-    <DropdownMenu {...links.menu}>
+    <DropdownMenu {...links.root}>
+      {links.shield}
       <DropdownMenuTrigger
+        ref={links.button}
         {...(slot ? { 'data-slot': slot } : {})}
         data-active={holdsActive(item) || undefined}
         className={cn(bottomEntryClass, bottomEntryShape[shape].entry)}
@@ -706,6 +750,7 @@ function BottomNavMenu({
         {waiting && waitingLabel ? <span className="sr-only">{` ${waitingLabel}`}</span> : null}
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        {...links.content}
         side="top"
         align={align}
         collisionPadding={8}
@@ -812,9 +857,12 @@ function BottomNav({
 }
 
 function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
+  const menu = useShellMenu();
   return (
-    <DropdownMenu>
+    <DropdownMenu {...menu.root}>
+      {menu.shield}
       <DropdownMenuTrigger
+        ref={menu.button}
         data-slot="user-menu"
         className="ms-auto flex size-[2.75rem] shrink-0 items-center justify-center gap-2 rounded-md p-1 outline-hidden hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:h-10 md:w-auto"
       >
@@ -829,7 +877,7 @@ function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
           className="hidden size-4 text-muted-foreground md:block"
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
+      <DropdownMenuContent {...menu.content} align="end" className="min-w-56">
         <DropdownMenuLabel className="font-normal">
           <div className="text-sm font-medium">{user.name}</div>
           {user.email ? <div className="text-xs text-muted-foreground">{user.email}</div> : null}

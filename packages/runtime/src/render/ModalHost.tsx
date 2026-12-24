@@ -64,7 +64,7 @@ export function ModalHost() {
               el.focus();
             }
           }}
-          className="inset-0 m-auto h-dvh max-h-none max-w-none translate-x-0 translate-y-0 rtl:translate-x-0 content-start overflow-y-auto rounded-none sm:h-fit sm:max-h-[85vh] sm:max-w-2xl sm:rounded-lg"
+          className="inset-0 m-auto h-dvh max-h-none max-w-none translate-x-0 translate-y-0 rtl:translate-x-0 content-start overflow-y-auto rounded-none max-sm:px-[max(1.5rem,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))] max-sm:pt-[max(1.5rem,env(safe-area-inset-top,0px))] max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] max-sm:[&>[data-slot=dialog-close]]:end-[max(1rem,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))] max-sm:[&>[data-slot=dialog-close]]:top-[max(1rem,env(safe-area-inset-top,0px))] sm:h-fit sm:max-h-[85vh] sm:max-w-2xl sm:rounded-lg"
         >
           <DialogHeader>
             <DialogTitle>{text(page.title, i18n.language)}</DialogTitle>

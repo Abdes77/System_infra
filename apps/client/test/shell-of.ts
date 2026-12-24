@@ -1,0 +1,51 @@
+// `me.shell` as the server answers it for a test's user: the entries of the settings pages, each
+// only with its feature and grant (packages/server/src/procedures/*.ts), and the menu entry
+// "Settings" while the list is not empty.
+interface Who {
+  features: readonly string[];
+  grants: Readonly<Record<string, boolean>>;
+}
+
+const SETTINGS = [
+  ['members', 'shell:members.menu', '/settings/members', 'core', 'manageMembers'],
+  [
+    'organisation',
+    'shell:organisation.menu',
+    '/settings/organisation',
+    'org.units',
+    'manageMembers',
+  ],
+  ['groups', 'shell:userGroups.menu', '/settings/groups', 'org.units', 'manageMembers'],
+  ['domain', 'shell:domain.menu', '/settings/domain', 'domains.custom', 'customize'],
+  ['email', 'shell:email.menu', '/settings/email', 'email.domains', 'customize'],
+  [
+    'connections',
+    'connectors:menu',
+    '/settings/connections',
+    'connectors.core',
+    'config.edit.workflows',
+  ],
+  ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
+] as const;
+
+export function shellFor({ features, grants }: Who) {
+  const settings = SETTINGS.flatMap(([key, labelKey, to, feature, grant]) =>
+    (feature === 'core' || features.includes(feature)) && grants[grant] === true
+      ? [{ key, labelKey, to }]
+      : [],
+  );
+  const menu = settings.length
+    ? [
+        {
+          key: 'settings',
+          labelKey: 'shell:settings.menu',
+          to: '/settings',
+          group: 'admin' as const,
+        },
+      ]
+    : [];
+  return { user: [], settings, menu, numbers: [], ask: false };
+}
+
+/** The `me` with the `shell` the server would answer for it. */
+export const withShell = <T extends Who>(me: T) => ({ ...me, shell: shellFor(me) });

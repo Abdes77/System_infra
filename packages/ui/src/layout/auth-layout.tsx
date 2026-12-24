@@ -13,7 +13,8 @@ export function AuthLayout({ logo, title, children }: AuthLayoutProps) {
   return (
     <div
       data-slot="auth-layout"
-      className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-6"
+      // The page reaches the screen's edges: what a notch or the home bar takes stays free.
+      className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted px-[max(1.5rem,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))] pt-[max(1.5rem,env(safe-area-inset-top,0px))] pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]"
     >
       {logo ? (
         <div data-slot="auth-logo" className="flex items-center justify-center">

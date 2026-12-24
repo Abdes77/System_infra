@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { psql } from '../tools/db/lib.mjs';
-import { call, signIn, tenantHost, unique } from './helpers';
+import { call, openSettings, settingsNames, signIn, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
 const ACME = tenantHost('acme');
@@ -68,9 +68,8 @@ test('invite, accept, change roles, hit the seat limit, revoke and remove', asyn
   await signIn(admin, 'admin@acme.test', ACME);
   await admin.goto(`http://${ACME}/`);
 
-  // The user menu leads to the screen.
-  await admin.locator('[data-slot="user-menu"]').click();
-  await admin.getByRole('menuitem', { name: 'Members' }).click();
+  // Settings leads to the screen.
+  await openSettings(admin, ACME, 'Members');
   await expect(admin).toHaveURL(`http://${ACME}/settings/members`);
   await expect(admin.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible();
   await expect(admin.locator('[data-member="admin@acme.test"]')).toContainText('Admin');
@@ -101,9 +100,7 @@ test('invite, accept, change roles, hit the seat limit, revoke and remove', asyn
   expect(me.status).toBe(200);
   expect(me.data.roles.map((r: { key: string }) => r.key)).toEqual(['sales']);
   // A sales user has no members entry.
-  await guestPage.locator('[data-slot="user-menu"]').click();
-  await expect(guestPage.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
-  await expect(guestPage.getByRole('menuitem', { name: 'Members' })).toHaveCount(0);
+  expect(await settingsNames(guestPage, ACME)).not.toContain('Members');
   await guestContext.close();
 
   // The invitation became a member; the seat is the same one.
@@ -185,11 +182,9 @@ test('invite, accept, change roles, hit the seat limit, revoke and remove', asyn
 
 test('a viewer has no members entry and the address is not found', async ({ page }) => {
   await signIn(page, 'viewer@acme.test', ACME);
-  await page.goto(`http://${ACME}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Members' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  // The viewer has no setting at all: no list, and no "All settings" in the menu.
+  expect(await settingsNames(page, ACME)).toEqual([]);
+  await expect(page.getByRole('link', { name: 'All settings' })).toHaveCount(0);
 
   await page.goto(`http://${ACME}/settings/members`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();

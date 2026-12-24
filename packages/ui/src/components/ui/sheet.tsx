@@ -44,6 +44,15 @@ type CloseButton =
       closeLabel: string;
     };
 
+/**
+ * A drawer reaches the edges of the screen (`viewport-fit=cover`): it keeps what a notch or the
+ * home bar takes free, 0 without one. The side inset is the larger of the two, since a phone held
+ * sideways can be held either way up.
+ */
+const SAFE_EDGES = 'pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]';
+const SAFE_END = 'pe-[max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))]';
+const SAFE_START = 'ps-[max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))]';
+
 function SheetContent({
   className,
   children,
@@ -61,6 +70,9 @@ function SheetContent({
         data-slot="sheet-content"
         className={cn(
           'fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:animate-in data-[state=open]:duration-500',
+          (side === 'end' || side === 'start') && SAFE_EDGES,
+          side === 'end' && SAFE_END,
+          side === 'start' && SAFE_START,
           side === 'end' &&
             'inset-y-0 end-0 h-full w-3/4 border-s data-[state=closed]:slide-out-to-end data-[state=open]:slide-in-from-end sm:max-w-sm',
           side === 'start' &&
@@ -75,7 +87,16 @@ function SheetContent({
       >
         {children}
         {showCloseButton && (
-          <SheetPrimitive.Close className="absolute top-4 end-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
+          <SheetPrimitive.Close
+            className={cn(
+              'absolute top-4 end-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary',
+              (side === 'end' || side === 'start') &&
+                'top-[calc(env(safe-area-inset-top,0px)+1rem)]',
+              // Only a drawer at the end has its button at the screen's edge.
+              side === 'end' &&
+                'end-[calc(max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))+1rem)]',
+            )}
+          >
             <XIcon className="size-4" />
             <span className="sr-only">{closeLabel}</span>
           </SheetPrimitive.Close>

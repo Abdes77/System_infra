@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import { scanBoth } from './a11y/scan';
 import { ADMIN as STAFF_HOST, signInStaff } from './admin/helpers';
 import { setFeatureOverride } from './db';
-import { type ApiSession, apiSignIn, call, signIn, tenantHost } from './helpers';
+import { type ApiSession, apiSignIn, call, openSettings, signIn, tenantHost } from './helpers';
 
 const GLOBEX = tenantHost('globex');
 const ADMIN = 'admin@globex.test';
@@ -83,9 +83,7 @@ test('Settings, Design: a pack and a mode for the workspace, applied at once', a
   try {
     await waitForFeature(admin, true);
     await signIn(page, ADMIN, GLOBEX);
-    await page.goto(`http://${GLOBEX}/`);
-    await page.locator('[data-slot="user-menu"]').click();
-    await page.getByRole('menuitem', { name: 'Design' }).click();
+    await openSettings(page, GLOBEX, 'Design');
     await expect(page).toHaveURL(`http://${GLOBEX}/settings/design`);
     await expect(page.getByRole('heading', { name: 'Design', level: 1 })).toBeVisible();
     await expect(page.locator('[data-choice="platform"]')).toHaveAttribute('data-checked', 'true');

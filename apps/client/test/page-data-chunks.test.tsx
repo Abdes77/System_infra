@@ -14,6 +14,8 @@ import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { withShell } from './shell-of.ts';
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Gate = { promise: Promise<void>; release: () => void };
@@ -170,19 +172,20 @@ const GRANTS = {
   'config.publish': false,
 };
 const FEATURES = ['core', 'org.units', 'domains.custom', 'email.domains', 'connectors.core'];
-const meOf = (over: Record<string, unknown> = {}) => ({
-  user: { id: 'u1', email: 'a@b.c', name: 'A' },
-  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
-  roles: [],
-  grants: GRANTS,
-  features: FEATURES,
-  permissionsVersion: 1,
-  configVersion: 1,
-  billingAlert: null,
-  locked: false,
-  support: null,
-  ...over,
-});
+const meOf = (over: Record<string, unknown> = {}) =>
+  withShell({
+    user: { id: 'u1', email: 'a@b.c', name: 'A' },
+    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
+    roles: [],
+    grants: GRANTS,
+    features: FEATURES,
+    permissionsVersion: 1,
+    configVersion: 1,
+    billingAlert: null,
+    locked: false,
+    support: null,
+    ...over,
+  });
 const withoutFeature = (feature: string) =>
   meOf({ features: FEATURES.filter((f) => f !== feature) });
 const withoutGrant = (grant: string) => meOf({ grants: { ...GRANTS, [grant]: false } });

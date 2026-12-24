@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { isAbsolute, join } from 'node:path';
-import type { BrowserContext, Page } from '@playwright/test';
+import { type BrowserContext, expect, type Page } from '@playwright/test';
 
 const root = join(import.meta.dirname, '..');
 const inboxDir = (): string => {
@@ -226,4 +226,19 @@ export async function apiSignIn(email: string, host: string): Promise<ApiSession
       return { status: res.status, data: body?.json };
     },
   };
+}
+
+/** Opens `/settings` of the workspace `host` and follows the link `name`. */
+export async function openSettings(page: Page, host: string, name: string): Promise<void> {
+  await page.goto(`http://${host}/settings`);
+  await page.getByRole('main').getByRole('link', { name, exact: true }).click();
+}
+
+/** The names of the links on `/settings`; `[]` when it answers "Page not found". */
+export async function settingsNames(page: Page, host: string): Promise<string[]> {
+  await page.goto(`http://${host}/settings`);
+  const title = page.getByRole('main').getByRole('heading', { level: 1 });
+  await expect(title).toHaveText(/^(Settings|Page not found)$/);
+  if ((await title.textContent()) === 'Page not found') return [];
+  return page.getByRole('main').locator('[data-slot="settings-label"]').allTextContents();
 }

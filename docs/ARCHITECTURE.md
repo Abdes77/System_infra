@@ -8849,3 +8849,11 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 - D11. No files are sent by this client.
 
 **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+
+## The client draws the server's entries (TUI01S04)
+
+The user menu is `me.shell.user` and signing out; the client computes no right. `/settings` lists `me.shell.settings`; `/module/<key>`
+(`views/module.tsx`) asks `shell.module` for a module the workspace does not have, and `/p/<pageId>` of a locked entry draws it in the page's
+place without reading the page. A screen with an address of its own is one file, `apps/client/src/screens/<address>.tsx` (dots are slashes, `$`
+a parameter); `screens.tsx` says what it exports and `gate.ts` (`gateOf`) who may open it: open, locked, closed, or unknown for a `me` kept
+without `shell`, which is read anew before anything is said.
