@@ -9,7 +9,7 @@ import { newId } from '../src/id.ts';
 import { newTenantId, purgeTenant, tenantDatabases } from '../src/testing.ts';
 import { countOrCode, DENIED } from './contract/support.ts';
 import { SCRATCH_TIMEOUT_MS } from './dated/scratch.ts';
-import { type FeedCopy, feedCopies } from './feed-copy.ts';
+import { type FeedCopy, feedCopies, feedFacts, feedOwners } from './feed-copy.ts';
 import { type HeldConn, heldConn } from './held-conn.ts';
 
 const DBS = tenantDatabases();
@@ -323,6 +323,37 @@ describe('the parts of the ring (design 2.4)', () => {
   beforeAll(async () => {
     copy = await copies.make();
   }, SCRATCH_TIMEOUT_MS);
+
+  it('in every tenant database the parts belong to the role feed.expire() runs as, and all it needs is as in the database it is called in below', async () => {
+    copy.stubTenant();
+    const called = await conn('client', copy).run(feedFacts);
+    expect(called.length).toBeGreaterThan(20);
+    for (const db of DBS) {
+      const { runsAs, owners } = await conn('client', db).run(feedOwners);
+      expect(runsAs, db.id).toEqual(['erp_migrator']);
+      expect(owners, db.id).toEqual(
+        [
+          ...range(16).map((n) => `change_log_s${pad(n)} erp_migrator`),
+          ...range(4).map((n) => `ticks_s${n} erp_migrator`),
+        ].sort(),
+      );
+      expect(await conn('client', db).run(feedFacts), db.id).toEqual(called);
+    }
+  });
+
+  it('reading that waits for nobody: it answers while the whole feed is locked', async () => {
+    copy.stubTenant();
+    const free = await conn('client', copy).run(feedFacts);
+    await inTx(conn('migrator', copy), null, async (q) => {
+      await q.query('lock table tenant.change_log, feed.ticks in access exclusive mode');
+      const locked = await inTx(conn('client', copy), null, async (reader) => {
+        await reader.query(`set local lock_timeout = '1ms'`);
+        await feedOwners(reader);
+        return feedFacts(reader);
+      });
+      expect(locked).toEqual(free);
+    });
+  });
 
   it('feed.expire() as erp_client keeps today and the 13 days before, empties the two slots ahead, and changes nothing when called again', async () => {
     copy.stubTenant();

@@ -7,7 +7,7 @@
 // made by the same migrations, there is no other file: nothing holds a part, and nothing but the
 // test's own call empties one.
 import { afterAll, vi } from 'vitest';
-import type { DbTarget } from '../src/contract.ts';
+import type { DbTarget, SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { endTenantPools } from '../src/tenant-db.ts';
 import { scratchDatabases } from './dated/scratch.ts';
@@ -84,4 +84,66 @@ export function feedCopies(prefix: string): { make(): Promise<FeedCopy> } {
       };
     },
   };
+}
+
+/**
+ * What decides whether `feed.expire()` may do its work in a database, one line per fact, read from
+ * the catalogs alone. The function runs as its owner and truncates parts of the ring: it is refused
+ * (42501) when a part belongs to another role, when the schema is closed to the owner or the caller,
+ * or when the caller may not execute it; and a truncate fires triggers and is stopped by foreign
+ * keys. So the call made in a copy speaks for a database that gives the same lines. No table of the
+ * feed is opened, so the read takes no lock on one: neither a reader of the feed nor a truncate that
+ * waits for it can hold it up.
+ */
+export async function feedFacts(q: SqlRunner): Promise<string[]> {
+  const acl = (column: string) =>
+    `coalesce((select string_agg(x::text, ' ' order by x::text) from unnest(${column}) x), 'default')`;
+  const rows = await q.query<{ fact: string }>(
+    `with rel as (
+       select c.*, n.nspname || '.' || c.relname as name
+         from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+        where n.nspname in ('feed', 'feed_part')
+           or (n.nspname = 'tenant' and c.relname ~ '^change_(log|feed)')
+     )
+     select fact from (
+       select 'schema ' || nspname || ' owner ' || pg_get_userbyid(nspowner) || ' acl ' || ${acl('nspacl')}
+         from pg_catalog.pg_namespace where nspname in ('feed', 'feed_part')
+       union all
+       select 'function ' || pg_get_userbyid(proowner) || ' acl ' || ${acl('proacl')} || ' '
+              || pg_get_functiondef(p.oid)
+         from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'feed' and p.proname = 'expire'
+       union all
+       select 'relation ' || name || ' kind ' || relkind::text || ' owner ' || pg_get_userbyid(relowner)
+              || ' acl ' || ${acl('relacl')} || ' rls ' || relrowsecurity || relforcerowsecurity
+              || ' persistence ' || relpersistence::text || ' options ' || coalesce(reloptions::text, '')
+              || ' part of ' || coalesce((select p.name from pg_catalog.pg_inherits i
+                                            join rel p on p.oid = i.inhparent
+                                           where i.inhrelid = rel.oid), 'none')
+         from rel
+       union all
+       select 'trigger ' || t.tgname || ' on ' || name || ' type ' || t.tgtype || ' enabled '
+              || t.tgenabled::text || ' calls ' || t.tgfoid::regproc::text
+         from pg_catalog.pg_trigger t join rel on rel.oid = t.tgrelid where not t.tgisinternal
+       union all
+       select 'foreign key ' || k.conname || ' on ' || k.conrelid::regclass::text || ' to ' || name
+         from pg_catalog.pg_constraint k join rel on rel.oid = k.confrelid where k.contype = 'f'
+     ) facts(fact) order by 1`,
+  );
+  return rows.map((r) => r.fact);
+}
+
+/** The relations of the feed and the owner of each, and the owner `feed.expire()` runs as. */
+export async function feedOwners(q: SqlRunner): Promise<{ runsAs: string[]; owners: string[] }> {
+  const runsAs = await q.query<{ owner: string }>(
+    `select pg_get_userbyid(proowner)::text as owner from pg_catalog.pg_proc
+      where pronamespace = (select oid from pg_catalog.pg_namespace where nspname = 'feed')
+        and proname = 'expire' and prosecdef`,
+  );
+  const owners = await q.query<{ part: string }>(
+    `select c.relname || ' ' || pg_get_userbyid(c.relowner) as part
+       from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'feed_part' and c.relkind = 'r' order by 1`,
+  );
+  return { runsAs: runsAs.map((r) => r.owner), owners: owners.map((r) => r.part) };
 }
