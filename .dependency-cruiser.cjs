@@ -135,7 +135,8 @@ const allowed = {
     T('formula', browserFormula),
     T('ui'),
     T('i18n'),
-    T('records', { subs: exprModel }),
+    // `/formula` is the browser-safe half; `blocks-formula-server` below keeps the rest out.
+    T('records', { subs: [...exprModel, 'formula'] }),
     T('config'),
     T('print'),
     T('db', { subs: idOnly }),
@@ -419,6 +420,19 @@ forbidden.push({
   from: { path: '^packages/blocks(-staff)?/' },
   to: {
     path: `^(${inFolder('packages/api-contract')}|${inFolder('packages/runtime')}|@orpc/|axios(/|$)|ky(/|$)|ofetch(/|$)|node-fetch(/|$)|cross-fetch(/|$)|undici(/|$)|got(/|$)|superagent(/|$)|swr(/|$)|@tanstack/(react-)?query(/|$))`,
+  },
+});
+
+// Blocks evaluate plans, they never make them (design part 7, 2.12 and 4.4): of the formula adapter
+// of records only the browser-safe entry, not the half with the parser and `@erp/db`, which the
+// subpath rule `subpath:blocks->records` would let through.
+forbidden.push({
+  name: 'blocks-formula-server',
+  comment: 'blocks and blocks-staff reach @erp/records/formula, never its server half',
+  severity: 'error',
+  from: { path: '^packages/blocks(-staff)?/src/' },
+  to: {
+    path: '^(@erp/records/formula/server(/|$)|packages/records/src/formula/(server|load|plans|issues)\\.ts$)',
   },
 });
 

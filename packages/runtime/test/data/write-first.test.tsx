@@ -303,6 +303,16 @@ describe('a change that waits in the queue', () => {
     expect(api.create).not.toHaveBeenCalled();
   });
 
+  it('create hands a cleared field to the queue as `null`; the local row leaves it empty', async () => {
+    const fake = fakeOffline();
+    await mount(fake.runtime);
+    fake.goOffline();
+    const out = await run(() => actions().createRecord('task', { title: 'New', note: null }));
+    expect(submitted(fake)).toMatchObject({ kind: 'create', values: { title: 'New', note: null } });
+    expect((out.value as RecordRow).values).toStrictEqual({ title: 'New' });
+    expect(seen.records?.rows.at(-1)?.values).toStrictEqual({ title: 'New' });
+  });
+
   it('update resolves with the patched row at base + 1; only the overlay shows it', async () => {
     const fake = fakeOffline();
     const { api, client } = await mount(fake.runtime);
@@ -319,6 +329,30 @@ describe('a change that waits in the queue', () => {
     expect(api.list).toHaveBeenCalledTimes(1);
     expect(api.update).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [true, 'the queue'],
+    [false, 'the API'],
+  ])(
+    'a save of a form opened while the create still waited is made on version 1 (offline use %s: %s)',
+    async (active) => {
+      // The overlay shows such a record with version 0; the store refuses that as `out_of_range`.
+      const fake = fakeOffline();
+      fake.grant.active = active;
+      const { api } = await mount(fake.runtime);
+      await run(() => actions().updateRecord('task', 'a', 0, { title: 'Mine' }));
+      await run(() => actions().removeRecord('task', 'a', 0));
+      if (active) {
+        expect(fake.submit.mock.calls.map(([change]) => change)).toMatchObject([
+          { kind: 'update', base: 1 },
+          { kind: 'remove', base: 1 },
+        ]);
+      } else {
+        expect(api.update.mock.calls).toMatchObject([[{ expectedVersion: 1 }]]);
+        expect(api.remove.mock.calls).toMatchObject([[{ expectedVersion: 1 }]]);
+      }
+    },
+  );
 
   it('update keeps the earlier queued changes of the row and clears a field set to null', async () => {
     const fake = fakeOffline();

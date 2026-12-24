@@ -4,7 +4,7 @@
 import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/config';
 import type { Plan } from '@erp/formula';
 import type { Expr, Scope as ExprScope } from '@erp/records/expr';
-import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
+import type { FieldValue, RecordRow, ValuesPatch } from '@erp/records/model';
 import { createContext, useContext, useMemo } from 'react';
 import type {
   Action,
@@ -30,8 +30,11 @@ export interface BlockDataError {
   fields?: string[];
   /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
   reason?: string;
-  /** On `VALIDATION`: what was refused, by input path and code (for example `outputId`, `print_stale`). */
-  issues?: { path: string; code: string }[];
+  /**
+   * On `VALIDATION`: what was refused, by input path and code (for example `outputId`,
+   * `print_stale`); `ruleId` names the rule of the record type that did not hold.
+   */
+  issues?: { path: string; code: string; ruleId?: string }[];
 }
 
 export interface RecordsState {
@@ -90,6 +93,8 @@ export interface TotalsState {
   /** Set when an ungrouped count stopped at the server's cap: the real number is larger. */
   capped?: true;
   error: BlockDataError | null;
+  /** Reads the totals again; absent where a runtime does not offer it. */
+  refetch?(): void;
 }
 
 /** One entity of the money context: names and the base currency, never a tax number. */
@@ -168,8 +173,11 @@ export interface ComputedState {
 export interface ActionRunner {
   /** Runs one of the five actions; operands resolve against the payload and the page scope. */
   run(action: Action, payload?: EventPayload): Promise<void>;
-  /** Shown at once, undone when the server refuses; rejects with a `BlockDataError`. */
-  createRecord(typeId: string, values: Values): Promise<RecordRow>;
+  /**
+   * Shown at once, undone when the server refuses; rejects with a `BlockDataError`. A `null` is a
+   * field the person cleared: it stays empty, also when it has a default value.
+   */
+  createRecord(typeId: string, values: ValuesPatch): Promise<RecordRow>;
   /** Shown at once, undone when the server refuses; on `CONFLICT` rejects with `current`. */
   updateRecord(
     typeId: string,

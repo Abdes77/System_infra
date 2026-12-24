@@ -609,6 +609,23 @@ describe('what the reads do beside the order', () => {
     expect(failing.connection.state()).toBe('offline');
   });
 
+  it('totals asked again without a connection stay as they were, and are read when it is back', async () => {
+    const offline = fakeOffline();
+    const api = fakeApi();
+    api.totals.mockResolvedValue({ groups: [{ key: null, values: [3] }], truncated: false });
+    await mount(api, offline.runtime, <TotalsProbe />);
+    expect(seen.totals).toMatchObject({ status: 'success', groups: [{ values: [3] }] });
+    api.totals.mockResolvedValue({ groups: [{ key: null, values: [4] }], truncated: false });
+    const asked = api.totals.mock.calls.length;
+    await did(() => offline.connection.set('offline'));
+    await did(() => seen.totals.refetch?.());
+    expect(seen.totals).toMatchObject({ status: 'success', groups: [{ values: [3] }] });
+    expect(api.totals).toHaveBeenCalledTimes(asked);
+    await did(() => offline.connection.set('online'));
+    await did(() => seen.totals.refetch?.());
+    expect(seen.totals).toMatchObject({ status: 'success', groups: [{ values: [4] }] });
+  });
+
   it('a record the server no longer has is not brought back from the device', async () => {
     const offline = fakeOffline();
     offline.store(KEYS.record, row('a', { title: 'stored' }));

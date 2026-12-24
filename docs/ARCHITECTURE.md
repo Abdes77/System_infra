@@ -70,7 +70,7 @@ permissions   -> records (only /expr and /model), db (only from permissions/serv
 config        -> records (/expr, /model, /formula), permissions, db (only from config/server), workflow, formula (index, parse, check)
 print         -> records (/expr, /model), config, formula (/parse, /check, /eval)
 api-contract  -> records (/expr, /model), permissions, config
-blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
+blocks        -> ui, i18n, records (/expr, /model, /formula without /formula/server), formula (index, eval, print), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print

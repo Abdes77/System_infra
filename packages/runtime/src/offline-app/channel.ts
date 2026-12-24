@@ -4,6 +4,7 @@
 // change (`ask`) and follow what it wrote (`wrote`). Every message names its tenant and user and
 // is read through `readOfflineMessage`, which answers only messages of this profile, holding only
 // the fields named here. The offline key is in no message.
+import type { BlockDataError } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
 import { toDataError } from '../data/errors.ts';
 import { QUEUE_FORMAT } from '../device/format.ts';
@@ -59,7 +60,7 @@ export interface WireError {
     current?: RecordRow;
     fields?: string[];
     reason?: string;
-    issues?: { path: string; code: string }[];
+    issues?: NonNullable<BlockDataError['issues']>;
     /** Of a full queue: how many changes wait. */
     count?: number;
   };

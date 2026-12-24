@@ -43,7 +43,7 @@ import {
 import type { ResolvedDataSource, ResolvedView } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/records/expr';
-import type { RecordRow, RecordTypeDef, Values, ValuesPatch } from '@erp/records/model';
+import type { RecordRow, RecordTypeDef, ValuesPatch } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import {
   type QueryClient,
@@ -77,10 +77,10 @@ import {
   followPolling,
   gateFeedPolling,
   isWithheld,
-  markFresh,
   POLL_MS,
   pollEvery,
   queryOf,
+  readAfterWrite,
   registerRuntimeClient,
   rereadEmptied,
   serveOffline,
@@ -221,7 +221,7 @@ export interface RuntimeExtension {
 }
 
 export interface RecordChanges {
-  createRecord(typeId: string, values: Values): Promise<RecordRow>;
+  createRecord(typeId: string, values: ValuesPatch): Promise<RecordRow>;
   updateRecord(
     typeId: string,
     id: string,
@@ -610,7 +610,9 @@ function useTotalsImpl(
     ...totalsOptions(api, tenantId, asked, features, view?.offline),
     enabled: read.error === null,
   });
-  if (read.error) return { status: 'error', groups: [], truncated: false, error: read.error };
+  if (read.error) {
+    return { status: 'error', groups: [], truncated: false, error: read.error, refetch: noop };
+  }
   const shown = shownOf(q, client, totalsKey(tenantId, asked), view);
   const data = shown.withheld ? undefined : q.data;
   return {
@@ -620,6 +622,7 @@ function useTotalsImpl(
     ...(data?.capped ? { capped: true as const } : {}),
     ...(data?.conversion ? { conversion: data.conversion } : {}),
     error: shown.error,
+    refetch: () => void q.refetch(),
   };
 }
 
@@ -861,7 +864,7 @@ function cachedRow(
 }
 
 /** A record the user just made, as this device knows it before the server has answered. */
-function localRow(userId: string, typeId: string, id: string, values: Values): RecordRow {
+function localRow(userId: string, typeId: string, id: string, sent: ValuesPatch): RecordRow {
   const now = new Date().toISOString();
   return {
     id,
@@ -872,9 +875,17 @@ function localRow(userId: string, typeId: string, id: string, values: Values): R
     updatedAt: now,
     updatedBy: userId,
     version: 1,
-    values,
+    values: applyPatch({}, sent),
   };
 }
+
+/**
+ * The version a change is sent as made on. A record whose create still waits on this device shows
+ * version 0. A form keeps the row it was opened on, so its save may come after that create was
+ * sent: the record then began as version 1, and the server refuses 0. While the create waits the
+ * queue does not read this version.
+ */
+const madeOn = (version: number): number => Math.max(version, 1);
 
 /**
  * Record changes with an optimistic cache update; rolls back when the server refuses. Each user
@@ -887,11 +898,7 @@ export function useRecordChanges(): RecordChanges {
   const client = useQueryClient();
   const offline = view?.offline;
 
-  // The type's totals are asked fresh for 5 seconds from here (`markFresh`), then re-read.
-  const settle = (typeId: string) => {
-    markFresh(client, tenantId, typeId);
-    void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
-  };
+  const settle = (typeId: string) => readAfterWrite(client, tenantId, typeId);
   const begin = async (typeId: string): Promise<MutationContext> => {
     await client.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
     return { snapshot: snapshotType(client, tenantId, typeId) };
@@ -904,7 +911,7 @@ export function useRecordChanges(): RecordChanges {
   const create = useMutation<
     RecordRow,
     unknown,
-    { typeId: string; id: string; values: Values; commandId: string },
+    { typeId: string; id: string; values: ValuesPatch; commandId: string },
     MutationContext
   >({
     retry: writeRetry,
@@ -922,7 +929,7 @@ export function useRecordChanges(): RecordChanges {
         updatedAt: now,
         updatedBy: userId,
         version: 1,
-        values: v.values,
+        values: applyPatch({}, v.values),
       });
       return context;
     },
@@ -1043,7 +1050,7 @@ export function useRecordChanges(): RecordChanges {
             kind: 'update',
             typeId,
             recordId: id,
-            base: expectedVersion,
+            base: madeOn(expectedVersion),
             values,
           });
           if (answer.kind === 'applied' && answer.row) return answer.row;
@@ -1062,7 +1069,13 @@ export function useRecordChanges(): RecordChanges {
           };
         }
         try {
-          return await updateAsync({ typeId, id, expectedVersion, values, commandId: newId() });
+          return await updateAsync({
+            typeId,
+            id,
+            expectedVersion: madeOn(expectedVersion),
+            values,
+            commandId: newId(),
+          });
         } catch (error) {
           throw toDataError(error);
         }
@@ -1070,11 +1083,17 @@ export function useRecordChanges(): RecordChanges {
       removeRecord: async (typeId, id, expectedVersion) => {
         const via = writing();
         if (via) {
-          await submit(via, { kind: 'remove', typeId, recordId: id, base: expectedVersion });
+          const base = madeOn(expectedVersion);
+          await submit(via, { kind: 'remove', typeId, recordId: id, base });
           return;
         }
         try {
-          await removeAsync({ typeId, id, expectedVersion, commandId: newId() });
+          await removeAsync({
+            typeId,
+            id,
+            expectedVersion: madeOn(expectedVersion),
+            commandId: newId(),
+          });
         } catch (error) {
           throw toDataError(error);
         }
@@ -1280,8 +1299,7 @@ function MeGate({
                 throw toDataError(error);
               } finally {
                 if (!request.dryRun && tenantId) {
-                  markFresh(client, tenantId, request.typeId);
-                  void client.invalidateQueries({ queryKey: typeKey(tenantId, request.typeId) });
+                  readAfterWrite(client, tenantId, request.typeId);
                 }
               }
             },

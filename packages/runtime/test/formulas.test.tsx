@@ -11,8 +11,11 @@ import {
   useComputed,
   useFormulaPlans,
 } from '@erp/blocks';
+import type { RecordRow } from '@erp/records/model';
 import { QueryClient } from '@tanstack/react-query';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toDataError } from '../src/data/errors.ts';
 import { COMPUTED_CHUNK, COMPUTED_STALE_MS } from '../src/data/formulas.ts';
 import { plansKey, recordKey } from '../src/data/keys.ts';
 import {
@@ -26,12 +29,18 @@ import {
   wipeAllDeviceCopies,
 } from '../src/index.ts';
 import {
+  actions,
+  deferred,
   FakeApiError,
   fakeApi,
   flush,
   type Mounted,
   meOf,
   mountRuntime,
+  Probe,
+  seen as probed,
+  row,
+  TotalsProbe,
   tick,
 } from './data/helpers.tsx';
 import { rawKey } from './device/fake-idb.ts';
@@ -95,6 +104,7 @@ function withFormulas(
     formulas: { plans },
   } as unknown as RuntimeApi;
   return {
+    ...fake,
     api,
     plans,
     computed: computedFn,
@@ -292,6 +302,142 @@ describe('BlockRuntime.formulas', () => {
     await flush();
     expect(seen.runtime?.formulas).toBeUndefined();
     expect(seen.plans).toBeNull();
+  });
+});
+
+describe('writes of a form with formulas', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    for (const key of Object.keys(seen)) delete seen[key as keyof typeof seen];
+  });
+  afterEach(async () => {
+    await mounted?.unmount();
+    mounted = undefined;
+    vi.useRealTimers();
+  });
+  const refusal = async (call: Promise<unknown>) => {
+    let error: unknown;
+    await act(async () => {
+      error = await call.then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    });
+    return error;
+  };
+
+  it('keeps the ruleId of a refused rule, and nothing else of an issue', () => {
+    const error = toDataError(
+      new FakeApiError('VALIDATION', {
+        issues: [
+          { path: '', code: 'rule_failed', ruleId: 'r1', message: 'secret' },
+          { path: 'f1', code: 'rule_error', ruleId: 7 },
+          { path: 'f2', code: 'required' },
+        ],
+      }),
+    );
+    expect(error.issues).toEqual([
+      { path: '', code: 'rule_failed', ruleId: 'r1' },
+      { path: 'f1', code: 'rule_error' },
+      { path: 'f2', code: 'required' },
+    ]);
+  });
+
+  it('gives the ruleId to the block whose save was refused', async () => {
+    const f = withFormulas();
+    const issues = [{ path: 'f1', code: 'rule_failed', ruleId: 'r1' }];
+    f.create.mockRejectedValue(new FakeApiError('VALIDATION', { issues }));
+    f.update.mockRejectedValue(new FakeApiError('VALIDATION', { issues }));
+    mounted = await mountRuntime(f.api, <Probe />);
+    expect(await refusal(actions().createRecord(TYPE, {}))).toMatchObject({ issues });
+    expect(await refusal(actions().updateRecord(TYPE, 'a', 1, {}))).toMatchObject({ issues });
+  });
+
+  it('sends a null in a create and shows the new row without that field', async () => {
+    const f = withFormulas();
+    const answer = deferred<RecordRow>();
+    f.create.mockImplementation(() => answer.promise);
+    mounted = await mountRuntime(f.api, <Probe />);
+    let made!: Promise<RecordRow>;
+    await act(async () => {
+      made = actions().createRecord(TYPE, { title: 'New', discount: null });
+    });
+    await flush();
+    const sent = f.create.mock.calls[0]?.[0] as { id: string };
+    expect(sent).toMatchObject({ typeId: TYPE, values: { title: 'New', discount: null } });
+    const shown = probed.records?.rows.find((r) => r.id === sent.id);
+    expect(shown?.values).toEqual({ title: 'New' });
+    answer.resolve(row(sent.id, { title: 'New' }));
+    await act(async () => {
+      await made;
+    });
+  });
+
+  it.each([
+    ['create', () => actions().createRecord('invoice_line', { title: 'New' })],
+    ['update', () => actions().updateRecord('invoice_line', 'a', 1, { title: 'B' })],
+    ['remove', () => actions().removeRecord('invoice_line', 'a', 1)],
+  ])(
+    'reads the computed values shown again after a %s of any type, not the plans',
+    async (_, write) => {
+      let round = 0;
+      const f = withFormulas({
+        computedAnswer: () => {
+          round += 1;
+          return { a: { total: { value: round, partial: false } } };
+        },
+      });
+      mounted = await mountRuntime(
+        f.api,
+        <>
+          <Probe />
+          <PlansProbe />
+          <ComputedProbe ids={['a']} />
+        </>,
+      );
+      await flush();
+      expect(computed().values.a?.total?.value).toBe(1);
+      await act(async () => {
+        await write();
+      });
+      await flush();
+      expect(f.computed).toHaveBeenCalledTimes(2);
+      expect(computed().values.a?.total?.value).toBe(2);
+      expect(f.plans).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    [false, 2],
+    [true, 1],
+  ])('a CSV file taken in, dryRun %s: they were read %i times', async (dryRun, times) => {
+    const f = withFormulas();
+    f.me.mockImplementation(async () => ({ ...meOf(), features: ['core', 'records.csv'] }));
+    const importCsv = vi.fn(async () => ({}));
+    const api = { ...f.api, records: { ...f.api.records, importCsv } } as unknown as RuntimeApi;
+    mounted = await mountRuntime(api, <ComputedProbe ids={['a']} />);
+    await flush();
+    expect(f.computed).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await seen.runtime?.csv?.importCsv({ typeId: 'invoice_line', csv: 'x', dryRun } as never);
+    });
+    await flush();
+    expect(importCsv).toHaveBeenCalledTimes(1);
+    expect(f.computed).toHaveBeenCalledTimes(times);
+  });
+
+  it('reads the totals again on `refetch`', async () => {
+    const f = withFormulas();
+    mounted = await mountRuntime(f.api, <TotalsProbe />);
+    await flush();
+    expect(f.totals).toHaveBeenCalledTimes(1);
+    f.totals.mockResolvedValue({ groups: [{ key: null, values: [9] }], truncated: false });
+    await act(async () => {
+      probed.totals?.refetch?.();
+    });
+    await flush();
+    expect(f.totals).toHaveBeenCalledTimes(2);
+    expect(probed.totals?.groups).toEqual([{ key: null, values: [9] }]);
   });
 });
 

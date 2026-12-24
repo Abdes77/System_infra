@@ -1,5 +1,6 @@
 // The vocabulary of the offline queue (docs/design/part-21.md 4.1; limits 2.11).
-import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
+import type { BlockDataError } from '@erp/blocks';
+import type { RecordRow, ValuesPatch } from '@erp/records/model';
 
 /** What a queued change does (design 4.1). */
 export type QueueKind = 'create' | 'update' | 'remove';
@@ -13,7 +14,8 @@ export interface QueueProblem {
   message: string;
   fields?: string[];
   reason?: string;
-  issues?: { path: string; code: string }[];
+  /** With the `ruleId` of a rule of the record type that did not hold. */
+  issues?: NonNullable<BlockDataError['issues']>;
   current?: RecordRow | null;
   waitReason?: string;
 }
@@ -27,7 +29,8 @@ export interface QueueItem {
   recordId: string;
   base: number | null;
   after: number | null;
-  values: Values | ValuesPatch | null;
+  /** `null` of a remove. A `null` in it is a field the user cleared, in a create too. */
+  values: ValuesPatch | null;
   madeAt: string;
   tenantId: string;
   userId: string;
@@ -39,7 +42,7 @@ export interface QueueItem {
 
 /** A change as the user makes it, before the queue numbers it (design 4.1, 2.11). */
 export type QueueChange =
-  | { kind: 'create'; typeId: string; recordId: string; values: Values }
+  | { kind: 'create'; typeId: string; recordId: string; values: ValuesPatch }
   | { kind: 'update'; typeId: string; recordId: string; base: number; values: ValuesPatch }
   | { kind: 'remove'; typeId: string; recordId: string; base: number };
 

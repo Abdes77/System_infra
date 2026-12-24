@@ -6,7 +6,7 @@
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import type { RecordRow, Values } from '@erp/records/model';
+import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../runtime/test/device/fake-idb.ts';
 import { createRuntimeQueryClient } from '../../../runtime/src/data/cache.ts';
@@ -61,8 +61,55 @@ const role = (id: string, key: string, rules: Record<string, unknown>): ConfigOb
 const FIELD_WORK = '0190f300-0000-7000-8000-000000002101';
 const NO_UPDATE = '0190f300-0000-7000-8000-000000002102';
 const AMOUNT_READONLY = '0190f300-0000-7000-8000-000000002103';
+/** A type of the tenant's own with defaults, a computed field and a rule. */
+const TASK = '0190f300-0000-7000-8000-000000002200';
+const [TASK_NAME, NOTE, HOURS, COST] = [1, 2, 3, 4].map(
+  (n) => `0190f300-0000-7000-8000-00000000220${n}`,
+) as [string, string, string, string];
+const HOURS_RULE = '0190f300-0000-7000-8000-000000002209';
+const taskField = (id: string, key: string, order: number, body: Record<string, unknown>) =>
+  ({
+    id,
+    kind: 'field',
+    key,
+    rev: 1,
+    body: { typeId: TASK, name: { en: key }, order, ...body },
+  }) as unknown as ConfigObject;
+const TASK_TYPE = [
+  {
+    id: TASK,
+    kind: 'record_type',
+    key: 'x_task',
+    rev: 1,
+    body: {
+      name: { en: 'Task' },
+      pluralName: { en: 'Tasks' },
+      storage: 'json',
+      labelFieldId: TASK_NAME,
+      rules: [{ id: HOURS_RULE, check: 'x_hours < 100', message: { en: 'Too many hours' } }],
+    },
+  } as unknown as ConfigObject,
+  taskField(TASK_NAME, 'x_name', 1, { type: 'text' }),
+  taskField(NOTE, 'x_note', 2, { type: 'text', defaultValue: { formula: '"about " & x_name' } }),
+  taskField(HOURS, 'x_hours', 3, { type: 'number', defaultValue: { formula: '8' } }),
+  taskField(COST, 'x_cost', 4, { type: 'number', computed: { formula: 'x_hours * 50' } }),
+];
 const ROLES = [
-  role(FIELD_WORK, 'x_field_work', { read: all, create: all, update: all, delete: all }),
+  ...TASK_TYPE,
+  {
+    id: FIELD_WORK,
+    kind: 'role',
+    key: 'x_field_work',
+    rev: 1,
+    body: {
+      name: { en: 'x_field_work' },
+      grants: {},
+      rules: {
+        [DEAL]: { read: all, create: all, update: all, delete: all },
+        [TASK]: { read: all, create: all, update: all },
+      },
+    },
+  } as unknown as ConfigObject,
   role(NO_UPDATE, 'x_no_update', { read: all, create: all, delete: all }),
   role(AMOUNT_READONLY, 'x_amount_readonly', {
     read: all,
@@ -432,6 +479,89 @@ describe('a lost answer', () => {
       ['record.create', worker.userId],
     ]);
     expect(await claimed(a, [commandId])).toBe(1);
+  }, 20_000);
+});
+
+describe('defaults, computed values and rules of a record made without a connection', () => {
+  const inTasks = (recordId: string, values: ValuesPatch): QueueChange => ({
+    kind: 'create',
+    typeId: TASK,
+    recordId,
+    values,
+  });
+  const edit = (recordId: string, values: ValuesPatch): QueueChange => ({
+    kind: 'update',
+    typeId: TASK,
+    recordId,
+    base: 1,
+    values,
+  });
+  const online = (values: ValuesPatch) =>
+    wire.api.records.create({ typeId: TASK, id: newId(), values });
+
+  it('are saved as if it had been made with one, cleared defaults included', async () => {
+    // What the form sends with a connection, and the same reached in one or more saves without one.
+    const cases: { whole: ValuesPatch; steps: ValuesPatch[]; stored: Values }[] = [
+      {
+        whole: { [TASK_NAME]: 'one' },
+        steps: [{ [TASK_NAME]: 'one' }],
+        stored: { [TASK_NAME]: 'one', [NOTE]: 'about one', [HOURS]: 8, [COST]: 400 },
+      },
+      {
+        whole: { [TASK_NAME]: 'two', [NOTE]: null },
+        steps: [{ [TASK_NAME]: 'two', [NOTE]: null }],
+        stored: { [TASK_NAME]: 'two', [HOURS]: 8, [COST]: 400 },
+      },
+      {
+        whole: { [TASK_NAME]: 'three', [NOTE]: null, [HOURS]: 3 },
+        steps: [
+          { [TASK_NAME]: 'three', [NOTE]: 'typed', [HOURS]: 2 },
+          { [NOTE]: null },
+          { [HOURS]: 3 },
+        ],
+        stored: { [TASK_NAME]: 'three', [HOURS]: 3, [COST]: 150 },
+      },
+    ];
+    const tab = await openTab(await enrolled(), 'offline');
+    const ids: string[] = [];
+    for (const { steps } of cases) {
+      const id = newId();
+      ids.push(id);
+      const [first = {}, ...later] = steps;
+      await tab.submit(inTasks(id, first));
+      for (const step of later) await tab.submit(edit(id, step));
+    }
+    expect(tab.binding.queue.items()).toHaveLength(cases.length);
+    tab.connection.set('online');
+    await soon(() => tab.binding.queue.items().length === 0, 'all were sent');
+    for (const [i, { whole, stored }] of cases.entries()) {
+      const sent = await wire.api.records.get({ typeId: TASK, id: ids[i] as string });
+      expect(sent?.version).toBe(1);
+      expect(sent?.values).toEqual(stored);
+      expect(sent?.values).toEqual((await online(whole)).values);
+    }
+  }, 20_000);
+
+  it('a rule refuses it with the same issue, which stays with the change and names the rule', async () => {
+    const values = { [TASK_NAME]: 'long', [HOURS]: 100 };
+    const refusal = (await online(values).catch((error: unknown) => error)) as {
+      code: string;
+      data: { issues: unknown[] };
+    };
+    expect(refusal.code).toBe('VALIDATION');
+    expect(refusal.data.issues).toEqual([
+      expect.objectContaining({ code: 'rule_failed', ruleId: HOURS_RULE }),
+    ]);
+    const device = await enrolled();
+    const tab = await openTab(device, 'offline');
+    await tab.submit(inTasks(newId(), values));
+    tab.connection.set('online');
+    await soon(() => tab.binding.queue.counts().attention === 1, 'it needs attention');
+    const [item] = await stored(device);
+    expect(item).toMatchObject({ state: 'refused', problem: { code: 'VALIDATION' } });
+    expect(item?.problem?.issues).toEqual([
+      expect.objectContaining({ code: 'rule_failed', ruleId: HOURS_RULE }),
+    ]);
   }, 20_000);
 });
 

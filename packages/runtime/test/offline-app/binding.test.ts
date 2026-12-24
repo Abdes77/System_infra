@@ -6,7 +6,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isFresh } from '../../src/data/cache.ts';
-import { ME_KEY, recordKey } from '../../src/data/keys.ts';
+import { computedKey, ME_KEY, plansKey, recordKey } from '../../src/data/keys.ts';
 import { openDeviceStore, wipeAllDeviceCopies } from '../../src/device/store.ts';
 import {
   type Connection,
@@ -214,9 +214,9 @@ async function openTab(id: string, over: Partial<StartOfflineOptions> = {}) {
   return { id, binding, connection, client, onAuth, onRefresh, submit };
 }
 
-const create = (recordId: string, values: Record<string, string> = { a: '1' }) =>
+const create = (recordId: string, values: Record<string, string | null> = { a: '1' }) =>
   ({ kind: 'create', typeId: TYPE_ID, recordId, values }) as const;
-const update = (recordId: string, base: number, values: Record<string, string>) =>
+const update = (recordId: string, base: number, values: Record<string, string | null>) =>
   ({ kind: 'update', typeId: TYPE_ID, recordId, base, values }) as const;
 const remove = (recordId: string, base: number) =>
   ({ kind: 'remove', typeId: TYPE_ID, recordId, base }) as const;
@@ -763,6 +763,67 @@ describe('what a send comes to', () => {
       expect(data?.pages[0]?.rows.map((row) => row.id)).toEqual(['r1']);
       expect(client.getQueryData(recordKey('ten', TYPE_ID, 'r2'))).toBeNull();
     }
+  });
+
+  it('computed values of every type are read again in every tab once a waiting change landed', async () => {
+    server.create(A.userId, { id: 'r1', values: { a: '0' } });
+    const a = await openTab('a');
+    const b = await openTab('b');
+    const own = computedKey('ten', TYPE_ID, ['r1']);
+    const other = computedKey('ten', 'another-type', ['x']);
+    const plans = plansKey('ten', 1);
+    for (const { client } of [a, b]) {
+      for (const key of [own, other]) client.setQueryData(key, {});
+      client.setQueryData(plans, { types: {} });
+    }
+    const old = (client: QueryClient, key: readonly unknown[]) =>
+      client.getQueryState(key)?.isInvalidated;
+    for (const tab of [a, b]) tab.connection.set('offline');
+    await ended(b.submit(update('r1', 1, { a: 'new' })));
+    // Nothing landed yet, so nothing on the server changed.
+    for (const { client } of [a, b]) expect(old(client, own)).toBe(false);
+    for (const tab of [a, b]) tab.connection.set('online');
+    await until(() => old(b.client, own) === true, 'b reads the computed values again');
+    for (const { client } of [a, b]) {
+      expect([own, other, plans].map((key) => old(client, key))).toEqual([true, true, false]);
+    }
+  });
+
+  it('a field cleared offline is sent as `null`, so the store gives it no default', async () => {
+    server.defaults = { b: 'default', c: 'default' };
+    const a = await openTab('a');
+    const b = await openTab('b');
+    for (const tab of [a, b]) tab.connection.set('offline');
+    await ended(a.submit(create('r1', { a: '1', b: null })));
+    // The other tab's changes reach the queue through this one.
+    await ended(b.submit(create('r2', { a: '1', b: '2', c: '3' })));
+    await ended(b.submit(update('r2', 1, { c: null })));
+    a.connection.set('online');
+    await until(() => server.live().length === 2, 'both creates landed');
+    expect(writes().map((call) => call.input.values)).toEqual([
+      { a: '1', b: null },
+      { a: '1', b: '2', c: null },
+    ]);
+    expect(server.get('r1')?.values).toEqual({ a: '1', c: 'default' });
+    expect(server.get('r2')?.values).toEqual({ a: '1', b: '2' });
+    await until(() => a.binding.queue.items().length === 0, 'the queue is empty');
+  });
+
+  it('a refused rule keeps its `ruleId`: for whoever waits in another tab, and in the queue', async () => {
+    const issues = [{ path: '', code: 'rule_failed', ruleId: 'rule-1' }];
+    onCall = () => {
+      throw apiError('VALIDATION', 400, { issues });
+    };
+    const a = await openTab('a');
+    const b = await openTab('b');
+    const refused = await ended(b.submit(create('r1')).catch((error: unknown) => error));
+    expect(toDataError(refused)).toMatchObject({ code: 'VALIDATION', issues });
+    // One that was made offline stays, with what the server said.
+    a.connection.set('offline');
+    await ended(a.submit(create('r2')));
+    a.connection.set('online');
+    await until(() => a.binding.queue.items()[0]?.state === 'refused', 'r2 is refused');
+    expect((await storedItems()).map((i) => i.problem?.issues)).toEqual([issues]);
   });
 
   it('another tab keeps an item the storage lost until the writer says so, or a new writer comes', async () => {

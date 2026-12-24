@@ -1,5 +1,6 @@
 // Enqueue, merging and limits of the offline queue (T21AS02, docs/design/part-21.md 2.11, Q21.2,
 // Q21.3). Every case builds its items through `memoryQueueStorage(initial)` and counts the writes.
+import type { ValuesPatch } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import {
   createOfflineQueue,
@@ -157,9 +158,10 @@ const WHEN_MERGEABLE: Record<Latest, Record<QueueChange['kind'], Expect>> = {
   },
   create: {
     create: { throws: 'TypeError' },
-    // the create's values take the patch: `a` changed, `b` removed, `c` added
+    // the create's values take the patch: `a` changed, `b` cleared, `c` added. The cleared field
+    // stays as `null`: the store gives a field the create does not name its default
     update: {
-      items: ([b, l]) => [b, { ...l, values: { a: 'z', c: 'w' } }] as QueueItem[],
+      items: ([b, l]) => [b, { ...l, values: { a: 'z', b: null, c: 'w' } }] as QueueItem[],
       answer: 2,
     },
     // both disappear: nothing is sent
@@ -304,6 +306,25 @@ describe('enqueue: what a merge keeps and what a new item carries', () => {
     ).toBeNull();
     expect(queue.items()).toEqual([]);
     expect(calls.write).toBe(12);
+  });
+
+  it('a field cleared in an unsent create stays named, however it is edited after', async () => {
+    const { queue } = await open();
+    const edit = (values: ValuesPatch) =>
+      queue.enqueue({ kind: 'update', typeId: 'deal', recordId: 'r', base: 1, values });
+    await queue.enqueue({
+      kind: 'create',
+      typeId: 'deal',
+      recordId: 'r',
+      values: { a: '1', b: null },
+    });
+    expect(queue.items()[0]?.values).toEqual({ a: '1', b: null });
+    await edit({ a: null });
+    await edit({ c: '3' });
+    expect(queue.items()).toHaveLength(1);
+    expect(queue.items()[0]?.values).toEqual({ a: null, b: null, c: '3' });
+    await edit({ b: '2' });
+    expect(queue.items()[0]?.values).toEqual({ a: null, b: '2', c: '3' });
   });
 
   it('records of another type with the same id are other records', async () => {

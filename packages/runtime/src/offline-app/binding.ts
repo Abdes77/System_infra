@@ -43,10 +43,10 @@
 import type { TenantContract } from '@erp/api-contract';
 import type { ResolvedRecordType } from '@erp/config';
 import { newId as freshId } from '@erp/db/id';
-import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
+import type { RecordRow, ValuesPatch } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import type { QueryClient } from '@tanstack/react-query';
-import { markFresh } from '../data/cache.ts';
+import { readAfterWrite } from '../data/cache.ts';
 import { errorCodeOf, OfflineError, RuntimeDataError } from '../data/errors.ts';
 import { type FeedChannel, type FeedLocks, onFeed, pageChannel, pageLocks } from '../data/feed.ts';
 import { ME_KEY, typeKey } from '../data/keys.ts';
@@ -385,8 +385,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   function readAgain(typeId: string): void {
     const client = stopped ? undefined : options.client();
     if (!client) return;
-    markFresh(client, tenantId, typeId);
-    void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+    readAfterWrite(client, tenantId, typeId);
   }
 
   // ---------- who the session is ----------
@@ -624,7 +623,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     const expectedVersion = item.base ?? 0;
     try {
       if (item.kind === 'create') {
-        const values = item.values as Values;
+        const values = item.values as ValuesPatch;
         return (await api.records.create({ typeId, id, values, commandId }, call)) as RecordRow;
       }
       if (item.kind === 'update') {

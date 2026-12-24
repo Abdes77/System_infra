@@ -84,7 +84,9 @@ export async function runSequence(seed: number, counts: Counts): Promise<string 
   let clock = START;
   const now = () => clock;
   const server = new FakeServer(now);
-  const model = new Model();
+  // Every second seed: a field with a default, which a create that does not name it gets.
+  if (seed % 2 === 1) server.defaults = { b: 'default' };
+  const model = new Model(server.defaults);
   const storage = memoryQueueStorage();
   const steps: string[] = [];
   const log = (line: string) => steps.push(line);
@@ -266,7 +268,7 @@ export async function runSequence(seed: number, counts: Counts): Promise<string 
         row = server.create(DEVICE_USER, {
           commandId,
           id: item.recordId,
-          values: item.values as Values,
+          values: item.values as ValuesPatch,
         });
       } else if (item.kind === 'update') {
         row = server.update(DEVICE_USER, item.recordId, {

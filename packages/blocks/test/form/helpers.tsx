@@ -35,7 +35,7 @@ export interface FormRuntime {
   runtime: BlockRuntime;
   /** The record ids `useRecord` was asked for. */
   reads: (string | null)[];
-  creates: { typeId: string; values: Values }[];
+  creates: { typeId: string; values: ValuesPatch }[];
   updates: { typeId: string; id: string; expectedVersion: number; values: ValuesPatch }[];
   /** The record as the server has it; a conflict returns it as `current`. */
   server: { row: RecordRow | null; status: 'pending' | 'success' | 'error' };
@@ -75,7 +75,8 @@ export function formRuntime(
     removeRecord: unused,
     async createRecord(typeId, values) {
       out.creates.push({ typeId, values });
-      return { ...row(99), typeId, values };
+      const kept = Object.entries(values).filter(([, value]) => value !== null);
+      return { ...row(99), typeId, values: Object.fromEntries(kept) as Values };
     },
     async updateRecord(typeId, id, expectedVersion, values) {
       out.updates.push({ typeId, id, expectedVersion, values });

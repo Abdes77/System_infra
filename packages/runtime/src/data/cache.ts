@@ -14,7 +14,7 @@ import {
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import { errorCodeOf } from './errors.ts';
-import { ME_KEY } from './keys.ts';
+import { computedPrefix, ME_KEY, typeKey } from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
@@ -325,6 +325,16 @@ export function markFresh(client: QueryClient, tenantId: string, typeId: string)
 export function isFresh(client: QueryClient, tenantId: string, typeId: string): boolean {
   const until = freshUntil.get(client)?.get(freshKey(tenantId, typeId));
   return until !== undefined && Date.now() < until;
+}
+
+/**
+ * After a write settled on the type: its totals are asked fresh, its rows are read again, and so
+ * are the computed values of every type, because a formula may read records of another one.
+ */
+export function readAfterWrite(client: QueryClient, tenantId: string, typeId: string): void {
+  markFresh(client, tenantId, typeId);
+  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+  void client.invalidateQueries({ queryKey: computedPrefix(tenantId) });
 }
 
 const live = new Set<QueryClient>();
