@@ -25,9 +25,9 @@ import { INBOX_LEADS_ASSESS_JOB, type MergeReason } from './match.ts';
 import {
   betweenStrangers,
   dismissMerge,
+  type MemberMerge,
   pairPeople,
-  type StartMerge,
-  startMerge,
+  startMemberMerge,
 } from './merge.ts';
 
 /** How often members may ask for an assessment of one lead per UTC day. */
@@ -340,7 +340,7 @@ export async function mergeByMember(
 }
 
 /**
- * `startMerge` with the caller as the member who decided; the suggestion's id. Without a usable lead
+ * `startMemberMerge` with the caller as the member who decided; the suggestion's id. Without a usable lead
  * binding the merge could not mark the merged lead, so it is not started. `keep` and `merge` are
  * leads the caller may update (`updatableLeads`): a refusal may carry the pair's current `peopleKey`.
  */
@@ -348,16 +348,14 @@ async function decideMerge(
   caller: InboxCaller,
   keep: RecordRow,
   merge: RecordRow,
-  decision: Pick<StartMerge, 'suggestionId' | 'strangersConfirmed'> & {
-    /** Null when the caller sent none; never left out, so a confirmation is always compared. */
-    peopleKey: string | null;
+  decision: Pick<MemberMerge, 'suggestionId' | 'strangersConfirmed' | 'peopleKey'> & {
     paths: Readonly<Record<string, string>>;
   },
 ): Promise<string> {
   const { db, actor } = caller;
   const { paths, ...options } = decision;
   const binding = await requireLeadBinding(db);
-  // `startMerge` knows a merged lead by its suggestion; a restore can leave only the record.
+  // `startMemberMerge` knows a merged lead by its suggestion; a restore can leave only the record.
   for (const [path, lead] of [
     ['keepId', keep],
     ['mergeId', merge],
@@ -374,7 +372,7 @@ async function decideMerge(
       object: { kind: 'lead', id: keep.id },
       authorize: async () => {},
       validate: async () => {},
-      apply: (tx) => startMerge(tx, input),
+      apply: (tx) => startMemberMerge(tx, input),
       audit: (done) => ({
         suggestionId: done.suggestionId,
         keepId: keep.id,

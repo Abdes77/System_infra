@@ -4,7 +4,8 @@
 // reference to the kept lead. No record is ever deleted.
 //
 // `startMerge` decides (in the caller's change): it sets the pair's suggestion to `merging`, writes
-// whom a member confirmed as one person, and queues the job `inbox.leads.merge` (`jobs.ts`).
+// whom a member confirmed as one person, and queues the job `inbox.leads.merge` (`jobs.ts`). A
+// member's request goes through `startMemberMerge`, which also compares whom the member saw.
 // `mergeLeads` does the work, in the eight steps of `merge_cursor.step` (the next one to run):
 //   1 checks; 2 identities and keys; 3 conversations; 4 the assessment row; 5 unread state;
 //   6 the two lead records; 7 nothing points at the merged lead any more, else again from 2;
@@ -170,12 +171,15 @@ export interface StartMerge {
   decidedBy: string | null;
   /** The member says that the two proven people of the pair are one (`betweenStrangers`). */
   strangersConfirmed?: boolean;
-  /**
-   * The `key` of `pairPeople` the member decided on; null when they named none. Every call that
-   * carries a member's request gives one of the two; absent only for server code that decides by
-   * itself, whose confirmation is then compared with nothing.
-   */
-  peopleKey?: string | null;
+  /** Not taken here: `startMerge` would compare it with nothing (`startMemberMerge`). */
+  peopleKey?: never;
+}
+
+/** A member's request to merge a pair. */
+export interface MemberMerge extends Omit<StartMerge, 'peopleKey'> {
+  decidedBy: string;
+  /** The `key` of `pairPeople` the member decided on; null when they named none. */
+  peopleKey: string | null;
 }
 
 export interface StartedMerge {
@@ -197,12 +201,34 @@ interface PairRow extends Record<string, unknown> {
  * them again). Refused with a `ValidationError`, nothing written: a pair of one lead
  * (`inbox_leads_same`), a lead merged already (`inbox_leads_merged`), a pair under way with the other
  * lead kept, or a suggestion of another pair (`inbox_leads_keep`), a lead another merge is moving now
- * (`inbox_leads_merging`), strangers nobody confirmed (`inbox_leads_strangers`), a member's
- * `peopleKey` that is not of the people on the two leads now, or none where strangers are confirmed
- * (`inbox_leads_changed`; both carry the current key), and without a member anything but an open suggestion of a key proven on both sides that no member refused
- * (`inbox_leads_member`).
+ * (`inbox_leads_merging`), strangers nobody confirmed (`inbox_leads_strangers`, with the pair's current
+ * `peopleKey`), and without a member anything but an open suggestion of a key proven on both sides
+ * that no member refused (`inbox_leads_member`).
+ *
+ * For server code that decides by itself: a confirmation is compared with nothing here. A procedure
+ * calls `startMemberMerge`.
  */
-export async function startMerge(tx: TenantWriteTx, input: StartMerge): Promise<StartedMerge> {
+export const startMerge = (tx: TenantWriteTx, input: StartMerge): Promise<StartedMerge> =>
+  decide(tx, input, UNCHECKED);
+
+/**
+ * `startMerge` for a member's request. Refused too, with the current key (`inbox_leads_changed`): a
+ * `peopleKey` that is not of the people on the two leads now, compared under the locks of both, or
+ * none where strangers are confirmed.
+ */
+export const startMemberMerge = (tx: TenantWriteTx, input: MemberMerge): Promise<StartedMerge> => {
+  const { peopleKey, ...request } = input;
+  return decide(tx, request, peopleKey);
+};
+
+/** In place of a `peopleKey`: the caller is server code, nobody's list is compared. */
+const UNCHECKED = Symbol('unchecked');
+
+async function decide(
+  tx: TenantWriteTx,
+  input: StartMerge,
+  peopleKey: string | null | typeof UNCHECKED,
+): Promise<StartedMerge> {
   const { decidedBy } = input;
   const keepId = input.keepId.toLowerCase();
   const mergeId = input.mergeId.toLowerCase();
@@ -259,10 +285,8 @@ export async function startMerge(tx: TenantWriteTx, input: StartMerge): Promise<
     if (strangers.size > 0 && input.strangersConfirmed !== true) {
       throw refuse('strangersConfirmed', 'inbox_leads_strangers', now.key);
     }
-    const { peopleKey } = input;
-    const unseen =
-      peopleKey === null ? strangers.size > 0 : peopleKey !== undefined && peopleKey !== now.key;
-    if (unseen) {
+    const unseen = peopleKey === null ? strangers.size > 0 : peopleKey !== now.key;
+    if (peopleKey !== UNCHECKED && unseen) {
       throw refuse('peopleKey', 'inbox_leads_changed', now.key);
     }
     people = now.identityIds;

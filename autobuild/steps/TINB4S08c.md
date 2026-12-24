@@ -14,16 +14,16 @@ unanswered message proves its sender; `automated` stops the automatic turn at th
 
 ## First
 
-The bundle's repair is pushed: commit `b68ab8f1b4739a355841a8b2ca8e4bea717c1a74` on `claude/bundle-4-a` (read on 23 December 2026; its parent line starts at the TINB2 head this branch already holds).
-Its definition is **the** definition; write no other. `git fetch origin claude/bundle-4-a`, then **do not merge it** (it holds eight other tracks); take from that one commit, unchanged, so that git sees the same content at the closing merge:
+The bundle's repair is pushed: final at commit `64dcb4102373fd1d2ed5b93f240bd9e9913d0458` on `claude/bundle-4-a` (two commits, `b68ab8f1b` and this one; its line starts at the TINB2 head this branch already holds).
+Its definition is **the** definition; write no other. `git fetch origin claude/bundle-4-a`, then **do not merge it** (it holds eight other tracks); take from that state, unchanged, so that git sees the same content at the closing merge:
 - whole files: `inbox/email/sender-proof.ts` (`senderProven(email, imapHost)`), `test/inbox/email/sender-proof.test.ts`, `packages/db/migrations/tenant/3618_inbox_messages_sender.sql` (3618 is free here);
-- hunks: `packages/db/src/schema/tenant.ts` (three columns), `email/poll.ts`, `inbox/stage.ts` (`senderMarks`), `inbox/ingest.ts`, and `leadIsTheirs` in `inbox/lead-scope.ts` only if you use it.
+- hunks: `packages/db/src/schema/tenant.ts` (three columns), `email/poll.ts`, `inbox/stage.ts` (`senderMarks`), `inbox/ingest.ts` (the field, `automated`, and START by email only from a proven sender), and `leadIsTheirs` in `inbox/lead-scope.ts` only if you use it.
 - not taken: its changes in `ai/reply/**`, `ai/tools/**`, `scrub.ts` and their tests. The mark `automated` is read by the reply engine there; here it is only stored.
-A hunk that cannot be taken word for word is named in the report with the reason. Its database tests had not run when it was pushed: run them here, and tell the orchestrator of anything red or wrong in it instead of changing it.
+A hunk that cannot be taken word for word is named in the report with the reason. Tell the orchestrator of anything red or wrong in it instead of changing it.
 
-What it stores: `tenant.inbox_messages.sender_proven`: true only for an email with one From, no other Reply-To, `dmarc=pass` for that From in the topmost header of a **Google or Microsoft** mailbox, whose sender is the person of the thread;
-false or null = not proven. So in any other mailbox nobody is ever proven, and every row older than 3618 is not proven: both are meant (the safe side) and their price goes into the report and `docs/ARCHITECTURE.md`:
-there, two leads with the same email address are only suggested to a member, never merged alone, and mails on a lead with another proven channel are not assessed. For other channels null says nothing: they are proven as before (`provenIdentitySql`).
+What it stores: `tenant.inbox_messages.sender_proven`: true only for an email with one From, no other Reply-To, `dmarc=pass` for that From in the topmost header of a **Google** mailbox (Microsoft is listed there but switched off until a real mail was looked at), whose sender is the person of the thread;
+false or null = not proven. So in any other mailbox nobody is proven today, and every row older than 3618 is not proven: both are meant (the safe side) and their price goes into the report and `docs/ARCHITECTURE.md`:
+there, two leads with the same email address are only suggested to a member, never merged alone, and mails on a lead with another proven channel are not assessed. The bundle keeps unproven mails out of the history only in a turn that got booking tools; a turn without tools still reads them all. So outcome 2 must hold by itself in the assessment. For other channels null says nothing: they are proven as before (`provenIdentitySql`).
 
 ## Outcome
 
@@ -65,7 +65,7 @@ What a member sees does not change: the mail is on the conversation as before. M
 ## For the reviewer (independent: you did not see the work)
 
 Write the attacks yourself: with a mail you send from anywhere, can you change V's lead, merge V with yours, get V's words or V's booking, or make staff's mailbox ring without end? Is
-there one definition of the proof, and are the files and hunks taken from the bundle's commit the same as there (`git diff b68ab8f1b -- <file>`)? Does an ordinary customer whose mail server sends no DMARC result lose anything?
+there one definition of the proof, and are the files and hunks taken from the bundle's commit the same as there (`git diff 64dcb4102 -- <file>`)? Does an ordinary customer whose mail server sends no DMARC result lose anything?
 
 ## For the orchestrator
 

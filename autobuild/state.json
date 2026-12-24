@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-18T19:20:46Z",
   "runner": "016VpDmmeQWy74ZJ2Swpfb34",
   "lean": true,
-  "current": {
-    "id": "TINB4S08b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4214630b9992e72c9478eabb2cca318ab56cf904",
-    "issued": false,
-    "issued_at": "2026-12-23T22:20:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TINB4S01": {
       "status": "done",
@@ -127,8 +118,12 @@
       "review": "applied"
     },
     "TINB4S08b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:19:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -150,5 +145,6 @@
     "TINB4S11"
   ],
   "watchdog": "trig_016xENv9938aW6vvDnrNavtM",
-  "runner_started_at": "2026-12-18T19:20:50Z"
+  "runner_started_at": "2026-12-18T19:20:50Z",
+  "reason": "adding TINB4S08c"
 }

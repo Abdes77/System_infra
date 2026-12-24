@@ -3,7 +3,8 @@
 // hour, and one closing notice per member stands for the others. Other channels, and an emergency the
 // model named, are never held back. Through the real ingest and reply job with a scripted model, as in
 // `ai/cannot-answer.test.ts`. The tests are one story of one tenant, in order.
-import { commitChange, type Json } from '@erp/db';
+import { setTimeout } from 'node:timers/promises';
+import { commitChange, type Json, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -14,10 +15,11 @@ import { modelHooks } from '../../src/adapters/model.ts';
 import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
-import { CHAT_NOTICES_PER_HOUR } from '../../src/inbox/ai/reply/handoff.ts';
+import { CHAT_NOTICES_PER_HOUR, notifyUnanswered } from '../../src/inbox/ai/reply/handoff.ts';
 import { INBOX_REPLY_JOB, runReply } from '../../src/inbox/ai/reply/job.ts';
 import type { NormalizedInbound } from '../../src/inbox/channels/contract.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../src/inbox/ingest.ts';
+import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY } from '../../src/inbox/limits.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { type StageChannel, stageInbound } from '../../src/inbox/stage.ts';
 import type { TenantState } from '../../src/middleware/tenant-state.ts';
@@ -60,6 +62,8 @@ interface Chat {
 let t: InboxTenant;
 let widget: StageChannel;
 let mail: StageChannel;
+/** A second website chat. */
+let full: StageChannel;
 /** Two members who are told of every chat. */
 let ann: string;
 let ben: string;
@@ -80,7 +84,7 @@ async function write(from = unique('visitor-'), channel = widget): Promise<Chat>
   return { from, conversationId: (await messageRow(t, messageId))?.conversation_id as string };
 }
 
-/** One run of the reply job for the conversation; a model that is down is expected. */
+/** One run of the reply job for the conversation; a model that is down, or a full channel, is expected. */
 async function run(conversationId: string, lastAttempt = false): Promise<void> {
   const eventId = newId();
   const payload: Json = { conversationId, messageId: newId(), direction: 'in', author: 'customer' };
@@ -96,13 +100,89 @@ async function run(conversationId: string, lastAttempt = false): Promise<void> {
     idempotencyKey: `${INBOX_REPLY_JOB}:${eventId}`,
     commit: (change) => commitChange(t.db, change),
   };
-  await runReply(ctx).catch((error: Error) => {
+  await runReply(ctx).catch((error: Error & { issues?: { code: string }[] }) => {
+    if (error.issues?.[0]?.code === 'inbox_send_limit') return;
     if (error.message !== 'the provider is down') throw error;
   });
 }
 
+/** The business is open at any hour, or never and says nothing while it is closed. */
+const office = (open: boolean) =>
+  inChange(t.db, (tx) => {
+    const ai = {
+      enabled: true,
+      business: { ...TEST_BUSINESS, timeZone: 'UTC' },
+      hours: {
+        weekly: open ? sameHoursOn(EVERY_DAY, '00:00', '23:59') : {},
+        usFederalHolidays: false,
+        afterHoursMode: open ? 'normal' : 'silent',
+      },
+    };
+    return tx.query(
+      `insert into tenant.inbox_settings (tenant_id, ai) values ($1::uuid, $2::jsonb)
+       on conflict (tenant_id) do update set ai = excluded.ai`,
+      [tx.tenantId, JSON.stringify(ai)],
+    );
+  });
+
+/** Every notice so far was an hour ago. */
+const anHourLater = () =>
+  inChange(t.db, (tx) =>
+    tx.query(
+      `update tenant.notifications set created_at = created_at - interval '61 minutes'
+        where tenant_id = $1::uuid`,
+      [tx.tenantId],
+    ),
+  );
+
+/** How many transactions wait for the lock the count of the tenant's notices is taken under. */
+const waitingForTheCount = () =>
+  withConn('admin', 'tenant', async (c) => {
+    const [found] = await c.query(
+      `select count(*)::int as n from pg_locks
+        where locktype = 'advisory' and objsubid = 1 and not granted
+          and (classid::bigint << 32) | objid::bigint = hashtextextended($1, 0)`,
+      [`inbox.unanswered:${t.tenantId}`],
+    );
+    return Number((found as { n: number }).n);
+  });
+
+/**
+ * Tells staff of all `held` chats in changes that really overlap: a run that has read the count
+ * writes nothing before each of the others has read it too, or waits for the lock.
+ */
+async function tellOverlapped(held: Chat[]): Promise<void> {
+  const { bindings } = await inboxRecords(t.tenantId);
+  const notice = { typeId: bindings.inbox_conversation.typeId, userIds: [ann, ben] };
+  let counted = 0;
+  const holding = (tx: TenantWriteTx): TenantWriteTx => {
+    let first = true;
+    return {
+      ...tx,
+      tenantId: tx.tenantId,
+      query: async (sql, params) => {
+        if (first && sql.includes('insert into tenant.notifications')) {
+          first = false;
+          counted += 1;
+          while (counted + (await waitingForTheCount()) < held.length) await setTimeout(5);
+        }
+        return tx.query(sql, params);
+      },
+    };
+  };
+  await Promise.all(
+    held.map(({ conversationId }) =>
+      inChange(t.db, (tx) => notifyUnanswered(holding(tx), notice, conversationId, 'limit')),
+    ),
+  );
+  expect(counted).toBe(held.length);
+}
+
 /** What the model does: it is past the limit, down, or names an emergency and answers or breaks off. */
-function model(state: 'limit' | 'down' | 'emergency' | 'emergency, then down'): void {
+function model(
+  state: 'limit' | 'down' | 'emergency' | 'emergency, then down',
+  meanwhile?: () => Promise<unknown>,
+): void {
   inboxModelHooks.runtime = {
     get: async () =>
       ({ limits: state === 'limit' ? { aiRequests: 0 } : {} }) as unknown as TenantState,
@@ -123,6 +203,7 @@ function model(state: 'limit' | 'down' | 'emergency' | 'emergency, then down'): 
   modelHooks.languageModel = new MockLanguageModelV4({
     doGenerate: async () => {
       calls += 1;
+      if (calls === 1) await meanwhile?.();
       if (state.startsWith('emergency') && calls === 1) {
         const input = JSON.stringify({ reason: 'Gas smell.', urgency: 'high' });
         const call = { toolCallId: newId(), toolName: 'handoff_to_human', input };
@@ -191,6 +272,7 @@ beforeAll(async () => {
     'notifications.email',
   ]);
   [widget, mail] = [await addChannel(t, 'widget'), await addChannel(t, 'email')];
+  full = await addChannel(t, 'widget');
   const member = async () => {
     const id = await findOrCreateUser(`${unique('m')}@inbox-cap.test`);
     await addOrganizationMember(t.tenantId, id);
@@ -199,21 +281,8 @@ beforeAll(async () => {
     return id;
   };
   [ann, ben] = [await member(), await member()];
+  await office(true);
   await inChange(t.db, async (tx) => {
-    const ai = {
-      enabled: true,
-      business: { ...TEST_BUSINESS, timeZone: 'UTC' },
-      hours: {
-        weekly: sameHoursOn(EVERY_DAY, '00:00', '23:59'),
-        usFederalHolidays: false,
-        afterHoursMode: 'normal',
-      },
-    };
-    await tx.query(
-      `insert into tenant.inbox_settings (tenant_id, ai) values ($1::uuid, $2::jsonb)
-       on conflict (tenant_id) do update set ai = excluded.ai`,
-      [tx.tenantId, JSON.stringify(ai)],
-    );
     await tx.query(`update tenant.inbox_channels set ai_mode = 'auto' where tenant_id = $1::uuid`, [
       tx.tenantId,
     ]);
@@ -367,7 +436,7 @@ describe('website chats the AI cannot answer', () => {
     await run(broken.conversationId);
     const raised = [
       { kind: 'inbox.unanswered', held: true, email: 'none' },
-      { kind: 'inbox.unanswered', held: false, email: 'queued' },
+      { kind: 'inbox.handoff', held: false, email: 'queued' },
     ];
     expect((await told()).of(broken)).toEqual(raised);
     model('down');
@@ -375,15 +444,93 @@ describe('website chats the AI cannot answer', () => {
     expect((await told()).of(broken)).toEqual(raised);
   });
 
-  it('the next hour starts anew', async () => {
-    const [old] = (await told()).closing;
+  const once = [{ kind: 'inbox.handoff', held: false, email: 'queued' }];
+
+  it('nor does the attempt that succeeds after it tell staff again, in office hours as after hours', async () => {
+    const [open, closed] = [await write(), await write()];
+    model('emergency, then down');
+    await run(open.conversationId);
+    expect((await told()).of(open)).toEqual(once);
+    // The writer adds a word before the retry: it is still the same emergency.
+    await write(open.from);
+    model('emergency');
+    await run(open.conversationId);
+    for (const user of [ann, ben]) expect((await told(user)).of(open)).toEqual(once);
+
+    await office(false);
+    model('emergency, then down');
+    await run(closed.conversationId);
+    model('emergency');
+    await run(closed.conversationId);
+    await office(true);
+    for (const user of [ann, ben]) expect((await told(user)).of(closed)).toEqual(once);
+
+    const paused = await rows<{ paused: boolean }>(
+      t,
+      `select ai_paused_until = 'infinity' as paused from tenant.inbox_threads
+        where tenant_id = $1::uuid and conversation_id = any($2::uuid[])`,
+      [[open.conversationId, closed.conversationId]],
+    );
+    expect(paused).toEqual([{ paused: true }, { paused: true }]);
+  });
+
+  it('a later handover, of messages after the ones staff were told of, is told', async () => {
+    const chat = await write();
+    model('emergency, then down');
+    await run(chat.conversationId);
+    model('emergency');
+    await run(chat.conversationId);
     await inChange(t.db, (tx) =>
       tx.query(
-        `update tenant.notifications set created_at = created_at - interval '61 minutes'
-          where tenant_id = $1::uuid`,
-        [tx.tenantId],
+        `update tenant.inbox_threads set ai_paused_until = null, ai_paused_reason = null
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [tx.tenantId, chat.conversationId],
       ),
     );
+    await write(chat.from);
+    model('emergency');
+    await run(chat.conversationId);
+    expect((await told()).of(chat)).toEqual([...once, ...once]);
+  });
+
+  it('an emergency whose turn cannot be written, or whose writer opts out meanwhile, is told at once', async () => {
+    const [unwritten, left] = [await write(undefined, full), await write()];
+    // The channel takes no more messages today, so the reply is refused.
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `insert into tenant.inbox_messages
+           (tenant_id, message_id, type_id, conversation_id, channel_id, direction, state, command_id)
+         select $1::uuid, gen_random_uuid(), $2::uuid, gen_random_uuid(), $3::uuid, 'out', 'sent',
+                gen_random_uuid()
+           from generate_series(1, $4::int)`,
+        [tx.tenantId, t.bindings.inbox_message.typeId, full.id, MAX_OUTBOUND_PER_CHANNEL_PER_DAY],
+      ),
+    );
+    model('emergency');
+    await run(unwritten.conversationId);
+    expect((await told()).of(unwritten)).toEqual(once);
+    model('limit');
+    await run(unwritten.conversationId, true);
+    expect((await told()).of(unwritten)).toEqual(once);
+
+    model('emergency', () =>
+      inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.inbox_identities i set opted_out_at = now()
+             from tenant.inbox_threads th
+            where i.tenant_id = $1::uuid and th.tenant_id = i.tenant_id
+              and th.identity_id = i.id and th.conversation_id = $2::uuid`,
+          [tx.tenantId, left.conversationId],
+        ),
+      ),
+    );
+    await run(left.conversationId);
+    expect((await told()).of(left)).toEqual(once);
+  });
+
+  it('the next hour starts anew', async () => {
+    const [old] = (await told()).closing;
+    await anHourLater();
     const again = chats.slice(0, CHAT_NOTICES_PER_HOUR + 2);
     await Promise.all(again.map((chat) => write(chat.from)));
     model('limit');
@@ -401,5 +548,17 @@ describe('website chats the AI cannot answer', () => {
       [old?.id],
     );
     expect(was?.subject).toEqual(old?.subject);
+  });
+
+  it('runs that overlap do not pass the cap together', async () => {
+    await anHourLater();
+    // As many as fit in one database pool.
+    const held = chats.slice(0, CHAT_NOTICES_PER_HOUR + 3);
+    await tellOverlapped(held);
+    for (const user of [ann, ben]) {
+      const { each, closing } = await told(user);
+      expect(each).toHaveLength(CHAT_NOTICES_PER_HOUR);
+      expect(closing.map((n) => n.subject.count)).toEqual([3]);
+    }
   });
 });

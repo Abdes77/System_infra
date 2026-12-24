@@ -51,6 +51,7 @@ import {
   type HandoffNotice,
   notifyHandoff,
   notifyUnanswered,
+  notToldYet,
   staffTold,
   type UnansweredCause,
 } from './handoff.ts';
@@ -225,6 +226,8 @@ export async function commitTurn(
   const write = async (tx: TenantWriteTx, messageId: string | null) => {
     events.length = 0;
     discarded.length = 0;
+    // Before the messages are marked handled: who was told at once of an emergency in them.
+    const toTell = decision.handOver ? await notToldYet(tx, notice, conversationId) : null;
     await tx.query(
       `update tenant.inbox_threads
           set handled_through_seq = case when $3 then greatest(handled_through_seq, $4)
@@ -271,7 +274,7 @@ export async function commitTurn(
           conversationId,
           outcome: decision.outcome,
           codes: decision.codes,
-          notice,
+          notice: toTell,
         }),
       );
     } else if (cannotAnswer !== null) {
@@ -362,8 +365,7 @@ async function optedOut(tx: TenantWriteTx, conversationId: string): Promise<bool
  * when one is due and no person holds the lead (a draft in `draft` mode), and `notice`'s members get
  * `inbox.unanswered`, which says why, instead of `inbox.handoff`. A notice that cannot be queued
  * never keeps the handover from being written. A writer who opted out meanwhile gets nothing and
- * the conversation is not handed over: staff are told. `emergency`: the model named one before its
- * call broke off, so the cap of the website chats does not hold the notice back.
+ * the conversation is not handed over: staff are told.
  */
 export async function recordFailure(
   ctx: { db: JobContext['db']; actor: Actor },
@@ -371,7 +373,6 @@ export async function recordFailure(
   claim: ReplyClaim,
   notice: HandoffNotice | null = null,
   cause: CannotAnswerCause | null = null,
-  emergency = false,
 ): Promise<void> {
   const { conversationId, seq } = claim;
   const turnId = newId();
@@ -405,9 +406,9 @@ export async function recordFailure(
       conversationId,
       outcome: 'failed',
       codes: [],
-      notice: cause === null ? notice : null,
+      notice: cause === null ? await notToldYet(tx, notice, conversationId) : null,
     });
-    if (cause !== null) await notifyUnanswered(tx, notice, conversationId, cause, emergency);
+    if (cause !== null) await notifyUnanswered(tx, notice, conversationId, cause);
     return [
       handed,
       { topic: INBOX_AI_TURN, payload: { conversationId, turnId, outcome: 'failed' } },
@@ -434,7 +435,7 @@ export async function recordFailure(
   } catch (error) {
     if (!(error instanceof TurnLost)) throw error;
     if (error.reason === 'opted_out' && cause !== null) {
-      await tellUnanswered(ctx, conversationId, cause, notice, emergency);
+      await tellUnanswered(ctx, conversationId, cause, notice);
     }
     return;
   }
@@ -512,18 +513,55 @@ export async function turnOutcome(db: JobContext['db'], turnId: string): Promise
 
 /**
  * Staff are told, in a change of its own, that a message stands unanswered which no turn answers:
- * the writer opted out, before the turn or during it; or, at once, that the model named an `emergency`
- * in a website chat before its call broke off. Nothing is written when they were told within the hour,
- * or when the lead is held (a person has it, or was told by the AI's handover).
+ * the writer opted out, before the turn or during it. Nothing is written when they were told within
+ * the hour, or when the lead is held (a person has it, or was told by the AI's handover).
  */
 export async function tellUnanswered(
   ctx: { db: JobContext['db']; actor: Actor },
   conversationId: string,
   cause: UnansweredCause,
   notice: HandoffNotice | null,
-  emergency = false,
 ): Promise<void> {
   if (!notice || notice.userIds.length === 0) return;
+  await tellStaff(ctx, conversationId, cause, {
+    told: (tx) => staffTold(tx, conversationId, cause),
+    tell: (tx) => notifyUnanswered(tx, notice, conversationId, cause),
+  });
+}
+
+/**
+ * Staff are told at once, in a change of its own, of an emergency the model named in the messages of
+ * `claim` before its call broke off or its turn could not be written: by `inbox.handoff`, which no
+ * cap holds back, as the handover itself would tell them. The attempt that hands over tells only who
+ * was not told here (`notToldYet`). Nothing is written when all of them were, or the lead is held.
+ */
+export async function tellEmergency(
+  ctx: { db: JobContext['db']; actor: Actor },
+  claim: ReplyClaim,
+  notice: HandoffNotice | null,
+): Promise<void> {
+  if (!notice || notice.userIds.length === 0) return;
+  const { conversationId, seq } = claim;
+  const left = (tx: TenantWriteTx) => notToldYet(tx, notice, conversationId);
+  await tellStaff(ctx, conversationId, 'unreachable', {
+    told: async (tx) => (await left(tx))?.userIds.length === 0,
+    tell: async (tx) => {
+      const others = await left(tx);
+      if (others) await notifyHandoff(tx, others, conversationId, seq);
+    },
+  });
+}
+
+/** The change of `tellUnanswered` and `tellEmergency`, under the thread's row lock. */
+async function tellStaff(
+  ctx: { db: JobContext['db']; actor: Actor },
+  conversationId: string,
+  cause: UnansweredCause,
+  how: {
+    told: (tx: TenantWriteTx) => Promise<boolean>;
+    tell: (tx: TenantWriteTx) => Promise<void>;
+  },
+): Promise<void> {
   try {
     await commitChange(ctx.db, {
       actor: ctx.actor,
@@ -537,9 +575,9 @@ export async function tellUnanswered(
           [tx.tenantId, conversationId],
         );
         if (await leadPaused(tx, conversationId)) throw new TurnLost('paused');
-        if (await staffTold(tx, conversationId, cause, emergency)) throw new TurnLost('answered');
+        if (await how.told(tx)) throw new TurnLost('answered');
       },
-      apply: (tx) => notifyUnanswered(tx, notice, conversationId, cause, emergency),
+      apply: how.tell,
       audit: () => ({ conversationId, cause }),
       events: () => [{ topic: INBOX_AI_UNANSWERED, payload: { conversationId, cause } }],
     });

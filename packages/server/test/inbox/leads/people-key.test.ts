@@ -2,7 +2,7 @@
 // `inbox.leads.suggestions.list` names who is on the two leads, `accept` and `merge` compare it, and
 // what the list says of a pair (`betweenStrangers`) is what a merge without a confirmation gets. Through
 // the procedures; messages arrive as the product receives them (staged, then the ingest).
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -13,7 +13,7 @@ import { type InboxBindings, publishedSchema, readBinding } from '../../../src/i
 import type { NormalizedInbound } from '../../../src/inbox/channels/contract.ts';
 import { ingestStaged } from '../../../src/inbox/ingest.ts';
 import { type MergeReason, suggestMerge } from '../../../src/inbox/leads/match.ts';
-import { mergeLeads, startMerge } from '../../../src/inbox/leads/merge.ts';
+import { mergeLeads, startMemberMerge } from '../../../src/inbox/leads/merge.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import { inboxText } from '../../../src/inbox/text.ts';
 import { testApp } from '../../../src/testing.ts';
@@ -287,7 +287,7 @@ describe('peopleKey', () => {
       },
     });
     await inChange(t.db, (tx) =>
-      startMerge(meanwhile(tx), {
+      startMemberMerge(meanwhile(tx), {
         keepId: p.leadId,
         mergeId: q.leadId,
         decidedBy: admin.userId,
@@ -297,6 +297,20 @@ describe('peopleKey', () => {
     );
     expect(joined).toBe(true);
     expect(await confirmed(id)).toEqual([p.identityId, q.identityId].sort());
+  });
+});
+
+describe('a confirmation that is compared with nothing', () => {
+  it('is out of reach of a procedure: only the job of the merges calls `startMerge`', () => {
+    const src = join(import.meta.dirname, '../../../src');
+    const callers = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.ts') && file !== join('inbox', 'leads', 'merge.ts'))
+      .filter((file) =>
+        readFileSync(join(src, file), 'utf8')
+          .split('\n')
+          .some((line) => /\bstartMerge\b/.test(line) && !/^\s*(\/\/|\*|\/\*)/.test(line)),
+      );
+    expect(callers).toEqual([join('inbox', 'leads', 'jobs.ts')]);
   });
 });
 

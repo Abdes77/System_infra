@@ -9,9 +9,10 @@
 // most `CHAT_NOTICES_PER_HOUR` such notices are raised per tenant in any hour (TINB4S08b). What the cap
 // holds back is not lost: the recipients get one closing notice (`cause: 'more'`) that says how many
 // chats wait, brought up to date for an hour, and each chat held back stays a row with no channel on,
-// which is what is counted. The cap never touches `inbox.handoff`, nor an emergency the model named
-// before its call broke off (`emergency`). Past the daily limit no model runs, so nothing can tell an
-// emergency among the chats held back: the closing notice and the writer's safety notice cover them.
+// which is what is counted. The cap never touches `inbox.handoff`, which is also how staff hear at once
+// of an emergency the model named before its call broke off (`tellEmergency` of `commit.ts`). Past the
+// daily limit no model runs, so nothing can tell an emergency among the chats held back: the closing
+// notice and the writer's safety notice cover them.
 //
 // The recipients are worked out with no transaction open, before the change that notifies: the
 // conversation's assignee when they may read it now (`recipientAccess`: a member of the tenant now,
@@ -86,11 +87,15 @@ export async function handoffRecipients(
   return { typeId, userIds };
 }
 
-/** `inbox.handoff` for `notice`'s members, inside the caller's change; ids only. */
+/**
+ * `inbox.handoff` for `notice`'s members, inside the caller's change; ids only. `emergencySeq`: told
+ * at once, before the handover, of an emergency in the messages through that number.
+ */
 export async function notifyHandoff(
   tx: TenantWriteTx,
   notice: HandoffNotice,
   conversationId: string,
+  emergencySeq: number | null = null,
 ): Promise<void> {
   if (notice.userIds.length === 0) return;
   await notify(tx, {
@@ -98,8 +103,33 @@ export async function notifyHandoff(
     userIds: notice.userIds,
     typeId: notice.typeId,
     recordId: conversationId,
-    subject: { conversationId },
+    subject: { conversationId, ...(emergencySeq === null ? {} : { emergencySeq }) },
   });
+}
+
+/**
+ * `notice` without the members who were told at once, within the hour, of an emergency in messages
+ * that still stand unanswered: the handover that follows is about the same messages, so it does not
+ * tell them twice. Called before the caller's change marks the messages handled.
+ */
+export async function notToldYet(
+  tx: TenantWriteTx,
+  notice: HandoffNotice | null,
+  conversationId: string,
+): Promise<HandoffNotice | null> {
+  if (!notice || notice.userIds.length === 0) return notice;
+  const told = await tx.query<{ user_id: string }>(
+    `select n.user_id::text as user_id from tenant.notifications n
+       join tenant.inbox_threads th on th.tenant_id = n.tenant_id and th.conversation_id = n.record_id
+      where n.tenant_id = $1::uuid and n.kind = $2 and n.record_id = $3::uuid
+        and n.created_at > clock_timestamp() - interval '1 hour'
+        and (n.subject->>'emergencySeq')::bigint > th.handled_through_seq`,
+    [tx.tenantId, INBOX_HANDOFF.key, conversationId],
+  );
+  return {
+    ...notice,
+    userIds: notice.userIds.filter((id) => !told.some((row) => row.user_id === id)),
+  };
 }
 
 /** Why a customer's message stands unanswered, as staff are told. */
@@ -110,21 +140,27 @@ export const CHAT_NOTICES_PER_HOUR = 5;
 
 /**
  * Whether staff were told of `cause` in this conversation within the hour, one held back by the cap
- * included: the closing notice stands for it. Not for an `emergency`, which the cap never holds back.
+ * included: the closing notice stands for it. Told at once of an emergency (`tellEmergency`) stands
+ * for `unreachable`, and for any cause while the messages it was in are unanswered.
  */
 export async function staffTold(
   tx: TenantReadTx | TenantWriteTx,
   conversationId: string,
   cause: UnansweredCause,
-  emergency = false,
 ): Promise<boolean> {
   const [row] = await tx.query(
-    `select 1 from tenant.notifications
-      where tenant_id = $1::uuid and kind = $2 and record_id = $3::uuid
-        and subject->>'cause' = $4 and created_at > clock_timestamp() - interval '1 hour'
-        and not ($5::boolean and subject ? 'window')
+    `select 1 from tenant.notifications n
+      where n.tenant_id = $1::uuid and n.record_id = $3::uuid
+        and n.created_at > clock_timestamp() - interval '1 hour'
+        and (n.kind = $2 and n.subject->>'cause' = $4
+             or n.kind = $5 and n.subject ? 'emergencySeq'
+                and ($4 = 'unreachable'
+                     or exists (select 1 from tenant.inbox_threads th
+                                 where th.tenant_id = $1::uuid and th.conversation_id = $3::uuid
+                                   and th.handled_through_seq
+                                       < (n.subject->>'emergencySeq')::bigint)))
       limit 1`,
-    [tx.tenantId, INBOX_UNANSWERED.key, conversationId, cause, emergency],
+    [tx.tenantId, INBOX_UNANSWERED.key, conversationId, cause, INBOX_HANDOFF.key],
   );
   return row !== undefined;
 }
@@ -132,18 +168,16 @@ export async function staffTold(
 /**
  * `inbox.unanswered` for `notice`'s members, unless they were told within the hour. Inside the
  * caller's change, which holds the thread's row lock, so two runs tell them once; ids and the
- * cause's code only. Past the cap of the website chats it is held back (`holdBack`), unless the model
- * named an `emergency`.
+ * cause's code only. Past the cap of the website chats it is held back (`holdBack`).
  */
 export async function notifyUnanswered(
   tx: TenantWriteTx,
   notice: HandoffNotice | null,
   conversationId: string,
   cause: UnansweredCause,
-  emergency = false,
 ): Promise<void> {
   if (!notice || notice.userIds.length === 0) return;
-  if (await staffTold(tx, conversationId, cause, emergency)) return;
+  if (await staffTold(tx, conversationId, cause)) return;
   const input = {
     kind: INBOX_UNANSWERED.key,
     userIds: notice.userIds,
@@ -151,7 +185,7 @@ export async function notifyUnanswered(
     recordId: conversationId,
     subject: { conversationId, cause },
   };
-  if (!emergency && (await capReached(tx, conversationId))) await holdBack(tx, input);
+  if (await capReached(tx, conversationId)) await holdBack(tx, input);
   else await notify(tx, input);
 }
 
