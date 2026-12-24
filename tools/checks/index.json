@@ -32,9 +32,11 @@
   "settings-docs",
   "record-tables",
   "log-tables",
+  "region-sweeps",
   "deploy-build",
   "connector-call-sources",
   "ai-tasks",
   "ai-catalogue",
+  "site-script",
   "selftest"
 ]

@@ -1,19 +1,19 @@
 // Helpers of the billing sweep tests (`advance-notices.test.ts`, `advance-notices.slow.test.ts`).
-// `billing_advance` and `billing_notices_claim` act on every tenant of the shared test database
-// while other files run, so the sweep is given a narrowed platform (docs/HOWTO.md "Write a test
+// `billing_advance` and `billing_notices_claim(_region)` act on tenants of the whole shared test
+// database while other files run, so the sweep is given a narrowed platform (docs/HOWTO.md "Write a test
 // that runs beside the whole suite"):
 //   * `billing_advance` runs while a migrator transaction holds every other tenant's billing and
 //     tenant row (`for no key update ... skip locked`, which foreign-key checks do not wait for):
 //     the function skips rows another transaction holds, so it moves only the file's tenants and
 //     never closes or restores a tenant of another file. The rows are let go right after;
-//   * `billing_notices_claim` answers only the file's tenants' claims (a claim of another tenant
-//     is made in the database, as it would be by any sweep, but neither mailed nor asserted).
+//   * `billing_notices_claim` and `billing_notices_claim_region` answer only the file's tenants'
+//     claims (a claim of another tenant is made in the database, as it would be by any sweep, but neither mailed nor asserted).
 // The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the
 // cursor's value, so a run of the file shortly after another is not taken for a repeat.
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { getTenantDb, type PlatformApi, platformApi } from '@erp/db';
+import { type BillingNotice, getTenantDb, type PlatformApi, platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
@@ -44,6 +44,14 @@ export const platformSql = (text: string, params: unknown[] = []) =>
 export function narrowedPlatform(own: readonly string[]): PlatformApi {
   const real = platformApi();
   const mine = (tenantId: string) => own.includes(tenantId);
+  /** Claims until a batch holds a notice of `own`, or none is left; only those of `own`. */
+  const claimMine = async (claim: () => Promise<BillingNotice[]>): Promise<BillingNotice[]> => {
+    for (;;) {
+      const claimed = await claim();
+      const ofMine = claimed.filter((n) => mine(n.tenantId));
+      if (ofMine.length > 0 || claimed.length === 0) return ofMine;
+    }
+  };
   return {
     ...real,
     billing_advance: (limit) =>
@@ -61,13 +69,9 @@ export function narrowedPlatform(own: readonly string[]): PlatformApi {
           await c.query('rollback');
         }
       }),
-    async billing_notices_claim(limit) {
-      for (;;) {
-        const claimed = await real.billing_notices_claim(limit);
-        const ofMine = claimed.filter((n) => mine(n.tenantId));
-        if (ofMine.length > 0 || claimed.length === 0) return ofMine;
-      }
-    },
+    billing_notices_claim: (limit) => claimMine(() => real.billing_notices_claim(limit)),
+    billing_notices_claim_region: (region, limit) =>
+      claimMine(() => real.billing_notices_claim_region(region, limit)),
   };
 }
 

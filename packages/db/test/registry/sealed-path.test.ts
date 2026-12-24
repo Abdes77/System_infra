@@ -16,7 +16,7 @@
 // gets them. The cases run in order on one tenant.
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { checkCredentialUrl, setCredential } from '../../../../tools/db/databases.mjs';
 import { expireFeed, readFeedHeads } from '../../src/change-feed.ts';
 import {
@@ -41,6 +41,7 @@ import { endTenantPools, purgeTenantData, tenantDbFor, tenantPool } from '../../
 import { passwordsOf } from '../../src/url-scrub.ts';
 import { commitChange } from '../../src/write-path.ts';
 import { insertSql } from '../contract/support.ts';
+import { madeTooLate } from '../dated/parts-support.ts';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../multi.ts';
 import { tenantRows } from '../tenant-rows.ts';
 
@@ -329,9 +330,12 @@ describe('a tenant database reached only through sealed credentials (target mult
     expect(await datedPartsDatabaseIds({ env })).toEqual(['b', 'main']);
     const parts = await datedPartsStatus('b', { env });
     expect(new Set(parts.map((p) => p.parent)).size).toBeGreaterThan(0);
-    // The run after the migrations made every part: the owner run has nothing left to create.
+    // The run after the migrations made every part: the owner run has nothing left to create but
+    // a day that became due since, at midnight UTC.
     const actions = await maintainDatedParts('b', { env });
-    expect(actions.filter((a) => a.action === 'created')).toEqual([]);
+    const made = actions.filter((a) => a.action === 'created').map((a) => a.part);
+    const migratedAt = new Date(inject('migrationsStartedAt'));
+    expect(madeTooLate(made, migratedAt, new Date())).toEqual([]);
     // The two feed calls read the process environment: that of this file for the case, with every
     // other URL (the `_B` ones of a split run) empty.
     try {

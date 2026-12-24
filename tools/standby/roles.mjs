@@ -6,12 +6,17 @@
 // every missing item and exits 1, or prints `standby:check ok <pair>` for each pair. Like the
 // backup's role check (`assertCanReadAll` of tools/backup/run.mjs) every message goes through the
 // cleaner of the standby's environment, so no URL or password is printed (KSB5).
+// It also fails while a switch-over would leave a region behind (part 31 2.20): the primary's
+// `platform.regions` or `platform.tenants` say a region is in use, but the variable of its optional
+// target (tools/standby/targets.json) or the key of its database credentials is not in the
+// operator's shell (`regionItems`).
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
 import { checkOptions } from '../backup/args.mjs';
 import { loadStandbyConfig } from './config.mjs';
 import { cleanError, StandbyError, shownArg, standbyCleaner } from './secrets.mjs';
+import { readTargets } from './targets.mjs';
 
 /**
  * What each side needs, by role. A membership counts when the role has the privileges of the
@@ -157,11 +162,62 @@ export async function checkRoles(config) {
   return out;
 }
 
+/**
+ * What a switch-over of `env` would miss for the regions of the `optional` targets, one item each:
+ * the target's `project` variable when its region is open or has tenants, and DATABASE_SECRET_KEYS
+ * when it has tenants (`feed:reset` of the stage `after` opens their databases' credentials with it).
+ * `sql` reads the platform database as erp_migrator; tenants of a region another one serves (`ca`)
+ * count for the serving one. A database without `platform.regions` has no region to miss.
+ */
+export async function regionItems(sql, { targets, env }) {
+  const isSet = (name) => typeof env[name] === 'string' && env[name].trim() !== '';
+  const optional = targets.filter((t) => t.optional && t.region);
+  if (optional.length === 0) return [];
+  const [table] = await sql`select pg_catalog.to_regclass('platform.regions') is not null as there`;
+  if (!table?.there) return [];
+  const out = [];
+  for (const { region, project } of optional) {
+    const [row] = await sql`
+      select coalesce(bool_or(r.open), false) as open,
+             coalesce(bool_or(exists (select 1 from platform.tenants t where t.region = r.id)), false)
+               as tenants
+        from platform.regions r
+       where r.serving_region = ${region}`;
+    if (!isSet(project) && (row.open || row.tenants)) {
+      out.push(`${project} is not set, but region ${region} is open or has tenants`);
+    }
+    if (!isSet('DATABASE_SECRET_KEYS') && row.tenants) {
+      out.push(`DATABASE_SECRET_KEYS is not set, but region ${region} has tenants`);
+    }
+  }
+  return out;
+}
+
+/** `regionItems` of the primary platform database (`main` when both are one database). */
+async function platformRegionItems(pair, { env, clean }) {
+  const sql = connectDb(pair.primaryUrl, 'erp-standby-check');
+  try {
+    return await regionItems(sql, { targets: readTargets(), env });
+  } catch (e) {
+    return [`the regions of the primary could not be read (${cleanError(e, clean).message})`];
+  } finally {
+    await closeDb(sql);
+  }
+}
+
 export const CHECK_USAGE =
   'pnpm standby:check (no options: it reads STANDBY_URLS and the migrator database variables)';
 
-/** `pnpm standby:check`: 0 when every pair has its roles, 1 otherwise, 2 for an unknown option. */
-export async function runCheck({ argv = [], env = process.env, log = console.log } = {}) {
+/**
+ * `pnpm standby:check`: 0 when every pair has its roles and no region would be left behind, 1
+ * otherwise, 2 for an unknown option. `pairItems` replaces `checkPairRoles` (tests).
+ */
+export async function runCheck({
+  argv = [],
+  env = process.env,
+  log = console.log,
+  pairItems = checkPairRoles,
+} = {}) {
   const clean = standbyCleaner(env);
   if (!checkOptions(argv.map(shownArg), [], CHECK_USAGE, log)) return 2;
   try {
@@ -171,14 +227,29 @@ export async function runCheck({ argv = [], env = process.env, log = console.log
       return 1;
     }
     let failed = false;
+    let platformRead = true;
+    // The first pair is the platform database's: `platform`, or `main` when both are one database.
+    const [first] = config.pairs;
     for (const pair of config.pairs) {
-      const items = await checkPairRoles(pair, config.clean);
+      const items = await pairItems(pair, config.clean);
+      if (
+        pair === first &&
+        items.some((i) => i.startsWith(`${pair.name} primary: not reachable`))
+      ) {
+        platformRead = false;
+      }
       if (items.length === 0) {
         log(`standby:check ok ${pair.name}`);
         continue;
       }
       failed = true;
       for (const item of items) log(clean(item));
+    }
+    // A primary that does not answer is named above already.
+    const missing = platformRead ? await platformRegionItems(first, { env, clean }) : [];
+    for (const item of missing) {
+      failed = true;
+      log(clean(item));
     }
     return failed ? 1 : 0;
   } catch (e) {

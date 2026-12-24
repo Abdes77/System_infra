@@ -293,6 +293,13 @@ export interface SigninPolicyApply {
   /** Count only; change nothing. */
   dryRun: boolean;
 }
+/** The arguments of `signin_sessions_sso_required`: the policy of `apply_policy` plus who it ends. */
+export interface SigninSsoRequired extends SigninPolicyApply {
+  /** The email domains of the verified company domains, lower case. */
+  domains: string[];
+  /** The break-glass person: never ended. */
+  exemptUserId: string | null;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -311,6 +318,16 @@ export interface UsageNow {
   latestDay: string;
   /** The sum from the first UTC day of the current month. */
   monthSum: number;
+}
+/** The calls of one API key in one UTC hour, from `api_key_usage_of`. */
+export interface ApiKeyHour {
+  keyId: string;
+  /** The start of the hour. */
+  hour: Date;
+  calls: number;
+  errors: number;
+  /** At most five caller addresses, each of at most 64 characters, in the order first seen. */
+  addresses: string[];
 }
 export type FunnelEvent =
   | 'signup_started'
@@ -341,6 +358,8 @@ export interface PlatformApi {
   billing_advance(limit: number): Promise<BillingAdvance[]>;
   /** Claims at most `limit` due billing notices, each once (again after an hour, 3 times at most). `INVALID_LIMIT`. */
   billing_notices_claim(limit: number): Promise<BillingNotice[]>;
+  /** As `billing_notices_claim`, only the notices of tenants the region serves. `INVALID_LIMIT`. */
+  billing_notices_claim_region(region: string, limit: number): Promise<BillingNotice[]>;
   /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
   billing_notice_sent(tenantId: string, key: string): Promise<void>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
@@ -365,6 +384,13 @@ export interface PlatformApi {
    * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
+  regions_open(): Promise<string[]>;
+  /**
+   * Sets the region a signup's workspace will live in; waits for a running `provision_tenant` of
+   * it. `SIGNUP_NOT_FOUND`, `SIGNUP_PROVISIONED`, `REGION_CLOSED` (not one of `regions_open`).
+   */
+  signup_set_region(signupId: string, region: string): Promise<void>;
   /**
    * Makes a started signup whose offer needs no card a `trial` (its address was proven): true
    * once; false, the signup unchanged, when it is not started, its offer needs a card or is no
@@ -416,6 +442,18 @@ export interface PlatformApi {
    * would be with `dryRun`. `SIGNIN_POLICY_INVALID`.
    */
   signin_sessions_apply_policy(input: SigninPolicyApply): Promise<number>;
+  /**
+   * Ends the sessions of that tenant that hold `method` (a null `methods` read as `email-code`),
+   * support sessions excepted; the number ended. A null tenant or an empty method: 0.
+   */
+  signin_sessions_end_method(tenantId: string, method: string): Promise<number>;
+  /**
+   * The sessions of that tenant that `signin_sessions_apply_policy` with the same policy keeps,
+   * that hold no `sso`, and whose user's email domain (after the last `@`, lower case) is one of
+   * `domains`, except `keepToken` and `exemptUserId`: counted with `dryRun`, else ended. Disjoint
+   * from what `apply_policy` ends. `SIGNIN_POLICY_INVALID`.
+   */
+  signin_sessions_sso_required(input: SigninSsoRequired): Promise<number>;
   /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
   signin_handoff_create(
     userId: string,
@@ -433,12 +471,34 @@ export interface PlatformApi {
    * names the tenant and has checked it (tenancy.md §3). An unknown tenant gives no row.
    */
   usage_now(tenantId: string): Promise<UsageNow[]>;
+  /**
+   * Adds the calls and errors of one key in one UTC hour, and its caller's address when one is
+   * given; the caller names the tenant and has checked it (tenancy.md §3). `INVALID_HOUR`,
+   * `INVALID_COUNT`.
+   */
+  api_key_usage_add(
+    tenantId: string,
+    keyId: string,
+    hour: Date,
+    calls: number,
+    errors: number,
+    address: string | null,
+  ): Promise<void>;
+  /**
+   * The tenant's key hours with `from <= hour < to`, by key and hour. `INVALID_RANGE` over 35
+   * days or when `to` is before `from`.
+   */
+  api_key_usage_of(tenantId: string, from: Date, to: Date): Promise<ApiKeyHour[]>;
+  /** Deletes at most 5,000 of the tenant's key hours older than 100 days; the number deleted. */
+  api_key_usage_prune(tenantId: string): Promise<number>;
   funnel_track(
     signupId: string | null,
     tenantId: string | null,
     event: FunnelEvent,
   ): Promise<boolean>;
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  /** As `sweep_tenants`, only the tenants the region serves. `INVALID_LIMIT`. */
+  sweep_region_tenants(region: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**
@@ -644,6 +704,11 @@ export interface PlatformApi {
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
   /**
+   * The published industry playbook of a segment (a trade): its version and document only; null
+   * when the segment has none. Platform data of no tenant, the same for every caller (TKNW2).
+   */
+  knowledge_playbook_published(segment: string): Promise<KnowledgePlaybookPublished | null>;
+  /**
    * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
    * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
    * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or
@@ -661,6 +726,11 @@ export interface PlatformApi {
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
+  /**
+   * The region of a tenant database whatever its state, a `retired` one included; null for an id
+   * without a row (TS7BS17).
+   */
+  database_region(databaseId: string): Promise<string | null>;
   /**
    * The sealed connection URL of the calling login role for one database (the `client` row for
    * erp_client, `admin` for erp_admin); null when that role has none there.
@@ -788,6 +858,12 @@ export interface ModuleSettingPresetRow {
   module: string;
   key: string;
   value: Json;
+}
+
+/** What `knowledge_playbook_published` answers: the published version and its document. */
+export interface KnowledgePlaybookPublished {
+  version: number;
+  document: Json;
 }
 
 /** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
@@ -938,12 +1014,17 @@ export type PlatformErrorCode =
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
   | 'SIGNUP_NOT_STARTED'
+  | 'SIGNUP_PROVISIONED'
+  | 'REGION_CLOSED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
   | 'NO_DATABASE'
   | 'DATABASE_IN_USE'
-  | 'DATABASE_NOT_ACTIVE';
+  | 'DATABASE_NOT_ACTIVE'
+  | 'INVALID_HOUR'
+  | 'INVALID_COUNT'
+  | 'INVALID_RANGE';
 
 // ---------- write path (tenancy.md §5) ----------
 
@@ -1161,6 +1242,25 @@ export class UnknownDatabaseError extends Error {
   constructor(readonly databaseId: string) {
     super(`no tenant database "${databaseId}" is configured`);
     this.name = 'UnknownDatabaseError';
+  }
+}
+
+/**
+ * The client role asked for a tenant database that another region's deployment serves
+ * (docs/design/part-31.md 2.18): refused before a URL is looked up or a connection is opened. The
+ * message names the id and its region only.
+ */
+export class WrongRegionError extends Error {
+  readonly code = 'WRONG_REGION';
+  constructor(
+    readonly databaseId: string,
+    /** The region of the database (`platform.databases.region`). */
+    readonly databaseRegion: string,
+  ) {
+    super(
+      `database "${databaseId}" of region "${databaseRegion}" is not served by this deployment`,
+    );
+    this.name = 'WrongRegionError';
   }
 }
 

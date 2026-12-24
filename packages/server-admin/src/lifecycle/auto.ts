@@ -12,7 +12,10 @@
 //     `not_before = max(deleteAt, now + 7 days)`, `requested_by` null and `reason` `automatic`,
 //     unless the tenant has a `queued`, `running` or `done` deletion, one `failed` in the last 24
 //     hours, or one cancelled by staff (any code but `extended` and the system's `not_closed`)
-//     made since the current `closed_at`: staff's hold lasts until the tenant is closed again;
+//     made since the current `closed_at`: staff's hold lasts until the tenant is closed again.
+//     A tenant another region than the control plane's serves gets none, so nobody is told of a day
+//     that cannot be kept: its deletion would end `other_region` (`servedElsewhere`, finding
+//     TS7B-F4);
 //   4 the notices owed (`notice.ts`).
 // Without an ops store (production without `OPS_S3_BUCKET`) 3 and 4 are left out and the report
 // says `skipped: 'no_store'`: a deletion would end `no_store` at its first retained file, so none
@@ -20,7 +23,7 @@
 // The re-check of 3 is part of the insert, made after the tenant's row is locked (so a
 // `lifecycle.setRetention` in progress is waited for), and the open-operation index refuses a
 // second open deletion, so two runs at once make one operation.
-import { type AuthDb, authDb } from '@erp/db';
+import { type AuthDb, authDb, CONTROL_PLANE_REGION, servedDatabaseRegions } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { type NoticeDeps, sendDeletionNotices } from './notice.ts';
@@ -55,7 +58,11 @@ const blocked = (now: string): string => `exists (
               and coalesce(o.error_code, '') not in ('${EXTENDED}', '${NOT_CLOSED}')
               and o.created_at >= t.closed_at)))`;
 
-const due = (now: string): string => `t.status = 'closed' and t.closed_at is not null
+/** The regions the control plane's deployment serves, for `region = any (…)` (`servedElsewhere`). */
+const OWN_REGIONS = servedDatabaseRegions(CONTROL_PLANE_REGION);
+
+const due = (now: string, regions: string): string => `t.status = 'closed'
+  and t.closed_at is not null and t.region = any (${regions}::text[])
   and ${DELETE_AT_SQL} - make_interval(secs => ${NOTICE_LEAD_MS / 1000}) <= ${now}::timestamptz`;
 
 export interface AutoDeletionsDeps extends NoticeDeps {
@@ -108,11 +115,11 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       `select t.id::text as id
          from platform.tenants t
          left join platform.tenant_retention r on r.tenant_id = t.id
-        where ${due('$1')} and not ${blocked('$1')}
+        where ${due('$1', '$3')} and not ${blocked('$1')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
         order by t.closed_at, t.id
         limit ${CREATE_BATCH}`,
-      [now, tenants],
+      [now, tenants, OWN_REGIONS],
     );
     let created = 0;
     for (const candidate of candidates) {
@@ -132,10 +139,10 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
                 $3::timestamptz
            from platform.tenants t
            left join platform.tenant_retention r on r.tenant_id = t.id
-          where t.id = $2::uuid and ${due('$3')} and not ${blocked('$3')}
+          where t.id = $2::uuid and ${due('$3', '$5')} and not ${blocked('$3')}
          on conflict do nothing
          returning id`,
-          [newId(), candidate.id, now, AUTOMATIC_REASON],
+          [newId(), candidate.id, now, AUTOMATIC_REASON, OWN_REGIONS],
         );
       });
       created += made.length;

@@ -6,7 +6,8 @@
 // The runner works in phases kept in `cursor.phase`, each resumable from its cursor after any stop
 // (a budget that ended, a process that died, a throw):
 //   check    the tenant row is gone and a certificate exists: `done`; not `closed`: `cancelled`
-//            `not_closed`; an open restore run: `failed` `restore_open`; an export of the tenant
+//            `not_closed`; served by another region than the control plane's: `failed`
+//            `other_region`; an open restore run: `failed` `restore_open`; an export of the tenant
 //            `running`: wait a minute (`queued` again); an automatic deletion (T11FS06) made
 //            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent (and
 //            `progress.notice` does not say why none can be) or went less than 7 days ago: wait
@@ -58,9 +59,11 @@ import {
   LifecycleError,
   type LifecycleRunner,
   type Operation,
+  OTHER_REGION,
   readOperationRow,
   type SliceAnswer,
   type SliceContext,
+  servedElsewhere,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
 import {
@@ -195,6 +198,8 @@ export async function deleteTenant(
     await tx.query('delete from platform.billing_notices where tenant_id = $1::uuid', [tenantId]);
     // OAuth states (TOAUS01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.oauth_states where tenant_id = $1::uuid', [tenantId]);
+    // API key usage (T09AS01): references platform.tenants without a cascade.
+    await tx.query('delete from platform.api_key_hours where tenant_id = $1::uuid', [tenantId]);
     // Portal names (T20ES01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.portal_domains where tenant_id = $1::uuid', [tenantId]);
     // Calendly routes (TSCHS03b): they reference platform.tenants without a cascade.
@@ -402,9 +407,10 @@ async function readTenant(tenantId: string) {
     subdomain: string;
     status: string;
     database_id: string;
+    region: string;
     closed_at: string | null;
   }>(
-    `select name, subdomain, status, database_id,
+    `select name, subdomain, status, database_id, region,
             to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as closed_at
        from platform.tenants where id = $1::uuid`,
     [tenantId],
@@ -579,6 +585,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             };
           }
           if (tenant.status !== 'closed') return { cancelled: 'not_closed' };
+          if (servedElsewhere(tenant.region)) return { failed: OTHER_REGION };
           if (isAutomatic(operation)) {
             const notice = await noticeState(operation, tenant.closed_at, ctx.now);
             if (notice === 'reclosed') return { cancelled: 'not_closed' };

@@ -150,6 +150,7 @@ describe('the platform functions, as erp_client', () => {
       'plans_public',
       'billing_advance',
       'billing_notices_claim',
+      'billing_notices_claim_region',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -353,6 +354,40 @@ describe('the platform functions, as erp_client', () => {
         key,
       ]);
       expect(written(mid, await writesOf(c))).toEqual(['platform.billing_notices update']);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `billing_notices_claim_region` (migration 3110) takes a region and no tenant id:
+  // as erp_client, in a transaction that is rolled back, with A overdue for 8 days, `na` (which
+  // serves no tenant here) claims and writes nothing; `eu` claims A's newest reminder once, writes
+  // nothing but `billing_notices` and answers exactly tenant id, key and kind, nothing of B.
+  it('platform function billing_notices_claim_region: in a rolled-back transaction, claims only for the region that serves the tenant, writes only billing_notices and answers only tenant id, key and kind', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('billing_notices_claim_region');
+    const args = platformInputs.billing_notices_claim_region?.args ?? [];
+    expect(args.some((a) => a.swap?.length)).toBe(false);
+    await rolledBack('client', async (c) => {
+      const since = daysAgo(8);
+      await c.query('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [
+        w.a.ids.tenantId,
+        since,
+      ]);
+      const was = await writesOf(c);
+      const claim = 'select * from platform_api.billing_notices_claim_region($1::text, $2::int)';
+      expect(await c.query(claim, ['na', BIG])).toEqual([]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+      const rows = await c.query(claim, ['eu', BIG]);
+      const what = written(was, await writesOf(c));
+      expect(what.filter((t) => t !== 'platform.billing_notices update')).toEqual([
+        'platform.billing_notices insert',
+      ]);
+      for (const row of rows) expect(Object.keys(row).sort().join(' ')).toBe('key kind tenant_id');
+      const key = `past_due:${since.slice(0, 10)}:d7`;
+      const ofA = rows.filter((r) => r.tenant_id === w.a.ids.tenantId);
+      expect(ofA).toEqual([{ tenant_id: w.a.ids.tenantId, key, kind: 'payment_failed' }]);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      const again = await c.query(claim, ['eu', BIG]);
+      expect(again.filter((r) => r.tenant_id === w.a.ids.tenantId)).toEqual([]);
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });

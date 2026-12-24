@@ -7,7 +7,7 @@
 import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import {
   dispatchConfigured,
-  dispatchDatabaseIds,
+  localDispatchIds,
   openQueue,
   type Queue,
   type QueueName,
@@ -42,7 +42,11 @@ export const REQUIRED_SETTINGS = ['AUTH_SECRET', 'TENANT_SECRETS_KEYS', 'CRON_SE
 /** The name of a missing queue configuration among the missing settings. */
 export const JOB_QUEUE_MISSING = 'job queue';
 
-/** The client work queues whose waiting jobs count as lag (not `staff`, not `dead`). */
+/**
+ * The client work queues whose waiting jobs count as lag (not `staff`, not `dead`). Not
+ * `webhooks` either: its jobs wait for customers' own receivers, and slow receivers must never
+ * make the platform answer "not ready".
+ */
 const LAG_QUEUES: ReadonlySet<QueueName> = new Set<QueueName>([
   'interactive',
   'automation',
@@ -161,7 +165,7 @@ async function queueFacts(
   let ids: string[];
   try {
     if (!dispatchConfigured(env)) return unknown;
-    ids = dispatchDatabaseIds(env);
+    ids = await withinDeadline(localDispatchIds(env, 'client'), deadlineMs);
   } catch (error) {
     console.error('health: queue_unreadable', scrubError(error));
     return unknown;

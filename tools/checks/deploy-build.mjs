@@ -13,9 +13,19 @@
 // The functions reach a scratch database of their own (`erp_deploy_build_<pid>_<hex>`), created
 // as the local superuser, migrated with the repository's migrator and dropped at the end of the
 // run: the check never depends on the state of erp_test (docs/DECISIONS.md, TDEP closing).
+// `--no-database` (the self-test) makes none: a fixture never reads a database, and creating and
+// migrating one took nearly all the time of each. The repository itself refuses the flag.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { request } from 'node:http';
 import { isBuiltin } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -35,6 +45,7 @@ const NAME = 'deploy-build';
 const args = process.argv.slice(2);
 const root = resolve(args.find((a) => !a.startsWith('--')) ?? repoRoot);
 const kpi = args.includes('--kpi');
+const noDatabase = args.includes('--no-database');
 
 /** Seconds a child may take to listen and answer every call before it is killed. */
 const CHILD_TIMEOUT_MS = 30_000;
@@ -277,7 +288,8 @@ async function serve({ app, funcCopy, harness, cwd, env, calls }) {
       stderr += chunk;
     });
     child.on('error', reject);
-    exited.then(({ code, signal }) =>
+    // `exited` only resolves; its end is told through `reject`.
+    void exited.then(({ code, signal }) =>
       reject(
         new Error(
           `does not start under plain node: ${firstErrorLine(stderr)} (exit ${code ?? signal})`,
@@ -338,6 +350,9 @@ const isOkBody = (body) => {
 };
 
 const errors = [];
+if (noDatabase && realpathSync(root) === realpathSync(repoRoot)) {
+  finish(NAME, ['--no-database is for the fixtures: the functions of the repository need one'], '');
+}
 const apps = hostedApps(root);
 const details = {};
 let passed = 0;
@@ -346,8 +361,11 @@ if (apps.length === 0) errors.push(`no apps/*/vercel.json under ${root}`);
 const baseEnv = testEnv();
 const domain = baseEnv.APP_DOMAIN ?? 'localhost';
 const started = Date.now();
-/** The scratch database of this run, made before the first function is served; null until then. */
-let scratch = null;
+/**
+ * The scratch database of this run, made before the first function is served; null until then.
+ * With `--no-database` it has no name, so the URLs of the functions lead to no database.
+ */
+let scratch = noDatabase ? { name: null, error: null } : null;
 let scratchMs = null;
 /** The `.env.test` variables with every database URL pointed at the scratch database. */
 function scratchEnv() {

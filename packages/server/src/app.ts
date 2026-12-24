@@ -3,6 +3,8 @@
 //   1 request id, error mapping, Sentry    2 build check            3 host (tenant by hostname)
 //   4 /api/auth/* (allow-list)             5 session + membership   6 tenant state (closed, locked)
 //   7 the oRPC router, feature keys and grants per procedure `meta`
+//   `/api/v1/*` (the public API) takes its own path from the usage stage on, in place of 4 to 7: a
+//   bearer credential instead of the session (api-keys/stage.ts)
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 // With the option `workspace` (the staff workspace's address, design part 19, 2.36) the app serves
 // that one hostname as an alias of one tenant's host: see middleware/workspace.ts.
@@ -10,12 +12,13 @@ import { isDbUnavailable, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import {
   LOCAL_UPLOAD_PATH,
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
+import { plainAnswerStage, publicApiStage } from './api-keys/stage.ts';
 import { bindAnswer } from './auth/after-answer.ts';
 import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
 import { routeOf } from './auth/router.ts';
@@ -26,6 +29,7 @@ import { bindRateStore, type RateStore } from './limits/rate.ts';
 import { buildCheck } from './middleware/build-check.ts';
 import {
   bodyLimitStage,
+  ORIGIN_EXEMPT_ROUTES,
   originStage,
   requestIdStage,
   securityHeadersStage,
@@ -38,12 +42,14 @@ import {
   internalError,
   serviceUnavailable,
   tenantBusyResponse,
+  tooLarge,
 } from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
 import {
   hostingRefusal,
   hostingRefusalResponse,
   logDatabaseMismatch,
+  wrongRegionRefusal,
 } from './middleware/hosting.ts';
 import { networkGate } from './middleware/network.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
@@ -53,7 +59,7 @@ import {
   routeLimiter,
 } from './middleware/route-limiter.ts';
 import { type AuthorizeDeps, RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
-import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
+import { type FreshRuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
 import {
   otherHostRefusal,
@@ -67,6 +73,8 @@ import { procedures } from './procedures/index.ts';
 import { mountAuditExport } from './routes/audit-export.ts';
 import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
 import { type RouteModule, routes } from './routes/index.ts';
+import { errorAnswer, SCIM_BODY_BYTES, SCIM_PATH, scimTooLarge } from './scim/errors.ts';
+import { SAML_ACS_BODY_BYTES, SAML_ACS_PATH } from './sso/saml.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
 export interface AppDeps {
@@ -140,23 +148,36 @@ const isLocalUpload = (method: string, path: string): boolean =>
   path.startsWith(LOCAL_UPLOAD_PATH) &&
   /^[^/]+$/.test(path.slice(LOCAL_UPLOAD_PATH.length)) &&
   localObjectStore() !== null;
+
 /**
- * The only calls exempt from the own-host origin guard (F-08), as exact method and path: the
- * website chat's two POST routes (TINB2S18), which a tenant's own website calls from its origin
- * and which check that origin against the channel's allowed origins instead. They read no cookie
- * and act only for the bearer token or public key the request carries. No prefix matches.
+ * Exempt from the own-host origin guard (F-08), beside the one route of `ORIGIN_EXEMPT_ROUTES`
+ * (./middleware/common.ts), as exact method and path: the website chat's two POST routes
+ * (TINB2S18), which a tenant's own website calls from its origin and which check that origin
+ * against the channel's allowed origins instead. They read no cookie and act only for the bearer
+ * token or public key the request carries. No prefix matches.
  */
 const ORIGIN_CHECKED_ROUTES: ReadonlySet<string> = new Set([
   `POST ${INBOX_WIDGET_SESSION_PATH}`,
   `POST ${INBOX_WIDGET_MESSAGES_PATH}`,
 ]);
 
-/** No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB. */
+/**
+ * No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB, a SAML
+ * answer 256 KB, a SCIM request 1 MB.
+ */
 function bodyLimitOf(method: string, path: string): number {
   if (IMPORT_PATHS.has(path)) return IMPORT_BODY_BYTES;
   if (isLocalUpload(method, path)) return MAX_ATTACHMENT_BYTES;
+  if (path === SAML_ACS_PATH) return SAML_ACS_BODY_BYTES;
+  if (path.startsWith(`${SCIM_PATH}/`)) return SCIM_BODY_BYTES;
   return MAX_BODY_BYTES;
 }
+
+/** The answer past `bodyLimitOf`: a directory gets SCIM's error shape. */
+const bodyTooLarge = (c: Context<AppEnv>): Response =>
+  c.req.path.startsWith(`${SCIM_PATH}/`)
+    ? errorAnswer(scimTooLarge())
+    : tooLarge(c.get('requestId'));
 
 /**
  * The sign-in instance of an app: on the workspace's address one made for that alias (design part
@@ -182,6 +203,7 @@ function appAuth(
 
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  const router = deps.router ?? (procedures as unknown as Router<never, RequestContext>);
   const report = deps.reportError ?? reportError;
   const modules = deps.routes ?? routes;
   const alias = deps.workspace ? workspaceAlias(deps.workspace) : null;
@@ -192,6 +214,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
 
   // 1. request id and error mapping.
   app.use('/api/*', requestIdStage());
+  // The public API answers plain JSON, also what the stages below refuse.
+  app.use('/api/v1/*', plainAnswerStage());
   app.use('/api/*', securityHeadersStage());
   // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
   // one): also a refusal written before the procedure stage (foreign origin, body too large,
@@ -209,9 +233,10 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The workspace's address: every other hostname answers 404 on every path.
   if (alias) app.use('*', otherHostRefusal(alias));
   // State-changing calls started from another hostname are refused before anything runs (F-08).
-  // Only the exact calls of `ORIGIN_CHECKED_ROUTES` are exempt: they check the origin themselves.
-  app.use('/api/*', originStage(ORIGIN_CHECKED_ROUTES));
-  app.use('/api/*', bodyLimitStage(bodyLimitOf));
+  // Only the exact calls of these two sets are exempt; where each is named, it is said what they check
+  // themselves instead.
+  app.use('/api/*', originStage(new Set([...ORIGIN_CHECKED_ROUTES, ...ORIGIN_EXEMPT_ROUTES])));
+  app.use('/api/*', bodyLimitStage(bodyLimitOf, bodyTooLarge));
   // A connection failure of the database before a procedure ran (host stage, session, tenant
   // state, access) is `SERVICE_UNAVAILABLE` (design part 31, 2.10); every other error a 500.
   app.onError((error, c) => {
@@ -223,6 +248,9 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     }
     // The tenant's database refuses the request (a move or restore): an answer to retry, not a failure.
     if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    // A tenant whose database another region serves (an open webhook route, whose tenant comes from
+    // a provider's id): an unknown host.
+    if (wrongRegionRefusal(error)) return errorResponse('NOT_FOUND', undefined, requestId);
     logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId);
@@ -261,7 +289,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   }
 
   // The front door (design part 6, 2.9; docs/DECISIONS.md T06CS11a): each tenant's requests of
-  // `/api/rpc` in flight in this app are capped. Before the usage stage, so a place is held until
+  // `/api/rpc` and `/api/v1` in flight in this app are capped. Before the usage stage, so a place is held until
   // the request's usage is written, and a request refused there is still counted.
   app.use('/api/*', frontDoorStage(deps.frontDoor ?? frontDoor(), runtime));
 
@@ -299,9 +327,11 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     '/api/rpc/*',
     rpcStage({
       ...checks,
-      router: deps.router ?? (procedures as unknown as Router<never, RequestContext>),
+      router,
     }),
   );
+  // The public API. `GET /api/v1/openapi.json` is an open route, answered above.
+  app.all('/api/v1/*', publicApiStage({ router, runtime, report }));
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));
   return app;
 }
@@ -310,16 +340,18 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
  * The tenant-state reader of one app. Its 30 s cache starts afresh whenever a payment event
  * changed a non-payment clock in this process, so a paid invoice unlocks the workspace at once.
  */
-function paymentAwareReader(now?: () => number): RuntimeReader {
+function paymentAwareReader(now?: () => number): FreshRuntimeReader {
   let reader = runtimeReader(now);
   let seen = billingChanges();
+  const current = (): FreshRuntimeReader => {
+    if (billingChanges() !== seen) {
+      seen = billingChanges();
+      reader = runtimeReader(now);
+    }
+    return reader;
+  };
   return {
-    get(tenantId) {
-      if (billingChanges() !== seen) {
-        seen = billingChanges();
-        reader = runtimeReader(now);
-      }
-      return reader.get(tenantId);
-    },
+    get: (tenantId) => current().get(tenantId),
+    fresh: (tenantId) => current().fresh(tenantId),
   };
 }

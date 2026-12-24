@@ -3,7 +3,7 @@
 // (`tick.ts`). This file holds the row's shape, its creation, its reading and its cancel, and
 // the shapes a kind's runner and the tick's parts implement. At most one open (`queued` or
 // `running`) operation per tenant and kind: the unique index `tenant_operations_open_idx`.
-import { authDb, type SqlRunner } from '@erp/db';
+import { authDb, CONTROL_PLANE_REGION, type SqlRunner, servingRegion } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   type RestoreGuardContext,
@@ -219,6 +219,18 @@ export const DELETION_RUNNING_SQL = `select 1 as one from platform.tenant_operat
 export async function deletionRunning(tenantId: string): Promise<boolean> {
   return (await authDb('admin').query(DELETION_RUNNING_SQL, [tenantId])).length > 0;
 }
+
+/**
+ * The code of a deletion or an export of a tenant another region than the control plane's serves:
+ * `tenants.delete` and `tenants.export` answer it (`CONFLICT`), and both runners end `failed` with
+ * it before anything is read or written. The staff server has the object store of the EU only and
+ * nothing takes the workspace's address off its region's hosting project: the deletion would leave
+ * its files and its address behind, the archive would lack its files, both without a word (security
+ * review of track TS7B, F3 and F4). It goes with finding TS7B-F4 of autobuild/FINDINGS.md.
+ */
+export const OTHER_REGION = 'other_region';
+export const servedElsewhere = (region: string): boolean =>
+  servingRegion(region) !== CONTROL_PLANE_REGION;
 
 // ---- what a kind's runner and the tick's parts implement ----
 

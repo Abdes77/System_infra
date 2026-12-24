@@ -286,6 +286,22 @@ describe('the hourly part autoDeletions', () => {
     expect(row?.status).toBe('active');
   });
 
+  it('makes no deletion of a tenant another region serves and tells nobody; back in the EU it does (TS7B-F4)', async () => {
+    const t = await tenant(at(-25 * DAY));
+    const since = Date.now();
+    // `ca` has no deployment of its own: the one of `na` serves it.
+    for (const region of ['na', 'ca']) {
+      await sql('update platform.tenants set region = $2 where id = $1::uuid', [t.id, region]);
+      const report = await run(T0, [t.id]);
+      expect(report.detail).toMatchObject({ created: 0, noticesSent: 0 });
+      expect(await ops(t.id)).toEqual([]);
+    }
+    expect(await readFakeInboxSince(t.email as string, since)).toEqual([]);
+    await sql(`update platform.tenants set region = 'eu' where id = $1::uuid`, [t.id]);
+    const report = await run(T0, [t.id]);
+    expect(report.detail).toMatchObject({ created: 1, noticesSent: 1 });
+  });
+
   it('makes no deletion and sends no notice without an ops store, and says so; with one it goes on', async () => {
     const t = await tenant(at(-25 * DAY));
     const undated = await tenant(null);

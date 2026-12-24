@@ -1,0 +1,376 @@
+# CI: runs on pull requests and on pushes to `main`. `pnpm verify` is split over machines: `static`
+# (typecheck, lint, check) and `tests` (the test files in three equal parts, a machine and a
+# PostgreSQL each); `verify` is green only when all of them are. In the same way `browser` runs the
+# browser suite in three parts and `e2e` is green only when all of them are. Then `migrate` (main
+# only) and `deploy` (main only, after verify, e2e and migrate).
+# Vercel does not deploy `main` by itself (vercel.json); `deploy` does, after the migration.
+# Every action is pinned to a commit; the comment above it names its version tag. A tag can be moved
+# to other code, which would then run here with the secrets.
+# No job before `migrate` has a secret. Check `ci-workflow` guards this shape.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # The phases of `pnpm verify` that are no tests.
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      # v4 (v4.4.0)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+
+      # v4 (v4.3.0)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+
+      # v4 (v4.4.0)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Create local roles and databases
+        run: pnpm db:setup
+
+      - name: Migrate
+        run: pnpm db:migrate
+
+      - name: Typecheck
+        run: node tools/verify.mjs --only typecheck
+
+      - name: Lint
+        run: node tools/verify.mjs --only lint
+
+      - name: Check
+        run: node tools/verify.mjs --only check
+
+      - name: Frozen-contract changes are reviewed
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: node tools/checks/frozen.mjs --reviewed
+
+      - name: Browser-test exceptions are reviewed
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: node tools/checks/e2e-gate.mjs --reviewed
+
+  # The test phase of `pnpm verify`: Vitest gives every file to exactly one part (by a hash of its
+  # path), whatever project it is in. Every part runs to its end, so one run names every failure.
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      # v4 (v4.4.0)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+
+      # v4 (v4.3.0)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+
+      # v4 (v4.4.0)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+
+      - name: Create local roles and databases
+        run: pnpm db:setup
+
+      - name: Migrate
+        run: pnpm db:migrate
+
+      - name: Tests
+        run: node tools/verify.mjs --only test --shard ${{ matrix.shard }}/3
+
+  # The name pull requests, `migrate` and `deploy` wait for. It must always run: GitHub takes a
+  # skipped job for a passed one. A part that failed, was skipped or was cancelled makes it red.
+  verify:
+    needs: [static, tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          STATIC: ${{ needs.static.result }}
+          TESTS: ${{ needs.tests.result }}
+        run: test "$STATIC" = success && test "$TESTS" = success
+
+  # The browser suite is a gate of its own: pnpm verify starts no browser. Every spec file is in
+  # exactly one part (tools/e2e/shard.mjs), and a part has a database and servers of its own. The job
+  # installs its own Chromium (E2E_BROWSER=bundled). No secret; a test that fails now and then is
+  # repaired. Every part runs to its end, so one run names every failure.
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # A newer push to a pull request replaces the same part of an older one; runs on main are not
+    # cancelled. A group without the part would let the parts of one run cancel each other.
+    concurrency:
+      group: e2e-${{ github.ref }}-${{ matrix.shard }}
+      cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      E2E_BROWSER: bundled
+    steps:
+      # v4 (v4.4.0)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      # v4 (v4.3.0)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+      # v4 (v4.4.0)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install packages
+        run: pnpm install --frozen-lockfile
+      # Preparing the browser once took 18 of the job's minutes. The browser is kept from run to run by
+      # the version of Playwright the lockfile names, and a try that hangs is cut and made again.
+      - name: Read the version of Playwright
+        id: playwright
+        run: |
+          version=$(node -p "require('@playwright/test/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # v4 (v4.3.0)
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}
+      # As root from the start: `timeout` could not end the package manager Playwright starts by sudo.
+      - name: Install the system packages of Chromium
+        run: |
+          for try in 1 2 3; do
+            if sudo env "PATH=$PATH" timeout --kill-after=10 240 node_modules/.bin/playwright install-deps chromium; then exit 0; fi
+            echo "::warning::System packages of Chromium: try $try of 3 failed or was cut after 4 minutes"
+          done
+          echo "::error::System packages of Chromium: failed three times"
+          exit 1
+      # Loads nothing when the browser was kept.
+      - name: Install Chromium for Playwright
+        run: |
+          for try in 1 2 3; do
+            if timeout --kill-after=10 240 pnpm exec playwright install chromium; then exit 0; fi
+            echo "::warning::Download of Chromium: try $try of 3 failed or was cut after 4 minutes"
+          done
+          echo "::error::Download of Chromium: failed three times"
+          exit 1
+      # Before the suite, so that a red one keeps the browser too. When it is kept already, this only
+      # warns that it saved nothing.
+      # v4 (v4.3.0)
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}
+      - name: Create local roles and databases
+        run: pnpm db:setup
+      - name: Browser suite
+        run: node tools/e2e/shard.mjs ${{ matrix.shard }}/3
+
+  # The name pull requests and `deploy` wait for; like `verify`, it always runs and is red unless
+  # every part succeeded.
+  e2e:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          BROWSER: ${{ needs.browser.result }}
+        run: test "$BROWSER" = success
+
+  # Main branch only, and only when the owner has set the secret (docs/HUMAN_TODO.md): the
+  # migrations run with the direct (non-pooled) URL of the migrator role.
+  migrate:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    outputs:
+      ran: ${{ steps.gate.outputs.run }}
+    # One release at a time: a migration and a deployment of two pushes never interleave.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+      MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+      # The standbys (docs/design/part-31.md 2.4): unset secrets are empty, and standby:migrate is
+      # then exactly db:migrate; once set, the standbys are migrated before their primaries, and the
+      # rows a migration inserts there are deleted again (STANDBY_SOURCE_URLS tells which).
+      STANDBY_URLS: ${{ secrets.STANDBY_URLS }}
+      STANDBY_REPLICATOR_URLS: ${{ secrets.STANDBY_REPLICATOR_URLS }}
+      STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}
+    steps:
+      - name: Check the secret
+        id: gate
+        run: |
+          if [ -n "$MIGRATOR_PLATFORM_DATABASE_URL" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "MIGRATOR_PLATFORM_DATABASE_URL is not set: migration skipped"; fi
+
+      # v4 (v4.4.0)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: steps.gate.outputs.run == 'true'
+
+      # v4 (v4.3.0)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        if: steps.gate.outputs.run == 'true'
+
+      # v4 (v4.4.0)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Migrate the hosted database
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm standby:migrate
+
+  # Main branch only, after the migration, and only when the owner has set the Vercel secrets
+  # (docs/HUMAN_TODO.md): deploys the commit that was tested to both Vercel projects.
+  deploy:
+    needs: [verify, e2e, migrate]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_CLIENT_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
+      VERCEL_ADMIN_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
+      # The North American client project (docs/design/part-31.md 2.20). The gate does not ask for
+      # it: while it is unset the last step is skipped and the rest deploys as before.
+      VERCEL_CLIENT_NA_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_NA_PROJECT_ID }}
+      MIGRATED: ${{ needs.migrate.outputs.ran }}
+    steps:
+      - name: Check the secrets and the migration
+        id: gate
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_CLIENT_PROJECT_ID" ] || [ -z "$VERCEL_ADMIN_PROJECT_ID" ]; then
+            echo "A Vercel secret is not set: deployment skipped"
+          elif [ "$MIGRATED" != "true" ]; then
+            echo "The migration did not run (needs.migrate.outputs.ran is not true): refusing to deploy before it"
+            exit 1
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # v4 (v4.4.0)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: steps.gate.outputs.run == 'true'
+        with:
+          ref: ${{ github.sha }}
+
+      # v4 (v4.3.0)
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1
+        if: steps.gate.outputs.run == 'true'
+
+      # v4 (v4.4.0)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install packages
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Deploy the client app
+        if: steps.gate.outputs.run == 'true'
+        env:
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
+        run: |
+          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          node tools/deploy/region-env.mjs --region eu
+          pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy the admin app
+        if: steps.gate.outputs.run == 'true'
+        env:
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
+        run: |
+          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      # Last: it rewrites the region in the checkout, and its failure must not hold back the EU.
+      - name: Deploy the North American client app
+        if: steps.gate.outputs.run == 'true'
+        env:
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_NA_PROJECT_ID }}
+        run: |
+          node tools/deploy/regions.mjs --region iad1
+          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          node tools/deploy/region-env.mjs --region na
+          pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
+          pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"

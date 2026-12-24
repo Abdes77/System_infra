@@ -242,7 +242,7 @@ describe('DEPLOY_MODE=test honoured: the hosts, the workspaces, signup', () => {
     expect(workspace.host).toBe(`${workspace.subdomain}.vercel.app`);
     const health = await app.fetch(request(APP, 'GET', '/api/health'));
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true });
+    expect(await health.json()).toEqual({ ok: true, region: 'eu' });
     // The platform address is APP_DOMAIN itself: a procedure of the app host answers there.
     expect((await client.as(null, APP).call('tenants.mine')).status).toBe(401);
     expect((await client.as(null, APP).call('branding.get')).status).toBe(404);

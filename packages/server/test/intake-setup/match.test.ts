@@ -419,6 +419,28 @@ describe('matching: fields', () => {
     ]);
   });
 
+  it('leaves a field of a unit or a legal entity alone, also when a person maps to it', () => {
+    for (const own of ['orgUnit', 'legalEntity'] as const) {
+      const objects = withOps(field(1, 'x_seller', 'Seller', { type: own }));
+      const w = { fields: [wish('a', 'Seller', { type: own }), wish('b', 'Seller')] };
+      const items = propose(w, objects);
+      expect(items.map((i) => [i.choice, i.detail, i.notes])).toEqual([
+        ['create', 'text', ['became_text', 'other_type_exists']],
+        ['create', 'text', ['other_type_exists']],
+      ]);
+      const made = setupOps(items, wishes(w), objects);
+      expect(made.problems).toEqual([]);
+      const added = made.batches.flat().map((op) => (op.op === 'add' ? op.object.body : op.op));
+      expect(added).toMatchObject([{ type: 'text' }, { type: 'text' }]);
+
+      const chosen = items.map((i): SetupItem => ({ ...i, choice: 'map', mapTo: id(1) }));
+      expect(setupOps(chosen, wishes(w), objects)).toMatchObject({
+        batches: [],
+        problems: items.map(({ key }) => ({ key, code: 'not_fitting' })),
+      });
+    }
+  });
+
   it('points a reference at the type its wish becomes', () => {
     const objects = withOps(
       type(1, 'x_boat', 'Boat', 'Boats'),

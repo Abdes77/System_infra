@@ -1,6 +1,8 @@
 // `tenants.export` (docs/ARCHITECTURE.md section 13; docs/design/part-11.md 4.6, T11FS07):
 // everything one tenant has, as a `.tar.gz` of format 2 in the ops store. The procedure checks the
-// tenant as before (an id that is no UUID: `VALIDATION`; an unknown tenant: `NOT_FOUND`), creates
+// tenant as before (an id that is no UUID: `VALIDATION`; an unknown tenant: `NOT_FOUND`; one of
+// another region than the control plane's: `CONFLICT` `other_region`, because its files are in its
+// own region's object store and an archive without them would look whole), creates
 // an operation of kind `export` requested by the staff member (`CONFLICT` `operation_open` while
 // one of the tenant is queued or running; `CONFLICT` `deletion_running` while its deletion runs)
 // after the tenant's own log row `staff_access.export` (`staffTenantDb`, T12GS02: when it cannot be
@@ -15,6 +17,8 @@ import {
   deletionRunning,
   LifecycleError,
   type Operation,
+  OTHER_REGION,
+  servedElsewhere,
 } from '../lifecycle/operations.ts';
 import { runOperationInline } from '../lifecycle/tick.ts';
 import { staffTenantDb } from '../tenant-access.ts';
@@ -30,11 +34,12 @@ export const tenantsExport = impl.tenants.export.handler(async ({ input, context
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
   const tenantId = input.tenantId.toLowerCase();
-  const [tenant] = await authDb('admin').query<{ id: string }>(
-    'select id::text as id from platform.tenants where id = $1::uuid',
+  const [tenant] = await authDb('admin').query<{ region: string }>(
+    'select region from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   if (!tenant) throw errors.NOT_FOUND();
+  if (servedElsewhere(tenant.region)) throw errors.CONFLICT({ data: { reason: OTHER_REGION } });
   // A tenant being deleted is not exported (its rows are going).
   if (await deletionRunning(tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'deletion_running' } });

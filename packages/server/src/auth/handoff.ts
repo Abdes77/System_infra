@@ -12,17 +12,29 @@
 // sign-in made when it was created), `handoffRefusal` is the acceptance rule both
 // `tenants.handoff` and the redeem route apply, and `invitedHere` says whether a person who is not
 // a member holds an open invitation to the tenant for their own verified address.
-import type { HandoffProof, SigninProof } from '@erp/db';
-import { platformApi } from '@erp/db';
+//
+// `createSsoSession` makes the session of a single sign-on on a tenant host (tenancy.md §6.1, §6.9)
+// with the same `sessionFor`; such a sign-in is never handed over (`handoffRefusal`).
+import { ID_PATTERN } from '@erp/config';
+import type { Handoff, HandoffProof, SigninProof } from '@erp/db';
+import { getTenantDb, isRegionalDeployment, platformApi } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import { makeSignature } from 'better-auth/crypto';
+import { servedHere } from '../regions/guard.ts';
+import { openConnection, SSO_METHOD, type SsoConnection } from '../sso/connections.ts';
+import { FEATURE_SSO } from '../sso/features.ts';
+import { SsoRefused } from '../sso/refusal.ts';
 import { createAuth } from './index.ts';
 import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
-import { hostOfMetadata } from './members.ts';
+import { hostOfMetadata, isMember } from './members.ts';
 import {
+  FEATURE_SIGNIN_POLICY,
   limitsFor,
+  mustUseSso,
   type PolicyOf,
+  type PolicyUser,
   policyOf,
+  runtimeFeatures,
   type SigninPolicy,
   satisfies,
 } from './signin-policy.ts';
@@ -40,7 +52,8 @@ export interface HandoffSession {
 
 interface SessionFields {
   tenantId: string;
-  handoffId: string;
+  /** The hand-off the session came from; none for a single sign-on. */
+  handoffId?: string;
   /** The redeeming hostname; the session hook stores it normalised (`auth.session.host`). */
   host: string | null;
   supportStaffId?: string;
@@ -51,10 +64,15 @@ interface SessionFields {
   remember?: boolean;
 }
 
+/**
+ * Creates the session and its cookie. `confirm` runs once the row exists: when it throws, the row is
+ * deleted again and no cookie is made.
+ */
 async function sessionFor(
   userId: string,
   fields: SessionFields,
   auth: ClientAuth | undefined,
+  confirm?: () => Promise<void>,
 ): Promise<HandoffSession> {
   const context = await instanceOf(auth ?? createAuth()).$context;
   // With an expiry of its own, every given field is taken as it is (`overrideAll`).
@@ -64,6 +82,14 @@ async function sessionFor(
     fields as unknown as Record<string, unknown>,
     fields.expiresAt !== undefined,
   );
+  if (confirm) {
+    try {
+      await confirm();
+    } catch (error) {
+      await context.internalAdapter.deleteSession(session.token);
+      throw error;
+    }
+  }
   const cookie = context.authCookies.sessionToken;
   const signed = `${session.token}.${await makeSignature(session.token, context.secret)}`;
   const maxAge = fields.expiresAt
@@ -123,10 +149,40 @@ export async function createHandoffSession(
   return sessionFor(userId, { tenantId, handoffId, host, ...carried }, auth);
 }
 
+/**
+ * The session of a person who came in through the tenant's single sign-on (design part 12, 2.17 rule
+ * 4 and 2.20; tenancy.md §6.1, §6.9): for `tenantId` and `host`, the tenant host of the request, with
+ * `methods = ['sso']`, signed in now, without "Stay signed in". The session hook refuses it without a
+ * tenant or a host, and where the policy does not accept `sso` (an `APIError`).
+ *
+ * `connection` is the one the sign-in began with. It is read again once the row exists: when it is no
+ * longer active, or was changed meanwhile, the row is deleted and `SsoRefused`
+ * (`sso_connection_changed`) is thrown. A connection switched off after that read ends the session
+ * through the handler of `sso.connection.disabled`, which runs after the change and so sees the row.
+ */
+export async function createSsoSession(
+  userId: string,
+  tenantId: string,
+  host: string,
+  connection: Pick<SsoConnection, 'id' | 'version'>,
+  auth?: ClientAuth,
+): Promise<HandoffSession> {
+  return sessionFor(
+    userId,
+    { tenantId, host, methods: [SSO_METHOD], authenticatedAt: new Date(), remember: false },
+    auth,
+    async () => {
+      const open = await getTenantDb(tenantId).read((tx) => openConnection(tx, connection));
+      if (!open) throw new SsoRefused('sso_connection_changed');
+    },
+  );
+}
+
 /** The codes the session hook refuses a session with (./signin-hooks.ts). */
 export const HANDOFF_HOOK_REFUSALS: readonly string[] = [
   'second_factor_required',
   'method_not_allowed',
+  'sso_required',
   'policy_changed',
 ];
 
@@ -168,13 +224,18 @@ export type HandoffRefusal = 'policy' | 'second-factor';
  * `now − authenticatedAt` is within the idle limit of its choice (`remember` only selects one the
  * policy offers) and within the total limit. Null when accepted; `second-factor` when only the
  * required second factor is missing; `policy` otherwise (a refused first factor, or a sign-in too
- * old for the limits). A sign-in time in the future is refused too.
+ * old for the limits). A sign-in time in the future is refused too. A single sign-on is never handed
+ * over (tenancy.md §6.9): it proves the person to one tenant only. So a person (`user`, passed by
+ * every caller) of whom the policy requires company sign-on is always refused (`policy`).
  */
 export function handoffRefusal(
   policy: SigninPolicy,
   proof: SigninProof,
   now: Date = new Date(),
+  user?: PolicyUser,
 ): HandoffRefusal | null {
+  if (proof.methods.includes(SSO_METHOD)) return 'policy';
+  if (user && mustUseSso(policy, user)) return 'policy';
   // One of the carried first factors must be accepted (as `satisfies` and the session hook
   // read it): a sign-in that holds the emailed code and a registered passkey meets a
   // passkeys-only policy (design 2.11).
@@ -205,6 +266,27 @@ export function handoffPolicy(
 ): Promise<PolicyOf> {
   const deps = depsOf(auth ?? createAuth());
   return policyOf(tenantId, features ? { ...deps, tenantFeatures: async () => features } : deps);
+}
+
+/**
+ * `handoffPolicy` for a place that may name a workspace of another region (the platform address;
+ * docs/design/part-31.md 2.18). `region` is the tenant's, as `resolveWorkspace` answered it. Of a
+ * tenant served elsewhere only the features are read, once and from the platform: without
+ * `signin.policy` and `signin.sso` they are all its policy needs; with either, its row or its
+ * connections lie in a database this deployment does not open, so the answer is null and the
+ * workspace's own side decides.
+ */
+export async function handoffPolicyFor(
+  tenantId: string,
+  region: string,
+  auth?: ClientAuth,
+): Promise<PolicyOf | null> {
+  if (servedHere(region)) return handoffPolicy(tenantId, auth);
+  const deps = depsOf(auth ?? createAuth());
+  const features = await (deps.tenantFeatures ?? runtimeFeatures)(tenantId);
+  if (features.includes(FEATURE_SIGNIN_POLICY) || features.includes(FEATURE_SSO)) return null;
+  // The features just read, not read again: a key switched on meanwhile opens nothing.
+  return policyOf(tenantId, { ...deps, tenantFeatures: async () => features });
 }
 
 /**
@@ -273,6 +355,38 @@ export function founderProof(
   if (accepted || !verified || !proven) return proof;
   if (!policy.methods.includes('email-code')) return proof;
   return { ...proof, methods: ['email-code', ...proof.methods] };
+}
+
+/**
+ * The founder's rule at the redeem of a `self` hand-off (docs/contracts/tenancy.md §6.3), asked
+ * after `handoffRefusal` refused `carried`: the platform address could not read this workspace's
+ * policy, so what `signup.status` does for a founder in its own region (`founderProof`) is done
+ * here. Only in a regional deployment, and only when `signups` (the values of the URL's `signup`)
+ * is one id of a provisioned signup of this hand-off's tenant and user, no stored policy is in
+ * force (`version` 0), the person is a member (a founder who was removed and only invited again
+ * comes in as any invited person does) and their address is verified now. The sign-in to go on
+ * with, which `policy` accepts of `user` (the hand-off's), or null: the refusal stands. So a single
+ * sign-on, and a person who must use one, stay refused (`handoffRefusal`). `handoff` is one of the
+ * redeeming host's tenant.
+ */
+export async function founderAtRedeem(
+  signups: readonly string[],
+  handoff: Pick<Handoff, 'tenantId' | 'userId'>,
+  { policy, version }: PolicyOf,
+  carried: SigninProof,
+  user: PolicyUser,
+  auth?: ClientAuth,
+): Promise<SigninProof | null> {
+  if (!isRegionalDeployment() || version !== 0) return null;
+  const [signupId] = signups;
+  if (signups.length !== 1 || signupId === undefined || !ID_PATTERN.test(signupId)) return null;
+  const signup = await platformApi().signup_get(signupId);
+  if (signup?.status !== 'provisioned') return null;
+  if (signup.tenantId !== handoff.tenantId || signup.userId !== handoff.userId) return null;
+  if (!(await isMember(handoff.tenantId, handoff.userId, auth))) return null;
+  if (!(await addressVerified(handoff.userId, auth))) return null;
+  const proof = founderProof(policy, carried, true, version);
+  return handoffRefusal(policy, proof, new Date(), user) === null ? proof : null;
 }
 
 /** The end of a support session that starts now: one hour later. */

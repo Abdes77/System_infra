@@ -1,7 +1,19 @@
 // The in-memory cache. One QueryClient per provider, no persistence plug-in, no `localStorage`,
 // no IndexedDB: the cache dies with the page. `clearRuntimeCache()` empties it when it could
 // show the wrong user's data (sign-out, tenant switch, a new `permissionsVersion`).
-import { type Query, QueryClient } from '@tanstack/react-query';
+// A client with offline use (docs/design/part-21.md 2.13, 2.14; `serveOffline`) also knows which of
+// its queries hold what this device answered, so that nothing of it is shown once the offline
+// window has closed and the device copy never stores it as an answer of the server.
+import {
+  hashKey,
+  onlineManager,
+  type Query,
+  QueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
+import type { Connection } from '../offline/connection.ts';
+import type { OfflineRuntime } from '../offline-app/runtime.ts';
+import { errorCodeOf } from './errors.ts';
 import { ME_KEY } from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
@@ -101,6 +113,195 @@ export function createRuntimeQueryClient(options: RuntimeQueryClientOptions = {}
   if (options.feed) feedOn.add(client);
   return client;
 }
+
+// ---------- offline use ----------
+
+/** The clients with offline use, and the defaults they had before it. */
+const served = new WeakMap<
+  QueryClient,
+  { offline: OfflineRuntime; before: ReturnType<QueryClient['getDefaultOptions']>; stop(): void }
+>();
+
+/** Offline runtimes taken away from their client: a read begun before that asks them no more. */
+const ended = new WeakSet<OfflineRuntime>();
+
+/** True when offline use through `offline` ended (`serveOffline` without it). */
+export const hasEnded = (offline: OfflineRuntime): boolean => ended.has(offline);
+
+/** The offline runtime `client` reads through, if any (`serveOffline`). */
+export const offlineOf = (client: QueryClient): OfflineRuntime | undefined =>
+  served.get(client)?.offline;
+
+/** The poll period `interval`, or no polling while `client` has offline use and no connection. */
+export const pollEvery = (client: QueryClient, interval: number): number | false =>
+  offlineOf(client)?.connection.state() === 'offline' ? false : interval;
+
+/**
+ * Gives `client` offline use (design 2.14), or takes it away (`undefined`): its queries run
+ * whatever the browser says of the network, so that their query functions can answer from this
+ * device; they do not poll while the connection is `offline`, and they are read again when it
+ * returns. Safe to call on every render. Call `gateFeedPolling` before it.
+ */
+export function serveOffline(client: QueryClient, offline: OfflineRuntime | undefined): void {
+  const held = served.get(client);
+  if (offline) ended.delete(offline);
+  if (held && offline) {
+    held.offline = offline;
+    return;
+  }
+  if (held) {
+    held.stop();
+    ended.add(held.offline);
+    served.delete(client);
+    client.setDefaultOptions(held.before);
+    emptyWithoutOffline(client);
+  }
+  if (!offline) return;
+  const before = client.getDefaultOptions();
+  const interval: IntervalOption = before.queries?.refetchInterval;
+  client.setDefaultOptions({
+    ...before,
+    queries: {
+      ...before.queries,
+      networkMode: 'always',
+      // TanStack Query turns this off by itself for `networkMode: 'always'`.
+      refetchOnReconnect: before.queries?.refetchOnReconnect ?? true,
+      refetchInterval: (query) => {
+        if (offlineOf(client)?.connection.state() === 'offline') return false;
+        return typeof interval === 'function' ? interval(query) : interval;
+      },
+    },
+  });
+  const stop = client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    if (!event.action.manual) answeredByServer(event.query);
+  });
+  served.set(client, { offline, before, stop });
+}
+
+/** Queries on screen that `emptyWithoutOffline` emptied, until `rereadEmptied` reads them. */
+const emptied = new WeakMap<QueryClient, Set<Query>>();
+
+/**
+ * Offline use ended: what this device answered, and what the server refused, may not be shown any
+ * more, and no window is asked for it from now on. Such queries lose their data before anything
+ * renders again; those on screen are read from the server by `rereadEmptied`.
+ */
+function emptyWithoutOffline(client: QueryClient): void {
+  const marked = client
+    .getQueryCache()
+    .getAll()
+    .filter((query) => deviceHeld.has(query) || refused.has(query));
+  const again = new Set<Query>();
+  for (const query of marked) {
+    deviceHeld.delete(query);
+    refused.delete(query);
+    if (query.getObserversCount() === 0) {
+      client.getQueryCache().remove(query);
+    } else {
+      query.reset();
+      again.add(query);
+    }
+  }
+  if (again.size > 0) emptied.set(client, again);
+}
+
+/** Reads the emptied queries again: call it once they have the options without offline use. */
+export function rereadEmptied(client: QueryClient): void {
+  const queries = emptied.get(client);
+  if (!queries) return;
+  emptied.delete(client);
+  void client.refetchQueries({ type: 'active', predicate: (query) => queries.has(query) });
+}
+
+/** Stops and starts the polling of `client`'s mounted queries as `connection` changes. */
+export const followPolling = (client: QueryClient, connection: Connection): (() => void) =>
+  connection.subscribe(() => retime(client));
+
+/**
+ * Makes TanStack Query's `onlineManager` follow `connection` (`online` and `weak` are online) in
+ * place of the browser's events, which say "online" on a dead Wi-Fi. Returns the way back to them.
+ */
+export function followConnection(connection: Connection): () => void {
+  onlineManager.setEventListener((setOnline) => {
+    setOnline(connection.state() !== 'offline');
+    return connection.subscribe((state) => setOnline(state !== 'offline'));
+  });
+  return () => {
+    // What TanStack Query does by itself.
+    onlineManager.setEventListener((setOnline) => {
+      if (typeof window === 'undefined') return undefined;
+      const online = () => setOnline(true);
+      const offline = () => setOnline(false);
+      window.addEventListener('online', online);
+      window.addEventListener('offline', offline);
+      return () => {
+        window.removeEventListener('online', online);
+        window.removeEventListener('offline', offline);
+      };
+    });
+    onlineManager.setOnline(true);
+  };
+}
+
+/** Fetches (by their promise) of which some answer did not come from the server. */
+const localFetches = new WeakSet<Promise<unknown>>();
+/** Queries that hold what this device answered (its stores), not the server. */
+const deviceHeld = new WeakSet<Query>();
+/** Queries whose last answer of the server was a refusal. */
+const refused = new WeakSet<Query>();
+/** Answers that say the user may not have (or no longer has) what the query asks for. */
+const REFUSALS = new Set([
+  'UNAUTHENTICATED',
+  'SIGNIN_REQUIRED',
+  'FORBIDDEN',
+  'NETWORK_NOT_ALLOWED',
+  'NOT_FOUND',
+  'VALIDATION',
+  'TENANT_LOCKED',
+]);
+
+/** The query of `key` in `client`'s cache. */
+export const queryOf = (client: QueryClient, key: QueryKey): Query | undefined =>
+  client.getQueryCache().get(hashKey(key));
+
+/** The fetch `fetch` was answered from the cache, or (`device`) from this device's stores. */
+export function noteLocalAnswer(
+  query: Query,
+  fetch: Promise<unknown> | undefined,
+  device: boolean,
+): void {
+  if (fetch) localFetches.add(fetch);
+  if (device) deviceHeld.add(query);
+}
+
+/** The server answered `query` with an error: after a refusal nothing kept may answer for it. */
+export function noteServerError(query: Query, error: unknown): void {
+  if (REFUSALS.has(errorCodeOf(error) ?? '')) refused.add(query);
+}
+
+/** True when the server refused `query` and has not answered it since. */
+export const wasRefused = (query: Query): boolean => refused.has(query);
+
+/**
+ * Asked while a success of a fetch of `query` is notified: true when all the query holds now
+ * is the server's answer.
+ */
+export function answeredByServer(query: Query): boolean {
+  if (query.promise && localFetches.has(query.promise)) return false;
+  // One more page of a list says nothing of the pages before it.
+  if (query.state.fetchMeta?.fetchMore) return !deviceHeld.has(query);
+  deviceHeld.delete(query);
+  refused.delete(query);
+  return true;
+}
+
+/**
+ * True when the data `query` holds may not be shown: the server refused it, or it came from this
+ * device and the offline window has closed.
+ */
+export const isWithheld = (query: Query, offline: OfflineRuntime): boolean =>
+  refused.has(query) || (deviceHeld.has(query) && !offline.source.open());
 
 // ---------- the own-write window ----------
 

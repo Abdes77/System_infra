@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { shutdown } from '../../../apps/client/server/index.ts';
-import { hostRequest } from '../lib.mjs';
+import { hostRequest, keepAliveAgent } from '../lib.mjs';
 import { createLoad, MIX, percentiles } from '../load.mjs';
 import { cacheControl, createSwitchProxy, fileOf } from '../proxy.mjs';
 import { nextBuildId } from '../upgrade.mjs';
@@ -90,6 +90,34 @@ describe('switch proxy', () => {
     expect(proxy.inFlight('A')).toBe(0);
   });
 
+  it('names the build in a 502 and counts the failed request as over', async () => {
+    const { proxy, port } = await proxyOn();
+    const gone = createServer();
+    const apiPort = await listen(gone);
+    await new Promise((r) => gone.close(r));
+    proxy.use({ name: 'A', dir: buildDir('A'), apiPort });
+    const answer = await hostRequest(port, `acme.localhost:${port}`, '/api/x');
+    expect(answer.status).toBe(502);
+    expect(answer.text).toContain('proxy: A failed:');
+    expect(answer.headers['x-rehearsal-build']).toBe('A');
+    expect(proxy.inFlight('A')).toBe(0);
+  });
+
+  it('opens a new connection instead of using one the API is about to close', async () => {
+    const { proxy, port } = await proxyOn();
+    const a = await api('A');
+    a.server.keepAliveTimeout = 2_000;
+    let connections = 0;
+    a.server.on('connection', () => connections++);
+    proxy.use({ name: 'A', dir: buildDir('A'), apiPort: a.port });
+    const host = `acme.localhost:${port}`;
+    expect((await hostRequest(port, host, '/api/x')).status).toBe(200);
+    // The API says `timeout=2` and closes after 3 s at the latest; from 1 s on it is not used.
+    await new Promise((r) => setTimeout(r, 1_300));
+    expect((await hostRequest(port, host, '/api/x')).status).toBe(200);
+    expect(connections).toBe(2);
+  });
+
   it('keeps every request inside the build folder', () => {
     const dir = buildDir('C');
     expect(fileOf(dir, '/index.html')).toBe(join(dir, 'index.html'));
@@ -97,6 +125,26 @@ describe('switch proxy', () => {
     expect(fileOf(dir, '/%2e%2e/%2e%2e/etc/passwd')).toBeNull();
     expect(fileOf(dir, '/assets')).toBeNull();
     expect(cacheControl('/sw.js')).toBe('no-cache');
+  });
+});
+
+describe('keepAliveAgent', () => {
+  it('uses a connection again, drops an idle one, and cuts no slow request', async () => {
+    const { server, port } = await api('A', 300);
+    let connections = 0;
+    server.on('connection', () => connections++);
+    const patient = keepAliveAgent(1, 60_000);
+    cleanups.push(() => patient.destroy());
+    for (let i = 0; i < 2; i++) await hostRequest(port, 'localhost', '/x', { agent: patient });
+    expect(connections).toBe(1);
+
+    const quick = keepAliveAgent(1, 50);
+    cleanups.push(() => quick.destroy());
+    const slow = await hostRequest(port, 'localhost', '/api/slow', { agent: quick });
+    expect(`${slow.status} ${slow.text}`).toBe('200 A');
+    await new Promise((r) => setTimeout(r, 200));
+    await hostRequest(port, 'localhost', '/x', { agent: quick });
+    expect(connections).toBe(3);
   });
 });
 

@@ -308,6 +308,26 @@ describe('the deletion operation', () => {
     expect(res.data).toMatchObject({ data: { issues: [{ code: 'not_closed' }] } });
   });
 
+  it('fails with other_region for a tenant another region serves, before anything is written (TS7B-F4)', async () => {
+    const far = await newTenant('dlf');
+    const file = await storeFile(far.tenantId, 'bytes in another region');
+    // `ca` has no deployment of its own: the one of `na` serves it.
+    for (const region of ['na', 'ca']) {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenants set region = $2 where id = $1::uuid', [
+          far.tenantId,
+          region,
+        ]),
+      );
+      const op = await createOperation(far.tenantId, 'delete');
+      expect((await runToEnd(op.id, { runner: createDeleteRunner() })).state).toBe('failed');
+      expect((await operationRow(op.id))?.error_code).toBe('other_region');
+      expect(await registered(far.tenantId)).toEqual([]);
+      expect(await stores.objects.read({ tenantId: far.tenantId, fileId: file })).not.toBeNull();
+      expect(await platformCount('platform.tenants where id = $1::uuid', far.tenantId)).toBe(1);
+    }
+  });
+
   it('fails with restore_open while a restore run is open, and the procedure refuses', async () => {
     const run = newId();
     await withConn('migrator', 'platform', (c) =>

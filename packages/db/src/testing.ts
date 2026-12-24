@@ -340,7 +340,7 @@ export async function poolProbe<R extends Row = Row>(
   const as = role ?? currentDbRole();
   const rows =
     opts?.copy === 'reporting'
-      ? await reportingPool(databaseId).unsafe(text)
+      ? await (await reportingPool(databaseId)).unsafe(text)
       : await tenantStatement(
           await openTenantPool(databaseId, as),
           databaseId,
@@ -480,6 +480,17 @@ export function unsafeDbEnv(kind: 'superuser' | 'owner'): Record<string, string>
     }
   }
   return out;
+}
+
+/**
+ * Environment of a worker entry whose queue is a closed port: it starts and keeps trying, and takes
+ * no job of the shared test database. Merge it over the environment of the entry.
+ */
+export function closedQueueEnv(): Record<string, string> {
+  const names = Object.keys(process.env).filter((name) =>
+    /^DISPATCH_TENANT_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name),
+  );
+  return Object.fromEntries(names.map((name) => [name, 'postgres://nobody:none@127.0.0.1:1/none']));
 }
 
 /** A `withTempObjects` session: `query` sends a statement as it is; `attempt` isolates one. */

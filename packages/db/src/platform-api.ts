@@ -74,12 +74,17 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
   'SIGNUP_NOT_STARTED',
+  'SIGNUP_PROVISIONED',
+  'REGION_CLOSED',
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
   'NO_DATABASE',
   'DATABASE_IN_USE',
   'DATABASE_NOT_ACTIVE',
+  'INVALID_HOUR',
+  'INVALID_COUNT',
+  'INVALID_RANGE',
 ]);
 
 /**
@@ -455,6 +460,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         }),
       );
     },
+    async billing_notices_claim_region(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_notices_claim_region($1::text, $2::int)',
+        [region, limit],
+      );
+      return list.map(
+        (r): BillingNotice => ({
+          tenantId: r.tenant_id as string,
+          key: r.key as string,
+          kind: r.kind as BillingNoticeKind,
+        }),
+      );
+    },
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
     },
@@ -510,6 +528,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         offerId,
       ]);
       return signupOf(r as Row);
+    },
+    async regions_open() {
+      const result = await rows('select id from platform_api.regions_open()');
+      return result.map((r) => r.id as string);
+    },
+    async signup_set_region(signupId, region) {
+      await rows('select platform_api.signup_set_region($1::uuid, $2::text)', [signupId, region]);
     },
     async signup_mark_trial(signupId, ipHash) {
       const r = await first('select platform_api.signup_mark_trial($1::uuid, $2::text) as marked', [
@@ -675,6 +700,32 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return Number((r as Row).deleted);
     },
+    async signin_sessions_end_method(tenantId, method) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_method($1::uuid, $2::text) as ended',
+        [tenantId, method],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_sso_required(input) {
+      const r = await first(
+        `select platform_api.signin_sessions_sso_required($1::uuid, ${textArray(2)}, $3::uuid,
+           ${textArray(4)}, $5::boolean, $6::int, $7::int, $8::int, $9::text, $10::boolean) as ended`,
+        [
+          input.tenantId,
+          jsonText(input.domains),
+          input.exemptUserId,
+          jsonText(input.methods),
+          input.secondFactor,
+          input.idleSeconds,
+          input.rememberIdleSeconds,
+          input.absoluteSeconds,
+          input.keepToken,
+          input.dryRun,
+        ],
+      );
+      return Number((r as Row).ended);
+    },
     async signin_handoff_create(userId, tenantId, proof) {
       const r = (await first(
         `select * from platform_api.signin_handoff_create($1::uuid, $2::uuid, ${textArray(3)},
@@ -731,6 +782,32 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         monthSum: Number(r.month_sum),
       }));
     },
+    async api_key_usage_add(tenantId, keyId, hour, calls, errors, address) {
+      await rows(
+        `select platform_api.api_key_usage_add($1::uuid, $2::uuid, $3::timestamptz, $4::int,
+           $5::int, $6::text)`,
+        [tenantId, keyId, iso(hour), calls, errors, address],
+      );
+    },
+    async api_key_usage_of(tenantId, from, to) {
+      const found = await rows(
+        'select * from platform_api.api_key_usage_of($1::uuid, $2::timestamptz, $3::timestamptz)',
+        [tenantId, iso(from), iso(to)],
+      );
+      return found.map((r) => ({
+        keyId: r.key_id as string,
+        hour: r.hour as Date,
+        calls: Number(r.calls),
+        errors: Number(r.errors),
+        addresses: r.addresses as string[],
+      }));
+    },
+    async api_key_usage_prune(tenantId) {
+      const r = await first('select platform_api.api_key_usage_prune($1::uuid) as deleted', [
+        tenantId,
+      ]);
+      return Number((r as Row).deleted);
+    },
     async funnel_track(signupId, tenantId, event: FunnelEvent) {
       const r = await first(
         'select platform_api.funnel_track($1::uuid, $2::uuid, $3::text) as recorded',
@@ -743,6 +820,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         after,
         limit,
       ]);
+      return result.map((r) => Object.values(r)[0] as string);
+    },
+    async sweep_region_tenants(region, after, limit) {
+      const result = await rows(
+        'select * from platform_api.sweep_region_tenants($1::text, $2::uuid, $3::int)',
+        [region, after, limit],
+      );
       return result.map((r) => Object.values(r)[0] as string);
     },
     async job_cursor_get(name) {
@@ -968,6 +1052,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return ((r as Row).preset as string | null) ?? null;
     },
+    async knowledge_playbook_published(segment) {
+      const r = await first(
+        'select version, document from platform_api.knowledge_playbook_published($1::text)',
+        [segment],
+      );
+      return r ? { version: Number(r.version), document: r.document as Json } : null;
+    },
     async schedule_route_claim(tenantId, kind, externalId, connectionId) {
       await rows(
         'select platform_api.schedule_route_claim($1::uuid, $2::text, $3::text, $4::uuid)',
@@ -1000,6 +1091,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         acceptsNew: r.accepts_new as boolean,
         touchedAt: r.touched_at as Date | null,
       }));
+    },
+    async database_region(databaseId) {
+      const r = await first('select platform_api.database_region($1::text) as region', [
+        databaseId,
+      ]);
+      return (r?.region as string | null | undefined) ?? null;
     },
     async database_endpoint(databaseId) {
       const r = await first('select platform_api.database_endpoint($1::text) as sealed', [

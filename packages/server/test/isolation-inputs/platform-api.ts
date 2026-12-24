@@ -10,6 +10,8 @@ const FOREIGN: IdKind[] = ['memberRowId', 'invitationId', 'subscriptionId'];
 
 const HOUR = 3_600_000;
 const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+/** The start of the current UTC hour. */
+const wholeHour = (): string => new Date(Math.floor(Date.now() / HOUR) * HOUR).toISOString();
 const k1Email = (): string => `k1.${newId().slice(-12)}@example.test`;
 /** The SHA-256 (hex) of a text, as OAuth states are stored. */
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -25,6 +27,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
   billing_notices_claim:
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
+  billing_notices_claim_region:
+    'the due billing notices of every tenant a region serves claimed once (migration 3110): takes a region and no tenant id, answers tenant id, notice key and kind',
 };
 
 export const functions: PlatformInputs = {
@@ -118,6 +122,15 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => newId() },
     ],
   },
+  // The region of a signup (migration 3110): B's own signup is provisioned and refused
+  // (`SIGNUP_PROVISIONED`), B's ids of another kind name no signup (`SIGNUP_NOT_FOUND`); nothing
+  // changes. The region id names no tenant.
+  signup_set_region: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'text', value: () => 'eu' },
+    ],
+  },
   // The trial without card (migration 0643): B's signup id marks nothing (B's signup is
   // provisioned, so the answer is false and nothing changes); B's ids of another kind name no
   // signup. The network address hash names no tenant.
@@ -156,6 +169,12 @@ export const functions: PlatformInputs = {
   // run in a transaction that is rolled back (they act on every tenant of the shared database).
   billing_advance: { args: [{ type: 'int', value: () => 0 }] },
   billing_notices_claim: { args: [{ type: 'int', value: () => 0 }] },
+  billing_notices_claim_region: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 0 },
+    ],
+  },
   // A notice marked sent (migration 0644): the tenant id is the one the mail job passes with the
   // key it claimed, as for `billing_set_past_due`; B's ids of another kind name no notice and
   // change nothing.
@@ -205,6 +224,30 @@ export const functions: PlatformInputs = {
   usage_now: {
     args: [{ type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN }],
   },
+  // The hourly use of the API keys (T09AS01, migration 0901): like usage_add and usage_now each
+  // function takes a tenant id and trusts the caller (tenancy.md §3); an id of another kind names
+  // no tenant: the add is refused by the foreign key, the read answers no row and the prune deletes
+  // none. The key id is free inside the tenant: with B's id as A's key id the add writes A's row only.
+  api_key_usage_add: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId'] },
+      { type: 'timestamptz', value: () => wholeHour() },
+      { type: 'int', value: () => 1 },
+      { type: 'int', value: () => 0 },
+      { type: 'text', value: () => '192.0.2.1' },
+    ],
+  },
+  api_key_usage_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => later(-24 * HOUR) },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  api_key_usage_prune: {
+    args: [{ type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN }],
+  },
   funnel_track: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
@@ -218,6 +261,15 @@ export const functions: PlatformInputs = {
       { type: 'int', value: () => 5 },
     ],
     // It lists active tenant ids after the given one, for scheduled jobs, whatever that id is.
+    trusted: FOREIGN,
+  },
+  sweep_region_tenants: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
+    // As `sweep_tenants`: active tenant ids after the given one, whatever that id is.
     trusted: FOREIGN,
   },
   job_cursor_get: {
@@ -1054,6 +1106,30 @@ export const functions: PlatformInputs = {
       { type: 'boolean', value: () => true },
     ],
   },
+  // A's tenant id with B's swapped in. It is no dry run, so the method is one no seeded session
+  // holds (`sso`): nothing of B (or of A) ends.
+  signin_sessions_end_method: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'sso' },
+    ],
+  },
+  // A dry run, as `signin_sessions_apply_policy`: it counts, and changes nothing even with B's
+  // tenant id.
+  signin_sessions_sso_required: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text[]', value: () => '{example.test}' },
+      { type: 'uuid', value: () => null },
+      { type: 'text[]', value: () => '{email-code}' },
+      { type: 'boolean', value: () => false },
+      { type: 'int', value: () => 3600 },
+      { type: 'int', value: () => null },
+      { type: 'int', value: () => 86400 },
+      { type: 'text', value: (t) => t.sessionToken },
+      { type: 'boolean', value: () => true },
+    ],
+  },
   signin_handoff_create: {
     args: [
       { type: 'uuid', value: (t) => t.ownerId },
@@ -1153,6 +1229,19 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Industry playbooks (TKNW2S02). A published playbook is platform data of no tenant, read by its
+  // segment: the segment `k1-<tenant id>` (a valid one) carries A's id, and with B's id in its
+  // place the call answers only the playbook of the segment so named, nothing of B's.
+  knowledge_playbook_published: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // Calendly routes (TSCHS03b). The world plants for each tenant the route `test` /
   // `k1-sroute-<tenant id>` of a connection with the id of its record. With B's tenant id and A's
   // key the claim is ROUTE_TAKEN and the release finds no row of B's; with A's tenant id and B's
@@ -1208,6 +1297,13 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The region of a database id, whatever its state (migration 3113): as above, no id of a tenant
+  // names a database, so each swap answers null.
+  database_region: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
@@ -1228,4 +1324,6 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // The open region ids (migration 3110): no argument, no tenant, the same for every caller.
+  regions_open: { args: [] },
 };

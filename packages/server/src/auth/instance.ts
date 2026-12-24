@@ -35,6 +35,8 @@ import {
   securityNoticeMessage,
   signInCodeMessage,
 } from '../emails/index.ts';
+// A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
+import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import {
   deleteVerification,
   functionAdapter,
@@ -43,6 +45,7 @@ import {
 import { afterAnswer, answering } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
 import { cancelInvitation, type RequestActor, recordChange } from './changes.ts';
+import { sameCodeRefusal } from './code-refusal.ts';
 import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
   clearPasswordTries,
@@ -99,6 +102,9 @@ export const CODE_SECONDS = 10 * 60;
 export const SUPPORT_SESSION_SECONDS = 60 * 60;
 const CODE_ATTEMPTS = 3;
 const INVITATION_SECONDS = 7 * DAY;
+
+/** The actor of a server-side change made for no signed-in person (the tenant's directory). */
+export const changeActor = new AsyncLocalStorage<RequestActor>();
 
 /** The tenant `provisionOrganization` is creating an organization for, while it runs. */
 export const provisioning = new AsyncLocalStorage<{ tenantId: string }>();
@@ -371,10 +377,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
   } = {};
 
   /**
-   * The actor of a change: the signed-in user of the current request, else `fallbackUserId`
-   * (the owner for provisioning, the new member for a server-side addition).
+   * The actor of a change: the one the server gave (`changeActor`), else the signed-in user of the
+   * current request, else `fallbackUserId` (the owner for provisioning, the new member for a
+   * server-side addition).
    */
   async function currentActor(fallbackUserId: string | null): Promise<RequestActor> {
+    const given = changeActor.getStore();
+    if (given) return given;
     const headers = requestScope.getStore()?.headers;
     type Found = { user?: { id?: string }; session?: { supportStaffId?: string | null } } | null;
     const input = { headers, query: { disableRefresh: true } } as never;
@@ -858,40 +867,47 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
           },
           // A new member starts with the roles of the invitation and no others: what an earlier
           // membership left (a removal cut short, a role given while it ran) goes first.
-          async beforeAcceptInvitation({ invitation, user }) {
-            const { organizationId } = invitation;
-            const db = getTenantDb(organizationId);
-            const actor = await currentActor(user.id);
-            // Whoever made the invitation must still cover its roles as they are now (design part
-            // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
-            // open any more: nobody becomes a member without the roles they were promised.
-            const roleIds = roleIdsOf(invitation.role);
-            if (roleIds.length > 0) {
-              const held = await getUserRoleIds(db, invitation.inviterId);
-              const delegation = await delegationOf(organizationId);
-              if (!(await inviterCovers(delegation, invitation, held))) {
-                await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
-                  const { adapter } = (await self.instance?.$context) ?? {};
-                  const where = [
-                    { field: 'id', value: invitation.id },
-                    { field: 'status', value: from },
-                  ];
-                  const set = { status: to };
-                  return Boolean(
-                    await adapter?.incrementOne({ model: 'invitation', where, increment: {}, set }),
-                  );
-                });
-                throw new APIError('BAD_REQUEST', {
-                  code: 'INVITATION_NOT_FOUND',
-                  message: 'Invitation not found',
-                });
+          // Nothing is accepted yet: a tenant database lost here is noted (./unavailable.ts).
+          beforeAcceptInvitation: ({ invitation, user }) =>
+            noting(async () => {
+              const { organizationId } = invitation;
+              const db = getTenantDb(organizationId);
+              const actor = await currentActor(user.id);
+              // Whoever made the invitation must still cover its roles as they are now (design part
+              // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
+              // open any more: nobody becomes a member without the roles they were promised.
+              const roleIds = roleIdsOf(invitation.role);
+              if (roleIds.length > 0) {
+                const held = await getUserRoleIds(db, invitation.inviterId);
+                const delegation = await delegationOf(organizationId);
+                if (!(await inviterCovers(delegation, invitation, held))) {
+                  await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
+                    const { adapter } = (await self.instance?.$context) ?? {};
+                    const where = [
+                      { field: 'id', value: invitation.id },
+                      { field: 'status', value: from },
+                    ];
+                    const set = { status: to };
+                    return Boolean(
+                      await adapter?.incrementOne({
+                        model: 'invitation',
+                        where,
+                        increment: {},
+                        set,
+                      }),
+                    );
+                  });
+                  throw new APIError('BAD_REQUEST', {
+                    code: 'INVITATION_NOT_FOUND',
+                    message: 'Invitation not found',
+                  });
+                }
               }
-            }
-            const isMemberNow = () => hasMember({ organizationId, userId: user.id });
-            await clearLeftRoles(db, actor, user.id, isMemberNow);
-            // So do the units and groups such a removal left: role rules read them.
-            if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
-          },
+              const isMemberNow = () => hasMember({ organizationId, userId: user.id });
+              await clearLeftRoles(db, actor, user.id, isMemberNow);
+              // So do the units and groups such a removal left: role rules read them.
+              if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
+            }),
           async afterAcceptInvitation({ invitation, member, user }) {
             const actor = await currentActor(user.id);
             await recordChange(
@@ -910,11 +926,14 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             // nothing, also when another invitation made them a member again. Roles somebody gave
             // them since they became a member stay. Whether the inviter covers the roles is asked
             // again there: when they lost that since the look before, the member gets none of them.
+            // Where the tenant's directory decides their roles (docs/design/part-12.md 2.22), the
+            // invitation gives none: `recomputeMembers` below does.
+            const db = getTenantDb(member.organizationId);
             const roleIds = roleIdsOf(invitation.role);
             if (roleIds.length > 0) {
-              const db = getTenantDb(member.organizationId);
+              const given = await rolesOfJoining(db, user.id, roleIds);
               await withDelegation(member.organizationId, (delegation, stillPublished) =>
-                setUserRoles(db, actor, user.id, roleIds, {
+                setUserRoles(db, actor, user.id, given, {
                   decide: async (change) => {
                     await stillPublished(change);
                     if (change.before.length > 0 || !(await hasMember({ id: member.id }))) {
@@ -934,6 +953,8 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
                 update: { role: 'member' },
               });
             }
+            // What the directory gives someone it manages: nothing while they were no member.
+            await recomputeMembers(db, actor, { by: 'user_id', ids: [user.id] });
           },
         },
       }),
@@ -992,7 +1013,10 @@ export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const auth: ClientAuth = {
     handler: (request: Request) =>
       requestScope.run({ headers: request.headers }, () =>
-        answering(request, () => instance.handler(request)),
+        answering(request, async () =>
+          // A password code goes to a known address only: one refusal, known or not.
+          sameCodeRefusal(request, PASSWORD_RESET_ROUTE, await instance.handler(request)),
+        ),
       ),
     api,
   };

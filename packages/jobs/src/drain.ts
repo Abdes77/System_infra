@@ -2,16 +2,16 @@
 // 4, "Processes"): the every-minute cron route runs one bounded pass of the worker's job when no
 // worker has shown a heartbeat for 30 seconds. Per tenant database the pass opens a queue, beats
 // as kind `drain`, runs one supervise pass (pg-boss returns expired jobs only there), dispatches
-// once (when asked), then fetches and runs one job at a time with `runJob` while at least 3
-// seconds of the budget are left (a client pass with dispatch syncs and claims its schedules
-// first), takes the final failures of `dead` (client only) and closes the
+// once (when asked), then fetches and runs one job at a time with `runJob` while at least
+// `minStartMs` (3 seconds) of the budget are left (a client pass with dispatch syncs and claims
+// its schedules first), takes the final failures of `dead` (client only) and closes the
 // queue. It never uses pg-boss's `work` loop: `fetch` and the queue's exclusive keys decide which
 // pass runs a job, so two overlapping passes never run one job twice.
 import type { DbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
-  dispatchDatabaseIds,
+  localDispatchIds,
   openQueue,
   type Queue,
   type WorkerKind,
@@ -33,6 +33,11 @@ const MAX_LOG_MESSAGE = 300;
 export interface DrainOptions {
   /** The time the pass may use, in milliseconds; a running job is cut off when it ends. */
   budgetMs: number;
+  /**
+   * A job starts only while at least this much of the budget is left, in milliseconds (default
+   * `DRAIN_MIN_START_MS`): a queue whose jobs need longer names it, so none is cut off.
+   */
+  minStartMs?: number;
   /** The database role the jobs run in. */
   role: Extract<DbRole, 'client' | 'admin'>;
   /** The kind of worker whose heartbeat keeps the drain away. */
@@ -50,8 +55,9 @@ export interface DrainOptions {
   /** Test seam: a scratch pg-boss schema; its queues were created by the test. */
   schema?: string;
   /**
-   * Test seam: the tenant databases to drain (default: every one with a dispatch URL). A scratch
-   * `schema` exists in one database only, so a test that passes `schema` names that database.
+   * Test seam: the tenant databases to drain (default: `localDispatchIds`, those with a dispatch
+   * URL the deployment's region serves; for the role `admin` of every region). A scratch `schema`
+   * exists in one database only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
   /**
@@ -103,22 +109,26 @@ function logError(fields: Record<string, unknown>, error: unknown): void {
 }
 
 /**
- * One bounded pass of the worker's job over the configured tenant databases. A database with a
- * live heartbeat of `kind` is skipped and logs nothing. Throws `DbEnvError` when the dispatch URL
- * is not set and `TypeError` for a database id without one; an error inside one database is
- * logged (`drain.error`) and the next database is tried.
+ * One bounded pass of the worker's job over the tenant databases the deployment's region serves (as
+ * `admin`: over all). A database with a live heartbeat of `kind` is skipped and logs nothing;
+ * without a database nothing runs. Throws `DbEnvError` when the dispatch URL is not set
+ * (`assertDispatchConfigured`: never in a regional deployment) and `TypeError` for a database id
+ * without one; an error inside one database is logged (`drain.error`) and the next database is
+ * tried.
  */
 export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   const { budgetMs, role, kind, dispatch } = options;
   const queues = [...options.queues];
   const build = options.build ?? null;
+  const minStartMs = options.minStartMs ?? DRAIN_MIN_START_MS;
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
   assertDispatchConfigured();
-  const configured = dispatchDatabaseIds();
-  const databaseIds = options.databaseIds ? [...options.databaseIds] : configured;
+  // Given databases stay as given, whatever their region; each needs a dispatch URL.
+  const reachable = await localDispatchIds(undefined, options.databaseIds ? 'admin' : role);
+  const databaseIds = options.databaseIds ? [...options.databaseIds] : reachable;
   for (const databaseId of databaseIds) {
-    if (!configured.includes(databaseId)) {
+    if (!reachable.includes(databaseId)) {
       throw new TypeError(`drainOnce: no dispatch URL for tenant database "${databaseId}"`);
     }
   }
@@ -165,10 +175,10 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     }
     // One job at a time: a job is fetched only when it starts, so none waits fetched and unrun.
     let found = true;
-    while (found && left() >= DRAIN_MIN_START_MS) {
+    while (found && left() >= minStartMs) {
       found = false;
       for (const name of queues) {
-        if (left() < DRAIN_MIN_START_MS) break;
+        if (left() < minStartMs) break;
         const [job] = await queue.fetch(name, { batchSize: 1 });
         if (!job) continue;
         found = true;

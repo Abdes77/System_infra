@@ -114,6 +114,17 @@ not exists` (such as `0952_imports_schedule_idx.sql`) by itself: it drops an inv
 and builds it again, and it fails, instead of recording the file, when it cannot
 (`packages/db/src/migrate.ts`).
 
+`3112_tenants_region_idx.sql` of track TS7B builds the index `tenants_region_status_idx` on
+`platform.tenants` the same way. After a cut connection or a lock timeout every later
+`pnpm db:migrate` fails on that name. Recover with the same two commands:
+`drop index concurrently platform.tenants_region_status_idx;`, then `pnpm db:migrate` again. Until
+it exists the sweep of a region's tenants (`platform_api.sweep_region_tenants`) still works, only
+slower.
+
+Migration `0931_webhook_deliveries_due.sql` of track T09E (the index `webhook_deliveries_due_idx` on
+`tenant.webhook_deliveries`) is written that way too: after a failure run `pnpm db:migrate` again. Until
+the index exists webhooks are sent as usual; only the daily job `webhooks.cleanup` is slower.
+
 ### The configuration storage steps (0400 and 0401)
 
 `pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
@@ -341,6 +352,8 @@ It is safe to run again: a job that already did an event does not do it twice.
    itself, because a long backlog is written in one change per workspace.
 4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
    Operations shows the waiting pointers go down to 0.
+
+With more than one region (track TS7B): run `pnpm jobs:rebuild` once per region, with that project's variables (in a regional one `APP_REGION`, `PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS`). It ends with `jobs:rebuild ok region=<id> (client): <n> tenant(s), <n> pointer(s)`; `--staff` runs once for all regions (`region=all`), `--tenant <id>` prints `tenant=<id>`. North America is closed until tracks TS6B and TS6C have landed, so today there is one region to run.
 
 ## Failed jobs
 
@@ -1766,6 +1779,20 @@ A lost device: its owner, or a member with `manageMembers`, calls `offline.devic
 
 What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
 
+## Offline use: a user lost an enrolled device
+
+Do both steps, as soon as you hear of it. The screens are deferred, so call the procedures with a session of a tenant member who holds `manageMembers`.
+
+1. **Revoke the device.** `offline.devicesAll`, find the user's device by its label and last check, then `offline.deviceRevoke` with its `deviceId`. The reason is set by the server: `admin` when the caller is not the device's owner, `user` when it is. Only `admin` discards the unsent changes; after a `user` revocation the device sends them first and then empties itself. So ask another admin to revoke, not the owner of the device: a device that is already revoked keeps its first reason. Revoking works while the workspace is locked or read-only.
+2. **End the user's sessions.** `signin.sessionsEnd` with `{ userId }` (also lock-exempt).
+
+What happens when the device connects. A revocation does not reach into the device; it is heard at the device's next contact.
+
+- With a live session (step 2 not done, or done after it connected), `offline.check` answers `revoked`, `admin`: sending stops, everything of the profile is wiped, and nothing that was queued is sent.
+- With the sessions ended, the device is answered `UNAUTHENTICATED` first: copies, working sets and the wrapped device key are wiped and nothing is sent. The sealed queue and the grant stay on the device until the same user signs in there again; the check before the first send then answers `revoked` and wipes them, still sending nothing.
+- A device that stays connected can still send a change saved within the last minute before it hears of the revocation.
+- A device that never connects keeps its sealed copy, and shows it without a connection until its window ends (the tenant's `max_days`, 1 to 13).
+
 ## Alerts and fleet health (track T11D)
 
 The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
@@ -2334,7 +2361,9 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 ## Network allow-lists (track T12F)
 
 A workspace with the feature key `signin.network` and a saved list is reachable for its members only
-from the listed ranges; others get `403 NETWORK_NOT_ALLOWED`. There is no screen yet: the admin of the
+from the listed ranges; others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
+list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
+stop. There is no screen yet: the admin of the
 workspace calls `signin.networkGet` and `signin.networkSet` through the API.
 
 ### A locked-out tenant
@@ -2344,7 +2373,7 @@ workspace calls `signin.networkGet` and `signin.networkSet` through the API.
 2. In the staff application (permission `plans.write`) look up the tenant's override of
    `signin.network` (`overrides.get`) and note it, then switch the key off for the tenant:
    `overrides.setFeature` with `{ tenantId, key: "signin.network", enabled: false }` (Overrides).
-3. After at most 30 s the list is kept but not checked. The admin signs in, calls `signin.networkGet`,
+3. After at most 30 s the list is kept but not checked, for its API keys neither. The admin signs in, calls `signin.networkGet`,
    reads the `address` it shows, and corrects or empties the list with `signin.networkSet` (send the
    `version` it showed; saving needs a sign-in no older than 15 minutes). A list that does not hold
    the caller's own address is refused, also now.
@@ -2635,6 +2664,8 @@ Use this when the primary's region is lost. Changes made after the standby's dat
 2. Delete the state file. Never resume from it later.
 3. `pnpm standby:init --rebuild`.
 
+**With a region beside the EU (track TS7B).** Once a database is in the registry, the operator's shell also holds `DATABASE_SECRET_KEYS`. The target `client-na` is switched only when `VERCEL_CLIENT_NA_PROJECT_ID` is in the shell, and then needs `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` (the pooled address of `erp_client` at the standby's platform database) and, for `jobs:rebuild` and `feed:reset` of `na`, `DATABASE_SECRET_KEYS`; its functions stay in `iad1`. `jobs:rebuild` runs once per region; the report's last lines name a target left out (set its new values and redeploy it by hand) and, when `jobs:rebuild` of `na` failed, the command to run by hand. When the North American project fails in the stage `hosting`, the EU's `jobs:rebuild` and `feed:reset` wait too: empty `VERCEL_CLIENT_NA_PROJECT_ID` and run `--resume` at once. `pnpm standby:check` also fails when `na` is open or has tenants and `VERCEL_CLIENT_NA_PROJECT_ID` is missing, and when it has tenants and `DATABASE_SECRET_KEYS` is missing. North America is closed until tracks TS6B and TS6C have landed.
+
 ## Switch back to the first region
 
 When the first region is well again. The old primary becomes the standby of the new one, then a planned switch goes back.
@@ -2725,6 +2756,310 @@ update platform.record_type_moves set ddl_pending = true, updated_at = now()
 then run `pnpm db:migrate --generated`. If the cause cannot be removed, leave the request `failed`.
 Other failures stay pending and are tried again by every run; `table_mismatch` means a table or a
 placement differs from what the plan renders, and a person has to compare them.
+
+## A leaked API key
+
+A key that is in a repository, a log, a mail or a screen share is leaked. Act in this order.
+
+1. **Revoke it**: `apiKeys.revoke` with its id (a member holding `manageMembers`; `apiKeys.list` shows the keys
+   with their last four characters). It stops with the next request. This works in a read-only and in a shut
+   workspace, and without the feature `api.keys`.
+2. **See what it did**: `apiKeys.usage` with its id gives the hours of up to 30 days with calls, errors and at
+   most five caller addresses per hour. It needs `api.keys` and is refused in a shut workspace; the staff application
+   can still read the audit log of steps 3 and 4.
+   A call refused for its network (`403 NETWORK_NOT_ALLOWED`) counts there too, with its address and not as an
+   error: an address outside the workspace's list has changed and read nothing.
+3. **Wait for the audit rows**: the job `api_keys.audit` runs hourly and writes `api_key.usage` rows (hour, calls,
+   errors, addresses) for finished hours. The last hour appears after its end.
+4. **Look for changes**: every change a key made has a request id starting `apikey:<key id>:` in the audit log.
+   The staff application's audit log (`audit.list`) shows `requestId` but cannot filter by it: filter by time
+   and look through the pages (it hides values such as addresses; `apiKeys.usage` or a tenant export shows
+   them).
+5. **Make a new key** for the program that needs one, with the narrowest role that does its job, and replace the
+   old one there.
+
+**Limit where keys work from.** A workspace with the feature `signin.network` and a saved list accepts its keys,
+like its members, only from the listed ranges ("Network allow-lists (track T12F)" above). A key that leaks is then
+of no use elsewhere. It does not replace revoking the key.
+
+**Switching `api.keys` off is the last resort.** Do it for the workspace (see "Turn a feature on or off for one
+customer"). Every call with a key answers `404`. Also: the hourly summary stops until the feature is on again, `apiKeys.usage`
+answers `404`, and a key that was not revoked works again when the feature returns. Revoke it anyway.
+
+**After a restore.** A restore of one tenant keeps the live keys, so a revoked key stays revoked. A point-in-time
+recovery of the whole database does not: keys revoked after the recovery moment are active again. Revoke them
+again (the audit log of the time before the recovery, if kept, names them; otherwise check every active key with
+its owner).
+
+## Scheduling: a connected calendar stops syncing
+
+Read the row of `tenant.schedule_calendars` for the tenant (`schedule.calendars.list` answers `errorCode`, `syncedAt` and `signedIn`): `error_code`, `synced_at`. The job `schedule.calendars.sync` runs every 300 seconds.
+
+1. A chosen calendar that cannot be read blocks: every time when its first read was refused, or when it is still unread 120 seconds after it was chosen (F-3732); once later reads fail, every time past `busy_until` (F-3730). Customers then see no free times.
+2. `error_code` set (for example `http_401`, `http_403`, `invalid_answer`, `response_too_large`, `schedule_calendar_too_many_events`): the job found a failure that trying again cannot change. `synced_at` old and no code: a failure that may pass (a timeout, `429`, `5xx`) is being retried, or the job is not running.
+3. Read the sign-in with `connections.oauth.status` for the connection id. To sign in again call `schedule.calendars.connect` with the same connection: the chosen calendar stays. If another account signs in, the old calendar is refused: choose one of the new account.
+4. Otherwise choose another calendar (`schedule.calendars.choose`) or `schedule.calendars.disconnect`, which frees the blocked times at once.
+
+A sign-in that ended shows as `oauth_refresh_failed` (the vendor no longer renews the access; "Connections: an OAuth refresh failed"), or `oauth_not_connected` when nobody finished the sign-in. A code in `error_code` need not be cleared by hand: the run every 300 seconds tries again, and a read that works removes it. After a renewed sign-in with the same connection nothing starts that run earlier, so the blocked times are free again within 300 seconds.
+
+**If building the index of migration `3733_schedule_holds_caller_idx` is cut off,** drop the invalid index before you run the migration again: `drop index concurrently tenant.schedule_holds_caller_idx;`, then `pnpm db:migrate`. The file says `if not exists`, so a second run would skip the invalid index and record the file as applied.
+
+## Scheduling: a booking's event was not written
+
+A booking whose event failed for good has `calendar_error_code` on its hold in `tenant.schedule_holds`, and the job does not take that hold again.
+
+| Code | Meaning |
+| --- | --- |
+| `http_<4xx>` (not `401`, `403`, `429`) | the vendor refused this event, for example the calendar is gone (`http_404`) |
+| `invalid_input` | the record has no usable time, or a value the connector refuses |
+| `schedule_calendar_event_deleted` | the event was deleted in the calendar and the vendor does not make it again |
+| `schedule_calendar_event_id` | the vendor's event id is too long to keep |
+
+A refusal of the connection (`401`, `403`) is stored on the calendar's row instead. A failure that may pass stores nothing and is tried again. One failing event does not hold back the others; three in a row end the run (TSCH2-08b-2).
+
+Repair the cause, then clear the code so that the job tries again. The table forces row security, so set the tenant first, in the tenant's database:
+
+Use the direct address, never the pooled one, and run the lines as one session that you close afterwards: the tenant set here stays set for the session.
+
+```sql
+select set_config('app.tenant_id', '<tenant id>', false);
+update tenant.schedule_holds set calendar_error_code = null
+ where tenant_id = '<tenant id>' and booking_id = '<booking id>';
+```
+
+The next run (within 300 seconds) takes the hold again, a confirmed one only while its meeting has not ended. Two cases need something else:
+
+- `schedule_calendar_event_deleted` at Google: clearing brings the same code back, because the event's id is made from the booking's and Google keeps the id of a deleted event. The booking stands and blocks its time without the event; add one by hand if the team wants to see it.
+- A code on a hold in state `cancelled`: the delete failed, so the event of the cancelled booking is still in the calendar. Clear the code, or delete the event by hand and leave the code.
+
+## Scheduling: calendar events left behind
+
+An event is left out of the busy time only while its id is on a hold of the tenant and it lies inside that hold's times. Every other event, the platform's own included, blocks its time until it is deleted in the calendar by hand. So:
+
+- after a tenant restore, the event of a booking that no longer exists stays and blocks;
+- after `schedule.calendars.choose`, `connect` of another calendar or `disconnect`, the events in the old calendar stay, and block again when that calendar is chosen again.
+
+Find the event in the calendar (it carries the title, the time and the customer's details) and delete it.
+
+Delete only the event of a booking that is cancelled, moved or gone. When a Google calendar is chosen again, the job finds the events of the bookings that still stand by their ids and takes them back; one deleted by hand would not be made again (`schedule_calendar_event_deleted`).
+
+## Scheduling: known limits of calendar events
+
+Each blocks more time, never less; the remedy is to delete the event in the calendar by hand.
+
+- A create whose answer was lost and whose booking was cancelled before the retry leaves an event no hold names.
+- A booking whose time changed keeps its event at the old time (no event is moved).
+- Events in a calendar that is no longer chosen stay, as above.
+
+## Company sign-on and SCIM (track T12E)
+
+How to set it up: `docs/HOWTO.md`, "Connect a company identity provider" and "Give a tenant a SCIM
+token".
+
+### The tenant secrets key
+
+The OpenID Connect client secrets are among the boxes sealed with `TENANT_SECRETS_KEYS`. Never
+replace the key without re-sealing: add the new key first in the list and keep the old one until every
+box is resealed ("Set and rotate the tenant secrets key" above). No command reseals these boxes; one
+is sealed with the new key when its connection is saved with the client secret entered again
+(`signin.ssoSave`). While in doubt, keep the old key listed.
+
+### A tenant locked out by its identity provider or by `sso_required`
+
+Either the break-glass member signs in their usual way (they are not bound by `sso_required`) and,
+if they hold `manageMembers`, switches the connection or the policy off, or staff switch the feature off for the tenant with the
+existing override: `overrides.setFeature` with `{ tenantId, key: "signin.sso", enabled: false }`
+(permission `plans.write`; note first what `overrides.get` shows). That stops offering and requiring
+company sign-on; after at most 30 s sessions made by it stop working, and people sign in with the
+emailed code or their other methods. Set the override back afterwards (`enabled: true`, or `null`
+if there was none).
+
+### A sign-on from outside the network allow-list
+
+It ends with `403 NETWORK_NOT_ALLOWED` and writes nothing; the same request works from inside
+("Network allow-lists (track T12F)" above). The directory feed is not bound by the list.
+
+### 503 while the database is away or the tenant moves
+
+Company sign-on and `/api/scim/v2` answer 503 (`SERVICE_UNAVAILABLE` or `TENANT_MOVING`) with
+`Retry-After`, and the directory is told to try again by itself; nothing needs to be done. A person
+whose mailed code was already used up gets a 500 instead: they sign in again through the provider and
+need no code.
+
+### A directory floods `/api/scim/v2`
+
+A tenant has 600 requests a minute per server process; above that the answer is `429` with
+`Retry-After`, and one address has 60 refused tokens a minute on a host. If the directory does not
+stop: the workspace's admin revokes the token (`signin.scimTokenRevoke`), or staff switch
+`signin.scim` off with `overrides.setFeature` (the feed then answers 404, hand changes of
+directory-managed people are accepted again and a connection with `jit` adds people again).
+
+### An admin leaves
+
+Revoke the directory tokens they made (`signin.scimTokens` shows who made each,
+`signin.scimTokenRevoke`); a token outlives its maker's roles and membership (finding T12E-F3). Make
+the new token first if the directory must keep running: while no token is active, a connection with
+`jit` adds people again at their first sign-on (except those the directory removed).
+
+### The directory took the last member who manages members
+
+Neither the directory nor a new map asks `last_admin` (finding T12E-F5). There is **no staff
+procedure that gives a member a role**. What exists, read in the code and never tried for this
+purpose:
+
+1. At the identity provider: put an administrator back into the directory group that the map gives the
+   managing role (reactivate them first if they were deactivated). This works only when the map gives
+   that role.
+2. Staff with `config.edit` publish a change of the tenant's configuration that gives `manageMembers`
+   to a role some current member already holds (`tenantConfig.draftApply`, then
+   `tenantConfig.publish`). Everybody who holds that role gets the grant, so take it away again once an
+   administrator is back. This does not help when no member holds any role.
+
+When no member holds a role and no mapped group gives the managing role, there is no way yet. A tenant
+restore is not one: it rewinds all of the tenant's data.
+
+### After a tenant restore
+
+**After a tenant restore, re-run provisioning from the identity provider**, or save the group mapping
+again (`signin.directoryMapSet` with the map as it is recomputes every managed member): the restore
+brings back roles, units and groups the directory may have taken away since.
+
+## Webhooks: a paused endpoint (track T09E)
+
+The administrators of a workspace get a mail when an endpoint is paused. It names the endpoint, its
+host and the reason:
+
+- `failing`: ten deliveries in a row failed for good (seven attempts each, about 24 hours).
+- `role_gone`: the role the endpoint acts as is no longer in the published configuration.
+
+**Look.** `webhooks.list` shows each endpoint with `status`, `pausedReason`, `consecutiveFailures` and the
+delivered and failed counts of seven days. `webhooks.deliveries { endpointId }` lists the deliveries;
+read `lastStatus` and `lastCode` of each. `http_<status>` is the receiver's answer. Codes of the
+call: `timeout`, `connect_failed`, `tls`, `dns_failed`, `address_not_public`, `host_not_allowed`, `host_blocked`,
+`response_too_large`, `self_host` (the address is a workspace or the platform). Other codes:
+`not_visible`, `quota`, `workspace_off`, `endpoint_off`, `held_too_long`, `event_gone`, `stuck`,
+`interrupted`, `body_too_large`, `secrets_unavailable` (the sealing key of this environment cannot
+open the secret; check `TENANT_SECRETS_KEYS`). These procedures are called through the API:
+there is no screen yet (`autobuild/UI_DEFERRED.md`, row T09E).
+
+**Test and resume.** Fix the receiver. `webhooks.test { id }` sends one `webhook.test` at once, also to a
+paused endpoint, and answers status or code (10 an hour). For `role_gone`, publish the role again (same
+id) or make a new endpoint: a role cannot be changed on an endpoint. Then `webhooks.resume { id }`: it
+needs `manageMembers`, all rights of the endpoint's role and a sign-in of the last 15 minutes, and is
+refused to a support session.
+
+**What is lost.** Events held for more than 24 hours expire (`held_too_long`) at `resume`; the answer
+says how many were queued and how many expired. An `expired` or `failed` delivery can be sent again with
+`webhooks.redeliver { deliveryId }` while its row exists (90 days); a `record.*` event is then built from
+the record as it is now.
+
+**Raise a limit** with `overrides.setLimit { tenantId, key, value }` (permission `plans.write`), key
+`webhooks.endpoints` (default 10) or `webhooks.deliveries_month` (default 50,000, a positive whole number;
+a delivery over it fails with `quota` only where limits are enforced). `value: null` removes the
+override. A plan can set the same keys.
+
+**A secret leaked.** Call `webhooks.rotateSecret { id }` and give the receiver the new secret. For 24 hours
+every call carries both signatures, so the receiver switches without a gap. Have the receiver drop the
+old secret **at once**: whoever holds it can forge calls for as long as the receiver accepts it. When a
+token in the address leaked, change the address with `webhooks.update`. To stop everything,
+`webhooks.update { id, expectedVersion, status: 'disabled' }` (`version` of `webhooks.list`) or
+`webhooks.remove { id }`.
+
+**Webhooks without a worker host.** Today the calls are made by the every-minute cron call, in a pass of
+their own with what is left of its time after the other jobs and the sweep. A busy minute (more than
+about 8 seconds of other work) sends none. One receiver that hangs leaves one call a minute for all
+workspaces together until its endpoint pauses. Nothing is lost: deliveries wait. Hosting `apps/worker`
+ends both limits.
+
+**After a tenant restore**, a waiting delivery whose job was made after the restore point has lost it (the
+swap sets those events aside): it ends `expired`, `stuck`, at the first daily cleanup more than 24 hours
+after it was due, and is then sent again with `webhooks.redeliver`.
+
+## Tax provider down: US invoices wait as drafts (track T15P)
+
+The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T15P)") asks Stripe Tax for the tax of a US invoice. When it cannot answer, it answers `unavailable`, and the invoice stays a draft: nothing is posted with a guessed rate (owner decision). T15U's job retries the invoice later.
+
+**What you see.** Once T15U is built, posting an invoice answers `waiting_tax_provider` and the invoice stays a draft; it posts by itself on a later retry once the provider answers. Until T15U is built nothing calls the adapter.
+
+**What to check.**
+
+1. The key: `STRIPE_TAX_API_KEY` is set in the client project, the portal project and the worker, is the stored key of `docs/ACCOUNTS.md`, and has no space or line break (`key_invalid`). A process started without it runs with the provider off: its log has `tax provider off: STRIPE_TAX_API_KEY is not set` and every call answers `key_missing`. A 401 is also `unavailable` (`http_401`): the key is wrong or was rotated. Fix it and redeploy; the invoices wait.
+2. `TAX_PROVIDER`: `stripe` in production. `fake` is refused in production and the process does not start; on a hosted test it gives invented rates.
+3. Stripe's status page, and the outgoing-call gate: `EGRESS_BLOCKED_HOSTS` must not list `api.stripe.com` (see "Stop calls to an outside host (EGRESS_BLOCKED_HOSTS)").
+4. The `unavailable` details of the failed calls: `http_429`, `http_5xx` and `http_409` (retry later), `bad_json` (a proxy or maintenance page), `too_many_pages`, `egress_failed` or an `EgressError` word (the gate refused or timed out after 10 s). Details hold only short words, never an address or a key.
+
+Other failures are not outages and are not retried: `invalid_address` (the customer's address is wrong), `not_registered` (the tenant has not switched Stripe Tax on or is not registered for the state) and `rejected`.
+
+After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+
+## Open the North American region
+
+Closed. Not before tracks TS6B and TS6C have landed: without TS6B a release does not migrate a database only the registry knows, without TS6C background jobs, staff jobs and the nightly copy do not reach it. Until then `pnpm regions:set --id na --open true` refuses on a hosted platform database.
+
+The command refuses while the list `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything: `TS6B` and `TS6C` (each track takes its own name out when it lands) and the findings `TS7B-F2` (Meta's webhook knows one address per app, so a tenant in `na` would receive no messages), `TS7B-F3` (the hourly generated-migrations run reaches only the databases its environment names) and `TS7B-F4` (the staff server cannot delete or export a workspace of another region) of `autobuild/FINDINGS.md` (each goes out with its repair). The security review of the track also asks that a workspace name left on the North American project cannot block a new EU workspace (part of the repair of `TS7B-F4`). The command takes a platform URL whose host is `localhost`, `127.0.0.1` or `::1` for a local one: never run `--open true` through a tunnel or a proxy to the hosted database, where nothing refuses it. With a standby configured (`STANDBY_URLS`), track TS7C is needed too.
+
+Opened by the operator, on the owner's word, when the first North American customer signs (D9). In this order:
+
+1. **The database.** Create the shared database `na1` of region `na` at the database host, register it, migrate it and store its `client`, `admin` and `migrator` credentials.
+   - The commands come with track TS6B, which completes this step.
+   - Check: `pnpm db:databases list` shows `na1` with region `na`, state `active` and the three roles; `pnpm db:versions --gate` (comes with track TS6B) exits 0.
+   - Run the migrations (`pnpm db:migrate`, "Run migrations and online steps") before the region's first worker or first deployment of a release: a schedule claimed while a function is missing loses that turn.
+2. **The hosting project.** A second Vercel project from `apps/client`. The CI step "Deploy the North American client app" deploys it.
+3. **Its variables.**
+   - Its own: `APP_REGION=na`; `DISPATCH_TENANT_DATABASE_URL_NA1` as long as the queue code reads it from the environment (`/api/health/ready` names the job queue as missing until a `DISPATCH_TENANT_DATABASE_URL_<ID>` is set); `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `FILES_SCAN=guardduty` once the bucket is scanned (empty: only the stand-in scanner runs); `EMAIL_REGION=us-east-1` with the email provider's keys, and `EMAIL_WEBHOOK_SECRET` of the webhook that sends this host its delivery events (step 4; unset, every event is refused); the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
+   - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. Where a sign-in method is missing here, members who use it get a 403 at the redeem.
+   - As on the EU client project too: `APP_ENV=production`, `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_CNAME_TARGET`. Without the token a mock answers for the workspaces' own domains, so none is ever connected; with the token and without the target the project answers 503 `hosting-cname-missing`. Go through the EU project's list for the rest (`.env.example` says what each variable does).
+   - None: `TENANT_DATABASE_URL` (nor `CLIENT_TENANT_DATABASE_URL` or `DISPATCH_TENANT_DATABASE_URL`), and no dispatch URL of an EU database.
+   - Store `APP_REGION` and `HOSTING_PROJECT_ID` as readable variables, not sensitive ones: between `vercel pull` and `vercel build` the deploy runs `node tools/deploy/region-env.mjs --region na` and refuses the project unless `APP_REGION=na`, `HOSTING_PROJECT_ID` is its own id and none of the three database names above is there. The EU's step (`--region eu`) refuses only an `APP_REGION` that names another region.
+4. **The host `na.<APP_DOMAIN>`** on this project. Point the providers' webhooks for North American tenants at it, the email provider's delivery events too (else their bounces are not recorded). Check, once step 5 has deployed the project: `https://na.<APP_DOMAIN>/api/health` answers `{"ok":true,"region":"na"}`.
+5. **GitHub and the switch-over.** Set the secret `VERCEL_CLIENT_NA_PROJECT_ID`; the next run of the CI job `deploy` deploys the project. Keep the same project id as `VERCEL_CLIENT_NA_PROJECT_ID`, and `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL`, with the other `SWITCH_` values of the switch-over; then `pnpm standby:check`. Check: the deploy log says `region-env: the production variables fit region na`.
+6. **The EU projects.** On the EU client project: `HOSTING_PROJECT_ID_NA` and `DATABASE_SECRET_KEYS`. On the admin project: both, and `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`, which it does not have today (staff create tenants there).
+7. **The database takes tenants.** `pnpm db:databases set --id na1 --accepts-new true`, then `pnpm db:databases list`: the row has `client`, `admin` and `migrator` (`regions:set` does not look at the credentials).
+8. **Open.** `pnpm regions:set --id na --open true` (as the migrator, with `MIGRATOR_PLATFORM_DATABASE_URL` or `PLATFORM_DATABASE_URL`). Check: `pnpm regions:set --list` shows `na` with `open=yes` and `accepting_databases=na1`.
+
+**Closing again.** `pnpm regions:set --id na --open false`. It stops new signups only: tenants there go on working, and a signup that chose the region while it was open still gets its workspace there; the command prints how many, and `--list` shows `waiting_signups=<n>`. Always close the region before its last accepting database is closed or drained (`pnpm db:databases set` does not warn yet), else those signups fail with `NO_DATABASE`.
+
+**What does not work there yet:** the customer portal (no North American portal project), and every request still reads the EU platform database until track TS7E (slower, and down when the EU is down).
+
+## A request reached the wrong region
+
+**The log line** `region.misrouted` (`console.warn`, at most once a minute per tenant or database and process, never with the hostname):
+
+- `{"tenantId","tenantRegion","appRegion"}`: a hostname of a tenant of another region reached this deployment. The visitor sees the 404 of an unknown host. Causes: the name is on the wrong hosting project, or `APP_REGION` of the project is wrong. Move the name to the project of the tenant's region, or correct the variable and deploy again.
+- `{"databaseId","databaseRegion","appRegion"}`: client code asked for a database of another region, most often through a provider's webhook at the wrong address. It answers 404 (Meta's: 200, that part dropped). Point the webhook at the deployment of the tenant's region.
+
+**`app-region-invalid`** (`/api/health`, 503 on every route): `APP_REGION` is set to something other than `eu` or `na`. Correct it on that project and deploy again. **`database-keys-missing`**: a regional deployment has no usable `DATABASE_SECRET_KEYS`.
+
+**A North American signup that stays `paid`** with `provision: resuming signup <id> failed` in the log: look at the hosting project first (`HOSTING_PROJECT_ID_NA`, `HOSTING_API_TOKEN` on the EU client and admin projects), then at the database. With `NO_DATABASE` no shared database of the region takes tenants (`pnpm regions:set --list`: `accepting_databases=-`): open one with `pnpm db:databases set`; `signup.status` then runs the provisioning again.
+
+**Other log lines of the regions:**
+
+| Line | Meaning | What to do |
+| --- | --- | --- |
+| `regions.hosting_missing {"region"}` | The region is open but this deployment cannot use its hosting project, so nobody can choose it. | Set `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_API_TOKEN`. |
+| `regions.no_database {"region"}` | An open region has no shared, active, accepting database, or the registry could not be read; it is not offered. | Open a database, or close the region. |
+| `regions.host_unverified {"host"}` | The region's project holds the name; DNS or ownership is not verified. | Check the domain at the provider. |
+| `regions.credential_unopened {"id","role"}` | A sealed credential does not open; that database alone is left out. | Seal its credential again (`pnpm db:databases set-credential`). |
+| `regions.list_failed {"role","code","message"}` | The registry's list could not be read; only the databases known to be this deployment's own are served. | Check the platform database and `DATABASE_SECRET_KEYS`. |
+| `regions.unfit` | `APP_REGION` is unfit; no database is served. | As `app-region-invalid`. |
+| `region.sweep_fallback` | The platform migrations have not run; until they do, the EU deployment visits the tenants of every region. | `pnpm db:migrate`. |
+| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s; its role was not checked. The databases of the registry are checked side by side. | Check that database. |
+| `db.registry_skipped {"ids":["main"],"role":"client"}` | Normal in a regional deployment when the list is read without a region: it holds no credential of `main`. | Nothing. |
+
+A `DATABASE_SECRET_KEYS` that is well formed but not the ring the credentials were sealed with is not seen by `/api/health`, which answers 200: each database is left out with `regions.credential_unopened`, and requests fail with `SealError`, "the sealed value cannot be opened". A missing or malformed one is `database-keys-missing`.
+
+**Environment rules.** Register a database before the environment of a regional deployment names it (a dispatch URL whose id has no registry row is left out there without a line). An environment names no dispatch or tenant URL of another region. Take the variables of a retired database out of every project. Restart a regional worker after a database is added. A database registered in the wrong region cannot be corrected (`DATABASE_REGION_FIXED`, `DATABASE_ID_FIXED`): set its state to `retired` with `pnpm db:databases set` and add it under a new id.
+
+**Rows of a region nobody knows** (as the migrator on the platform database; both answer no row):
+
+```sql
+select id, region from platform.databases d
+ where not exists (select 1 from platform.regions r where r.id = d.region);
+select region, count(*) from platform.tenants t
+ where not exists (select 1 from platform.regions r where r.id = t.region) group by region;
+```
+
+**Known limits.** A staff tenant creation that fails twice in a row (storing the region and then removing the signup) leaves a `paid` signup with region `eu` that holds the name. One refused because the region closed in between leaves the owner's user. A custom domain whose request ran into the 10 s limit of the hosting provider can stay on the project, and the next request is a conflict.
 
 ## Delete a tenant (track T11F)
 

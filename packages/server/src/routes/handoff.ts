@@ -31,6 +31,7 @@ import {
   createHandoffSession,
   createSupportSession,
   deleteHandoffSession,
+  founderAtRedeem,
   handoffPolicy,
   handoffRefusal,
   invitedHere,
@@ -122,7 +123,7 @@ async function redeemSelf(
   }
   // The rule of design 2.9: the carried methods satisfy the tenant's policy, the sign-in is
   // within the idle limit of its choice and within the total limit.
-  const carried = carriedSignin(proof);
+  let carried = carriedSignin(proof);
   if (!carried) return fail(c, 'FORBIDDEN');
   // Rule R-A (design 2.10): a person who has an authenticator now gets no session from a sign-in
   // without the second factor. The session hook refuses it too; this answers before any row.
@@ -132,8 +133,19 @@ async function redeemSelf(
     { twoFactorEnabled: await hasAuthenticator(internalAdapter, handoff.userId) },
   );
   if (state !== 'full') return fail(c, 'FORBIDDEN');
-  const { policy } = await handoffPolicy(tenant.id, auth, features);
-  if (handoffRefusal(policy, carried) !== null) return fail(c, 'FORBIDDEN');
+  const effective = await handoffPolicy(tenant.id, auth, features);
+  // The address is read only where the policy asks for it (company sign-on by verified domain).
+  const person = effective.policy.ssoRequired
+    ? ((await internalAdapter.findUserById(handoff.userId)) as { email?: string | null } | null)
+    : null;
+  const user = { id: handoff.userId, email: person?.email ?? null };
+  if (handoffRefusal(effective.policy, carried, new Date(), user) !== null) {
+    // In another region than the platform address, the founder of this workspace is judged once
+    // more (`founderAtRedeem`); everybody else, and the control plane's region, is refused here.
+    const signups = c.req.queries('signup') ?? [];
+    carried = await founderAtRedeem(signups, handoff, effective, carried, user, auth);
+    if (!carried) return fail(c, 'FORBIDDEN');
+  }
   let session: Awaited<ReturnType<typeof createHandoffSession>>;
   try {
     session = await createHandoffSession(
