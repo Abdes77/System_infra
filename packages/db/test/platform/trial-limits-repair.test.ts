@@ -102,14 +102,14 @@ it('5984 makes an object of what the old code stored, touches nothing else, and 
     const migrate = async () => {
       const changed: string[][] = [];
       for (const [at, text] of statements.entries()) {
-        const rows = await run(`${text} returning ${at === 0 ? 'code' : 'key'} as name`);
+        const rows = await run(`${text} returning ${at === 0 ? 'key' : 'code'} as name`);
         changed.push(rows.map((r) => String(r.name)).sort());
       }
       return changed;
     };
     expect(await migrate()).toEqual([
-      ['changed by the old code', 'every guard', 'no limits, ended', 'some limits'],
       ['a map', 'an empty map'],
+      ['changed by the old code', 'every guard', 'no limits, ended', 'some limits'],
     ]);
     const after = {
       offers: {
@@ -122,11 +122,28 @@ it('5984 makes an object of what the old code stored, touches nothing else, and 
       plans: { ...before.plans, 'a map': map, 'an empty map': {} },
     };
     expect(await read()).toEqual(after);
+    // In the database too, no map is left as a string: neither of the rows the old code wrote.
+    const strings = async (table: string, name: string, column: string) =>
+      (
+        await run(`select ${name} as name from platform.${table}
+          where jsonb_typeof(${column}) = 'string' order by 1`)
+      ).map((r) => r.name);
+    expect(await strings('trial_offers', 'code', 'limits')).toEqual(['a list', 'plain text']);
+    expect(await strings('plans', 'key', 'description')).toEqual([
+      'a number as text',
+      'plain text',
+    ]);
     // The values written out in the file are the defaults of the column.
     expect(after.offers['left out']).toEqual(GUARDS);
     expect(await migrate()).toEqual([[], []]);
     expect(await read()).toEqual(after);
   });
+});
+
+it('5984 takes the plans before the offers, as a save of an offer does, so the two never deadlock', () => {
+  const at = (table: string) => MIGRATION.indexOf(`\nupdate platform.${table}\n`);
+  expect(at('plans')).toBeGreaterThan(0);
+  expect(at('trial_offers')).toBeGreaterThan(at('plans'));
 });
 
 describe('a value that is no map', () => {

@@ -14,7 +14,18 @@
 --
 -- A second run finds nothing. Only the rows that change are locked, and each value is computed from
 -- the row itself, so a save that commits meanwhile is repaired and never overwritten. An old server
--- reads both forms.
+-- reads the object everywhere, and the string it writes itself not everywhere.
+--
+-- The plans come first: `trials.offers.save` locks the plan and then the offer, so the other order
+-- could end in a deadlock with a save.
+
+update platform.plans
+   set description = (description #>> '{}')::jsonb
+ where case
+         when jsonb_typeof(description) = 'string' and pg_input_is_valid(description #>> '{}', 'jsonb')
+           then jsonb_typeof((description #>> '{}')::jsonb) = 'object'
+         else false
+       end;
 
 update platform.trial_offers
    set limits = '{"email.external":0,"ai.tokens_month":200000,"storage.bytes":1073741824,"rate.key":60}'::jsonb
@@ -22,13 +33,5 @@ update platform.trial_offers
  where case
          when jsonb_typeof(limits) = 'string' and pg_input_is_valid(limits #>> '{}', 'jsonb')
            then jsonb_typeof((limits #>> '{}')::jsonb) = 'object'
-         else false
-       end;
-
-update platform.plans
-   set description = (description #>> '{}')::jsonb
- where case
-         when jsonb_typeof(description) = 'string' and pg_input_is_valid(description #>> '{}', 'jsonb')
-           then jsonb_typeof((description #>> '{}')::jsonb) = 'object'
          else false
        end;

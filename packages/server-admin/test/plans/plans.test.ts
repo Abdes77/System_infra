@@ -69,11 +69,21 @@ describe('plans.save, plans.get and plans.list', () => {
   it('the description reaches a customer as the map it is, new and changed', async () => {
     const seen = async (key: string) =>
       (await platformApi('client').plans_public()).find((p) => p.key === key)?.description;
+    // Read in the database: `plans_public` also reads the map out of a string, so its answer alone
+    // would not show a description that is stored as one JSON string.
+    const kind = async (key: string) =>
+      (
+        await sql('select jsonb_typeof(description) as kind from platform.plans where key = $1', [
+          key,
+        ])
+      )[0]?.kind;
     const plan = await newPlan({ public: true });
+    expect(await kind(plan.key)).toBe('object');
     expect(await seen(plan.key)).toEqual({ en: 'For tests', nl: 'Voor tests' });
     const description = { en: 'Changed' };
     const res = await call('plans.save', planInput(plan.key, { public: true, description }));
     expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await kind(plan.key)).toBe('object');
     expect(await seen(plan.key)).toEqual(description);
   });
 

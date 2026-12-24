@@ -259,6 +259,27 @@ of plans that were stored as a JSON string, and **the trials that run on a repai
 that moment** (the offer is read live, not copied at the start of a trial; mail to outside addresses is held,
 for example, unless the offer allows it). A log line `platform.not_a_map` afterwards names a row that an old
 server saved since, or a description that is plain text: save that offer or plan once more.
+A line without a row comes from a trial: opening Trials in the staff application logs the offer's id.
+
+What a customer in such a trial notices. Nothing stored is deleted or hidden, also when the workspace is
+over a limit already. Mail to outside addresses stops at once: each message is refused as `held`, stands so
+in the workspace's email log and is **not sent later**, and no new sending domain can be added; mail to
+members goes on. The other three only refuse where limits are enforced (`LIMITS_ENFORCE=1`, or
+`limits.enforce` of the workspace; else they are only counted): no new files above 1 GiB, no AI answers once
+the tokens of this calendar month, those used before the migration included, reach 200,000, and 60 calls a
+minute per API key. All of it ends with the trial's change to a paid plan. To see beforehand whom it
+concerns, ask the platform database before the migration (reading only); a customer who should keep one of
+these gets another value on the offer (Trials, in the staff application), which holds for every trial on it:
+
+```sql
+select t.id, t.subdomain, o.id as offer, o.limits #>> '{}' as limits, b.trial_ends_at
+  from platform.tenant_billing b
+  join platform.trial_offers o on o.id = b.trial_offer_id
+  join platform.tenants t on t.id = b.tenant_id
+ where jsonb_typeof(o.limits) = 'string' and t.status = 'active'
+   and (b.trial_ends_at > now() or exists (
+         select 1 from auth.subscription s where s.reference_id = t.id and s.status = 'trialing'));
+```
 
 One day after the release, ask the platform database (reading only) and compare each row with Stripe:
 

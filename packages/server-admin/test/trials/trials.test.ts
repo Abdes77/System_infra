@@ -298,9 +298,11 @@ describe('the guards of a trial (limits against its abuse)', () => {
     saveOffer(campaign(offer.planKey, { id: offer.id, code: offer.code, ...over }));
   const storedLimits = async (id: string): Promise<unknown> => {
     const [row] = await sql(
-      'select limits::text as limits from platform.trial_offers where id = $1::uuid',
+      `select limits::text as limits, jsonb_typeof(limits) as kind
+         from platform.trial_offers where id = $1::uuid`,
       [id],
     );
+    expect((row as { kind: string }).kind).toBe('object');
     return JSON.parse((row as { limits: string }).limits);
   };
 

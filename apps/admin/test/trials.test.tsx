@@ -1041,12 +1041,22 @@ describe('without a pointer', () => {
     madeFrom(opener);
   });
 
-  // The way from the days to "Save" is long: Tab stops at every feature. So it is walked in two cases.
-  it('reaches the fields behind the features', async () => {
+  // The way from the days to "Save" is long: Tab stops at every feature. So the features are walked
+  // in quarters, each from where the one before it ended, and the rest in the case after them.
+  it.each([1, 2, 3, 4])('reaches the fields behind the features, quarter %i', async (quarter) => {
     await draw();
     await openNew();
-    field(dialog(), named('days')).focus();
-    await tabTo(field(dialog(), named('maxUses')));
+    const boxes = dialog().querySelectorAll<HTMLElement>(
+      '[data-field="offer-featuresOff"] [role="checkbox"]',
+    );
+    expect(boxes.length).toBeGreaterThan(4);
+    const stop = (at: number) => {
+      if (at === 0) return field(dialog(), named('days'));
+      if (at === 4) return field(dialog(), named('maxUses'));
+      return boxes[Math.floor((boxes.length * at) / 4)] as HTMLElement;
+    };
+    stop(quarter - 1).focus();
+    await tabTo(stop(quarter));
   });
 
   it('reaches "Save" from there, and saves with it', async () => {
