@@ -26,6 +26,7 @@ Written 24 December 2026, 18:58 UTC. Branch `claude/final-build-tws11`; everythi
 - Main was cc4631227 at 07:22. TKNW2 is in it and works in the same folder: compare the briefs from S09 on with it; is migration 4549 still free (S08)?
 - For each file that was in conflict read `git diff origin/main HEAD -- <file>` for lines removed from main's side: explain in the merge note or put back.
 - Keeper's repairs 3 (orders 334, 362, 365): when in main, the restore's hooks have a step `before`; move the knowledge hook's part there as the row in FINDINGS on that branch says, keep a test of both orders (TWS11-S05d-1), tell the chain session. Until then change nothing in `restore.ts`.
+- `tools/kpi/test/{kpi.test.ts,sample.vitest.config.mjs}` (cherry-picked 43b7ef9c6) must be identical to main's after the merge.
 - PR 184: a platform or auth table with `tenant_id`, `organization_id` or `reference_id` needs a line in `readFingerprint` or a reason in `NOT_COMPARED`. Main 72a6fb265 has it: every table of ours that names a tenant, picture rows included, gets its entry at the merge.
 - `fingerprint` in `packages/server/test/isolation/world.ts` is main's, whole; add only our fixtures. `tools/contract-frozen.json`, the CONTRACT lines of `docs/DECISIONS.md` and every shared list keep both sides.
 - Tests that call audit or schedule procedures need `calendarBusy`; a fake that is closed gives the shared one back; `sender_proven` and `leadIsTheirs()` decide for a lead, never an e-mail address; sign-in mail goes through `afterAnswer()`.
