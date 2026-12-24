@@ -176,9 +176,10 @@ async function modules() {
   return { I18nextProvider, QueryClient, QueryClientProvider, page, queryClient, meQuery, i18n };
 }
 
-async function mount() {
+/** Draws the page; `keep`: with what a loader put in the cache. */
+async function mount({ keep = false } = {}) {
   const m = await modules();
-  m.queryClient.clear();
+  if (!keep) m.queryClient.clear();
   m.queryClient.setQueryData(m.meQuery().queryKey, fake.me as never);
   await act(async () =>
     root.render(
@@ -351,6 +352,15 @@ describe('the states of the page', () => {
     ]);
   });
 
+  it('asks for nothing again when it is drawn after its loader', async () => {
+    const m = await modules();
+    m.queryClient.clear();
+    await m.page.loadData(fake.me as never, m.queryClient);
+    await mount({ keep: true });
+    expect(state()).toBe('ready');
+    expect(dataCalls()).toHaveLength(4);
+  });
+
   it('refreshes by its button', async () => {
     await mount();
     await click(button(words.refresh, host));
@@ -473,6 +483,31 @@ describe('the runs and their errors', () => {
     expect(details()?.textContent).not.toContain('Person');
   });
 
+  it('names the columns by their fields, and no key or id of one the owner cannot see', async () => {
+    fake.items = [schedule({ runs: [run({ status: 'failed' })] })];
+    fake.status = {
+      status: 'failed',
+      errors: [
+        { row: 1, field: 'hidden_key', message: 'unknown_column' },
+        { row: 2, field: 'key_f2', message: 'invalid_type' },
+        { row: 3, field: 'key_f2_currency', message: 'invalid_format' },
+        { row: 4, field: HIDDEN, message: 'required' },
+      ],
+    };
+    await mount();
+    await open('Customers from the shop');
+    await click(button(words.showErrors, details()));
+    expect(details()?.textContent).toContain('The column A field you cannot see is not known.');
+    const table = host.querySelector(`table[aria-label="${words.errorsLabel}"]`);
+    const named = [...(table?.querySelectorAll('tbody tr') ?? [])].map(
+      (r) => r.children[1]?.textContent,
+    );
+    expect(named).toEqual(['Price', 'Price (currency)', words.unseenField]);
+    for (const secret of ['hidden_key', 'key_f2', HIDDEN]) {
+      expect(document.body.innerHTML).not.toContain(secret);
+    }
+  });
+
   it('offers to try again when the errors cannot be read', async () => {
     fake.refusals['records.importStatus'] = failure('INTERNAL_SERVER_ERROR');
     await mount();
@@ -502,6 +537,8 @@ describe('the actions', () => {
     ['an unknown code', invalid('brand_new'), words.reason.unknown.text],
     ['a lost schedule', failure('NOT_FOUND'), words.errors.notFound],
     ['a refusal', failure('FORBIDDEN'), words.errors.forbidden],
+    ['a busy workspace', failure('TENANT_BUSY'), en.limits.rate.write],
+    ['a read-only workspace', failure('TENANT_READ_ONLY'), en.billing.readOnly.refused],
     ['anything else', failure('INTERNAL_SERVER_ERROR'), words.errors.general],
   ])('says the refusal of %s in our words', async (_name, refusal, said) => {
     fake.refusals['importSchedules.runNow'] = refusal;
@@ -574,13 +611,34 @@ describe('the actions', () => {
     ]);
   });
 
-  it('says why a take over is refused by what the import does', async () => {
-    fake.refusals['importSchedules.resume'] = invalid('field_readonly');
+  // The server judges a take over with the rights of whoever asks, not of the owner until now.
+  it.each([
+    ['unknown_type', words.errors.yours.unknown_type],
+    ['unknown_field', words.errors.yours.unknown_field],
+    ['field_readonly', words.errors.yours.field_readonly],
+    ['forbidden', words.errors.yours.forbidden],
+    ['match_not_indexed', words.reason.match_not_indexed.text],
+  ])('says why a take over is refused with %s', async (code, said) => {
+    fake.refusals['importSchedules.resume'] = invalid(code);
     await mount();
     await open('Orders');
     await click(button(words.takeOver, details()));
     await click(button(words.takeOver, dialog()));
-    expect(dialog()?.textContent).toContain(words.reason.field_readonly.text);
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toBe(said);
+  });
+
+  it('says that it is gone, and keeps the focus on the page, when its row went meanwhile', async () => {
+    const m = await mount();
+    await open('Orders');
+    await click(button(words.takeOver, details()));
+    fake.items = [schedule()];
+    await act(async () => m.queryClient.invalidateQueries({ queryKey: ['importSchedules'] }));
+    await settle();
+    expect(dialog()?.textContent).toContain(words.errors.notFound);
+    expect(findButton(words.takeOver, dialog())).toBeUndefined();
+    await click(button(en.common.cancel, dialog()));
+    expect(dialog()).toBeNull();
+    expect(host.contains(document.activeElement)).toBe(true);
   });
 
   it('keeps the dialog open while its call runs', async () => {
@@ -672,6 +730,14 @@ describe('what the reader cannot see', () => {
       any: true,
     });
     expect(unseenOf(schedule() as never, known).any).toBe(false);
+    // Each alone is enough to keep the take over away.
+    expect(unseenOf(schedule({ matchFieldId: HIDDEN }) as never, known).any).toBe(true);
+    const field = schedule({ mapping: [{ from: '/x', fieldId: HIDDEN }], matchFieldId: undefined });
+    expect(unseenOf(field as never, known)).toMatchObject({ fields: [0], match: false, any: true });
+    expect(unseenOf(schedule({ typeId: HIDDEN, mapping: [] }) as never, known)).toMatchObject({
+      type: true,
+      any: true,
+    });
     expect(unseenOf(schedule({ matchFieldId: undefined }) as never, known).match).toBe(false);
   });
 });

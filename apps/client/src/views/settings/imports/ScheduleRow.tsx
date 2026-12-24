@@ -77,8 +77,25 @@ function Fields({ schedule, config }: { schedule: Schedule; config: ReaderConfig
   );
 }
 
+/**
+ * The field a column of an import fills, by name. The server names a column by the field's key
+ * (`<key>`, or `<key>_currency`), or a field by its id: neither is shown, and what the reader's
+ * configuration does not hold is a field they cannot see.
+ */
+function useColumnName({ schedule, config }: Pick<ScheduleRowProps, 'schedule' | 'config'>) {
+  const { t, i18n } = useTranslation('imports');
+  const fields = config.recordTypes.find((x) => x.id === schedule.typeId)?.fields ?? [];
+  return (column: string): string => {
+    const field = fields.find((f) => f.key === column);
+    if (field) return text(field.name, i18n.language);
+    const money = fields.find((f) => `${f.key}_currency` === column);
+    return money ? t('currencyOf', { field: text(money.name, i18n.language) }) : t('unseenField');
+  };
+}
+
 function Details({ id, ...p }: ScheduleRowProps & { id: string }) {
   const { t } = useTranslation(['imports', 'datasources']);
+  const columnName = useColumnName(p);
   const { schedule: s, mine } = p;
   const reason = s.lastCode === null ? null : reasonOf(s.lastCode);
   const button = (action: ScheduleAction, label: string, variant: 'outline' | 'destructive') => (
@@ -123,6 +140,7 @@ function Details({ id, ...p }: ScheduleRowProps & { id: string }) {
         timeZone={s.schedule.timeZone}
         phone={p.phone}
         mayReadErrors={mine && p.csv}
+        columnName={columnName}
       />
     </div>
   );

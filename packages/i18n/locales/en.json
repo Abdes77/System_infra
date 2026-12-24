@@ -3802,7 +3802,13 @@
       "version": "Someone else changed this import. The list was read again.",
       "notFound": "This import does not exist any more.",
       "forbidden": "You may not do this.",
-      "general": "That did not work. Try again."
+      "general": "That did not work. Try again.",
+      "yours": {
+        "unknown_type": "The record type of this import is not available to you.",
+        "unknown_field": "A field that this import fills is not available to you.",
+        "field_readonly": "You may not write one of the fields this import fills.",
+        "forbidden": "You may not write the records of this import."
+      }
     },
     "reason": {
       "address_not_public": {

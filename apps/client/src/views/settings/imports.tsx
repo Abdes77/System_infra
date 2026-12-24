@@ -21,7 +21,15 @@ import {
 } from '@erp/ui';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { api, configQuery, errorCode, meQuery, queryClient } from '../../api';
+import {
+  api,
+  configQuery,
+  errorCode,
+  limitsRefusalOf,
+  limitsTextKey,
+  meQuery,
+  queryClient,
+} from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
@@ -60,11 +68,23 @@ export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
   }
 }
 
+/** The refusals that speak of the rights an import is judged with. */
+const RIGHTS: ReadonlySet<string> = new Set([
+  'unknown_type',
+  'unknown_field',
+  'field_readonly',
+  'forbidden',
+]);
+
 /** The catalog key of a refused action, by its code; the server's words are never shown. */
-export function refusalKey(error: unknown): string {
+export function refusalKey(error: unknown, action: ScheduleAction): string {
   const [issue] = issuesOf(error);
   if (issue) {
     if (issue.code === 'rate_limited' || issue.code === 'paused') return `errors.${issue.code}`;
+    // Judged with the rights of whoever asks, not of the person the import ran for until now.
+    if ((action === 'resume' || action === 'takeOver') && RIGHTS.has(issue.code)) {
+      return `errors.yours.${issue.code}`;
+    }
     return reasonOf(issue.code).text;
   }
   if (conflictReason(error) === 'version') return 'errors.version';
@@ -72,7 +92,9 @@ export function refusalKey(error: unknown): string {
   const code = errorCode(error);
   if (code === 'NOT_FOUND') return 'errors.notFound';
   if (code === 'FORBIDDEN') return 'errors.forbidden';
-  return code === 'RATE_LIMITED' ? 'limits:rate.write' : 'errors.general';
+  if (code === 'TENANT_READ_ONLY') return 'billing:readOnly.refused';
+  const limit = limitsRefusalOf(error);
+  return limit && limit.code !== 'QUOTA_EXCEEDED' ? limitsTextKey(limit) : 'errors.general';
 }
 
 type Change = { action: ScheduleAction; schedule: Schedule };
@@ -114,6 +136,7 @@ export function ImportsPage() {
     {
       ...connectionsQuery(),
       enabled: allowed && me.data?.features.includes(CONNECTORS) === true,
+      refetchOnMount: false,
       retryOnMount: false,
     },
     queryClient,
@@ -121,7 +144,12 @@ export function ImportsPage() {
   const items = listing.data?.items;
   const owners = ownerIds(items ?? []);
   const names = useQuery(
-    { ...namesQuery(owners), enabled: allowed && owners.length > 0, retryOnMount: false },
+    {
+      ...namesQuery(owners),
+      enabled: allowed && owners.length > 0,
+      refetchOnMount: false,
+      retryOnMount: false,
+    },
     queryClient,
   );
   const phone = usePhone();
@@ -152,7 +180,7 @@ export function ImportsPage() {
     onError: async (error, { action }) => {
       // Said after the list is read again, so that what is said and what is shown agree.
       await queryClient.invalidateQueries({ queryKey: SCHEDULES_KEY, exact: true });
-      const said = t(refusalKey(error));
+      const said = t(refusalKey(error, action));
       if (action === 'remove' || action === 'takeOver') setRefused(said);
       else setNotice({ kind: 'error', text: said });
     },
@@ -196,6 +224,8 @@ export function ImportsPage() {
     target !== undefined &&
     resolved !== undefined &&
     unseenOf(target, resolved).any;
+  // Deleted by someone else while the dialog asks (the list is read again when the tab is shown).
+  const gone = asked && items !== undefined && !target && refused === null && !change.isPending;
 
   const row = (s: Schedule, known: NonNullable<typeof resolved>) => (
     <ScheduleRow
@@ -293,9 +323,11 @@ export function ImportsPage() {
           className="bg-card"
           onOpenAutoFocus={returnFocus.onOpenAutoFocus}
           onCloseAutoFocus={(event) => {
-            if (!done.current) return returnFocus.onCloseAutoFocus(event);
-            event.preventDefault();
-            noticeBox.current?.focus();
+            if (done.current) event.preventDefault();
+            else returnFocus.onCloseAutoFocus(event);
+            // Also when the opener went with its row, or with what may still be done.
+            const at = document.activeElement;
+            if (done.current || at === null || at === document.body) noticeBox.current?.focus();
           }}
         >
           <DialogHeader>
@@ -305,6 +337,7 @@ export function ImportsPage() {
             <DialogDescription>{t(`ask.${asking?.action ?? 'remove'}.text`)}</DialogDescription>
           </DialogHeader>
           {blocked ? <p className="text-sm">{t('noTakeOver')}</p> : null}
+          {gone ? <p className="text-sm">{t('errors.notFound')}</p> : null}
           {refused !== null ? (
             <Alert variant="destructive">
               <AlertDescription>{refused}</AlertDescription>

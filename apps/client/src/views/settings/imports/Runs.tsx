@@ -20,7 +20,14 @@ import { TABLE_HEAD_CLASS } from '../parts/controls';
 import type { Run } from './queries';
 import { instantIn } from './words';
 
-function Errors({ importId }: { importId: string }) {
+function Errors({
+  importId,
+  columnName,
+}: {
+  importId: string;
+  /** The name of the field a column of the import fills, for the reader. */
+  columnName: (column: string) => string;
+}) {
   const { t } = useTranslation(['imports', 'records']);
   const status = useQuery(
     {
@@ -39,7 +46,7 @@ function Errors({ importId }: { importId: string }) {
       <div className="flex flex-col gap-2">
         {reasons.map((r) => (
           <p key={`${r.key}:${r.values?.column}`} className="text-sm text-destructive">
-            {t(r.key, r.values ?? {})}
+            {t(r.key, r.values?.column ? { column: columnName(r.values.column) } : {})}
           </p>
         ))}
         {rows.length > 0 ? (
@@ -59,7 +66,7 @@ function Errors({ importId }: { importId: string }) {
                   <TableRow key={`${e.row}:${e.field}:${e.message}`}>
                     <TableCell className="px-3">{e.row}</TableCell>
                     <TableCell className="px-3">
-                      <bdi>{e.field ?? '–'}</bdi>
+                      <bdi>{e.field === null ? '–' : columnName(e.field)}</bdi>
                     </TableCell>
                     <TableCell className="px-3 whitespace-normal">
                       {t(`records:list.csv.issue.${e.message}`, {
@@ -102,12 +109,14 @@ export function Runs({
   timeZone,
   phone,
   mayReadErrors,
+  columnName,
 }: {
   runs: readonly Run[];
   timeZone: string;
   phone: boolean;
   /** The reader owns the schedule and may read an import. */
   mayReadErrors: boolean;
+  columnName: (column: string) => string;
 }) {
   const { t, i18n } = useTranslation('imports');
   const lang = i18n.language;
@@ -137,9 +146,9 @@ export function Runs({
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-2">
-      <h3 id={titleId} className="text-sm font-bold">
+      <h2 id={titleId} className="text-sm font-bold">
         {t('runs.title')}
-      </h3>
+      </h2>
       {runs.length === 0 ? <p className="text-sm text-muted-foreground">{t('notRun')}</p> : null}
       {runs.length > 0 && phone ? (
         <ul className="flex flex-col gap-2">
@@ -192,7 +201,7 @@ export function Runs({
       ) : null}
       {open !== null && runs.some((r) => r.importId === open) ? (
         <div id={panel}>
-          <Errors key={open} importId={open} />
+          <Errors key={open} importId={open} columnName={columnName} />
         </div>
       ) : null}
     </section>
