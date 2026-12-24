@@ -200,6 +200,25 @@ describe('a template with a record type', () => {
     expect(frame()).toBeNull();
     expect(alert()).toBe(say.refused);
     expect(view.host.innerHTML).not.toContain('evil.example');
+    // In the page's colours, not on the light sheet; the plain text can still be read.
+    expect(view.host.querySelector('[role="alert"]')?.closest('.scheme-light')).toBeNull();
+    await press(tab(words.text as string));
+    expect(view.host.querySelector('pre')?.textContent).toContain('Dear customer');
+  });
+
+  it('makes the card of the made e-mail as wide as the room, and nothing else of it', async () => {
+    await show(emailRuntime());
+    const drawn = new DOMParser().parseFromString(
+      frame()?.getAttribute('srcdoc') ?? '',
+      'text/html',
+    );
+    const rule = [...drawn.querySelectorAll('style')]
+      .map((style) => /@media screen \{ (\S+) \{ width: 100% !important;/.exec(style.textContent))
+      .find((found) => found !== null);
+    const cards = [...drawn.querySelectorAll(rule?.[1] ?? 'none')];
+    expect(cards).toHaveLength(1);
+    expect((cards[0] as HTMLElement).style.width).toBe('600px');
+    expect(cards[0]?.textContent).toContain('Dear customer');
   });
 });
 

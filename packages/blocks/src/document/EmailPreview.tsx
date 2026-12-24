@@ -10,6 +10,7 @@ import {
   type EmailTemplatesRuntime,
   useEmailTemplates,
 } from '../hooks.ts';
+import { drawable } from './allow.ts';
 import { DocumentFrame } from './DocumentFrame.tsx';
 
 export interface EmailPreviewProps {
@@ -117,6 +118,13 @@ const codeOf = (error: BlockDataError) => error.issues?.[0]?.code ?? error.code;
 
 function Mail({ email }: { email: EmailPreviewDoc }) {
   const { t, i18n } = useTranslation('print');
+  // A text of the record is escaped, so it holds no `</head>` of its own.
+  const html = useMemo(
+    () => email.html.replace('</head>', () => `${NARROW_STYLE}</head>`),
+    [email.html],
+  );
+  // Said in the page's own colours, not on the light sheet of the e-mail.
+  const refused = useMemo(() => drawable(html, true) === null, [html]);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex min-w-0 flex-col gap-1 rounded-xl border bg-card p-4.5">
@@ -138,7 +146,7 @@ function Mail({ email }: { email: EmailPreviewDoc }) {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="html" tabIndex={-1}>
-          <Html html={email.html} />
+          {refused ? <Problem text={t('preview.refused')} /> : <Html html={html} />}
         </TabsContent>
         <TabsContent value="text" className={`${PANEL} bg-card`}>
           <pre dir="auto" className="m-0 p-4.5 font-mono text-sm whitespace-pre-wrap wrap-anywhere">
@@ -165,15 +173,13 @@ function Html({ html }: { html: string }) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // A text of the record is escaped, so it holds no `</head>` of its own.
-  const shown = useMemo(() => html.replace('</head>', () => `${NARROW_STYLE}</head>`), [html]);
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <div ref={measure} />
       {/* The e-mail is made for a light page, in the dark design too. */}
       <div className="mx-auto w-fit bg-[Canvas] scheme-light">
         <DocumentFrame
-          html={shown}
+          html={html}
           title={t('email.frame')}
           widthPx={room > 0 ? Math.min(EMAIL_PX, room) : EMAIL_PX}
           heightPx={FRAME_PX}
