@@ -7,7 +7,7 @@ Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 
 ## Where the track starts
 
 - `main` has no units yet. TIP2 brings `packages/server/src/units/index.ts` (`docs/design/part-48.md` 10.2): `unitForSale(ctx, unitId)` answers `{ forSale, arrived, reason: null | 'state' | 'on_hold' | 'not_ours' | 'not_found' }`; `lockUnits(tx, ids)`; `unitsJobCtx` and `unitsJobChange` for a job without a person; the events `unit.state.changed { unitId, from, to }`, `unit.holder.changed`, `unit.hold.opened` and `unit.hold.decided` (these two are a *check* that stops a unit, not a buyer's hold).
-- TSAL1 (`docs/design/part-52.md` 4.1, 5.3, 6.1, 6.11): purposes `sale`, `offer`, `online_order`, `auction` (the four **claims**: somebody is to have the unit for good, one at a time), `rental`, `job`, `loan`, `visit`; a claim has no `to`, only `expiresAt`. `availabilityOf(ctx, { unitIds, from, to })`, at most 200 units. Event `unit.hold.changed { unitId, purpose, source, how }`, `how`: `held`, `changed`, `released`, `lapsed`; the last comes from a job and may be late or missing. TSAL1 writes no state of a unit.
+- TSAL1 (`docs/design/part-52.md` 4.1, 5.3, 6.1, 6.11): purposes `sale`, `offer`, `online_order`, `auction` (the four **claims**: somebody is to have the unit for good, one at a time), `rental`, `job`, `loan`, `visit`; a claim has no `to`, only `expiresAt`. `availabilityOf(ctx, { unitIds, from, to })`, at most 200 units and 400 days; a unit the caller may not read is absent (Q52.114). Event `unit.hold.changed { unitId, purpose, source, how }`, `how`: `held`, `changed`, `released`, `lapsed`; the last comes from a job and may be late or missing. TSAL1 writes no state of a unit.
 - TSAL8, when the module `sales` is on, owns the moves to `reserved` and `sold` (`sale_has_owner`): nobody makes them by hand. Without it people do. This track works with both and needs neither.
 - Jobs: `defineJob`, `defineSchedule`, `onEvent`, `enqueueJob(tx, job, payload, { runAt? })` of `@erp/jobs`. A job whose feature is off is skipped and marked as done.
 - `registerRecordPanel` of `@erp/blocks` (TIP14).
@@ -32,8 +32,8 @@ The queue with its repeats, `notify`, the panel mechanism, the audit row of `com
   unitClosedFor(ctx, unitId: string): Promise<CloseReason | null>;   // the rule of Q56.1303
   ```
 
-  The same key twice is an error at start. A channel of the kind `live` (the own website, D1) has no row and no job: it is read at each showing and is therefore closed at once. It is registered where the showroom and this track meet, in TSHO5S01; here a live stand-in proves the kind.
-- **Q56.1303 When a unit is closed.** One function decides, `unitClosedFor`, from two answers only: `unitForSale` (part 48) and the live uses of `availabilityOf`, asked from now without an end, because a sale's hold may begin on a later delivery day. A channel never decides and is never asked.
+  The same key twice is an error at start. A channel of the kind `live` (the own website, D1) has no row and no job: it is read at each showing and is therefore closed at once. It is registered where the showroom and this track meet, in TSHO5S01, with the same function that tells the unit's page who has a claim (`registerShowroomClaims`, Q56.527); here a live stand-in proves the kind.
+- **Q56.1303 When a unit is closed.** One function decides, `unitClosedFor`, from two answers only: `unitForSale` (part 48) and the live uses of `availabilityOf`, asked from now for 400 days, the most it takes, because a sale's hold may begin on a later delivery day; a unit that is absent from the answer is unknown and refuses an opening, never free. A channel never decides and is never asked.
 
   | What is true | Reason | Closes |
   | --- | --- | --- |
@@ -48,7 +48,7 @@ The queue with its repeats, `notify`, the panel mechanism, the audit row of `com
   | a hold `job`, `loan`, `rental`, `visit` | none | nothing |
 
   `keepsOn` lets the market keep what it holds itself: an auction, and an accepted offer whose deal is still being written (named by purpose and type of the source); a state `reserved` or `sold` closes it too. The list of purposes is a `Record` over TSAL1's type, so a new purpose does not compile until somebody has decided about it.
-- **Q56.1313 An online order closes when it is paid, not when somebody goes to pay.** The hold `online_order` begins on the payment page, and a stranger who never pays must not take the stock off every marketplace. So its event closes nothing, and TSHO5 calls `closeUnitChannels` (`why` `ordered`) in the change that moves the order to `waiting`. The check of Q56.1307 leaves such a unit alone and does not call it free either; TSHO5's own check calls again.
+- **Q56.1313 An online order closes when its money is here, not when somebody goes to pay or orders without paying.** The hold `online_order` begins on the payment page, and a stranger who never pays must not take the stock off every marketplace. So its event closes nothing, and TSHO5 calls `closeUnitChannels` (`why` `ordered`) in the change that moves a paid order to `waiting`; an order without payment closes nothing before the company says yes, and then the hold `sale` does. The check of Q56.1307 leaves such a unit alone and does not call it free either; TSHO5's own check calls again.
 - **Q56.1304 Opening.** `openUnitChannel` runs in the caller's change, takes `lockUnits` first, asks Q56.1303 under the lock and refuses with the reason; here every claim refuses, `online_order` too, except one the channel names in `keepsOn` (the market holds for its auction first and opens then). Else it writes `open`, the new `ref`, `rev + 1`, `tries` 0. An open row with another `ref` is refused (`channel_open`); the same `ref` again answers the same. So an opening and a hold at the same moment end in one of two ways: the opening is refused, or it was first and the hold's event closes it.
 - **Q56.1305 What it listens to.** Job `units.channels.look { unitId }`:
 
@@ -81,7 +81,7 @@ The queue with its repeats, `notify`, the panel mechanism, the audit row of `com
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests | `pnpm kpi:k4 --gate` |
 
-`tools/kpi/showroom.mjs` is made by whichever of TSHO1 and TSHO13 comes first; each KPI is a file in `tools/kpi/showroom/`. The figures hold with a worker; without one (`docs/RUNBOOK.md`, drain mode) work starts up to a minute late, and the page of the unit says "Being closed" meanwhile.
+The live channel of KSHO6 is a stand-in here; TSHO5S01 measures it again with the real site. `tools/kpi/showroom.mjs` is made by whichever of TSHO1 and TSHO13 comes first; each KPI is a file in `tools/kpi/showroom/`. The figures hold with a worker; without one (`docs/RUNBOOK.md`, drain mode) work starts up to a minute late, and the page of the unit says "Being closed" meanwhile.
 
 ## What changes for people using the app
 
