@@ -24,6 +24,7 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { seedPlan } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { supportSession } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -32,6 +33,8 @@ afterAll(async () => {
   await closeConnections();
   vi.resetModules();
 });
+
+afterAll(removeSupportStaff);
 
 // Every record store the request path builds (`withAccess`) is the real one, with its `getMany`
 // counted: the type and the number of ids of each call.

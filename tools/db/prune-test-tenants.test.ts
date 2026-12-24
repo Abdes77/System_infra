@@ -128,7 +128,7 @@ async function present(id: string): Promise<boolean> {
   });
 }
 
-/** Rows of the tenant in every table of the schema `tenant` (read from the catalog) of every tenant database, and in `jobs`. */
+/** Rows of the tenant in every table of the schema `tenant` (read from the catalog) of every tenant database, in `jobs` and in `hosting.tenants`. */
 function tenantSideRows(id: string): Record<string, number> {
   const out: Record<string, number> = {};
   for (const db of tenantDbNames()) {
@@ -145,7 +145,10 @@ function tenantSideRows(id: string): Record<string, number> {
                  format('select count(*) as n from jobs.%I where tenant_id = %L', t, '${id}'),
                  false, true, '')))[1]::text
          from unnest(array['due', 'failures']) t
-        where to_regclass('jobs.' || t) is not null`,
+        where to_regclass('jobs.' || t) is not null
+       union all
+       select 'hosting.tenants|' || count(*)::text
+         from hosting.tenants where tenant_id = '${id}'`,
       { db },
     ).split('\n');
     for (const line of lines.filter(Boolean)) {
@@ -192,7 +195,7 @@ const allRows = (id: string): Record<string, number> => ({
   ...platformSideRows(id),
 });
 
-/** A tenant with rows in several tenant tables of every tenant database, job rows and sign-in rows. */
+/** A tenant with rows in several tenant tables of every tenant database, job rows, an `active` hosting row and sign-in rows. */
 async function seedTenant(): Promise<string> {
   const { tenantId } = await createTestTenant();
   for (const db of tenantDatabases()) {
@@ -225,7 +228,8 @@ async function seedTenant(): Promise<string> {
     psql(
       `insert into jobs.due (tenant_id, outbox_id, topic) values (${literal(tenantId)}, gen_random_uuid(), 'x.test');
        insert into jobs.failures (id, queue, job, tenant_id, attempts, code, message)
-       values (gen_random_uuid(), 'q', 'j', ${literal(tenantId)}, 1, 'c', 'm')`,
+       values (gen_random_uuid(), 'q', 'j', ${literal(tenantId)}, 1, 'c', 'm');
+       insert into hosting.tenants (tenant_id, state) values (${literal(tenantId)}, 'active')`,
       { db },
     );
   }
@@ -284,6 +288,62 @@ describe('deleteClosedTestTenants: what is deleted', () => {
     expect(await present(bystander)).toBe(true);
     expect(allRows(bystander)).toEqual(before);
   });
+});
+
+/** The tenant's `hosting.tenants` states, one per tenant database that holds a row. */
+function hostingStates(id: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const db of tenantDbNames()) {
+    const state = psql(`select state from hosting.tenants where tenant_id = ${literal(id)}`, {
+      db,
+    });
+    if (state) out[db] = state;
+  }
+  return out;
+}
+
+describe('deleteClosedTestTenants: hosting rows (design part 30, 2.4)', () => {
+  let active = '';
+  let moved = '';
+
+  afterAll(() => {
+    for (const db of tenantDbNames()) {
+      psql(
+        `delete from hosting.tenants where tenant_id = any(array[${literal(active)}, ${literal(moved)}]::uuid[])`,
+        {
+          db,
+        },
+      );
+    }
+  });
+
+  it('deletes the active hosting row of a deleted tenant and keeps a moved one', async () => {
+    active = await seedTenant();
+    moved = await seedTenant();
+    for (const db of tenantDbNames()) {
+      psql(
+        `update hosting.tenants set state = 'moved', moved_to = 'elsewhere'
+          where tenant_id = ${literal(moved)}`,
+        { db },
+      );
+    }
+    const every = Object.fromEntries(tenantDbNames().map((db) => [db, 'moved']));
+    expect(hostingStates(moved)).toEqual(every);
+    expect(Object.values(hostingStates(active))).toEqual(tenantDbNames().map(() => 'active'));
+    await age(active, 10 * YEARS, 10 * YEARS - 60);
+    await age(moved, 10 * YEARS, 10 * YEARS - 60);
+
+    const result = await deleteClosedTestTenants(OWN);
+    expect(result).toEqual({ deleted: 2, failed: 0, left: 0 });
+    expect(await present(active)).toBe(false);
+    expect(await present(moved)).toBe(false);
+    expect(hostingStates(active)).toEqual({});
+    // The row that refuses a stale route outlives the tenant's other rows.
+    expect(hostingStates(moved)).toEqual(every);
+    expect(tenantSideRows(moved)).toEqual(
+      Object.fromEntries(tenantDbNames().map((db) => [`${db}.hosting.tenants`, 1])),
+    );
+  }, 120_000);
 });
 
 describe('deleteClosedTestTenants: cutoffs and the time limit', () => {

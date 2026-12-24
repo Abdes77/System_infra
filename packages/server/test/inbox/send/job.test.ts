@@ -39,6 +39,7 @@ import {
   INBOX_MESSAGE_FAILED,
   INBOX_MESSAGE_SENT,
   INBOX_SEND_JOB,
+  PAUSED_GIVE_UP_HOURS,
   PAUSED_RECHECK_SECONDS,
   runSend,
   sendHooks,
@@ -544,7 +545,7 @@ describe('inbox.send: exactly once per part', () => {
 });
 
 describe('inbox.send: the gates', () => {
-  it('a paused channel holds the message (back to queued); a disabled one fails it', async () => {
+  it('a paused or unverified channel holds the message (back to queued), an unverified one fails it after 24 hours; a disabled one fails it', async () => {
     const t = await fresh();
     const { conversationId, channel } = await conversation(t);
     const id = await reply(t, conversationId, 'wait for me');
@@ -558,9 +559,26 @@ describe('inbox.send: the gates', () => {
     await setStatus('paused');
     expect(await send(t, id)).toEqual({ again: { afterSeconds: PAUSED_RECHECK_SECONDS } });
     expect((await outRow(t, id))?.state).toBe('queued');
+    await setStatus('unverified');
+    expect(await send(t, id)).toEqual({ again: { afterSeconds: PAUSED_RECHECK_SECONDS } });
+    expect((await outRow(t, id))?.state).toBe('queued');
+    const old = await reply(t, conversationId, 'too late');
     await setStatus('disabled');
     await send(t, id);
     expect(await outRow(t, id)).toMatchObject({ state: 'failed', error_code: 'channel_disabled' });
+    await setStatus('unverified');
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_messages set queued_at = now() - make_interval(hours => $3)
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, old, PAUSED_GIVE_UP_HOURS],
+      ),
+    );
+    await send(t, old);
+    expect(await outRow(t, old)).toMatchObject({
+      state: 'failed',
+      error_code: 'channel_unverified',
+    });
     expect(transport.attempts).toBe(0);
   });
 });

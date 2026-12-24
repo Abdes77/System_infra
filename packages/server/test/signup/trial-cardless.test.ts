@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { findOrCreateUser, SIGNUP_CODE_ATTEMPTS, sendSignupCode } from '../../src/auth/index.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { fencingRelay } from '../request-path/fencing-relay.ts';
 import {
   APP_HOST,
   DOMAIN,
@@ -159,6 +160,44 @@ const usesOf = async () => {
 };
 
 describe('a card-less trial', () => {
+  it('a database connection lost after the code was used up is a 500, never "try again" (TS7A)', async () => {
+    const who = await visitor();
+    const { out, code } = await start(who);
+    // The code's row is deleted, then the trial cannot be marked: the connection ends there.
+    const relay = await fencingRelay('client', (text) => text.includes('signup_mark_trial'));
+    const [[name, url]] = Object.entries(relay.env) as [[string, string]];
+    const before = process.env[name];
+    process.env[name] = url;
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await testApp().fetch(
+        new Request(`https://${APP_HOST}/api/rpc/signup/verify`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${APP_HOST}`,
+            cookie: who.session.cookie,
+            'content-type': 'application/json',
+            'x-forwarded-for': who.ip,
+          },
+          body: JSON.stringify({ json: { signupId: out.signupId, code } }),
+        }),
+      );
+      expect(relay.ended()).toBe(1);
+      const text = await res.text();
+      expect([res.status, res.headers.get('retry-after')], text).toEqual([500, null]);
+      expect(text).not.toContain('SERVICE_UNAVAILABLE');
+      expect(text).not.toMatch(/postgres|57P01|fenced/);
+    } finally {
+      quiet.mockRestore();
+      if (before === undefined) delete process.env[name];
+      else process.env[name] = before;
+      await relay.stop();
+    }
+    // The same code is not accepted again: the call could not have succeeded a minute later.
+    expect((await verify(who, out.signupId, code)).data).toEqual({ ok: false });
+    expect((await signupOf(out.signupId))?.status).toBe('started');
+  });
+
   it('start mails a code, verify provisions a trialing tenant, status hands off; no Stripe call', async () => {
     const who = await visitor();
     const events = rig.mock.state.events.length;

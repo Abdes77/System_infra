@@ -357,6 +357,44 @@ describe('a call that is not proven', () => {
   }, 60_000);
 });
 
+describe('a refused tenant (TINB2S15a)', () => {
+  it("a shut tenant's account answers 401 like an unknown one and stages nothing; once paid, 204", async () => {
+    const e = await fresh();
+    const bad = await expectUnauthorized(
+      await post(e, messageEvent(e), { secret: `x-${e.secret}` }),
+    );
+    // Past due beyond the default 30 shut days: billing stage `shut`.
+    await platformApi('migrator').billing_set_past_due(
+      e.tenantId,
+      new Date(Date.now() - 60 * 24 * 60 * 60 * 1000),
+    );
+    const before = await snapshot(e);
+    const body = messageEvent(e);
+    const id = body.events[0]?.type === 'message' ? body.events[0].id : '';
+    expect(await expectUnauthorized(await post(e, body))).toEqual(bad);
+    expect(await snapshot(e)).toEqual(before);
+    expect(await stagedRows(e, id)).toEqual([]);
+
+    // The payment cleared: the same body is taken.
+    await platformApi('migrator').billing_set_past_due(e.tenantId, null);
+    expect((await post(e, body)).status).toBe(204);
+    expect(await stagedRows(e, id)).toHaveLength(1);
+  }, 60_000);
+
+  it("a closed tenant's account answers 401 and stages nothing", async () => {
+    const f = await fresh();
+    await withConn('migrator', 'platform', (c) =>
+      c.query("update platform.tenants set status = 'closed' where id = $1::uuid", [f.tenantId]),
+    );
+    const before = await snapshot(f);
+    const body = messageEvent(f);
+    const id = body.events[0]?.type === 'message' ? body.events[0].id : '';
+    await expectUnauthorized(await post(f, body));
+    expect(await snapshot(f)).toEqual(before);
+    expect(await stagedRows(f, id)).toEqual([]);
+  }, 60_000);
+});
+
 describe('a proven call', () => {
   it('204: the message is staged in the tenant of the account, whatever the host (design 6 case 1)', async () => {
     const beforeB = await snapshot(b);

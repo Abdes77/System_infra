@@ -1,5 +1,5 @@
 // `effectivePolicy` (docs/design/part-07.md 2.25; docs/contracts/permissions.md §3.10;
-// autobuild/specs/T07D Q7.57, Q7.75): each way a computed field inherits a hidden input (directly,
+// autobuild/archive/T07D Q7.57, Q7.75): each way a computed field inherits a hidden input (directly,
 // two computed fields deep, through a `via` path to a hidden field or to a type the policy may not
 // read, a rollup over a hidden measure, a `job` field over an unreadable source type, a computed
 // field over a computed field over a relation), a visible input hides nothing, row conditions are

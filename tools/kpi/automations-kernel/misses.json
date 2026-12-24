@@ -1,0 +1,737 @@
+[
+  {
+    "cell": "2 % 0 busy: failures",
+    "target": 3.5,
+    "reading": 4.229,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.7 %."
+  },
+  {
+    "cell": "2 % 0 busy: most",
+    "target": 3.5,
+    "reading": 4.529,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.8 %."
+  },
+  {
+    "cell": "2 % 0 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.979,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.9 %."
+  },
+  {
+    "cell": "2 % 0 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.889,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.8 %."
+  },
+  {
+    "cell": "2 % 0 busy: all",
+    "target": 15,
+    "reading": 18.746,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.7 + 4.2 + 4.5 + 5.0 + 4.9 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "2 % +2 busy: failures",
+    "target": 3.5,
+    "reading": 3.689,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.8 %."
+  },
+  {
+    "cell": "2 % +2 busy: most",
+    "target": 3.5,
+    "reading": 5.219,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.4 %."
+  },
+  {
+    "cell": "2 % +2 busy: quiet1",
+    "target": 3.5,
+    "reading": 5.069,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 3.4 %."
+  },
+  {
+    "cell": "2 % +2 busy: quiet2",
+    "target": 3.5,
+    "reading": 5.009,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.5 %."
+  },
+  {
+    "cell": "2 % +2 busy: all",
+    "target": 15,
+    "reading": 18.566,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.0 + 3.7 + 5.2 + 5.1 + 5.0 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "2 % -2 busy: most",
+    "target": 3.5,
+    "reading": 4.619,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 3.1 %."
+  },
+  {
+    "cell": "2 % -2 busy: quiet1",
+    "target": 3.5,
+    "reading": 5.609,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.5 %."
+  },
+  {
+    "cell": "2 % -2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.829,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 3.1 %."
+  },
+  {
+    "cell": "2 % -2 busy: all",
+    "target": 15,
+    "reading": 17.996,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.0 + 3.1 + 4.6 + 5.6 + 4.8 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "5 % 0 busy: failures",
+    "target": 3.5,
+    "reading": 3.749,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.3 %."
+  },
+  {
+    "cell": "5 % 0 busy: most",
+    "target": 3.5,
+    "reading": 5.669,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.8 %."
+  },
+  {
+    "cell": "5 % 0 busy: quiet1",
+    "target": 3.5,
+    "reading": 5.129,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.7 %."
+  },
+  {
+    "cell": "5 % 0 busy: quiet2",
+    "target": 3.5,
+    "reading": 5.099,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.2 %."
+  },
+  {
+    "cell": "5 % 0 busy: all",
+    "target": 15,
+    "reading": 19.706,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.7 + 3.7 + 5.7 + 5.1 + 5.1 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "5 % +2 busy: most",
+    "target": 3.5,
+    "reading": 4.349,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.5 %."
+  },
+  {
+    "cell": "5 % +2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.859,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.8 %."
+  },
+  {
+    "cell": "5 % +2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.379,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.3 %."
+  },
+  {
+    "cell": "5 % +2 busy: all",
+    "target": 15,
+    "reading": 17.157,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.6 + 3.1 + 4.3 + 4.9 + 4.4 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "5 % -2 busy: failures",
+    "target": 3.5,
+    "reading": 4.019,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.7 %."
+  },
+  {
+    "cell": "5 % -2 busy: most",
+    "target": 3.5,
+    "reading": 5.039,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 3.0 %."
+  },
+  {
+    "cell": "5 % -2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.979,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 3.2 %."
+  },
+  {
+    "cell": "5 % -2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.949,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.4 %."
+  },
+  {
+    "cell": "5 % -2 busy: all",
+    "target": 15,
+    "reading": 19.106,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.9 + 4.0 + 5.0 + 5.0 + 4.9 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "10 % 0 busy: failures",
+    "target": 3.5,
+    "reading": 4.079,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.8 %."
+  },
+  {
+    "cell": "10 % 0 busy: most",
+    "target": 3.5,
+    "reading": 4.439,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.4 %."
+  },
+  {
+    "cell": "10 % 0 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.409,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "10 % 0 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.529,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "10 % 0 busy: all",
+    "target": 15,
+    "reading": 18.266,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 2.1 + 4.1 + 4.4 + 4.4 + 4.5 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "10 % +2 busy: failures",
+    "target": 3.5,
+    "reading": 4.079,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.7 %."
+  },
+  {
+    "cell": "10 % +2 busy: most",
+    "target": 3.5,
+    "reading": 4.619,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "10 % +2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.979,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.8 %."
+  },
+  {
+    "cell": "10 % +2 busy: quiet2",
+    "target": 3.5,
+    "reading": 5.189,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 3.4 %."
+  },
+  {
+    "cell": "10 % +2 busy: all",
+    "target": 15,
+    "reading": 19.196,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.6 + 4.1 + 4.6 + 5.0 + 5.2 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "10 % -2 busy: most",
+    "target": 3.5,
+    "reading": 5.129,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.7 %."
+  },
+  {
+    "cell": "10 % -2 busy: quiet1",
+    "target": 3.5,
+    "reading": 5.159,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.5 %."
+  },
+  {
+    "cell": "10 % -2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.739,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.9 %."
+  },
+  {
+    "cell": "10 % -2 busy: all",
+    "target": 15,
+    "reading": 18.716,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.7 + 3.4 + 5.1 + 5.2 + 4.7 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "20 % 0 busy: failures",
+    "target": 3.5,
+    "reading": 3.689,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.7 %."
+  },
+  {
+    "cell": "20 % 0 busy: most",
+    "target": 3.5,
+    "reading": 4.799,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.9 %."
+  },
+  {
+    "cell": "20 % 0 busy: quiet1",
+    "target": 3.5,
+    "reading": 5.339,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "20 % 0 busy: quiet2",
+    "target": 3.5,
+    "reading": 5.249,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.2 %."
+  },
+  {
+    "cell": "20 % 0 busy: all",
+    "target": 15,
+    "reading": 19.016,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.6 + 3.7 + 4.8 + 5.3 + 5.2 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "20 % +2 busy: failures",
+    "target": 3.5,
+    "reading": 3.569,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.2 %."
+  },
+  {
+    "cell": "20 % +2 busy: most",
+    "target": 3.5,
+    "reading": 4.259,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.9 %."
+  },
+  {
+    "cell": "20 % +2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.499,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.5 %."
+  },
+  {
+    "cell": "20 % +2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.799,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.8 %."
+  },
+  {
+    "cell": "20 % +2 busy: all",
+    "target": 15,
+    "reading": 17.157,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.4 + 3.6 + 4.3 + 4.5 + 4.8 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "20 % -2 busy: failures",
+    "target": 3.5,
+    "reading": 3.509,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.3 %."
+  },
+  {
+    "cell": "20 % -2 busy: most",
+    "target": 3.5,
+    "reading": 4.799,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.7 %."
+  },
+  {
+    "cell": "20 % -2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.889,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.2 %."
+  },
+  {
+    "cell": "20 % -2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.529,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.9 %."
+  },
+  {
+    "cell": "20 % -2 busy: all",
+    "target": 15,
+    "reading": 18.446,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.9 + 3.5 + 4.8 + 4.9 + 4.5 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "50 % 0 busy: most",
+    "target": 3.5,
+    "reading": 4.529,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.5 %."
+  },
+  {
+    "cell": "50 % 0 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.379,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.7 %."
+  },
+  {
+    "cell": "50 % 0 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.679,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.2 %."
+  },
+  {
+    "cell": "50 % 0 busy: all",
+    "target": 15,
+    "reading": 17.037,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.5 + 3.4 + 4.5 + 4.4 + 4.7 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "50 % +2 busy: most",
+    "target": 3.5,
+    "reading": 5.219,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.7 %."
+  },
+  {
+    "cell": "50 % +2 busy: quiet1",
+    "target": 3.5,
+    "reading": 5.369,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "50 % +2 busy: quiet2",
+    "target": 3.5,
+    "reading": 5.279,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.5 %."
+  },
+  {
+    "cell": "50 % +2 busy: all",
+    "target": 15,
+    "reading": 18.866,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.3 + 3.2 + 5.2 + 5.4 + 5.3 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "50 % -2 busy: most",
+    "target": 3.5,
+    "reading": 4.589,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.2 %."
+  },
+  {
+    "cell": "50 % -2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.769,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "50 % -2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.409,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.4 %."
+  },
+  {
+    "cell": "50 % -2 busy: all",
+    "target": 15,
+    "reading": 16.377,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 0.8 + 3.1 + 4.6 + 4.8 + 4.4 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "80 % 0 busy: failures",
+    "target": 3.5,
+    "reading": 3.929,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.5 %."
+  },
+  {
+    "cell": "80 % 0 busy: most",
+    "target": 3.5,
+    "reading": 4.229,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.8 %."
+  },
+  {
+    "cell": "80 % 0 busy: quiet1",
+    "target": 3.5,
+    "reading": 5.039,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.1 %."
+  },
+  {
+    "cell": "80 % 0 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.499,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 3.1 %."
+  },
+  {
+    "cell": "80 % 0 busy: all",
+    "target": 15,
+    "reading": 17.127,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 0.8 + 3.9 + 4.2 + 5.0 + 4.5 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "80 % +2 busy: most",
+    "target": 3.5,
+    "reading": 4.889,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.5 %."
+  },
+  {
+    "cell": "80 % +2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.979,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.5 %."
+  },
+  {
+    "cell": "80 % +2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.799,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.9 %."
+  },
+  {
+    "cell": "80 % +2 busy: all",
+    "target": 15,
+    "reading": 17.127,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 0.9 + 3.0 + 4.9 + 5.0 + 4.8 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "80 % -2 busy: most",
+    "target": 3.5,
+    "reading": 4.979,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.7 %."
+  },
+  {
+    "cell": "80 % -2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.889,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.4 %."
+  },
+  {
+    "cell": "80 % -2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.799,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.8 %."
+  },
+  {
+    "cell": "80 % -2 busy: all",
+    "target": 15,
+    "reading": 17.576,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.2 + 3.4 + 5.0 + 4.9 + 4.8 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "95 % 0 busy: failures",
+    "target": 3.5,
+    "reading": 3.779,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.7 %."
+  },
+  {
+    "cell": "95 % 0 busy: most",
+    "target": 3.5,
+    "reading": 4.769,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.7 %."
+  },
+  {
+    "cell": "95 % 0 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.799,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "95 % 0 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.769,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.2 %."
+  },
+  {
+    "cell": "95 % 0 busy: all",
+    "target": 15,
+    "reading": 17.786,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.1 + 3.8 + 4.8 + 4.8 + 4.8 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "95 % +2 busy: most",
+    "target": 3.5,
+    "reading": 4.769,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "95 % +2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.619,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.9 %."
+  },
+  {
+    "cell": "95 % +2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.919,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.7 %."
+  },
+  {
+    "cell": "95 % +2 busy: all",
+    "target": 15,
+    "reading": 17.127,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.0 + 2.9 + 4.8 + 4.6 + 4.9 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "95 % -2 busy: failures",
+    "target": 3.5,
+    "reading": 3.749,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 1,200 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 1.7 %."
+  },
+  {
+    "cell": "95 % -2 busy: most",
+    "target": 3.5,
+    "reading": 4.589,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "95 % -2 busy: quiet1",
+    "target": 3.5,
+    "reading": 4.559,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.6 %."
+  },
+  {
+    "cell": "95 % -2 busy: quiet2",
+    "target": 3.5,
+    "reading": 4.499,
+    "of": 3334,
+    "why": "Rule and traffic, not code: the split may err 1 in 1,000 at each of about 3,000 events in stage 3 and again in stage 4, and that adds up; the quiet traffic of the same cell gives 2.2 %."
+  },
+  {
+    "cell": "95 % -2 busy: all",
+    "target": 15,
+    "reading": 17.367,
+    "of": 3334,
+    "why": "Follows from the counts in busy traffic (figures, failures, most and two quiet endings alone: 1.1 + 3.7 + 4.6 + 4.6 + 4.5 %); no cause adds anything of its own."
+  },
+  {
+    "cell": "halved 5 % -2 quiet",
+    "target": 95,
+    "reading": 84.4,
+    "of": 1000,
+    "why": "Too few units, not code: 3 % halved is 1.5 points on a day whose mean is 2 points below m, and quiet traffic has 8,000 units in stages 3 and 4; busy traffic finds it in 100 %."
+  },
+  {
+    "cell": "breakdown, mean 1, 2 tenants, working",
+    "target": 15,
+    "reading": 30.5,
+    "of": 300,
+    "why": "Rule: the larger of 2 tenants is left out, so a breakdown shows about 7 failing units in 10 minutes, and a burst needs at least 10."
+  },
+  {
+    "cell": "breakdown, mean 1, 1 tenant, peak",
+    "target": 15,
+    "reading": 54,
+    "of": 300,
+    "why": "Rule: 3 times the worst 10 minutes of the peak hour is the threshold all day, and outside it a breakdown shows about 22 failing units in 10 minutes."
+  },
+  {
+    "cell": "breakdown, mean 1, 2 tenants, peak",
+    "target": 15,
+    "reading": 96,
+    "of": 300,
+    "why": "Rule: 3 times the worst 10 minutes of the peak hour is the threshold all day, and outside it a breakdown shows about 6 failing units in 10 minutes without the largest tenant."
+  },
+  {
+    "cell": "breakdown, mean 1, 5 tenants, peak",
+    "target": 15,
+    "reading": 73.5,
+    "of": 300,
+    "why": "Rule: 3 times the worst 10 minutes of the peak hour is the threshold all day, and outside it a breakdown shows about 9 failing units in 10 minutes without the largest tenant."
+  },
+  {
+    "cell": "breakdown, mean 1, 20 tenants, peak",
+    "target": 15,
+    "reading": 58,
+    "of": 300,
+    "why": "Rule: 3 times the worst 10 minutes of the peak hour is the threshold all day, and outside it a breakdown shows about 12 failing units in 10 minutes without the largest tenant."
+  },
+  {
+    "cell": "breakdown, mean 1, 200 tenants, peak",
+    "target": 15,
+    "reading": 64,
+    "of": 300,
+    "why": "Rule: 3 times the worst 10 minutes of the peak hour is the threshold all day, and outside it a breakdown shows about 13 failing units in 10 minutes without the largest tenant."
+  },
+  {
+    "cell": "breakdown, mean 5, 2 tenants, peak",
+    "target": 15,
+    "reading": 40.5,
+    "of": 300,
+    "why": "Rule: 3 times the worst 10 minutes of the peak hour is the threshold all day, and outside it a breakdown shows about 28 failing units in 10 minutes without the largest tenant."
+  },
+  {
+    "cell": "breakdown, mean 5, 5 tenants, peak",
+    "target": 15,
+    "reading": 21,
+    "of": 300,
+    "why": "Rule: 3 times the worst 10 minutes of the peak hour is the threshold all day, and outside it a breakdown shows about 47 failing units in 10 minutes without the largest tenant."
+  }
+]

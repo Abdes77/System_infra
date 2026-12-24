@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { closeConnections, createTestTenant, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import {
   type AuthDeps,
   authRouter,
@@ -90,6 +91,7 @@ async function signInByCode(s: Setup, host: string, email: string): Promise<stri
 /** Asks for the code that sets a password; the code delivered, if any. */
 async function requestPasswordCode(s: Setup, host: string, email: string) {
   const res = await s.router.fetch(post(host, '/email-otp/request-password-reset', { email }));
+  await afterAnswerDone();
   return { res, otp: s.lastCode(email, 'password') };
 }
 
@@ -366,6 +368,7 @@ describe('the limits', () => {
     expect(
       (await send('/email-otp/send-verification-otp', { email, type: 'sign-in' })).status,
     ).toBe(429);
+    await afterAnswerDone();
     expect(s.codes.filter((c) => c.email === email)).toHaveLength(5);
 
     // An unknown address is counted and answered the same way.

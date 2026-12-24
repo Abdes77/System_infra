@@ -197,9 +197,10 @@ const ROLE_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 /**
  * `roleIdsOf` of a publish check (§7.3): the role ids of a user in `tenant.user_roles`, read in
  * the write's transaction, ascending and each once, as `getUserRoleIds` of `@erp/permissions`
- * gives them (which this package cannot call: it reads outside the write).
+ * gives them (which this package cannot call: it reads outside the write). Also for any other
+ * write that must judge the rights a user has now and not those of the role cache.
  */
-function roleIdsIn(tx: TenantTx): (userId: string) => Promise<string[]> {
+export function roleIdsIn(tx: TenantTx): (userId: string) => Promise<string[]> {
   return async (userId) => {
     if (!ROLE_USER_ID.test(userId)) return [];
     const rows = await tx.query(
@@ -208,6 +209,41 @@ function roleIdsIn(tx: TenantTx): (userId: string) => Promise<string[]> {
       [tx.tenantId, userId],
     );
     return [...new Set(rows.map((r) => String(r.role_id)))].sort();
+  };
+}
+
+/**
+ * `neverHeld` of a publish check (§7.3). Versions are never deleted, so an id in none of them is
+ * new to the tenant. Both forms are read, as a converted tenant has versions of each: documents,
+ * and the rows of storage 2.
+ */
+function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]> {
+  return async (ids) => {
+    const asked = [...new Set(ids.filter((id) => ID_PATTERN.test(id)))].sort();
+    if (asked.length === 0) return [];
+    const own = await tx.query(
+      `select o ->> 'id' as id
+         from tenant.config_versions v
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(v.doc -> 'objects') = 'array' then v.doc -> 'objects'
+               else '[]'::jsonb end) as o
+        where v.tenant_id = $1::uuid and o ->> 'id' = any($2::text[])
+       union
+       select object_id::text as id from tenant.config_object_revs
+        where tenant_id = $1::uuid and object_id = any($2::text[]::uuid[])`,
+      [tx.tenantId, asked],
+    );
+    const held = new Set(own.map((r) => String(r.id)));
+    const pinned = await tx.query(
+      `select distinct pins from tenant.config_versions where tenant_id = $1::uuid`,
+      [tx.tenantId],
+    );
+    for (const row of pinned) {
+      for (const layer of await layersOf(json<Pin[]>(row.pins))) {
+        for (const object of parseConfigDoc(layer.doc).objects) held.add(object.id);
+      }
+    }
+    return asked.filter((id) => !held.has(id));
   };
 }
 
@@ -230,6 +266,8 @@ async function runPublishCheck(
     before: await stackOf(before),
     after: await stackOf(after),
     roleIdsOf: roleIdsIn(tx),
+    inTransaction: (run) => run(tx),
+    neverHeld: neverHeldIn(tx),
   });
 }
 

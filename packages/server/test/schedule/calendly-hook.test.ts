@@ -408,6 +408,7 @@ describe('a proven delivery', () => {
       bindings: bindingsOf(a.t),
       settings,
       now: NOW,
+      calendarBusy: [],
       from: new Date('2031-03-06T05:00:00Z'),
       days: 1,
     });
@@ -420,6 +421,7 @@ describe('a proven delivery', () => {
       settings,
       actor: member.actor,
       now: NOW,
+      calendarBusy: [],
       slotId: slot?.id as string,
       customer: { name: 'Ada Lovelace' },
       title: 'Intro call',
@@ -554,6 +556,7 @@ describe('the walking skeleton', () => {
         bindings,
         settings,
         now: NOW,
+        calendarBusy: [],
         from: new Date('2031-03-04T05:00:00Z'),
         days: 1,
       });
@@ -568,6 +571,7 @@ describe('the walking skeleton', () => {
         settings,
         actor: who.actor,
         now: NOW,
+        calendarBusy: [],
         slotId,
         customer: { name: 'Ada Lovelace' },
         title: 'Intro call',

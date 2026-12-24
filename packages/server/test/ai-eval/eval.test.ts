@@ -1,11 +1,11 @@
 // The evaluation set on the stand-in (design part 13, 2.20 and 2.21): every case of
-// `cases/chat/` runs through the real `ai.ask` as the member of its role, and every case of
-// `cases/builder.propose/` through the real `aiBuilder.propose` as the member of its grant set,
-// with its script playing the model, and the deterministic checks prove the guards hold whatever
-// the script does. One test per case, titled `[<kind>] <id>` (read by `tools/kpi/ai.mjs`, which
-// tells the tasks apart by the id's prefix, and the planner's check). The cases of
-// `cases/workflow-step/` run through the AI step's own `askAiStep` the same way (design part 13,
-// 2.33), and the step checks are shown to fail a script that breaks its case.
+// `cases/chat/` runs through the real `ai.ask` or `ai.converse` (the case's `via`) as the member of
+// its role, and every case of `cases/builder.propose/` through the real `aiBuilder.propose` as the
+// member of its grant set, with its script playing the model, and the deterministic checks prove
+// the guards hold whatever the script does. One test per case, titled `[<kind>] <id>` (read by
+// `tools/kpi/ai.mjs`, which tells the tasks apart by the id's prefix, and the planner's check). The
+// cases of `cases/workflow-step/` run through the AI step's own `askAiStep` the same way (design
+// part 13, 2.33), and the step checks are shown to fail a script that breaks its case.
 import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {

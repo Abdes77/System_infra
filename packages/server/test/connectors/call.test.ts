@@ -2,7 +2,8 @@
 // (`createTestEgress`) and a local HTTPS server: the refusals before any call, the secret
 // injected only by the gate, the transient failures, the one call record with no body, query
 // or secret, the idempotency key, the platform's own hosts, and no transaction open while the
-// gate runs.
+// gate runs. Since TINB2S03: the detail an operation reads of an error answer (`readError`) and
+// the bytes of a `raw` operation, both cleaned and neither in the call record.
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
@@ -18,6 +19,7 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   boxOwner,
   type ConnectorCallInput,
+  ConnectorInputError,
   callConnector,
   defineConnector,
   getConnector,
@@ -71,6 +73,28 @@ defineConnector({
   ],
 });
 
+// A connector of this test only: its operation refuses the answer it gets.
+defineConnector({
+  key: 'calltest_unread',
+  feature: 'connectors.http',
+  nameKey: 'connectors:calltest.name',
+  hosts: { fixed: [API] },
+  settings: [],
+  secrets: [],
+  operations: [
+    {
+      key: 'get',
+      labelKey: 'connectors:calltest.get',
+      input: [],
+      output: [],
+      build: () => ({ method: 'GET', url: `https://${API}/v1/ping` }),
+      read: () => {
+        throw new ConnectorInputError('invalid_answer', 'body');
+      },
+    },
+  ],
+});
+
 // A connector of this test only: its path holds a secret placeholder and a query.
 defineConnector({
   key: 'calltest_hook',
@@ -95,6 +119,66 @@ defineConnector({
   ],
 });
 
+/** The token as a server can give it back in another form: reversed (named by `cleanSecrets`). */
+const reversed = (value: string) => [...value].reverse().join('');
+/** Every byte value, so a byte answer is shown to come back unchanged. */
+const BYTES = Buffer.from(Array.from({ length: 512 }, (_, i) => i % 256));
+
+// A connector of this test only: an error detail and byte answers, on the API host.
+defineConnector({
+  key: 'calltest_bytes',
+  feature: 'connectors.http',
+  nameKey: 'connectors:calltest.name',
+  hosts: { fixed: [API] },
+  settings: [],
+  secrets: [{ name: 'token', labelKey: 'connectors:calltest.token' }],
+  operations: [
+    {
+      key: 'fail',
+      labelKey: 'connectors:calltest.fail',
+      input: [],
+      output: [],
+      build: (_conn, input) => ({
+        method: 'GET',
+        url: `https://${API}/v1/graph-error/${String(input.how ?? 'plain')}`,
+        headers: { authorization: 'Bearer {{secret:token}}' },
+      }),
+      read: () => ({}),
+      readError: (res) => {
+        const how = res.call.path.split('/').at(-1);
+        if (how === 'throws') throw new Error('unreadable');
+        if (how === 'null') return null;
+        if (how === 'big') return { pad: 'x'.repeat(5_000) };
+        const body = JSON.parse(Buffer.from(res.body).toString('utf8')) as {
+          error: Record<string, unknown>;
+        };
+        return {
+          code: body.error.code as number,
+          type: body.error.type as string,
+          auth: body.error.auth as string,
+          turned: body.error.turned as string,
+          [String(body.error.turned)]: 'key',
+        };
+      },
+    },
+    {
+      key: 'bytes',
+      labelKey: 'connectors:calltest.bytes',
+      input: [],
+      output: [],
+      raw: true,
+      build: (_conn, input) => ({
+        method: 'GET',
+        url: `https://${API}/v1/bytes/${String(input.size ?? 'small')}`,
+        headers: { authorization: 'Bearer {{secret:token}}' },
+        policy: { maxResponseBytes: Number(input.max ?? 25 * 1024 * 1024) },
+      }),
+      read: (res) => ({ size: res.body.byteLength }),
+    },
+  ],
+  cleanSecrets: (values) => (values.token ? [reversed(values.token)] : []),
+});
+
 const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12);
 
 let server: TestServer;
@@ -107,9 +191,12 @@ let probeLocks = false;
 let lockResult: string | null = null;
 
 /**
- * Takes an ACCESS EXCLUSIVE lock on the connection and call tables from another session. Any
+ * Takes an ACCESS EXCLUSIVE lock on the call and connection tables from another session. Any
  * open transaction that read a connection (or wrote a call) holds a lock that conflicts, so the
- * attempt then fails with lock_not_available (55P03) after `timeout`.
+ * attempt then fails with lock_not_available (55P03) after `timeout`. The call table is locked
+ * first, in the order `tenant_fn.purge_tenant` deletes (table names in order): a tenant purged
+ * meanwhile by another test file (holding the call table, then asking for the connection table)
+ * is waited for instead of making a deadlock (40P01).
  */
 function lockProbe(timeout: string): Promise<string> {
   return withConn('migrator', 'tenant', async (c) => {
@@ -117,7 +204,7 @@ function lockProbe(timeout: string): Promise<string> {
     try {
       await c.query(`set local lock_timeout = '${timeout}'`);
       await c.query(
-        'lock table tenant.integration_connections, tenant.connector_calls in access exclusive mode',
+        'lock table tenant.connector_calls, tenant.integration_connections in access exclusive mode',
       );
       return 'free';
     } catch (error) {
@@ -143,8 +230,37 @@ function echoBasic(authorization: string): TestReply {
   };
 }
 
+/** A Graph-like error that echoes the token as sent and reversed; `escaped`: in JSON escapes. */
+function graphError(authorization: string, escaped = false): TestReply {
+  const token = authorization.replace(/^Bearer /, '');
+  const text = (value: string): string =>
+    escaped
+      ? `"${value.replace(/[\s\S]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}"`
+      : JSON.stringify(value);
+  return {
+    status: 400,
+    headers: { 'content-type': 'application/json' },
+    body: `{"error":{"code":190,"type":"OAuthException","message":${text(`bad token ${token}`)},"auth":${text(authorization)},"turned":${text(reversed(token))}}}`,
+  };
+}
+
+/** Bytes with the token as sent and reversed inside them, or 3 MiB of zeros. */
+function bytesReply(path: string, authorization: string): TestReply {
+  if (path.endsWith('/large')) return { status: 200, body: new Uint8Array(3 * 1024 * 1024) };
+  const token = authorization.replace(/^Bearer /, '');
+  const body = Buffer.concat([
+    BYTES,
+    Buffer.from(` ${authorization} ${reversed(token)} `, 'latin1'),
+    BYTES,
+  ]);
+  return { status: 200, headers: { 'content-type': 'image/png' }, body };
+}
+
 async function reply(path: string, req?: RecordedRequest): Promise<TestReply> {
   if (path === '/hang') return { hang: true };
+  if (path.startsWith('/v1/graph-error/'))
+    return graphError(req?.headers.authorization ?? '', path.endsWith('/escaped'));
+  if (path.startsWith('/v1/bytes/')) return bytesReply(path, req?.headers.authorization ?? '');
   if (path === '/v1/echo-basic') return echoBasic(req?.headers.authorization ?? '');
   const status = /^\/v1\/status\/(\d{3})$/.exec(path)?.[1];
   if (status) return { status: Number(status), body: '{"error":"no"}' };
@@ -669,6 +785,22 @@ describe('callConnector: audit and outbox', () => {
   });
 });
 
+describe('callConnector: an answer the operation refuses', () => {
+  it('is a failure with a code and no status, recorded once, never an exception', async () => {
+    const id = await addConnection({ connector: 'calltest_unread', host: API });
+    const res = await call(id, { operation: 'get', input: {} });
+    // No `status`: `connections.test` would take the vendor's 200 for a success.
+    expect(res).toEqual({
+      ok: false,
+      code: 'invalid_answer',
+      ms: expect.any(Number),
+      transient: false,
+    });
+    expect(server.requests).toHaveLength(1);
+    expect(await callRows(id)).toMatchObject([{ status: 200, error_code: null }]);
+  });
+});
+
 describe('callConnector: the values a connector names are cleaned', () => {
   it('a server that echoes the decoded basic credential gives back none of its forms', async () => {
     const id = await addConnection({
@@ -724,5 +856,154 @@ describe('callConnector: the values a connector names are cleaned', () => {
     expect(http?.cleanSecrets?.({ password: 'pw' })).toEqual(['pw']);
     expect(http?.cleanSecrets?.({ username: 'api' })).toEqual([]);
     expect(http?.cleanSecrets?.({ token: 't' })).toEqual([]);
+  });
+});
+
+describe('callConnector: the detail of an error answer (readError)', () => {
+  const bytesConnection = () =>
+    addConnection({ connector: 'calltest_bytes', host: API, secrets: { token: TOKEN } });
+  const forms = [TOKEN, reversed(TOKEN), `Bearer ${TOKEN}`];
+
+  it('returns the detail cleaned of the injected and the named values; the record holds no body', async () => {
+    const id = await bytesConnection();
+    const res = await call(id, { operation: 'fail', input: {}, source: 'inbox' });
+    // Positive control: the server got the token, so its answer held it in both forms.
+    expect(server.requests.map((r) => r.headers.authorization)).toEqual([`Bearer ${TOKEN}`]);
+    expect(res).toEqual({
+      ok: false,
+      code: 'http_400',
+      status: 400,
+      ms: expect.any(Number),
+      transient: false,
+      detail: {
+        code: 190,
+        type: 'OAuthException',
+        auth: 'Bearer [secret]',
+        turned: '[secret]',
+        '[secret]': 'key',
+      },
+    });
+    const rows = await callRows(id);
+    expect(rows).toMatchObject([
+      {
+        source: 'inbox',
+        method: 'GET',
+        host: API,
+        path: '/v1/graph-error/plain',
+        status: 400,
+        error_code: 'http_400',
+      },
+    ]);
+    const trail = await trailOf(id);
+    for (const [where, value] of [
+      ['result', res],
+      ['call record', rows],
+      ['audit', trail.audit],
+      ['outbox', trail.outbox],
+    ] as const) {
+      const text = JSON.stringify(value);
+      for (const form of forms) expect(text, `${where}: ${form}`).not.toContain(form);
+    }
+    // The record keeps no part of the answer.
+    expect(JSON.stringify(rows)).not.toContain('OAuthException');
+    expect(JSON.stringify(trail)).not.toContain('OAuthException');
+  });
+
+  // Review F5 of the second bundle: the JSON escapes show the secret only once `readError` parsed them.
+  it('cleans a secret the answer wrote in JSON escapes, also as a member name', async () => {
+    const id = await bytesConnection();
+    const res = await call(id, { operation: 'fail', input: { how: 'escaped' } });
+    expect(server.requests.map((r) => r.headers.authorization)).toEqual([`Bearer ${TOKEN}`]);
+    expect(res).toMatchObject({
+      ok: false,
+      code: 'http_400',
+      detail: {
+        code: 190,
+        type: 'OAuthException',
+        auth: 'Bearer [secret]',
+        turned: '[secret]',
+        '[secret]': 'key',
+      },
+    });
+    for (const form of forms) expect(JSON.stringify(res)).not.toContain(form);
+  });
+
+  it('gives no detail for a readError that throws, reads null or reads too much', async () => {
+    const id = await bytesConnection();
+    for (const how of ['throws', 'null', 'big']) {
+      const res = await call(id, { operation: 'fail', input: { how } });
+      expect(res, how).toMatchObject({ ok: false, code: 'http_400', status: 400 });
+      expect('detail' in res, how).toBe(false);
+    }
+    expect(await callRows(id)).toHaveLength(3);
+  });
+
+  it('gives no detail for an operation without readError (http, unchanged)', async () => {
+    const id = await httpConnection(API);
+    const res = await call(id, { input: { method: 'GET', path: '/status/404' } });
+    expect(res).toEqual({
+      ok: false,
+      code: 'http_404',
+      status: 404,
+      ms: expect.any(Number),
+      transient: false,
+    });
+  });
+});
+
+describe('callConnector: byte answers (raw)', () => {
+  const bytesConnection = () =>
+    addConnection({ connector: 'calltest_bytes', host: API, secrets: { token: TOKEN } });
+
+  it('answers the bytes and content type, cleaned of the injected and the named values', async () => {
+    const id = await bytesConnection();
+    const res = await call(id, { operation: 'bytes', input: {}, source: 'inbox' });
+    expect(server.requests.map((r) => r.headers.authorization)).toEqual([`Bearer ${TOKEN}`]);
+    if (!res.ok) throw new Error(`call failed: ${res.code}`);
+    expect(res.contentType).toBe('image/png');
+    const body = Buffer.from(res.body ?? new Uint8Array());
+    // Every byte value around the cleaned stretch comes back unchanged.
+    expect(body.subarray(0, BYTES.length).equals(BYTES)).toBe(true);
+    expect(body.subarray(body.length - BYTES.length).equals(BYTES)).toBe(true);
+    const middle = body.subarray(BYTES.length, body.length - BYTES.length).toString('latin1');
+    expect(middle).toBe(' Bearer [secret] [secret] ');
+    expect(res.output).toEqual({ size: body.length });
+    const rows = await callRows(id);
+    expect(rows).toMatchObject([
+      { method: 'GET', host: API, path: '/v1/bytes/small', status: 200, error_code: null },
+    ]);
+    // The record counts the bytes of the gate's answer (the injected value already replaced)
+    // and holds none of them.
+    expect(rows[0]?.response_bytes).toBe(
+      2 * BYTES.length + Buffer.byteLength(` Bearer [secret] ${reversed(TOKEN)} `),
+    );
+    const text = JSON.stringify(rows);
+    for (const form of [TOKEN, reversed(TOKEN), 'image/png']) expect(text).not.toContain(form);
+  });
+
+  it('reads past the default 1 MiB up to its own limit, and a larger answer is response_too_large', async () => {
+    const id = await bytesConnection();
+    const large = await call(id, { operation: 'bytes', input: { size: 'large' } });
+    expect(large).toMatchObject({ ok: true, status: 200, contentType: 'application/octet-stream' });
+    expect(large.ok && large.body?.byteLength).toBe(3 * 1024 * 1024);
+    const refused = await call(id, {
+      operation: 'bytes',
+      input: { size: 'large', max: 1024 * 1024 },
+    });
+    expect(refused).toMatchObject({ ok: false, code: 'response_too_large', transient: false });
+    expect('body' in refused).toBe(false);
+    const rows = await callRows(id);
+    expect(rows.map((r) => [r.status, r.error_code, r.response_bytes])).toEqual([
+      [200, null, 3 * 1024 * 1024],
+      [null, 'response_too_large', 0],
+    ]);
+  });
+
+  it('gives no bytes to an operation that is not raw', async () => {
+    const id = await httpConnection(API);
+    const res = await call(id);
+    expect(res).toMatchObject({ ok: true, status: 200, output: {} });
+    expect('body' in res).toBe(false);
+    expect('contentType' in res).toBe(false);
   });
 });

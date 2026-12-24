@@ -357,7 +357,8 @@ describe('gateSession (before the library)', () => {
 });
 
 describe('the enrolment-only session through the routes and the API', () => {
-  it('signs an invited person in as enrolment-only, gates every route and procedure, and becomes full at the first code', async () => {
+  /** An invited person signed in with the email code: the session waits for the second factor. */
+  async function invitedAndPending() {
     const s = secondFactorSetup();
     const app = testApp({ auth: s.auth });
     const owner = `${unique('spd-owner')}@example.test`;
@@ -380,6 +381,48 @@ describe('the enrolment-only session through the routes and the API', () => {
       pending: 'second-factor',
       tenant_id: t.tenantId,
     });
+    return { s, app, t, invited, jar, at, userId, opened };
+  }
+
+  // Every tenant procedure, in slices of one case each: the contract grows with every track, and
+  // one case over all of it came near the time limit. Together the slices are the whole list.
+  const tenantProcedures = procedures.filter((p) => p.scope === 'tenant');
+  const SLICE = 64;
+  const slices = Array.from({ length: Math.ceil(tenantProcedures.length / SLICE) }, (_, n) => ({
+    part: `${n + 1}`,
+    paths: tenantProcedures.slice(n * SLICE, (n + 1) * SLICE).map((p) => p.path),
+  }));
+
+  it('the slices below are every tenant procedure, each once', () => {
+    expect(tenantProcedures.length).toBeGreaterThan(20);
+    expect(slices.flatMap((x) => x.paths)).toEqual(tenantProcedures.map((p) => p.path));
+  });
+
+  it.each(slices)(
+    'an enrolment-only session gets SIGNIN_REQUIRED with the reason from every procedure (part $part)',
+    async ({ paths }) => {
+      const { app, t, invited, jar, userId, opened } = await invitedAndPending();
+      const client = app.as({ cookie: jar.header() }, t.host);
+      for (const path of paths) {
+        const answer = await client.call(path);
+        expect(answer.status, path).toBe(403);
+        expect(answer.data as ErrorBody, path).toMatchObject({
+          code: 'SIGNIN_REQUIRED',
+          data: { reason: 'second-factor', secondFactor: true },
+        });
+      }
+      // The walk changed nothing: the session still waits for the second factor.
+      // It is the same one session, and the invitation is still open.
+      const rows = await sessionRows(userId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.pending).toBe('second-factor');
+      expect(rows[0]?.authenticated_at?.getTime()).toBe(opened?.authenticated_at?.getTime());
+      expect(await invitationStatus(invited)).toBe('pending');
+    },
+  );
+
+  it('signs an invited person in as enrolment-only, gates the routes, and becomes full at the first code', async () => {
+    const { s, app, t, invited, jar, at, userId, opened } = await invitedAndPending();
 
     // The sign-in options of the host say so; the library's own session read still answers.
     const client = app.as({ cookie: jar.header() }, t.host);
@@ -392,17 +435,13 @@ describe('the enrolment-only session through the routes and the API', () => {
     );
     expect(own.status).toBe(200);
 
-    // Every tenant procedure: SIGNIN_REQUIRED with the reason.
-    const tenantProcedures = procedures.filter((p) => p.scope === 'tenant');
-    expect(tenantProcedures.length).toBeGreaterThan(20);
-    for (const { path } of tenantProcedures) {
-      const answer = await client.call(path);
-      expect(answer.status, path).toBe(403);
-      expect(answer.data as ErrorBody, path).toMatchObject({
-        code: 'SIGNIN_REQUIRED',
-        data: { reason: 'second-factor', secondFactor: true },
-      });
-    }
+    // The API refuses the same session before the enrolment (every procedure: the cases above).
+    const gated = await client.call('me.get');
+    expect(gated.status).toBe(403);
+    expect(gated.data as ErrorBody).toMatchObject({
+      code: 'SIGNIN_REQUIRED',
+      data: { reason: 'second-factor', secondFactor: true },
+    });
 
     // Accepting the invitation and a backup code inside the session: refused before the library.
     const accept = await at('/organization/accept-invitation', { invitationId: invited });

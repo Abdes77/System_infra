@@ -243,10 +243,12 @@ describe('the grant, the feature, the step-up and the version', () => {
           idleMinutes: 720,
           rememberIdleDays: 30,
           absoluteHours: 2160,
+          ssoRequired: false,
+          breakGlassUserId: null,
         },
         isDefault: true,
         version: 0,
-        available: { methods: ALL_FIRST, secondFactor: true },
+        available: { methods: ALL_FIRST, secondFactor: true, ssoRequired: false },
       },
     });
     // Without `signin.methods`: the emailed code only.

@@ -279,6 +279,27 @@ describe('records.import: slices', () => {
     expect(await runAll()).toEqual(['done']);
     expect(await stateOf(id)).toMatchObject({ status: 'done', next_row: 6, created: 6 });
     expect(await dealCount('Halves')).toBe(6);
+    // Each row of the job in the audit log names the type, which says who may see its counts.
+    const audited = await onTenant(ws.tenantId, (q) =>
+      q(
+        `select action, detail from tenant.audit_log where object_kind = 'import' and object_id = $1
+         union all
+         select action, detail from tenant.audit_log_v2
+          where object_kind = 'import' and object_id = $1`,
+        [id],
+      ),
+    );
+    expect(new Set(audited.map((r) => r.action))).toEqual(
+      new Set([
+        'import.start',
+        'records.import.run',
+        'records.import.progress',
+        'records.import.done',
+      ]),
+    );
+    for (const { action, detail } of audited) {
+      expect(detail, String(action)).toMatchObject({ importId: id, typeId: DEAL });
+    }
   });
 
   it('upsert updates the readable records the ids name and counts them updated', async () => {

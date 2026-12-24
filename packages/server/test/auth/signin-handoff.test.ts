@@ -24,6 +24,7 @@ import type { SigninPolicy } from '../../src/auth/signin-policy.ts';
 import { DEFAULT_POLICY, LEGACY_POLICY } from '../../src/auth/signin-policy.ts';
 import { safeNext } from '../../src/routes/handoff.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import { codeBox, cookieOf, post, sql, unique } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -32,6 +33,8 @@ afterAll(async () => {
   await closeConnections();
   vi.resetModules();
 });
+
+afterAll(removeSupportStaff);
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -698,7 +701,7 @@ describe('GET /api/handoff/redeem', () => {
          (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at)
        values ($1::uuid, $2, 'support', $3::uuid, $4::uuid, $5::uuid, 'Test staff',
                now() + interval '60 seconds')`,
-      [newId(), sha256(token), userId, t.tenantId, newId()],
+      [newId(), sha256(token), userId, t.tenantId, await supportStaffMember()],
     );
     const res = await app
       .as(null, t.host)

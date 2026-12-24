@@ -47,6 +47,19 @@ const textMessage = {
   metadata: {},
 } as const;
 
+/** A message override with one image whose source is `{ type: 'storage', ...source }`. */
+const storageAttachment = (source: Record<string, string>) => ({
+  attachments: [
+    {
+      kind: 'image',
+      mimeType: null,
+      fileName: null,
+      sizeBytes: null,
+      source: { type: 'storage', ...source },
+    },
+  ],
+});
+
 describe('NormalizedInbound', () => {
   it('accepts a plain text message', () => {
     expect(NormalizedInbound.parse(textMessage)).toEqual(textMessage);
@@ -71,6 +84,25 @@ describe('NormalizedInbound', () => {
       type: 'provider_media',
       mediaId: '1234567890',
     });
+  });
+
+  it('accepts an attachment already in our storage by its file id alone', () => {
+    const fileId = '0193a5d2-7c4e-7f00-8a1b-2c3d4e5f6a7b';
+    const parsed = NormalizedInbound.parse({
+      ...textMessage,
+      channel: 'email',
+      kind: 'media',
+      attachments: [
+        {
+          kind: 'file',
+          mimeType: 'application/pdf',
+          fileName: 'quote.pdf',
+          sizeBytes: 12,
+          source: { type: 'storage', fileId },
+        },
+      ],
+    });
+    expect(parsed.attachments[0]?.source).toEqual({ type: 'storage', fileId });
   });
 
   it('accepts an email with its threading headers', () => {
@@ -120,6 +152,15 @@ describe('NormalizedInbound', () => {
           },
         ],
       },
+    ],
+    [
+      'a storage source with a bucket and a path',
+      storageAttachment({ bucket: 'b', path: 'a.jpg' }),
+    ],
+    ['a storage source whose file id is no UUID', storageAttachment({ fileId: 'a/b/photo.jpg' })],
+    [
+      'a storage source with an upper-case file id',
+      storageAttachment({ fileId: '0193A5D2-7C4E-7F00-8A1B-2C3D4E5F6A7B' }),
     ],
   ])('rejects %s', (_label, override) => {
     expect(NormalizedInbound.safeParse({ ...textMessage, ...override }).success).toBe(false);

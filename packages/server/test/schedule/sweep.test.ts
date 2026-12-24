@@ -431,7 +431,13 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
     const sys = await scheduleRecords(t.tenantId);
     const settings = await readScheduleSettings(t.db);
     const now = new Date();
-    const [slot] = await scheduleSlots({ store: sys.store, bindings: sys.bindings, settings, now });
+    const [slot] = await scheduleSlots({
+      store: sys.store,
+      bindings: sys.bindings,
+      settings,
+      now,
+      calendarBusy: [],
+    });
     if (!slot) throw new Error('no free slot ahead');
     const commandId = newId();
     const book = (store: RecordStore) =>
@@ -442,6 +448,7 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
         settings,
         actor,
         now,
+        calendarBusy: [],
         slotId: slot.id,
         customer: { name: 'Ada' },
         title: 'Intro call',
@@ -494,7 +501,13 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
     const sys = await scheduleRecords(t.tenantId);
     const settings = await readScheduleSettings(t.db);
     const now = new Date();
-    const [slot] = await scheduleSlots({ store: sys.store, bindings: sys.bindings, settings, now });
+    const [slot] = await scheduleSlots({
+      store: sys.store,
+      bindings: sys.bindings,
+      settings,
+      now,
+      calendarBusy: [],
+    });
     if (!slot) throw new Error('no free slot ahead');
     const commandId = newId();
     const book = (store: RecordStore) =>
@@ -505,6 +518,7 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
         settings,
         actor,
         now,
+        calendarBusy: [],
         slotId: slot.id,
         customer: { name: 'Ada' },
         title: 'Intro call',

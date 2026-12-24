@@ -26,11 +26,63 @@ export const platformSchema = pgSchema('platform');
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
-export const databases = platformSchema.table('databases', {
-  id: text('id').primaryKey(),
-  region: text('region').notNull(),
-  note: text('note'),
-});
+// The registry of tenant databases (migration 3000, docs/design/part-30.md 3.1).
+export const databases = platformSchema.table(
+  'databases',
+  {
+    id: text('id').primaryKey(),
+    region: text('region').notNull(),
+    note: text('note'),
+    kind: text('kind', { enum: ['shared', 'dedicated', 'restore'] })
+      .notNull()
+      .default('shared'),
+    host: text('host', { enum: ['neon', 'postgres', 'local'] })
+      .notNull()
+      .default('postgres'),
+    state: text('state', { enum: ['preparing', 'active', 'draining', 'disabled', 'retired'] })
+      .notNull()
+      .default('active'),
+    acceptsNew: boolean('accepts_new').notNull().default(true),
+    maxTenants: integer('max_tenants').notNull().default(2000),
+    maxBytes: bigint('max_bytes', { mode: 'number' }).notNull().default(1099511627776),
+    providerRef: jsonb('provider_ref').notNull().default({}),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }),
+    sizeMeasuredAt: at('size_measured_at'),
+    touchedAt: at('touched_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('databases_kind_check', sql`${t.kind} in ('shared', 'dedicated', 'restore')`),
+    check('databases_host_check', sql`${t.host} in ('neon', 'postgres', 'local')`),
+    check(
+      'databases_state_check',
+      sql`${t.state} in ('preparing', 'active', 'draining', 'disabled', 'retired')`,
+    ),
+    check('databases_max_tenants_check', sql`${t.maxTenants} > 0`),
+    check('databases_max_bytes_check', sql`${t.maxBytes} > 0`),
+    check('databases_provider_ref_check', sql`jsonb_typeof(${t.providerRef}) = 'object'`),
+  ],
+);
+
+// The sealed connection URL of each (database, role). Owned and read by the migrator; erp_admin
+// holds nothing on it and every role reads its own row through `platform_api.database_endpoint`.
+export const databaseCredentials = platformSchema.table(
+  'database_credentials',
+  {
+    databaseId: text('database_id')
+      .notNull()
+      .references(() => databases.id),
+    role: text('role').notNull(),
+    sealed: text('sealed').notNull(),
+    keyId: text('key_id').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.databaseId, t.role] }),
+    check('database_credentials_role_check', sql`${t.role} ~ '^[a-z]{2,16}$'`),
+  ],
+);
 
 export const features = platformSchema.table('features', {
   key: text('key').primaryKey(),
@@ -463,6 +515,25 @@ export const oauthStates = platformSchema.table(
 );
 
 /**
+ * The use of one API key in one UTC hour (track T09A, migration 0901); reached by erp_client only
+ * through `platform_api.api_key_usage_*`.
+ */
+export const apiKeyHours = platformSchema.table(
+  'api_key_hours',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    keyId: uuid('key_id').notNull(),
+    hour: at('hour').notNull(),
+    calls: integer('calls').notNull().default(0),
+    errors: integer('errors').notNull().default(0),
+    addresses: text('addresses').array().notNull().default(sql`'{}'::text[]`),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.keyId, t.hour] })],
+);
+
+/**
  * One setting of a preset (track TSET, migration 3791): `plan:<plan key>` or a named preset,
  * written by staff; reached by erp_client only through `platform_api.module_setting_presets_of`.
  */
@@ -488,6 +559,67 @@ export const moduleSettingPresets = platformSchema.table(
       sql`char_length(${t.key}) <= 64 and ${t.key} ~ '^[a-z][a-z0-9_]*([.][a-z][a-z0-9_]*)*$'`,
     ),
     check('module_setting_presets_value_size', sql`octet_length(${t.value}::text) <= 32768`),
+  ],
+);
+
+/**
+ * One version of a segment's industry playbook (track TKNW2, migration 3711), written by staff;
+ * reached by erp_client only through `platform_api.knowledge_playbook_published`.
+ */
+export const knowledgePlaybooks = platformSchema.table(
+  'knowledge_playbooks',
+  {
+    segment: text('segment').notNull(),
+    version: integer('version').notNull(),
+    status: text('status').notNull(),
+    origin: text('origin').notNull(),
+    /** What staff asked for; a generation whose lease was lost starts again from it. */
+    brief: jsonb('brief').notNull().default({}),
+    document: jsonb('document'),
+    sources: jsonb('sources').notNull().default([]),
+    errorCode: text('error_code'),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    leaseUntil: at('lease_until'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    publishedAt: at('published_at'),
+    publishedBy: uuid('published_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.segment, t.version] }),
+    check('knowledge_playbooks_segment_check', sql`${t.segment} ~ '^[a-z][a-z0-9-]{0,39}$'`),
+    check('knowledge_playbooks_version_check', sql`${t.version} >= 1`),
+    check(
+      'knowledge_playbooks_status_check',
+      sql`${t.status} in ('generating', 'draft', 'published', 'retired', 'failed')`,
+    ),
+    check('knowledge_playbooks_origin_check', sql`${t.origin} in ('generated', 'edited')`),
+    check(
+      'knowledge_playbooks_document_check',
+      sql`(${t.document} is not null) = (${t.status} in ('draft', 'published', 'retired'))`,
+    ),
+    check(
+      'knowledge_playbooks_error_check',
+      sql`(${t.errorCode} is not null) = (${t.status} = 'failed')`,
+    ),
+    check('knowledge_playbooks_error_code_check', sql`${t.errorCode} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check(
+      'knowledge_playbooks_published_check',
+      sql`${t.publishedAt} is not null or ${t.status} not in ('published', 'retired')`,
+    ),
+    check('knowledge_playbooks_tokens_check', sql`${t.tokens} >= 0`),
+    check('knowledge_playbooks_attempts_check', sql`${t.attempts} >= 0`),
+    check('knowledge_playbooks_document_size', sql`octet_length(${t.document}::text) <= 262144`),
+    check('knowledge_playbooks_brief_size', sql`octet_length(${t.brief}::text) <= 4096`),
+    uniqueIndex('knowledge_playbooks_published_idx')
+      .on(t.segment)
+      .where(sql`${t.status} = 'published'`),
+    uniqueIndex('knowledge_playbooks_generating_idx')
+      .on(t.segment)
+      .where(sql`${t.status} = 'generating'`),
+    index('knowledge_playbooks_lease_idx').on(t.status, t.leaseUntil),
   ],
 );
 

@@ -1,12 +1,13 @@
 // The hardening pass of track T14E (step T14ES12, docs/design/part-14.md section 5): repairs found
 // by reading the money path as an attacker and as a careless caller, each with the case that failed
-// before it, and the procedure table of design 4.3 held against the contract for all twelve.
+// before it, and the procedure tables of design 4.3 and P10 held against the contract for all sixteen.
 //
 // - A currency list over the limit is refused with the one issue `too_many`: its members are not
 //   judged one by one, so a request of thousands of codes is not answered with thousands of issues.
 // - `rateSourceFor` refuses a tenant handle of another tenant than the one asked for, before any
 //   read: such a source would answer the other tenant's manual rates as the asked tenant's.
-// - The twelve `money.*` procedures have the feature, the grant and the effect of design 4.3.
+// - The twelve `money.*` procedures of design 4.3 and the four `money.packs.*` of P10 have the
+//   feature, the grant and the effect of their design row.
 
 import { contract, eachProcedure, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
@@ -129,20 +130,28 @@ const DESIGN_4_3: [string, string, 'customize' | undefined, 'read' | 'change'][]
   ['money.rates.remove', 'money.currencies', 'customize', 'change'],
 ];
 
-describe('the twelve money procedures', () => {
+/** Design P10, the country packs in a workspace (track T14K). */
+const P10_PACKS: typeof DESIGN_4_3 = [
+  ['money.packs.list', 'money.packs', undefined, 'read'],
+  ['money.packs.status', 'money.packs', undefined, 'read'],
+  ['money.packs.defaults', 'money.packs', undefined, 'read'],
+  ['money.packs.apply', 'money.packs', 'customize', 'change'],
+];
+
+describe('the sixteen money procedures of design 4.3 and P10', () => {
   const metas = new Map<string, ProcedureMeta>();
   eachProcedure(contract, (path, p) => {
     metas.set(path.join('.'), (p as unknown as { '~orpc': { meta: ProcedureMeta } })['~orpc'].meta);
   });
 
-  it('are exactly the money.* procedures of design 4.3 (none of T14F and T14N in this track)', () => {
+  it('are exactly the money.* procedures of design 4.3 and P10 (none of T14F and T14N in this track)', () => {
     const own = [...metas.keys()].filter(
       (path) => path.startsWith('money.') && !path.startsWith('money.numbering.'),
     );
-    expect(own.sort()).toEqual(DESIGN_4_3.map(([path]) => path).sort());
+    expect(own.sort()).toEqual([...DESIGN_4_3, ...P10_PACKS].map(([path]) => path).sort());
   });
 
-  it.each(DESIGN_4_3)(
+  it.each([...DESIGN_4_3, ...P10_PACKS])(
     '%s has feature %s, grant %s and effect %s',
     (path, feature, grant, effect) => {
       const meta = metas.get(path);

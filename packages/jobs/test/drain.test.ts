@@ -266,6 +266,26 @@ describe('drainOnce', () => {
     expect(count(ref)).toBe(1);
   }, 30_000);
 
+  it('with minStartMs above what is left a waiting job is not fetched and keeps all its attempts', async () => {
+    const ref = await enqueue(ok);
+    const row = () =>
+      withConn('dispatch', 'tenant', (c) =>
+        c.query<{ state: string; retry_count: number; started: boolean }>(
+          `select state, retry_count, started_on is not null as started
+             from ${scratch.schema}.job where data->>'job' = $1 and state <> 'completed'`,
+          [ok.name],
+        ),
+      );
+    // Enough for any other job (more than 3 seconds), too little for one that asks for 6.
+    const value = await drain({ budgetMs: 5_000, minStartMs: 6_000 });
+    expect(value).toMatchObject({ ran: true, dispatched: 1, jobs: 0 });
+    expect(count(ref)).toBe(0);
+    expect(await row()).toEqual([{ state: 'created', retry_count: 0, started: false }]);
+    // The same budget without the option starts it.
+    expect(await drain({ budgetMs: 5_000 })).toMatchObject({ ran: true, jobs: 1, failed: 0 });
+    expect(count(ref)).toBe(1);
+  }, 30_000);
+
   it('a job that runs past the budget is aborted and is retried by the next pass', async () => {
     const ref = await enqueue(cut);
     const started = Date.now();

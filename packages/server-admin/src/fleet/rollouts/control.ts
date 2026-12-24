@@ -11,7 +11,11 @@
 import { ConfigConflictError } from '@erp/config';
 import { type Actor, authDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { rollbackUpgrade, UpgradeRollbackIssuesError } from '../../config/upgrade.ts';
+import {
+  rollbackUpgrade,
+  type TenantOpener,
+  UpgradeRollbackIssuesError,
+} from '../../config/upgrade.ts';
 import { mapLimit } from '../health.ts';
 import {
   OPEN_ROLLOUT_STATES,
@@ -196,6 +200,11 @@ export interface RollbackRolloutOptions {
   tenantIds?: readonly string[];
   /** Default `ROLLBACK_MAX`; tests only. */
   max?: number;
+  /**
+   * Opens each tenant's database (`rollbackUpgrade`): `rollouts.rollback` passes `staffTenantDb`,
+   * so a tenant whose own log row cannot be written is refused, unread and unchanged.
+   */
+  open?: TenantOpener;
 }
 
 /** A target a rollback refused; the target is unchanged. */
@@ -305,7 +314,10 @@ export async function rollbackRollout(
       const tenantId = target.tenant_id;
       if (target.config_version === null) return { tenantId, code: 'not_upgraded' };
       try {
-        await rollbackUpgrade(tenantId, actor, { expectVersion: Number(target.config_version) });
+        await rollbackUpgrade(tenantId, actor, {
+          expectVersion: Number(target.config_version),
+          ...(opts.open ? { open: opts.open } : {}),
+        });
       } catch (error) {
         return { tenantId, code: refusalCode(error) };
       }

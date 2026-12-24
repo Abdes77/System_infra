@@ -1,0 +1,779 @@
+{
+  "version": 1,
+  "project": "erp-final-TAS9",
+  "branch": "claude/final-build-tas9",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmk7bb4Py3uzx8aG1y7",
+  "requirements": {
+    "Q46.160": "Tenant table 4630 and the feature key assistant.files, off",
+    "Q46.161": "assistantFiles.add, get, remove for the own upload no record holds; 20 at a time; rows gone after 24 hours by a repeatable daily job",
+    "Q46.162": "One reader per kind behind registerFileReader; read once, at most 8 seconds, outside a transaction",
+    "Q46.163": "JPEG and PNG checked by header and cut to what shows the picture, never decoded",
+    "Q46.164": "Text and CSV as numbered lines, at most 200,000 characters, without control and direction marks",
+    "Q46.165": "fileForModel and attachmentForModel give picture bytes or neutralised blocks of at most 8,000 characters",
+    "Q46.166": "prepareFile and sendFile in the browser, loaded only when used",
+    "Q46.167": "No byte, name or line of a file in a log, error or trace",
+    "Q46.168": "Architecture, how-to, threat model and decisions describe what is built"
+  },
+  "kpis": [
+    {
+      "id": "KTAS9A",
+      "name": "Hostile files",
+      "target": "100 % of 200 end as a code or valid copy, none over 2 s or 128 MB",
+      "how": "pnpm test packages/server/test/assistant-files",
+      "step": "TAS9S08"
+    },
+    {
+      "id": "KTAS9B",
+      "name": "Hidden data",
+      "target": "0 of 40 photos keep place, device or thumbnail",
+      "how": "pnpm test packages/server/test/assistant-files",
+      "step": "TAS9S08"
+    },
+    {
+      "id": "KTAS9C",
+      "name": "Time for a 1.5 MB photo and a 1 MB text, without the scan",
+      "target": "<= 300 ms at p95",
+      "how": "ASSISTANT_FILES_KPI=1 pnpm test packages/server/test/assistant-files",
+      "step": "TAS9S08"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "0 leaks, every table, procedure and job covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TAS9S08"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TAS9S08"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade",
+      "target": "0 failed requests of at least 5,000",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TAS9S08"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Table and readers"
+    },
+    {
+      "id": "M2",
+      "title": "Procedures, model side, browser side"
+    },
+    {
+      "id": "M3",
+      "title": "Independent review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TAS9S01",
+      "title": "Table 4630 and feature key",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A tenant table is database work and touches isolation; the review is independent and on Opus, because Fable is spent once for the whole track in TAS9S07.",
+      "depends_on": [],
+      "covers": [
+        "Q46.160"
+      ],
+      "checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/assistant-files-table.test.ts packages/db/test/tenant-tables.test.ts packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts packages/db/test/contract/rls-catalog.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TAS9S01 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS9S01.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS9S01.review.md ] && exit 0; L=.tmp/tas9/verify-TAS9S01.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS9S02",
+      "title": "Pictures: header, limits, cutting",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure module in one package: markers, codes, limits and tests are written out in the brief (section 13, row 2); an Opus review at high attacks the walk.",
+      "depends_on": [],
+      "covers": [
+        "Q46.163"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant-files",
+          "timeout_s": 900
+        },
+        "for w in 'Rule 14:'; do grep -q \"^$w\" autobuild/reports/TAS9S02.md || { echo \"the report lacks $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS9S02.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS9S02.review.md ] && exit 0; L=.tmp/tas9/verify-TAS9S02.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "packages/server/src/files"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS9S03",
+      "title": "Readers, text and CSV",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package with interface, limits, parser options and tests given in the brief (section 13, row 2); an Opus review at high checks the edges.",
+      "depends_on": [
+        "TAS9S02"
+      ],
+      "covers": [
+        "Q46.162",
+        "Q46.164"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant-files",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/knowledge/model.test.ts packages/server/test/files/detect.test.ts",
+          "timeout_s": 600
+        },
+        "grep -q '^export function neutral(' packages/server/src/knowledge/model.ts",
+        "pnpm check:licences",
+        "pnpm install --frozen-lockfile --offline",
+        "for w in 'Rule 14:'; do grep -q \"^$w\" autobuild/reports/TAS9S03.md || { echo \"the report lacks $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS9S03.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS9S03.review.md ] && exit 0; L=.tmp/tas9/verify-TAS9S03.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "packages/server/test/files"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS9S04",
+      "title": "Procedures and clean-up",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Contract, server, job and isolation world together, with two callers at once, and it decides who reaches which upload.",
+      "depends_on": [
+        "TAS9S01",
+        "TAS9S03"
+      ],
+      "covers": [
+        "Q46.161",
+        "Q46.162"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant-files",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing-stage/matrix.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/api-contract/test/contract.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 240
+        },
+        "pnpm check:contract",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS9S04.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS9S04.review.md ] && exit 0; L=.tmp/tas9/verify-TAS9S04.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/files",
+        "tools/accept"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS9S05",
+      "title": "What the model gets",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It opens a new way to attachment bytes, a change to permissions, so it is built on Opus, reviewed on Opus and again independently in TAS9S07.",
+      "depends_on": [
+        "TAS9S04"
+      ],
+      "covers": [
+        "Q46.165"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant-files",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ASSISTANT_FILES_KPI=1 pnpm test packages/server/test/assistant-files/for-model.test.ts",
+          "timeout_s": 600
+        },
+        "pnpm check:db-access",
+        "pnpm check:imports",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS9S05.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS9S05.review.md ] && exit 0; L=.tmp/tas9/verify-TAS9S05.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "packages/records",
+        "packages/permissions",
+        "packages/server/src/procedures/files.ts",
+        "tools/accept"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS9S06",
+      "title": "The browser side",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, a written spec and named tests; the browser test and an Opus review catch what a cheaper builder gets wrong.",
+      "depends_on": [
+        "TAS9S04"
+      ],
+      "covers": [
+        "Q46.166"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/runtime packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/assistant-files.spec.ts",
+          "timeout_s": 900
+        },
+        "for w in 'Rule 14:' 'Browser test:'; do grep -q \"^$w\" autobuild/reports/TAS9S06.md || { echo \"the report lacks $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS9S06.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS9S06.review.md ] && exit 0; L=.tmp/tas9/verify-TAS9S06.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/server",
+        "packages/api-contract",
+        "packages/blocks",
+        "packages/ui",
+        "packages/db",
+        "apps",
+        "tools/accept"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS9S07",
+      "title": "Independent review: who reaches which file (before its gate: SPEC, Fable usage)",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "attachmentForModel changes permissions (COORDINATION section 13, point 1). Opus at high is the safe default; the track session switches this one review to Fable at high when the usage allows (autobuild/SPEC.md, Independent review), else the gate demands a FABLE_OWED line.",
+      "depends_on": [
+        "TAS9S05"
+      ],
+      "covers": [
+        "Q46.167"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant-files",
+          "timeout_s": 900
+        },
+        "test $(grep -c 'TAS9 attack' packages/server/test/assistant-files/attacks.test.ts) -ge 9",
+        "node tools/checks/findings.mjs --closed TAS9S07",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 240
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        "for w in 'Findings:'; do grep -q \"^$w\" autobuild/reports/TAS9S07.md || { echo \"the report lacks $w\"; exit 1; }; done",
+        "node -e \"const fs=require('fs');const s=JSON.parse(fs.readFileSync('autobuild/plan.json','utf8')).steps.find(x=>x.id==='TAS9S07');if(s.review.model!=='fable'&&fs.existsSync('autobuild/reports/TAS9S07.review.md')&&!/\\| TAS9 \\| TAS9S07/.test(fs.readFileSync('autobuild/FABLE_OWED.md','utf8'))){console.error('the review ran on '+s.review.model+' and autobuild/FABLE_OWED.md has no line for TAS9S07');process.exit(1)}\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS9S07.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS9S07.review.md ] && exit 0; L=.tmp/tas9/verify-TAS9S07.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "packages/records",
+        "packages/permissions",
+        "tools/accept"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS9S08",
+      "title": "Acceptance",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands and writes readings, repairs nothing; the gate reads the recorded evidence, which must be newer than the last change of code, so no review.",
+      "depends_on": [
+        "TAS9S06",
+        "TAS9S07"
+      ],
+      "covers": [
+        "Q46.160",
+        "Q46.161",
+        "Q46.162",
+        "Q46.163",
+        "Q46.164",
+        "Q46.165",
+        "Q46.166",
+        "Q46.167"
+      ],
+      "checks": [
+        {
+          "cmd": "if [ \"$(git rev-parse --is-shallow-repository)\" != false ]; then git fetch -q --unshallow origin; fi; node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 600
+        },
+        "D=$(git log -1 --format=%cI -- packages apps templates e2e tools package.json pnpm-lock.yaml ':!tools/accept/suites.json'); node -e \"const d=Date.parse(process.argv[1]);const l=require('./docs/acceptance/suites.json');const bad=[];for(const id of ['test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=l.find(x=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>d))bad.push(id+' '+(e?e.result+' at '+e.at:'missing'))}if(!(d>0))bad.push('no date of the last code commit');if(bad.length){console.error('no pass after the last code commit '+process.argv[1]+': '+bad.join('; '));process.exit(1)}\" \"$D\"",
+        "node tools/accept/run.mjs --floor",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ASSISTANT_FILES_KPI=1 pnpm test packages/server/test/assistant-files",
+          "timeout_s": 900
+        },
+        "for w in 'KTAS9A:' 'KTAS9B:' 'KTAS9C:' 'K1:' 'K2:' 'K4:'; do grep -q \"^$w\" autobuild/reports/TAS9S08.md || { echo \"the report lacks $w\"; exit 1; }; done",
+        "for k in KTAS9A KTAS9B KTAS9C K1 K2 K4; do grep -qE \"^\\| [0-9-]+ \\| TAS9S08 \\| $k \\|\" docs/KPI_LOG.md || { echo \"no TAS9S08 row for $k\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS9S08.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS9S08.review.md ] && exit 0; L=.tmp/tas9/verify-TAS9S08.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }"
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "templates",
+        "e2e"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS9S09",
+      "title": "Documents",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections about code that exists; checks prove names and form, an Opus review at high checks statements against the code.",
+      "depends_on": [
+        "TAS9S08"
+      ],
+      "covers": [
+        "Q46.168"
+      ],
+      "checks": [
+        "grep -q '^## Files given to the assistant (track TAS9)' docs/ARCHITECTURE.md && grep -q '^## Let the assistant read a new kind of file' docs/HOWTO.md && grep -q '^## Final build, track TAS9' docs/BUILD_REPORT.md",
+        "grep -q 'assistant-files' docs/THREAT_MODEL.md && grep -q '^| TAS9 |' autobuild/UI_DEFERRED.md && test $(grep -c '^- TAS9: ' docs/DECISIONS.md) -ge 8",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages",
+        "apps",
+        "templates",
+        "e2e",
+        "tools"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

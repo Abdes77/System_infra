@@ -11,6 +11,9 @@ import { SUPPORT_SESSION_SECONDS } from '../../src/auth/index.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { cookieOf, unique } from '../contract/support.ts';
 import { answer, crmWorkspace, DEAL, NAME, PROBABILITY, STAGE } from '../procedures/support.ts';
+import { removeSupportStaff, supportStaffMember } from './staff-member.ts';
+
+afterAll(removeSupportStaff);
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -36,6 +39,7 @@ async function supportTicket(
   staffName = 'Test staff',
 ): Promise<string> {
   const token = randomBytes(32).toString('hex');
+  await supportStaffMember(staffId);
   await withConn('admin', 'platform', (c) =>
     c.query(
       `insert into platform.handoffs

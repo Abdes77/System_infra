@@ -1,13 +1,13 @@
 // Review of step TPERFS02b by TPERFS03 (docs/REQUIREMENTS.md section 12): the candidates a read
 // rule gives (`scopeStepOf`) are never too few. Whenever it gives ids, every record the rule
 // admits holds one of them in the scope field, checked here with the store's own evaluator
-// (`evaluate`, whose meaning of `in`, `eq` and null equals the SQL's: expr-cases.json) over many
+// (`evaluate` through `evaluator`, which checks each rule once; whose meaning of `in`, `eq` and null equals the SQL's: expr-cases.json) over many
 // generated rules and every record of a small universe. Then the shapes of the brief that must
 // give none, beyond those of `scope-index/plan.test.ts`. Pure: no database.
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { evaluate } from '../../src/expr/index.ts';
+import { evaluator } from '../../src/expr/index.ts';
 import { parseExpr } from '../../src/expr/schema.ts';
 import {
   type AccessRule,
@@ -149,17 +149,27 @@ for (const unit of [undefined, ...POOL]) {
   }
 }
 
-/** Every record of the universe as the evaluator takes it, made once for all the rules. */
-const records: ExprRecord[] = universe.map((values) => ({ type, row: { values } }));
-
-/** True when `when` holds on `record`; undefined when the store would refuse the rule. */
-function admits(when: Expr, record: ExprRecord): boolean | undefined {
+/**
+ * The verdict of `when` on each record of `records`: true when it holds, undefined when the store
+ * would refuse the rule. The rule is checked once (`evaluator`), then its plan runs on each record.
+ */
+function verdictsOf(when: Expr, t: RecordTypeDef, records: Values[]): (boolean | undefined)[] {
+  let admits: (values: Values) => boolean | undefined;
   try {
-    return evaluate(when, record, SCOPE);
+    const run = evaluator(when, t, SCOPE);
+    admits = (values) => {
+      try {
+        return run({ type: t, row: { values } });
+      } catch (e) {
+        if (e instanceof ExprError) return undefined;
+        throw e;
+      }
+    };
   } catch (e) {
-    if (e instanceof ExprError) return undefined;
+    if (e instanceof ExprError) return records.map(() => undefined);
     throw e;
   }
+  return records.map(admits);
 }
 
 describe('the candidates of a read rule are never too few', () => {
@@ -182,7 +192,7 @@ describe('the candidates of a read rule are never too few', () => {
         continue;
       }
       // A rule the store refuses on some record is no read rule at all (`compileRule`).
-      const verdicts = records.map((record) => admits(when, record));
+      const verdicts = verdictsOf(when, type, universe);
       if (verdicts.includes(undefined)) continue;
       withCandidates++;
       expect(step.field.id).toBe(UNIT);

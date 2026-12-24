@@ -42,6 +42,7 @@ vi.mock('@erp/db', async (original) => {
   return {
     ...real,
     getTenantDb: (tenantId: string, role: string) => ({
+      tenantId,
       async read<T>(fn: (t: typeof tx) => Promise<T>): Promise<T> {
         fakes.events.push(`read:start:${tenantId}:${role}`);
         const out = await fn(tx);
@@ -78,6 +79,7 @@ vi.mock('../../src/auth/tenant-data.ts', async (original) => {
   };
 });
 
+const { getTenantDb } = await import('@erp/db');
 const { exportTenant } = await import('../../src/procedures/export.ts');
 const { deleteTenant } = await import('../../src/procedures/delete.ts');
 
@@ -108,7 +110,7 @@ async function exportBytes(tenantId: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   sink.on('data', (chunk: Buffer) => chunks.push(chunk));
   const ended = new Promise((resolve) => sink.on('end', resolve));
-  await exportTenant(tenantId, sink);
+  await exportTenant(tenantId, sink, getTenantDb(tenantId, 'admin'));
   await ended;
   return Buffer.concat(chunks);
 }

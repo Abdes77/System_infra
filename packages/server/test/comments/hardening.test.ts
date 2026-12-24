@@ -1,5 +1,5 @@
 // T07CS06: the review list of docs/design/part-07.md section 5 (T07C), checked by tests.
-// - `logActivity` data holds identifiers and counts only (autobuild/specs/T07C/SPEC.md Q7.43): a
+// - `logActivity` data holds identifiers and counts only (autobuild/archive/T07C/SPEC.md Q7.43): a
 //   number that is not a whole number from 0 (a price, a balance, a measure) is refused, so no
 //   field value enters the timeline as a "count".
 // - The timeline's change entries come only from `records.history`: `comments.list` reads

@@ -42,8 +42,10 @@ import {
 import { TEST_BUSINESS } from './fixtures.ts';
 
 // This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+const modelHooksBefore = { ...inboxModelHooks };
 afterAll(() => {
   configureJobs({});
+  Object.assign(inboxModelHooks, modelHooksBefore);
 });
 
 const FULL = process.env.INBOX_KPI === '1';

@@ -189,7 +189,11 @@ function countClosed(platform, closedMinutes, createdMinutes, among) {
   );
 }
 
-/** Removes the pointers and failures of the tenants from `jobs.due` and `jobs.failures`. */
+/**
+ * Removes the pointers and failures of the tenants from `jobs.due` and `jobs.failures`, and their
+ * `active` rows of `hosting.tenants` (design part 30, 2.4), which `purge_tenant` leaves: a `moved`
+ * row (or any other state) stays, since it is what refuses a stale route to the old copy.
+ */
 function deleteJobRows(database, ids) {
   const list = `array[${ids.map(literal).join(', ')}]::uuid[]`;
   psql(
@@ -199,6 +203,9 @@ function deleteJobRows(database, ids) {
        end if;
        if to_regclass('jobs.failures') is not null then
          delete from jobs.failures where tenant_id = any(${list});
+       end if;
+       if to_regclass('hosting.tenants') is not null then
+         delete from hosting.tenants where tenant_id = any(${list}) and state = 'active';
        end if;
      end $$`,
     { db: database },
@@ -243,8 +250,8 @@ function deleteStrayPlatformRows(platform, ids) {
  * (default none) stops the run between tenants, `onProgress(deleted)` is called every
  * `progressEvery` (default 1000) tenants; `clock` (default `Date.now`) is read for the time limit,
  * `groupSize` (default 25) tenants share one statement for their job rows. For each tenant, in this order: `tenant_fn.purge_tenant`
- * in every tenant database of the target, its rows of `jobs.due` and `jobs.failures` in every
- * tenant database, then its platform and sign-in rows through `deleteTenant` (which also empties
+ * in every tenant database of the target, its rows of `jobs.due` and `jobs.failures` and its
+ * `active` row of `hosting.tenants` (never a `moved` one) in every tenant database, then its platform and sign-in rows through `deleteTenant` (which also empties
  * its prefix of the local object store). A tenant that fails is skipped and counted; a second run
  * deletes what the first left. A tenant with an open restore run (`hasOpenRestoreRun`, the check
  * of `tenants.delete`) is kept untouched, its run and staged rows included: `onKept(id, reason)`
@@ -449,7 +456,8 @@ async function deleteLocked(o) {
     }
     if (purged.size === 0) continue;
 
-    // 2. its job pointers and failures: `tenant_id` columns that purge_tenant does not reach
+    // 2. its job pointers and failures and its `active` hosting row: `tenant_id` columns that
+    // purge_tenant does not reach
     let ready = [...purged];
     try {
       for (const database of databases) deleteJobRows(database, ready);

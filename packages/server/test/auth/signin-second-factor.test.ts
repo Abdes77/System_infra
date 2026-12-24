@@ -13,6 +13,7 @@ import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
 import {
@@ -343,6 +344,7 @@ describe('the challenge', () => {
     const { email, userId, backupCodes } = await s.enrolledPerson('sf-password');
     const none = new Jar();
     expect((await s.send(none, '/email-otp/request-password-reset', { email })).status).toBe(200);
+    await afterAnswerDone();
     const set = await s.send(none, '/email-otp/reset-password', {
       email,
       otp: s.lastCode(email, 'password'),
