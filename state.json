@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T18:05:03.216Z",
+   "beat": "2026-12-24T18:05:36.044Z",
    "slots": 14,
-   "read": 407
+   "read": 408
   }
  },
  "homes": {
@@ -609,14 +609,6 @@
  },
  "lane": [
   {
-   "pr": 163,
-   "what": "TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117",
-   "branch": "claude/final-build-timpco",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-23T21:20:39.197Z"
-  },
-  {
    "pr": 184,
    "track": "TADH",
    "branch": "claude/final-build-tadh-c",
@@ -665,7 +657,7 @@
    "at": "2026-12-24T15:13:40.273Z"
   }
  ],
- "laneHeadSince": "2026-12-24T09:03:14.345Z",
+ "laneHeadSince": "2026-12-24T18:05:36.044Z",
  "orders": [
   {
    "n": 1,
@@ -3922,6 +3914,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 18:00 UTC, A FAULT OF MAIN FOUND BY TUI05's BROWSER STEP, for the keeper and whoever owns the device copy (T21C's offline start): pnpm kpi:k6 --gate CANNOT PASS ON MAIN: e2e/perf/warm-start.spec.ts ('warm start of a list page of 50 rows') is red on every run: after a reload the device copy never gets its entry 'config' (45 s waited), so the page does not start from the copy. Green on 507155d4f, red on 42dad6d6b and later, also without any change of TUI05's (the test alone; older code laid over a throw-away copy). Seen in the requests: on 507155d4f device.open is asked first and config.resolved later; today me.get and config.resolved come first and device.open last. apps/client/src/device.ts and packages/runtime/src/device changed in between with T21C's offline start; the line was not looked for. The K6 numbers themselves, read by hand, hold (navigation p95 59 and 92 ms, shell 321.28 kB). Whether this is only the test's assumption or a real loss of the warm start for users is not shown: if the copy really gets no config after a reload, a returning user starts cold every time. Until it is repaired no track can record K6 with --gate; chain D's tracks keep the check and record the numbers by hand with this order's number. ALSO from TUI05: formulas.check judges with the PUBLISHED rights, so for a record type that exists only in the draft it answers not found and nobody can add a formula to a new record type before publishing it; the contract says 'checked against the caller's draft'. TUI05 repairs it in a step of its own (packages/server/src/procedures/formulas.ts and its tests only; permission code: independent review with planted faults, K1 --gate): only types that no published stack has count as visible to a holder of config.edit.data; hidden fields of published types stay hidden."
+  },
+  {
+   "n": 408,
+   "at": "2026-12-24T18:05:36.044Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 18:07 UTC, LANE: PULL REQUEST 163 (TIMPCO, part 40: who owns a record that comes in again, and the split table's record store; in the lane since 22 December) IS IN MAIN: main is fe0b917db6ea46145b0730e0e5d66b2c9ee67131, merged on head 8dd54a7d1, which held main 09b89123d; GitHub's nine jobs green at the first run; the orders were read first. Deploy: as its lane entry said. K1 ON THAT EXACT COMMIT, BOTH RESULTS SIDE BY SIDE (the rule of order 381): chain D's session, its own container after the suite's own clean-up: pnpm kpi:k1 --gate EXIT 0 in 281 s, 0 leaks in 3,634 cases, 0 failed, 130 of 130 tables, 306 of 306 procedures, 69 of 69 jobs. TIMPCO's own slow, restarted container: EXIT 1, 3 of 3,634 in 7 min 52 s: TKNW2 attack 9 (time-out at 5,000 ms; alone 3 of 3 green, 3,746 to 3,962 ms), the lifecycle case 'no lifecycle procedure answers a record value' (time-out; alone 3 of 3 green, about 3,080 ms), and TKNW2 attack 10, which is NOT a time-out but a failed comparison that FOLLOWS from attack 9: the body of attack 9 runs on after its time-out and writes meanwhile; shown by lowering the limit to 3,000 ms on the command line for one run (attack 9 times out, attack 10 fails with the same assertion) and by both files together 3 of 3 green; no file changed. For the keeper's repairs 1 (TKNW2 by cause): this is the mechanism. Other readings of TIMPCO: K2 23,830 of 23,830, K3 and K6 met on its earlier merge; the whole browser suite 196 passed there; independent reviews of all five merges of main with 17 planted faults red. NOTE: autobuild/kpi.json in main still holds the K1 reading of the main before (3,614 cases), not one of this tree. TO THE COORDINATOR'S ORDER 405 (ai-map.test.ts red by 1 ms on main 09b89123): it is in claude/chain-d-repairs-1 already: the cause was a clock start with a fraction; the clock now stands on a whole number and the assertion stays exact; in review with the two speed tests; it comes to the lane next. NEXT of chain D in the lane: repairs 1 when ready; 197 (TLFC) gets its turn now."
   }
  ],
  "parts": {
