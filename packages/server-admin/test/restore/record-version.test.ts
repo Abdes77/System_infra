@@ -32,6 +32,7 @@ import {
   NotFoundError,
   type RecordRow,
   type RecordStore,
+  setRecordOwner,
 } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
@@ -395,6 +396,27 @@ describe('a save with a version read before a tenant restore', () => {
     RUN_CASE_MS,
   );
 
+  it('the hand-over of a record to another owner refuses the version from before the restore too', async () => {
+    // After the case above: A is restored and changed once since.
+    const now = await a.read();
+    const hand = (expectedVersion: number) =>
+      setRecordOwner(
+        {
+          db: getTenantDb(a.tenant.tenantId),
+          schema,
+          policy: systemPolicy(),
+          actor: { userId: a.tenant.ownerId, staffId: null, requestId: newId() },
+        },
+        type.id,
+        a.id,
+        { expectedVersion, ownerId: a.tenant.ownerId },
+      );
+    await expect(hand((kept.get(a) as Seen).version)).rejects.toBeInstanceOf(ConflictError);
+    expect(await a.read()).toEqual(now);
+    // The version is the only reason: with the one of now it is accepted.
+    expect((await hand(now.version)).version).toBe(now.version + 1);
+  });
+
   it(
     'after the undo of a restore a version read between the two is refused too',
     async () => {
@@ -524,6 +546,44 @@ describe('a save with a version read before a tenant restore', () => {
     },
     RUN_CASE_MS,
   );
+
+  it('the hand-over of a record waits for the lock of a swap before it holds a row', async () => {
+    const { tenantId, ownerId } = w.tenant;
+    const before = await w.read();
+    let hand: Promise<unknown> | undefined;
+    await onTenant(tenantId, async (q) => {
+      await q(`select pg_advisory_xact_lock(hashtextextended('erp.records:' || $1, 0))`, [
+        tenantId,
+      ]);
+      hand = setRecordOwner(
+        {
+          db: getTenantDb(tenantId),
+          schema,
+          policy: systemPolicy(),
+          actor: { userId: ownerId, staffId: null, requestId: newId() },
+        },
+        type.id,
+        w.id,
+        { expectedVersion: before.version, ownerId },
+      );
+      hand.catch(() => {});
+      const waiting = await waiterOf(tenantId, await backendOf(q));
+      expect(waiting.written).toEqual([]);
+      // It holds no lock of the row either.
+      const rows = await q(
+        `select id from tenant.records where tenant_id = $1::uuid and id = $2::uuid
+           for update nowait`,
+        [tenantId, w.id],
+      );
+      const split = await q(
+        `select id from tenant.records_v2 where tenant_id = $1::uuid and id = $2::uuid
+           for update nowait`,
+        [tenantId, w.id],
+      );
+      expect(rows.length + split.length).toBe(1);
+    });
+    expect(await hand).toMatchObject({ version: before.version + 1 });
+  });
 
   it(
     'a row the product deleted for good comes back above every version it had',
