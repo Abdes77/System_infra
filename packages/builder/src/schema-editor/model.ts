@@ -13,7 +13,7 @@ import {
   type RoleBody,
   TENANT_KEY_PREFIX,
 } from '@erp/config';
-import type { FieldTypeKey } from '@erp/records/model';
+import { FIELD_TYPE_KEYS, type FieldTypeKey, parsePattern } from '@erp/records/model';
 
 export const OPTION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const TEXT_MAX = 200;
@@ -30,6 +30,15 @@ export interface FieldDraft {
   required: boolean;
   options: FieldOption[];
   targetTypeId: string;
+  computed?: NonNullable<FieldBody['computed']> | undefined;
+  /** The mode the last check of the formula answered; it is not part of the body. */
+  computedMode?: 'save' | 'read' | 'job' | undefined;
+  defaultValue?: FieldBody['defaultValue'] | undefined;
+  showWhen?: FieldBody['showWhen'] | undefined;
+  autoNumber?: FieldBody['autoNumber'] | undefined;
+  indexed?: boolean | undefined;
+  /** Shown nowhere and never changed here: a field with unique values cannot be numbered. */
+  unique?: boolean | undefined;
 }
 
 export type Issue =
@@ -102,10 +111,49 @@ export function emptyDraft(type: FieldTypeKey = 'text'): FieldDraft {
   return { shortKey: '', type, name: { en: '' }, required: false, options: [], targetTypeId: '' };
 }
 
+/** The types whose value a formula can give. */
+export const COMPUTED_TYPES: readonly FieldTypeKey[] = [
+  'text',
+  'number',
+  'money',
+  'boolean',
+  'date',
+  'dateTime',
+];
+/** The types a default formula can be checked against. */
+export const DEFAULT_TYPES: readonly FieldTypeKey[] = [
+  ...COMPUTED_TYPES,
+  'longText',
+  'email',
+  'phone',
+  'url',
+  'choice',
+  'user',
+  'legalEntity',
+];
+
 /**
- * The body of a field from the draft; options and target only where the type has them. Every
- * other member of `previous` (`unique`, `onDelete`, `autoNumber`, …) is kept as it was, and so is
- * a `required: false` or an absent target the draft leaves as they were: a field opened and saved
+ * A new field's draft with only the settings its type can have. The form keeps the others while the
+ * type is being chosen, so that passing over another type loses no formula.
+ */
+export function forType(draft: FieldDraft): FieldDraft {
+  const { type } = draft;
+  return {
+    ...draft,
+    ...(COMPUTED_TYPES.includes(type) ? {} : { computed: undefined, computedMode: undefined }),
+    ...(DEFAULT_TYPES.includes(type) ? {} : { defaultValue: undefined }),
+    ...(type === 'text' ? {} : { autoNumber: undefined }),
+    ...(type === 'reference' ? {} : { indexed: undefined }),
+  };
+}
+
+/**
+ * The body of a field from the draft; options and target only where the type has them (a type this
+ * build does not know keeps what it had). The formula members and `autoNumber` are the draft's:
+ * one the draft lacks is removed. A computed field loses what it cannot have, and a changed number
+ * pattern replaces `prefix` and `digits` and keeps its date field only with a date in it. Every
+ * other member of `previous` (`unique`, `onDelete`, …) is kept as it was, and so is a
+ * `required: false` or an absent target the draft leaves as they were: a field opened and saved
  * without a change is sent back exactly as it was read.
  */
 export function fieldBody(
@@ -123,14 +171,38 @@ export function fieldBody(
   };
   if (draft.required) body.required = true;
   else if (previous?.required !== false) delete body.required;
-  if (OPTION_TYPES.includes(draft.type)) body.options = draft.options;
-  else delete body.options;
-  if (
-    (draft.type === 'reference' || draft.type === 'multiReference') &&
-    draft.targetTypeId !== ''
-  ) {
-    body.targetTypeId = draft.targetTypeId;
-  } else delete body.targetTypeId;
+  if (FIELD_TYPE_KEYS.includes(draft.type)) {
+    if (OPTION_TYPES.includes(draft.type)) body.options = draft.options;
+    else delete body.options;
+    if (
+      (draft.type === 'reference' || draft.type === 'multiReference') &&
+      draft.targetTypeId !== ''
+    ) {
+      body.targetTypeId = draft.targetTypeId;
+    } else delete body.targetTypeId;
+  }
+  if (draft.computed) body.computed = draft.computed;
+  else delete body.computed;
+  if (draft.defaultValue) body.defaultValue = draft.defaultValue;
+  else delete body.defaultValue;
+  if (draft.showWhen) body.showWhen = draft.showWhen;
+  else delete body.showWhen;
+  if (draft.autoNumber) body.autoNumber = draft.autoNumber;
+  else delete body.autoNumber;
+  if (draft.indexed) body.indexed = true;
+  else if (previous?.indexed !== false) delete body.indexed;
+  if (body.autoNumber?.pattern !== undefined && body.autoNumber !== previous?.autoNumber) {
+    const { prefix: _prefix, digits: _digits, ...pattern } = body.autoNumber;
+    if (parsePattern(pattern.pattern)?.period === 'none') delete pattern.dateFieldId;
+    body.autoNumber = pattern;
+  }
+  if (body.computed) {
+    delete body.defaultValue;
+    delete body.autoNumber;
+    if (body.required !== false) delete body.required;
+    if (body.unique !== false) delete body.unique;
+    if (draft.computedMode === 'read') delete body.indexed;
+  }
   return body;
 }
 
@@ -143,6 +215,12 @@ export function draftOf(shortKey: string, body: FieldBody): FieldDraft {
     required: body.required === true,
     options: body.options ?? [],
     targetTypeId: body.targetTypeId ?? '',
+    ...(body.computed ? { computed: body.computed } : {}),
+    ...(body.defaultValue ? { defaultValue: body.defaultValue } : {}),
+    ...(body.showWhen ? { showWhen: body.showWhen } : {}),
+    ...(body.autoNumber ? { autoNumber: body.autoNumber } : {}),
+    ...(body.indexed ? { indexed: true } : {}),
+    ...(body.unique ? { unique: true } : {}),
   };
 }
 
@@ -228,8 +306,10 @@ export function addFieldOps(
       },
     },
   ];
-  // The first line-sized field of a type of the tenant's own labels its records.
-  if (type.own && !type.body.labelFieldId && LABEL_TYPES.includes(draft.type)) {
+  // The first line-sized field of a type of the tenant's own labels its records. One that is only
+  // calculated when it is shown cannot: a label is read from what is stored.
+  const stored = !draft.computed || draft.computedMode !== 'read';
+  if (type.own && !type.body.labelFieldId && LABEL_TYPES.includes(draft.type) && stored) {
     ops.push({ op: 'update', id: type.id, body: { ...type.body, labelFieldId: fieldId } });
   }
   return ops;

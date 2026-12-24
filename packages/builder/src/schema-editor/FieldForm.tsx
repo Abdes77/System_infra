@@ -4,18 +4,32 @@
 import { useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
-import { useId, useMemo, useState } from 'react';
-import { useKeyPrefix } from '../context.tsx';
+import { useCallback, useId, useMemo, useState } from 'react';
+import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
+import { useFormulaTools } from '../formulas/tools.tsx';
 import {
+  ComputedReadOnly,
+  ComputedSection,
+  type FormulaKind,
+  formulasReady,
+  PatternSection,
+  patternReady,
+  ValueSection,
+} from './FormulaSection.tsx';
+import {
+  COMPUTED_TYPES,
+  DEFAULT_TYPES,
   emptyDraft,
   type FieldDraft,
   fieldIssues,
+  forType,
   fullKey,
   OPTION_TYPES,
   slug,
   textValid,
+  typesOf,
 } from './model.ts';
 
 /**
@@ -29,23 +43,49 @@ const OFFERED_TYPES: readonly FieldTypeKey[] = FIELD_TYPE_KEYS.filter(
 
 export interface FieldFormProps {
   mode: 'add' | 'edit';
+  /** The record type the field belongs to. */
+  typeId: string;
   initial?: FieldDraft;
   /** The keys the type's fields already have. */
   taken: ReadonlySet<string>;
   /** The record types a reference may point to. */
   targets: readonly { id: string; name: string }[];
+  /** A change of the draft is being saved: nothing can be sent now. */
+  busy?: boolean;
   onSubmit(draft: FieldDraft): void;
   onCancel(): void;
 }
 
-export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }: FieldFormProps) {
+export function FieldForm({
+  mode,
+  typeId,
+  initial,
+  taken,
+  targets,
+  busy = false,
+  onSubmit,
+  onCancel,
+}: FieldFormProps) {
   const { t } = useTranslation('builder');
   const prefix = useKeyPrefix();
+  const { store } = useBuilder();
   const base = useId();
-  const [draft, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
+  const [typed, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
+  const draft = useMemo(() => (mode === 'add' ? forType(typed) : typed), [mode, typed]);
   // The key follows the label until the person types in the key itself.
   const [keyTouched, setKeyTouched] = useState(false);
-  const set = (patch: Partial<FieldDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const set = useCallback(
+    (patch: Partial<FieldDraft>) => setDraft((d) => ({ ...d, ...patch })),
+    [],
+  );
+  const tools = useFormulaTools();
+  /** Which formulas have a correct check for their present text. */
+  const [checked, setChecked] = useState<Partial<Record<FormulaKind, boolean>>>({});
+  const onOk = useCallback(
+    (kind: FormulaKind, ok: boolean) =>
+      setChecked((c) => (c[kind] === ok ? c : { ...c, [kind]: ok })),
+    [],
+  );
   const issues = useMemo(
     () => fieldIssues(draft, mode, taken, prefix),
     [draft, mode, taken, prefix],
@@ -53,6 +93,13 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
   const known = new Set(issues);
   const hasOptions = OPTION_TYPES.includes(draft.type);
   const existing = new Set((initial?.options ?? []).map((o) => o.id));
+  const computed = draft.computed !== undefined;
+  const fields = useMemo(
+    () => typesOf(store.objects, new Set()).find((x) => x.id === typeId)?.fields ?? [],
+    [store.objects, typeId],
+  );
+  const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial, fields));
+  const section = { draft, set, typeId, tools, checked, onOk };
   const errorsOf = (...names: (typeof issues)[number][]) =>
     names.filter((n) => known.has(n)).map((n) => t(`data.issue.${n}`));
 
@@ -60,7 +107,7 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
     <section
       data-slot="field-form"
       data-mode={mode}
-      className="flex flex-col gap-3 rounded-md border p-3"
+      className="sticky start-0 flex min-w-0 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-md border p-3"
     >
       <LocalizedTextEditor
         label={t('data.field.label')}
@@ -103,7 +150,13 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
               value={draft.type}
               onChange={(e) => {
                 const type = e.target.value as FieldTypeKey;
-                set({ type, options: OPTION_TYPES.includes(type) ? draft.options : [] });
+                // What was checked against the old type counts no longer.
+                setChecked(({ showWhen }) => (showWhen === undefined ? {} : { showWhen }));
+                set({
+                  type,
+                  options: OPTION_TYPES.includes(type) ? draft.options : [],
+                  computedMode: undefined,
+                });
               }}
             >
               {OFFERED_TYPES.map((k) => (
@@ -213,17 +266,49 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
-          checked={draft.required}
+          checked={!computed && draft.required}
+          disabled={computed}
+          aria-describedby={computed ? `${base}-computed` : undefined}
           onChange={(e) => set({ required: e.target.checked })}
         />
         {t('data.field.required')}
       </label>
+      {computed ? (
+        tools && COMPUTED_TYPES.includes(draft.type) ? (
+          <p id={`${base}-computed`} className="m-0 text-xs text-muted-foreground">
+            {t('data.formula.computed.excludes')}
+          </p>
+        ) : (
+          <ComputedReadOnly id={`${base}-computed`} formula={draft.computed?.formula ?? ''} />
+        )
+      ) : null}
+
+      {tools ? (
+        <>
+          {draft.type === 'reference' ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={draft.indexed === true}
+                onChange={(e) => set({ indexed: e.target.checked })}
+              />
+              {t('data.formula.indexed')}
+            </label>
+          ) : null}
+          {COMPUTED_TYPES.includes(draft.type) ? <ComputedSection {...section} /> : null}
+          {DEFAULT_TYPES.includes(draft.type) ? (
+            <ValueSection key="default" kind="defaultValue" {...section} />
+          ) : null}
+          <ValueSection key="showWhen" kind="showWhen" {...section} />
+          {draft.type === 'text' ? <PatternSection {...section} initial={initial} /> : null}
+        </>
+      ) : null}
 
       <div className="flex gap-2">
         <Button
           type="button"
           size="sm"
-          disabled={issues.length > 0}
+          disabled={issues.length > 0 || !ready || busy}
           onClick={() => onSubmit(draft)}
         >
           {mode === 'add' ? t('data.field.addSubmit') : t('data.field.save')}

@@ -4,7 +4,7 @@
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
-import { useId, useMemo, useState } from 'react';
+import { Fragment, useId, useMemo, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList } from '../forms/parts.tsx';
@@ -143,85 +143,90 @@ export function SchemaEditor() {
               {t('data.typeKey')}: <code data-slot="type-key">{type.key}</code>
             </p>
 
-            <table data-slot="field-table" className="w-full text-sm">
-              <thead>
-                <tr className="text-start">
-                  <th className="text-start font-medium">{t('data.field.label')}</th>
-                  <th className="text-start font-medium">{t('data.field.key')}</th>
-                  <th className="text-start font-medium">{t('data.field.type')}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {type.fields.map((f) => {
-                  const name = text(f.body.name, i18n.language) || f.key;
-                  return (
-                    <tr
-                      key={f.id}
-                      data-slot="field-row"
-                      data-field-key={f.key}
-                      className="border-t align-top"
-                    >
-                      <td className="py-1">
-                        {name}
-                        {f.body.required ? <span aria-hidden="true"> *</span> : null}
-                      </td>
-                      <td className="py-1">
-                        <code>{f.key}</code>
-                      </td>
-                      <td className="py-1">{t(`data.type.${f.body.type}`)}</td>
-                      <td className="py-1 text-end">
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label={t('data.field.edit', { name })}
-                            aria-expanded={editing === f.id}
-                            onClick={() => {
-                              setEditing(editing === f.id ? null : f.id);
-                              setAdding(false);
-                            }}
-                          >
-                            {t('data.field.editShort')}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label={t('data.field.remove', { name })}
-                            onClick={() => {
-                              if (window.confirm(t('data.field.confirmRemove', { name }))) {
-                                void store.applyOps(removeFieldOps(type, f.id));
-                              }
-                            }}
-                          >
-                            {t('forms.removeShort')}
-                          </Button>
-                        </div>
+            <div data-slot="field-scroll" className="min-w-0 overflow-x-auto">
+              <table data-slot="field-table" className="w-full text-sm">
+                <thead>
+                  <tr className="text-start">
+                    <th className="text-start font-medium">{t('data.field.label')}</th>
+                    <th className="text-start font-medium">{t('data.field.key')}</th>
+                    <th className="text-start font-medium">{t('data.field.type')}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {type.fields.map((f) => {
+                    const name = text(f.body.name, i18n.language) || f.key;
+                    return (
+                      <Fragment key={f.id}>
+                        <tr
+                          data-slot="field-row"
+                          data-field-key={f.key}
+                          className="border-t align-top"
+                        >
+                          <td className="py-1">
+                            {name}
+                            {f.body.required ? <span aria-hidden="true"> *</span> : null}
+                          </td>
+                          <td className="py-1">
+                            <code>{f.key}</code>
+                          </td>
+                          <td className="py-1">{t(`data.type.${f.body.type}`)}</td>
+                          <td className="py-1 text-end">
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                aria-label={t('data.field.edit', { name })}
+                                aria-expanded={editing === f.id}
+                                onClick={() => {
+                                  setEditing(editing === f.id ? null : f.id);
+                                  setAdding(false);
+                                }}
+                              >
+                                {t('data.field.editShort')}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                aria-label={t('data.field.remove', { name })}
+                                onClick={() => {
+                                  if (window.confirm(t('data.field.confirmRemove', { name }))) {
+                                    void store.applyOps(removeFieldOps(type, f.id));
+                                  }
+                                }}
+                              >
+                                {t('forms.removeShort')}
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
                         {editing === f.id ? (
-                          <div className="mt-2 text-start">
-                            <FieldForm
-                              key={f.id}
-                              mode="edit"
-                              initial={draftOf(f.key, f.body)}
-                              taken={new Set()}
-                              targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
-                              onCancel={() => setEditing(null)}
-                              onSubmit={async (draft) => {
-                                if (await store.applyOps(updateFieldOps(type, f, draft))) {
-                                  setEditing(null);
-                                }
-                              }}
-                            />
-                          </div>
+                          <tr data-slot="field-edit-row">
+                            <td colSpan={4} className="py-2 text-start">
+                              <FieldForm
+                                mode="edit"
+                                typeId={type.id}
+                                initial={draftOf(f.key, f.body)}
+                                taken={new Set()}
+                                targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
+                                onCancel={() => setEditing(null)}
+                                onSubmit={async (draft) => {
+                                  if (await store.applyOps(updateFieldOps(type, f, draft))) {
+                                    setEditing(null);
+                                  }
+                                }}
+                              />
+                            </td>
+                          </tr>
                         ) : null}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
             {type.fields.length === 0 ? (
               <p className="m-0 text-sm text-muted-foreground">{t('data.noFields')}</p>
             ) : null}
@@ -229,6 +234,7 @@ export function SchemaEditor() {
             {adding ? (
               <FieldForm
                 mode="add"
+                typeId={type.id}
                 taken={new Set(type.fields.map((f) => f.key))}
                 targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
                 onCancel={() => setAdding(false)}
