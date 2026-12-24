@@ -1116,6 +1116,52 @@ describe('a start without a connection', () => {
     expect(fake.bindingLoads).toBe(0);
   });
 
+  it('with a server that answers it is the start from the copy, whatever the browser says', async () => {
+    const raw = await seedCopy();
+    browserSays(false);
+    const order: string[] = [];
+    const notes = (path: string, value: unknown) =>
+      call(path).mockImplementation(async () => {
+        order.push(path);
+        return value;
+      });
+    notes('device.open', answer(raw));
+    notes('me.get', ME);
+    notes('config.resolved', resolved(1));
+    const app = await loadApp();
+    await start(app);
+    expect(order).toEqual(['device.open']);
+    expect(app.currentDeviceBoot()?.offline).toBeUndefined();
+    expect(app.currentDeviceBoot()?.config).toEqual(resolved(1));
+    // The router's loaders ask neither `me.get` nor `config.resolved`: a warm start.
+    const { router } = await import('../src/router.tsx');
+    await router.load();
+    expect(router.state.matches.at(-1)?.status).toBe('success');
+    expect(order).toEqual(['device.open']);
+    // The page's own reads go out at once and do not wait for the first probe.
+    expect(onlineManager.isOnline()).toBe(true);
+    expect(probes()).toBe(0);
+    app.refreshAfterStart();
+    await pass(BOOT_DEADLINE_MS);
+    expect(order).toEqual(['device.open', 'config.resolved']);
+    // A request that ends without an answer still means offline.
+    call('me.get').mockRejectedValueOnce(networkError());
+    await app.api.me.get().catch(() => undefined);
+    expect(onlineManager.isOnline()).toBe(false);
+  });
+
+  it('is today’s start, and the copy stays, when device.open gets no answer either', async () => {
+    await seedCopy();
+    browserSays(false);
+    call('device.open').mockRejectedValue(networkError());
+    const app = await loadApp();
+    await start(app);
+    expect(call('device.open')).toHaveBeenCalledTimes(1);
+    expect(app.currentDeviceBoot()).toBeNull();
+    // The copy stays for the next start.
+    expect((await rawRows()).profiles).toHaveLength(1);
+  });
+
   it('asks device.open again at the pace of the probe; its answer replaces what was shown', async () => {
     const { raw, app } = await startsOffline();
     const client = createRuntimeQueryClient();
