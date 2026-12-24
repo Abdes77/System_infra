@@ -13,6 +13,8 @@ const SPAWN_TIMEOUT = 70_000;
 /** Processes at one time. */
 const LANES = 4;
 const TICK_MS = 20;
+/** For attacks with `isLoaded`. */
+const LOADS_PDF = new URL('./fixtures/loads-pdf.ts', import.meta.url).href;
 /** The one that takes longest to be read. It has the machine with two others only, so that its time
  * is not that of the test. */
 const LONGEST = 'Word: merged cells in every row of a long table';
@@ -74,7 +76,7 @@ async function readAttacks(): Promise<void> {
   };
   const timer = setInterval(tick, TICK_MS);
   const attacks = files.map(({ name, one, bytes }) => async () => {
-    const runner = watchedRunner();
+    const runner = watchedRunner(one.isLoaded ? ['--import', LOADS_PDF] : []);
     try {
       const { answer, text } = await attack(one, bytes, runner);
       ends.set(name, { answer, text, watched: runner.watched });

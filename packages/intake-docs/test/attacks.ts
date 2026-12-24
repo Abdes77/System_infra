@@ -20,6 +20,9 @@ export interface Attack {
   limits?: Partial<DocLimits>;
   /** Its first page is drawn, not read. */
   drawn?: true;
+  /** pdf.js is loaded before the process says it is ready (fixtures/loads-pdf.ts). For limits so
+   * short that on a busy machine loading it takes most of them. */
+  isLoaded?: true;
   make(): Uint8Array;
 }
 
@@ -264,8 +267,8 @@ const plain = (text: string) => `Content-Type: text/plain\n\n${text}`;
 const utf8 = (text: string) => new Uint8Array(Buffer.from(text));
 const many = (count: number, item: (i: number) => string) =>
   Array.from({ length: count }, (_, i) => item(i)).join('');
-/** For pages that end at their limit, in calls of two: enough to open the file also on a busy
- * machine. */
+/** For pages that end at their limit, in calls of two: with `isLoaded` enough to open the file also
+ * on a busy machine. Loading pdf.js is most of opening it, and took up to all of this there. */
 const HURRY = { maxPageMs: 1_500, maxMs: 60_000, pagesPerCall: 2 };
 /** For what fills any memory: it comes to the end of this sooner. A process that opened a PDF has
  * 150 MB. */
@@ -406,6 +409,7 @@ export const ATTACKS: Record<string, Attack> = {
   'PDF: four slow pages': {
     answer: 'time after page_unread',
     limits: HURRY,
+    isLoaded: true,
     make: () => slowPages(4),
   },
   'PDF: a page of 100,000 by 100,000 points': {

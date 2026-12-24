@@ -62,64 +62,96 @@ class RawPicture {
   drawOn(context: SKRSContext2D, width: number, height: number): void {
     const across = this.#head.getInt32(18, true);
     const down = -this.#head.getInt32(22, true);
-    // To which pixel of the smaller picture each one of a row goes, and how many go there.
-    const columns = Uint32Array.from({ length: across }, (_, x) =>
-      Math.floor((x * width) / across),
-    );
-    const counts = new Uint32Array(width);
-    for (const column of columns) counts[column] = (counts[column] as number) + 1;
+    // Which pixels of a row go to each one of the smaller picture: from its start to the next one's.
+    const starts = new Int32Array(width + 1);
+    for (let x = 0; x < across; x++) {
+      const next = Math.floor((x * width) / across) + 1;
+      starts[next] = (starts[next] as number) + 1;
+    }
+    for (let i = 1; i <= width; i++) {
+      starts[i] = (starts[i] as number) + (starts[i - 1] as number);
+    }
 
     const strip = new ImageData(width, STRIP);
-    const sums = new Float64Array(4 * width);
+    const pixels = strip.data; // asked for once: a picture has millions of them
+    const isGrey = this.#head.getUint16(28, true) === 1;
     for (let y = 0; y < height; y++) {
       const from = Math.floor((y * down) / height);
       const to = Math.floor(((y + 1) * down) / height);
-      sums.fill(0);
-      for (let row = from; row < to; row++) this.#addRow(row, columns, sums);
       const at = 4 * width * (y % STRIP);
-      for (let i = 0; i < sums.length; i += 4) {
-        // Colours count as much as they are seen.
-        const seen = sums[i + 3] as number;
-        for (let part = 0; part < 3; part++) {
-          strip.data[at + i + part] = seen > 0 ? (sums[i + part] as number) / seen : 0;
-        }
-        strip.data[at + i + 3] = (255 * seen) / ((counts[i >> 2] as number) * (to - from));
-      }
+      const row = pixels.subarray(at, at + 4 * width);
+      if (isGrey) this.#greys(from, to, starts, row);
+      else this.#colours(from, to, starts, row);
       if (y % STRIP === STRIP - 1 || y === height - 1) {
         context.putImageData(strip, 0, y - (y % STRIP));
       }
     }
   }
 
-  /** Adds each pixel of a row, red, green, blue and opacity (0 to 1), where `columns` says. */
-  #addRow(row: number, columns: Uint32Array, sums: Float64Array): void {
+  /** Where a row begins in the file. Each fills up whole groups of four bytes. */
+  #start(row: number, across: number, bits: number): number {
+    return this.#head.getUint32(10, true) + row * ((across * bits + 31) >> 5) * 4;
+  }
+
+  /** The mean of the rows `from` to `to`, of one bit a pixel, into `out`. */
+  #greys(from: number, to: number, starts: Int32Array, out: Uint8ClampedArray): void {
     const data = this.#data;
-    const first = this.#head.getUint32(10, true);
-    const bits = this.#head.getUint16(28, true);
-    const start = first + row * ((columns.length * bits + 31) >> 5) * 4;
-    // Of one bit: the colours of 0 and 1, both grey, stand before the pixels.
+    const width = starts.length - 1;
+    // The colours of 0 and 1, both grey, stand before the pixels.
+    const first = this.#start(0, 0, 1);
     const zero = data[first - 8] as number;
     const one = data[first - 4] as number;
-    // Of 32 bits red comes first, of 24 blue.
-    const [red, blue] = bits === 32 ? [0, 2] : [2, 0];
-    const step = bits >> 3;
-    for (let x = 0; x < columns.length; x++) {
-      const to = 4 * (columns[x] as number);
-      if (bits === 1) {
-        const isOne = ((data[start + (x >> 3)] as number) >> (7 - (x & 7))) & 1;
-        const grey = isOne ? one : zero;
-        sums[to] = (sums[to] as number) + grey;
-        sums[to + 1] = (sums[to + 1] as number) + grey;
-        sums[to + 2] = (sums[to + 2] as number) + grey;
-        sums[to + 3] = (sums[to + 3] as number) + 1;
-        continue;
+    const ones = new Int32Array(width);
+    for (let row = from; row < to; row++) {
+      const start = this.#start(row, starts[width] as number, 1);
+      for (let column = 0, x = 0; column < width; column++) {
+        const end = starts[column + 1] as number;
+        let more = 0;
+        for (; x < end; x++) more += ((data[start + (x >> 3)] as number) >> (7 - (x & 7))) & 1;
+        ones[column] = (ones[column] as number) + more;
       }
-      const at = start + x * step;
-      const alpha = bits === 32 ? (data[at + 3] as number) / 255 : 1;
-      sums[to] = (sums[to] as number) + (data[at + red] as number) * alpha;
-      sums[to + 1] = (sums[to + 1] as number) + (data[at + 1] as number) * alpha;
-      sums[to + 2] = (sums[to + 2] as number) + (data[at + blue] as number) * alpha;
-      sums[to + 3] = (sums[to + 3] as number) + alpha;
+    }
+    for (let column = 0; column < width; column++) {
+      const all = ((starts[column + 1] as number) - (starts[column] as number)) * (to - from);
+      const own = ones[column] as number;
+      const grey = all > 0 ? (own * one + (all - own) * zero) / all : 0;
+      const i = 4 * column;
+      out[i] = grey;
+      out[i + 1] = grey;
+      out[i + 2] = grey;
+      out[i + 3] = all > 0 ? 255 : 0;
+    }
+  }
+
+  /** The same of 24 or 32 bits. Colours count as much as they are seen. */
+  #colours(from: number, to: number, starts: Int32Array, out: Uint8ClampedArray): void {
+    const data = this.#data;
+    const width = starts.length - 1;
+    const bits = this.#head.getUint16(28, true);
+    const hasAlpha = bits === 32;
+    const step = bits >> 3;
+    // Of 32 bits red comes first, of 24 blue.
+    const [red, blue] = hasAlpha ? [0, 2] : [2, 0];
+    const first = this.#start(from, starts[width] as number, bits);
+    const next = this.#start(1, starts[width] as number, bits) - this.#start(0, 0, bits);
+    for (let column = 0; column < width; column++) {
+      const begin = first + (starts[column] as number) * step;
+      const count = (starts[column + 1] as number) - (starts[column] as number);
+      let [sumRed, sumGreen, sumBlue, seen] = [0, 0, 0, 0];
+      for (let row = from, start = begin; row < to; row++, start += next) {
+        for (let at = start; at < start + count * step; at += step) {
+          const alpha = hasAlpha ? (data[at + 3] as number) / 255 : 1;
+          sumRed += (data[at + red] as number) * alpha;
+          sumGreen += (data[at + 1] as number) * alpha;
+          sumBlue += (data[at + blue] as number) * alpha;
+          seen += alpha;
+        }
+      }
+      const i = 4 * column;
+      out[i] = seen > 0 ? sumRed / seen : 0;
+      out[i + 1] = seen > 0 ? sumGreen / seen : 0;
+      out[i + 2] = seen > 0 ? sumBlue / seen : 0;
+      out[i + 3] = (255 * seen) / (count * (to - from));
     }
   }
 }

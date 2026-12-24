@@ -1,7 +1,9 @@
 // @vitest-environment node
 // KIMP31 over the 60 made-up documents, each read once through the public entry: the cells of the
 // tables found, the places of every value and line (looked up by test/second-reading.ts), and what
-// holds over all kinds of documents.
+// holds over all kinds of documents. Production starts a process for every job and ends it after; the
+// processes shared here (kept-runner.ts) save test time only, and fresh.test.ts holds that one
+// document cannot change how the next is read.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, type RunnerTask } from 'vitest';
 import { readDocument } from '../src/index.ts';
 import { DOC_LIMITS, type DocLimits } from '../src/limits.ts';

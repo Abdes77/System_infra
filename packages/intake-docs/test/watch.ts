@@ -1,6 +1,6 @@
 // The runner of the reading process for hostile files: node-runner.ts, with the network closed and
 // told (no-network.ts), and with what the processes say about their own work.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { type NodeRunner, nodeRunner } from './node-runner.ts';
 
 /** What one process did. */
@@ -76,12 +76,20 @@ export function watchedRunner(flags: string[] = []): NodeRunner & { watched: Wat
   };
 }
 
-/** Whether a process is still there. */
+/** Whether a process that this one started is still there. The system gives an id again: with the
+ * other test files beside this one it goes through all of its 32,768 in about a minute, threads
+ * counted, so what has the id now must also be a child of this process. */
 export function isAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
-    return true;
   } catch {
     return false;
+  }
+  try {
+    // `<id> (<name>) <state> <id of the parent>`; a name can hold anything.
+    const said = readFileSync(`/proc/${pid}/stat`, 'latin1');
+    return Number(said.slice(said.lastIndexOf(')') + 2).split(' ')[1]) === process.pid;
+  } catch {
+    return !existsSync('/proc'); // gone since, or not Linux
   }
 }

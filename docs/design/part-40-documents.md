@@ -520,6 +520,9 @@ then returns the pages read, with `resume`; other formats answer `time`).
 - **Its own process**: `readDocument` and `drawPage` do their work in a child process of Node with a
   heap limit and an empty environment, which a `ReaderRunner` starts: `processRunner` of
   `@erp/intake-docs/process`, on Linux only. What it is refused and what stays open is under D14.
+  Every call, also a later one of the same document (`resume`) and that of each drawn page, starts a
+  process of its own, which is gone before the call answers, so one document cannot change how the
+  next is read (`packages/intake-docs/test/fresh.test.ts`).
   The parent kills it at `maxPageMs`, `maxMs`, near `maxMemory` or at `signal`; the process counts
   both clocks itself too, for a parent that was killed (D14: what neither holds). A PDF page killed for time or
   memory is given as `empty` with the notice `page_unread` and reading goes on after it, after three
