@@ -27,7 +27,7 @@ Needs: TPREP2 in `main`. Read besides this page `CLAUDE.md`, the named sections 
 ## Requirements
 
 - **Q50.301 The forecast, pure.** `packages/preparation/src/forecast.ts`: `forecast(doc, steps, hours, daysOff, now)`: a finished step has its time; an open one ends at the later of `due` and now; a waiting one starts when the last it waits for ends, or at `planned_at` if later; a required step without a time makes the forecast "not known" and names the step. `delay(step, now)` in working days, one decimal, never rounded up.
-- **Q50.302 Late.** Job `processes.step_due` at `due_at`: when the step is still open with the same `due_at`, one `process.late` to the owner and the responsible person. Changing owner or time plans a new job (queued by TPREP2's `applyStep` since that track; this one writes the handler, which asks for the key when it runs, so steps opened before are found); the old one finds a different `due_at` and does nothing.
+- **Q50.302 Late.** Job `processes.step_due` at `due_at`: when the step is still open with the same `due_at`, one `process.late` to the owner and the responsible person. Changing owner or time plans a new job (queued by TPREP2's `applyStep` since that track; this one writes the handler, which asks for the key when it runs and puts the job off while it is off, so steps opened before are found); the old one finds a different `due_at` and does nothing.
 - **Q50.303 Idle.** Job `processes.idle` after `idleDays` working days (1 to 60, default 5) without a move: one `process.idle` to the responsible person; again only after the card has moved. The job has been queued since TPREP2 as well.
 - **Q50.304 The list of exceptions.** `processes.exceptions({ templateId?, orgUnitId?, cursor })`: late steps with working days late, idle cards, steps nobody can do, steps with a planned time that has passed; sorted by days late; only readable subjects.
 - **Q50.305 Queues and places.** `process_capacity` (5020): places per stage and branch. `processes.queues`: per stage waiting, being worked on (`taken`), places, free places (can be negative and is shown so), oldest entry, next expected. A full stage warns and never stops a card.
@@ -75,7 +75,7 @@ Assigning by itself, planning people's days (TWRK2, TWRK3), making the listing (
 
 ## Early starts
 
-S01 is pure and can start at once. S02 to S05 when TPREP2's S01 to S14 are in the lane; they need no unit and no TIP8. S07 needs the layer (TPREP2S19). TLST5 is not needed: S06 ends at the starter, and the event is written without one.
+S01 is pure and can start at once. S02 to S05 when TPREP2's S01 to S15 are in the lane; they need no unit and no TIP8. S07 needs the layer (TPREP2S22). TLST5 is not needed: S06 ends at the starter, and the event is written without one.
 
 ## Step outline
 

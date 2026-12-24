@@ -94,10 +94,10 @@ Nothing waits for these; the default is built.
 
 Nothing waits for these; the default is built (`docs/design/part-50.md`).
 
-- **C50-1. May the platform send a partner its link by itself, and for how long does a link work?** Default: only where a company's admin has written the partner into a step of a process; otherwise a person presses "send". A link works for 30 days unless the company chooses another time, at most 90.
-- **C50-2. How long are photos and answers of a checklist kept after the record they belong to was deleted?** Default: 30 days, as for deleted records; a report that belongs to a signed document or a rental stays as long as that does.
+- **C50-1. May the platform send a partner its link by itself, and for how long does a link work?** Default: only where a company's admin has written the partner into a step of a process; otherwise a person presses "send". A link works for 30 days unless the company chooses another time, at most 90. The default is safe: a partner sees one task only, and nothing that cannot be taken back follows from what they do (C50-4).
+- **C50-2. How long are checklists (answers, photos) and preparation cards (steps, notes, files) kept after the record they belong to was deleted?** Default: 30 days, as for deleted records; a report that belongs to a signed document or a rental stays as long as that does. Partly a question of law: how long a company must keep such a report, also against a person's wish to be forgotten, is looked at with T12I; until then an admin decides each case.
 - **C50-3. Transport: does each company use its own contract with a carrier, or does the owner's company make one contract for all?** Default: each company enters its own keys; until a first carrier's contract and system are known, transports are written by hand.
-- **C50-4. Is a step that an outside partner reports as done really done, without anyone of the company looking?** Default: yes, unless the company has named somebody who must approve that step.
+- **C50-4. Is a step that an outside partner reports as done really done, without anyone of the company looking?** Default: yes, unless the company has named somebody who must approve that step. The default is safe: "done" can at most make the unit "ready", never "for sale"; a draft of a listing is never published by itself; and a step can be opened again.
 
 ### Part 58: posting on a company's channels (design of 23 December 2026)
 

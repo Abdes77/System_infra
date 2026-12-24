@@ -40,7 +40,7 @@ Not checked by the reviewer: nothing was run; the build report itself is not in 
 
 ## The second look (24 December 2026), by another reviewer who saw neither the making nor the first review
 
-Verdict: **build it after repairs**: none of the 32 repairs was only claimed; 8 musts and 15 shoulds, most of them gaps in the repairs. All are repaired. The repairs of this round were checked by the designer against the text and by `pnpm check`, not by a third reviewer.
+Verdict: **build it after repairs**: none of the 32 repairs was only claimed; 8 musts and 15 shoulds, most of them gaps in the repairs. All are repaired. The third reading below looked at the repairs of this round.
 
 | # | Found | Repaired in |
 | --- | --- | --- |
@@ -55,3 +55,40 @@ Verdict: **build it after repairs**: none of the 32 repairs was only claimed; 8 
 | S16 | The price after a crash | 6.5; TPREP5 Q50.506 |
 | S17, S18 | Locks of ending a link; a reopened step after the link had ended | 6.4, 6.6; TPREP4 Q50.420, TPREP7 Q50.708 |
 | S19, S20, S21, S23 | Early start of TPREP5; `TemplateRef` for processes; archived templates offline; transports of a deleted record | 17, 5.1, 6.6; TPREP5 Q50.503, TPREP2 Q50.205, TPREP1 Q50.104 |
+
+## The third reading (24 December 2026), on the stronger model
+
+By the chain session, on `2010ea729`. Verdict: **may land after the musts**: all 23 repairs of the second look are in design, specs and catalog. 3 musts and the shoulds below; none is refused, two are repaired in another way than proposed. The step numbers in the two tables above are those of that day; since then TPREP1S09 is S09 and S10, TPREP2S10 to S17 are S11 to S18, S18 is S19 to S21, S19 is S22, S20 is S23 and S24.
+
+| # | Found | Repaired in |
+| --- | --- | --- |
+| M-A | A returning unit's card took the completed check of an earlier visit | 5.1 "Which checklist a step takes", `checklists_from`, unique `checklist_id`; TPREP2 Q50.203, Q50.205, Q50.208, S04, S06 |
+| M-B | A higher price on the road cancelled the transport | 6.5 "The highest price"; TPREP5 Q50.506, S06 |
+| M-C | Cards of a person, with notes and files, stayed for ever | 4; 6.6; TPREP2 Q50.233, S10; C50-2 |
+| R2-1 | An address that stood only at the restore point came back | 4, kind `address` with a keyed hash; TPREP1 Q50.124, TPREP5 Q50.502, TPREP7 Q50.716 |
+| R2-2 | Removal for age, where the hook lives, who loads it | 4 "After a restore"; TPREP1S10. Jobs after a restore are queued by a handler of `tenant.restore.applied`, not by the hook: `packages/server-admin` raises that event already |
+| R2-3 | Which states are finished, which line wins, a card that has ended | 5.1, the table, `card_ended`; TPREP2S05 |
+| R2-4 | Nothing started a new checklist after an erasure | 5.1, `checklist.erased`; 6.6; TPREP2 Q50.228 |
+| R2-5 | The checklist of a finished step could be changed | 5.1 `holds`, `belongs_to_step`; TPREP1 Q50.109, TPREP2S06 |
+| R2-6 | No function gives the job the unit's state | 5.2, new request A48-50-9 with what holds until then |
+| R2-7 | Ready, a step reopened, cancelled: "ready" | 5.2, the state before is taken once per card; TPREP2S17 |
+| R2-8 | Two writers of a card | 5.2, Q50.206. Another way: only `unit_state_before` is written beside `applyStep`; the ends made by `processes.unit_left` go through `applyStep` and raise `version`, since people see them |
+| R2-9 | `return` "keeps that card" | 5.2, struck |
+| R2-10 | Another rule for the holding than part 48's | 6.5 "Which holding"; TPREP5 Q50.509, Q50.514 |
+| R2-11 | One closed unit stopped all, with no way out | 6.5 "Then the month", "The way out"; `transports.bookDifference`; TPREP5 Q50.519 |
+| R2-12 | Currency and legal entity were not compared | 6.5, 6.6 |
+| R2-13 | Four small ones | TPREP7 Q50.717; TPREP2 Q50.216; 5.1 `source`; 5.2 and 21 |
+| P-1 | Tagged fields for partners | TPREP7 Q50.702: any tag |
+| P-2 | Private addresses for any member | 6.1: bookers only; others see a branch's name or the town |
+| P-3 | Nobody could read or remove a step's file | 6.1; TPREP2 Q50.232 |
+| P-4 | Six notes | 6.1 (booker); 5.1 (`not_found`; photos set aside until the lock); 6.4 and 8.2 screen 16 (parts of 64 kB, saves of the partner's page); TPREP1 acceptance 4; 4 (erasing a signed report, T12I) |
+| C-1 | Work that fell due while a feature was off was lost | 14, `putOff`: due work waits. Another way: nothing has to notice the switch, for there is no event for it; KPREP12 |
+| C-2 | E-mails over the limit vanished | 6.6; TPREP7 Q50.706 |
+| C-3 | The expected transport of a purchase raised the warning | 6.5; 5.3 A49-2, A54-5 |
+| C-4 | Four notes | 4 and 6.6 (steps after a restore); 6.3 and Q50.212 (one unit does not stop a rule); 5061 `made_for`; 6.6 and Q50.708 (a finished task's link) |
+| F-1, F-4, F-5 | Part 48 quoted too widely; a card for ever forbade a rollback | 5.2; TPREP2 Q50.227; 8.1 `tables: []` |
+| A48-50-6, -7, -8 | What holds until part 48 answers | 5.2, for all four jobs; TPREP5 Q50.511 |
+| PL-1 | `ports.ts` came too late, A54-1 stood in no spec | 5.2, 17; TPREP2 Q50.231, S04, S09; `transports/ports.ts` in TPREP5S03 |
+| PL-2 | Three steps too large | TPREP1S09 and S10; TPREP2S19 to S21; S23 and S24: 97 steps |
+| PL-3 | Four notes | 17 and the name of TPREP6; TPREP5S11 (*Order a transport* on a step); TPREP4S08; the rule on neighbours in each spec |
+| Owner | C50-2 names cards and the law; C50-1 and C50-4 say why their defaults are safe | `docs/OPEN_QUESTIONS.md` |

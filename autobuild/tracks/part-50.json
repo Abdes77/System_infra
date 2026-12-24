@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 50, inspection and preparation (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. Corrected to the design (docs/design/part-50.md, section 17) on 23 December 2026 and fitted to the design of part 48 on 24 December: seven tracks instead of five, 92 steps instead of 51, because checklists (TPREP1) and links for outsiders (TPREP4) know no unit and serve tracks of parts 52, 54 and 55, and because screens, uploads from the browser and files on the device were not counted. The specs are in autobuild/specs/TPREP<n>/SPEC.md. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 50, inspection and preparation (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. Corrected to the design (docs/design/part-50.md, section 17) on 23 December 2026 and fitted to the design of part 48 on 24 December: seven tracks instead of five, 97 steps instead of 51, because checklists (TPREP1) and links for outsiders (TPREP4) know no unit and serve tracks of parts 52, 54 and 55, and because screens, uploads from the browser and files on the device were not counted. The specs are in autobuild/specs/TPREP<n>/SPEC.md. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TPREP1",
@@ -8,7 +8,7 @@
    "needs": [
     "TIP14"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 17,
    "branch": "claude/final-build-tprep1",
    "priority": 4
   },
@@ -21,7 +21,7 @@
     "TIP2",
     "TIP8"
    ],
-   "steps_estimate": 22,
+   "steps_estimate": 26,
    "branch": "claude/final-build-tprep2",
    "priority": 4
   },
@@ -63,7 +63,7 @@
   {
    "id": "TPREP6",
    "part": 50,
-   "name": "Checklists filled in and photographed without a connection: commands and files in the device's queue, for every module (B: 02.05, 06.01)",
+   "name": "Checklists filled in and photographed without a connection: commands and files in the device's queue, for every module; people can use it when TUI24 has given a device its screen (B: 02.05, 06.01)",
    "needs": [
     "TPREP1"
    ],
