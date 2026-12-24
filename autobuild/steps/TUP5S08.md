@@ -75,3 +75,7 @@ Here the faults are planted in **product code**, and the check must go red for e
 ## Out of scope
 
 - KPIs (TUP5S08a); any other check; changes to the personal code.
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+`sourceFiles` takes `folders` (default apps and packages): pass tools and templates too. index.json has two new checks. The limit of the self-test is 70 s, not 60. packages/server/src has the new folders `totals` and `experiments`: they decide or copy record data and are barred from importing personal code like `reports`.

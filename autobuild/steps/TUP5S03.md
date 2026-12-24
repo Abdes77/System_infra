@@ -81,3 +81,7 @@ Faults to plant: `personal_switch()` answering true without a row; the 60 s fall
 ## Out of scope
 
 - Who asks the settings and the switch (TUP5S04), the event a changed setting sends and `me.get` (TUP5S05a), the two screens (TUP5S10).
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+The staff contract and its lists, `SURFACE` and the platform-api inputs gained entries of other tracks (TAB1, T11F, TS9B): add ours beside them.

@@ -88,3 +88,7 @@ The form rule (chain session, 24 December 2026): ask **and run**, for both pages
 ## Out of scope
 
 - The generic settings form (TSET), a control for `share` (TUP4), blocks in `keepVisible` (the builder), a version for `personalSwitch.set`, views/care/, any browser test, the documents of TUP5S09b.
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+`Dialog` and `Switch` of `@erp/ui` changed by one line each; the routers and shells did not.

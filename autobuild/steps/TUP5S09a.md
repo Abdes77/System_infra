@@ -63,3 +63,7 @@ The report holds, each at the start of a line: `KUP3:`, `K1 seconds:`, `Selftest
 ## Out of scope
 
 - Repairs (the track session makes a rescue step), documents (TUP5S09b), the merge of `main`, `pnpm kpi:jobs` (KUP13 measures the queues under the sweep).
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+The limit of the self-test suite is 70 s, not 60. `frozen.mjs --reviewed` needs the whole history: the track session ran `git fetch --unshallow`; if `git rev-parse --is-shallow-repository` says true, run it.

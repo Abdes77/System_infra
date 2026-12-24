@@ -70,3 +70,7 @@ You review the repairs, the attacks and every line `Reviewed here:`, and you hav
 ## Out of scope
 
 - The readings (TUP5S09a), the documents (TUP5S09b), the merge of `main`, new behaviour.
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+Read the track with `git diff origin/main...HEAD` (three dots), never from 640ee88df: that would show all of `main`.

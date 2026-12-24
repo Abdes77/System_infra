@@ -87,3 +87,7 @@ line. What happens to a member removed and invited again on day 30? To a tenant 
 ## Out of scope
 
 - What the parts keep (TUP1 to TUP4), the erasure of a person as a whole (T12I), measuring (TUP5S08a).
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+`emptyAccess` and `isNotProvisioned` are exported from packages/server/src/context.ts: use them. In packages/jobs/src/run.ts `againSeconds` became `againOf`, and `again` takes an optional `loop: true`; without it the numbering is as before. packages/server-admin/src/restore/swap.ts has a built-in step `records.totals.rebuild` before the replay hooks.

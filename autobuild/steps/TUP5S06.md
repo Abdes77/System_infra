@@ -81,3 +81,7 @@ the change feed) and say for each whether a `personal.changed` row can show. Doe
 ## Out of scope
 
 - Writing any such row, T12H's reading, the tenant's full export (`tenants.export` contains the rows: decided in the design).
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+packages/db/src/logs.ts has a new reader, `auditPartRows` (staff archive only, reads every row): judge it and name it under `Callers:`. `COUNTS_OF_ALL` in audit.ts gained `totals`, and the result of an applied restore gained `totals.marked`: check that neither carries a number of personal rows to a tenant reader.

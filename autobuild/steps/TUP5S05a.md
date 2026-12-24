@@ -72,3 +72,7 @@ refused at every start?
 ## Out of scope
 
 - The answer itself (TUP5S05), the screen that shows a layer (TUP1), `accessDigest`, any poll interval.
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+`main` changed packages/server/src/context.ts and the loader since 640ee88df: wherever this brief compares with 640ee88df, compare with aaffa6cca and count the baseline of `Statements:` on aaffa6cca's `me.get`, before your first change.

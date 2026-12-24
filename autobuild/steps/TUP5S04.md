@@ -74,3 +74,7 @@ request names another user? Does any refusal tell why? Would a row file with a `
 ## Out of scope
 
 - Any procedure, `config.resolved` (TUP5S05), other tracks' rows.
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+`PortalContext` now has config, policy and store filled for a signed-in portal user (`withPortalAccess`): a portal visitor must be told by the kind of session, never by a missing config.

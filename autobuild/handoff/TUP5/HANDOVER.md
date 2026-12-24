@@ -4,7 +4,8 @@ Written: 24 December 2026, after TUP5S02. Branch `claude/final-build-tup5`. Sess
 
 ## Where it stands
 - Closed and reviewed: S01 (e7d170c42), S02 (4b322514b). 14 steps in `autobuild/plan.json`; S10 (switch screens) was added before S09.
-- Next: merge of `main` (f7bb759b8 or later), then S03, S04, S05, S05a, S06, S07, S08, S08a, S10, S09, S09a, S09b, one after another.
+- `main` f7bb759b8 merged after S02 (aaffa6cca); each brief ends with a note on what that changed.
+- Next: S03, S04, S05, S05a, S06, S07, S08, S08a, S10, S09, S09a, S09b, one after another.
 - Unreviewed: nothing.
 
 ## Rulings, and where they are built
@@ -28,6 +29,8 @@ Written: 24 December 2026, after TUP5S02. Branch `claude/final-build-tup5`. Sess
 - The gate issues the next step at once. To change the plan or merge `main`: `ab.mjs pause <reason>` BEFORE the review's gate, then the gate, the work, `ab.mjs replan`, `ab.mjs resume`.
 - S08's second try, if any, runs on opus, high.
 - Merge `main` between S09 and S09a too.
+
+- `frozen.mjs --reviewed` is red in a shallow clone: `git fetch --unshallow` first.
 
 ## Go on
 `git checkout claude/final-build-tup5 && git pull`, `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `node autobuild/ab.mjs takeover`, then `autobuild/ORCHESTRATOR.md`, "The loop".

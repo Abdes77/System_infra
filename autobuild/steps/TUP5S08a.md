@@ -79,3 +79,7 @@ autobuild/kpi.json?
 ## Out of scope
 
 - The second halves of KUP4 and KUP7 (TUP1, TUP2), other KPIs, an entry in tools/accept/suites.json.
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+The constants of kup4.mjs name commit aaffa6cca, not 640ee88df (see the reports of TUP5S05 and TUP5S05a). The suite limit of `kpi:jobs` is 490 s, not 600.

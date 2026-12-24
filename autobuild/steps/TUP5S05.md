@@ -83,3 +83,7 @@ Your report names both frozen files by full path: `docs/contracts/configuration.
 ## Out of scope
 
 - The contents of any part, `applyPersonal` (TUP1), the client (TUP5S05a), the sweep (TUP5S07).
+
+## After the merge of main (24 December 2026, commit aaffa6cca; this wins over the text above)
+
+`main` changed packages/server/src/context.ts and packages/config/src/server/loader.ts since 640ee88df: wherever this brief compares with 640ee88df, compare with aaffa6cca (this merge) and count the baseline of `Statements:` on aaffa6cca, before your first change (nothing of this track touched `config.resolved` or `me.get` before it). `resolveConfig` takes `options.audience`; `resolvedFor` has a new signature and its key also holds the audience. configuration.md 5.13 is now there, so 5.14 follows; permissions.md still ends at 5.6: take the next free number there and keep 5.7 for TAS8 as the brief says.
