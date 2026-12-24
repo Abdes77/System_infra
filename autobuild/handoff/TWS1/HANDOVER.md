@@ -1,15 +1,18 @@
 # Hand-over of track TWS1 (the server of sites)
 
+**KWS9 (e) in `autobuild/kpi.json` came with TWS18 and counts for nothing until its S13c: the closing of TWS1 must not count it.**
+
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (24 December 2026, 15:07 UTC)
+## Where it stands (24 December 2026, 18:12 UTC)
 
-Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, 6 of 18. Next: the merge below, then S06. The last full run, of S05's review: exit 0 in 2,771 s, 76,374 tests passed. That review repaired a deadlock between a withdrawal of consent and an erasure of the same person.
+Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, 6 of 18. Main and TWS18 are merged and that merge is reviewed: full verify exit 0 in 3,705 s, 92,004 tests passed. Next: S06.
 
 ## What comes next
 
-1. Now, between S05 and S06 (the run is paused for it: `node autobuild/ab.mjs resume` afterwards; replan the briefs first): merge `origin/main` (holds TWS7) and, ONLY if the steps S06 to S12 need are closed AND reviewed there, the head of `origin/claude/final-build-tws18` (its `autobuild/state.json`). Needed there and closed with a review at 18d94bb5c: TWS18S01, S03, S11b, S12. TWS18 as a whole is not finished (S13c to S16 open, among them the second review of the door). Name the steps and the commit in a DECISIONS line. If they are not closed: stop, push, report "S01 to S05 done, waits for TWS18" to the chain session, with what was verified. Chain A, the owner of TWS18, is away until 29 December 2026, 16:00 UTC.
-2. Before S06: every path of the `protect` lists of S06 to S12 must exist (`git ls-files`); nine came only with TWS7 and TWS18.
+1. The loop: S06 (Opus, high), then S07 to S13b as `autobuild/plan.json` has them. The briefs were corrected after the merge.
+2. **TWS1 cannot land before TWS18**: its head 18d94bb5c is merged here, and there S13c, S13b, S14 to S16 are still open (S14: second review of the door). Chain A is away until 29 December 2026, 16:00 UTC. Never push to `claude/final-build-tws18`.
+3. S13b's check `report.mjs --extras` is red on main itself (rows of `docs/BUILD_REPORT.md`): main has to repair it; the check stays as it is.
 
 ## Rulings of the chain session, not yet built
 
@@ -20,14 +23,11 @@ Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0):
 - One full verify may be shared by steps that own different files, each reviewed (order 159), only where the gate takes it unchanged.
 - Never change a file TWS7 or TWS18 owns; a fault there goes to the chain session in one message.
 
-## Merge of main, still owed (main was 0255113b2 on 24 December, 14:38 UTC)
+## Merges of main
 
-- Between two steps, a real merge commit. Lists keep both sides; `tools/contract-frozen.json` and the CONTRACT lines too, then `pnpm contract:record`.
-- For each file that was in conflict: `git diff origin/main HEAD -- <file>`; explain or put back every removed line of main (order 250).
-- `fingerprint` in `packages/server/test/isolation/world.ts` is main's, whole (order 255, 270). TWS1S01 added a `platform.site_domains` entry inside it and a seeded name for each tenant: keep the seed; how the entry fits main's `whole.ts` is to be settled with the chain session.
-- Main brings: a lint rule for promises nobody waits for, `if not exists` for concurrent indexes, a self-rebuilding test database, a new `autobuild/ab.mjs` ("nothing decided" means: run the same gate again), the input `calendarBusy`, `leadIsTheirs()`, `packages/server/src/connectors/uses.ts`.
-- Pull request 184 (order 338): `whole.ts` refuses a platform or auth table with a tenant column that is neither in `readFingerprint` nor, with a reason, in `NOT_COMPARED`. Ours: `platform.site_domains`, in the fingerprint; never take it out.
-- After it: typecheck, lint, check, both `--reviewed` checks. `pnpm kpi:k1` only with `--gate`. `report.mjs` was red on main itself for the line `kpi:k1:selftest`.
+- Done before S06: main 0255113b2 and TWS18 18d94bb5c (0e3f77d39, 7c8b38fdd), reviewed: `autobuild/reports/TWS1-merge-1.md` and `.review.md`. One word in TWS18's `door/browser/ticket.ts` was changed by a ruling of the chain session; TWS18 makes the same change.
+- The next one, at the closing: between two steps, a real merge commit, lists keep both sides, order 250 (explain or put back every line of main that is gone), `fingerprint` in `packages/server/test/isolation/world.ts` main's whole plus our `platform.site_domains`; pull request 184 (order 338) then refuses platform tables with a tenant column that are in neither list. Pull request 207: main's priority values, our side of the part file.
+- `pnpm kpi:k1` only with `--gate`. `ab.mjs`: "nothing decided" means run the same gate again.
 
 ## Owed to others
 
@@ -44,8 +44,8 @@ Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0):
 
 ## Traps
 
-- Before a full `pnpm verify` (about 42 minutes, nothing beside it): drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`; run `apps/client/test/page-data-settings.test.tsx` alone until green (cold cache turns all 12 cases red). A run across midnight UTC turned one test red.
-- `inbox/ai/kpi.test.ts` KINB9 (limit 8,000 ms) reads 6,940 to 8,220 ms here: red in two full runs of this track, the code of the track is not in it.
+- Before a full `pnpm verify` (about 63 minutes, nothing beside it): drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, `vacuum analyze`, tenant count before and after beside the result; run `apps/client/test/page-data-settings.test.tsx` alone until green (cold cache turns all 12 cases red). A run across midnight UTC turned one test red.
+- `inbox/ai/kpi.test.ts` KINB9 (limit 8,000 ms) reads 6,940 to 8,220 ms here: red in two full runs, by time (line 215). Red at line 166 is a missing answer (T09E-F2): keep the full log, tell the chain session.
 - S07 and S09: `SiteDomainMissingError` is a fault of the settings, not of the person.
 - Seen red by chance: `schedule.test.ts` "TSCH attack 10", `prune-test-tenants.test.ts` at 120 s. Run alone, note, run the full verify again; never loosen a test.
 - Frozen tests are not touched; `sql-isolation.test.ts` came from f0d00218c, the reviewed repair (main has it).
