@@ -7,16 +7,16 @@ Branch `claude/final-build-tui04`. How far the run is, exactly: `node autobuild/
 - **Closed and reviewed (4 of 23):** S01, S02a, S02b, S03.
 - **Next: S01b, HALF BUILT, not gated, not reviewed** (attempt 1 was stopped by the account's pause on 24 December): a
   template upgrade gives a workflow no more than its publisher may do (from the independent review
-  `autobuild/reports/TUI04S01.rights-review.md`). The work so far is `autobuild/handoff/TUI04S01b-wip.patch`: code,
+  `autobuild/reports/TUI04S01.rights-review.md`). The work so far is the commit `08c69182c` ("wip"): code,
   tests, contract text and record lines. No report was written and no full verify was run; whether its tests pass is
   not known. Opus builds it, Fable reviews it.
 - **Then** S04 to S19, one step at a time. No pull request exists. Main was not merged since the start of the track.
 
 ## Carry on
 
-0. `pg_ctlcluster 16 main start`. In a new container: `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`. When `git status`
-   does not show the changes of the patch, put them back: `git apply autobuild/handoff/TUI04S01b-wip.patch`. Then `next`
-   prints the build of S01b again (as already issued; no agent is running): start it. Delete the patch when S01b closes.
+0. `pg_ctlcluster 16 main start`. In a new container: `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`. Then `next`
+   prints the build of S01b again (as already issued; no agent is running): start it. Its work so far is committed as `08c69182c`,
+   not in the working tree; the review's diff still holds it, because the run's state keeps the base from before.
 1. In another session: `node autobuild/ab.mjs takeover`. When it is paused: `node autobuild/ab.mjs resume`; then `next`. If the board says another chain holds the track, start nothing.
 2. Then the loop of `autobuild/ORCHESTRATOR.md`, with `autobuild/SPEC.md` section 6 "For the track session only",
    which goes before it: which agents may run on Fable (only the reviews of S01 and S17), the second attempt of a
