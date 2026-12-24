@@ -359,7 +359,7 @@ describe('the online step 0101_launch_record_index_fill', () => {
     });
     expect(await readyOf(s)).toEqual([`${AMOUNT}:false`, `${STAGE}:false`]);
 
-    const step = (await loadSteps()).find((x) => x.id === '0101_launch_record_index_fill');
+    const step = (await loadSteps(undefined, '0101_launch_record_index_fill'))[0];
     expect(step).toBeDefined();
     const started = Date.now();
     await step?.run({
