@@ -9438,5 +9438,6 @@ removes their rows). The client role reaches platform tables only through the fo
 
 **Measurements** (`tools/kpi/experiments.mjs`, rows in `docs/KPI_LOG.md`): KTB1 an even draw and no
 unit changed; KTB2 no unit lost, doubled or with two versions, with processes killed; KTB3 normal
-pages cost nothing; KTB4 asking takes at most 10 ms at 10 million units. KTB4 is missed
-(`docs/BUILD_REPORT.md`).
+pages cost nothing; KTB4 asking takes at most 10 ms at 10 million units. KTB4 is met
+without a safe margin (8.68 ms, a day earlier 10.61 ms; `docs/BUILD_REPORT.md`). At 5,000 tenants the
+tick steps `closing` and `mend-index` take longer than 2 s (finding TAB1-F5, repaired in track TAB2).

@@ -5614,30 +5614,42 @@ job runs.
 | TAB1S10 | KTB1 and KTB2 | done | 8e57cf67e, 09d8a15a6 |
 | TAB1S11 | Attacks on isolation and permissions | done | d9868a399, 064940c68 |
 | TAB1S12 | KTB3 and KTB4 | done, KTB4 missed | 9813bd442, 854f2429d |
-| TAB1S12b | Repair of KTB4 | done, KTB4 still missed | 527735c6d, 936058acf |
+| TAB1S12b | Repair of KTB4 | done, KTB4 missed then, met at closing without a safe margin | 527735c6d, 936058acf |
 | TAB1S13 | Acceptance and documents | this section | in the closing |
 
 | KPI | Target | Reading | Verdict |
 | --- | --- | --- | --- |
-| KTB1: units that change their version; uneven splits | 0 of 1,000,000; at most 5 of 1,000 | 0; 0 of 1,000 | met |
+| KTB1: units that change their version; uneven splits | 0 of 1,000,000; at most 5 of 1,000 | 0; 3 of 1,000 | met |
 | KTB2: units lost, doubled or with two versions, 1,000 histories with kills | 0 | 0 | met |
-| KTB3: list and home page with open tests against without | at most 1.05 times, same statements | 1.0171 times, 208 and 208 statements | met |
-| KTB4: asking at p95 with a fresh list, 10 million units | at most 10 ms | **10.61 ms** (3.21 ms with the kept list) | **missed** |
-| K1: leaks between tenants | 0 | 0 of 2,590 cases (see below) | met |
-| K2: permission matrix | 100 % | 13,003 of 13,003 | met |
-| K4: failed requests during a release | 0 | 0 of 5,103 | met |
+| KTB3: list and home page with open tests against without | at most 1.05 times, same statements | 1.0435 times, 208 and 208 statements | met |
+| KTB4: asking at p95 with a fresh list, 10 million units | at most 10 ms | 8.68 ms (2.65 ms with the kept list); 10.61 ms on 23 December with the same `open.ts` | met, without a safe margin |
+| K1: leaks between tenants | 0 | 0 of 3,098 cases (see below) | met |
+| K2: permission matrix | 100 % | 19,063 of 19,063 | met |
+| K4: failed requests during a release | 0 | **1 of 5,115**; 0 jobs lost or run twice | **missed**; cause outside this track (below) |
 
-KTB1, KTB2, K1, K2 and K4 were measured by TAB1S13 on 24 December 2026; KTB3 and KTB4 are the readings
-of TAB1S12b on 23 December, still valid because no code changed since. KTB4 was 24.42 ms before the
-repair; the rest of the time is spent reading and parsing the rows in `packages/db` (finding TAB1-F1).
+All readings are of the closing run on 24 December 2026, with `main` 564ffce5f merged in. KTB4 was
+24.42 ms before the repair, 10.61 ms after it on 23 December and 8.68 ms at closing (the
+last two: one run each, full size, same code of `open.ts`): it is met now, but could miss again, so finding TAB1-F1 stays
+open as "margin". The rest of the time is spent reading and parsing the rows in `packages/db`.
+
+K4 lost one request (`proxy: A failed: read ECONNRESET`), at least 5 s before the old server was told to
+stop. Cause: the API closes a kept connection after 6 s without a request, and the rehearsal's proxy
+sets no limit of its own, so now and then it sends on a connection at the moment the server closes it
+(finding TAB1-F4). It is not T15K-F4, which concerns a stopping server. In a comparison of three runs
+each, this branch lost 0, 0 and 0 requests and `main` 0, 0 and 2, for the same cause; p95 is at `main`'s
+level (median 3,147 ms against 3,710 ms). The K4 reading stays missed until the proxy is repaired on
+`main`.
+
 The first K1 run of TAB1S13 had 1 failed case of 2,590, whose name the command does not keep; the next
 two runs of the same code had none.
 
-Open findings: TAB1-F1 (KTB4), TAB1-F2 (no index for the staff-read lookup), TAB1-F3 (a test whose
-index writes all failed is not closed while its tenant lacks the feature), in `autobuild/FINDINGS.md`.
+Open findings: TAB1-F1 (margin of KTB4), TAB1-F2 (no index for the staff-read lookup), TAB1-F3 (a test
+whose index writes all failed is not closed while its tenant lacks the feature), TAB1-F4 (K4, the
+rehearsal's proxy), TAB1-F5 (two steps of the fleet tick are over 2 s at full size; repaired in track
+TAB2, and `experiments.core` stays off until then), in `autobuild/FINDINGS.md`.
 
-Not verified: no real kind has used the engine. `pnpm test:e2e` and the merge of `main` are done at
-closing. A visitor and the person it becomes, noted at the very same moment, can both count. KTB4 was
+Not verified: no real kind has used the engine. At closing `pnpm verify` and `pnpm test:e2e` (190
+tests) passed. A visitor and the person it becomes, noted at the very same moment, can both count. KTB4 was
 read on a warm database. Staff audit rows written before TAB1S11 keep the name, subject and key of a
 test (none exists outside software tests). No deadlock of the lock order of a start was looked for. The
 suites whose time limits TAB1S10 lowered in its first attempt were not timed again.
