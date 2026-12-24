@@ -215,14 +215,14 @@ Nothing happens to them at a release. Their pins, documents and pages stay; thei
     "classes": [ { "key": "veh_car", "name": { … }, "namePlural": { … }, "icon": "car", "measure": "distance", "measureUnit": "km",
                    "identifiers": ["veh_chassis"], "main": "veh_chassis", "fields": ["veh_fuel", "veh_gearbox"],
                    "required": ["veh_fuel"], "publicFields": ["maker", "model", "veh_fuel"], "storable": false } ],
-    "states": { "words": { "in_preparation": { "en": "In the workshop", "sv": "I verkstaden" } }, "hidden": ["ready"], "forbidden": [["received", "for_sale"]] },
+    "states": { "words": { "in_preparation": { "en": "In the workshop", "sv": "I verkstaden" } }, "hidden": [], "forbidden": [["received", "for_sale"]] },
     "equipment": [ { "key": "veh_towbar", "name": { … }, "group": "outside", "important": true } ] },
   "fields": [ { "id": "<uuid>", "on": "unit", "key": "veh_fuel", "type": "choice", "name": { … }, "order": 210, "group": "engine",
                 "options": [ { "id": "petrol", "label": { … } } ], "unitOf": null, "indexed": true, "retired": false } ],
   "sections": { "suppliers": { "register": ["…"] }, "buying": { … } } }
 ```
 
-**What `checkPack` refuses** (each with a path and a code): a member that is not in the schema (`unknown_member`); a word, section, module, icon, role or type nobody defined (`unknown_word`, `unknown_section`, `unknown_module` …); a missing English or Swedish form; a key without the prefix; a class, field, identifier or equipment key named and not defined; the same key or id twice; a field type outside `text`, `longText`, `number`, `money`, `date`, `boolean`, `choice`, `multiChoice`, `url` (no reference, no user: a pack knows no data); an `on` whose type is not `extensible`; a state hidden that a move needs to reach `sold` or `archived`; a pattern longer than 100 characters or one that is not of the small grammar below; more than 1 MB, 200 classes, 400 fields, 60 fields per class, 2,000 equipment lines; and against the version before (D14) `removed_field`, `removed_class`, `removed_identifier`, `type_changed`, `key_changed`.
+**What `checkPack` refuses** (each with a path and a code): a member that is not in the schema (`unknown_member`); a word, section, module, icon, role or type nobody defined (`unknown_word`, `unknown_section`, `unknown_module` …); a missing English or Swedish form; a key without the prefix; a class, field, identifier or equipment key named and not defined; the same key or id twice; a field type outside `text`, `longText`, `number`, `money`, `date`, `boolean`, `choice`, `multiChoice`, `url` (no reference, no user: a pack knows no data); an `on` whose type is not `extensible`; hiding `expected`, `received`, `sold` or `archived` (a hidden state cannot be moved to: `moveUnitState` answers `not_allowed`); a pattern longer than 100 characters or one that is not of the small grammar below; more than 1 MB, 200 classes, 400 fields, 60 fields per class, 2,000 equipment lines; and against the version before (D14) `removed_field`, `removed_class`, `removed_identifier`, `type_changed`, `key_changed`.
 
 - **Patterns** are matched against the normalised value by a function of our own: character classes, literal characters and `{n}`, `{n,m}`; no groups, no `|`, no `*` or `+`. So a pattern can never make the server hang, and is never handed to `RegExp` unparsed (`CLAUDE.md`: filters are data, never code). For the vehicle identification number and the boat's hull number a check digit has a name (`"check": "iso3779"`), its code is in `@erp/units`.
 - **`packObjects`** gives one `field` object per field: `typeId` from the manifest of the module, `showWhen` made by our code from the classes that list the field (`class` is one of …), `required` never (a required field is judged by the unit's own check at the move to `ready` and `for_sale`, so that an import with gaps is possible), `indexed` as given but at most 10 per type.
@@ -291,7 +291,7 @@ What is exempt: `packages/industry-packs/packs/` and `fixtures/`; `packages/coun
 | `units.papers.read` | a picture of a label or paper to proposed values | `create` or `update` | read | TIP6 |
 | `industry.get` | the active pack, offered classes, modules with state and lock, role sets | member; a limited answer without `customize` | read | TIP4 |
 | `industry.plan`, `.apply`, `.undo` | only for a company where staff allowed it (setting `industry.selfService`, off) | `customize` | read; always; always | TIP4 |
-| staff `industry.plan`, `.apply`, `.undo`, `.offer` | for any tenant | `tenants.write`, and `config.write` | | TIP4 |
+| staff `industry.plan`, `.apply`, `.undo`, `.offer` | for any tenant | `tenants.write` and `config.edit` | | TIP4 |
 | staff `packs.list`, `.get`, `.save`, `.check`, `.preview`, `.publish`, `.copy`, `.starter` | the pack editor | `templates.write`; read `templates.read` | | TIP13 |
 | staff `signupLinks.list`, `.save`, `.stop` | | `plans.write` | | TIP5 |
 | public `signup.link` | what the page of a link shows: headline, name of the pack, plan, offer | none, rate-limited by address | never | TIP5 |
@@ -354,7 +354,7 @@ What changes: a company can have several layers (nothing of one company reaches 
 | records.md 6.8, 6.9, 6.10 | one sentence: a table's hook runs after the row and before the history row, and can refuse with a `ValidationError` | D17 | TIP2 |
 | tenancy.md 1.4 | no `DELETE` on the unit's side tables, no `UPDATE` on `unit_states`, `unit_moves`, `unit_readings`, `unit_prices` | they are history | TIP2, TIP3 |
 
-Tests under `test/contract` that change with them: `packages/config/test/contract/` the case "two pins are refused" (it becomes "two bases are refused"); nothing else is expected.
+Tests under `test/contract` that change with them: `packages/config/test/contract/lifecycle.test.ts`, the case of two pins refused with `out_of_range` (it becomes "two bases"); nothing else is expected.
 
 ## 7. What people using the app notice
 
@@ -532,3 +532,80 @@ Words of this part: `unit`, `seller`, `buyer`, `owner`, `branch`, `identifier`, 
 | Part 52 | `openSalePeriod`, `closeSalePeriod`, `changeUnitHolder` and the moves to `reserved`, `sold`, `delivered` | people do them on the unit's page |
 | Part 51 | TLST1's library takes over the cover picture of the unit | the field `pictures` |
 | Part 46 (TAS8) | the classes of section 4.4 | |
+
+## 11. Corrections
+
+1. **The tracks.** The first cut had 7 tracks and 81 steps with the screens left out and without the module layers, on which everything rests. Now 13 tracks, 164 steps. TIP1 to TIP7 keep their subjects; TIP8 to TIP13 were cut out so that several can be built side by side:
+
+| Track | What | Needs | Steps |
+| --- | --- | --- | --- |
+| TIP1 | The pack: format, words, sections, checks, three packs, neutral words | nothing | 14 |
+| TIP8 | Module layers: several pins, composing, the plan, installing, panels | TIP1 | 18 |
+| TIP9 | `@erp/units`: the pure rules of a unit | nothing | 8 |
+| TIP10 | The code reader of `@erp/ui` | nothing | 6 |
+| TIP2 | The unit record on the server, with its module layer | TIP8, TIP9, T15D | 17 |
+| TIP11 | The words in every built-in text and in what the AI writes | TIP8 | 11 |
+| TIP12 | The unit's screens: list, cards, intake, page, moves | TIP2, TIP11, TUI01 | 13 |
+| TIP3 | Costs, price, sales, margin, equipment, with their panels | TIP2 | 16 |
+| TIP13 | The pack editor for staff | TIP8 | 11 |
+| TIP4 | Choosing and changing an industry, proven with three packs | TIP2, TIP11 | 15 |
+| TIP5 | Signup links | TIP4, TOF1 | 10 |
+| TIP6 | On a phone: scan, read papers, order pictures | TIP10, TIP12, TIMPU3 | 9 |
+| TIP7 | Suppliers, risk checks and holds, a connection per branch | TIP2 | 16 |
+
+2. **What can start today**: TIP1, TIP9, TIP10. Then TIP8, which is what the other parts wait for: TIP1 delivers in its first two steps what TIP8 needs, so TIP8 may start with `--early` after them.
+3. **TIP2 needs T15D** (typed tables with system columns). This was missing. T15D is being built; TIP2 may start early on its branch, as it is the only thing it takes from the invoice part. It carries T14F (records point at a legal entity) and T14N.
+4. **TIP5 does not need TOF3.** The offers exist (`trials.*` in main); a link picks one. It needs TOF1, which changes the same signup pages. If TOF3 is built later, its list of offers shows the links that use one.
+5. **TIP6 does not need TAS2.** Reading a paper into a unit is a button of the unit's screen; the assistant uses the same procedure when TAS2 exists.
+6. **What the nine other parts need of this one**, for their catalogs: a module with record types needs TIP8 and, when it names units, TIP2; whoever adds costs needs TIP3; TRNT4 needs TIP10 for the reader and not TIP6; TFIG5 needs TIP4; TPREP tracks need TIP2 only for the steps made for units. No track of parts 49 to 57 waits for TIP4, TIP5, TIP6, TIP7, TIP12 or TIP13 but where this line names it.
+7. **`docs/plan/OWNER_PLAN_2026-12-23.md`, rule 7**, says "an industry's template in `templates/<name>`". An industry has no template (D4): it has a pack; the modules lie in `templates/modules/<key>`. The rule's meaning, nothing in `templates/crm`, holds.
+8. **Part 53** puts its record types into `templates/sale-money`: that becomes `templates/modules/sale_money`.
+9. **`docs/HOWTO.md`** gets from this part: "Add a module", "Add a word", "Add a section to the pack", "Add a pack", "Add a panel to a record's page", "Add a supplier for units".
+
+**Side by side, and shared files.** TIP3, TIP7 and TIP12 build on TIP2 at the same time. Each adds one line in: `templates/modules/unit/objects/pages.json` (none: panels are registered in code), `packages/blocks/src/standard.ts`, `packages/config/src/features.ts`, `packages/db/src/tenant-tables.ts`, `packages/server/src/jobs/index.ts`, `packages/server/src/units/index.ts` (one export line per file), `packages/i18n/locales/en.json` (namespace `units`: TIP12 owns `units.list`, `units.page`, `units.intake`; TIP3 `units.money`, `units.equipment`; TIP7 `units.checks`; TIP6 `units.phone`), `tools/kpi/industry/` (one file per KPI), the K1 and K2 lists. The columns of all of them are in TIP2's migration `4810`, so that nobody changes the table twice.
+
+**Who builds the field for a unit on the deal of `crm`?** Nobody here: part 52 brings the link between a sale and a unit. Until then the unit's page shows records that point at it, by the reference fields that exist.
+
+## 12. Screens
+
+By `docs/REQUIREMENTS.md` section 23, in the look of `autobuild/designs/vanyre/`; nothing is invented for one screen. **Each track builds the screens of its feature.** The rules of section 14.1 of `docs/design/part-58.md` hold here too (blocks for the everyday screens, routes for settings and staff pages, `can` from the server, the five states, phone from 360 px, keyboard and screen reader, WCAG 2.2 AA, texts from the catalog, tests in English and `ar-XB`), and are written into each spec. In every text below "unit" stands for the pack's word.
+
+### 12.1 The company's app
+
+**1. Units, the list** (TIP12). Page `units` of the module's layer, menu item with the pack's word. *Who*: `read` on `unit`. *Blocks*: `list` (board 13) with a new way of showing, `cards`: a grid of cards with the cover picture, title, main identifier, state as a badge with icon and word, branch, price, days in stock; 4 across, 1 on a phone. The person's choice of table or cards is kept by the view. `cards` is general: any type with an attachment field can use it. Filters above: state, branch, class, "ours / customers'", search by title and any identifier (`units.find` when the text looks like one). *Buttons*: *New unit*, *Move …* and *Change branch …* for ticked ones (up to 200, the answer names the ones that could not be moved and why). *Empty*: "No cars yet. Take in the first one." *Calls*: `records.list`, `units.find`, `units.move`, `units.moveBranch`. *Test*: `e2e/units-list.spec.ts`.
+
+**2. Take in a unit** (TIP12). A drawer (board 25), at most three questions before the unit exists: the identifier (or "It has none"), the class (cards with icon when there are 8 or fewer, else a select), whose it is (*Ours*, *A customer's*). Then the fields of the class, grouped, required ones first; everything can be left for later. While the identifier is typed: "You already have this car" with *Open it* or *Take it back in*. *Calls*: `units.classes`, `units.find`, `units.intake`. *Phone*: full screen, with *Scan* beside the identifier when TIP6 is merged. *Errors*: `identifier_taken` under the field; what was typed stays. *Test*: `e2e/units-intake.spec.ts`.
+
+**3. A unit** (TIP12; boards 24 and 17). Head: picture, title, class, state, branch, main identifier with a copy button, and one main button: the next usual state ("Mark as ready"); others under *More*. Below, the block `module_panels` as page tabs: Overview (the fields of the class; "From before" folded, for values of an earlier industry; identifiers; whose it was and is; readings), then the panels of other modules, Files, Activity. A hold is a band above the tabs with the reason and, for who may decide, *Decide*. *Units of somebody else* say so in the head: "Belongs to Elena Marsh". *Locked, not found, hidden fields*: as every detail page. *Test*: `e2e/units-page.spec.ts`.
+
+**4. Costs and price** (TIP3), a panel. Three figures: costs so far, expected, margin, each with its sentence ("tax not yet taken off"). Table of entries: date, kind, text, from where (a link to the bill or job when it may be read), expected and real, amount. *Add a cost*, *Take back*. Price: asked price, *Change price …* with a reason, the history as a list. Who does not see costs sees the price and nothing that hints at costs. *Phone*: entries as cards. *Test*: `e2e/units-money.spec.ts`.
+
+**5. Equipment** (TIP3), a panel. Groups with ticks, important ones first; *Paste a list* shows how each line was understood before it is saved; *Use a set*. Order by drag or by the keys. *Settings*: `/settings/units/equipment`, sets per class and branch.
+
+**6. Checks** (TIP7), a panel. What was asked, of whom, when, the answer in words; *Ask the register* (says the cost first, when there is one); proposed values beside the present ones, each with a tick, *Use the ticked ones*. *Place a hold*, *Decide* with a reason. *Not connected*: "No register is connected yet" and, for an admin, the way to the setting. *Test*: `e2e/units-checks.spec.ts`.
+
+**7. Where answers come from** (TIP7): `/settings/units/suppliers`. A row per purpose: which supplier, which connection, for all branches or per branch, *Try it*. Only suppliers that are switched on; none: a sentence that says who switches them on.
+
+**8. Your industry** (TIP4): `/settings/industry`. *Who*: `customize`. Shows the industry, what it changed in this company, the modules (on, locked with what they cost, not used), the role sets. With `industry.selfService` on: *Change industry* and *Add a module*, which open screen 9. Else: "Ask us to change it".
+
+**9. What will change** (TIP4), the same part in the app and in the staff app. Four short lists: words (six examples, before and after), fields and classes that come, what stays from before (with the number of units that have it), modules (in the plan or not) and who gets which rights. Then *Apply*. Issues that stop it stand above in words. Afterwards: "Done. You can go back until somebody changes the app again", with *Go back*; later *Go back* becomes "choose the former industry", which loses nothing (D2, D14).
+
+**10. On a phone** (TIP6). *Scan* in screens 1 and 2, in the search of the app and in screen 11: the camera opens inside a frame, a found code is shown and used after a short sound and a word for screen readers; without a camera or permission a field to type in, and a hand scanner works because it types. *Read a paper or label*: take a picture, see the values beside the picture with those the reader was unsure of marked, correct, *Use these*. Nothing is saved before that press, and the picture is kept only when the person ticks "Keep with the car". *Test*: `e2e/units-phone.spec.ts` with a pretended camera.
+
+**11. Order of pictures** (TIP6): in the overview, drag or *Move forward* and *Move back*; the first is the cover.
+
+### 12.2 The staff app (`apps/admin`, board 27)
+
+**12. Industries** (TIP13): `/industries`. A list of packs: name, version, draft open or not, how many companies use it. *New*, *Copy*, *The starter has changes*. **13. A pack**: `/industries/<key>`, tabs: Words (a table: word, neutral, English, Swedish, all five forms; a sentence next to it shows the form in use), Unit (classes, fields, identifiers, states), Modules and roles, Text for the AI, Sections (a form made from the section's schema, by the same part that draws module settings), and *Issues*. On the side a preview of three real screens with these words. Saving is a draft; *Publish* shows what changes and for how many companies, then a rollout as for templates. Two editors: the second save is refused with the names of what differs. *Test*: `e2e/admin-industries.spec.ts`.
+
+**14. Industry of a company** (TIP4): a tab of the tenant's page: active pack and version, others offered, modules with their versions, history of changes with *Go back*, *Change …* to screen 9.
+
+**15. Signup links** (TIP5): `/signup-links`. List: name, template, industry, plan, offer, uses, state, *Copy link*, *Stop*. The form in a drawer: template, industry, modules (those of the pack ticked), plan, offer, language, headline, until when, how many times. *Try it* opens the page of the link without counting. **16. The page of a link**: `app.<domain>/start/<code>`, no sign-in: headline, what the company gets in three lines, the offer, *Start*; then the signup that exists, with nothing left to choose. A stopped, used-up or unknown link: "This link does not work any more" and the way to the ordinary signup. *Test*: `e2e/signup-link.spec.ts`, from the link to a unit taken in.
+
+### 12.3 What is asked of the shell (track TUI01)
+
+R1, entries of Settings are one line each (QU01.2): *Your industry*, *Units*. R2, the locked module (QU01.4): the server's answer for the menu includes modules that are pinned and whose key is off; TIP8 gives `lockedModules(pins, features)`, TUI01's list of locks reads it. R3, the main button above the bottom bar (QU01.6). R4, the search of the app offers *Scan* when a module registers it. Nothing else of the shell is touched.
+
+### 12.4 What the assistant can do
+
+Every procedure of 4.4 is an action with its class, so "take in a boat, hull number …", "which cars have been here longer than 90 days" and "change the price to 129,000" work when part 46 is there; `industry.*` and a new holder always ask.
