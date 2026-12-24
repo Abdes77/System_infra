@@ -61,3 +61,7 @@ kernel's list.
 
 By an agent that did not see the work, on Opus at high effort. Can a money operation be reached for a platform that cannot say whose
 account a request names? A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS00: `rules.ts` now has `MANAGED_PLATFORMS`; add there, do not make a second list.

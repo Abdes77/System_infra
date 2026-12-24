@@ -72,3 +72,6 @@ does not run the full `pnpm verify` (contract section 1).
 - TADMS13a (review): pass `sentAt` of your own claim with every answer of a call. It is optional in `moveRequest`, and without it a late answer can meet a later claim or round with the same number of `attempt`.
 - TADMS06a (review): the function reads `opening` more loosely than `managedSetting` (it ignores a wrong value of another platform). Ask `managedSetting('opening')` too.
 - TADS (270c4ba64), by the chain session: after `registerManagedAccount` call `openLimit` in a commit under `lockSettings`, then `budgetShareChanged`. A connected account that a tenant closed is not counted yet when it connects another in the same month (TADSS13 mends it).
+- TADMS00: `ads_slot_used` and `ads_slot_extra` throw (`23514`) for an id, parent, currency or zone of a wrong form. Pass null for what the platform did not say, never an empty text.
+- TADMS00: take `instant`, `MIN_READS` and `isDayAfter` from `look-times.ts`. An instant that comes from the database must be turned into ISO text with `Z` first, or `millis` throws.
+- TADMS00 (review): call the `ads_*` functions through `platformApi()`, each by itself. If two must share a transaction, keep the order of `docs/ARCHITECTURE.md`; `ads_slot_used` followed by a task in one transaction can deadlock with `deleteTenant`.

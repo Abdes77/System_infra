@@ -68,3 +68,5 @@ did not see the work. What it finds is mended and reviewed in the next step.
 ## From steps that were built before
 
 - TADMS05b (review): a definer function that writes a caller's value into a table with checks must refuse a bad value itself: PostgreSQL's error detail prints the whole row to the caller.
+- TADMS00: judge 4121, 4122 and 4123 in their new forms.
+- TADMS00 (review): judge 4123 in its new form.

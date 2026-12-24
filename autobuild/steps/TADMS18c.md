@@ -65,3 +65,9 @@ said to be unknown.
 
 By an agent that did not see the work, on Opus at high effort. Take each input away once and look at what is sent. A reviewer does
 not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS00: take `instant`, `MIN_READS` and `isDayAfter` from `look-times.ts`. An instant that comes from the database must be turned into ISO text with `Z` first, or `millis` throws.
+- TADMS00: `bigint` columns come as text through raw SQL; the store must turn them into numbers before `putIn`.
+- TADMS00 (review): `leftMinor` counts a reading without `Z` as no proof; give it the ISO text of the stored instant.

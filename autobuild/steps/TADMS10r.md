@@ -62,3 +62,8 @@ Every finding of review 1 is mended at its cause and kept from coming back by it
 
 By an agent that did not see the work, on Opus at high effort. Undo each repair in your head: does its test fail? Did a repair open
 something else? A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS00: judge 4121, 4122 and 4123 in their new forms.
+- TADMS00 (review): judge 4123 in its new form.

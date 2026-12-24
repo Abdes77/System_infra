@@ -88,3 +88,5 @@ settings between two runs, and count requests, tasks and events. A reviewer does
 - TADMS13b (review): `quota` lasts 24 hours, and passed over begins at 24 hours. When the job first moves such a request to `ready`, sends it and gets `quota` again, `reason_since` is new each day and the platform is never passed over, so the tenant waits for ever at a full platform. Ask `platformStates` and `accountsToOpen`, and write what they begin, before the reason `quota` is ended.
 - TADMS13b (review): never change `reason_since` while the reason stays the same; the 24 hours and 7 days are counted from it alone now. `passed_over_at` is only written back and shown.
 - TADMS13b (review): `nothingToOpen` can be true while a request stands in `waiting` with the reason `shut`; the task and the need are put then too.
+- TADMS00: `ads_slot_used` and `ads_slot_extra` throw (`23514`) for an id, parent, currency or zone of a wrong form. Pass null for what the platform did not say, never an empty text.
+- TADMS00: put the answer of `missingFor` into the task `advertiser_data` as it is; the names are those of the columns.

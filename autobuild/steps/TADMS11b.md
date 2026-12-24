@@ -71,3 +71,4 @@ in an error, a task or an event. A reviewer does not run the full `pnpm verify` 
 - TADMS11a (review): a tenant that changes one part of an address that came from the legal entity makes the other parts missing. Let the form send the five address members together.
 - TADMS11a (review): a short failure of Stripe looks like missing data and can put `advertiser_data`; the next read ends it. Do not send a message to the tenant on the first one.
 - TADMS11a (review): the zone of the legal entity is not compared with a country the tenant saved; show it with its source, because Google's can never be changed.
+- TADMS00: put the answer of `missingFor` into the task `advertiser_data` as it is; the names are those of the columns.

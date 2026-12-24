@@ -70,3 +70,6 @@ two accounts or with an account nobody knows. A reviewer does not run the full `
 - TADMS13a (review): a request that goes `waiting` (`slot`) to `ready` and back gets a new `reason_since` each time, so the 24 hours of Q41.1217 (passed over) would never end. Try the slot again without leaving `waiting`.
 - TADMS11a: `sentAdvertiser` returns our own trade key; whoever calls `createAccount` replaces it with the platform's value.
 - TADMS13b (review): `mayStillSend` false means "not now". Test the reasons of Q41.1220 first and give the request its reason; end it (`left`) only when `accountsToOpen` names it in `leave`. Otherwise a request that was asked for is lost while its platform is shut.
+- TADMS00: `ads_slot_used` and `ads_slot_extra` throw (`23514`) for an id, parent, currency or zone of a wrong form. Pass null for what the platform did not say, never an empty text.
+- TADMS00: take `instant`, `MIN_READS` and `isDayAfter` from `look-times.ts`. An instant that comes from the database must be turned into ISO text with `Z` first, or `millis` throws.
+- TADMS00 (review): call the `ads_*` functions through `platformApi()`, each by itself. If two must share a transaction, keep the order of `docs/ARCHITECTURE.md`; `ads_slot_used` followed by a task in one transaction can deadlock with `deleteTenant`.

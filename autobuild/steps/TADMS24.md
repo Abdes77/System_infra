@@ -83,3 +83,4 @@ tenant B through the look of tenant A. A reviewer does not run the full `pnpm ve
 - TADMS12a (review): put and end `center_empty` with `tenantId` null and no id in `params`; anything else throws.
 - TADMS05b (review): `account_gone` is put for `staff` only; one for the tenant stops the look of its platform until it is ended.
 - TADMS05b (review): `ads_need_sum` adds needs without asking for their currency; it is right only where all are in the wallet's currency, as at TikTok (Q41.1244).
+- TADMS00: `ads_need_sum` (4123) and the view of 4126 now ask for the same: a stored billing state `closed` that is still computed so (mended by the review).

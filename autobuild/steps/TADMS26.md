@@ -87,3 +87,4 @@ By an agent that did not see the work, on Opus at high effort. Do with `read` wh
 - TADMS12a (review): done without an answer on `attach_billing` does not free a request that waits with the reason `billing`: ask for `again` or `give_up` there, and for done when the account is made.
 - TADMS12a (review): staff who end `deposit_outside` in the task list leave the row counted; show `deposits.settle` first.
 - TADMS11a (review): `managedSettings.set` refuses such an `ourAddress` at the path `region` or `street`.
+- TADMS00: `ads_task_end` throws for an answer that is none, also when there is no such task.
