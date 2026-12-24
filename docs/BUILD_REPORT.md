@@ -5678,3 +5678,59 @@ way while it is parsed (section 6k, "Limits for a server"); and nine accepted de
 section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, before `main` was merged: `pnpm verify`
 exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.
 
+
+## Final build, track TIMPP
+
+Track TIMPP added profiles of known exports: the format, `matchProfile` and `planFromProfile` in `@erp/intake`, and in `templates/crm/intake/` the bindings of the CRM template's fields, eight profiles (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, Google Contacts, Outlook contacts, vCard), fourteen invented exports with their expected rows, and the run that measures them. Nothing changes for people using the app: no app or server package imports it, and there is no screen, procedure, feature key, variable, migration or start-up check. `docs/ARCHITECTURE.md` section 29 describes it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPPS01 | What exists; the profile format | done |
+| TIMPPS02a | Recognising a system's export | done |
+| TIMPPS02b | From a recognised export to an import plan | done on the second attempt (the first ended blocked on the surface check) |
+| TIMPPS03 | Bindings of the CRM template and their loader | done |
+| TIMPPS04a1 | Fixture exports: the frame, the measure, HubSpot in English | done |
+| TIMPPS04a2 | The new fields; HubSpot in Swedish, Pipedrive | done |
+| TIMPPS04b | Fixture exports: Salesforce and Zoho CRM | done |
+| TIMPPS04c | Fixture exports: Jobber and the address books | done |
+| TIMPPS05 | The profiles of HubSpot and Pipedrive | done |
+| TIMPPS06 | The profiles of Salesforce and Zoho CRM | done |
+| TIMPPS07a | The profiles of Jobber, Google Contacts and Outlook | done |
+| TIMPPS07b | The vCard address book | done |
+| TIMPPS08a | KIMP1a: the run and the command | done |
+| TIMPPS08b | KIMP1a: all fourteen exports, every file read | done |
+| TIMPPS09a | Vendor facts: what is missing or wrong in the profiles | done |
+| TIMPPS09b | Hostile input | done |
+| TIMPPS10 | Acceptance run and documents | **blocked**: see the first command and the note on deleted files below |
+
+| Command (TIMPPS10, 24 December 2026) | Result |
+| --- | --- |
+| `pnpm accept:run --only check:selftest --strict` | exit 0, 191 fixtures of 37 checks |
+| `pnpm accept:run --only kpi:k1:selftest --strict` | **red**: stopped at the suite's limit of 300 s (`tools/accept/suites.json`) |
+| `pnpm kpi:k1:selftest`, run directly afterwards to tell slow from wrong | exit 0 after 377 s: green without a fault, red for each of the four and for a job without a case |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `pnpm exec tsx tools/kpi/crm-exports.ts --step TIMPPS10 --gate` | exit 0 |
+| `K6_STEP=TIMPPS10 pnpm kpi:k6 --gate` | exit 0 |
+| `pnpm verify` | run as the last action of TIMPPS10, after this section was written; its result is in `autobuild/reports/TIMPPS10.md` |
+
+| System (KIMP1a) | Tables recognised (target 100 %, 0 wrong) | Rows (100 %) | Columns (at least 95 %) | Beside the figure: limit rows | Rows the store would refuse |
+| --- | --- | --- | --- | --- | --- |
+| hubspot | 10 of 10, 0 wrong | 387 of 387 | 123 of 123 | ids-joined 4 | 18 (last_name 6, name 6, stage 2, title 4) |
+| pipedrive | 5 of 5, 0 wrong | 220 of 220 | 47 of 47 | none | 8 (last_name 2, name 3, title 2, body 1) |
+| salesforce | 9 of 9, 0 wrong | 259 of 259 | 131 of 131 | none | 11 (name 5, last_name 2, stage 1, title 2, body 1) |
+| zoho-crm | 7 of 7, 0 wrong | 256 of 256 | 131 of 131 | none | 11 (name 5, last_name 2, stage 1, title 2, body 1) |
+| jobber | 1 of 1, 0 wrong | 47 of 47 | 30 of 30 | client-rows 2 | 3 (last_name) |
+| google-contacts | 2 of 2, 0 wrong | 92 of 92 | 106 of 106 | none | 8 (last_name) |
+| outlook-contacts | 5 of 5, 0 wrong | 230 of 230 | 338 of 338 | none | 20 (last_name) |
+| vcard | 1 of 1, 0 wrong | 46 of 46 | 20 of 20 | none | 3 (last_name) |
+
+All eight targets are met, every file is read, and every export has a profile.
+
+Bundle (K6): navigation p95 63.5 ms, shell 321.49 kB gzip, within the gate (150 ms, 350 kB). The shell was 319.67 kB at the track's start and 319.91 kB in the reading before this run, so it is **larger than at the start**. None of it is this track's: `git grep` finds no import of `@erp/intake` or of `templates/crm/intake` in `apps/` or in the `src` of any package, and the track's difference from `main` holds no file of `apps/` or of a package other than `packages/intake`. The growth comes with merged tracks.
+
+K1 to K5 and K7: not run: no tenant table, procedure, migration or online step. (The command above is K1's selftest, asked for because `main` held a red reading of it.)
+
+Deleted files: the merge 8b7a7dfc7 of this branch left out three files that `main` 6c663980e holds (`autobuild/reports/K1-policy-cases.md`, `T15P-merge.review.md`, `T15P-startup.review.md`). Merged as it is, this branch would delete them from `main`. This step may not write them; the chain session restores them before the pull request.
+
+Not verified: no real export file of any system was read. The fixtures come from the vendor notes and from memory. From memory among others: the headers of Pipedrive's activities and notes and the columns its people and organizations are recognised by; HubSpot's lead status, last contacted, currency and most task, ticket and association headers; many of the private and bookkeeping columns of every profile; the Swedish `Sant` and `Falskt` of Outlook. `templates/crm/intake/README.md` marks each. A Swedish HubSpot export is recognised for contacts alone. No server applies a plan from a profile, and no person has judged the mapping on a screen.

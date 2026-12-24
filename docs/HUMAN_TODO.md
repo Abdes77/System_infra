@@ -1288,6 +1288,7 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: a yes or no per vendor is an `OWNER:` line of `docs/DECISIONS.md`; for ServiceTitan the yes is in writing from the vendor or the lawyer.
 12.TIMP-2 (**owner**) **One real export file per system, in English and in Swedish**, from anyone who uses it (HubSpot, Pipedrive, Salesforce, Zoho CRM, Jobber, ServiceTitan, Housecall Pro, GoHighLevel, monday.com, Airtable, Notion, Google and Outlook contacts, an iPhone address book), to confirm the column names. This repository is public: hand them over privately, never commit them.
    - Confirm: the column names of each file agree with its profile, or the profile is corrected.
+   - Where the names are corrected: `templates/crm/intake/README.md` (sections of the profiles) and the files beside it, as in `docs/HOWTO.md`, "Add a profile of a system's export", "How to correct a name".
 12.TIMP-3 (**owner**) **A developer app and a test account with sample data at each vendor**: Google and Microsoft first; HubSpot, GoHighLevel and Housecall Pro when their connections are built; the eight of 12.TIMP-1 only after a yes. What each vendor asks for, its review included, is in section 6 of its note; each track adds its exact line here.
    - Confirm: `pnpm test:live intake-<vendor>` passes.
 12.TIMP-4 (after item 5.5, the AI key) **Run the live AI evaluations of the import**: `pnpm ai:eval --task intake.map --live`, later `--task intake.extract --live`. Without a model key their figures are marked "not live".

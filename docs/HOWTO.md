@@ -2131,3 +2131,17 @@ The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 an
 7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
    Read a file near the limits in a process of its own and write down time and peak.
 
+
+## Add a profile of a system's export
+
+A profile says what the tables of one system's export become (`docs/ARCHITECTURE.md`, section 29). It is data in `templates/crm/intake/`; no code changes. In this order:
+
+1. **The note first.** Write in `docs/design/part-40-vendors/` what the vendor's own pages say about the export: files, headers in each language, date and number forms, links, what is private. Mark what is not read at the source.
+2. **Then the fixture with its expected values.** A maker in `templates/crm/intake/fixtures/make/`, added to `index.ts`, from the invented people of `make/people.ts`. Expected values come from the invented person, never from code of `@erp/intake`. Write `pnpm exec tsx templates/crm/intake/fixtures/write.ts` and commit `files/` and `expected/`.
+3. **Then `profiles/<id>.json`**, naming **every column the note knows** in the tables that give records, in each language. A column without a field needs one of four reasons: `system` (the old system's bookkeeping), `duplicate` (says what a mapped column says), `private` (nobody should import it unasked), `scale` (a unit the field does not mean). Tables that must not become records are `leaveOut` with a reason. The rules are no safety net: on tables nobody had seen `proposePlan` found 49 % of the fields at best (33 % with its limits as merged), so what a profile does not name is more often lost to a question than mapped. A name from memory is a further alias after the noted ones, marked `memory`.
+4. **The README section** `## <id>` in `templates/crm/intake/README.md`, in the form its part "Profiles" describes: each column with where its name comes from and, without a field, which of the four reasons; the left-out tables; `Limits:`; the sentence `No real export file was available.`
+5. **The tests and the figure:** `pnpm test tools/seed/crm-profiles.test.ts tools/seed/crm-exports.test.ts tools/seed/crm-exports-run.test.ts`, then `pnpm exec tsx tools/kpi/crm-exports.ts --print` (or `--gate`). Every export must be read, recognised and at its targets.
+
+**How to correct a name** after a real export: add the header the file really has as an alias in the group of `profiles/<id>.json` (normalized as `normalizeHeader` gives it; the group's id stays its first alias, so no other place changes), change its row in the README (the alias and its source, no longer `memory`), rename the column in the maker of the fixture if the old name was wrong, write the fixtures again and run step 5. Never commit the customer's file: this repository is public.
+
+**A new record type of the template** needs its bindings in `templates/crm/intake/concepts.json`, or `targetsOf` gives it without concepts and neither the rules nor a profile's unknown columns find its fields.

@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 70.3,
-      "shellKb": 319.91
+      "navP95Ms": 63.5,
+      "shellKb": 321.49
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 70.3 ms (visited 70.3 ms over 60, hovered 36.2 ms over 20, 7 pages); shell 319.91 kB gzip (production build)"
+    "detail": "navigation p95 63.5 ms (visited 63.5 ms over 60, hovered 34.5 ms over 20, 7 pages); shell 321.49 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -252,5 +252,16 @@
     "target": "per base rate 2, 5, 10, 20, 50, 80, 95 % and offset 0, +2 and -2 points, caps reached with 20 times the units, grades in pairs, traffic in working hours or with an hour of four times the mean, weekends at a fifth: four figures <= 5 %, each count <= 3.5 %, all causes <= 15 %; halved result found in >= 95 % at 5, 20, 80 %; in 14 days after the trial, means 0.1 to 50 and 1, 2, 5, 20 and 200 tenants: a burst sends back <= 1 %, after failures 3, 5 and 10 times as many for good <= 1 % a week from the third week on, one tenant with 60 failing units <= 2 % from 5 tenants on, a breakdown sent back within 15 minutes (median) from a mean of 1 on; under 60 s",
     "pass": false,
     "detail": "105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 36.7 s"
+  },
+  "KIMP1a": {
+    "value": {
+      "recognised": 100,
+      "wrong": 0,
+      "rows": 100,
+      "columns": 100
+    },
+    "target": "for each system: 100 % of the tables recognised and 0 wrongly, 100 % of the rows end as values or a coded issue, at least 95 % of the columns right; every file read, every export with a profile",
+    "pass": true,
+    "detail": "hubspot: recognised 100 % (10 of 10), wrong 0, rows 100 % (387 of 387), columns 100 % (123 of 123), limits: ids-joined 4, missing required: 18 rows (last_name 6, name 6, stage 2, title 4); pipedrive: recognised 100 % (5 of 5), wrong 0, rows 100 % (220 of 220), columns 100 % (47 of 47), limits: none, missing required: 8 rows (last_name 2, name 3, title 2, body 1); salesforce: recognised 100 % (9 of 9), wrong 0, rows 100 % (259 of 259), columns 100 % (131 of 131), limits: none, missing required: 11 rows (name 5, last_name 2, stage 1, title 2, body 1); zoho-crm: recognised 100 % (7 of 7), wrong 0, rows 100 % (256 of 256), columns 100 % (131 of 131), limits: none, missing required: 11 rows (name 5, last_name 2, stage 1, title 2, body 1); jobber: recognised 100 % (1 of 1), wrong 0, rows 100 % (47 of 47), columns 100 % (30 of 30), limits: client-rows 2, missing required: 3 rows (last_name 3); google-contacts: recognised 100 % (2 of 2), wrong 0, rows 100 % (92 of 92), columns 100 % (106 of 106), limits: none, missing required: 8 rows (last_name 8); outlook-contacts: recognised 100 % (5 of 5), wrong 0, rows 100 % (230 of 230), columns 100 % (338 of 338), limits: none, missing required: 20 rows (last_name 20); vcard: recognised 100 % (1 of 1), wrong 0, rows 100 % (46 of 46), columns 100 % (20 of 20), limits: none, missing required: 3 rows (last_name 3); unread: none; no profile: none"
   }
 }
