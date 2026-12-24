@@ -1,7 +1,7 @@
 // The dry run of `records.importCsv` and fields with `autoNumber` (step T03S10, review): the dry
 // run validates a row as the store does (records.md §6.8), so the value of a numbered field is
 // dropped and never required of the caller on a create. No database: `dryCheck` writes nothing.
-import { ValidationError } from '@erp/db';
+import { ForbiddenError, ValidationError } from '@erp/db';
 import type { FieldDef, RecordTypeDef, TypePolicy } from '@erp/records';
 import { sampleSchema } from '@erp/records/testing';
 import { describe, expect, it } from 'vitest';
@@ -65,5 +65,21 @@ describe('the dry run of a CSV import and numbered fields', () => {
     expect(issuesOf(() => dryCheck(type, rule, none, true, undefined, { [TEXT]: null }))).toEqual([
       { path: TEXT, code: 'required' },
     ]);
+  });
+
+  // T14FS05: as the store refuses it (permissions.md §4.2), so no answer names a hidden field.
+  it('refuses a new row as forbidden when a required field is locked and not numbered', () => {
+    const type = typeWith(false);
+    const lockedText = new Set([TEXT]);
+    for (const values of [{}, { [TEXT]: 'sent' }, { [NUMBER]: 'x' as never }]) {
+      expect(() => dryCheck(type, rule, lockedText, false, undefined, values)).toThrow(
+        ForbiddenError,
+      );
+    }
+    // The controls: an update keeps the stored value, and the store gives a numbered one.
+    expect(issuesOf(() => dryCheck(type, rule, lockedText, true, undefined, {}))).toEqual([]);
+    expect(
+      issuesOf(() => dryCheck(typeWith(true), rule, lockedText, false, undefined, {})),
+    ).toEqual([]);
   });
 });

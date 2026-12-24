@@ -38,6 +38,18 @@ export type RuleAction = (typeof RULE_ACTIONS)[number];
  * this many `{ field }`, and a policy action with more branches is `{ allow: false }`.
  */
 export const VIA_BRANCHES_MAX = 20;
+/**
+ * The key of a named action (§1.3; design part 12, 2.14): a right finer than the four actions,
+ * kept per type in `TypeRule.actions` and `TypePolicy.actions`.
+ */
+export const NAMED_ACTION_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+/** The most named actions of one type rule; a role's map with more gives nothing for any key. */
+export const NAMED_ACTIONS_MAX = 20;
+/**
+ * The first built-in named action: CSV export and PDF download. A role without an `export` rule
+ * exports what it reads; `{ allow: false }` removes it.
+ */
+export const EXPORT_ACTION = 'export';
 /** `hidden`: neither seen nor written. `readonly`: seen, not written. */
 export type FieldAccess = 'hidden' | 'readonly';
 
@@ -49,6 +61,18 @@ export interface TypeRule {
   delete?: AccessRule;
   /** Keyed by the id of a custom field; a field without an entry is visible and editable. */
   fields?: Record<string, FieldAccess>;
+  /**
+   * Tag rules of this type (§1.3, §1.4; design part 12, 2.12), keyed by tag: every field of the
+   * type carrying the tag gets the entry. `expandTagRules` turns them into `fields` entries; a rule
+   * that still carries them gives nothing.
+   */
+  tags?: Record<string, FieldAccess>;
+  /**
+   * Named actions (§1.3; design part 12, 2.14), keyed by `NAMED_ACTION_PATTERN`, at most
+   * `NAMED_ACTIONS_MAX`. An absent `export` is the role's `read`; any other absent key allows
+   * nothing.
+   */
+  actions?: Record<string, AccessRule>;
 }
 /** Keyed by record type id. A type without an entry allows nothing. */
 export type RoleRules = Record<string, TypeRule>;
@@ -58,11 +82,16 @@ export interface RoleDef {
   id: string;
   grants: RoleGrants;
   rules: RoleRules;
+  /**
+   * Tag rules of every type the role has a rule for (§1.4; design part 12, 2.12), keyed by tag.
+   * `expandTagRules` turns them into `fields` entries; a role that still carries them gives nothing.
+   */
+  tagRules?: Record<string, FieldAccess>;
 }
 /**
  * The user a policy is built for; `id: null` (nobody signed in) allows nothing. The other members
- * are the user's attributes that the role variables of design part 12, 2.7 name (§1.5, §2.1); an
- * absent list counts as empty and an absent `primaryOrgUnit` as null.
+ * are the user's attributes that the role variables of design part 12, 2.7 and part 20, 2.11 name
+ * (§1.5, §2.1); an absent list counts as empty, an absent `primaryOrgUnit` or `portalRecord` as null.
  */
 export interface PolicyUser {
   id: string | null;
@@ -76,6 +105,11 @@ export interface PolicyUser {
   colleagues?: string[];
   /** The id of the user's primary unit, or null (`user.primaryOrgUnit`). */
   primaryOrgUnit?: string | null;
+  /**
+   * The id of the record a portal user stands for, or null (`user.portalRecord`). It comes from
+   * the portal user's own row and from nothing else; members never have it.
+   */
+  portalRecord?: string | null;
 }
 
 /** "Own records only" (§1.5). */

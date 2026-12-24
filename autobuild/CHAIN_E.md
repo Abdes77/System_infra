@@ -179,29 +179,36 @@ between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
 
 ## Where chain E is on 24 December 2026, after the reset
 
-Written at 21:45 UTC. The second account's week ran out at about 04:25 UTC on 23 December; chain
-E was silent for 41 hours and came back at the reset (24 December, 21:00 UTC). `main` was
-dcf8366bc.
+Written at 23:15 UTC. The second account's week ran out at about 04:25 UTC on 23 December; chain
+E was silent for 41 hours and came back at the reset (24 December, 21:00 UTC). `main` is
+b069e2035 (pull requests 184 with TADH, 210 and 213 landed this evening).
 
 - **Continued by other chains on copies, and not handed back** (COORDINATION.md section 2): chain C
-  holds TADH (pull request 184, at the head of the lane), TADK, TADY, TADS, TADM, TADI and TADC
-  (branches `claude/final-build-<track>-c`); chain D holds TADA (`claude/final-build-tada-d`).
-  TSI0 (pull request 165) and TLFC (pull request 197) are in `main`. Chain E's old sessions of
-  these tracks are archived and their check-ins disabled. What one of these tracks must be told
-  goes on the board (order 434 holds two decisions the copies lacked).
-- **Finished, in the lane again** (orders 48 and 52 of the board): 135 (TLFR, documents), 139
-  (TADW), 138 (T20C), 124 (TADG), 132 (TADB). All were written before about 2,300 commits of
-  `main`; each session prepares its merge locally and pushes only at the head. 128 (these
-  records, with TADR and TADQ for the catalog) joins when the records are current.
-- **Chain E's own tracks at work:** T06D (8 of 8 by its last report, closing; order 158 names a
-  missing line in an isolation test), TLFK (18 of 19; needs TLFR in `main`), TADP, TADF2, TADT2,
-  TADL2, TADV, TADO (each started early; TADO waits for TADS and TADM).
-- **Taken over from chain A** (away until 29 December), on copies, in the order of `next`: TINB4
-  (`claude/final-build-tinb4-e`), TAB2 (`-tab2-e`), TAB3 (`-tab3-e`), TSI1
-  (`claude/final-build-tsi1-a-e`), TWS5 (`-tws5-e`).
-- **Waiting:** TADG2 and TADB2 (TADM, and TADG or TADB in `main`); TADR and TADQ (claimed when
-  128 is in `main`; NOTES section 8 holds what to tell each); TADX (TAB2, TADC, TADP); TLFG to
-  TLFZ (TLFK, TLFC); TSI2 (TSI1, TAB3); TADZ (the owner's answer to question C14).
+  holds TADK (28 of 28, merging `main`), TADY, TADS, TADM, TADI and TADC (branches
+  `claude/final-build-<track>-c`); chain D holds TADA (`claude/final-build-tada-d`). TADH (pull
+  request 184), TSI0 (165) and TLFC (197) are in `main`. Chain E's old sessions of these tracks
+  are archived and their check-ins disabled. What one of these tracks must be told goes on the
+  board (orders 434, 444, 456).
+- **One bundle for the lane** (order 462 of the board): TLFR (pull request 135, documents), TADW
+  (139), TADG (124), TADB (132) and these records (128, with TADR and TADQ for the catalog) land
+  as one pull request. Each track pushes its own prepared merge as `<branch>-merge-prep`; a
+  session of chain E joins them on a branch of its own, with an independent review of the joins.
+  T20C (138) keeps its single entry: its merge is prepared and reviewed
+  (`claude/final-build-t20c-merge-prep`), and it waits for the keeper's table of the acceptance
+  budget (orders 461 and 463). T06D (212) is out of the lane: three medium faults found by its
+  second reviews are being repaired.
+- **Chain E's own tracks at work:** T06D (repairs), TLFK (18 of 19, merging `main`; needs TLFR in
+  `main`), TADP (5 of 32), TADV, TADF2, TADL2 (S09, the door's entries), TADT2 (4 of 26; waits for
+  TADM and TADR), TADO (5 of 20; waits for TADG and TADB, then TADS and TADM).
+- **Taken over from chain A** (away until 29 December), on copies with the ending `-e`: TINB4,
+  TAB2, TAB3, TSI1 (`claude/final-build-tsi1-a-e`), TWS5, TWS9, TWS18, TAS3, TPO9, TUI16, TUI02,
+  TS6C (17 of 17, closing), TS6D, TS10B. Since order 464 (a fourth account, chain F) chain E
+  takes over nothing more of chain A's or chain B's; the rest is chain F's.
+- **Waiting:** TADR and TADQ (claimed when the catalog on `main` has them, that is when the bundle
+  is in; TADR needs TADS and TADM and starts early on its free steps; NOTES section 8 holds what
+  to tell each; all five bindings wait for TADR from their step 05 on); TADG2 and TADB2 (TADM,
+  and TADG or TADB in `main`); TADX (TAB2, TAB3, TADA, TADP, TADC); TLFG to TLFZ (TLFK, TLFC);
+  TSI2 (TSI1, TAB3); TADZ (the owner's answer to question C14).
 - **The owner's order of the groups** (order 372 of the board): screens, the rest, money, AI,
   getting customers, industry modules. It decides only what takes a free place; nothing that
   runs is stopped.

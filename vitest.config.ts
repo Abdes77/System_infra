@@ -40,7 +40,10 @@ const skipPending = process.env.ERP_CONTRACT === '1' ? [] : pending.flatMap((p) 
 // Slow tests (`*.slow.test.ts`, minutes each) stay out of `pnpm test` and `pnpm verify`;
 // ERP_SLOW_TESTS=1 collects them.
 const skipSlow = process.env.ERP_SLOW_TESTS === '1' ? [] : ['**/*.slow.test.{ts,tsx}'];
-const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow];
+// Tests against the local hot standby (`*.replica.test.ts`) need `pnpm db:replica`; only
+// `pnpm test:replica` collects them (ERP_REPLICA_TESTS=1), so `pnpm test` skips nothing.
+const skipReplica = process.env.ERP_REPLICA_TESTS === '1' ? [] : ['**/*.replica.test.{ts,tsx}'];
+const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow, ...skipReplica];
 
 // Connection URLs and the rest of the local test environment.
 // `pnpm test:split` (ERP_TEST_ENV=split) uses three databases: .env.test.split.
@@ -57,6 +60,7 @@ const nodeInclude = [...nodePackages.map((n) => `packages/${n}/${testFile}`), `t
 const ISOLATED_DIRS = [
   'packages/server/test/isolation',
   'packages/server/test/permissions',
+  'packages/server/test/security',
   'packages/permissions/test',
 ];
 export const ISOLATED_SUITES = ISOLATED_DIRS.map((dir) => `${dir}/${testFile}`);
@@ -80,7 +84,7 @@ export const ISOLATION_PATTERNS: Record<string, RegExp> = {
   'spies on shared objects': /\bvi\s*\.\s*spyOn\b/,
   // The seams of module state: registries, caches, runtimes and test hooks set from a test.
   'changes module state':
-    /\b(?:(?:register|unregister|configure|install)[A-Z]\w*|define(?!Config\b|Project\b|Workspace\b)[A-Z]\w*|(?:reset|clear)(?!Timeout\b|Interval\b|Immediate\b)[A-Z]\w*|set(?:Mock)?\w*?(?:ForTests?|Runtime|Seam|DbRole|Clock|Uptime|LimitMs|Runner|Domains)|\w+ForTests?)\s*\(/,
+    /\b(?:(?:register|unregister|configure|install)[A-Z]\w*|define(?!Config\b|Project\b|Workspace\b)[A-Z]\w*|(?:reset|clear)(?!Timeout\b|Interval\b|Immediate\b)[A-Z]\w*|set(?:Mock)?\w*?(?:ForTests?|Runtime|Seam|DbRole|Clock|Uptime|LimitMs|Runner|Domains|FakeWire)|\w+ForTests?)\s*\(/,
 };
 
 /**
@@ -512,8 +516,8 @@ function isolationOf(file: string): { reasons: string[]; undone: string[] } {
 /**
  * The node test files that exist now (paths relative to the root), with the exclusions applied:
  * `*.test.ts(x)` under the node packages and `tools/`, without node_modules, `.git`, the slow
- * tests and the pending contract tests (the include and exclude of the node projects, matched
- * by hand: this runs whenever the configuration loads).
+ * tests, the standby tests and the pending contract tests (the include and exclude of the node
+ * projects, matched by hand: this runs whenever the configuration loads).
  */
 export function nodeTestFiles(): string[] {
   const out: string[] = [];
@@ -532,6 +536,7 @@ export function nodeTestFiles(): string[] {
       else if (
         /\.test\.tsx?$/.test(e.name) &&
         !(skipSlow.length > 0 && /\.slow\.test\.tsx?$/.test(e.name)) &&
+        !(skipReplica.length > 0 && /\.replica\.test\.tsx?$/.test(e.name)) &&
         !(skipPending.length > 0 && pending.some((p) => rel === p || rel.startsWith(`${p}/`)))
       ) {
         out.push(rel);
@@ -574,11 +579,11 @@ export function globMatches(file: string, glob: string): boolean {
  * load.
  */
 export const ALONE_FILES: Record<string, string> = {
-  // A fresh connection per table, role and tenant database in every test: 3.7 to 4.1 s a test
-  // alone under `pnpm test:split` (two tenant databases), 4.1 to 4.4 s a test beside the suite
-  // in `pnpm verify`; 5 s timeouts in whole `pnpm test:split` runs while other files ran beside
-  // it (TVSPS04 review, TVSPS05).
-  'packages/db/test/contract/sql-isolation.test.ts': 'near its 5 s limit when not alone',
+  // A fresh connection per table, role and tenant database. Since 23 December 2026 in cases of
+  // 20 tables, about 0.4 to 0.6 s each alone; before, one case held every table and passed 5 s
+  // beside other files (TVSPS04 review, TVSPS05). Not measured beside the suite since the cut,
+  // so it stays here.
+  'packages/db/test/contract/sql-isolation.test.ts': 'opens a fresh connection per table and role',
   // Pure CPU, no database ("over 4,000 generated rules"): 2.2 to 3.2 s alone, 3.6 to 6.5 s
   // (median 4.57 s, 3 of 20 over 5 s) beside the whole suite (`under-load.mjs --runs 20`);
   // over 5 s in GitHub's verify on 21 December 2026 (runs 50761698730, 50805003179 and
@@ -593,6 +598,12 @@ export const ALONE_FILES: Record<string, string> = {
   // file takes about 37 s alone.
   'packages/jobs/test/tenant-drain.test.ts':
     'a speed measurement pushed over its target by a full run',
+  // A measurement of speed (Q40.614: deciding 100,000 import rows under 2 s of CPU time, best of
+  // three runs), pure CPU: 1,448 to 1,727 ms alone, 1,422 ms in a full `pnpm verify` on four
+  // CPUs. Alone for the room to its target, which a slower or busier machine would use up
+  // (docs/DECISIONS.md, TIMPD1S04).
+  'packages/server/test/intake/decide/speed.test.ts':
+    'a speed measurement close to its target, kept from the load of a full run',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 
@@ -617,7 +628,13 @@ const isolatedGlobs = [...ISOLATED_SUITES, ...isolatedFiles.map(literalGlob)];
 export class SlowFirstSequencer implements TestSequencer {
   constructor(private readonly ctx: Vitest) {}
 
-  /** Vitest's own sharding (`--shard`), loaded only when asked for. */
+  /**
+   * Vitest's own sharding (`--shard`), loaded only when asked for. GitHub runs every shard on a
+   * machine of its own, and each works out the split by itself: it must depend only on the list of
+   * files and their paths, as Vitest's does (a hash of the path). Never on anything that can differ
+   * between machines, such as the durations of earlier runs (`sort` may use those: it orders one
+   * machine's files): a file could then fall between the shards and run nowhere.
+   */
   async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { BaseSequencer } = await import('vitest/node');
     return new BaseSequencer(this.ctx).shard(files);
