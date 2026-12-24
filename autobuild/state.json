@@ -186,6 +186,8 @@
     "TIMPU1S11Ba",
     "TIMPU1S14",
     "TIMPU1S12",
+    "TIMPU1S15",
+    "TIMPU1S16",
     "TIMPU1S13"
   ],
   "watchdog": "trig_01BBzwoeAh7p89Uy32MhC1Fq",

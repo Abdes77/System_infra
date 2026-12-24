@@ -80,3 +80,9 @@ steps from TIMPU1S07 on name the notes that earlier reviews left for them.
 D5 above stays (100 s added up, about 40 s of wall time), but the sum is now taken with one worker (`--maxWorkers=1`): under parallel workers it measured the load of the machine. The same 1,014 green tests gave 101.4 s with the default workers, 67.1 s with two and 44.1 s with one. The limit did not move and no test was dropped.
 `timpu1-checks.mjs tests` also prints the wall time with default workers, which fails nothing (27.8 s at the change; over 60 s at closing is a finding). Budgets, measured the same way: S11 18 s, S11B 28 s, S14 7 s, S12 3 s; a step that does not fit repairs the cause. Decided by the chain session of chain D, 23 December 2026.
 The reviewer of TIMPU1S11 confirms the diff of the script and the count of tests.
+
+## G. TIMPU1S15 and TIMPU1S16 (24 December 2026)
+
+Both were decided by the chain session on 24 December 2026, after the independent looks of TIMPU1S14 and TIMPU1S12. TIMPU1S15: the reading process ends when its caller is killed, its memory gets a true bound, what a taken-over one can reach is tried and written
+down for the owner (`intake.documents` stays off until 12.TIMP-10 and a renewed yes). TIMPU1S16: hiding rules with combined selectors are resolved or marked, and an e-mail whose two bodies differ says so. From here on every review runs the tests, tries attacks of its
+own and lists what it ran and read, and nobody ends a process by name. `timpu1-checks.mjs` gets the entries of the two steps, the line `Memory:`, and lets TIMPU1S15 change the reason in `tools/checks/egress-allow.json`; no limit and no other rule changed.
