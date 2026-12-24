@@ -5,12 +5,12 @@
   "runner": "01Mqro97SAawujznrhY568RP",
   "lean": true,
   "current": {
-    "id": "TUI08S05",
+    "id": "TUI08S06",
     "phase": "review",
     "attempt": 1,
-    "base": "b4eae5f338980c323b1e8384bd58f4d83c295a90",
+    "base": "62981ca38e6fb825fe3d7b3fd6ddeefdd18ca9e6",
     "issued": false,
-    "issued_at": "2026-12-24T04:45:12Z",
+    "issued_at": "2026-12-24T11:15:15Z",
     "idle": 0,
     "review_try": 1
   },
@@ -54,12 +54,16 @@
       "review": "applied"
     },
     "TUI08S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T10:57:53Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI08S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI08S07a": {
       "status": "todo",
@@ -140,6 +144,14 @@
     "TUI08S13a": {
       "status": "todo",
       "attempts": 0
+    },
+    "TUI08S13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S13c": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -162,6 +174,8 @@
     "TUI08S14",
     "TUI08S12b",
     "TUI08S13a",
+    "TUI08S13b",
+    "TUI08S13c",
     "TUI08S13",
     "TUI08S15",
     "TUI08S16",

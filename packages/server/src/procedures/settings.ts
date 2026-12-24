@@ -92,7 +92,7 @@ export const settings = {
     // feature and the grant checked on the request path are the whole rule here, as they are for
     // `get`. Declarations only; no tenant row is read.
     list: impl.settings.module.list.handler(async ({ context }) => {
-      // Refuses a context without a workspace and a member, as every tenant procedure does.
+      // Refuses a context without a workspace and a member, as `get`, `set` and `reset` do.
       tenantContext(context);
       return {
         modules: moduleSettingsRegistry()

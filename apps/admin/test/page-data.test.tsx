@@ -846,6 +846,28 @@ describe('admin pages load their data before they show', () => {
     },
   );
 
+  it(
+    'the filters in the address of /trials reach its loader and its page through the router',
+    whole(async () => {
+      const app = await mountApp('/trials?scope=campaign&status=active&plan=pro');
+      await vi.waitFor(() => expect(has(app.host, 'spring-offer')).toBe(true));
+      await settle();
+      expect(app.router.state.location.search).toEqual({
+        scope: 'campaign',
+        status: 'active',
+        plan: 'pro',
+      });
+      const chosen = app.host.querySelectorAll('[data-filter] [aria-pressed="true"]');
+      expect([...chosen].map((el) => el.getAttribute('data-value'))).toEqual([
+        'campaign',
+        'active',
+        'pro',
+      ]);
+      // One call: the loader asked for exactly the list that the page draws.
+      expect(fake.counts['trials.offers.list']).toBe(1);
+    }),
+  );
+
   // One cold start per route; the plan and billing tabs are tabs of the tenant route.
   describe("sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED", () => {
     it.each(PAGES.filter((p) => !p.tab))(
