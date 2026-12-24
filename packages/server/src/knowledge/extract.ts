@@ -24,9 +24,11 @@
 // Every write holds the page row first and is refused (`ExtractionSuperseded`) when a newer crawl
 // changed the page meanwhile; a public run of a file also when anything wrote the row since the run
 // read it (`holdPage`). A write for an internal file first makes every fact of the file internal
-// (narrow.ts), so after it no public fact of the file is left and none can follow from a run that
-// began before it; the handler in jobs.ts does the same before the run. Audit rows and events carry
-// ids, codes and counts, never the text of a page or a fact.
+// (narrow.ts), so after it no public fact of the file is left and none can follow from a run of the
+// same page that began before it; the handler in jobs.ts does the same before the run. A public run
+// at another page of the file is not ended by it: that takes a new hash on every page row, in the
+// change that makes the file internal. Audit rows and events carry ids, codes and counts, never the
+// text of a page or a fact.
 // Adapted from packages/knowledge/src/crawl/store.ts (`websiteKey`, `storeWebsiteFacts`,
 // `MAX_WEBSITE_FACTS`) and the page loop of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md).

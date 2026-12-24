@@ -17,7 +17,7 @@ import {
   extractHooks,
   KNOWLEDGE_EXTRACT_JOB,
 } from '../../src/knowledge/extract.ts';
-import { archiveItem, createItem, updateItem } from '../../src/knowledge/items.ts';
+import { archiveItem, createItem, lockActiveItems, updateItem } from '../../src/knowledge/items.ts';
 import { narrowFileFacts } from '../../src/knowledge/narrow.ts';
 import { keepStricterAfterRestore } from '../../src/knowledge/restore.ts';
 import type { AiSends } from '../../src/knowledge/settings.ts';
@@ -57,6 +57,8 @@ const fact = (n: number, change: Partial<Proposed> = {}): Proposed => ({
 });
 
 let asked = 0;
+/** The actions committed through `ctx.commit`, which records the event as done. */
+let recorded: string[] = [];
 
 const answer = (facts: Proposed[]): ModelTurn => ({
   text: '',
@@ -90,6 +92,31 @@ function heldModel(...facts: Proposed[]) {
   };
   return { reached, release: () => release() };
 }
+
+/** A change held open after its writes: `written` when they are done, committed by `commit`. */
+function openChange(t: KnowledgeTenant, write: (tx: TenantWriteTx) => Promise<unknown>) {
+  let commit: () => void = () => {};
+  let arrive: () => void = () => {};
+  const written = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  const free = new Promise<void>((resolve) => {
+    commit = resolve;
+  });
+  const done = inChange(t.db, async (tx) => {
+    await write(tx);
+    arrive();
+    await free;
+  });
+  return { written: Promise.race([written, done]), done, commit: () => commit() };
+}
+
+/** Whether the work still waits after a while: it has met the lock of an open change. */
+const stillWaits = (work: Promise<unknown>): Promise<boolean> =>
+  Promise.race([
+    work.then(() => false),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 300)),
+  ]);
 
 /** The tenant's state with another billing stage or daily limit; `first` runs before it is read. */
 function useRuntime(
@@ -191,7 +218,10 @@ async function extract(
       createdAt: new Date(),
     },
     idempotencyKey: `${KNOWLEDGE_EXTRACT_JOB}:${eventId}`,
-    commit: (change) => commitChange(t.db, change),
+    commit: (change) => {
+      recorded.push(change.action);
+      return commitChange(t.db, change);
+    },
   };
   return job.handler(ctx);
 }
@@ -280,6 +310,7 @@ afterEach(() => {
   extractHooks.ask = null;
   extractHooks.runtime = null;
   asked = 0;
+  recorded = [];
 });
 
 afterAll(async () => {
@@ -505,6 +536,25 @@ describe('a file made internal', () => {
     expect(JSON.stringify(log)).not.toMatch(/Cover|sentence|warranty/);
   });
 
+  it('does not record the event as done before the page is read', async () => {
+    const t = await knowledgeTenant('kf');
+    const page = await threeVersions(t, newId());
+    await setSends(t, 'all');
+    extractHooks.ask = async () => {
+      throw new Error('overloaded');
+    };
+    recorded = [];
+    const event = { ...page, contentHash: sha256('version 2'), audience: 'internal' };
+    // Recorded as done here, the event would not be tried again.
+    await expect(extract(t, event)).rejects.toThrow('overloaded');
+    expect(await publicTitles(t)).toEqual([]);
+    expect(recorded).toEqual([]);
+    useModel(fact(3));
+    await extract(t, event);
+    expect(recorded).toEqual(['knowledge.item.extract']);
+    expect((await factNamed(t, 'Cover four')).audience).toBe('internal');
+  });
+
   it('writes nothing in a run that was cut off', async () => {
     const t = await knowledgeTenant('kf');
     const page = await threeVersions(t, newId());
@@ -589,6 +639,63 @@ describe('inside the change of another part', () => {
     // Again: the change's own row and event, nothing of a fact.
     expect(await change(t, fileId, async () => {})).toEqual([]);
     expect(await written(t)).toEqual({ audits: after.audits + 1, events: after.events + 1 });
+  });
+
+  it('waits for a store under way and makes what it wrote internal', async () => {
+    const t = await knowledgeTenant('kf');
+    const fileId = newId();
+    const store = openChange(t, async (tx) => {
+      await lockActiveItems(tx);
+      await tx.query(
+        `insert into tenant.knowledge_items (tenant_id, id, origin, category, title, content, file_id)
+         values ($1::uuid, $2::uuid, 'file', 'faq', 'Stored', 'Stored meanwhile.', $3::uuid)`,
+        [tx.tenantId, newId(), fileId],
+      );
+    });
+    await store.written;
+    const narrowed = change(t, fileId, async () => {});
+    expect(await stillWaits(narrowed)).toBe(true);
+    store.commit();
+    await store.done;
+    expect(await narrowed).toHaveLength(1);
+    expect(await audiencesOf(t)).toEqual({ Stored: 'internal' });
+  });
+
+  // What the change that makes a file internal has to do (finding TWS11-S05a-2, a): the event of
+  // one page says nothing to a run at another page of the file, a new hash of every page row does.
+  it('ends the public runs of every page when it gives the page rows another hash', async () => {
+    const t = await knowledgeTenant('kf');
+    const fileId = newId();
+    const one = await pageOf(t, { fileId, page: 1 });
+    const two = await pageOf(t, { fileId, page: 2, sourceId: one.sourceId }, '/page-2');
+    useModel(fact(0));
+    await extract(t, one);
+    const model = heldModel(fact(1));
+    const open = extract(t, two);
+    await model.reached;
+    await commitChange(t.db, {
+      actor: t.actor(),
+      action: 'test.file.internal',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        await tx.query(
+          `update tenant.knowledge_crawl_pages set content_hash = $3
+            where tenant_id = $1::uuid and source_id = $2::uuid`,
+          [tx.tenantId, one.sourceId, sha256('internal')],
+        );
+        await narrowFileFacts(tx, t.actor(), fileId);
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'test.file.internal', payload: {} }],
+    });
+    model.release();
+    await open;
+    // An event of before that was still in the queue.
+    useModel(fact(2));
+    await extract(t, one);
+    expect(await audiencesOf(t)).toEqual({ 'Cover one': 'internal' });
   });
 
   it('takes a file of a thousand facts within one transaction, every one with row and event', async () => {
@@ -741,6 +848,29 @@ describe('a public run at the model while the file becomes internal', () => {
       expect(await audiencesOf(t)).toEqual(sends ? { 'Cover three': 'internal' } : {});
     },
   );
+
+  it('stores nothing when it had to wait for the write of the page row', async () => {
+    const t = await knowledgeTenant('kf');
+    const page = await pageOf(t, { fileId: newId() });
+    const model = heldModel(fact(0));
+    const open = extract(t, page);
+    await model.reached;
+    // The same hash again, as an internal run that read the page to its end leaves it.
+    const internal = openChange(t, (tx) =>
+      tx.query(
+        `update tenant.knowledge_crawl_pages set content_hash = $2, error_code = null
+          where tenant_id = $1::uuid`,
+        [tx.tenantId, page.contentHash],
+      ),
+    );
+    await internal.written;
+    model.release();
+    expect(await stillWaits(open)).toBe(true);
+    internal.commit();
+    await internal.done;
+    await open;
+    expect(await factsOf(t)).toEqual([]);
+  });
 
   it('does not take the mark of an internal run for its own on its last attempt', async () => {
     const t = await knowledgeTenant('kf');
