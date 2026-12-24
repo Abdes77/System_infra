@@ -239,8 +239,9 @@
     "command": "pnpm test packages/server-admin/test/audit-usage",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2.8,
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/server-admin/test/audit-usage\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  08:38:23\n   Duration  2.25s (import 45%, tests 42%, transform 13%)"
+    "seconds": 12.2,
+    "at": "2026-12-24T00:00:11.403Z",
+    "tail": "> vitest run packages/server-admin/test/audit-usage\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: parts erp_test: created tenant_time.outbox_v2_d20270207 (tenant.outbox_v2 from 2027-02-07 to 2027-02-08)\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.3 s (closed 11, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  00:00:00\n   Duration  10.92s (import 51%, transform 28%, tests 20%)"
   },
   {
     "id": "S094:test:e2e-e2e/extras/admin-audit-usage.spec.ts",
@@ -764,5 +765,14 @@
     "seconds": 3.6,
     "at": "2026-12-23T06:15:43.958Z",
     "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  2 passed (2)\n      Tests  53 passed (53)\n   Start at  06:15:41\n   Duration  2.61s (tests 76%, environment 12%, import 7%, transform 6%)"
+  },
+  {
+    "id": "ai:actions",
+    "command": "pnpm test packages/server/test/ai/actions.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 22.6,
+    "at": "2026-12-24T00:03:13.422Z",
+    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server/test/ai/actions.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.9 s (closed 6, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  74 passed (74)\n   Start at  00:02:51\n   Duration  21.51s (tests 75%, import 17%, transform 8%)"
   }
 ]

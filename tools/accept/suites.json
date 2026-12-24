@@ -264,7 +264,7 @@
       "id": "S094:test-packages/server-admin/test/audit-usage",
       "command": "pnpm test packages/server-admin/test/audit-usage",
       "step": "S094",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -583,6 +583,12 @@
       "command": "pnpm test packages/server/test/ai/conversations.test.ts",
       "step": "T13DS04",
       "timeout": 30
+    },
+    {
+      "id": "ai:actions",
+      "command": "pnpm test packages/server/test/ai/actions.test.ts",
+      "step": "T13BS03A",
+      "timeout": 40
     },
     {
       "id": "blocks:chat",
