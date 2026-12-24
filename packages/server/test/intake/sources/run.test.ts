@@ -410,12 +410,6 @@ describe('ctx.call', () => {
       () => new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array([255])),
     ],
     [
-      'a ConnectorInputError',
-      () => {
-        throw new ConnectorInputError('invalid', 'next');
-      },
-    ],
-    [
       'an error with a code of Node',
       () => {
         throw Object.assign(new Error('no'), { code: 'ERR_INVALID_STATE' });
@@ -448,6 +442,25 @@ describe('ctx.call', () => {
       expect(logged).toHaveLength(1);
       expect(logged[0]).toMatch(/^intake source sample: a call threw [A-Za-z]+Error$|threw Error$/);
       expect(logged.join()).not.toMatch(/Quay|html/);
+    } finally {
+      await own.close();
+      await reconnected();
+    }
+  });
+
+  it('V2: an answer an operation refuses with a ConnectorInputError is bad_answer', async () => {
+    const read = () => {
+      throw new ConnectorInputError('invalid', 'next');
+    };
+    const { source, fake } = sampleWith({ operations: { import_account: () => ({ read }) } });
+    const own = await startSource(source, fake);
+    try {
+      const open = await own.open();
+      expect(await askSource(open, 'account', {})).toEqual(badAnswer);
+      expect(own.outcomes).toStrictEqual([badAnswer]);
+      expect(own.requests).toHaveLength(1);
+      // `callConnector` catches it and answers `invalid_answer`: nothing was thrown, so no line.
+      expect(logged).toEqual([]);
     } finally {
       await own.close();
       await reconnected();
@@ -1149,6 +1162,57 @@ describe('readSlice', () => {
     expect(await run(end, last.read)).toMatchObject({ state: 'done' });
     const row = await scripted((q, n) => endless(q, n), 13_000);
     expect(await run(row, last.read)).toMatchObject({ read: { emptyPages: 0 } });
+  });
+
+  it('6,500 pages of deleted ids only are read to the end, each id handed on once', async () => {
+    const pages = 6_500;
+    const gone = (n: number) => [`g${n}a`, `g${n}b`];
+    const open = await scripted((_q, n) =>
+      pageOf([], { deleted: gone(n), ...(n < pages && { cursor: `c${n}` }) }),
+    );
+    let answer = await run(open);
+    let slices = 1;
+    while (answer.state === 'again' && slices < 200) {
+      clock.advance(answer.afterSeconds * 1_000);
+      answer = await run(open, JSON.parse(JSON.stringify(answer.read)));
+      slices += 1;
+    }
+    expect(answer).toMatchObject({
+      state: 'done',
+      read: { rows: 0, emptyPages: 0, emptyInAll: pages },
+    });
+    expect(slices).toBeGreaterThan(10);
+    const all = Array.from({ length: pages }, (_, n) => gone(n + 1)).flat();
+    expect(saved.flatMap(({ page }) => page.deleted ?? [])).toEqual(all);
+  });
+
+  it('a page with an empty list of deleted ids is a page without any', async () => {
+    const none = await scripted((_q, n) => pageOf([], { deleted: [], cursor: `e${n}` }), 13_000);
+    const answer = await run(none, { ...start, cursor: 'c', emptyPages: 5_998 });
+    expect(answer).toMatchObject({ state: 'again', read: { emptyPages: 5_999 } });
+    const last = await run(none, { ...answer.read, emptyPages: 6_000 });
+    expect(last).toMatchObject({ state: 'stopped', code: 'bad_answer' });
+  });
+
+  it('one page of deleted ids between empty pages begins the count in a row anew', async () => {
+    const open = await scripted((_q, n) =>
+      pageOf([], { ...(n === 3 && { deleted: ['g'] }), ...(n < 6 && { cursor: `c${n}` }) }),
+    );
+    const near = { ...start, cursor: 'c', emptyPages: 5_998, emptyInAll: 5_998 };
+    let answer = await run(open, near);
+    for (let n = 1; n < 20 && answer.state === 'again'; n += 1) {
+      answer = await run(open, answer.read);
+    }
+    expect(answer.state).toBe('done');
+    const counts = saved.map(({ state }) => [state.emptyPages, state.emptyInAll]);
+    expect(counts).toEqual([
+      [5_999, 5_999],
+      [6_000, 6_000],
+      [0, 6_001],
+      [1, 6_002],
+      [2, 6_003],
+      [3, 6_004],
+    ]);
   });
 });
 

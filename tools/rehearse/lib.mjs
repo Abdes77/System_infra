@@ -3,9 +3,10 @@
 // 127.0.0.1 on the port and names the host in the `Host` header, through `node:http` (Node's
 // `fetch` replaces that header with the address it dials).
 import { readdirSync, readFileSync } from 'node:fs';
-import { request } from 'node:http';
+import { Agent, request } from 'node:http';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { newestSignInCode } from '../e2e/sign-in-code.mjs';
 
 /**
  * One request to `127.0.0.1:<port>` as `host`. Resolves to `{ status, headers, text }`; rejects on
@@ -36,6 +37,16 @@ export function hostRequest(port, host, path, options = {}) {
   });
 }
 
+/**
+ * An agent that keeps connections open and never sends on one its server may be closing: that
+ * request would be lost, and counted as a loss of the product. A connection without a request is
+ * dropped after `idleMs`, which must be shorter than the server keeps it, and one second before
+ * the end the server names in its `Keep-Alive` header (Node reads that header only when the agent
+ * has a `timeout`). A request that takes longer than `idleMs` is not cut.
+ */
+export const keepAliveAgent = (maxSockets, idleMs) =>
+  new Agent({ keepAlive: true, maxSockets, timeout: idleMs });
+
 /** Messages of the fake inbox (`FAKE_INBOX_DIR`) for an address, oldest first. */
 export function inboxFor(dir, email) {
   let names = [];
@@ -51,11 +62,10 @@ export function inboxFor(dir, email) {
     .filter((m) => m.to?.toLowerCase() === email.toLowerCase());
 }
 
-/** The six-digit code of the newest message after the first `before` ones, waiting up to 10 s. */
+/** The newest sign-in code mailed after the first `before` messages, waiting up to 10 s. */
 export async function codeFor(dir, email, before) {
   for (let i = 0; i < 100; i++) {
-    const message = inboxFor(dir, email).slice(before).at(-1);
-    const code = `${message?.subject ?? ''} ${message?.text ?? ''}`.match(/\b(\d{6})\b/)?.[1];
+    const code = newestSignInCode(inboxFor(dir, email).slice(before));
     if (code) return code;
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -306,4 +316,141 @@ export function kl1Row(date, tag, r, verdict) {
     ? 'target met'
     : `target missed: ${verdict.reasons.join('; ').replaceAll('|', '/')}`;
   return `| ${date} | ${tag} | KL1 | ${reading} | ${note}; pnpm rehearse:logs |`;
+}
+
+// ---------- KL5: the archive and the drop of an old month under load (`pnpm rehearse:archive`) ----------
+
+/** The targets of KL5 (docs/design/part-11.md section 9). */
+export const KL5 = { minRequests: 5000, maxSaveMs: 500, tenants: 1000 };
+export const KL5_TARGET =
+  'one month of 1000 tenants: 0 failed of >= 5000; longest save during the drop <= 500 ms; mismatched 0';
+
+/** The names of the audit month 15 months before the month of `now` (UTC): what KL5 archives. */
+export function archiveMonth(now) {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 15, 1));
+  const from = start.toISOString().slice(0, 10);
+  const month = from.slice(0, 7);
+  return {
+    /** The first day, for `pnpm db:parts --from`. */
+    from,
+    part: `tenant_time.audit_log_v2_y${month.replace('-', 'm')}`,
+    /** The name of a tenant's retained file of the month (`retained.ts` of @erp/server-admin). */
+    file: `${month}-archive.jsonl.gz`,
+  };
+}
+
+/**
+ * Compares the archive with the rows planted. `planted`: `{ tenantId, rows, ids }` per tenant with
+ * rows (`ids`: a hash of its row ids in order); `files`: `{ tenantId, name, rows, ids }` per file
+ * found in the ops store; `expected`: the rows per tenant of the archive run; `registered`:
+ * `{ tenantId, name, rows }` per row of `platform.retained_archives`. A tenant matches when it has
+ * exactly one file, named `name`, with exactly its rows, registered once with that count, and the
+ * run expected that count; a tenant without planted rows must have none of the three. Resolves to
+ * `{ tenants, rows, files, mismatched, mismatches }` (`mismatches`: the first 20, with the reason).
+ */
+export function compareArchive({ planted, files, expected, registered, name }) {
+  const group = (list) => {
+    const out = new Map();
+    for (const x of list) out.set(x.tenantId, [...(out.get(x.tenantId) ?? []), x]);
+    return out;
+  };
+  const plantedOf = new Map(planted.map((p) => [p.tenantId, p]));
+  const filesOf = group(files);
+  const registeredOf = group(registered);
+  const reasonOf = (tenantId) => {
+    const p = plantedOf.get(tenantId);
+    const f = filesOf.get(tenantId) ?? [];
+    const r = registeredOf.get(tenantId) ?? [];
+    if (!p) return 'archived without a planted row';
+    if (f.length !== 1) return `${f.length} files`;
+    if (f[0].name !== name) return `file ${f[0].name}, not ${name}`;
+    if (f[0].rows !== p.rows) return `${f[0].rows} lines of ${p.rows} rows`;
+    if (f[0].ids !== p.ids) return 'other ids than planted';
+    if (expected[tenantId] !== p.rows) return `expected ${expected[tenantId]} of ${p.rows} rows`;
+    if (r.length !== 1 || r[0].name !== name || r[0].rows !== p.rows) return 'registered otherwise';
+    return null;
+  };
+  const all = new Set([
+    ...plantedOf.keys(),
+    ...filesOf.keys(),
+    ...registeredOf.keys(),
+    ...Object.keys(expected),
+  ]);
+  const mismatches = [];
+  for (const tenantId of [...all].sort()) {
+    const reason = reasonOf(tenantId);
+    if (reason !== null) mismatches.push({ tenantId, reason });
+  }
+  return {
+    tenants: planted.length,
+    rows: planted.reduce((n, p) => n + p.rows, 0),
+    files: files.length,
+    mismatched: mismatches.length,
+    mismatches: mismatches.slice(0, 20),
+  };
+}
+
+/**
+ * The parts of the dated tables, but `archived`, that a drop changed: `before` and `after` are
+ * `{ part, bounds, closed, rows }` per part. A part changed when it is gone, has other bounds, lost
+ * rows, or (`closed`: its time was over before the load began) has another count at all. A new
+ * part is no change: the owner run makes the parts of the days to come.
+ */
+export function changedParts(before, after, archived) {
+  const now = new Map(after.map((p) => [p.part, p]));
+  return before
+    .filter((b) => b.part !== archived)
+    .filter((b) => {
+      const a = now.get(b.part);
+      return !a || a.bounds !== b.bounds || a.rows < b.rows || (b.closed && a.rows !== b.rows);
+    })
+    .map((b) => b.part);
+}
+
+/**
+ * The verdict of a KL5 result (the fields of the `KL5_RESULT` line). Resolves to
+ * `{ pass, reasons }`; `reasons` names every target missed. Besides the targets, the reading must
+ * show that the month of every tenant left the database (`state` of its run, `dropped`), that
+ * nothing else did (`changedParts`), that saves were timed during the drop, and that the audit log
+ * could be read all the while; how long such a read waited has no target.
+ */
+export function kl5Verdict(r) {
+  const reasons = [];
+  if (r.failed !== 0) reasons.push(`${r.failed} request(s) failed`);
+  if (!(r.requests >= KL5.minRequests)) {
+    reasons.push(`${r.requests} requests, fewer than ${KL5.minRequests}`);
+  }
+  if (!(r.savesDuringDrop >= 1) || !Number.isFinite(r.saveMaxMsDuringDrop)) {
+    reasons.push('no save was timed during the drop');
+  } else if (r.saveMaxMsDuringDrop > KL5.maxSaveMs) {
+    reasons.push(`a save took ${r.saveMaxMsDuringDrop} ms during the drop, over ${KL5.maxSaveMs}`);
+  }
+  if (r.mismatched !== 0) reasons.push(`mismatched ${r.mismatched}`);
+  if (!(r.tenants >= KL5.tenants)) {
+    reasons.push(`${r.tenants} tenants archived, fewer than ${KL5.tenants}`);
+  }
+  if (r.state !== 'done') reasons.push(`the archive run is ${r.state}, not done`);
+  if (r.dropped !== true) reasons.push('the month is still in the database');
+  if (r.changedParts?.length !== 0) {
+    reasons.push(`other parts changed: ${r.changedParts?.join(', ')}`);
+  }
+  if (!(r.auditReads >= 1)) reasons.push('no audit read was timed during the drop');
+  if (r.auditReadsFailed !== 0) reasons.push(`${r.auditReadsFailed} audit read(s) failed`);
+  return { pass: reasons.length === 0, reasons };
+}
+
+/**
+ * The docs/KPI_LOG.md row of a KL5 reading; its id carries the track, since `pnpm kpi:limits`
+ * (track T06C) writes a `KL5` of its own.
+ */
+export function kl5Row(date, tag, r, verdict) {
+  const reading =
+    `${r.failed} failed of ${r.requests}; longest save during the drop ${r.saveMaxMsDuringDrop} ms ` +
+    `(${r.savesDuringDrop} saves), longest audit read ${r.auditReadMaxMsDuringDrop} ms; ` +
+    `${r.tenants} tenants, ${r.rows} rows, ${r.files} files, mismatched ${r.mismatched}; ` +
+    `archive ${r.archiveMs} ms, drop ${r.dropMs} ms`;
+  const note = verdict.pass
+    ? 'target met'
+    : `target missed: ${verdict.reasons.join('; ').replaceAll('|', '/')}`;
+  return `| ${date} | ${tag} | T11F-KL5 | ${reading} | ${note}; pnpm rehearse:archive |`;
 }

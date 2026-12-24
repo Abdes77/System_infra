@@ -941,6 +941,22 @@ describe('a read that never ends', () => {
     expect(late.read).toMatchObject({ emptyInAll: 500_000 });
   });
 
+  it('A6: two cursors in turn that repeat deleted ids end at the pages without rows in all', async () => {
+    // Without the limit the read would be done after 50 pages, not go on for ever.
+    const open = await scripted((n) =>
+      pageOf([], { deleted: ['gone'], ...(n < 50 && { cursor: `c${n % 2}` }) }),
+    );
+    const handed: SourcePage[] = [];
+    const end = await slice(
+      open,
+      { ...STATE, emptyInAll: 499_995 },
+      { clock, onPage: async (page) => void handed.push(page) },
+    );
+    expect(end).toMatchObject({ state: 'stopped', code: 'bad_answer' });
+    expect(end.read).toMatchObject({ rows: 0, emptyPages: 0, emptyInAll: 500_000 });
+    expect(handed).toHaveLength(5);
+  });
+
   it('A6: a vendor that asks to wait a day after each page is quota_spent after a week', async () => {
     const open = await scripted((n) => pageOf([`r${n}`], { cursor: `c${n}`, waitMs: DAY }));
     const from = clock.now().getTime();

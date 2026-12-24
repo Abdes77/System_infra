@@ -37,6 +37,12 @@ export const LOCAL_ADMIN_AUTH_SECRET = 'local-only-admin-auth-secret-for-dev-012
  */
 export const LOCAL_TENANT_SECRETS_KEYS = 'k1:bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtMDEyMzQ1Njc=';
 
+/**
+ * What the staff processes of a local stack get instead of a key the shell or `.env.<target>` holds
+ * for the client side: the admin API refuses to start with either (`adminKeysProblem`).
+ */
+export const NO_CLIENT_KEYS = { TENANT_SECRETS_KEYS: '', ADS_MANAGER_PRIVATE_KEY: '' };
+
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {
   const file = join(root, `.env.${target}`);

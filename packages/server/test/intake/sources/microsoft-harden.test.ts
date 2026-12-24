@@ -1003,10 +1003,9 @@ describe('H5 trees and reads without end', () => {
     expect(pages).toHaveLength(5);
   });
 
-  // The runner is not this track's to change (reviews of TIMPVMS06 and TIMPVMS07). When run.ts no
-  // longer counts a page with `deleted` as empty, the last expectation of this case turns round:
-  // the read then ends in `done`, and this title goes.
-  it('FINDING TIMPVM-1 (run.ts counts pages of deletions as empty): a read of changes with more than 6,000 of them in a row ends in bad_answer today', async () => {
+  // TIMPVM-F1, repaired by TIMPV1: a page with `deleted` is not an empty one. Before, this read
+  // ended in `bad_answer` at the 6,000th page of deletions in a row, although the vendor answered well.
+  it('a read of changes with more than 6,000 pages of deletions in a row is read to its end (TIMPVM-F1)', async () => {
     const t = await start();
     const mark = (await read(t)).mark as string;
     const gone = Array.from({ length: 12 }, (_, i) => DEFAULT_ID(i + 1));
@@ -1030,12 +1029,12 @@ describe('H5 trees and reads without end', () => {
     for (const said of t.s.outcomes) {
       expect(said.ok || said.status === 404).toBe(true);
     }
-    // The two pages before the limit handed on whom they found gone, and no row.
+    // The pages around the old limit handed on whom they found gone, and no row.
     expect(pages.slice(0, 2).map((page) => [page.ids.length, page.deleted?.length])).toEqual([
       [0, 2],
       [0, 2],
     ]);
-    expect(end).toMatchObject({ state: 'stopped', code: 'bad_answer' });
+    expect(end).toMatchObject({ state: 'done' });
   });
 });
 

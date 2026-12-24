@@ -230,6 +230,15 @@ export const FEATURES = [
       'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
   },
   {
+    key: 'signin.sso',
+    description:
+      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; off unless granted',
+  },
+  {
+    key: 'signin.scim',
+    description: 'Directory provisioning: SCIM tokens and /api/scim/v2; off unless granted',
+  },
+  {
     key: 'offline.use',
     description:
       "Use the app without a connection: an enrolled device keeps the tenant's working sets and the user's changes for a set number of days and sends the changes when the connection returns; off unless granted",
@@ -257,6 +266,11 @@ export const FEATURES = [
     key: 'schedule.calendly',
     description:
       'Calendly for meeting scheduling: the connection and its invitee events as bookings; off unless granted',
+  },
+  {
+    key: 'schedule.calendars',
+    description:
+      'Google or Microsoft calendar for meeting scheduling: busy times and booked meetings in the calendar; off unless granted',
   },
   {
     key: 'reports.pages',
@@ -318,6 +332,11 @@ export const FEATURES = [
       'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
   },
   {
+    key: 'money.numbering',
+    description:
+      'Number patterns per legal entity and fiscal year, and the Numbering page to see and raise counters; off unless granted',
+  },
+  {
     key: 'ai.builder',
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
@@ -334,7 +353,7 @@ export const FEATURES = [
   {
     key: 'signin.network',
     description:
-      'Members of the workspace sign in and work only from its allowed networks, once a list of ranges is saved; off unless granted',
+      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; off unless granted',
   },
   {
     key: 'ai.history',
@@ -352,9 +371,88 @@ export const FEATURES = [
       'Scheduled imports: rows of an outside system written as records on a schedule; off unless granted',
   },
   {
+    key: 'money.packs',
+    description: 'Country packs of the legal entities; off unless granted',
+  },
+  {
+    key: 'experiments.core',
+    description:
+      "Things of this workspace may be tested, and it takes part in tests of the platform's texts; off unless granted",
+  },
+  {
+    key: 'knowledge.playbooks',
+    description:
+      'The industry playbook of the workspace: the published one of its trade, with its own sections, in the AI replies; off unless granted',
+  },
+  {
+    key: 'assistant.files',
+    description:
+      'Files given to the assistant, which reads them for one day; works only with files.attachments; off unless granted',
+  },
+  {
+    key: 'assistant.screens',
+    description:
+      "Screens made of blocks for the assistant: figures, charts and lists put together on request, shown with the viewer's own rights; off unless granted",
+  },
+  {
+    key: 'webhooks.core',
+    description:
+      "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
+  },
+  {
+    key: 'totals.rollups',
+    description:
+      'Totals of large record types answered from stored totals kept up to date in the background',
+  },
+  {
     key: 'intake.pipedrive',
     description:
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'ai.actions',
+    description:
+      'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
+  },
+  {
+    key: 'intake.ai',
+    description:
+      'Let AI propose what the rules leave open when a file is mapped; off unless granted',
+  },
+  {
+    key: 'advertising.core',
+    description:
+      "Advertising: the automation behind a workspace's advertisements; needs connectors.core and connectors.oauth; off unless granted",
+  },
+  {
+    key: 'advertising.google',
+    description:
+      'Advertising on Google Ads, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.meta',
+    description:
+      'Advertising on Meta (Facebook, Instagram), with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.microsoft',
+    description:
+      'Advertising on Microsoft Advertising, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.tiktok',
+    description:
+      'Advertising on TikTok, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.linkedin',
+    description:
+      'Advertising on LinkedIn, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.managed',
+    description:
+      "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
   },
   {
     key: 'intake.microsoft_contacts',
