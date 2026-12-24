@@ -1,4 +1,4 @@
-// `package.json` says that only the stylesheet does something when it is imported
+// `packages/ui/package.json` says that only the stylesheet does something when it is imported
 // (`"sideEffects": ["*.css"]`), so the bundler leaves out every part no page of the first load
 // uses. That must stay true: a module that registered something, set a global or imported a file
 // for its effect would be dropped without a word. Every line at the top level of every module
@@ -16,7 +16,7 @@ const modules = files.filter((f) => /\.tsx?$/.test(f));
 
 /** A declaration, or the end or a comment of one. */
 const DECLARATION =
-  /^(?:import (?:type )?[\w{*]|export |(?:async )?function |const |interface |type |[})>\]]|\/\/|\/\*| )/;
+  /^(?:import [\w{*]|export |(?:async )?function |const |interface |type |[})>\]]|\/\/|\/\*| )/;
 /** What a constant may call: these only make a value. */
 const PURE = ['cva', 'createContext', 'React.createContext', 'Object.freeze', 'Set'];
 
