@@ -469,8 +469,8 @@ export interface PlatformApi {
   /**
    * Saves a subscription (`row`: the row of `auth_subscription_save`) and, while it is current, the
    * tenant's plan `planKey` when there is such a plan, in one step under the lock of its tenant.
-   * `asOf`: when the row was true; null for a Checkout. `beside`: one without a row may be written
-   * beside another current one.
+   * `asOf`: when the row was true; null for a Checkout. `beside`: it may be current beside
+   * another current one (staff made it at Stripe).
    */
   billing_subscription_save(
     row: Record<string, unknown>,

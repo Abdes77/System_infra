@@ -24,6 +24,22 @@ async function tenant(): Promise<string> {
   );
   return tenantId;
 }
+/** `first` in a transaction that stays open while `second` runs; answers what `second` came to. */
+const during = <T>(first: [string, unknown[]], second: () => Promise<T>): Promise<T> =>
+  withConn('migrator', 'platform', async (c) => {
+    await c.query('begin');
+    await c.query(...first);
+    let done = false;
+    const answer = second().finally(() => {
+      done = true;
+    });
+    await new Promise((go) => setTimeout(go, 300));
+    const waited = !done;
+    await c.query('commit');
+    const result = await answer;
+    expect(waited, 'it waits for the one before').toBe(true);
+    return result;
+  });
 const row = (tenantId: string, sub: string, status = 'active', seats = 1) => ({
   id: uuid(),
   plan: 'standard',
@@ -87,6 +103,14 @@ describe('signup_checkout_session and signup_checkout_store', () => {
     expect(await api().signup_checkout_session(id)).toEqual(stored);
     // Forgetting is always possible.
     expect(await api().signup_checkout_store(id, 1, null, null)).toBe(true);
+  });
+
+  it('stores no session for a signup that is being marked paid at that moment', async () => {
+    const stored = await during(['select platform_api.signup_mark_paid($1::uuid)', [id]], () =>
+      api().signup_checkout_store(id, 0, 'cs_test_1', TERMS),
+    );
+    expect(stored).toBe(false);
+    expect((await api().signup_checkout_session(id)).sessionId).toBeNull();
   });
 
   it('refuses an unknown signup and an address in place of an id', async () => {
@@ -212,6 +236,28 @@ describe('billing_subscription_save', () => {
     expect(await rowsOf(t)).toHaveLength(1);
   });
 
+  it('waits for a writer of before, and does not write over what that one wrote', async () => {
+    const [t, sub] = [await tenant(), stripeId('sub')];
+    expect(await save(row(t, sub))).toBe('saved');
+    const token = await tokenOf(sub);
+    // `billing.change`, or an old server: it takes no lock on the workspace.
+    const answer = await during(
+      [
+        'select platform_api.auth_subscription_save($1::text::jsonb)',
+        [JSON.stringify(row(t, sub, 'active', 9))],
+      ],
+      () =>
+        api().billing_subscription_save(row(t, sub, 'active', 2), {
+          planKey: null,
+          token,
+          asOf: at(0),
+          beside: false,
+        }),
+    );
+    expect(answer).toBe('changed');
+    expect(await rowsOf(t)).toEqual([{ status: 'active', seats: 9 }]);
+  });
+
   it('keeps one current subscription, also of two that have a row', async () => {
     const t = await tenant();
     const [a, b] = [stripeId('sub'), stripeId('sub')];
@@ -223,7 +269,11 @@ describe('billing_subscription_save', () => {
     expect(await save(row(t, stripeId('sub'), 'active', 3))).toBe('second');
     expect(await rowsOf(t)).toHaveLength(2);
     // Staff made it at Stripe.
-    expect(await save(row(t, stripeId('sub'), 'active', 4), null, true)).toBe('saved');
+    const staffs = stripeId('sub');
+    expect(await save(row(t, staffs, 'active', 4), null, true)).toBe('saved');
+    // It is not taken for a second one either when it was unpaid for a time.
+    expect(await save(row(t, staffs, 'unpaid', 4), null, true)).toBe('saved');
+    expect(await save(row(t, staffs, 'active', 4), null, true)).toBe('saved');
   });
 
   it('an ended one stays ended, and another tenant’s is refused', async () => {
@@ -273,6 +323,23 @@ describe('billing_clock_at and billing_clock_save', () => {
     const now = await api().billing_clock_at(t);
     expect(now?.getTime()).toBeGreaterThanOrEqual(before - 1000);
     expect(await api().billing_clock_save(t, at(-5), now, at(1))).toBe(true);
+  });
+
+  it('of two writers that read the same time the second waits and writes nothing', async () => {
+    const t = await tenant();
+    await sql(
+      `insert into platform.tenant_billing (tenant_id) values ($1::uuid) on conflict do nothing`,
+      [t],
+    );
+    const seen = at(-600);
+    await api().billing_clock_save(t, null, await api().billing_clock_at(t), seen);
+    const failedAt = at(-60);
+    const text = 'select platform_api.billing_clock_save($1::uuid, $2, $3, $2)';
+    const second = await during([text, [t, failedAt.toISOString(), seen.toISOString()]], () =>
+      api().billing_clock_save(t, null, seen, at(-90)),
+    );
+    expect(second).toBe(false);
+    expect(await sinceOf(t)).toEqual(failedAt);
   });
 
   it('an unknown tenant: no time, and TENANT_NOT_FOUND', async () => {

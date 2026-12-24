@@ -160,7 +160,18 @@ order. Several items change frozen contract files: the owner gave standing conse
 1.15 **Signup and the currency.** Decide whether signup asks for country and currency. Today every new workspace's default company starts with base currency USD; the admin changes it under Settings, Company. (from T14E)
 1.TUI08-1 (from TUI08S12a) **A double payment is cancelled by itself and refunded by staff by hand.** There are two kinds, and the alert says which. A second checkout that was paid is refunded by staff by hand. A late payment of an old subscription is checked first: it may be owed for a past period and is not simply refunded. Open point for the owner: keep it so, or let the platform refund a second checkout by itself.
 1.TUI08-2 (from TUI08S12a) **Do not switch on bank debit (delayed payment methods) at Stripe yet.** With bank debit the money comes days after the customer clicked, or not at all. Today a customer whose first debit fails is told "your payment is being processed" for as long as Stripe keeps trying, and cannot buy in the meantime; when they then pay that invoice themselves, they have paid, the workspace gets nothing for it, and nobody is told. Switch it on only after the open point "a first payment that fails later" of TUI08S12a is closed (`docs/DECISIONS.md`). Cards are not affected.
-1.TUI08-3 (from TUI08S13a) **Do not publish a yearly plan beside a monthly one yet.** When a customer changes from paying by the month to paying by the year, or back, the amount we show has so far only been checked against Stripe's written rules, not against Stripe itself. Wait until check 9.TUI08-1 has passed; Claude does that check, there is nothing for you to do. Plans that are all paid by the month are not affected.
+1.TUI08-3 (from TUI08S12c) **For staff: what to do when the alert "A customer paid and has no workspace" says `address_taken`.**
+   - What happened: a customer chose an address for the new workspace, for example `acme`, and paid. In the minutes before the payment somebody else got that address. So no workspace could be made. The customer has paid, has nothing, and is charged again every month until you act. Trying again does not help.
+   - Step 1: open Stripe in the browser and search for the subscription number in the alert (it begins with `sub_`). You see the customer's e-mail address there.
+   - Step 2: look whether the same customer already has a workspace at that address, for example because they signed up twice. Then only the second payment is wrong: do steps 3 and 4, and in step 5 tell them that they paid twice, not to sign up again.
+   - Step 3: on that subscription choose "Cancel subscription", with immediate effect and not "at the end of the period". Check the number once more first: a cancelled subscription cannot be brought back.
+   - Step 4: open the invoice in the alert (it begins with `in_`) and choose "Refund", the full amount. Do both steps: cancelling alone returns no money, and refunding alone does not stop the next charge.
+   - Step 5: write to the customer: the address was taken by somebody else at that moment, the money is on its way back (a card takes some days), and they are welcome to sign up again with another address.
+   - Step 6: tell the owner: the date, the invoice number and the amount returned. Then mark the alert as seen; it does not close by itself.
+   - The same alert with the reason `failed` is something else: the workspace is tried again by itself for three days and the alert then closes by itself. If it is still open the next day, ask Claude Code to find the cause; do not refund before that.
+   - Nobody gets an e-mail about this alert, and the staff app has no page for alerts yet: until it has one, ask Claude Code to look at the list of open alerts every working day once customers can sign up.
+1.TUI08-4 (from TUI08S12c) **This refund is not automatic.** The platform never returns money by itself: when a customer paid and gets no workspace, a person cancels and refunds in Stripe (1.TUI08-3). Open point for the owner: keep it so, or let the platform do it.
+1.TUI08-5 (from TUI08S13a) **Do not publish a yearly plan beside a monthly one yet.** When a customer changes from paying by the month to paying by the year, or back, the amount we show has so far only been checked against Stripe's written rules, not against Stripe itself. Wait until check 9.TUI08-1 has passed; Claude does that check, there is nothing for you to do. Plans that are all paid by the month are not affected.
 1.T15V-1 (from T15VS10, track T15V) **A Peppol access point.** Open an account with a Peppol access point (planned: Storecove), sign its contract and data-processing agreement, compare its price with `docs/plan/COSTS.md`, and put the API key in the hosting secrets. Until then invoices are sent by e-mail only. (Storecove is not among the accounts of `docs/ACCOUNTS.md`, so this one is the owner's; a sandbox key also serves item 9.T15V-2.)
    - Confirm: the key is in the hosting secrets as `STORECOVE_API_KEY` (item 5.T15V-1).
 
@@ -922,7 +933,7 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    - Confirm: in 1 and 2 one invoice is made at once, of `dueNow` (before tax and account balance); in
      3 one at once whose total is minus `credit`, and that credit is on the customer's balance and is
      used by the next invoices; in 1 to 3 the next invoice has the date and the amount said. In 5 and 6
-     what Stripe makes is what was said, too. Until all of this holds item 1.TUI08-3 stands; then
+     what Stripe makes is what was said, too. Until all of this holds item 1.TUI08-5 stands; then
      Claude removes that item.
 
 ## 10. CI workflow

@@ -224,6 +224,44 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    (`contracts/<date>-<build id>.json`, `-admin.json`, `-public.json`). `pnpm check:contract` keeps
    public procedures for 365 days from that export.
 
+## Release migrations 5980 and 5981 (tracks TUI08S12a and TUI08S12c)
+
+The rule: **migrations 5980 and 5981 first, then the new code; once they are applied, no server of
+the old version keeps running.** The new code calls the functions of both, so it fails without them.
+The old code runs on the migrated database exactly as before, so nothing breaks in the minutes
+between, and a deploy that fails leaves the platform as it was. But an old server repairs nothing.
+While one still answers, it can:
+
+- sell a second Checkout session that the new servers do not know. It can be paid for 24 hours, also
+  after the last old server is gone. A new server cancels the second subscription, with the alert;
+- receive the event of a second payment itself. For a workspace it drops it and the subscription goes
+  on charging, until its next paid invoice reaches a new server, which cancels it with the alert. For
+  a signup it keeps both subscriptions as current, and **nothing finds that later** (query 1);
+- record an event, then fail to apply it. The new servers take a recorded event for applied, so it is
+  lost, also when it is sent again from Stripe (queries 2 and 3);
+- write an old state over a newer one. The next event of that subscription puts it right, since the
+  new servers then ask Stripe; after the last event of a cancelled subscription there is no next one.
+
+So: deploy right after the migrations, let the endpoint in Stripe name the production address and never
+the address of one deployment, and do not go back to the old code afterwards. If you must, the
+migrations stay (they harm nothing), and the points above hold again from that moment.
+
+One day after the release, ask the platform database (reading only) and compare each row with Stripe:
+
+```sql
+-- 1. Two current subscriptions: cancel the one the customer did not mean, unless staff made it.
+select reference_id as workspace, array_agg(stripe_subscription_id) as subscriptions
+  from auth.subscription where status in ('active', 'trialing', 'past_due')
+ group by reference_id having count(*) > 1;
+-- 2. Paid, and no workspace.
+select id as signup, created_at from platform.signups where status = 'paid' order by created_at;
+-- 3. A workspace from a paid signup that has no subscription here.
+select s.id as signup, s.tenant_id as workspace
+  from platform.signups s join platform.tenant_billing b on b.tenant_id = s.tenant_id
+ where s.status = 'provisioned' and b.trial_ends_at is null
+   and not exists (select 1 from auth.subscription a where a.reference_id = s.tenant_id);
+```
+
 ## Extend a tenant's grace period
 
 When a customer's payment failed, their workspace locks after the grace period (14 days by

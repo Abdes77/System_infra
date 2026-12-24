@@ -358,6 +358,29 @@ describe('a paid signup whose workspace cannot be made', () => {
     expect(await told(signup.id)).toMatchObject([{ resolved: true }]);
     await forget(signup.id);
   });
+
+  it('status makes it and Stripe cannot be asked for the subscription: staff go on being told', async () => {
+    const { signup, status } = await visitor();
+    const id = idIn(await status());
+    const subscription = await paySession(rig, id);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failing = { ...rig.deps, onPaid: () => Promise.reject(new Error('no workspace')) };
+    const event = await sessionEvent(rig, id);
+    await expect(onBillingEvent(event, failing)).rejects.toThrow('no workspace');
+    await status();
+    const real = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + RESUME_AFTER_MS + 1000);
+    vi.spyOn(shared.subscriptions, 'retrieve').mockRejectedValueOnce(serverError());
+    expect(await status()).toMatchObject({ status: 'provisioned' });
+    const tenantId = await tenantOf(signup.id);
+    // Paid for, and no subscription here: nobody else would say so.
+    expect(await currentOf(tenantId)).toEqual([]);
+    expect(await told(signup.id)).toMatchObject([{ resolved: false }]);
+    expect(await rig.post(event)).toBe(200);
+    expect(await currentOf(tenantId)).toEqual([subscription]);
+    expect(await told(signup.id)).toMatchObject([{ resolved: true }]);
+    await forget(signup.id);
+  });
 });
 
 describe('two paid sessions of one signup', () => {

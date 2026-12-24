@@ -10,7 +10,7 @@ import { type AuthDb, authDb, type PlatformApi, platformApi, type Signup } from 
 import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { HANDLED_EVENTS } from '../../src/billing/events.ts';
-import { onBillingEvent } from '../../src/billing/index.ts';
+import { onBillingEvent, subscriptionFields } from '../../src/billing/index.ts';
 import { saveSubscription } from '../../src/billing/store.ts';
 import type { BillingDeps } from '../../src/billing/types.ts';
 import { ensureCrmTemplate } from '../signup/support.ts';
@@ -241,14 +241,21 @@ describe('every kind of event', () => {
   });
 
   describe.each(KINDS)('$name', ({ make, effect }) => {
-    let clean: Awaited<ReturnType<typeof shapeOf>>;
+    let clean: ReturnType<typeof shapeOf> | undefined;
+    /** What one delivery, applied without a failure, leaves. */
+    const once = () => {
+      clean ??= make().then(async (made) => {
+        expect(await rig.post(made.event)).toBe(200);
+        return shapeOf(made);
+      });
+      return clean;
+    };
 
     it('delivered twice: one effect', async () => {
       const made = await make();
       expect(await recorded(made.event.id)).toBe(false);
       expect(await rig.post(made.event)).toBe(200);
-      clean = await shapeOf(made);
-      expect(clean.effect).toEqual(effect);
+      expect((await shapeOf(made)).effect).toEqual(effect);
       expect(await recorded(made.event.id)).toBe(true);
       const before = await everythingOf(await made.tenantId());
       expect(await rig.post(made.event)).toBe(200);
@@ -277,11 +284,16 @@ describe('every kind of event', () => {
           break;
         }
       }
-      expect(step, 'steps it died at').toBeGreaterThan(3);
-      expect(await recorded(made.event.id)).toBe(true);
+      // The effect first: an event that was recorded and never applied fails here, not on a count.
       const shape = await shapeOf(made);
       expect(shape.effect).toEqual(effect);
-      expect(shape).toEqual(clean);
+      expect(shape).toEqual(await once());
+      expect(await recorded(made.event.id)).toBe(true);
+      // And no later delivery applies it a second time.
+      const before = await everythingOf(await made.tenantId());
+      expect(await rig.post(made.event)).toBe(200);
+      expect(await everythingOf(await made.tenantId())).toEqual(before);
+      expect(step, 'the server died at several steps, not only at the first').toBeGreaterThan(3);
     });
 
     it('delivered twice at the same moment: one effect', async () => {
@@ -289,7 +301,7 @@ describe('every kind of event', () => {
       await Promise.all([rig.post(made.event), rig.post(made.event)]);
       // One that lost a race may have been answered with a failure: it comes again.
       expect(await rig.post(made.event)).toBe(200);
-      expect(await shapeOf(made)).toEqual(clean);
+      expect(await shapeOf(made)).toEqual(await once());
     });
 
     it('recorded before this release: it counts as applied', async () => {
@@ -326,11 +338,33 @@ describe('an old event that comes late', () => {
   ])('customer.subscription.updated, %s: the newer seats stay', async (_, seconds) => {
     const { sub, tenantId } = await paidWorkspace();
     const old = await seatsChanged(sub, 3);
-    const newer = await seatsChanged(sub, 6);
-    expect(await rig.post(at(newer, 0))).toBe(200);
-    expect(await rig.post({ ...old, created: at(newer, seconds).created })).toBe(200);
+    const newer = at(await seatsChanged(sub, 6), 0);
+    expect(await rig.post(newer)).toBe(200);
+    expect(await rig.post({ ...old, created: newer.created + seconds })).toBe(200);
     expect(await seatsOf(tenantId)).toEqual([6]);
   });
+
+  it.each([
+    ['came before the session', true],
+    ['comes last', false],
+  ])(
+    'customer.subscription.updated from before the session was applied, the newer one %s: the newer seats stay',
+    async (_, before) => {
+      const signup = await startSignup(1);
+      const session = await straySession(rig, signup);
+      const sub = await paySession(rig, session);
+      const old = await seatsChanged(sub, 3);
+      const newer = at(await seatsChanged(sub, 6), -20);
+      if (before) expect(await rig.post(newer)).toBe(200);
+      expect(await rig.post(await sessionEvent(rig, session))).toBe(200);
+      const tenantId = await tenantOf(signup.id);
+      expect(await seatsOf(tenantId)).toEqual([6]);
+      expect(await rig.post(at(old, -30))).toBe(200);
+      // Until the newer one is here the older may be believed (DECISIONS, TUI08S12c); never after it.
+      if (!before) expect(await rig.post(newer)).toBe(200);
+      expect(await seatsOf(tenantId)).toEqual([6]);
+    },
+  );
 
   it('customer.subscription.updated after the subscription ended: it stays ended', async () => {
     const { sub, tenantId } = await paidWorkspace();
@@ -449,6 +483,29 @@ describe('the kept subscription, looked up before a second one is cancelled', ()
   });
 });
 
+describe('a subscription that changes while its session is applied', () => {
+  it('the older answer of Stripe is not written over the newer event', async () => {
+    const signup = await startSignup(1);
+    const session = await straySession(rig, signup);
+    const sub = await paySession(rig, session);
+    const { subscriptions } = rig.stripe;
+    const retrieve = subscriptions.retrieve.bind(subscriptions);
+    let changed = false;
+    vi.spyOn(subscriptions, 'retrieve').mockImplementation((async (id: string) => {
+      const answer = await retrieve(id);
+      if (id === sub && !changed) {
+        changed = true;
+        expect(await rig.post(await seatsChanged(sub, 6))).toBe(200);
+      }
+      return answer;
+    }) as never);
+    expect(await rig.post(await sessionEvent(rig, session))).toBe(200);
+    expect(changed).toBe(true);
+    const { subscriptions: rows } = await everythingOf(await tenantOf(signup.id));
+    expect(rows.map((r) => r.seats)).toEqual([6]);
+  });
+});
+
 describe('two unpaid subscriptions of one workspace', () => {
   it('are paid at the same moment: one becomes current, the other is cancelled with a trace', async () => {
     const paid = await paidWorkspace();
@@ -485,6 +542,90 @@ describe('two unpaid subscriptions of one workspace', () => {
         kind: 'late_payment',
         state: 'cancelled',
       }),
+    ]);
+  });
+});
+
+describe('a subscription that is not current any more is paid beside the one the workspace keeps', () => {
+  /** The workspace's own one, and another of the same customer whose row is `unpaid`. */
+  async function besideUnpaid(change: (sub: Stripe.Subscription) => void = () => {}) {
+    const paid = await paidWorkspace();
+    const customer = subscriptionAt(rig, paid.sub).customer as string;
+    const other = await paySession(rig, await workspaceSession(rig, paid, customer));
+    change(subscriptionAt(rig, other));
+    subscriptionAt(rig, other).status = 'unpaid';
+    const updated = () => buildEvent('customer.subscription.updated', subscriptionAt(rig, other));
+    await saveSubscription(paid.tenantId, 'standard', {
+      ...subscriptionFields(subscriptionAt(rig, other)),
+    });
+    const pay = async (type: string) => {
+      const sent = await rig.hold(() => rig.mock.renew(other, 'paid'));
+      return ofType(sent, type);
+    };
+    return { ...paid, other, updated, pay };
+  }
+
+  it.each(['customer.subscription.updated', 'invoice.paid'])(
+    'made by staff at Stripe, for no signup and no workspace (%s): it is never cancelled',
+    async (type) => {
+      const { tenantId, sub, other, updated, pay } = await besideUnpaid((made) => {
+        made.metadata = {};
+      });
+      const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+      expect(await rig.post(await pay(type))).toBe(200);
+      expect(await rig.post(updated())).toBe(200);
+      expect(cancel).not.toHaveBeenCalled();
+      expect(subscriptionAt(rig, other).status).toBe('active');
+      expect((await currentOf(tenantId)).sort()).toEqual([sub, other].sort());
+      expect(await tracesOf(tenantId)).toEqual([]);
+    },
+  );
+
+  it('or so an event says, and at Stripe it is unpaid again: nothing is cancelled or revived', async () => {
+    const { tenantId, sub, other, updated } = await besideUnpaid();
+    // The row as the events leave it, so that a newer event is believed.
+    expect(await rig.post(at(updated() as unknown as Stripe.Event, 0))).toBe(200);
+    const paid = buildEvent('customer.subscription.updated', {
+      ...subscriptionAt(rig, other),
+      status: 'active',
+    }) as unknown as Stripe.Event;
+    const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+    expect(await rig.post(at(paid, 30))).toBe(200);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await currentOf(tenantId)).toEqual([sub]);
+    expect(await tracesOf(tenantId)).toEqual([]);
+  });
+
+  it.each([
+    ['names another workspace itself', 'metadata'],
+    ['belongs to the customer of another workspace', 'customer'],
+  ])('and %s: it is not ours to cancel', async (_, by) => {
+    const [mine, theirs] = [await paidWorkspace(), await paidWorkspace()];
+    const customer = subscriptionAt(rig, mine.sub).customer as string;
+    const stray = await paySession(rig, await workspaceSession(rig, mine, customer));
+    // The invoice names this workspace; the subscription at Stripe says who bought it.
+    const event = await renewal(stray, 'paid');
+    if (by === 'metadata') subscriptionAt(rig, stray).metadata = { tenantId: theirs.tenantId };
+    else subscriptionAt(rig, stray).customer = subscriptionAt(rig, theirs.sub).customer;
+    const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+    expect(await rig.post(event)).toBe(200);
+    expect(cancel).not.toHaveBeenCalled();
+    for (const { tenantId, sub } of [mine, theirs]) {
+      expect(await currentOf(tenantId)).toEqual([sub]);
+      expect(await tracesOf(tenantId)).toEqual([]);
+    }
+  });
+
+  it('of a workspace that is closed: it is cancelled like any second one, and the event ends', async () => {
+    const { tenantId, sub, other, pay } = await besideUnpaid();
+    await platformSql(`update platform.tenants set status = 'closed' where id = $1::uuid`, [
+      tenantId,
+    ]);
+    expect(await rig.post(await pay('customer.subscription.updated'))).toBe(200);
+    expect(subscriptionAt(rig, other).status).toBe('canceled');
+    expect(subscriptionAt(rig, sub).status).toBe('active');
+    expect((await tracesOf(tenantId)).map((t) => t.params)).toEqual([
+      expect.objectContaining({ duplicateSubscriptionId: other, state: 'cancelled' }),
     ]);
   });
 });

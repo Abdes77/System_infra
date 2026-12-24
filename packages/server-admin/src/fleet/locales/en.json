@@ -38,7 +38,7 @@
     },
     "billing_unprovisioned": {
       "title": "A customer paid and has no workspace",
-      "body": "Signup {{signupId}} was paid (subscription {{subscriptionId}}, invoice {{invoiceId}}), but its workspace could not be made ({{reason}}), and the subscription goes on charging. address_taken: another workspace has the address the customer chose, so trying again does not help: cancel the subscription in Stripe, refund the invoice by hand and ask the customer to sign up again with another address. failed: it is tried again by itself for three days, and this alert closes when the workspace is made; if it stays, find the cause in the server's log, or cancel and refund."
+      "body": "Signup {{signupId}} was paid (subscription {{subscriptionId}}, invoice {{invoiceId}}), but its workspace could not be made ({{reason}}), and the subscription goes on charging. address_taken: another workspace has the address the customer chose, so trying again does not help: cancel the subscription in Stripe, refund the invoice by hand and ask the customer to sign up again with another address. failed: it is tried again by itself for three days, and this alert closes when the workspace is made and has its subscription; if it stays, find the cause in the server's log, or cancel and refund."
     },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
