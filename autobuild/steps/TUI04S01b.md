@@ -41,3 +41,9 @@ When a template upgrade makes a workflow run as the person who triggers it, what
 ## Out of scope
 
 - The rule at a tenant's publish (`publish-check.ts`): reviewed and right. Anything on screens.
+
+## After the merge of main (24 December 2026)
+
+- The half-built work is commit `08c69182c`; it is in the tree, and its tests passed after the merge. Judge it, finish it, write the report. Main was merged after it (`9d07091e0`): the step's own changes are `git show 08c69182c` and what came after `9d07091e0`; everything else between the base and the build is main's.
+- **The reviewer** plants at least these faults and sees a test turn red for each: a workflow that gets more rights than its publisher through an upgrade; through a rollback; through a template of another tenant.
+- **The reviewer also reviews the merge** where it touched rights, by `git show 9d07091e0 -- packages/server/src/workflows/publish-check.ts packages/server/src/procedures/workflows.ts packages/config/src/workflow-check.ts`: `publish-check.ts` was joined by hand (main's `serviceRoleIssues` and portal roles that no run can act as, with S01's `rolePersonIssues`). Did a rule of either side get lost, and does anything new on main (the assistant's starts, API keys, webhooks, the portal) hand on who saved a record?
