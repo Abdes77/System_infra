@@ -7,14 +7,14 @@
 ## Read
 
 - autobuild/steps/TAB3-common.md
-- tools/kpi/experiments.mjs (TAB1S10, TAB3S11), tools/kpi/experiments-guard-child.ts, tools/kpi/test/experiments-guard.test.ts
-- packages/server/src/experiments/{arm,tenant-arm,policy,open}.ts; packages/server-admin/src/experiments/{watch,tick}.ts; `pageArm` or what TAB3S06b's report names in its place
+- tools/kpi/experiments.mjs (`KPIS`, `DEADLINES_S`, `parseArgs`, `saveReading`), tools/kpi/experiments-guard-child.ts, tools/kpi/test/experiments-guard.test.ts
+- packages/server/src/experiments/{arm,tenant-arm,guard-run,kept,policy,open}.ts (kept.ts holds every cache and the 10 seconds; `tenantArmsFor` answers `validUntil` and `newUnitsUntil`); packages/server-admin/src/experiments/{watch,tick}.ts; `pageArm` in packages/experiments/src/page.ts
 - packages/db/test/ping.test.ts and packages/server/test/adapters/mail-socket.test.ts where they start a local server (for a connection that is cut)
 
 ## Owns
 
 - repairs in the product files of this track under the same terms as TAB3S11's "A broken rule": the cause, a case that fails without it, a line under `Repaired:`
-- tools/kpi/experiments.mjs (two entries), tools/kpi/experiments-times-child.ts (new), tools/kpi/test/experiments-times.test.ts (new); docs/KPI_LOG.md, autobuild/kpi.json by the command
+- tools/kpi/experiments.mjs (the entries `KTB8` and `KTB9` in one `run` of their own, `--force`, the two faults), tools/kpi/experiments-times-child.ts (new), tools/kpi/test/experiments-times.test.ts (new); docs/KPI_LOG.md, autobuild/kpi.json by the command
 
 ## Do not change
 
@@ -45,4 +45,4 @@ Ask of each number what a slow engine would have to do to pass: a process that s
 
 ## Out of scope
 
-- Speed of an ask (KTB 4, TAB1), the ticks at full size (TAB2), new behaviour.
+- Speed of an ask: KTB 4 of TAB1S12 measures it (`--only KTB4 --part ask`), and with a fresh list it misses its 10 ms (25.87 ms) until TAB1S12b is merged. Do not repair or work around it here; there a fresh ask took 15 ms in the median and 26 ms at p95, which the targets of this harness do not feel. The ticks at full size (TAB2), new behaviour.

@@ -22,8 +22,9 @@
 //     one full `pnpm verify` (tab3-verify.sh) ended with exit 0, the report has its line with the same seconds,
 //     and in the build phase the code is the code that run saw. In the review phase of the two required reviews
 //     changed code needs a second full run, `<step>.review`.
-//   … reading <step> KTB3                 docs/acceptance/experiments.json holds a complete reading of this step,
-//     equal to autobuild/kpi.json and to the report line. A miss with its figures passes, a false verdict does not.
+//   … reading <step> KTB3|KTB4            docs/acceptance/experiments.json holds a complete reading of this step,
+//     equal to autobuild/kpi.json and to the report line. A miss with its figures passes, a false verdict does not;
+//     KTB4 may also say with its reason that it was not measured (it needs 15 GB of free disk).
 //   … review-f <step>                     in the review phase of a required review: the report names the model it ran on
 //   … added-only <base step> <file> …     since the first commit of <base step> only lines were added to the files
 // Every step and run named here is one of TAB3: the run files of TAB1 lie in the same folders until TAB1 closes and
@@ -95,7 +96,13 @@ const MERGED = {
     ['packages/server/test/isolation/experiments.test.ts', 'TAB1 attack'],
     ['packages/server-admin/test/experiments/permissions.test.ts', 'TAB1 attack'],
   ],
-  TAB1S12: [['tools/kpi/experiments.mjs', 'KTB3'], ['docs/acceptance/experiments.json', 'KTB3']],
+  TAB1S12: [
+    ['tools/kpi/experiments.mjs', 'KTB3'],
+    ['tools/kpi/experiments-statements.mjs'],
+    ['docs/acceptance/experiments.json', 'KTB4'],
+  ],
+  // Callers of `fresh` share a read: here the rule stands in kept.ts, so only its report tells that it came.
+  TAB1S12b: [['packages/server/src/experiments/kept.ts', 'fresh']],
   TAB1S13: [
     ['docs/ARCHITECTURE.md', '## Tests of everything (track TAB1)'],
     ['docs/HOWTO.md', '## Make a thing testable'],
@@ -202,24 +209,51 @@ function fullRun(run, report) {
   return r.tree;
 }
 
-/** The reading of KTB 3 by the command of track TAB1 (docs/acceptance/experiments.json). */
+/** What is wrong with the figures of a reading, or null; the limits are those of tools/kpi/experiments.mjs. */
+const READINGS = {
+  KTB3: {
+    most: 1.05,
+    fault: ({ counts = {} }) => {
+      const { statementsNone, statementsOpen, plantedImportFound, importsOutside } = counts;
+      if (statementsNone === undefined || statementsOpen === undefined) return 'no statement counts';
+      if (statementsNone !== statementsOpen) return `a page makes ${statementsOpen} statements, not ${statementsNone}`;
+      return plantedImportFound !== true || importsOutside !== 0 ? 'the import check did not hold' : null;
+    },
+  },
+  KTB4: {
+    most: 10,
+    mayBeUnmeasured: true,
+    fault: ({ size = {}, counts = {} }) => {
+      const least = { tenants: 5000, tenantTests: 10_000, platformTests: 200, units: 10_000_000 };
+      const calls = { cachedCalls: 5000, freshCalls: 5000, tenantCalls: 1000 };
+      const short = [...Object.entries(least).filter(([k, n]) => !(size[k] >= n)), ...Object.entries(calls).filter(([k, n]) => !(counts[k] >= n))];
+      return short.length > 0 ? `less than ${short.map(([k, n]) => `${n} ${k}`).join(', ')}` : null;
+    },
+  },
+};
+
+/** A reading of KTB 3 or KTB 4 by the command of track TAB1 (docs/acceptance/experiments.json). */
 function checkReading(step, kpi) {
-  if (kpi !== 'KTB3') fail(`no such reading: ${kpi}`);
+  if (!Object.hasOwn(READINGS, kpi)) fail(`no such reading: ${kpi}`);
+  const { most, mayBeUnmeasured = false, fault } = READINGS[kpi];
   const file = 'docs/acceptance/experiments.json';
   const r = json(file)?.[kpi] ?? fail(`${file} has no ${kpi}`);
   const kept = json('autobuild/kpi.json')?.[kpi] ?? fail(`autobuild/kpi.json has no ${kpi}`);
   if (kept.value !== r.value || kept.pass !== r.pass) fail(`${kpi}: kpi.json and ${file} differ`);
   if (r.step !== step) fail(`${kpi} was measured by ${r.step}, not ${step}: KTB_STEP=${step}`);
+  const lines = text(`autobuild/reports/${step}.md`).split('\n');
+  if (mayBeUnmeasured && r.value === null) {
+    if (r.pass !== false || String(r.reason ?? '').length < 15) fail(`${kpi}: not measured, and no reason`);
+    if (!lines.some((l) => l.startsWith(`${kpi}: not measured`))) fail(`the report needs a line "${kpi}: not measured …"`);
+    console.log(`tab3-checks: ${kpi} not measured: ${r.reason} (${r.at})`);
+    return;
+  }
   if (!(Number.isFinite(r.value) && r.value > 0)) fail(`${kpi}: not measured (${r.reason ?? r.value})`);
-  const { statementsNone, statementsOpen, plantedImportFound, importsOutside } = r.counts ?? {};
-  if (statementsNone === undefined || statementsOpen === undefined) fail(`${kpi}: no statement counts`);
-  if (statementsNone !== statementsOpen) fail(`${kpi}: a page makes ${statementsOpen} statements, not ${statementsNone}`);
-  if (plantedImportFound !== true || importsOutside !== 0) fail(`${kpi}: the import check did not hold`);
-  if (r.pass !== r.value <= 1.05) fail(`${kpi}: pass is ${r.pass} at ${r.value}`);
+  const wrong = fault(r);
+  if (wrong) fail(`${kpi}: ${wrong}`);
+  if (r.pass !== r.value <= most) fail(`${kpi}: pass is ${r.pass} at ${r.value}`);
   const verdict = r.pass ? 'target met' : 'target missed';
-  const line = text(`autobuild/reports/${step}.md`)
-    .split('\n')
-    .find((l) => l.startsWith(`${kpi}: ${r.value} `));
+  const line = lines.find((l) => l.startsWith(`${kpi}: ${r.value} `));
   if (!line?.includes(verdict)) fail(`the report needs a line "${kpi}: ${r.value} …" that says "${verdict}"`);
   console.log(`tab3-checks: ${kpi} ${r.value}, ${verdict} (${r.at})`);
 }

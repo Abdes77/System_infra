@@ -5,15 +5,14 @@ Commands: `ab` = `node autobuild/ab.mjs`, `t3` = `node autobuild/steps/tab3-chec
 **Never commit, and never edit a brief or plan.json, while an action is issued**: the gate counts it as the agent's change and fails the attempt (TAB3S03b, attempt 1).
 `ab pause` while the agent works, edit and commit after its gate, then `ab replan` and `ab resume`.
 
-**1. TAB1 comes in parts** (TAB7 is merged: 198232f0c). `notes.needs_tab1` of plan.json says for each step which steps of TAB1 it uses, and `t3 needs <step>` asks the committed code for them. 5e7165d3 (TAB1S01 to S09) is enough for every step up to S10b and S10a, in the order of the plan: no wait before S11. Then:
+**1. TAB1 comes in parts** (TAB7 is merged: 198232f0c). `notes.needs_tab1` of plan.json says for each step which steps of TAB1 it uses, and `t3 needs <step>` asks the committed code for them. With 854f2429d (TAB1S01 to S12) merged every step up to S13 can start in its turn, S11 to S13 too. Then:
 
 | Waits | For |
 | --- | --- |
-| S11, S12 | TAB1S10 (`tools/kpi/experiments.mjs`) |
-| S13, S14, S15 | TAB1S11 (attack suite, its required review and repairs), TAB1S12 (KTB 3) |
-| S16 | TAB1S13 (its documents) |
+| S14, S15 | TAB1S12b (a fresh list that callers share; its rule goes into kept.ts at the merge: TAB3-after-tab1.md, "The part to come"). Before S14, not after it: kept.ts is code, and code that changes after S14 makes its required review due again (point 6) |
+| S16 | TAB1S13 (its documents). When it brings code too, point 6 holds |
 
-`ab next` takes the steps in the order of plan.json and knows nothing of these needs. So **before the next step is issued** ask `t3 needs <next step>`: when it fails, `ab pause "waits for <step of TAB1>"` while the reviewer or builder before it still works (for the first wait: while the reviewer of S10a works). A missed pause costs the step its only rescue. The parts are merged as they are finished on TAB1's branch; do not wait for the last one when the next step needs less.
+`ab next` takes the steps in the order of plan.json and knows nothing of these needs. So **before the next step is issued** ask `t3 needs <next step>`: when it fails, `ab pause "waits for <step of TAB1>"` while the reviewer or builder before it still works (for the first wait, S14: while the reviewer of S13 works). A missed pause costs the step its only rescue. The parts are merged as they are finished on TAB1's branch; do not wait for the last one when the next step needs less.
 
 Then the gate as usual. **Gate failed while paused**: `ab resume`, start the next attempt, pause again at once (a pause for point 3 or 4 likewise). Passed: wait for the chain session's word, merge, do point 2, `t3 needs <next step>`, `ab resume`.
 
@@ -37,3 +36,5 @@ Then the gate as usual. **Gate failed while paused**: `ab resume`, start the nex
 - **TAB3's archive step moves only TAB3's files, by name**: `git mv` of `autobuild/steps/TAB3*`, `autobuild/steps/tab3-*`, `autobuild/reports/TAB3*` and TAB3's plan.json, state.json, SPEC.md, PLAN_REVIEW.md, failed/. Never the folders `steps` and `reports` as a whole. What is left of other tracks stays, also `autobuild/reports/previewmain.review.md`.
 - **No check reads them as its own.** tab3-checks.mjs refuses a step or run that is not `TAB3S…`, for `verified`, `report`, `found`, `reading`, `review-f`, `added-only`. It reads TAB1's reports in one place only, `needs`, from `autobuild/reports` or `autobuild/archive/TAB1/reports`.
 - **When TAB1's closing commit is merged**, git sees TAB1's `plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md` move from `autobuild/` into its archive, and may move or delete TAB3's files of the same names with them. After the merge, before the commit: the four files under `autobuild/` are TAB3's, byte for byte as before (`git show HEAD:autobuild/plan.json | diff - autobuild/plan.json`, and so on), and those under `autobuild/archive/TAB1/` are TAB1's.
+
+**A missed target in TAB3S15** (KTB 3 or KTB 4 recorded as missed, or KTB 4 not measured): the gate lets it through because the record is honest, not because it is enough. Before "ready" the session plans one repair (a step with its own review), measures again, and only then closes, with what is still missed said plainly in the pull request and in the message (CHAIN.md, step 7).

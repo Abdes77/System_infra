@@ -7,15 +7,15 @@
 ## Read
 
 - autobuild/steps/TAB3-common.md ("What always holds")
-- tools/kpi/experiments.mjs, tools/kpi/experiments-child.ts and tools/kpi/test/experiments.test.ts (made by TAB1S10, not there when this brief was written: own database, children kept alive, kills, seed, deadline, log row); tools/kpi/feed-hooks.mjs and feed-loader.mjs (a module loader hook)
+- tools/kpi/experiments.mjs, tools/kpi/experiments-child.ts and tools/kpi/test/experiments.test.ts (TAB1S10 and S12: the table `KPIS` with `target`, `parts`, `measure`, `run`, `step`; the KPIs of one `run` share the database `erp_experiments_kpi` and a deadline of `DEADLINES_S`; children kept alive that answer the calls of `OPS`, kills, seed, `saveReading`); tools/kpi/feed-hooks.mjs and feed-loader.mjs (a module loader hook)
 - tools/kpi/experiment-rules/{histories,judge,faults,random}.mjs (made by TAB7: the pure histories; reuse the generator's parts and the judge's rules where they fit)
 - the exports of packages/server/src/experiments/index.ts and packages/server-admin/src/experiments/index.ts; packages/server-admin/test/experiments/apply-kinds.ts
 
 ## Owns
 
 - repairs in the product files of this track, see "A broken rule"
-- the first thing: TAB1's harness was written while a seam opened the gates, and TAB3S04 took the seam away. Its children go through the real gate with the stand-in kinds; where one of them does not start a test, repair the harness's kinds or drafts (what is in use has to be version `a`), never the gate
-- tools/kpi/experiments.mjs (an entry and lines), tools/kpi/experiments/{guard-histories,guard-judge,guard-faults}.mjs and tools/kpi/experiments-guard-child.ts (new; follow the folder TAB1 or TAB2 chose if there is one); tools/kpi/test/experiments-guard.test.ts (new); docs/KPI_LOG.md, autobuild/kpi.json by the command
+- the first thing: run KTB 1 and KTB 2 once. Since the merges their children pass the real gates with the stand-in kinds (`versionsFor` names `a` as the kinds have it in use), and S08a to S10b changed the stores since; where a child does not start a test, repair the harness's kinds or drafts, never the gate
+- tools/kpi/experiments.mjs: the entry `KTB7` with a `run` and a deadline of its own, and in `parseArgs` the new options (`--fault` takes today only the two of KTB 2, `--history`, `--close-found`, `--figures`); KTB 1 to 4 measure what they measured; tools/kpi/experiments/{guard-histories,guard-judge,guard-faults}.mjs and tools/kpi/experiments-guard-child.ts (new); tools/kpi/test/experiments-guard.test.ts (new); docs/KPI_LOG.md, autobuild/kpi.json by the command
 
 ## Do not change
 
@@ -32,7 +32,7 @@
 - **Twelve faults**, `--fault <name>` and `--fault all`: each is a small change of the source, made by a loader hook in the children only (`{ file, find, replace }`; it fails when `find` is not there exactly once) or a function replaced in the measurement's database: 1 the start ignores the rev, so a draft replaced after the amounts were shown starts; 2 a kind applies in *staff first*; 3 a stage past the share limit passes; 4 a mode changed while a winner waits applies it; 5 a touch is counted and drops nothing; 6 the new revision is written before the versions were checked; 7 the watch is confirmed although a return failed; 8 the apply is recorded in a second transaction; 9 an undo overwrites a later change of staff; 10 units are drawn and noted while the test is paused; 11 a list older than 10 seconds is used; 12 a tenant that loses the feature keeps the version.
   Faults run four at a time; each stops at the first broken history and prints rule, seed and history number. A fault that no history finds within 1,000 is exit 1. A run with a fault records no reading and no finding. Each fault gets histories in which its situation occurs (the generator takes a wish list), and `--fault all` has a deadline of 800 s of its own, at which it cleans up and names the faults not found.
 
-- From TAB3S07 (autobuild/reports/TAB3S07.md, findings and "Plan changes needed"): the event "start with confirmation" sends the `amounts`; the judge counts, as a figure of its own and not as a broken rule, a page or a tenant that gets nothing in the situation of finding 5.
+- **From TAB3S07 and S09b**: the event "start with confirmation" sends the `amounts` of the refusal. A list that stops the old version while the allowed winner is watched: after the recheck nobody may get nothing (the winner stands in, counted where the unit was drawn), and the judge calls anything else rule 7; from the save to the recheck a tenant gives nothing, which is no broken rule but a figure of its own in the reading, as is the time after a return to an old version the list stops. The generator makes this list often enough in both homes that each of the three occurs.
 
 ## Done when
 

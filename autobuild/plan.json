@@ -40,7 +40,7 @@
       "TAB3S16": "the package"
     },
     "needs_tab1": {
-      "_": "steps: the parts of TAB1 whose committed code tab3-checks.mjs needs asks for (its table MERGED). TAB1S08c stands for everything up to b8be7dfb; TAB1S09a and TAB1S09 came with 5e7165d3.",
+      "_": "steps: the parts of TAB1 whose committed code tab3-checks.mjs needs asks for (its table MERGED). TAB1S08c stands for everything up to b8be7dfb; TAB1S09a and S09 came with 5e7165d3, TAB1S10 with 09d8a15a6, TAB1S11 and S12 with 854f2429d. Still to come: TAB1S12b and TAB1S13.",
       "TAB3S02c": {
         "steps": [
           "TAB1S08c"
@@ -104,9 +104,10 @@
       },
       "TAB3S09a": {
         "steps": [
-          "TAB1S08c"
+          "TAB1S08c",
+          "TAB1S11"
         ],
-        "uses": "the fleet part and its list of steps"
+        "uses": "the fleet part and its list of steps, with mend-index of TAB1S11 as the last"
       },
       "TAB3S09b": {
         "steps": [
@@ -124,21 +125,24 @@
         "steps": [
           "TAB1S08c",
           "TAB1S09a",
-          "TAB1S09"
+          "TAB1S09",
+          "TAB1S11"
         ],
-        "uses": "the group experiments of the admin contract, its handlers, the three permissions, noteStaffRead (merged with 5e7165d3: the step can start in its turn)"
+        "uses": "the group experiments of the admin contract, its handlers, the three permissions, noteStaffRead; permissions.test.ts, whose list of procedures grows, and the redaction of a test's words in the staff audit (all merged: the step can start in its turn)"
       },
       "TAB3S11": {
         "steps": [
           "TAB1S08c",
-          "TAB1S10"
+          "TAB1S10",
+          "TAB1S12"
         ],
-        "uses": "tools/kpi/experiments.mjs with its children, kills and database"
+        "uses": "tools/kpi/experiments.mjs with its table of KPIs, runs and deadlines, its children, kills and database"
       },
       "TAB3S12": {
         "steps": [
           "TAB1S08c",
-          "TAB1S10"
+          "TAB1S10",
+          "TAB1S12"
         ],
         "uses": "the same harness"
       },
@@ -149,29 +153,31 @@
           "TAB1S11",
           "TAB1S12"
         ],
-        "uses": "the attack suite and permissions.test.ts with their required review, KTB 3"
+        "uses": "the attack suite and permissions.test.ts with their required review, KTB 3; TAB1S12b is not needed"
       },
       "TAB3S14": {
         "steps": [
           "TAB1S09",
           "TAB1S10",
           "TAB1S11",
-          "TAB1S12"
+          "TAB1S12",
+          "TAB1S12b"
         ],
-        "uses": "all code of TAB1, so that nothing but documents changes after this review"
+        "uses": "all code of TAB1, so that nothing but documents changes after this review; the rule of TAB1S12b goes into kept.ts, which this review reads"
       },
       "TAB3S15": {
         "steps": [
           "TAB1S09",
           "TAB1S10",
           "TAB1S11",
-          "TAB1S12"
+          "TAB1S12",
+          "TAB1S12b"
         ],
-        "uses": "the same; the review reports that the record lines in docs/DECISIONS.md name"
+        "uses": "the same, and KTB 4, which misses its target with fresh before TAB1S12b; the review reports that the record lines in docs/DECISIONS.md name"
       },
       "TAB3S16": {
         "steps": [
-          "TAB1S12",
+          "TAB1S12b",
           "TAB1S13"
         ],
         "uses": "its sections in ARCHITECTURE, HOWTO, BUILD_REPORT and UI_DEFERRED"
@@ -183,15 +189,16 @@
       "whole": "TAB3S14"
     },
     "pauses": [
-      "The first wait is before TAB3S11 (TAB1S10): pause while the reviewer of TAB3S10a works, unless TAB1S10 is merged by then. Later ones: TAB3-session.md, point 1. A gate that fails while paused: resume, run the attempt, pause again."
+      "With 854f2429d merged no step up to TAB3S13 waits. The first wait is before TAB3S14 (TAB1S12b): pause while the reviewer of TAB3S13 works, unless TAB1S12b is merged by then. Then S16 (TAB1S13): TAB3-session.md, point 1. A gate that fails while paused: resume, run the attempt, pause again."
     ],
     "after_merge": [
       "Resolve by CHAIN.md, \"Rules that keep parallel tracks from colliding\"; both sides of every shared list stay. Counts are not lists: in packages/db/test/tenant-tables.test.ts the number of `keep` tables is what the merged side has plus one (TAB1 has 41 and 39, so 42 and 40; TAB2 adds its own).",
       "packages/db/test/experiments-functions.test.ts of TAB1 holds `EXPERIMENT_TABLE_RIGHTS`, one line per table `platform.experiment*` with the rights of erp_client expected on it: the merge adds experiment_applies, experiment_kinds, experiment_limit_history and experiment_touches, `[]` each; nothing in it becomes less strict.",
       "`pnpm install`; `pnpm contract:record` and the merge line for packages/db/test/contract/platform-api.test.ts; `pnpm db:migrate` for dev, test and split (4300 to 4309 are applied after 4320 to 4322, which the migrator allows).",
       "Before `resume`: typecheck, lint, check; `pnpm test packages/db packages/server/test/isolation packages/server/test/experiments packages/server-admin/test/experiments packages/server-admin/test/restore packages/server-admin/test/export-delete`. A failure the merge caused is repaired there by one opus agent at high, not by the next step.",
-      "After the first part of TAB1 the briefs TAB3S02c to S16 and tab3-checks.mjs were compared with the code (23 December 2026), after TAB1S09 (5e7165d3) those it concerns. After each further part: autobuild/steps/TAB3-after-tab1.md, \"Each further part of TAB1\"; then `node autobuild/ab.mjs validate`.",
-      "A later migration of TAB1 (4306 to 4309) that touches `experiments_open` or the columns of `experiments` meets 4323: TAB3-after-tab1.md, point 3 of the second part."
+      "After the first part of TAB1 the briefs TAB3S02c to S16 and tab3-checks.mjs were compared with the code (23 December 2026), after TAB1S09 (5e7165d3) those it concerns, after TAB1S10 to S12 (854f2429d) the briefs TAB3S08a to S16 (24 December 2026). After each further part: autobuild/steps/TAB3-after-tab1.md, \"Each further part of TAB1\"; then `node autobuild/ab.mjs validate`.",
+      "A later migration of TAB1 (4306 to 4309) that touches `experiments_open` or the columns of `experiments` meets 4323: TAB3-after-tab1.md, point 3 of the second part.",
+      "TAB1S12b changes the cache in open.ts, which is kept.ts on this branch: open.ts keeps this branch's side, the rule goes into kept.ts in one place, KTB 4 is measured once after it (TAB3-after-tab1.md, \"The part to come\")."
     ],
     "outline": [
       "Steps S11 of the outline is S11, S12 and S14 here, its S12 is S12 and S13, its S13 is S15 and S16. TAB3S07 and TAB3S14 carry the two required reviews (design section 9 names them TAB3S07 and TAB3S11).",
@@ -219,7 +226,7 @@
     },
     "lock_order": "One list for every transaction, in TAB3-common.md; the briefs of S02c, S03c, S04, S05, S08a, S08b, S09a and S10a point to it. TAB1's start takes the row before the subject; TAB3S04 turns it round before anything else takes both.",
     "gates": "No step runs plan.verify in its gate: a full run takes longer than 1,000 s, and the limit is never raised. **Every step runs one full `pnpm verify` to its end before it reports, those that add only tests, tools or documents too** (CLAUDE.md: \"Run `pnpm verify` before you report a step\"; asked for in the plan review, C10, and not cut). tab3-verify.sh compacts a bloated erp_test first, and `tab3-checks.mjs verified <step>` compares exit code, seconds, number of test files and the code that run saw. The two required reviews run it again when they changed code. The full run is also part of TAB3S15 and of closing.",
-    "kpi_readings": "The gates of TAB3S11 to S15 measure again themselves. The last readings in autobuild/kpi.json are those of the gate of TAB3S15, and TAB3S16 copies from there.",
+    "kpi_readings": "The gates of TAB3S11, S12, S14 and S15 measure KTB 7 to KTB 9 again themselves; KTB 3 and KTB 4 are read from the record in docs/acceptance/experiments.json. The last readings in autobuild/kpi.json are those of the gate of TAB3S15, and TAB3S16 copies from there.",
     "protect": "A path that does not exist makes ab.mjs protect nothing at all (git add fails for the whole list), so a step protects only paths that are there when it starts; files of other tracks that may be missing are watched by `tab3-checks.mjs untouched`.",
     "differences": [
       {
@@ -337,6 +344,18 @@
       {
         "what": "Design 7.4 records staff who read a tenant's test; decide and undo move one and show it.",
         "briefs": "S10a: applies.list, decide and undo with a tenantId await noteStaffRead first."
+      },
+      {
+        "what": "Design 5.1, line 8, gives nothing when `a` is refused; a list for the tenants' kinds is not held against their tests when it is saved, so a unit of `a` could get nothing for the 14 days in which an allowed winner is watched (open finding 5 of TAB3S07).",
+        "briefs": "S09b, taken by default (a line in docs/DECISIONS.md): the watched winner stands in for an old version that a limit refuses, in chooseVersion, never while the test is off, returning or paused; no test ends early, so the watch and the return stay. S10b words the alert for it, S11 judges it, S14 reviews it."
+      },
+      {
+        "what": "modeKeyOf takes the family of a key automation:… from the key, and defineTestKind lets such a kind name another family (review of TAB3S07).",
+        "briefs": "S08b: defineTestKind refuses it."
+      },
+      {
+        "what": "Low findings that stay open after TAB3S07 and TAB1S11: 10 seconds twice, a late note; a platform count under a tenant's test, no limit on what a tenant's process can write.",
+        "briefs": "S14 judges the first two, S13 the others: a repair with a case, or a line in autobuild/FINDINGS.md."
       }
     ],
     "acceptance_list": "KTB 7 to KTB 9 stay out of tools/accept/suites.json, as KTB 1 to KTB 4: with extras it stands at 16,200 of 16,200 s.",
@@ -344,8 +363,8 @@
     "validate_warning": "\"The last step should be kind accept\": acceptance comes before the documents on purpose; TAB3S16 changes no code and its gate proves it.",
     "tab2": "Neither track waits. Whichever merges second connects verdictOfTest and tenantVerdictOfTest (one marked line per home) and runs KTB 7 and KTB 8 with --figures stored. `reportOf` is asked inside the transaction of an apply: it takes the connection as an argument.",
     "tab1_parts": {
-      "here": "5e7165d3 (TAB1S01 to S09). Buildable with it, in the order of plan.steps: every step up to S10b and S10a.",
-      "waits": "S11 and S12 for TAB1S10; S13 to S15 for TAB1S11 and S12; S16 for TAB1S13.",
+      "here": "854f2429d (TAB1S01 to S12). Buildable with it, in the order of plan.steps: every step up to TAB3S13.",
+      "waits": "S14 and S15 for TAB1S12b; S16 for TAB1S13.",
       "reviews": "TAB3S07 needs none of the waiting parts and keeps its place. What a later merge of TAB1 changes in the files it reviewed is read by the required review of TAB3S14, whose brief says how; so all code of TAB1 is merged before that step begins.",
       "run_files": "autobuild/steps/TAB1*, tab1-* and autobuild/reports/TAB1* stay on this branch until TAB1's closing commit moves them (TAB3-session.md, point 8)."
     },
@@ -353,7 +372,7 @@
     "failed_attempts": {
       "TAB3S03b": "Attempt 1 failed because the track session itself committed a change of a brief while the step was issued, which the gate counted as the builder's; the builder made no fault. TAB3-session.md says how to avoid it."
     },
-    "rules_open": "TAB3S05, S06a and S06b may add a missing rule in packages/experiment-rules (src/policy.ts, src/index.ts and their two tests), as TAB3-common.md and Q43 ask; every other file of the package stays protected one by one, and the gate runs its tests, KTB6 and the planted faults. Attempt 1 of TAB3S05 failed because the plan protected the whole folder: a fault of the plan. The session put the builder's own edits back from its transcript."
+    "rules_open": "Every builder of TAB3S05, S06a, S06b and of TAB3S08a to S10b, and TAB3S13, may add a missing rule in packages/experiment-rules (src/policy.ts, src/index.ts and their two tests), as TAB3-common.md and Q43 ask; every other file of the package stays protected one by one, and the gate runs its tests, KTB6 and the planted faults. TAB3S09b also opens src/guard.ts, src/contract.ts, test/guard.test.ts, test/cases-run.ts, test/cases/guard.json and test/histories.json for the one line it adds to chooseVersion; tab3-checks.mjs added-only shows that no existing case changed. The reviews TAB3S07 and TAB3S14 may repair the whole package. In S11, S12, S15 and S16 it is closed. Attempt 1 of TAB3S05 failed because the plan protected the whole folder: a fault of the plan. The session put the builder's own edits back from its transcript."
   },
   "requirements": {
     "Q43.301": "Tables of modes, limits with history, applies and touches, return_wanted on both experiments tables; the client role reads only through experiment_policy and reports through experiment_touch",
@@ -397,6 +416,13 @@
       "target": "p95 <= 1.05 x; 0 statements added",
       "how": "node tools/kpi/experiments.mjs --only KTB3 --gate (statements added stop the step; a miss of the ratio is reported as a miss)",
       "step": "TAB3S13"
+    },
+    {
+      "id": "KTB4",
+      "name": "Asking for a version at 10,000,000 units, again on this track's cache (kept.ts)",
+      "target": "p95 <= 10 ms with the kept list and with a fresh one",
+      "how": "node tools/kpi/experiments.mjs --only KTB4 --part ask --gate (after the merge of TAB1S12b; a miss is reported as a miss)",
+      "step": "TAB3S15"
     },
     {
       "id": "K1",
@@ -1710,6 +1736,18 @@
           "timeout_s": 60
         },
         {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
         },
@@ -1753,7 +1791,42 @@
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
-        "packages/server-admin/test/experiments/stories.test.ts"
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.json",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json"
       ],
       "skip_verify": true
     },
@@ -1818,6 +1891,18 @@
           "timeout_s": 60
         },
         {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
         },
@@ -1861,7 +1946,42 @@
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
-        "packages/server-admin/test/experiments/stories.test.ts"
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.json",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json"
       ],
       "skip_verify": true
     },
@@ -1904,6 +2024,18 @@
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
           "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1949,25 +2081,61 @@
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
-        "packages/server-admin/test/experiments/stories.test.ts"
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.json",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json"
       ],
       "skip_verify": true
     },
     {
       "id": "TAB3S09b",
-      "title": "The watch of a tenant's tests in the hourly job",
+      "title": "The watch of a tenant's tests in the hourly job, and a watched winner in place of an old version that a limit stops",
       "milestone": "M4",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A job that takes things back inside every tenant, with the platform possibly out of reach, is tenant isolation and concurrency, so opus at high; its independent review is the required one of TAB3S14.",
+      "why": "A job that takes things back inside every tenant, with the platform possibly out of reach, and one line in the order of the guard are tenant isolation, concurrency and a hard limit, so opus at high; the line has its own property, two planted faults and KTB 6 in the gate, and the independent review of all of it is the required one of TAB3S14.",
       "depends_on": [
         "TAB3S08b",
         "TAB3S09a"
       ],
       "covers": [
         "Q43.309",
-        "Q43.310"
+        "Q43.310",
+        "Q43.305"
       ],
       "checks": [
         {
@@ -2000,6 +2168,30 @@
         },
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/experiments tools/kpi/test/experiment-rules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs added-only TAB3S07 packages/experiment-rules/test/guard.test.ts packages/experiment-rules/test/cases/guard.json packages/experiment-rules/test/histories.json packages/experiments/test/page-run.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs names docs/DECISIONS.md '- TAB3S09b (taken by default'",
           "timeout_s": 60
         },
         {
@@ -2046,7 +2238,42 @@
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
-        "packages/server-admin/test/experiments/stories.test.ts"
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases/forecast.json",
+        "packages/experiment-rules/test/cases/lead.json",
+        "packages/experiment-rules/test/cases/limits.json",
+        "packages/experiment-rules/test/cases/move.json",
+        "packages/experiment-rules/test/cases/split.json",
+        "packages/experiment-rules/test/cases/verdict.json",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json"
       ],
       "skip_verify": true
     },
@@ -2084,6 +2311,18 @@
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
           "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -2133,7 +2372,41 @@
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
         "packages/server-admin/test/experiments/stories.test.ts",
-        "packages/experiment-rules",
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.json",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json",
         "packages/server"
       ],
       "skip_verify": true
@@ -2174,6 +2447,18 @@
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
           "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -2223,7 +2508,41 @@
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
         "packages/server-admin/test/experiments/stories.test.ts",
-        "packages/experiment-rules",
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.json",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json",
         "packages/server/src/experiments"
       ],
       "skip_verify": true
@@ -2533,6 +2852,18 @@
           "timeout_s": 60
         },
         {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
         },
@@ -2579,7 +2910,42 @@
         "packages/server-admin/test/experiments/guard",
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
-        "packages/server-admin/test/experiments/stories.test.ts"
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.json",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json"
       ],
       "skip_verify": true
     },
@@ -2664,6 +3030,18 @@
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
           "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -2775,6 +3153,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "node autobuild/steps/tab3-checks.mjs reading TAB3S15 KTB4",
+          "timeout_s": 60
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 1500
         },
@@ -2815,7 +3197,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "for k in KTB3 KTB7 KTB8 KTB9; do node tools/checks/kpi-log.mjs $k || exit 1; done",
+          "cmd": "for k in KTB3 KTB4 KTB7 KTB8 KTB9; do node tools/checks/kpi-log.mjs $k || exit 1; done",
           "timeout_s": 120
         },
         {
@@ -2835,7 +3217,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S15 'Rule 14:' 'Settled details:' 'Found:' 'KTB3:' 'KTB7:' 'KTB8:' 'KTB9:' 'K1:' 'K2:' 'K4:' 'Deploy:' 'Not verified:'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S15 'Rule 14:' 'Settled details:' 'Found:' 'KTB3:' 'KTB4:' 'KTB7:' 'KTB8:' 'KTB9:' 'K1:' 'K2:' 'K4:' 'Deploy:' 'Not verified:'",
           "timeout_s": 120
         }
       ],

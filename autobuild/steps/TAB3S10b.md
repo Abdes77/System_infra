@@ -16,7 +16,7 @@ Staff are told when a winner waits, was put into use, went back, turned worse or
 
 ## Interfaces
 
-This step reads tables and events, nothing of the procedures of TAB1S09 (packages/server-admin/src/procedures/experiments.ts, merged). A stop by staff is the outcome `stopped` with the code `by_staff`, no return. A text that says where to look points to the test by its id, never to a procedure of TAB3S10a, which is built after this step.
+This step reads tables and events, nothing of the procedures (packages/server-admin/src/procedures/experiments.ts). A stop by staff is the outcome `stopped` with the code `by_staff`, no return. A text that says where to look points to the test by its id, never to a procedure of TAB3S10a, which is built after this step.
 
 | Code | Severity | True while |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ This step reads tables and events, nothing of the procedures of TAB1S09 (package
 | `experiment_returned` | warning | a test ended as `returned` in the last 7 days |
 | `experiment_worse` | warning | a watched winner has an event `worse` since `watch_from`; for a tenant's test the code `engine.worse` in the last 24 hours |
 | `experiment_undo_blocked` | warning | an apply that was not undone has `undo_refused_at` in the last 7 days (whenever it was applied); for a tenant's the code `engine.undo_blocked` in the last 7 days |
-| `experiment_none_allowed` | critical | a touch of version `a` in the last hour, any kind, with or without a test: nothing was given |
+| `experiment_none_allowed` | critical | a touch of version `a` in the last hour whose code does not begin `engine.`, any kind, with or without a test (what the text says: below) |
 | `experiment_watch_silent` | critical | an open platform test watched by the engine has `watched_until` in the past, or null and was started more than 5 minutes ago |
 
 - A rule reads everything of the platform, in a test also the rows of the files beside it: `ctx.tenantIds`, when given, restricts the rows of tenants, and the tests look only at their own keys.
@@ -34,11 +34,13 @@ This step reads tables and events, nothing of the procedures of TAB1S09 (package
 - A tenant's silent watch has no rule: `watched_until` lies in the tenant and rules read platform tables only. It is safe by itself (after 3 hours `a` is given), and a job that fails raises `jobs_failing`. Write this into the file's comment and into the report.
 - `experiment_none_allowed` is raised by a refusal only: a failed read counts no touch (TAB3S06a).
 
-- From TAB3S07 (autobuild/reports/TAB3S07.md, findings and "Plan changes needed"): the alert that nothing could be given out is the only sign of finding 5 (a tenant's list stops the old version `a` while the test is paused); a case raises it for exactly that.
+- **What `experiment_none_allowed` says.** A limit refused the old version. Without an open test, while one runs or waits, and while a test is paused (from the save of a tenants' list to the next hourly run), nothing was given then. Only while a winner is watched the winner stands in (`chooseVersion` since TAB3S09b): people are served, but there is nothing to go back to, and a return would leave them with nothing. The tables cannot tell the two apart, so one text says both, and what to do: change the list, or put a version into use that keeps it. It is the only sign of finding 5 of TAB3S07: a case for each of the two, with a tenant's index row in `watching`.
+- The codes `engine.worse` and `engine.undo_blocked` name the winner (TAB3S09b); no other rule counts them as refusals.
 
 ## Done when
 
 - `needs TAB3S10b` passes; `pnpm test packages/server-admin/test/fleet` passes
+- the gate runs the tests of `packages/experiment-rules`, KTB 6 and its planted faults in any case; a rule you need is added there (TAB3-common.md, "Rules"), never written into a file of this step
 - `experiment-alerts.test.ts` has for each rule: the condition at its border and none beside it; platform and tenant; key and params; no unfilled placeholder in title or body; one email for a warning and a critical one; the alert resolves when the condition goes; a mark planted in kind, subject and content is in no alert; the plan of each statement uses an index on 10,000 touches and 1,000 tests
 - the three phases and one full `pnpm verify` exit 0; the report has `Verify: exit 0 in <n> s`, `Rule 14:`, `Settled details:`, `For later steps:`
 

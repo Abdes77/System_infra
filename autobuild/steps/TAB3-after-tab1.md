@@ -31,9 +31,25 @@ Four cases of the frozen `sql-isolation.test.ts` pass their 5 s limit under `pnp
 
 `setTenantShares` answers `{ stage, rev }` since TAB1S09. No migration of TAB1 beside 4302 (permissions) came with it, so 4323 stands as it is.
 
+## The third part: 09d8a15a6 (TAB1S10) and 854f2429d (TAB1S11, S12) (compared on 24 December 2026)
+
+| From | Point | Brief |
+| --- | --- | --- |
+| TAB1S10 | its harness opened the gates; its versions `a` are now what the stand-ins have in use | the merge; S11 (run KTB 1 and 2 first) |
+| TAB1S11 | the tick step `mend-index`, last; `mendIndexRows` answers `{ units, left }`; `walkTenants` takes `withFeature` | S09a |
+| TAB1S11 | name, subject and key of `experiments.create` are `[redacted]` in the staff audit | S10a, S13 (attack 25) |
+| TAB1S11 | permissions.test.ts holds the whole list of `experiments.*` | S10a |
+| TAB1S11 review | nothing limits how many index rows and units a tenant's process writes | S13, "To judge" |
+| TAB1S12 | KTB 3 (628 s) and KTB 4 `--part ask` (158 s, 15 GB free): names, flags, times | S12, S13, S15 |
+| TAB1S12 | KTB 4 with `fresh` misses (25.87 ms, limit 10) until TAB1S12b | S12 (not repaired there), S14, S15 (need it) |
+
+## The part to come: TAB1S12b
+
+It changes `packages/server/src/experiments/open.ts`: callers of `fresh` that ask while a read runs wait together for one next read, which begins after they asked. **On this branch that cache is kept.ts** (`begin` and `answerOf`, asked for policy, switches, currencies and features too), and open.ts only names what is read. So in the merge open.ts keeps this branch's side, and the rule goes into kept.ts, in one place, for all caches: a caller of `fresh` never gets a read that began before it asked; a failed read throws for all who waited, and the next begins anew; `withinMs` lets one caller give up while the read goes on for the others; reads stay numbered in the order they began, so an older answer never replaces a newer one; `forget` still leaves a running read without a slot. TAB1's cases in open.test.ts are taken over as they are and pass, with one case more for `policyOf`; then the tests of point 2 of TAB3-session.md and KTB 4 once (`KTB_STEP=TAB1S12b node tools/kpi/experiments.mjs --only KTB4 --part ask --gate`), because the reading that comes with the merge is of other code. TAB3S14's reviewer reads the rule (its brief says so).
+
 ## Each further part of TAB1 (for the agent of TAB3-session.md, point 2)
 
-1. Compare the briefs that waited for it with the code: S11 and S12 after S10; S13 to S15 after S11 and S12; S16 after S13. Follow the code, never change what is required, then `node autobuild/ab.mjs validate`.
+1. Compare the briefs that waited for it with the code: S14 and S15 after S12b; S16 after S13. Follow the code, never change what is required, then `node autobuild/ab.mjs validate`.
 2. **`passGatesForTests` is gone here since TAB3S04.** Tests and harnesses that TAB1S10 to S12 bring may import it, or start tests with stand-in kinds whose version `a` is not what is in use. Repair them in the merge as TAB3S04 did for store.test.ts; the seam does not come back.
 3. **A migration 4306 to 4309 runs before 4323 in a new database and after it in an old one.** 4323 drops `experiments_open` and makes it anew from 4303. When TAB1 repaired that function, the repair is lost in a new database, and in an old one it fails, because a column is missing. Then: a migration of this track with the next free number from 4325 on, which holds the repaired text **with** `return_wanted`; the file of TAB1 stays as it is, and when it cannot run on an old local database, that database is made anew. The same look for `experiments_guard` and every `platform.experiments` row type.
 4. TAB1's changes in store.ts, tenant-store.ts, close.ts, tick.ts and moves.ts meet those of S04 to S09b: the lock order, `rev`, `by` and "no second connection" of TAB3-common.md hold for what comes in too. `closing` stays `by: 'watch'`.
