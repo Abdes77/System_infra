@@ -36,6 +36,8 @@ import {
 import { asSent, contextOf, overHttp, REACHED, stubRouter } from './support.ts';
 
 const DAY = 86_400_000;
+/** Every feature a tenant may have. */
+const TENANT_FEATURES = FEATURE_KEYS.filter((key) => key !== 'admin.core');
 const AT_ONCE = 8;
 const CELL_MS = 120_000;
 const FULL = process.env.KAS_FULL === '1';
@@ -203,16 +205,19 @@ async function compare(
 /** The workspace in the state of a cell, seen by an app of its own (the state is cached per app). */
 async function appIn({ features, stage }: Cell): Promise<TestApp> {
   const all = features === 'all';
-  const keys = FEATURE_KEYS.filter((key) => key !== 'admin.core');
   // With `core` alone every quota is used up, so that its data is compared too.
   const quotas = Object.fromEntries(QUOTA_KEYS.map((key) => [key, all ? 1_000_000 : 5]));
-  await grant(ws.tenantId, Object.fromEntries(keys.map((k) => [k, all || k === 'core'])), {
-    'limits.enforce': 1,
-    'rate.tenant': 1_000_000,
-    'rate.user': 1_000_000,
-    'db.concurrent': 100,
-    ...quotas,
-  });
+  await grant(
+    ws.tenantId,
+    Object.fromEntries(TENANT_FEATURES.map((k) => [k, all || k === 'core'])),
+    {
+      'limits.enforce': 1,
+      'rate.tenant': 1_000_000,
+      'rate.user': 1_000_000,
+      'db.concurrent': 100,
+      ...quotas,
+    },
+  );
   const since = stage === 'ok' ? null : new Date(Date.now() - 15 * DAY);
   await platformApi('migrator').billing_set_past_due(ws.tenantId, since);
   return testApp({ router });
@@ -257,6 +262,8 @@ describe('KAS1: the same answer through both doors', () => {
       const ctx = seen as unknown as TenantContext;
       expect(ctx.user.id).toBe(userId);
       expect(ctx.runtime?.billing.stage).toBe(cell.stage);
+      const features = cell.features === 'all' ? TENANT_FEATURES : ['core'];
+      expect([...(ctx.runtime?.features ?? [])].sort()).toEqual([...features].sort());
 
       const calls = PROCEDURES.flatMap((p) => (inputs.get(p.path) ?? []).map((i) => ({ p, i })));
       const comparisons: Comparison[] = [];

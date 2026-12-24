@@ -12,6 +12,7 @@
 // Each case has a control: the same call works where it may. The mode staff set for everyone is
 // given to each call, for other test files change the shared row.
 import './faults.ts';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -174,7 +175,10 @@ describe('TAS8 attack cases (K1, docs/design/part-46.md 5.2)', () => {
 
     // Asked with its own name and the reason nobody should read, the search names another or none.
     const hidden = new Set([...noRow, ...never.map((n) => n.path)]);
-    for (const { path, why } of [...never, { path: rows.missing, why: 'Lists comments.' }]) {
+    // What the row taken away said of its procedure: the catalog of rows itself still has it.
+    const taken = allRules().get(rows.missing);
+    if (!taken || taken.class === 'never') throw new Error(`${rows.missing} has no row to take`);
+    for (const { path, why } of [...never, { path: rows.missing, why: taken.about }]) {
       const found = findActions(ownerA, { query: `${path} ${why}` });
       expect(
         found.filter((action) => hidden.has(action.path)).map((action) => action.path),
@@ -238,8 +242,11 @@ describe('TAS8 attack cases (K1, docs/design/part-46.md 5.2)', () => {
         expect(await run(ctx, path, { userId: ownerId }), who).toEqual(NOT_FOUND);
       }
 
-      // The records, by id, by name and in lists.
-      expect(await run(ctx, 'records.get', { typeId, id: recordId }, 'none'), who).toEqual(got);
+      // The records, by id, by name and in lists. A's answers as an id or a name that nobody has:
+      // that it exists is not said either.
+      for (const id of [recordId, newId()]) {
+        expect(await run(ctx, 'records.get', { typeId, id }, 'none'), who).toEqual(got);
+      }
       for (const [path, input] of [
         ['records.list', { typeId, limit: 50 }],
         ['records.labels', { typeId, ids: [recordId] }],
@@ -255,7 +262,9 @@ describe('TAS8 attack cases (K1, docs/design/part-46.md 5.2)', () => {
         expect(await run(ctx, path, input), `${who}, ${path}`).toEqual(NOT_FOUND);
         expect(await cardOf(ctx, path, input), `${who}, ${path}`).toEqual(HIDDEN);
       }
-      expect(await resolveName(ctx, typeId, label), who).toEqual(named);
+      for (const name of [label, `${label} of nobody`]) {
+        expect(await resolveName(ctx, typeId, name), who).toEqual(named);
+      }
     }
     // B's session is none on A's address.
     for (const [path, input] of [
@@ -324,9 +333,10 @@ describe('TAS8 attack cases (K1, docs/design/part-46.md 5.2)', () => {
     const permit: Permit = { source: 'words', changes: [{ ...change, used: false }] };
     expect(permitCovers(permit, change)).toBe(0);
     const rule = ruleOf(path);
+    if (rule?.class !== 'never') throw new Error(`${path} has no row of class never`);
     for (const mode of MODES) {
       const decided = decide({
-        class: rule?.class ?? 'never',
+        class: rule.class,
         mode,
         autosave: true,
         askBeforeSaving: false,
