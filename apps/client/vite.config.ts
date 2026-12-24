@@ -25,10 +25,13 @@ function chunkName(chunk: { facadeModuleId?: string | null }): string {
 /**
  * Two files for what the first load always needs and few releases change: the packages of
  * `node_modules`, and `@erp/ui`. Without them the main chunk holds most of the libraries beside the
- * build id, so every release made each browser load them again (118.6 of 318.5 kB; now 21.3 of
- * 311.0). Not one file for the whole first load: that is smaller still (302.9 kB), but it holds the
- * build id, every lazy chunk names it, and each release would replace the whole client
- * (docs/DECISIONS.md, order 185).
+ * build id, so every release made each browser load them again (133 of 329 kB; now 22 of 319). Not
+ * one file for the whole first load: that is smaller still, but it holds the build id, every lazy
+ * chunk names it, and each release would replace the whole client (docs/DECISIONS.md, order 185).
+ *
+ * `runtime`: the lazy `AnswerScreen` shares code with the runtime's index, so the bundler would cut
+ * the runtime in two files that compress worse. This keeps the index and what it imports
+ * statically, all of it needed at the start, in one chunk; dynamic imports stay lazy.
  */
 const SHELL = [
   { name: 'vendor', tags: ['$initial' as const], test: /[\\/]node_modules[\\/]/, priority: 2 },
@@ -38,6 +41,7 @@ const SHELL = [
     test: /[\\/]packages[\\/]ui[\\/]src[\\/]/,
     priority: 1,
   },
+  { name: 'runtime', test: /\/packages\/runtime\/src\/index\.ts$/ },
 ];
 
 /** Serves the catalogs of `@erp/i18n` as `/locales/<lang>.json`, in development and in the build. */

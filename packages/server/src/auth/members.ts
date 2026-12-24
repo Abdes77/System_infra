@@ -2,7 +2,7 @@
 // library's server API (docs/ARCHITECTURE.md section 11). Handlers use these functions and never
 // the `auth` tables. A function that acts for a person takes the request's `headers` (their
 // session cookie): the library checks the session and the organization (id = tenant id).
-import { authDb } from '@erp/db';
+import { authDb, platformApi } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import type { InvitationState } from './changes.ts';
 import { createAuth } from './index.ts';
@@ -224,7 +224,8 @@ export async function findMember(
 
 /**
  * Every pending invitation of the tenant, read from the library's own store in one read sized by
- * a count (as `listTenantMembers`). For a member only after the library allowed them to list them.
+ * a count (as `listTenantMembers`). For a member only after the library allowed them to list them;
+ * server code without a caller shows them to nobody (`invitationsOf`, `openInvitationsBy`).
  */
 async function pendingInvitations(
   tenantId: string,
@@ -429,6 +430,79 @@ export async function removeMember(
     body: { memberIdOrEmail: member.memberId, organizationId: tenantId },
   }).catch(refusal);
   return true;
+}
+
+/**
+ * Removes a user from the tenant for a caller without a session (the tenant's directory), through
+ * the library's store (`auth_member_delete`); the member id, or null when the user is no member.
+ * None of the library's hooks and checks run: the caller records `member.remove` and ends the
+ * sessions, and the only owner is removed too.
+ */
+export async function removeOrganizationMember(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<string | null> {
+  const member = await tenantMember(tenantId, userId, auth);
+  if (!member) return null;
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  await adapter.delete({ model: 'member', where: [{ field: 'id', value: member.memberId }] });
+  return member.memberId;
+}
+
+/** An invitation as the audit log names it. */
+export interface InvitationRef {
+  id: string;
+  email: string;
+}
+
+/**
+ * The pending invitations of the tenant to the user's address, or none when none of them is open. An
+ * open one lets a person who is no member sign in and join. Server code; it needs no session.
+ */
+export async function invitationsOf(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+): Promise<InvitationRef[]> {
+  const { internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
+  const email = (await internalAdapter.findUserById(userId))?.email?.trim().toLowerCase() ?? '';
+  // Asked first: most people have none, and the list below is all of the tenant's.
+  if (email === '' || !(await platformApi().signin_invitation_open(tenantId, email))) return [];
+  return (await pendingInvitations(tenantId, auth))
+    .filter((invitation) => invitation.email.toLowerCase() === email)
+    .map(({ id, email: address }) => ({ id, email: address }));
+}
+
+/**
+ * Cancels those of `invitations` that are still pending, as the library's own cancellation does, and
+ * returns them; the caller records `invitation.cancel`.
+ */
+export async function cancelInvitations(
+  invitations: readonly InvitationRef[],
+  auth?: ClientAuth,
+): Promise<InvitationRef[]> {
+  const cancelled: InvitationRef[] = [];
+  for (const invitation of invitations) {
+    if (await moveInvitation(invitation.id, 'pending', 'canceled', auth))
+      cancelled.push(invitation);
+  }
+  return cancelled;
+}
+
+/** The address of an invitation of the tenant that was cancelled, or null for any other. */
+export async function cancelledInvitation(
+  tenantId: string,
+  id: string,
+  auth?: ClientAuth,
+): Promise<InvitationRef | null> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const found = await adapter.findOne<LibraryInvitation & { organizationId: string }>({
+    model: 'invitation',
+    where: [{ field: 'id', value: id }],
+  });
+  if (found?.organizationId !== tenantId || found.status !== 'canceled') return null;
+  return { id: found.id, email: found.email };
 }
 
 /** The tenants the signed-in user is a member of, with the hostname stored by provisioning. */

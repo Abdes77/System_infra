@@ -226,14 +226,23 @@ export const money = {
   },
 
   packs: {
-    list: impl.money.packs.list.handler(({ errors }) => mapped(errors, async () => packList())),
+    // Code, no tenant data; still a member's procedure, so it asks for his context like every other.
+    list: impl.money.packs.list.handler(({ context, errors }) =>
+      mapped(errors, async () => {
+        tenantContext(context);
+        return packList();
+      }),
+    ),
 
     status: impl.money.packs.status.handler(({ input, context, errors }) =>
       mapped(errors, () => packStatus(callContext(context), input?.legalEntityId)),
     ),
 
-    defaults: impl.money.packs.defaults.handler(({ input, errors }) =>
-      mapped(errors, async () => packDefaults(input.country)),
+    defaults: impl.money.packs.defaults.handler(({ input, context, errors }) =>
+      mapped(errors, async () => {
+        tenantContext(context);
+        return packDefaults(input.country);
+      }),
     ),
 
     apply: impl.money.packs.apply.handler(({ input, context, errors }) =>
