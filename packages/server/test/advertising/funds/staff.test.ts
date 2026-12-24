@@ -433,6 +433,11 @@ describe('funds staff: adjust', () => {
     const { db: other } = await rig.tenant();
     await fund(other, { currency: null });
     await expect(adjust(other, 1)).rejects.toMatchObject({ code: 'bad_input', path: 'currency' });
+    // The currency of the rows decides, whatever the funding row says.
+    await adjust(db, 1);
+    await fund(db, { currency: 'USD' });
+    expect(await adjust(db, 1)).toEqual({ leftMinor: 4 });
+    expect((await fundsRows(db, { limit: 1 })).rows).toMatchObject([{ currency: 'EUR' }]);
   });
 });
 
@@ -513,7 +518,9 @@ describe('funds staff: money put in renews', () => {
       ['2027-01', B, 'void'],
       ['2027-01', B - 10_000, 'draft'],
     ]);
-    expect((await db.read((tx) => unpaidCharges(tx)))[0]?.nextAt).toEqual(rig.now());
+    const [due] = await db.read((tx) => unpaidCharges(tx));
+    // The fee is that of today, on the smaller amount: 15% of 210.00.
+    expect(due).toMatchObject({ nextAt: rig.now(), feeBp: 1_500, feeMinor: 3_150 });
     await finishCharges(db, rig.deps());
     expect((await invoicesAt(rig.stripe, customer)).map(({ status }) => status)).toEqual([
       'void',

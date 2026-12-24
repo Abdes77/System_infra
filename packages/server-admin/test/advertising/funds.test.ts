@@ -214,9 +214,11 @@ describe('advertisingFunds.funds', () => {
       refundableMinor: mediaMinor,
       renew: false,
     });
-    expect(await ok('refund', { tenantId })).toEqual({ refundMinor: mediaMinor });
+    // An id in capitals is the same tenant; what is kept at Stripe has it as everywhere else.
+    const asked = { tenantId: tenantId.toUpperCase() };
+    expect(await ok('refund', asked)).toEqual({ refundMinor: mediaMinor });
     const { data: notes } = await stripe.creditNotes.list({ invoice: invoiceId });
-    expect(notes).toHaveLength(1);
+    expect(notes).toMatchObject([{ metadata: { tenantId } }]);
     expect(await ok('get', { tenantId }, support)).toMatchObject({
       refundableMinor: 0,
       ledger: { leftMinor: 0 },
@@ -224,8 +226,8 @@ describe('advertisingFunds.funds', () => {
     expect(await staffLog(owner.staffId)).toEqual([
       {
         action: 'advertisingFunds.funds.refund',
-        target: `tenant:${tenantId}`,
-        input: { tenantId },
+        target: `tenant:${asked.tenantId}`,
+        input: asked,
       },
     ]);
     // The change itself names the staff member in the tenant's log.

@@ -115,7 +115,10 @@ async function checkTenants(
   if (known.length < ids.length) throw errors.NOT_FOUND();
 }
 
-/** Opens the tenant for this request, which its own log then shows. */
+/**
+ * Opens the tenant for this request, which its own log then shows. The id as the database writes it,
+ * since a refund keeps it at Stripe.
+ */
 async function openTenant(
   context: AdminContext,
   errors: Errors,
@@ -123,7 +126,7 @@ async function openTenant(
   access: StaffTenantAccess,
 ): Promise<TenantDb> {
   await checkTenants(errors, [{ id: tenantId, path: 'tenantId' }]);
-  return staffTenantDb(context, tenantId, access, staffProcessRole());
+  return staffTenantDb(context, tenantId.toLowerCase(), access, staffProcessRole());
 }
 
 /** Answers what the engine refuses; `at`: where in the input the member it names stands. */
