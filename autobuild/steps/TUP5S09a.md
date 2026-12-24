@@ -1,0 +1,65 @@
+# TUP5S09a · Acceptance, first half: every reading on the finished source
+
+## Gate note
+
+The gate does not run `pnpm verify` (it takes longer here than the gate's 1,000 s; `autobuild/CHAIN_C.md` difference 8). It runs this step's own tests, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` 
+`node autobuild/steps/tup5-checks.mjs verified TUP5S09a`, which holds your full run to the source tree as it is. **You run the full `pnpm verify` once, to its end, alone, as the last thing**, when the rest of the report is written and no source file will change:
+
+1. `pg_ctlcluster 16 main start`; then, detached: `mkdir -p .tmp && setsid nohup node autobuild/steps/tup5-checks.mjs verify TUP5S09a >/dev/null 2>&1 &`
+2. Repeat until it prints `exit <code> in <n> s, tree <hash>`: `for i in $(seq 1 8); do tail -n 1 .tmp/TUP5S09a-verify.log | grep -qE '^exit [0-9]+ in' && break; sleep 30; done; tail -n 1 .tmp/TUP5S09a-verify.log`
+3. `exit 0`: add the line `Verify: exit 0 in <n> s` (the same `<n>`) to the report. Else find the failing test in the log, repair what this track caused, and run again. A test that failed only because the machine was busy: run it alone, write both runs into the report, run the
+   verify once more; fails it again, write `STATUS: BLOCKED` with the runs. A step is never closed over a failing test. On a retry first run `... verified TUP5S09a`: when it passes, the last run still holds.
+
+Nothing else runs beside a verify. No limit is raised, no test removed, skipped, retried or loosened. Tests that use the database run one command at a time. Report labels (`Rule 14:` and the others) stand at the start of a line, with no bullet and no bold. No process you started runs when you finish.
+Every test you add makes its own tenants and grants its own feature keys, and passes alone and in any order.
+
+## Outcome
+
+Every number of the track is read on the source as it will be merged and stands in docs/KPI_LOG.md with its date. Nothing is written about it here: TUP5S09b does that, so that a sentence corrected later makes no reading stale. This step has no review; its gate runs the suites itself.
+
+`main` has been merged into the branch by the track session before this step (the closing asks for the readings "on the branch with the current `main` merged in"). Check it: `git merge-base --is-ancestor origin/main HEAD`; when it fails, say so under `For the chain session:` and go on. Do not merge yourself.
+
+## Read
+
+- autobuild/SPEC.md: "KPIs of this track"
+- tools/kpi/personal.mjs (its options), `tail -n 5 docs/KPI_LOG.md` and `grep -n "| K1 |" docs/KPI_LOG.md | tail -n 2` (the form of a row)
+- after a failure only: the log the gate names, and `grep -in "flak\|by chance" autobuild/FINDINGS.md` (the tests known to fail by chance)
+
+## Owns
+
+- autobuild/reports/TUP5S09a.md; rows added to docs/KPI_LOG.md. Written by commands: autobuild/kpi.json, docs/KPI_LOG.md, docs/acceptance/suites.json
+
+## Do not change
+
+The `protect` list: no code, no test, no tool, no other document. A failure is reported, not repaired.
+
+## Interfaces
+
+**Order.** One after the other, detached when it takes longer than a tool call may (as the gate note starts the verify), nothing beside it:
+
+1. The full `pnpm verify` of the gate note.
+2. `node autobuild/steps/tup5-checks.mjs surface`, `node tools/checks/frozen.mjs --reviewed`, and `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` (prints nothing).
+3. `time pnpm check:selftest`; the matrix: `node autobuild/steps/tup5-checks.mjs cases packages/server/test/personal/matrix.test.ts 'matrix'=17`; `time pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate`.
+4. Rows for KUP3, K1 and K2 at the end of docs/KPI_LOG.md, which no command writes: `| <date> | TUP5S09a | K1 | 0 leaks (<n> cases, 0 failed; …) | target met; pnpm kpi:k1 --gate, <s> s |`, from autobuild/kpi.json. KUP3 is the matrix run of point 3 and nothing else: `100 % (<n> of <n> matrix cases)`.
+
+The gate then runs, in this order: the browser suite through `pnpm accept:run --only test:e2e --strict` (its own limit of 2,400 s and its least count of tests hold), K1, K2 and `node tools/kpi/personal.mjs --gate`, and compares the readings with the sources. You do not run the browser suite or personal.mjs yourself on the first try.
+
+**When something is red** (this is a retry, or a command above failed): read its log, run that one test or suite once more, alone.
+- Green alone: write both runs into the report, under `For the chain session:` too, and finish; the gate runs it again.
+- Red again: first line `STATUS: BLOCKED`, with the paths of both logs, the failing title and the file you take for the cause. The one exception is a test whose name stands in the list of tests known to fail by chance **and** that this track's changes do not touch: name the line of autobuild/FINDINGS.md and go on. No limit is raised and no test skipped.
+
+**Limits of the suites** (tools/accept/suites.json; the gate's own time limits are longer only so that a slow run still gives its number): K1 240 s, self-test of the checks 60 s. The report has `K1 seconds: <n> of 240` and `Selftest: <n> of 60`; a number above its limit also goes under `For the chain session:`.
+
+The report holds, each at the start of a line: `KUP3:`, `K1 seconds:`, `Selftest:`, `Frozen files:` (what frozen.mjs printed), `Deleted files:`, `For the chain session:` (`none` when there is nothing) and `Verify:`.
+
+## Done when
+
+- the full `pnpm verify` ran to exit 0 on this source, the merged `main` in it (gate note)
+- `node autobuild/steps/tup5-checks.mjs lines TUP5S09a 'KUP3:' 'K1 seconds:' 'Selftest:' 'Frozen files:' 'Deleted files:' 'For the chain session:'` passes
+- docs/KPI_LOG.md has a row of TUP5S09a for KUP3, K1 and K2
+- `node autobuild/steps/tup5-checks.mjs surface` and `node tools/checks/frozen.mjs --reviewed` pass
+- the gate's suites pass: the browser suite, K1, K2, `node tools/kpi/personal.mjs --gate`
+
+## Out of scope
+
+- Repairs (the track session makes a rescue step), documents (TUP5S09b), the merge of `main`, `pnpm kpi:jobs` (KUP13 measures the queues under the sweep).
