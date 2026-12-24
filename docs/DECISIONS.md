@@ -9622,8 +9622,8 @@ Where the design leaves the first cut or the build report; all decisions with th
 - An import makes no cards. A rule says whose units it is for, at first the company's own and consigned ones: a customer's car in the workshop gets none.
 - When a unit leaves, its open cards end, so that it gets a new one when it comes back.
 - Templates of an industry pack are read from the pack until a company uses or changes one; nothing is copied into companies when a pack changes. A pack's rule is a proposal that an admin accepts, because a rule runs with a person's rights.
-- A changed transport price takes the whole cost back and books a new one; a cost that a carrier's bill has replaced is never booked again; a sold unit takes a late one only while the month is open.
-- Work reported done while a checklist or photo is missing is remembered on the step and finishes it later; a source counts as used only when it moved something.
+- A changed transport price takes the whole cost back and books a new one; a cost that a carrier's bill has replaced is never booked again; on a sold unit nothing is taken back or booked once the month is closed.
+- Work reported done while a checklist or photo is missing is remembered on the step and finishes it later; a person's finish or reopening uses up what still waits, and only the source itself frees its row.
 - Audit rows of checklists hold no answers; earlier answers stand in a protected table that an erasure reaches. An erased checklist is erased whole, locked or signed or not, and does not come back with a restore.
 - An outside partner's name and address stand in one row and never in a version of a process.
 - One stop for all companies: TBUY6's, not a second one of part 54.

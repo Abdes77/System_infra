@@ -15,12 +15,12 @@ The reviewer did not see the design being made. They read the design, the seven 
 | M9 | A unit could stay "in preparation" for ever | 5.2, the table; TPREP2S16, KPREP3 |
 | M10 | A booking above the confirmed price could not be prevented; money is reviewed on the stronger model | 6.5 `highestPrice`, `price`; TPREP5 Q50.506, S06, S13 |
 | M11 | The module's first version named a table and keys that did not exist yet | 8.1, A48-50-8; TPREP2 Q50.223 |
-| M12 | Members of a group that owns a step could not fill in its checklist | 5.1 `registerFillRight`; TPREP2 Q50.208 |
+| M12 | Members of a group that owns a step could not fill in its checklist | 5.1 `registerChecklistHolder`; TPREP2 Q50.208 |
 | M13 | Transport orders had no room for the copied address, no rule for the entity, and lost a cost after a restore | table 5041, 6.5; TPREP5 Q50.502, Q50.503, Q50.509 |
 | M14 | TPREP4 could bring half of the rule for files outside a record | TPREP4 needs TPREP1 |
 | M15 | A partner's action and a cancelled card took locks in opposite order | 6.4 "Locks", job `partners.close`; TPREP4 Q50.420, TPREP7 Q50.708 |
 | M16 | A partner's name and address stood in versions that never change | table 5060 `process_partners`, 4.2; TPREP7 Q50.701, Q50.716 |
-| S17, S18 | Who calls the erasure; what a restore brings back | 4: register of erasers, `checklist_erasures`, `replay`; asked of T12I in 20 |
+| S17, S18 | Who calls the erasure; what a restore brings back | 4: register of erasers, asked of T12I in 20; a table of what was erased (its present form: the second look, M2) |
 | S19 | A unit that returns could keep its old card | 5.2, `left_at`; TPREP2S15 |
 | S20 | Files from a link were swept after 24 hours; states that may be taken | 6.4; TPREP1 Q50.107, TPREP4 Q50.408 |
 | S21 | A link's limits were too small for a partner's task | 5.1 `maxUses`, 12; TPREP7 Q50.718 |
@@ -37,3 +37,21 @@ The reviewer did not see the design being made. They read the design, the seven 
 Found by the designer after the review: a late transport price could move the margin of a sale that is closed. It is booked on a holding that is over only while the month is open, as part 48 (D21) does for costs by hand (6.5; TPREP5 Q50.509).
 
 Not checked by the reviewer: nothing was run; the build report itself is not in the repository (`docs/research/dealership/inventory.md` was used); parts 51, 52, 53, 56 and 57 only where they name part 50; law on erasure; a carrier's real system; real phones.
+
+## The second look (24 December 2026), by another reviewer who saw neither the making nor the first review
+
+Verdict: **build it after repairs**: none of the 32 repairs was only claimed; 8 musts and 15 shoulds, most of them gaps in the repairs. All are repaired. The repairs of this round were checked by the designer against the text and by `pnpm check`, not by a third reviewer.
+
+| # | Found | Repaired in |
+| --- | --- | --- |
+| M1 | The triggers would stop every restore and the deletion of a company | 4; TPREP1 Q50.102, S02 |
+| M2 | Erased partners and contacts came back with a restore | 4, table 5007 `preparation_erasures`, hook `preparation.erasures`; TPREP1S09, TPREP5S02, TPREP7S01 |
+| M3 | The stored report survived the erasure | 4; TPREP1 Q50.111, Q50.121 |
+| M4, M5, S12, S13, S14 | Reports of work that waited: three ways to lose one, one to finish a reopened step, unclear cases with a person or a second source between | 5.1, the table of rows; TPREP2 Q50.207, Q50.228, S05, S06 |
+| M6, S15 | A cancelled card moved a ready unit to "received"; closing | 5.2 `unit_state_before`; TPREP2 Q50.213, Q50.216, S16 |
+| M7, M8 | Costs: taken back in a closed month; doubled or missing after a restore | 6.5; TPREP5 Q50.509, S08 |
+| S9, S10, S22 | The bundle rule from the first track on; who holds a link's file; the right function for membership | 5.1, 6.4; TPREP1 Q50.105, Q50.107, TPREP2 Q50.210, TPREP4 Q50.407, Q50.408 |
+| S11 | A step could lose its checklist | 5.1; TPREP1 Q50.122, TPREP2 Q50.228 |
+| S16 | The price after a crash | 6.5; TPREP5 Q50.506 |
+| S17, S18 | Locks of ending a link; a reopened step after the link had ended | 6.4, 6.6; TPREP4 Q50.420, TPREP7 Q50.708 |
+| S19, S20, S21, S23 | Early start of TPREP5; `TemplateRef` for processes; archived templates offline; transports of a deleted record | 17, 5.1, 6.6; TPREP5 Q50.503, TPREP2 Q50.205, TPREP1 Q50.104 |
