@@ -176,6 +176,8 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
   const unreadable = state.loaded.issues.length > 0;
   const clash = conflict.state !== 'none';
 
+  // The refusal last seen, with the form as it stood when it came.
+  const [refused, setRefused] = useState<{ error: unknown; form: AiForm } | null>(null);
   const refusals = clash ? [] : refusalsOf(saving.error);
   const atFields = new Map<EditedKey, Refusal>();
   for (const refusal of refusals) {
@@ -184,10 +186,17 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
   }
   const refusalOf = (key: EditedKey) =>
     sent?.values[key] === state.form.values[key] ? atFields.get(key) : undefined;
+  // What stands at a field, until the field is changed. A field that was changed while the save was
+  // on its way holds another value than the refused one: that refusal stands beside "Save".
   const shown = new Set(
-    refusals.flatMap(({ path }) =>
-      path !== undefined && keyOfPath(path) !== undefined ? [path] : [],
-    ),
+    refusals.flatMap(({ path }) => {
+      const key = path === undefined ? undefined : keyOfPath(path);
+      return path !== undefined &&
+        key !== undefined &&
+        sent?.values[key] === refused?.form.values[key]
+        ? [path]
+        : [];
+    }),
   );
   const issuesOf = (id: TabId) =>
     refusals.filter(({ path }) => {
@@ -196,9 +205,8 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
     }).length;
 
   // After a refusal the first tab with an issue opens, and the first refused field takes the focus.
-  const [refused, setRefused] = useState<unknown>(null);
-  if (saving.error !== refused) {
-    setRefused(saving.error);
+  if (saving.error !== (refused?.error ?? null)) {
+    setRefused(saving.error === null ? null : { error: saving.error, form: state.form });
     const first = TABS.find(({ id }) => issuesOf(id) > 0);
     if (first !== undefined) setTab(first.id);
   }
@@ -285,10 +293,10 @@ function AiSettingsForm({ me, stored }: { me: PageMe; stored: AiAnswer }) {
           </TabsList>
         </div>
         {TABS.map(({ id, Tab }) => (
-          // The panels always stand and only the open one is filled, in the same drawing as the tab
-          // changes: a refused field can take the focus at once.
+          // Every tab stays drawn, the closed ones hidden: a refused field can take the focus at
+          // once, and a channel's change on its way still says at its row what became of it.
           <TabsContent key={id} value={id} forceMount hidden={id !== tab}>
-            {id === tab ? <Tab {...tabProps} /> : null}
+            <Tab {...tabProps} />
           </TabsContent>
         ))}
       </Tabs>

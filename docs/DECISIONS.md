@@ -9661,3 +9661,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S08: a refusal stands at its field until that field is changed; what became of the last save stands in the bar with "Save" and "Discard", which stays in view.
 - TUI18S08: the three modes of a channel are three buttons (`aria-pressed`), not a radio group or a select: the choice is saved at once, and arrow keys would send every mode on the way. The change goes through `useChannelActions` of the Channels page (`setAiMode`) and does not read the AI settings again.
 - TUI18S08: point 2 of "for whom the AI acts" says that the AI still answers "except where the sender is called forged", because point 1 lets no turn start there.
+- TUI18S08 (review): every tab stays drawn and the closed ones are hidden, so a channel's change on its way still says at its row what became of it after another tab was opened (S09 and S10: what a field holds besides the form also survives a change of tab).
+- TUI18S08 (review): a refusal of a field that was changed again while the save was on its way stands beside "Save", because the field no longer holds the refused value.
+- TUI18S08 (review): "for whom the AI acts" stands between what the modes mean and the list of channels, so that it is read before a mode is chosen.

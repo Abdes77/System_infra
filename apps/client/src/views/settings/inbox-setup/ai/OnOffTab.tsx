@@ -1,7 +1,8 @@
 // Where the AI replies: the main switch, which is part of the page's "Save", and the mode of each
-// channel, which is saved at once on its own row at the channel's own version. Below them, always
-// in view, for whom the AI acts: the server decides that for each message and no answer of the API
-// tells it, so the page explains the rule and claims nothing about a mailbox, a lead or a sender.
+// channel, which is saved at once on its own row at the channel's own version. Before the first
+// choice, always in view, stands for whom the AI acts: the server decides that for each message and
+// no answer of the API tells it, so the page explains the rule and claims nothing about a mailbox,
+// a lead or a sender.
 import { useTranslation } from '@erp/i18n';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef } from 'react';
@@ -95,9 +96,9 @@ function ForWhom({ channels, meetings }: { channels: readonly Channel[]; meeting
   ];
   return (
     <section aria-labelledby={id} data-slot="for-whom" className="flex max-w-2xl flex-col gap-2">
-      <h2 id={id} className="m-0 text-base font-bold">
+      <h3 id={id} className="m-0 text-sm font-bold">
         {t('ai.forWhom.title')}
-      </h2>
+      </h3>
       <ul className="m-0 flex list-disc flex-col gap-2 ps-5 text-sm">
         {points.map((point) => (
           <li key={point} data-point={point}>
@@ -145,6 +146,7 @@ export function OnOffTab(props: TabProps) {
             </div>
           ))}
         </dl>
+        <ForWhom channels={channels.data?.items ?? []} meetings={meetings} />
         <p role="status" data-slot="list-said" className="m-0 text-sm empty:-mt-3">
           {actions.said}
         </p>
@@ -167,7 +169,6 @@ export function OnOffTab(props: TabProps) {
           }
         </QueryState>
       </section>
-      <ForWhom channels={channels.data?.items ?? []} meetings={meetings} />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 // issue at its field and its tab, the mode of a channel on its own row, and the rule for whom the
 // AI acts. The API is faked at the client's link; everything above it is real, and the settings
 // are the server's own defaults.
+import { QueryClient } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -249,6 +250,40 @@ describe('one form for everything', () => {
     });
   });
 
+  it('has the saved settings for the next reader, not those of a reading still on its way', async () => {
+    await open();
+    const cached = () => queryClient.getQueryData(['inbox', 'ai-settings']);
+    const old = stored;
+    const late = held<void>();
+    fake.answers['inbox.ai.settings.get'] = async () => {
+      await late.promise;
+      return old;
+    };
+    await act(async () => void queryClient.invalidateQueries({ queryKey: ['inbox'] }));
+    await press(mainSwitch());
+    await pressAndSettle(save());
+    late.release();
+    await settle();
+    expect(cached()).toEqual({
+      settings: settingsOf({}, { enabled: true }),
+      version: 5,
+      issues: [],
+    });
+    expect(mainSwitch().getAttribute('aria-checked')).toBe('true');
+    expect(state()).toBe(ai.state.saved);
+  });
+
+  it('sends nothing on Enter while there is nothing to save', async () => {
+    await open();
+    await act(async () => one<HTMLFormElement>('form').requestSubmit());
+    await settle();
+    expect(sets()).toEqual([]);
+    await press(mainSwitch());
+    await act(async () => one<HTMLFormElement>('form').requestSubmit());
+    await settle();
+    expect(sets()).toHaveLength(1);
+  });
+
   it('puts a placeholder where the caret is, or at the end, in the server’s spelling', async () => {
     await open();
     await toTab('manner');
@@ -256,6 +291,8 @@ describe('one form for everything', () => {
       one<HTMLButtonElement>(`[data-setting="persona.${key}"] [data-variable="${variable}"]`);
     const area = field('aiDisclosureWording');
     const was = area.value;
+    // An area nobody has been in has its caret at the start, which nobody chose.
+    area.setSelectionRange(0, 0);
     await press(insert('aiDisclosureWording', 'business_name'));
     expect(area.value).toBe(`${was}{{business_name}}`);
     expect(document.activeElement).toBe(area);
@@ -264,6 +301,10 @@ describe('one form for everything', () => {
     await press(insert('aiDisclosureWording', 'bot_name'));
     expect(area.value).toBe('I am {{bot_name}} here');
     expect([area.selectionStart, area.selectionEnd]).toEqual([17, 17]);
+    // What is selected is replaced.
+    area.setSelectionRange(5, 17);
+    await press(insert('aiDisclosureWording', 'business_name'));
+    expect(area.value).toBe('I am {{business_name}} here');
   });
 });
 
@@ -298,6 +339,22 @@ describe('a conflict', () => {
     expect(state()).toBe(ai.state.saved);
     expect(has('[data-slot="conflict-note"]')).toBe(false);
     expect(has('[data-kept]')).toBe(false);
+  });
+
+  it('that follows another one still names what both changed', async () => {
+    await open();
+    await toTab('manner');
+    await type(field('botName'), 'Robin');
+    stored = { settings: theirs(), version: 9, issues: [] };
+    await pressAndSettle(save());
+    expect(queryClient.getQueryData(['inbox', 'ai-settings'])).toMatchObject({ version: 9 });
+    // This time only the version moved, as a binding of the inbox moves it.
+    stored = { ...stored, version: 10 };
+    await pressAndSettle(save());
+    expect(kept('persona.botName')).toBe('both');
+    await pressAndSettle(save());
+    expect(sets().map((s) => s.expectedVersion)).toEqual([4, 9, 10]);
+    expect(stored.settings.persona.botName).toBe('Robin');
   });
 
   it('holds the save back until the new settings could be read', async () => {
@@ -404,6 +461,27 @@ describe('a refusal', () => {
     expect(document.activeElement).toBe(field('botName'));
   });
 
+  it('of a field changed again while the save was on its way stands beside "Save"', async () => {
+    await open();
+    await toTab('manner');
+    const answer = held<void>();
+    fake.answers['inbox.ai.settings.set'] = async () => {
+      await answer.promise;
+      throw invalid({ path: 'settings.persona.botName', code: 'too_small' });
+    };
+    await type(field('botName'), '');
+    await press(save());
+    await type(field('botName'), 'Robin');
+    answer.release();
+    await settle();
+    // The field holds another value by now, but the save failed and says so.
+    expect(shownAt('persona.botName')).toBeNull();
+    expect(tabIssues('manner')).toBeNull();
+    expect(textOf('failed-call')).toBe(words.errorsAt.settings_persona_botName.too_small);
+    expect(field('botName').value).toBe('Robin');
+    expect(state()).toBe(ai.state.unsaved);
+  });
+
   it('opens the first tab with an issue when several have one', async () => {
     await open();
     await toTab('manner');
@@ -449,6 +527,17 @@ describe('a refusal', () => {
     expect(tabIssues('manner')).toBeNull();
     expect(field('botName').value).toBe('Robin');
     expect(state()).toBe(ai.state.unsaved);
+  });
+
+  it('goes away with the changes it was about', async () => {
+    await open();
+    await press(mainSwitch());
+    refuse(refusal('ODD'));
+    await pressAndSettle(save());
+    expect(has('[data-slot="failed-call"]')).toBe(true);
+    await press(discard());
+    expect(has('[data-slot="failed-call"]')).toBe(false);
+    expect(state()).toBe(ai.state.discarded);
   });
 
   it('has words for every code of the settings, each of its own', () => {
@@ -498,6 +587,56 @@ describe('the mode of a channel', () => {
       expectedVersion: 4,
       aiMode: 'draft',
     });
+  });
+
+  it('says that it is being saved, with every mode of the row off, and tells the blocks', async () => {
+    const who = meOf({ features: FEATURES }) as unknown as PageMe;
+    queryClient.setQueryData(['me'], who);
+    await loadData(who, queryClient, ENTRY);
+    // Both were read before the page shows.
+    expect(fake.calls.map((c) => c.name).sort()).toEqual([
+      'inbox.ai.settings.get',
+      'inbox.channels.list',
+    ]);
+    const runtime = new QueryClient();
+    runtime.setQueryData(['inbox', 'of a block'], 1);
+    await mount(<AiPage entry={ENTRY} pages={SETUP_PAGES} />, runtime);
+    const answer = held<void>();
+    const answers = fake.answers['inbox.channels.update'];
+    fake.answers['inbox.channels.update'] = async (input) => {
+      await answer.promise;
+      return answers?.(input);
+    };
+    await press(mode('auto'));
+    expect(said()).toBe(words.saving);
+    expect(['off', 'draft', 'auto'].map((m) => isOff(mode(m)))).toEqual([true, true, true]);
+    expect(isOff(mode('auto', 'c2'))).toBe(false);
+    answer.release();
+    await settle();
+    expect(said()).toBe(ai.channels.saved);
+    expect(isOff(mode('off'))).toBe(false);
+    expect(runtime.getQueryState(['inbox', 'of a block'])?.isInvalidated).toBe(true);
+  });
+
+  it('still says at the row why it was refused when another tab was opened meanwhile', async () => {
+    await open();
+    const answer = held<void>();
+    fake.answers['inbox.channels.update'] = async () => {
+      await answer.promise;
+      throw refusal('ODD');
+    };
+    await press(mode('auto'));
+    await toTab('manner');
+    await toTab('onOff');
+    // It is still on its way: a second press sends nothing.
+    await press(mode('draft'));
+    await toTab('manner');
+    answer.release();
+    await settle();
+    await toTab('onOff');
+    expect(callsOf('inbox.channels.update')).toHaveLength(1);
+    expect(said()).toBe('That did not work (ODD). Try again.');
+    expect(chosen()).toEqual(['off']);
   });
 
   it('stands beside the sentence on the main switch and what each mode means', async () => {
@@ -610,9 +749,12 @@ describe('for whom the AI acts', () => {
     expect(points()).toEqual(expected);
   });
 
-  it('is always in view: no button opens it', async () => {
+  it('is always in view, before the first choice of a mode: no button opens it', async () => {
     await open({ features: withMeetings });
     const section = one('[data-slot="for-whom"]');
+    expect(
+      section.compareDocumentPosition(mode('off')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(section.querySelector('button, details, [aria-expanded], [hidden]')).toBeNull();
     expect(section.closest('details, [hidden], [aria-hidden]')).toBeNull();
   });
@@ -746,5 +888,14 @@ describe('leaving with unsaved changes', () => {
     await go(SETUP_PAGES[0].path);
     expect(dialog()).toBeNull();
     expect(at()).toBe(SETUP_PAGES[0].path);
+  });
+
+  it('asks nothing on the way to the sign-in page: the session is over', async () => {
+    await visit();
+    await pressAndSettle(mainSwitch());
+    await go('/login');
+    expect(dialog()).toBeNull();
+    // The sign-in page sends this session, which is not over here, on to the start page.
+    expect(at()).not.toBe(ENTRY.path);
   });
 });
