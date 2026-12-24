@@ -1507,9 +1507,17 @@
     "readOnly": {
       "title": "This workspace is read-only",
       "text": "The last payment failed, so changes cannot be saved. You can still read everything. On {{date}} the workspace closes until the payment is made.",
+      "textNoDate": "The last payment failed, so changes cannot be saved. You can still read everything.",
+      "trialTitle": "Your trial has ended",
+      "trialText": "The trial has ended, so changes cannot be saved. You can still read everything. On {{date}} the workspace closes unless payment is added.",
+      "trialTextNoDate": "The trial has ended, so changes cannot be saved. You can still read everything.",
+      "unknownText": "Changes cannot be saved. You can still read everything. On {{date}} the workspace closes.",
+      "unknownTextNoDate": "Changes cannot be saved. You can still read everything.",
       "payerYou": "You are the person responsible for the payment.",
       "action": "Go to billing",
-      "refused": "Nothing was saved: this workspace is read-only until the payment is made."
+      "refused": "Nothing was saved: this workspace is read-only until the payment is made.",
+      "refusedTrial": "Nothing was saved: the trial has ended and this workspace is read-only.",
+      "refusedUnknown": "Nothing was saved: this workspace is read-only."
     },
     "alert": {
       "title": "Your last payment failed",
