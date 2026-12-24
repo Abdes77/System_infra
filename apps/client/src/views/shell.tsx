@@ -290,6 +290,15 @@ export function TenantShell() {
                 },
               ]
             : []),
+          ...(me.data.features.includes('assistant.voice')
+            ? [
+                {
+                  key: 'voice',
+                  label: t('assistant:voice.page.menu'),
+                  onSelect: () => router.navigate({ to: '/settings/voice' }),
+                },
+              ]
+            : []),
           ...(me.data.features.includes('device.copy') && me.data.grants.customize === true
             ? [
                 {

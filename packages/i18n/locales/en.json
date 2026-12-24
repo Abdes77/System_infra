@@ -3182,7 +3182,40 @@
   "assistant": {
     "voice": {
       "keepRecordings": "Keep voice recordings",
-      "keepRecordingsHelp": "When this is on, voice recordings are kept for 30 days and then removed. Only the person who spoke can see and remove them. Restoring the workspace to an earlier moment switches this off. When this is off, no recording is kept."
+      "keepRecordingsHelp": "When this is on, voice recordings are kept for 30 days and then removed. Only the person who spoke can see and remove them. Restoring the workspace to an earlier moment switches this off. When this is off, no recording is kept.",
+      "page": {
+        "menu": "Voice",
+        "title": "Voice",
+        "intro": "See whether this workspace keeps voice recordings, and remove your own.",
+        "support": "Voice recordings are only for the person who spoke. They are not shown while staff are signed in as this person.",
+        "retry": "Try again",
+        "settingHeading": "For the whole workspace",
+        "settingLoading": "Loading the setting…",
+        "settingLoadFailed": "The setting could not be loaded.",
+        "switchingOff": "After you switch this off, no new recordings are kept. The ones already there stay until their last day, unless the person who spoke removes them.",
+        "saving": "Saving…",
+        "saved": "Saved.",
+        "saveFailed": "The change could not be saved.",
+        "conflict": "Someone else changed this setting. You now see the newest value.",
+        "recordings": "Your recordings",
+        "keepingOn": "This workspace keeps voice recordings for 30 days. Only you can see and remove yours. They cannot be played.",
+        "keepingOff": "This workspace keeps no voice recordings.",
+        "keepingOffLeft": "This workspace keeps no new voice recordings. The ones below stay until their last day, unless you remove them.",
+        "loading": "Loading your recordings…",
+        "loadFailed": "Your recordings could not be loaded.",
+        "empty": "You have no kept recordings.",
+        "recorded": "Recorded",
+        "lastDay": "Last day",
+        "loadMore": "Load more",
+        "more": "Recordings now in the list: {{shown}}",
+        "remove": "Remove",
+        "removing": "Removing…",
+        "removeTitle": "Remove this recording?",
+        "removeText": "The recording of {{when}} will be removed. This cannot be undone.",
+        "removed": "The recording was removed.",
+        "gone": "The recording is no longer there.",
+        "removeFailed": "The recording could not be removed."
+      }
     }
   }
 }

@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/voice` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import {
@@ -82,6 +82,7 @@ const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');
 const EmailPending = chunkPending('email', 'loading');
 const ConnectionsPending = chunkPending('connectors', 'loading');
+const VoicePending = chunkPending('assistant', 'voice.page.loading');
 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
@@ -99,6 +100,10 @@ async function hasSession(): Promise<boolean> {
 const ConnectionsPage = pageChunk(
   () => import('./views/settings/connections'),
   (m) => m.ConnectionsPage,
+);
+const VoicePage = pageChunk(
+  () => import('./views/settings/voice'),
+  (m) => m.VoicePage,
 );
 
 const rootRoute = createRootRoute({ component: Root });
@@ -279,6 +284,16 @@ const connectionsRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
+const voiceRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/voice',
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => VoicePage.load(),
+  pendingComponent: VoicePending,
+  component: () => (isAppHost() ? <NotFound /> : <VoicePage />),
+});
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
@@ -347,6 +362,7 @@ export const router = createRouter({
       domainRoute,
       emailRoute,
       connectionsRoute,
+      voiceRoute,
       deviceRoute,
       billingRoute,
     ]),

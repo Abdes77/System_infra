@@ -44,6 +44,8 @@ const env = {
   APP_ENV: 'development',
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
   STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
+  AZURE_SPEECH_KEY: '', // the speech stand-in (adapters/speech-fixtures.ts), never the vendor
+  AZURE_SPEECH_REGION: '',
   STRIPE_MOCK_URL: `http://127.0.0.1:${PORTS.stripeMock}`,
   // The admin API refuses to start without its own signing secret.
   ADMIN_AUTH_SECRET: process.env.ADMIN_AUTH_SECRET || LOCAL_ADMIN_AUTH_SECRET,

@@ -1,5 +1,5 @@
-// The settings pages that are chunks of their own (members, groups, domain, email, connections)
-// open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
+// The settings pages that are chunks of their own (members, groups, domain, email, connections,
+// voice) open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
 // module, so its real data loader runs; the fake API's calls wait for gates too. While a page's
@@ -44,6 +44,7 @@ const GROUP = 'sales';
 const HOSTNAME = 'shop.acme.test';
 const MAIL_DOMAIN = 'mail.acme.test';
 const CONNECTION = 'shop';
+const SECONDS = 65;
 /** What each data call answers. */
 const ANSWERS: Record<string, unknown> = {
   'members.list': {
@@ -99,6 +100,19 @@ const ANSWERS: Record<string, unknown> = {
   },
   'connections.types': {
     types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
+  },
+  'voice.recordingList': {
+    recordings: [
+      {
+        id: 'r1',
+        seconds: SECONDS,
+        lang: 'en',
+        createdAt: '2026-12-20T10:00:00.000Z',
+        expiresAt: '2027-01-19T10:00:00.000Z',
+      },
+    ],
+    nextCursor: null,
+    keeping: true,
   },
 };
 
@@ -169,7 +183,14 @@ const GRANTS = {
   'config.edit.roles': false,
   'config.publish': false,
 };
-const FEATURES = ['core', 'org.units', 'domains.custom', 'email.domains', 'connectors.core'];
+const FEATURES = [
+  'core',
+  'org.units',
+  'domains.custom',
+  'email.domains',
+  'connectors.core',
+  'assistant.voice',
+];
 const meOf = (over: Record<string, unknown> = {}) => ({
   user: { id: 'u1', email: 'a@b.c', name: 'A' },
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
@@ -192,6 +213,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
+  assistant: { voice: { page: Texts } };
 };
 
 type PageSpec = {
@@ -286,6 +308,21 @@ const PAGES: PageSpec[] = [
       { name: 'connectors.core off', me: withoutFeature('connectors.core') },
       { name: 'no config.edit.workflows', me: withoutGrant('config.edit.workflows') },
     ],
+  },
+  {
+    name: 'voice',
+    path: '/settings/voice',
+    module: '../src/views/settings/voice.tsx',
+    // The workspace has no `settings.module`: the list alone, never the setting.
+    calls: ['voice.recordingList'],
+    page: section('voice-title'),
+    hasData: (host) =>
+      host
+        .querySelector('[data-slot="voice-recording"]')
+        ?.textContent?.includes(`${SECONDS} sec`) === true,
+    loading: en.assistant.voice.page.loading,
+    failed: en.assistant.voice.page.loadFailed,
+    refused: [{ name: 'assistant.voice off', me: withoutFeature('assistant.voice') }],
   },
 ];
 const CALLS = PAGES.flatMap((p) => p.calls);
@@ -445,7 +482,7 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   setup();
 }
 
-/** The data calls of the five pages made so far: `[call, count]` of those made. */
+/** The data calls of the pages made so far: `[call, count]` of those made. */
 const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
 
 /** Switches the email page to a tab: Radix switches on `mousedown` (button 0), not on `click`. */
