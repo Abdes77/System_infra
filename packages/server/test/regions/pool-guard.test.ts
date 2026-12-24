@@ -122,13 +122,15 @@ async function expectUnknownHost(
   const unknown = await app.fetch(ask(nobody));
   expect(unknown.status).toBe(404);
   // The error a client decodes (the oRPC handler leaves an empty `meta` out; the public API has no
-  // envelope at all).
+  // envelope at all), and whether it came inside the envelope: any caller can tell the two apart.
   const errorOf = async (answer: Response) => {
     const body = (await answer.json()) as { json?: unknown };
-    return body.json ?? body;
+    return 'json' in body
+      ? { enveloped: true, error: body.json }
+      : { enveloped: false, error: body };
   };
   const refusal = await errorOf(unknown);
-  expect(refusal).toMatchObject({ code: 'NOT_FOUND' });
+  expect(refusal.error).toMatchObject({ code: 'NOT_FOUND' });
   for (let i = 0; i < 2; i += 1) {
     const answer = await app.fetch(ask(own));
     expect(answer.status).toBe(404);
