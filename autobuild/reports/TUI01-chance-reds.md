@@ -22,3 +22,10 @@ What the four failures on an answer mean (read from the logs, not proven by a ru
 - **Attack 10, import-job:** each stands directly behind a case of its own file that was cut off by its time limit and whose work was probably still running. No row of another tenant was returned to anybody in them. That the cut-off case wrote the rows is likely, not shown.
 - **billing-policies:** orders 343 and 360: a file beside it adds a plan.
 - **KINB9:** the known open finding T09E-F2 ("0 of 10 expected `again` outcomes ... Cause not found"), TADF-close-1 and TIMPD1-F4. It is a missing result, so a slow machine alone does not explain it. Alone, on this tree and on an untouched HEAD, it was red for the p95 (8,113, 8,196, 8,521 ms) and once for the missing outcomes; after a vacuum 3 of 3 green, and 7,908 ms in run 3.
+
+## Run 4 and the machine
+
+- **Run 4:** `pnpm verify` started by the track session at 16:56:53 UTC, ended 17:52:57: **exit 0** in 3,363.9 s; 2,147 files and 84,270 tests passed, 62 skipped, 0 failed. Same code as runs 1 to 3 (compared file by file with the patch saved when it started). Before it all local databases were vacuumed and analyzed; nothing else ran on the machine.
+- **The leftover tenants are not the reason here:** `erp_test` held 22 tenants and 1,854 outbox rows after run 3, before any clean-up, and the project's tool found nothing to delete.
+- **The machine:** 4 CPUs, Intel Xeon 2.10 GHz; `node` adding 3e9 numbers in one loop, after run 4 with nothing of ours running: 23.1, 24.8 and 26.0 s (load average 2.0 and falling from the run). PostgreSQL's settings are those of the container; none was changed.
+- In all: 1 green of 4 full runs on one tree. The step is closed on run 4; the three red ones stay on record.
