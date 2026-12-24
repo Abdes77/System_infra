@@ -250,8 +250,24 @@ The rules, per line, in order (4.1 has the exact function):
 2. Buyer in the seller's country, or no buyer country: the line's code (domestic VAT).
 3. Both in the EU, different countries, buyer with a VAT number: the number must have a valid
    VIES check; goods get `K` (intra-EU supply), services get `AE` (reverse charge).
-4. Both in the EU, buyer without a VAT number (a consumer): the seller's code, or, when the entity
-   holds an `oss` registration, the buyer country's code of the same rate class.
+4. Both in the EU, buyer without a VAT number (a consumer). Goods, and a service marked as taxed at
+   the customer (`servicePlace: 'customer'`): the seller's code, or, when the entity holds an `oss`
+   registration, the buyer country's code of the same rate class. Any other service: always the
+   seller's code, because a general service to a consumer is taxed where the supplier is (the few with
+   a place of their own, such as a hotel night or an event, cannot be expressed yet: TOSS-F5). For
+   goods the buyer's country stands for the place where the transport ends, and the seller's for the
+   place where it starts: the invoice knows no other. Example: a
+   Swedish company with an `oss` registration and a consumer in Germany: consulting has the 25 % of
+   Sweden, an online service or a parcel the 19 % of Germany.
+   (Corrected 24 December 2026; before, every service went to the one-stop shop. The sources are in
+   `docs/DECISIONS.md`, "Repair of T15T".) Three warnings ask a person to confirm an answer of this
+   rule: `rate_class_from_other_country` (the code was found by rate class in the buyer's country; the
+   product may have another rate there: Swedish food at 6 % finds Finland's 10 %, where food has
+   13.5 %); `local_registration_not_used` (the entity has a `vat` registration in the buyer's
+   country, which the rules do not read); `no_oss_registration` (a service marked as taxed at the
+   customer got the seller's VAT, because the entity has no `oss` registration). In a
+   `domestic` answer the last two are left out when the entity is registered in the buyer's country
+   and the line has a code of that country.
 5. Buyer outside the EU: goods get `G` (export); services to a business get `O`; services to a
    consumer keep the seller's code.
 
@@ -561,11 +577,14 @@ interface DetermineInput {
   seller: { country: string; registrations: { country: string; scheme: 'vat' | 'oss' }[] };
   buyer: { country: string | null; vatNumber: string | null; vatValid: boolean | null };
   supply: 'goods' | 'services';
+  servicePlace?: 'supplier' | 'customer';                // services only, rule 4; absent: 'supplier'
   chosen: TaxCodeInfo;                                   // the line's code (or the product's)
   find(country: string, by: { category: TaxCategory } | { rateClass: RateClass }): TaxCodeInfo | null;
 }
 type DetermineResult =
-  | { ok: true; code: TaxCodeInfo; reason: 'chosen' | 'domestic' | 'intra_eu_goods' | 'reverse_charge' | 'oss' | 'export' | 'outside_scope' }
+  | { ok: true; code: TaxCodeInfo; reason: 'chosen' | 'domestic' | 'intra_eu_goods' | 'reverse_charge' | 'oss' | 'export' | 'outside_scope';
+      warnings?: ('rate_class_from_other_country' | 'local_registration_not_used'
+        | 'no_oss_registration')[] }                                                         // rule 4; never empty
   | { ok: false; issue: 'buyer_vat_required' | 'vat_number_unchecked' | 'vat_number_invalid' | 'no_code_for_country' | 'no_code_for_category' };
 interface CalcLine { quantity: number; unitPrice: number; discountPercent?: number | null; category: TaxCategory; rate: string }
 interface Calculation { lines: { net: number }[]; breakdown: { category: TaxCategory; rate: string; taxable: number; tax: number }[];
@@ -1368,18 +1387,20 @@ interface SaleTaxInput {
             registrations: { country: string; region?: string | null; scheme: 'vat' | 'oss' | 'us_sales_tax' }[] };
   buyer: { country: string | null; region: string | null; postalCode: string | null;
            vatNumber: string | null; vatValid: boolean | null };
-  item: { supply: 'goods' | 'services'; taxClass: string | null; regionHasSalesTax?: boolean };
+  item: { supply: 'goods' | 'services'; servicePlace?: 'supplier' | 'customer';   // as in determineTax
+          taxClass: string | null; regionHasSalesTax?: boolean };
   chosen: TaxCodeInfo;                       // the line's or the product's code, else the pack default
   find: DetermineInput['find'];
 }
 type SaleTaxResult =
-  | { ok: true; engine: 'pack'; code: TaxCodeInfo; reason: DetermineReason }
+  | { ok: true; engine: 'pack'; code: TaxCodeInfo; reason: DetermineReason; warnings?: TaxWarning[] }
   | { ok: true; engine: 'provider'; jurisdiction: { country: 'US'; region: string; postalCode: string | null }; taxClass: string | null; reason: 'us_destination' }
   | { ok: true; engine: 'none'; code: TaxCodeInfo | null; reason: 'us_export' | 'us_no_sales_tax' | 'us_not_registered' }
   | { ok: false; issue: DetermineIssue | 'buyer_region_required' | 'regime_not_supported' };
 ```
 
-`eu_vat` delegates to `determineTax` unchanged. `us_sales_tax`: buyer outside `US` → `us_export`
+`eu_vat` delegates to `determineTax` unchanged, warnings included; the tax class says nothing about the
+place of a service there, the caller sets `servicePlace`. `us_sales_tax`: buyer outside `US` → `us_export`
 (`find('US', { category: 'O' })`); no region → `buyer_region_required`; `regionHasSalesTax === false` →
 `us_no_sales_tax`; no `us_sales_tax` registration for the region valid now → `us_not_registered`; else
 `provider`. Item type: `supply` plus the pack's `taxClass` (whose provider tax code the engine sends).

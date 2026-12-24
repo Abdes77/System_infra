@@ -46,6 +46,7 @@ import {
   platformUrlOf,
   positiveIntegerOr,
 } from './env.ts';
+import { JSON_TYPES } from './json-types.ts';
 import { platformApi } from './platform-api.ts';
 import {
   cachedDatabaseUrl,
@@ -66,7 +67,6 @@ import { scrubUrlError } from './url-scrub.ts';
 
 export type Sql = ReturnType<typeof postgres>;
 
-const asJsonText = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Connections of one pool by the kind of its database; one known only from the environment is shared. */
 const POOL_SIZES: Readonly<Record<DatabaseKind, number>> = { shared: 10, dedicated: 3, restore: 2 };
@@ -206,11 +206,7 @@ function newPool(url: string, kind: DatabaseKind): Sql {
     max: POOL_SIZES[kind],
     idle_timeout: 20,
     onnotice: () => {},
-    // Parameters are sent as they are: a string for a json parameter is the JSON text.
-    types: {
-      json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
-      jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
-    },
+    types: JSON_TYPES,
   });
   poolKeys.set(sql, databaseKeyOf(url));
   return sql;

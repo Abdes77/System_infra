@@ -1158,6 +1158,50 @@ export const aiMessages = tenantSchema.table(
 );
 
 /**
+ * An action the assistant suggests (migration 1330, docs/design/part-13.md §3), done only when
+ * `userId` confirms, under the `commandId` fixed at the proposal. `state` 'proposed' with
+ * `decidedAt` set: the command may be running; 'expired' is worked out from `expiresAt` at read.
+ */
+export const aiProposals = tenantSchema.table(
+  'ai_proposals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    messageSeq: integer('message_seq').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    expectedVersion: integer('expected_version'),
+    values: jsonb('values'),
+    workflowId: uuid('workflow_id'),
+    workflowRecordId: uuid('workflow_record_id'),
+    commandId: uuid('command_id').notNull(),
+    state: text('state').notNull().default('proposed'),
+    result: jsonb('result'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    decidedAt: at('decided_at'),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ai_proposals_command_key').on(t.tenantId, t.commandId),
+    foreignKey({
+      name: 'ai_proposals_conversation_fkey',
+      columns: [t.tenantId, t.conversationId],
+      foreignColumns: [aiConversations.tenantId, aiConversations.id],
+    }).onDelete('cascade'),
+    check('ai_proposals_kind_check', sql`${t.kind} in ('create', 'update', 'workflow')`),
+    check(
+      'ai_proposals_state_check',
+      sql`${t.state} in ('proposed', 'confirmed', 'dismissed', 'failed', 'expired')`,
+    ),
+    index('ai_proposals_conversation_idx').on(t.tenantId, t.conversationId),
+  ],
+);
+
+/**
  * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
  * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
  * `mode` (migration 3830): `light` or `dark` fixes the mode the pack is shown in; null shows it in
@@ -2620,6 +2664,147 @@ export const taxVatChecks = tenantSchema.table(
   ],
 );
 
+// Tests with real visitors, companies or cases (track TAB1, migration 4301, docs/design/part-43.md):
+// the tests about the tenant's own things; schema `platform` has the same three tables. The database
+// refuses a change of what is tested after the start.
+export const experiments = tenantSchema.table(
+  'experiments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    key: text('key'),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    name: text('name').notNull(),
+    delivery: text('delivery').notNull(),
+    watchedBy: text('watched_by').notNull(),
+    state: text('state').notNull(),
+    versions: jsonb('versions').notNull(),
+    stages: jsonb('stages').notNull(),
+    goals: jsonb('goals').notNull(),
+    forecast: jsonb('forecast'),
+    minDays: integer('min_days').notNull(),
+    maxDays: integer('max_days').notNull(),
+    limitsRev: integer('limits_rev'),
+    waived: text('waived').array().notNull().default(sql`'{}'::text[]`),
+    waivedBy: uuid('waived_by'),
+    waivedRev: integer('waived_rev'),
+    winner: text('winner'),
+    outcome: text('outcome'),
+    outcomeCode: text('outcome_code'),
+    origin: text('origin').notNull(),
+    staffId: uuid('staff_id'),
+    startedAt: at('started_at'),
+    intakeUntil: at('intake_until'),
+    watchFrom: at('watch_from'),
+    watchedUntil: at('watched_until'),
+    endedAt: at('ended_at'),
+    rev: integer('rev').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('experiments_key_key').on(t.tenantId, t.key),
+    uniqueIndex('experiments_open_idx')
+      .on(t.tenantId, t.kind, t.subject)
+      .where(sql`${t.state} in ('running', 'waits', 'watching')`),
+    index('experiments_list_idx').on(t.tenantId, t.createdAt.desc(), t.id.desc()),
+    index('experiments_ended_idx').on(t.tenantId, t.endedAt).where(sql`${t.endedAt} is not null`),
+    check('experiments_key_len', sql`char_length(${t.key}) <= 120`),
+    check('experiments_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`),
+    check('experiments_kind_len', sql`char_length(${t.kind}) <= 80`),
+    check('experiments_subject_len', sql`char_length(${t.subject}) between 1 and 200`),
+    check('experiments_name_len', sql`char_length(${t.name}) between 1 and 200`),
+    check('experiments_delivery_check', sql`${t.delivery} in ('drawn', 'outside')`),
+    check('experiments_watched_by_check', sql`${t.watchedBy} in ('engine', 'kind')`),
+    check(
+      'experiments_state_check',
+      sql`${t.state} in ('draft', 'running', 'waits', 'watching', 'ended')`,
+    ),
+    check(
+      'experiments_versions_check',
+      sql`case jsonb_typeof(${t.versions}) when 'array' then jsonb_array_length(${t.versions}) between 2 and 4 and not jsonb_path_exists(${t.versions}, 'strict $[*] ? (@.type() != "object")') else false end`,
+    ),
+    check(
+      'experiments_stages_check',
+      sql`case jsonb_typeof(${t.stages}) when 'array' then jsonb_array_length(${t.stages}) >= 1 and not jsonb_path_exists(${t.stages}, 'strict $[*] ? (@.type() != "object")') else false end`,
+    ),
+    check(
+      'experiments_goals_check',
+      sql`case jsonb_typeof(${t.goals}) when 'array' then jsonb_array_length(${t.goals}) between 1 and 4 and not jsonb_path_exists(${t.goals}, 'strict $[*] ? (@.type() != "object")') else false end`,
+    ),
+    check('experiments_days_check', sql`${t.minDays} >= 1 and ${t.maxDays} >= ${t.minDays}`),
+    check('experiments_waived_len', sql`octet_length(${t.waived}::text) <= 4096`),
+    check('experiments_winner_check', sql`${t.winner} in ('a', 'b', 'c', 'd')`),
+    check(
+      'experiments_outcome_check',
+      sql`${t.outcome} in ('applied', 'returned', 'no_better', 'no_difference', 'undecided', 'broken', 'declined', 'stopped')`,
+    ),
+    check('experiments_outcome_code_len', sql`char_length(${t.outcomeCode}) <= 80`),
+    check('experiments_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind')`),
+    check('experiments_draft_check', sql`(${t.state} = 'draft') = (${t.startedAt} is null)`),
+    check('experiments_intake_check', sql`(${t.intakeUntil} is null) = (${t.startedAt} is null)`),
+    check('experiments_ended_at_check', sql`(${t.state} = 'ended') = (${t.endedAt} is not null)`),
+    check(
+      'experiments_ended_outcome_check',
+      sql`(${t.state} = 'ended') = (${t.outcome} is not null)`,
+    ),
+  ],
+);
+
+/** Who keeps which version of a test. */
+export const experimentUnits = tenantSchema.table(
+  'experiment_units',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    testId: uuid('test_id').notNull(),
+    unit: text('unit').notNull(),
+    version: text('version').notNull(),
+    stage: integer('stage').notNull(),
+    share: integer('share').notNull(),
+    counted: boolean('counted').notNull().default(true),
+    seenAt: at('seen_at').notNull(),
+    goalsDone: integer('goals_done').notNull().default(0),
+    dueAt: at('due_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.testId, t.unit] }),
+    index('experiment_units_due_idx')
+      .on(t.tenantId, t.testId, t.dueAt)
+      .where(sql`${t.dueAt} is not null`),
+    check('experiment_units_unit_len', sql`char_length(${t.unit}) between 1 and 120`),
+    check('experiment_units_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_units_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_units_share_check', sql`${t.share} between 0 and 10000`),
+    check('experiment_units_goals_done_check', sql`${t.goalsDone} >= 0`),
+  ],
+);
+
+/** What happened to a test: rows are only added, the database refuses a change. */
+export const experimentEvents = tenantSchema.table(
+  'experiment_events',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    testId: uuid('test_id').notNull(),
+    event: text('event').notNull(),
+    detail: jsonb('detail').notNull().default({}),
+    origin: text('origin').notNull(),
+    staffId: uuid('staff_id'),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    index('experiment_events_test_idx').on(t.tenantId, t.testId, t.at, t.id),
+    check('experiment_events_event_check', sql`${t.event} ~ '^[a-z_]+$'`),
+    check('experiment_events_event_len', sql`char_length(${t.event}) <= 40`),
+    check('experiment_events_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
+    check('experiment_events_detail_len', sql`octet_length(${t.detail}::text) <= 4096`),
+    check('experiment_events_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind', 'watch')`),
+  ],
+);
+
 /** What the server read from a file given to the assistant, kept for one day (TAS9). */
 export const assistantFiles = tenantSchema.table(
   'assistant_files',
@@ -2919,5 +3104,94 @@ export const webhookDeliveries = tenantSchema.table(
     index('webhook_deliveries_due_idx')
       .on(t.tenantId, t.nextAt, t.id)
       .where(sql`${t.status} = 'queued'`),
+  ],
+);
+
+const totalsKey = sql`tenant.totals_key(k1, k2, k3, k4)`;
+const totalsDim = (name: string) => jsonb(name).notNull().default(sql`'null'`);
+
+// Stored totals (track TS9B, migration 3200; docs/design/part-32.md 3.1): the definitions and their
+// state, the totals, and the record versions they counted. Rows and members are derived copies of
+// record data.
+export const totalsRollups = tenantSchema.table(
+  'totals_rollups',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    dateField: text('date_field'),
+    grain: text('grain').notNull(),
+    dims: text('dims').array().notNull().default(sql`'{}'::text[]`),
+    measures: text('measures').array().notNull().default(sql`'{}'::text[]`),
+    defHash: text('def_hash').notNull(),
+    source: text('source').notNull(),
+    state: text('state').notNull().default('building'),
+    reason: text('reason'),
+    epoch: integer('epoch').notNull().default(1),
+    cursorTxid: bigint('cursor_txid', { mode: 'bigint' }).notNull(),
+    syncedAt: at('synced_at'),
+    backfillAfter: uuid('backfill_after'),
+    rowCount: bigint('row_count', { mode: 'number' }).notNull().default(0),
+    memberCount: bigint('member_count', { mode: 'number' }).notNull().default(0),
+    unneededSince: at('unneeded_since'),
+    checkedAt: at('checked_at'),
+    checkAfter: uuid('check_after'),
+    checkBucket: at('check_bucket'),
+    checkKh: bytea('check_kh'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('totals_rollups_active_idx')
+      .on(t.tenantId, t.typeId, t.defHash)
+      .where(sql`${t.state} in ('building', 'live')`),
+    check('totals_rollups_grain_check', sql`${t.grain} in ('day', 'hour', 'none')`),
+    check('totals_rollups_date_check', sql`(${t.grain} = 'none') = (${t.dateField} is null)`),
+    check('totals_rollups_dims_check', sql`cardinality(${t.dims}) <= 4`),
+    check('totals_rollups_measures_check', sql`cardinality(${t.measures}) <= 10`),
+    check('totals_rollups_source_check', sql`${t.source} in ('plan', 'staff')`),
+    check(
+      'totals_rollups_state_check',
+      sql`${t.state} in ('building', 'live', 'disabled', 'failed')`,
+    ),
+  ],
+);
+
+export const totalsRollupRows = tenantSchema.table(
+  'totals_rollup_rows',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    rollupId: uuid('rollup_id').notNull(),
+    bucket: at('bucket').notNull(),
+    k1: totalsDim('k1'),
+    k2: totalsDim('k2'),
+    k3: totalsDim('k3'),
+    k4: totalsDim('k4'),
+    kh: bytea('kh').notNull().generatedAlwaysAs(totalsKey),
+    n: bigint('n', { mode: 'number' }).notNull(),
+    v: jsonb('v').notNull().default(sql`'{}'`),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.rollupId, t.bucket, t.kh] })],
+);
+
+export const totalsRollupMembers = tenantSchema.table(
+  'totals_rollup_members',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    rollupId: uuid('rollup_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    version: integer('version').notNull(),
+    bucket: at('bucket').notNull(),
+    k1: totalsDim('k1'),
+    k2: totalsDim('k2'),
+    k3: totalsDim('k3'),
+    k4: totalsDim('k4'),
+    kh: bytea('kh').notNull().generatedAlwaysAs(totalsKey),
+    v: jsonb('v').notNull().default(sql`'{}'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.rollupId, t.recordId] }),
+    index('totals_rollup_members_key_idx').on(t.tenantId, t.rollupId, t.bucket, t.kh),
   ],
 );

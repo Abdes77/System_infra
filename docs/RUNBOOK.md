@@ -50,21 +50,26 @@ in, open Tenants, choose the customer and choose Export. The browser downloads
 `manifest.json` with the number of rows of each table. Open the manifest to confirm the counts.
 The export is recorded in the staff audit log. Send the file by a safe channel and then delete
 your copy.
+Since T11FS07 the export runs in the background: the button waits until the file is ready (a
+large tenant takes some minutes, at most ten) and then downloads it. The archive has format 2: the
+lines of a table are split into `tenant/<table>/00001.jsonl`, `00002.jsonl`, … of at most 10,000
+rows each, and `manifest.json` also counts the entries of each table. The file stays in the ops
+store for 7 days and is then removed; export again after that.
 
 ## Delete one tenant
 
 Deleting is final and only works on a closed tenant. First export the tenant (above) and keep
 the archive. Then, in the staff application: open the tenant, choose Close, then Delete and type the
 subdomain to confirm. All its rows, its files and its sign-in rows are removed; people who also
-belong to other customers keep their accounts. Nothing is cancelled at Stripe: the delete answer
-and the audit entry give the Stripe customer and subscription ids; cancel them by hand in the
-Stripe dashboard. Practise on your computer with `pnpm rehearse:restore`.
+belong to other customers keep their accounts. The deletion first cancels the tenant's Stripe
+subscriptions; nothing has to be cancelled by hand. What it needs, how it goes on and what to do
+when it fails: "Delete a tenant (track T11F)" below. Practise on your computer with
+`pnpm rehearse:restore`.
 
-When to delete: a customer who closed their account is deleted 30 days after closing
-(`docs/REQUIREMENTS.md` section 9, B4). Nothing deletes
-accounts by itself yet (planned in roadmap group S5), so once a week open the closed tenants
-in Tenants (each tenant's overview shows the date it was closed), and export and delete each one
-closed more than 30 days ago. Never delete a tenant only because it has not paid: non-payment restricts and then shuts
+When to delete: a customer who closed their account is deleted by itself 30 days after closing
+(`docs/REQUIREMENTS.md` section 9, B4), after a notice by email; see "Automatic deletion of closed
+tenants, and how to hold it" below. Delete by hand only when it has to be sooner.
+Never delete a tenant only because it has not paid: non-payment restricts and then shuts
 access but keeps the data (`docs/REQUIREMENTS.md` section 9).
 
 ## Run migrations and online steps
@@ -223,6 +228,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 7. After a release, run `pnpm contract:export` on main and commit the three files
    (`contracts/<date>-<build id>.json`, `-admin.json`, `-public.json`). `pnpm check:contract` keeps
    public procedures for 365 days from that export.
+8. (track T11F) **A condition of the next hosted release:** `OPS_S3_BUCKET` exists before this
+   release, else staff exports stop with `no_store` (today they work) and automatic deletions wait.
+   The bucket and its variables: [docs/HUMAN_TODO.md, item 2.T11F-1](HUMAN_TODO.md).
 
 ## Extend a tenant's grace period
 
@@ -1779,7 +1787,7 @@ What happens when the device connects. A revocation does not reach into the devi
 ## Alerts and fleet health (track T11D)
 
 The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
-staff worker every 30 seconds) evaluates five rules and refreshes each tenant's health
+staff worker every 30 seconds) evaluates six rules and refreshes each tenant's health
 (`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"). Warning and critical alerts are
 emailed once to the addresses in `ALERT_EMAILS` (admin project; without it they are only shown in
 the app). Staff with `fleet.read` (owner, support) read alerts with `alerts.list`; `alerts.manage`
@@ -1805,6 +1813,18 @@ for the owner's mockups); until then read the alert through `alerts.list`.
 - `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
   days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
   waive them. It resolves when the month is applied or waived.
+- `finder_canary_missing` (warning): the file `t/finder-canary` is not in the bucket, so the import of the catalogue
+  of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
+  app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look
+  (hourly).
+- `ads_wrong_account` (critical): an advertising request named an account or object that is not the
+  tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
+  log (tenant id, our account id, platform) and see whether a release changed a platform's wire or
+  binding just before. A `TypeError` beside it (a repeated header, a method override, a wrong
+  placeholder) is a mistake of our code: fix it. Without one, treat it as an attempt to reach another
+  account until shown otherwise: ask who of the tenant acted and keep the logs. Never widen
+  `transport/reach.ts` or `accounts.ts` to silence it. It resolves when no count of today or
+  yesterday (UTC) is above 0.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
@@ -2972,6 +2992,285 @@ The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T
 Other failures are not outages and are not retried: `invalid_address` (the customer's address is wrong), `not_registered` (the tenant has not switched Stripe Tax on or is not registered for the state) and `rejected`.
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+
+## Stored totals: switching on, reading, repairing (track TS9B)
+
+Stored totals make `totals` of large record types faster. The feature is `totals.rollups`. It is off
+and in no plan. There is no screen yet: the staff procedures are called on the staff API.
+Design: `docs/ARCHITECTURE.md`, "Stored totals in the record store".
+
+**Before you grant it to a workspace.** The online step `0250_records_split` must be finished:
+`select id, status from meta.online_steps where id = '0250_records_split';` in the platform database
+shows `done`, and `pnpm db:storage status` prints `default split` and `copying 0` for the workspace's
+database (it prints counts per database, not names of workspaces). A workspace that gets stored
+totals before the step has adopted it can show totals that are too low (below, "Totals that are too
+low").
+
+**Switch it on for one workspace.** In the staff application open the tenant, then Overrides, and set
+`totals.rollups` to on (see "Turn a feature on or off for one customer"). A job worker must run (see
+"Run the job workers"). What happens within a day:
+
+1. `totals.plan` runs at its daily time, or at once when the workspace publishes. It plans totals
+   only for figure and chart blocks on published pages, over record types with 40,000 live records or
+   more. A workspace without them gets none.
+2. `totals.sync` starts and builds them. A rollup goes from `building` to `live`. On the build
+   machine one rollup over 2,000,000 records took about 7 minutes.
+3. To not wait for the daily plan, store a definition by hand: `totalsRollups.create` with
+   `{ tenantId, typeId, dateField, dims, measures }`.
+
+**Read the state.** `totalsRollups.tenant` with `{ tenantId }` answers `feature` and one entry per
+rollup: `id`, `typeKey`, `dateField`, `grain`, `dims`, `measures`, `source`, `state`, `reason`,
+`rowCount`, `memberCount`, `syncedAt`, `checkedAt`, `createdAt`. A healthy rollup is `live` and its
+`syncedAt` is at most about 10 minutes old. After one hour without a pass its totals are computed
+live: check the workers.
+
+| `state`, `reason` | Meaning | What to do |
+| --- | --- | --- |
+| `building` | being filled | wait |
+| `live` | used | nothing |
+| `disabled`, `no_saving` | it would hold more than 1 row per 4 records | nothing; the plan does not make it again |
+| `disabled`, `unused` | no page asked for it for 7 days | nothing |
+| `disabled`, `config`, `epoch`, `horizon`, `mismatch`, `restore`, `rebuild` | replaced or given up; a newer entry usually stands beside it | nothing |
+| `disabled`, `staff` | a staff member switched it off | `setEnabled` to switch it on again |
+| `disabled`, `feature_off` | the feature was off | the plan brings it back with the feature |
+| `failed`, `data` | the database refused a record's value | find the record (log line `totals.data_error` has the error code), correct it, then `totalsRollups.rebuild` |
+
+**The log line `totals.mismatch`** holds `tenantId`, `rollupId` and `kind` (`rows`, `members` or
+`apply`). The stored totals did not fit the records. The rollup was already replaced by a new one, and
+answers are computed live until it is `live`. Nothing needs repair by hand. Note the line: if it comes
+again for the same workspace, switch the feature off for it and report it as a defect. The line holds
+ids only, so it can be passed on.
+
+**Replace one rollup.** `totalsRollups.rebuild` with `{ tenantId, rollupId }` (permission
+`totals.manage`, role `owner`). It answers the id of the new rollup.
+
+**Switch one rollup off or on.** `totalsRollups.setEnabled` with `{ tenantId, rollupId, enabled }`.
+"Off" from staff is the last word: the plan does not make the definition again, also when you asked
+it of an older row. Switching off or on can change a rollup's id, so read `totalsRollups.tenant`
+again after it.
+
+**Switch the feature off.** Set the override back to off or "none". Stored totals are ignored at once.
+The stored copies of record values are deleted by the daily job `totals.check`, so within a day.
+
+**After a database restore or failover** run `pnpm feed:reset -- --all`, as in "Live updates: after a
+restore or failover". The raised epoch also makes every rollup rebuild; until then its totals are
+computed live.
+
+**After `pnpm standby:switch`** the new primary has no stored totals at all: they are not copied to a
+standby. Every total is computed live. The daily `totals.plan` (or the next publish) makes the
+planned ones again; store the ones made by hand again with `totalsRollups.create`, and switch off
+again what staff had switched off.
+
+**Totals that are too low.** Two operations make records visible without a change-log row: the step
+`0250_records_split` adopting a workspace that had no state row yet, and `pnpm db:storage revert
+--tenant <workspace id>` for such a workspace. Upkeep cannot see those records. The daily comparison
+reaches them only after up to (live records of the type / 2,000) days per rollup. After a revert of a
+workspace with `totals.rollups`, call `totalsRollups.rebuild` for each of its `building` and `live`
+rollups, or run `pnpm feed:reset -- --tenant <workspace id>`, which makes all of them rebuild.
+
+## Delete a tenant (track T11F)
+
+Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first) and a running deletion (`operation_open`); a queued automatic deletion is taken over and made due now. Without the storage for retained files it ends `no_store` before anything is cancelled or removed. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
+
+**What each phase does** (`progress.phase` of the operation):
+
+1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), and then the Stripe subscriptions are cancelled. Nothing has been removed yet.
+2. `retain`: the audit log is written to files in the ops store, one per month, and registered.
+3. `objects`: the tenant's uploaded files and its export files are removed.
+4. `purge`: the rows are deleted table by table, in small batches, the audit tables last (after a `-tail` file with the rows written since step 2).
+5. `platform`: the platform and sign-in rows go, and in the same transaction the certificate is written and the operation ends `done`.
+
+**A tenant reopened while it is being deleted.** Each slice of `retain` and the start of `objects` read the tenant again: when it is no longer closed, the deletion ends `cancelled` with `not_closed` and every row is still there. What the tenant has lost by then: its Stripe subscriptions, cancelled in `check` (it needs a new one), and, only when a slice stopped in the middle of `objects`, some or all of its uploaded files and its export files (the rows that name the files stay). From `purge` on the deletion goes to its end. After reopening a tenant, read `lifecycle.operations { tenantId }`: only a deletion that ended `cancelled` `not_closed` has stopped; one whose `progress.phase` reaches `purge` had passed its last look (no lock is held between that look and the first removal) and deletes the tenant although it is open again.
+
+**While a deletion runs** staff cannot open the tenant: `audit.list`, `tenantConfig.*`, `recordStorage.tenant`, the links to its files and the others that write to its log answer `CONFLICT` `deletion_running` (`upgrades.plan`, `upgrades.apply` and `rollouts.rollback` name this tenant as refused and go on with the others).
+
+**Following it.** `lifecycle.operations { tenantId }` lists the operations, newest first, with `state`, `progress` (phase, rows, tables done of tables) and `errorCode`. A slice that fails is retried from where it stopped, up to 5 times.
+
+**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours.
+
+**The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+
+## Automatic deletion of closed tenants, and how to hold it
+
+A closed tenant is deleted by itself 30 days after it was closed (`tenants.close` sets the date). The hourly part makes the deletion 7 days before and emails the person responsible for payment; the deletion is never earlier than 7 days after that email. A closed tenant without a billing user or a usable address gets no email and is still deleted (`progress.notice: no_billing_user`). Only status `closed` leads to deletion; non-payment never deletes data. Without the storage for retained files (`OPS_S3_BUCKET`) no automatic deletion is made and no email goes out; once it exists the next hour makes the deletions that are due, each with its email and a day at least 7 days later. After the release of this track, tenants that were closed long ago get their notice first and are deleted 7 days later or later.
+
+- See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days.
+- Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (at least 30 days; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled and made anew later, with a new email.
+- Stop it: `lifecycle.cancel { operationId, reason }` while it is `queued`. The hold lasts until the tenant is closed again. A deletion that is `running` cannot be cancelled.
+
+## Export a tenant (track T11F)
+
+`tenants.export { tenantId }` (the Export button on the Overview tab) starts an operation and answers `{ operationId }`. When it is `done`, `lifecycle.exportLink { operationId }` gives a download link of 15 minutes, the size and the file name; before that it answers `not_ready`, after a failure `export_failed` with the code. The file is removed 7 days after it finished (`export_expired`): export again. The archive is a `.tar.gz` of format 2; its `manifest.json` says `snapshot: branch` (read from a temporary copy of the database, one moment) or `live` (the live database in pages, so changes made meanwhile may be in part). One export per tenant at a time, and none while the tenant is being deleted. A running export can be cancelled with `lifecycle.cancel`. A download link opens record data; it is audited.
+
+## Archive runs of old audit months
+
+Audit months that ended more than 13 months ago are archived. The lifecycle tick finds them hourly and copies them into files a slice per tick (a run goes `queued`, `running`, `copied`), and the daily `pnpm db:parts` of "Dated logs: the switch after a release and the daily parts (track T11A)" drops the copied part (`done`). Without that daily run the months stay in the database. `lifecycle.archiveRuns` lists the runs. The command prints `database <id>: archive <part>: dropped <n> rows`, or `waits for a deletion`, `waits for a lock`, `waits for another run` (nothing to do: the next run tries again), or `refused <code>` and exits 1. `stays copied, not dropped: no migrator URL of this database here` names a month of a database the command has no URL of, for example one only the registry knows: run the command again with that database's `MIGRATOR_TENANT_DATABASE_URL_<ID>` too.
+
+**A refused drop `unexpected_rows`** (also the critical alert `archive_refused`) means the part does not hold exactly the rows that were copied; the detail names each tenant with `expected <n>, found <m>`. The part stays attached, whole and protected; nothing is lost. Investigate:
+
+1. Download that tenant's archived month: `lifecycle.archives { tenantId }`, then `lifecycle.archiveLink { archiveId }`.
+2. Read the tenant's rows of the month (as `erp_admin`, with `app.tenant_id` set, through `tenant.audit_log_v2` with `id` between `tenant_fn.uuid7_floor` of the month's start and end) and compare the ids with the file.
+3. Find why they differ: a row written into an old month after the copy (a late or mis-dated write, a restore, a change by hand), or rows removed.
+4. Once the cause is fixed, run `pnpm db:parts --retry-archive <database id>:<part>` with the same variables (the part is `tenant_time.<name>`, as printed). It only puts the run back to `queued`; the next ticks copy the month again over the same files and the next `pnpm db:parts` drops it.
+
+**Saves can wait while a month is dropped.** The drop holds a lock on the audit table briefly. The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: up to 882 ms was measured on the final code. Nothing is lost. How long it takes on the hosting has not been measured.
+
+## Retained data
+
+The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`) or `<YYYY-MM>-archive.jsonl.gz`: gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).
+
+## The catalogue of businesses
+
+Public data of places, one catalogue for all tenants. A new release is imported, then a person puts it into use.
+The workflow `finder-catalogue` imports by itself on the 24th of each month once its secrets are set
+(`docs/HUMAN_TODO.md`, 39.TLFC-1). It never puts a release into use. **Its secrets are secrets of the environment
+`finder-import`, which only the branch `main` may use, never of the repository**: a secret of the repository is given to
+a workflow of any branch, and whoever may push a branch can change the workflow there.
+
+**Import by hand.** `gh workflow run finder-catalogue.yml -f release=latest` (from `main` only; also
+`-f countries=SE,FI`; the workflow always adds `--if-new`). Or in a checkout after `pnpm install`, on a machine with
+internet access, about 6 GB of memory and 12 GB of free disk: set `APP_ENV=production`, `FINDER_S3_BUCKET`,
+`FINDER_S3_ACCESS_KEY_ID`, `FINDER_S3_SECRET_ACCESS_KEY` (and `FINDER_S3_REGION` outside `eu-central-1`), and
+`FINDER_IMPORT_DATABASE_URL` to the direct address (no pooler) of the role `erp_finder_import` on the platform
+database. That role may note a release and nothing else; the owner's address (`MIGRATOR_*`) is neither needed nor
+read once that variable is set, in production, or with a bucket. Then:
+
+`pnpm finder:import --release latest --if-new --report finder-report.md`
+
+- **One bucket belongs to one database.** The first import writes the marker `p/finder/database.json` with the id of
+  its database (`platform.finder_identity`); an import and a clean compare it before they touch a file. The command also
+  refuses a bucket together with a local database, and (unless `--dry-run`) a hosted database without a bucket. Which
+  one it is it takes from the host the driver will use: `?host=`, else the address, else `PGHOST`; of several hosts
+  each counts. **What
+  the marker does not see: a copy of a database has the same id.** Whoever restores or branches a database that is used
+  beside the first runs on the copy, as `erp_migrator`: `update platform.finder_identity set id = gen_random_uuid();`
+- `--dry-run` reads and counts and writes nothing. `--if-new` does nothing for a release that is already `ready`,
+  in use or was. Without it a `ready` release is imported again and cannot be put into use until that ends; one that
+  is in use, or was and has its files, is refused. `--countries SE,FI` imports some countries; runs add up.
+- Stopped or failed: run the same command again. It goes on and skips the files already there.
+- `another import or clean is running`: wait for it. `failed with 42P01` or `42883`: the database lacks migration
+  `3900` or `3902`. `failed with 42501`: the role has not got its rights; as `erp_migrator` run
+  `select platform.finder_import_grants();`, which must answer `granted` (`docs/HUMAN_TODO.md`, 39.TLFC-1).
+- **Refusals before anything is written:**
+  - `FINDER_IMPORT_DATABASE_URL is missing`: set it. With `APP_ENV=production` or a bucket there is no other way.
+  - `signs in as another role than erp_finder_import`: another address was put there, perhaps the owner's. Replace it;
+    if it stood in a secret of the workflow, change that role's password too.
+  - `signs in as erp_finder_import, but that can do more than import: <what>`: the role is a superuser, has
+    BYPASSRLS, CREATEROLE, CREATEDB or REPLICATION, is a member of another role (one made in a host's console often is),
+    or may read `platform.tenants`. For the last take the grant back; else drop the role and make it by SQL (39.TLFC-1).
+  - `the key may list the names of tenants' files`, `may read tenants' files, or list them`, `may list the old versions
+    of tenants' files`, `may write among tenants' files` or `may delete tenants' files`: the access key reaches
+    more than `p/finder/`. Give it exactly the policy of 39.TLFC-1; do not go on with it. Asking changes no file: the
+    write goes to the canary and only if nothing is there, the delete to a name that never was and only if something
+    is. If the canary was missing, a key that may write has put it there by this.
+  - `whether the key reaches the files of tenants could not be found out: <error>`: the bucket did not answer, or the
+    key, the region or the clock is wrong. Repair that and run again. The check cannot see that the canary is missing:
+    39.TLFC-1 looks for it once with the app's key, and the app asks each hour (alert `finder_canary_missing`: put the
+    file back before the next run, and find out who removed it). Nor can it see a right to read or delete an old
+    version by its id, to single tenants' folders, to other folders than `t/`, or to list with a delimiter only:
+    compare the policy by eye.
+  - `the files there belong to another database`: wrong bucket or wrong database. After a restore into a new database
+    that has another id and takes the place of the first: make sure that nothing uses the first any more, then remove
+    the marker by hand and put the new one: `{"database":"<select id from platform.finder_identity>"}`.
+  - `there are files, but no marker says of which database`: the marker was removed. Find out which database the files
+    are of (its `finder.catalogue.list` names the releases), then put the marker back as above.
+  - `there is no file at all, but the database knows releases`: a clean at an empty bucket; it is the wrong one.
+  - `what the import notes of the release is larger than the database takes (CATALOGUE_TOO_LARGE)`: more than 32 KiB
+    about its countries or 512 KiB about what was left out, 16 and 100 times what a real release makes. The release or
+    the import is broken: do not raise the bound, look at the release with `--dry-run`. This one can also come after
+    files were written; the release then stays `importing`.
+  - `the database holds as many releases as it takes, and this one is new (TOO_MANY_CATALOGUES)`: 120 rows, ten years of
+    one a month. If they are not ten years old, find out who wrote them and change the password of `erp_finder_import`.
+    Make room as `erp_migrator`, only with releases whose files are gone:
+    `delete from platform.finder_catalogues where cleaned_at is not null and state <> 'active' and release < '<release>';`
+  - `httpfs: the file fetched for <platform> is not the known one`: DuckDB's extension under that address is no longer
+    the build whose hash `tools/finder/httpfs.mjs` holds. DuckDB itself checks the signature and the engine's version,
+    not which build it is. Find out why it changed; a new hash is a change of code that is reviewed. A new version of
+    `@duckdb/node-api` needs new hashes too (a test says so).
+- A file of the release that DuckDB cannot read is tried 3 times; this can take about 52 minutes before the error
+  names it. The workflow ends after 300 minutes.
+
+**Read the report** (the command prints it; a workflow run shows it in its summary).
+
+- `ready: it can be put in use`: done. `importing: ... not ready`: countries are missing, or files are not as they
+  were written. Run again, without `--countries` or with the missing ones. **Missing countries alone end with exit
+  code 0**, so read the report.
+- `ATTENTION:` lines: `<country> is not finished` or `did not finish` (run again); `<country>: <file> is missing` or
+  `changed` (run again; it sends them); `the import failed: <why>` (fix the cause, run again);
+  `the dataset <name> is unknown` (its rows were left out, and the release can be `ready` all the same: do not put it
+  into use before you know why; a dataset is taken only when `tools/finder/datasets.json` says so);
+  `not the licence on the list (<dataset>: <licence>)`: rows whose own licence is not the one `datasets.json` has for
+  that dataset were left out. Read the publisher's page: another spelling of the same licence is added by name to
+  `tools/finder/place.mjs`, another licence is a decision.
+- Dropped, `removed`: businesses staff took out, see below.
+- Names of the release are shown shortened and without control characters and Markdown; at most 50 of each kind.
+- A country without any place stops an import (`the import failed: ... has no place in ...`), and running it again
+  does not help; a dry run only says `<country> has no place in this release`.
+
+**Put it into use.** There is no page yet: call the staff procedures on the admin app's API with a staff session. Each
+is a `POST` to `/api/rpc/` and its name with slashes, the input under `json`. Signed in to the admin app, in the
+browser's console:
+
+`await (await fetch('/api/rpc/finder/catalogue/list', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ json: {} }) })).json()`
+
+`finder.catalogue.list` must show the release as `ready`. Then `finder.catalogue.activate` with `release`, the `content`
+the list gives for it, and a `reason` of 3 to 500 characters (`advertising.manage`). `content` stands for what the
+release holds, so that what is put into use is what was looked at. Every tenant reads it from the next call.
+`not_ready`: it is still importing or its files are gone. `changed_since`: the release was imported again since the list
+was read, or somebody else switched; list again and look.
+
+**Go back to the one before.** Call `finder.catalogue.activate` with the earlier release (state `old`), or take the
+switch's `id` from `finder.changes.list` and call `finder.changes.undo` with `id` and `reason` (3 to 500 characters;
+it needs `advertising.manage` too). Undo answers `already_undone` the second time, `changed_since` when
+another release is in use by now, `not_undoable` when the earlier one's files were removed.
+Undoing the first switch ever leaves no release in use.
+
+**Take a business out.** Call `finder.removals.add` (`advertising.manage`) with a `reason` and `placeId` (the id of the
+place in the open data), or `source` and `recordId` (the dataset and its id there), best **all three**: a later release
+may give the place another id, and then only the record finds it. No name, address or number goes into the reason.
+The ids are in the release: with the DuckDB command line, `select id, names, addresses, sources,
+geometry::varchar as position from read_parquet('https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/<release>/theme=places/type=place/<file>.parquet')
+where addresses[1].country = 'SE' and names."primary" ilike '%<name>%'`, for each file of the release.
+
+**What this does, all of it:**
+
+- By `placeId` it is gone from every answer from the next call; the figure of a count still includes it. **Only with
+  the right id**: an id that no place has is put on the list and hides nothing. So give `position` too (`country`,
+  `latitude`, `longitude` of the place, exactly as the open data has them: the query's `position` is
+  `POINT (<longitude> <latitude>)`; it is not stored) and read `inUse` in the
+  answer: `true`, the release in use has it there and it is hidden now; `false`, it has no place of that id at that
+  position, so look again; `null`, nobody looked (no `position`, or the files could not be read), which does **not**
+  say that anything was hidden. Without `true`, search for the business afterwards.
+- A business that is on the list by its id alone, or by its record alone, is completed by a later call with all three;
+  the row keeps its first reason. `already_removed`: everything given is on the list. `cannot_join`: a part of it is
+  there with another id or record; read `finder.removals.list`, then give what is missing alone, or undo the wrong row.
+- By `source` and `recordId` alone nothing changes in the release in use: the next import leaves it out, and then only
+  once that release is put into use. When it is urgent, give the `placeId`.
+- Every import reads the list once at its start and leaves out what is on it. A business listed while an import runs is
+  in that release; the reader hides it by its `placeId`, else run the import again before the release is put into use.
+- When the list has grown, a country that an earlier run made no longer counts: the report says it is not finished,
+  and a run without `--countries` makes it again.
+- **Files keep it for a while.** The release in use, and the one before it, are never rewritten: their files hold the
+  business, shown to nobody, until two newer releases were put into use and somebody ran a clean
+  (about two months, plus the time until the clean: nothing runs it by itself). The bucket then keeps the old versions 30 days more
+  (`docs/HUMAN_TODO.md`, item 2.11). A file that a stopped import wrote and that the later run no longer needs stays just
+  as long.
+- **The platform's record keeps the ids and the reason for good**, also after an undo. That is why no name, address or
+  number goes into the reason.
+- **Leads a company has saved are untouched**: they are that company's own data, and the business has to ask it.
+- To take a removal back: `finder.changes.undo`. A place that no import left out yet is there again at once.
+
+**Clean.** `pnpm finder:import --clean --dry-run` says what would go; without `--dry-run` it removes. By hand it
+needs the same variables; or `gh workflow run finder-catalogue.yml -f clean=true`. The release in use, the one in
+use before it and newer imports stay. A removed release can only be imported anew: by hand and without `--if-new`,
+which skips it (so the workflow does too), and only while Overture still offers it (60 days).
+
+**`catalogue_missing`** from the reader means: no release is in use, there is no file store, or a file of the release
+in use is not there or is not the right one. Check `finder.catalogue.list`; go back to the one before if it has its
+files, else import another release and put that into use (the one in use cannot be imported anew).
+**In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
+answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
+right for this.
 
 ## Tax setup and VAT checks (track T15K)
 
