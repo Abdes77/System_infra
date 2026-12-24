@@ -1061,5 +1061,20 @@ check-in it created itself).
   TUI13 and TUI14 wait for it). TUI18's guard test for the four reserved names: f6b0f0617
   (order 194). Lane: 171 (head), 174, 154, 163, 178, 182, 184. When 178 is number 2: wake
   the repair session to merge main locally and push only at the head (orders 196, 197).
+- 24 December 2026, 03:45 UTC: **pull request 171 (T14N) is in main: main d156b873f**,
+  merged on head 23eb2628 (held main 3dc41420; every job green, `tests (2)` on its one
+  re-run). Its first red was one case this branch does not touch,
+  `packages/server/test/inbox/ai/reply.test.ts` "a model call past its budget is aborted":
+  the 100 ms budget's clock starts before the job's reads, and the test's stand-in model only
+  listens for `abort`, so on a slow machine it waits for ever; cause and a test-only repair
+  went to the keeper (order 216) and once to the pull request. T14N's session is archived.
+  **T15N is woken** in its place (3 of 11; TUI11 waits for it). Four chain C pull requests
+  landed since yesterday evening: 158, 90, 165, 171. Lane: 174 (head, chain D), 154, 163,
+  178, 182, 184. Passed to the board since the last entry: T15I's reading of the frozen
+  isolation test with 106 tables (206), the protect lists that protect nothing (213, found
+  by TUI18), sender_proven in no API answer and TUI17's patch file (214, 219), the
+  assessment panel stays with TINB4 (217). Chain A answered order 203 (part 48, orders 208
+  and 210: all ten points taken, 182 "may land"): for the design session when 182 is in
+  main. T15D builds S08 now, S09 next; pass each head to T16C and T15I.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
