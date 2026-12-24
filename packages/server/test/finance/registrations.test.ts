@@ -454,6 +454,23 @@ describe('updateRegistration and removeRegistration', () => {
     expect(await refusalOf(() => removeRegistration(f.ctx, { id: row.id }))).toBe('NOT_FOUND');
     expect(await createRegistration(f.ctx, vat(id))).toMatchObject({ version: 1 });
   });
+
+  it('an update renews updatedAt and keeps createdAt', async () => {
+    const f = await fresh();
+    const row = await createRegistration(f.ctx, vat(await sweden(f)));
+    const old = '2026-01-02T03:04:05.000Z';
+    await sql(
+      f.t,
+      `update tenant.tax_registrations set created_at = $2::timestamptz, updated_at = $2::timestamptz
+        where id = $1::uuid`,
+      [row.id, old],
+      true,
+    );
+    const patch = { validTo: '2027-01-01' };
+    const after = await updateRegistration(f.ctx, { id: row.id, expectedVersion: 1, patch });
+    expect(after.createdAt).toBe(old);
+    expect(after.updatedAt > old).toBe(true);
+  });
 });
 
 describe('the gate', () => {
