@@ -1825,6 +1825,14 @@ A company gets the pack of its country only when `money.packs.apply` runs for it
   `@erp/country-packs/testing`; `useXa` of `packages/server/test/packs/support.ts` changes `XA`) and
   `usePackAppliersForTests`. Put the real ones back with `null`.
 
+**The tax part** (track T15K, `docs/ARCHITECTURE.md` section "Tax setup from the country pack (track T15K)"; feature `finance.tax`).
+
+- A pack's `tax` section gives a company its codes, rates, defaults, exemptions and registration schemes. The applier `packs/tax.ts` installs the defaults. It keeps `known_codes`, so a new code of a later version joins a company's offered codes and a code it left out stays out.
+- A new rate is a new dated row with its `validFrom`. Codes are read live, so it needs no apply.
+- A code that a new version drops is left out of the answers and named in `dropped`. The stored choice is kept.
+- Read codes with `packCodesAt` for every calculation and every posted line. Use `taxFind` for the code a sale gets. `taxCodesAt` answers only the offered codes: use it for forms only.
+- Read a company's registrations for a calculation with `registrationsOn(db, entityId, day)`, never with the whole list.
+
 ## Read an exchange rate or a legal entity
 
 Track T14E (design `docs/design/part-14.md` section 10).

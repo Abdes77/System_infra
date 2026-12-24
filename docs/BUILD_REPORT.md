@@ -98,7 +98,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
-| kpi:k1 | `pnpm kpi:k1` | pass | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
+| kpi:k1 | `pnpm kpi:k1` | fail | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
@@ -6197,3 +6197,44 @@ Deploy: nothing
 
 Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
 recorded run here, and none on `main` either.
+
+## Final build, track T15K
+
+Track T15K built the tax setup from the country pack: three tables (migrations `1500` to `1502`), the server code in `packages/server/src/finance/`, the pack applier `packs/tax.ts`, VAT number checks against VIES, nine procedures `finance.tax.*` and `finance.vat.*`, and the feature key `finance.tax` (off). No screen. Described in `docs/ARCHITECTURE.md` section "Tax setup from the country pack (track T15K)", runbook section "Tax setup and VAT checks (track T15K)" and how-to "Add a country pack".
+
+**Steps.**
+
+- T15KS01: the old starter set of `@erp/tax` removed; the country packs are the one source of rates.
+- T15KS02: the three tables, their lists and `docs/contracts/tenancy.md` §1.4.
+- T15KS03 (replaced by T15KS03a): codes from the pack, settings and the tax applier.
+- T15KS04: tax registrations.
+- T15KS05: VAT number checks, stored evidence and the daily cap.
+- T15KS06: the feature key, the nine procedures and their isolation cases.
+- T15KS07: the permission matrix and one walk through the API; no product code changed.
+- T15KS08: hardening and the threat-model rows TV-1 to TV-10; no behaviour changed.
+- T15KS09, T15KS09a, T15KS09b: the acceptance run. The first ended blocked on tests outside the track, the second on the time of `kpi:k1` alone; T15KS09b closed it.
+- T15KS10a (in place of T15KS10): these documents.
+
+The full `pnpm verify` of T15KS09b exited 0 in 2602 s (84,208 tests passed, 62 skipped). `test:a11y` passed (29), `test:e2e` passed (191 passed, 0 failed), and `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k2`, `kpi:k4` and `kpi:k6` passed.
+
+| KPI | Start | End (T15KS09b) | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 failed of 3376 cases; tables 123/123, procedures 293/293, jobs 65/65 (main f1fd90d20) | 0 failed of 3435 cases; tables 126/126, procedures 302/302, jobs 65/65 | 0 leaks; the suite `kpi:k1` is not met, on time only |
+| K2 permissions | 19573 of 19573 | 19618 of 19618 (91.2 s of 100) | pass |
+| K4 upgrade | 0 failed of 5170 (main f1fd90d20) | 0 failed of 5114; jobs 0 lost, 0 twice; 1500 to 1502 applied under load | pass |
+| K6 feel | T15KS02: 62.7 ms, 319.72 kB; T15KMAIN (24 December): 65.8 ms, 318.81 kB | 75.5 ms, 318.83 kB | pass |
+| KA browser suite | 190 passed, 0 failed | 191 passed, 0 failed, 0 flaky, 0 skipped | pass |
+
+**`kpi:k1` is not met, on time only.** `docs/acceptance/suites.json` records it as `fail`: stopped at 240.1 s of 240. Run to its end afterwards it had 0 leaks in 3,435 cases (`autobuild/kpi.json`); the seconds of that last full run were not recorded. Earlier full runs of this track, on 2,849 cases, took 267, 263 and 279 s. This track's cases are 5 to 6 s of it. The limit was not raised. For that reason the result cell of `kpi:k1` in the suite table above now says `fail`.
+
+**Every `kpi:k4` reading of the acceptance runs.** T15KS09a: 2 failed of 5,113; 2 failed of 5,115 (both missed); then 0 failed of 5,238. T15KS09b: 0 failed of 5,112, then 0 failed of 5,114. The two misses come from a defect of the graceful stop on `main` (`autobuild/FINDINGS.md`, T15K-F4), repaired by pull request 178, which this branch holds since the merge of main f1fd90d20.
+
+**K2 has little room:** 91 to 101 s in T15KS09b against a limit of 100 s, and stopped at the limit in its gates more than once (`autobuild/FINDINGS.md`, T15K-F6).
+
+**Frozen clause changed:** `docs/contracts/tenancy.md` §1.4 (`tenant.tax_vat_checks`: `SELECT, INSERT` only; record lines in `docs/DECISIONS.md`; review `autobuild/reports/T15KS02.review.md`, the merged text in `autobuild/reports/T15Kmerge2.review.md`).
+
+**Independent reviews.** `autobuild/FABLE_OWED.md` holds no T15K row when this section is written. The plan set the reviews of T15KS01 to T15KS08 on Opus (`autobuild/plan.json`); their reports are `autobuild/reports/T15KS0*.review.md` (T15KS01, 02, 03a, 04 to 08), with second reviews of T15KS04 and T15KS05. The second review of T15KS05 found one defect, repaired: an asker with its own VAT number passed over a newer `invalid` check of another. The merges of main and the gate checks have reviews `T15Kmerge1` to `T15Kmerge4`, `T15Kguard` and `T15KS09b.checks`.
+
+**Not verified:** a live VIES call (`docs/HUMAN_TODO.md` 9.T15V-1); `kpi:k1` within 240 s; `kpi:k3`, `kpi:k5` and `kpi:k7`, not run by this track; `node tools/accept/run.mjs --check`; the hosted deployment. This documents step ran no full `pnpm verify`; the closing run of the track is its proof.
+
+**Deploy:** a merge to `main` applies tenant migrations `1500`, `1501` and `1502` (additive) to the hosted database (the `migrate` job of `.github/workflows/ci.yml`) before the `deploy` job. No variable is needed: with `VIES_SOURCE` unset a hosted environment asks VIES. No online step and no start-up check.

@@ -2972,3 +2972,25 @@ The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T
 Other failures are not outages and are not retried: `invalid_address` (the customer's address is wrong), `not_registered` (the tenant has not switched Stripe Tax on or is not registered for the state) and `rejected`.
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+
+## Tax setup and VAT checks (track T15K)
+
+Migrations `1500`, `1501` and `1502` add the three tax tables. They run with the other migrations and there is nothing else to run. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API.
+
+**To make a workspace ready**, in this order:
+
+1. Switch `money.entities` on.
+2. A workspace admin sets the company's country, and its VAT number, with `money.entities.update`.
+3. Switch `money.packs` on.
+4. The admin calls `money.packs.apply` with the company's `legalEntityId`.
+5. Switch `finance.tax` on.
+
+**`pack_not_applied` after this release.** A company whose pack was applied before this release lacks the part `tax`. Call `money.packs.apply` once for each company.
+
+**A changed rate** comes with a new pack version. It is live from its `validFrom` day, with no apply. A code that the new version no longer has is named in `dropped` of `finance.tax.settings.get`. New codes of a company with a limited list are offered after `money.packs.apply`.
+
+**VIES answers `unavailable`.** Nothing is stored and the call counts against the day's cap. Ask again later. What posting does then is decided in T15I (design D13: a valid check up to 365 days old is accepted, otherwise posting is refused).
+
+**`VIES_SOURCE`** is `vies`, `fixture` or `off`. Unset, a hosted environment asks VIES. `off` asks nobody; stored answers still serve. A wrong value fails the VAT check call, never the start of a server.
+
+**`too_many`.** The workspace has used the day's `finance.vatChecksPerDay` calls (default 200). `finance.vat.check` needs no grant, so any member can use them up; each call names the member in the audit log. Stored answers still serve. The count starts again at midnight UTC. Staff can raise `finance.vatChecksPerDay` for a tenant or a plan.

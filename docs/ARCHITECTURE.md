@@ -129,8 +129,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   `runtime`, `builder` and `server` may import it (any part of it), no other package
   (`.dependency-cruiser.cjs`, track T14P); no package imports it yet (track T14E is the first).
 - `packages/tax` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
-  import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T15T); no package
-  imports it yet (tracks T15K and T15I are the first).
+  import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T15T); of these,
+  `server` imports it (track T15K).
 - `packages/country-packs` imports only `@erp/money` and `@erp/tax`; `server`, `blocks`, `runtime` and
   `builder` may import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T14C); its
   data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); of these,
@@ -1206,8 +1206,8 @@ names). The package is not used by the app yet.
 
 ## 6c. Tax library (track T15T)
 
-The design is `docs/design/part-15.md` (D11: rules are code, rates are tenant data; D14: exact
-arithmetic and EN 16931 rounding; section 4.1: the names). The package is not used by the app yet.
+The design is `docs/design/part-15.md` (D11: rules are code; rates are pack data, revision R1; D14: exact
+arithmetic and EN 16931 rounding; section 4.1: the names). `packages/server` uses the package (track T15K).
 `packages/tax` (`@erp/tax`) is pure and browser-safe (no clock, no I/O, no Node module), has
 `"sideEffects": false`, one entry (`exports` has only `"."`, file `src/index.ts`) and no
 dependency. All money is whole minor units of one currency; all arithmetic is in `BigInt`; VAT is
@@ -4242,8 +4242,8 @@ Track T07A (push, section 23): `VAPID_PUBLIC_KEY` (client and worker; the public
 
 Track T15V built the two vendor adapters that the invoicing tracks call: the check of an EU VAT number against the
 European Commission's VIES service and the hand-over of a finished e-invoice to a Peppol access point (planned
-provider: Storecove). Nothing calls them yet and nothing changes for people using the app. T15K
-(`checkVatNumber`, the tax setup) will call the VIES adapter; T15S (the PDF and XML work, e-mail and Peppol
+provider: Storecove). Nothing calls the access-point adapter yet. The tax setup of track T15K
+(`checkVatNumber`) calls the VIES adapter, behind the feature `finance.tax`; T15S (the PDF and XML work, e-mail and Peppol
 delivery) will call the access-point adapter.
 
 **Files.** `packages/server/src/adapters/vies.ts`, `packages/server/src/adapters/einvoice.ts` and the internal
@@ -8884,7 +8884,7 @@ The design is `docs/design/part-14.md`, P10 to P12; the package `@erp/country-pa
 
 An older applied version passes, so an update never stops invoicing. The gate checks no feature key. It does not refuse an archived company; that is the caller's rule. It hands out the entity as stored, so the `name` of a default company nobody named is empty. Call it before `commitChange`, not inside it: it reads on a connection of its own. Inside a transaction use `appliedPackIn(tx, entityId)` of `packs/applied.ts`.
 
-**Appliers.** A part of a pack is installed by an applier: `definePackApplier({ part, areas?, apply })`. `packAppliers()` lists them in the order they run. `packs/appliers.ts` is the one file that imports every applier module, and `packs/index.ts` imports it, so every process knows the same list. The list is empty today: part 15 adds `tax` (T15K), part 18 `chart` (T18L). `areas` names the areas that need the part.
+**Appliers.** A part of a pack is installed by an applier: `definePackApplier({ part, areas?, apply })`. `packAppliers()` lists them in the order they run. `packs/appliers.ts` is the one file that imports every applier module, and `packs/index.ts` imports it, so every process knows the same list. The list holds `tax` (T15K); part 18 adds `chart` (T18L). `areas` names the areas that need the part.
 
 The contract of `apply(tx, ctx, entity, pack)`:
 
@@ -10228,3 +10228,64 @@ How it is proven:
 Commands: `pnpm exec vitest run packages/automations tools/kpi/test/automations-kernel.test.ts`;
 `node tools/kpi/automations-kernel.mjs --gate-known` (`--gate` accepts no miss; `--plant all --gate` for the
 planted faults; `--record` writes the readings).
+
+## Tax setup from the country pack (track T15K)
+
+The design is `docs/design/part-15.md`, revision R1, D13 and section 4.5. This section says what the code does. A company is a legal entity; its tax codes, rates, exemptions and registration schemes are those of its country pack. The server code is `packages/server/src/finance/` and `packages/server/src/packs/tax.ts`. The feature is `finance.tax`: in no plan and off everywhere.
+
+**Tables** (migrations `1500` to `1502`, all protected with `tenant_fn.protect`, keys start with `tenant_id`). None holds a rate, and none has a foreign key to the entity.
+
+| Table | Holds | Restore |
+| --- | --- | --- |
+| `tenant.tax_entity_settings` | one row per entity: `pack_id`, `offered_codes` (null: every code), the two default codes (null: the pack's), `exemption_options`, `known_codes` (the pack's codes the choice was made from), `version` | `restore` |
+| `tenant.tax_registrations` | one row per entity, country, region and scheme: VAT or permit number, `valid_from`, `valid_to`, `version` | `restore` |
+| `tenant.tax_vat_checks` | one row per `valid` or `invalid` answer: number, name, address, request identifier, the requester's VAT number, source, time | `keep` |
+
+`tax_vat_checks` has no `UPDATE` and no `DELETE` for the app roles (`docs/contracts/tenancy.md` §1.4): a check is evidence of what was asked at a moment.
+
+**Every function that takes a company asks `requirePack` first** (area `invoicing`, so the pack needs `tax` and `invoice`), before any change. The one exception is removing a registration. Reads answer for an archived company; a change of one is refused `archived`.
+
+**Codes** (`finance/tax.ts`). Codes and rates are read live from the shipped pack for a day, so a new rate takes effect on its day with no tenant write. Under a provider engine a code has `providerRated: true` and rate `'0'`.
+
+- `packCodesAt(db, entityId, day)`: every code valid on the day, sales and purchases, offered or not. For every calculation and for reading posted lines.
+- `taxCodesAt(db, entityId, day)`: the codes of `packCodesAt` that the company offers; the two defaults always count as offered. It is a choice for forms, never a filter for a calculation.
+- `taxFind(db, entityId, day)`: the `find` of `determineTax`: the pack's sales codes, offered or not, and the one-stop-shop codes of other states (`OSS_<CC>_<ABBR>`), which no list holds.
+
+**Settings** (`finance/tax-settings.ts`, `finance/tax.ts`). Without a row of the company's pack, `settingsOf` answers the pack's defaults with `version: 0`; a row of another pack counts as none, and its version is counted on when it is replaced. A stored code or exemption that the shipped pack lacks, or a default that no longer fits its side, is left out of the answer and named in `dropped`. The pack's default then stands in, and the stored row is not changed. `setSettings` writes only the members sent, under the tenant's entity lock. It refuses `stale_version`, `unknown_code`, `unknown_exemption` and `archived`. A set that changes nothing writes nothing. A list sent keeps the stored entries this build's pack lacks, so an older build drops nothing.
+
+**The applier** (`packs/tax.ts`, part `tax`, `areas` `invoicing` and `purchasing`). With no row it writes the pack's defaults. For a new pack version it adds the codes it does not yet have in `known_codes`; they join a limited `offered_codes` list, and a code the company left out stays out. The same pack version changes nothing. Because of `areas`, a company applied before this release is refused `pack_not_applied` until `money.packs.apply` runs for it again.
+
+**Registrations** (`finance/registrations.ts`). The schemes are `vat`, `oss` and `us_sales_tax`, as far as the pack lists them. A row's entity, country, region and scheme never change; `update` changes the number and the days only, and does not judge the identity again. Refusals: `scheme_not_in_pack`, `unknown_country`, `region_required`, `unknown_region`, `invalid_day`, `invalid_range`, a code on `vatNumber`, `archived`, `CONFLICT` `registration_exists` or `stale_version`, and `NOT_FOUND` for an unknown id. `remove` deletes the row and asks for no pack. The audit row names entity, country, region, scheme and days, never a VAT number (an update says only `vatNumberChanged`). `registrationsOn(db, entityId, day)` answers the country, region and scheme of those valid that day, first and last day included. A calculation passes that to the tax functions, never the whole list.
+
+**VAT checks** (`finance/vat.ts`). `checkVatNumber(ctx, { vatNumber, requester?, maxAgeDays? })` works in this order:
+
+1. Normalize the number (`VALIDATION` at `vatNumber`). `maxAgeDays` is 0 to 3650, default 1. The procedure does not take it.
+2. A `requester` is a legal entity: `requirePack`, not archived; its own VAT number goes to VIES when it has a fitting one.
+3. Answer from the newest stored check of the same source (`vies` when switched off) that is young enough. A `valid` one counts for `maxAgeDays`, and only for the asker it was made for (an entity with a VAT number of its own). An `invalid` one counts at most one day, and for every asker.
+4. With `VIES_SOURCE=off`, answer `unavailable` with `source` null. Nothing is counted or stored.
+5. Count the call: a short transaction under a tenant lock writes the event `finance.vat.asked`. At `finance.vatChecksPerDay` calls in this UTC day (default 200) it refuses `too_many`.
+6. Ask VIES, outside any transaction.
+7. `unavailable` is answered and not stored; the call stays counted.
+8. A `valid` or `invalid` answer is stored with the event `finance.vat.checked`, then answered. If storing fails, the call fails.
+
+`storedVatCheck(db, { vatNumber, requester?, maxAgeDays })` is the fallback for posting: the newest stored check younger than `maxAgeDays`, or null, with the same source and asker rules. It never calls, counts or writes, and it has no one-day limit for `invalid`, so a newer `invalid` answer is never passed over for an older `valid` one. `vatHistory` answers the newest 50 checks of a number. Audit rows and events of checks hold no number, name or address.
+
+**Procedures** (contract `finance`, handlers `procedures/finance.ts`).
+
+| Procedure | Grant | Effect |
+| --- | --- | --- |
+| `finance.tax.codes.list` | none | read |
+| `finance.tax.settings.get` | none | read |
+| `finance.tax.settings.set` | `customize` | change |
+| `finance.tax.registrations.list` | `customize` | read |
+| `finance.tax.registrations.create` | `customize` | change |
+| `finance.tax.registrations.update` | `customize` | change |
+| `finance.tax.registrations.remove` | `customize` | change |
+| `finance.vat.check` | none | change (it may ask VIES and store) |
+| `finance.vat.history` | `customize` | read |
+
+Changes of settings and registrations send the event `finance.tax.changed` (`kind` `settings` or `registration`, and the id; after an apply also `added`, the codes that joined an offered list). `CONFLICT` carries the reason `stale_version` or `registration_exists`; the cap is `VALIDATION` `too_many` at `vatNumber`. In `audit.list` and the audit export, a reader without `customize` sees no values of registration, VAT check or tax settings changes.
+
+**Departures from design R1 and 4.5** (lines `T15KS02` to `T15KS08` of `docs/DECISIONS.md`): the column `known_codes`; `packCodesAt` beside the offered `taxCodesAt`; VIES calls are counted by `finance.vat.asked`, not in `tax_vat_checks`; an `invalid` answer is reused for one day at most; a `valid` one only for its own asker; `storedVatCheck`; `dropped`; the reason `registration_exists`.
+
+**Screens** are not built by this track. Part 59 builds them (`autobuild/UI_DEFERRED.md`, row T15K; `docs/REQUIREMENTS.md` section 23). The procedure rows of section 10 are in place.
