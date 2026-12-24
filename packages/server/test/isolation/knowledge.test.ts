@@ -494,9 +494,11 @@ async function seedPage(
        values ($1::uuid, $2::uuid, $3, $4, 'ready') on conflict do nothing`,
       [tenantId, p.sourceId, `https://${host}/`, host],
     );
-    // A crawl the tenant asked for, under way: a run that found the source would read the site.
+    // A crawl the tenant asked for, under way, of a website it confirmed as its own: a run that
+    // found the source would read the site.
     await conn.query(
-      `update tenant.knowledge_sources set status = 'queued', crawl_started_at = now()
+      `update tenant.knowledge_sources
+          set status = 'queued', crawl_started_at = now(), confirmed_at = now()
         where tenant_id = $1::uuid and id = $2::uuid`,
       [tenantId, p.sourceId],
     );

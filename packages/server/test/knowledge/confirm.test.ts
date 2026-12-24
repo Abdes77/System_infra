@@ -320,6 +320,14 @@ describe('the store', () => {
     expect(both.map((one) => one.status)).toEqual(['rejected', 'fulfilled']);
     expect(await sourcesOf(t)).toMatchObject([{ version: 2, confirmed_by: t.userId }]);
     expect(await jobsOf(t)).toBe(1);
+
+    // Said once more by another person, the first confirmation stands.
+    const first = await sourcesOf(t);
+    await readingDone(t, id);
+    await requestCrawl(t.db, { ...t.actor(), userId: newId() }, { id, own: true, mustConfirm });
+    const kept = { confirmed_at: first[0]?.confirmed_at, confirmed_by: t.userId };
+    expect(await sourcesOf(t)).toMatchObject([{ version: 3, ...kept }]);
+    expect((await auditOf(t, id)).at(-1)?.detail).toEqual({ status: 'queued' });
   });
 
   it('keeps to one kind: a source of the other one is not there', async () => {

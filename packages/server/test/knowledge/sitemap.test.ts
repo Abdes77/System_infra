@@ -403,6 +403,7 @@ describe('how many pages it adds', () => {
     known: readonly string[],
     count = known.length,
     options: Partial<CrawlSliceOptions> = {},
+    over: Partial<CrawlPageStore> = {},
   ) {
     const served = await serve({
       '/': HOME,
@@ -419,6 +420,7 @@ describe('how many pages it adds', () => {
         recorded = links;
         return links.length;
       },
+      ...over,
     };
     await crawlSlice(site as NonNullable<typeof site>, store, {
       gate: served.gate,
@@ -439,6 +441,11 @@ describe('how many pages it adds', () => {
   it('only pages not known yet count', async () => {
     const { links } = await linksWith(many.slice(0, 30));
     expect(links).toEqual([at('/linked'), ...many.slice(30, 130)]);
+  });
+
+  it('the page keeps its own links when the store cannot say which pages it knows', async () => {
+    const knownOf = async () => Promise.reject(new Error('no database'));
+    expect(await linksWith([], 0, {}, { knownOf })).toEqual({ links: [at('/linked')], files: 1 });
   });
 
   it('never more than the 300 pages a source remembers', async () => {
@@ -473,6 +480,36 @@ describe('how many pages it adds', () => {
     expect(pages[at('/p000')]).toBe('unchanged 1');
     expect(pages[at('/p004')]).toBe('read 1');
   });
+});
+
+describe('a website read again whose pages outnumber one reading', () => {
+  it('starts with the start page: its sitemap is asked for again, a page new in it is read', async () => {
+    // Every one of these goes before the start page in the visiting order (`orderFrontier`).
+    const services = Array.from({ length: 150 }, (_, i) => at(`/service-${i + 100}`));
+    let named = services;
+    const site = await serve({
+      '/': HOME,
+      '/linked': PLAIN,
+      '/sitemap.xml': () => xml(pagesXml(...named)),
+      ...Object.fromEntries(services.map((url) => [new URL(url).pathname, PLAIN])),
+      '/service-001': PLAIN,
+    });
+    const w = await website();
+    await crawl(w);
+    expect(asked(site).slice(0, 2)).toEqual(['/', '/sitemap.xml']);
+    const from = asked(site).length;
+    named = [at('/service-001'), ...services];
+    await requestCrawl(w.t.db, w.t.actor(), { id: w.id, mustConfirm: true });
+    await crawl(w);
+    const again = asked(site).slice(from);
+    expect(again.slice(0, 3)).toEqual(['/', '/sitemap.xml', '/service-001']);
+    // 60 pages and the sitemap.
+    expect(again).toHaveLength(61);
+    const pages = await pagesOf(w.t);
+    expect(pages[at('/')]).toBe('unchanged 0');
+    // The first reading took 100 of the 150: those are known, so the second one takes the rest.
+    expect(Object.keys(pages).sort()).toEqual([at('/'), at('/linked'), ...named].sort());
+  }, 60_000);
 });
 
 describe('no sitemap is asked for', () => {

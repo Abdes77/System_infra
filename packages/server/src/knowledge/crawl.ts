@@ -20,7 +20,7 @@
 // the same gate wrapper and robots.txt rules, no redirect followed, all in `START_EXTRAS_MS`. What
 // goes wrong with a sheet gives fewer sheets and nothing else. With `sitemap` the site's sitemap
 // is asked for after them, in the same way and in what is left of that time: the pages it names
-// join the start page's links, under the same rules as a link.
+// join the start page's links, under the same rules as a link. Such a run reads the start page first.
 // Adapted from `readRobots` and `readPage` of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md): the fetch is the gate, the frontier lives in the store.
 import { createHash } from 'node:crypto';
@@ -365,7 +365,8 @@ function linksOf(site: Site, page: CrawlPage, content: PageContent, maxDepth: nu
 }
 
 /**
- * Reads the next pages of a site's run, in `orderFrontier` order, recording each in `store`.
+ * Reads the next pages of a site's run, in `orderFrontier` order (with `sitemap` the start page
+ * before all others), recording each in `store`.
  * The first slice of a run that has no page yet starts with the site's start page. Ends with
  * `finished: true` when no page is left or the run read `maxPages`, or with `blocked` when the
  * start host's robots.txt failed (an `EgressError`: its code; a 5xx: `robots_unavailable`).
@@ -599,7 +600,10 @@ export async function crawlSlice(
       // The start page of a run's first slice is no row yet: its own row counts against the cap.
       let seeded = 0;
       if (queued.length > 0) {
-        page = orderFrontier(queued)[0];
+        // A page read again waits in the order of all: on a site with more promising pages than one
+        // run reads, the start page would never come, nor its sitemap.
+        if (options.sitemap === true) page = queued.find(({ depth }) => depth === 0);
+        page ??= orderFrontier(queued)[0];
       } else if (fetched === 0) {
         seeded = 1;
         const key = pageKey(site.url);
