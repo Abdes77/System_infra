@@ -1,16 +1,17 @@
 # T16C: what each step waits for
 
-Read on 24 December 2026 at `3ba0ec5bf` (this branch), T15D `f3955dace`, T15I `33306b705`. This branch holds `main` 3dc414200 (with T12D, T14F,
-T14C, T14E, T03, T02A, T02B, T07D, T15J, T15T, T16V) and T15D's steps 1 to 7 with T14N. It does **not** hold T15DS08 and later, nor T15I (and with it T15K, T14K).
+Read on 24 December 2026 at `feababe35` (this branch). It holds `main` 3dc414200, T15D's steps 1 to 7 (`f3955dace`, with T14N) and T15I
+at `33306b705` (T15IS01a and T15IS05b done; with T15K and T14K). It does **not** hold T15DS08 and later, nor T15IS14.
 Done: T16CS02a, T16CS06a, T16CS05, T16CS04a, T16CS04b.
 
-**Now: T16CS01a, then T16CS02b.** Every other step waits for a merge that the orchestrator makes, with an independent review of the merge.
+**Now: T16CS01a, T16CS02b, T16CS03, T16CS17, T16CS06b, T16CS15.** Every other step waits for a merge that the orchestrator makes, with an
+independent review of the merge.
 
 | Step, in plan order | Waits for | Names it takes from there | Read in |
 | --- | --- | --- | --- |
 | T16CS01a | nothing | registry (T15DS04), background writes (T15DS07), `actionRule` (T12D): here | code |
 | T16CS02b | T16CS01a | guards 1510 to 1515, `period_guard`, `tenant.period_locks` (T15DS01 to 03), registry (T15DS04), store refusals (T15DS06): here | code |
-| T16CS03 | **merge of T15I with T15IS01a** (done there) | `templates/crm/objects/product.json`: `kind` (`goods`, `service`), `unit` (C62, HUR, DAY, MON, KGM, MTR, LTR, KWH): as the brief says | code of T15I |
+| T16CS03 | T16CS02b; T15I with T15IS01a is merged | `templates/crm/objects/product.json`: `kind` (`goods`, `service`), `unit` (C62, HUR, DAY, MON, KGM, MTR, LTR, KWH): as the brief says | code of T15I |
 | T16CS17 | T16CS03 | the entry type | |
 | T16CS06b | T16CS03 | the five types and `product`; `fieldOfColumn` is here | |
 | T16CS15 | T16CS03 | the rules of admin, warehouse, sales, viewer; not `finance` | |
