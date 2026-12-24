@@ -1,4 +1,4 @@
-# Chain D: hand-over (written 08:35 UTC, last change 11:00 UTC, 24 December 2026; kept current by the chain session)
+# Chain D: hand-over (written 08:35 UTC, last change 11:45 UTC, 24 December 2026; kept current by the chain session)
 
 Why: the third account (chains C and D) is near its weekly limit (board orders 288, 293). If it is
 reached, every session of chain D stops at once until Tuesday 29 December 21:00 UTC. Whoever takes a
@@ -133,3 +133,13 @@ TUI08's (order 289). Chain C's pull request 200 brings the shared table of Strip
 - Part 54 design: fourth reading on the stronger model says it lands whole after six exact word repairs (autobuild/handoff/reviews/part54-fable-review-4.md); the design session pastes them, adds the keeper's conditions of board order 313, merges main and pushes; then the chain session compares the diff, opens the pull request and joins the lane. Part 54 stays held until it is in main.
 - Free places, in this order: a small session for the early pull request of TUI05's formula editor (from 8b8b649346c38956dd2377460b86448fc1103358, branch claude/final-build-tui05-early, running files to autobuild/archive/TUI05A/); the takeover of chain A's TUI04 on a copy (board order 317; it waits for TUI01 part A, which chain C takes); TIMPVM (unarchive, findings M1 to M3, L1 to L4); the takeover of TUI10.
 - TUI08: its second shared verify had one red, main's own speed test of part 40 (packages/server/test/intake/decide/speed.test.ts, at its limit on rented machines; 1,244 ms on a quiet one). Ruled: the steps may close with every figure recorded; GitHub's run is the proof; chain D repairs the test by cause in a part 40 track.
+
+## 10. State at 11:45 UTC, 24 December
+
+- IN MAIN today: 154 (TIMPV1, a4e2d0ac0) and 190 (design of part 50, 4b92b1610; the hold on part 50 is lifted).
+- Opened today: 203 (design of part 54; needs on the board, orders 318 and 319), 204 (TIMPA, prepares locally on the newest main; lands before TIMPS1 and TIMPP), 205 (TIMPP; carries TIMPA).
+- 194 (records, D12 with the measured figures of TIMPU1S15) was told "at the head, merge main" at 11:43; merge when green. Then 203 the same way. 163 (TIMPCO) prepares: verify, K1, whole browser suite, then an independent review of its merge with main's stored totals, then it pushes by itself.
+- 197 (TLFC): step S23 closed at 01c93f2da; at its turn: merge main, K1, K2, K4 and the whole browser suite. Deploy: the four secrets are environment secrets of `finder-import`, limited to main.
+- Taken over from chain A (board orders 317 and 323): TUI04 on the copy claude/final-build-tui04-d, session session_01Mqro99RJ4NbdKnPQqjDDt1; next TUI10 on a copy when a place is free, then TIMPVM (ours, waits with findings).
+- TUI05 part A (formula editor): session session_01Mqro97Uvnu7WU8xtX1qJ8S on claude/final-build-tui05-early; at its "ready" open the pull request and tell TUI04.
+- The five-hour limit of the account resets about 15:30 UTC: then look for failed turns and send each one message.
