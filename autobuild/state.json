@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T21:21:44Z",
   "runner": "016VpDmjwb5eqU5U5nGdAkVa",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI02S03",
+    "phase": "review",
+    "attempt": 2,
+    "base": "9b1b18cd543d03e6b427275d90b292b34961d458",
+    "issued": false,
+    "issued_at": "2026-12-24T04:22:15Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI02S01": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TUI02S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TUI02S04a": {
       "status": "todo",
@@ -147,5 +156,13 @@
     "TUI02S19"
   ],
   "watchdog": "trig_015gXebmRRk2H5SP6vYzzqii",
-  "runner_started_at": "2026-12-23T21:21:52Z"
+  "runner_started_at": "2026-12-23T21:21:52Z",
+  "last_failure": {
+    "id": "TUI02S03",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: packages/blocks/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/config/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); packages/db (protected for this step: make the code satisfy these files instead of changing them); packages/ui (protected for this step: make the code satisfy these files instead of changing them); packages/permissions/src (protected for this step: make the code satisfy these files instead of changing them); packages/records/src (protected for this step: make the code satisfy these files instead of changing them); templates (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); autobuild/archive (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them); autobuild/designs (protected for this step: make the code satisfy these files instead of changing them); autobuild/kit (protected for this step: make the code satisfy these files instead of changing them); autobuild/UI_DEFERRED.md (protected for this step: make the code satisfy these files instead of changing them); autobuild/SPEC.md (protected for this step: make the code satisfy these files instead of changing them); autobuild/steps (protected for this step: make the code satisfy these files instead of changing them); tools/checks (protected for this step: make the code satisfy these files instead of changing them); tools/kpi (protected for this step: make the code satisfy these files instead of changing them); tools/accept (protected for this step: make the code satisfy these files instead of changing them); tools/verify.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/verify-run.mjs (protected for this step: make the code satisfy these files instead of changing them); tools/e2e-gate-allow.json (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.perf.config.ts (protected for this step: make the code satisfy these files instead of changing them); playwright.pwa.config.ts (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); biome.json (protected for this step: make the code satisfy these files instead of changing them); turbo.json (protected for this step: make the code satisfy these files instead of changing them); .dependency-cruiser.cjs (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); e2e/a11y/scan.ts (protected for this step: make the code satisfy these files instead of changing them); e2e/helpers.ts (protected for this step: make the code satisfy these files instead of changing them); e2e/plan.ts (protected for this step: make the code satisfy these files instead of changing them); .github (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them); packages/server (protected for this step: make the code satisfy these files instead of changing them); packages/runtime (protected for this step: make the code satisfy these files instead of changing them); packages/blocks/src (protected for this step: make the code satisfy these files instead of changing them); packages/builder/test/forms/expr-editor.test.tsx (protected for this step: make the code satisfy these files instead of changing them); packages/builder/test/forms/settings-form.test.tsx (protected for this step: make the code satisfy these files instead of changing them); packages/builder/src/condition/types.ts (protected for this step: make the code satisfy these files instead of changing them); packages/builder/test/condition/cases.ts (protected for this step: make the code satisfy these files instead of changing them); packages/builder/test/condition/cases.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/builder/test/condition/model.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/builder/test/condition/words.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/builder/test/condition/entries.test.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-24T04:22:15Z"
+  }
 }
