@@ -349,7 +349,7 @@ produced, supplied, designed, crafted, brewed, hecho, fabricado, producido, dise
 | "San Juan del Río" / "Ciudad de México" / "We serve Newcastle upon Tyne." | San Juan / region México / Newcastle | no |
 | "Our plumbers work in Tampa." / "Visit our store in Tampa." / "Serving the greater Tampa area." / "Tampa and surrounding areas" / "Servicio a domicilio en Tampa y Brandon." / "Trabajamos en todo Tampa." | Tampa | yes |
 
-**7. Restricted trades.** `trades.json` loses "candidate for". The new file `words/restricted.json` adds what counts only where a business says what it does, with its order of lists, `kind` and `hits` unchanged:
+**7. Restricted trades.** (Later than this text: TADAS00 added the lists `payers` and `work` and four entries with "al", and three rules; its brief wins, and `words/restricted.json` is the list as it is, not `TADA-lists.json`.) `trades.json` loses "candidate for". The new file `words/restricted.json` adds what counts only where a business says what it does, with its order of lists, `kind` and `hits` unchanged:
 - its lists `housing`, `employment`, `credit`, `political` in the titles and contents of facts `services` and in the inbox trade; its list `inbox` in the inbox trade alone, where a bare word is enough ("bank", "insurance");
 - **a candidacy** is `political`: an entry of `candidacies` and, in the same sentence, an entry of `offices` at most four words behind it, with nothing between them but capitalised words, numbers, "the", "la", "el", "al", "state", "us", "u", "s", "de", "los", "estados", "unidos"; or an entry of `votes` directly before a capitalised word in a sentence without an entry of
   `superlative`. The hit's `word` is the entry found.

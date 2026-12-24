@@ -34,6 +34,10 @@ instruction is one constant that is passed in.
 - packages/server/test/ai/ads-text/** and every other test of the ad text: they prove that the move changed nothing.
 - The contract file, section 3, "Never edited".
 
+- That folder was neither in this branch nor in main on 24 December 2026, and a protect list with one missing path protects
+  nothing. If `git ls-files packages/server/test/ai/ads-text` prints nothing when the other tracks are merged, the path is
+  corrected in plan.json (replan) before this step starts.
+
 ## Interfaces and what is settled
 
 - **The two helpers cannot move "unchanged"** as Q41.1415 says: `askOnce` uses the hooks, the task name and the answer schema of

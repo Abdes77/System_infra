@@ -26,6 +26,8 @@ and five of them do.
 
 ## Do not change
 
+- Before this step starts, `git ls-files packages/server/test/advertising/planner/cases/bad` must print files: a protect list with
+  one missing path protects nothing.
 - packages/server/test/advertising/planner/cases/{businesses,holes,hostile,bad}/**,
   packages/server/test/advertising/planner/cases/money/{platforms,split,budgets}.json.
 - The contract file, section 3, "Never edited".

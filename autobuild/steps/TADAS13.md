@@ -39,7 +39,8 @@ Staff can start, read, launch and switch off the planner, set what it knows and 
   `approve`; `suggest`: `CONFLICT` `suggest_only` with nothing set. `brief.save`, `platforms.setOrder`: `CONFLICT`
   `stale_version`.
 - `planner.get` shows codes and the tenant's own brief; an audit row holds ids, codes and which members changed, never a text.
-- `planner.run`: opens the run and writes the cause `staff` with its mark in one transaction (`openRun` with `also`), so
+- `planner.run`: opens the run and writes the cause `staff` with its mark in one transaction (`openRun` with `also`; the mark is made first and
+  given to both `openRun` as `causeMark` and `addCause` as `mark`), so
   `{ runId }` is answered at once; **`takeOver` stands in the entry and in the `work` of the run it opens**. A run is open
   already: the wish is added as an entry of its own, that run's id is the answer, with `queued: true`.
 - `brief.save` adds the cause `brief` in its transaction (`setBrief` with `also`) and answers the ratio found for each picture.

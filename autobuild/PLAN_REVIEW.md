@@ -180,6 +180,13 @@ The review of TADAS04f listed 15 points the tightened rules still let through or
 honest businesses read as campaigns ("paid for by Medicare", "candidate for office manager"), and an origin read as a place served ("Family from Miami, we serve Tampa"). The rest stays as "possible still": word lists have no end, and
 staff see every value with its source before a plan of mode `approve` is launched. No step more.
 
+# After TADAS00, 24 December 2026: the free half is done
+
+Its report's plan changes are in the briefs: TADAS04d (a fixed order of the facts; `names` is the entity's names and `brandsIn`), TADAS10c and TADAS13 (`addCause` takes an optional `mark`), TADAS08, TADAS14a and TADAS14c (a protected
+path that does not exist yet), and the rules file (what TADAS00 added wins). Three sentences the review found stay as "possible still", by default and without a step more, because staff see every value before a launch: "Ideal Candidate for
+Dental Implants, Office in Tampa" is read as political, "Candidate for Tampa City Council District 3" is not, and "Family from Miami. We serve Tampa." proves Miami. If one is wanted closed, TADAS04d is the place.
+The run is paused here. It goes on with TADAS01 once TADK, TADS and TADW are merged: first merge main, then `node autobuild/ab.mjs resume`.
+
 ## Decided by default (also for docs/DECISIONS.md, by the step named)
 
 - TADAS03a: `enabled` instead of `on`; a null order means the order in the code; the causes are no closed list in the database.

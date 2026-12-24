@@ -359,3 +359,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+| TADA | TADAS03a (review) | independent review of the three tables of the planner: tenant isolation, checks and platform functions (done on Opus) | 04f66eed7, 6ac90b307 |
+| TADA | TADAS04a (review) | independent review of reading the knowledge base of a tenant (done on Opus) | b5e5a7d39, c6cff2379 |
+| TADA | TADAS10a (review) | independent review of the two stores (run, state): tenant isolation, leases (done on Opus) | 76019e442, ef80c8b51 |
+| TADA | TADAS00 (review) | independent review of the free half together: two tenants at once (done on Opus) | d7c68e2eb, 9d860f50a |

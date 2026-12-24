@@ -38,7 +38,8 @@ that comes meanwhile is lost or put off.
   whole crawl makes one run), `mode` (tenant or account, by TADS's event `advertising.settings.changed`; an account activated or
   closed: `advertising.account.changed`, cause `account`). One table in `causes.ts`, to which others add a row and nothing else
   (`stop`: TADAS12c; `challenge`: a later track).
-- **An entry has a mark.** `addCause(tx, { cause, key?, at?, takeOver?, tries?, now })`: an equal cause (same `cause` and `key`)
+- **An entry has a mark.** `addCause(tx, { cause, key?, at?, takeOver?, tries?, mark?, now })` (`mark`: made by the caller with `newId()`, else made here;
+  `openRun` needs `causeMark` before its `also` runs, TADAS00): an equal cause (same `cause` and `key`)
   gets a **new mark** and the earlier `at`; `takeOver` stays true once it was. So the same cause that comes again while its own
   run is open stays and is run again.
 - **`settleCause(tx, { done: mark, then?: { cause, key?, at, tries }[], now })`** is the one way a run ends its cause: first the

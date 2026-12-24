@@ -36,10 +36,12 @@ and places that are proven by quotation.
   planner's run, with `GatheredBrief` `{ brief: AdBrief; facts: Record<string, string[]>; kind: BusinessKind; language: 'en' |
   'es' | 'other' | null; services: { n; title; text; factId }[]; pages: { n; path; url }[]; areaFacts: { n; text; factId }[];
   hash: string }`. `facts` holds the ids behind each value, for staff; `hash` is over what may change a plan, not over ids or
-  order; `proven` is `provenIn` with `most` 100.
+  order. The readers follow the order of the facts they get, so `gather` sorts the facts once, before any reader: those of a
+  person first, then by `category`, `title`, `content`, compared by code unit, never by id (review of TADAS00); `proven` is `provenIn` with `most` 100.
 - **No person in any text** (Q41.1405; rules file, "Persons"): `gather` calls `withoutPersons` on the title and content of every
   `services` and `areaFacts` entry **before** it is cut and stored, and leaves out pages by `isPersonPage`; `what` comes so from
-  `whatOf`, offer and proven from `proven.ts`. `names` are the entity's names and `brandsIn`;
+  `whatOf`, offer and proven from `proven.ts`. `names` are the entity's names **and** `brandsIn`, never `brandsIn` alone: it leaves out a name
+  of more than 40 characters and a second way to write one (review of TADAS00; the pattern is `answersOf` in `free-half.test.ts`);
   **the city of the address is among them for `whatOf` and for services** (else "We cut hair in Ponte Quinta" is lost), not for
   areas, `provenIn`, `offerOf` or `offersIn`, which get the same `names` without it. For services and areas `known` is
   `smallWordsOf` over the title and content of all facts (TADAS04f), made once. An entry with nothing left goes; `services_missing` only when no service is left, `place_missing` only by its own rule.

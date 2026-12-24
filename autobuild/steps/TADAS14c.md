@@ -21,6 +21,8 @@ nobody asked.
 
 ## Do not change
 
+- Before this step starts, `git ls-files packages/server/test/advertising/planner/cases/bad` must print files: a protect list with
+  one missing path protects nothing.
 - Every case and the judge.
 - The contract file, section 3, "Never edited".
 
