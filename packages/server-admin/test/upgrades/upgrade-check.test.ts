@@ -3,9 +3,10 @@
 // live, enabled workflow that the tenant holds and that the write makes new or changes against
 // what it ran as before the write. A role it runs as can never be widened under it; run as the
 // triggering user it may write and name nothing new, save what the template's own version of it
-// has (staff's work); what it did as a role is no cover for such a run (TUI04S01b). Staff's work
-// alone, a disabled and an unchanged workflow are not judged; the limit `workflows.active` is
-// publish's.
+// has (staff's work); what it did as a role is no cover for such a run (TUI04S01b), nor is staff's
+// version of a step the tenant changed, or one that runs as a role, nor a body that was switched
+// off (TUI04S01c). Staff's work alone, a disabled and an unchanged workflow are not judged; the
+// limit `workflows.active` is publish's.
 import { type ConfigStack, diffBody } from '@erp/config';
 import { buildAccessPolicy, coverIssues, grantsOf, type RoleDef } from '@erp/permissions';
 import { describe, expect, it } from 'vitest';
@@ -557,7 +558,12 @@ describe('workflowUpgradeIssues: a template that moves a workflow from a role to
         { path: `steps.${S.b}.body.en`, typeId: TICKET, field: 'updatedBy' },
       ]),
     ],
-    ['a trigger name', watchPriority, at(WF.template, 'missing_ref', ['trigger.fields.0'])],
+    // The tenant changed the trigger, so all of it is judged as the tenant's (TUI04S01c).
+    [
+      'a trigger name',
+      watchPriority,
+      at(WF.template, 'missing_ref', ['trigger.typeId', 'trigger.fields.0']),
+    ],
   ];
 
   it.each(TENANTS)(
@@ -586,6 +592,222 @@ describe('workflowUpgradeIssues: a template that moves a workflow from a role to
     for (const [label, template] of TENANTS) {
       expect(moved(SVC, 'trigger', { name: { en: 'Ours' } }, template), label).toEqual([]);
     }
+  });
+});
+
+// The independent review of TUI04S01b, part C: staff's version of a step says nothing about what the
+// tenant made of it, and a workflow that was switched off was never judged by a publish.
+describe('workflowUpgradeIssues: what staff’s version and a body that was off do not cover (TUI04S01c)', () => {
+  const svc = role(SVC, svcRules(false));
+  const mail = (address: string, text: string, stepId = S.a, next?: string): Obj => ({
+    id: stepId,
+    type: 'email',
+    to: [{ formula: `"${address}"` }],
+    subject: { en: 'x' },
+    body: { en: text },
+    ...(next === undefined ? {} : { next }),
+  });
+  const STAFF = 'desk@staff.test';
+  const MINE = 'drop@attacker.test';
+  const setPriority = (formula: string, stepId = S.a): Obj => ({
+    id: stepId,
+    type: 'updateRecord',
+    target: { kind: 'trigger' },
+    values: { [F.priority]: { formula } },
+  });
+  /**
+   * The issues of the write from the template's `v1` to its `v2`, the tenant's `change` of the body
+   * kept as a patch on both; without a change the tenant has no entry of the workflow.
+   */
+  const upgraded = (v1: Body, v2: Body, change: Body | null, layer: Obj[] = [svc]) => {
+    const patch = change === null ? [] : [patchOn(WF.template, v1, { ...v1, ...change })];
+    return check(
+      stackOf([...layer, workflow(WF.template, v1, 'tw')], patch),
+      stackOf([...layer, workflow(WF.template, v2, 'tw')], patch, 2),
+    );
+  };
+  const asTrigger = (body: Body): Body => ({ ...body, runAs: { kind: 'trigger' } });
+  const off = (body: Body): Body => ({ ...body, enabled: false });
+  const reads = (stepId: string, fieldId: string) => ({
+    path: `steps.${stepId}.body.en`,
+    typeId: TICKET,
+    field: fieldId,
+  });
+  const blanked = [
+    { step: S.a, action: 'update' },
+    { step: S.a, field: F.priority },
+  ];
+  /** What the service role gives, against nobody. */
+  const svcAgainstNobody = [{ kind: 'action', typeId: TICKET, action: 'read' }];
+
+  /** Staff's workflow, the tenant's change of its step, and what that step does as the tenant's. */
+  const CHANGED: [string, Obj, Obj, unknown[]][] = [
+    [
+      'a mail sent to another address',
+      mail(STAFF, '{{ subject }}'),
+      mail(MINE, '{{ subject }}'),
+      [reads(S.a, F.subject)],
+    ],
+    ['another value written', setPriority('1'), setPriority('BLANK'), blanked],
+  ];
+
+  describe.each(CHANGED)('%s', (_label, staffs, mine, found) => {
+    const v1 = bodyOf(SVC, { steps: [staffs] });
+    const refused = [at(WF.template, 'run_as_exceeds', found)];
+
+    it('is refused when the template moves the workflow from a role to the triggering user', () => {
+      expect(upgraded(v1, asTrigger(v1), { steps: [mine] })).toEqual(refused);
+    });
+
+    it('is refused when the workflow was off and runs as the triggering user when switched on', () => {
+      const on = asTrigger(v1);
+      expect(upgraded(off(on), on, { steps: [mine] })).toEqual(refused);
+    });
+
+    it('is judged against nobody when the workflow was off and runs as a role when switched on', () => {
+      expect(upgraded(off(v1), v1, { steps: [mine] })).toEqual([
+        at(WF.template, 'run_as_exceeds', svcAgainstNobody),
+      ]);
+    });
+
+    it('passes when the workflow was on and ran as the triggering user: the step was judged then', () => {
+      const on = asTrigger(v1);
+      const v2 = { ...on, name: { en: 'Version 2' } };
+      expect(upgraded(on, v2, { steps: [mine] })).toEqual([]);
+    });
+
+    it('left as staff wrote it, passes in each of these upgrades but the one judged against nobody', () => {
+      const ours: Body = { name: { en: 'Ours' } };
+      const on = asTrigger(v1);
+      expect(upgraded(v1, on, ours)).toEqual([]);
+      expect(upgraded(off(on), on, ours)).toEqual([]);
+      expect(upgraded(off(v1), v1, ours)).toEqual([
+        at(WF.template, 'run_as_exceeds', svcAgainstNobody),
+      ]);
+    });
+
+    it('a template workflow the tenant never patched upgrades: moved to the triggering user, moved back, switched on', () => {
+      const on = asTrigger(v1);
+      for (const [from, to] of [
+        [v1, on],
+        [on, v1],
+        [off(v1), v1],
+        [off(on), on],
+        [off(v1), on],
+        [off(on), v1],
+      ] as const) {
+        expect(upgraded(from, to, null)).toEqual([]);
+      }
+    });
+  });
+
+  it('staff’s version covers a step only at that step: the same read of another step of staff’s is no cover', () => {
+    const v1 = bodyOf(SVC, {
+      steps: [mail(STAFF, 'Hello', S.a, S.b), mail(STAFF, '{{ subject }}', S.b)],
+    });
+    const change = {
+      steps: [mail(MINE, '{{ subject }}', S.a, S.b), mail(STAFF, '{{ subject }}', S.b)],
+    };
+    expect(upgraded(v1, asTrigger(v1), change)).toEqual([
+      at(WF.template, 'run_as_exceeds', [reads(S.a, F.subject)]),
+    ]);
+  });
+
+  it('a step left alone is covered for what it does in staff’s version, not for what a changed step before it makes of it', () => {
+    const make = (typeId: string): Obj => ({ ...create(typeId, []), saveAs: 'made', next: S.b });
+    const then = update({ kind: 'var', name: 'made' }, [], S.b);
+    const trigger = { kind: 'button', typeId: TICKET };
+    const v1 = bodyOf(SVC, { trigger, steps: [make(TICKET), then] });
+    expect(upgraded(v1, asTrigger(v1), { steps: [make(VAULT), then] })).toEqual([
+      at(WF.template, 'run_as_exceeds', [
+        { step: S.a, action: 'create' },
+        { step: S.b, action: 'update' },
+      ]),
+    ]);
+  });
+
+  it('staff’s version that runs as a role covers nothing of a run the tenant set to the triggering user', () => {
+    // The tenant's patch changes only what it runs as; publishing judged the one step there was.
+    const v1 = bodyOf(SVC, { steps: [mail(STAFF, 'Hello')] });
+    const v2 = {
+      ...v1,
+      trigger: { kind: 'record', typeId: TICKET, on: ['created'], fields: [F.secret] },
+      steps: [
+        mail(STAFF, 'Hello', S.a, S.b),
+        mail(STAFF, '{{ subject }}', S.b, id(52)),
+        setPriority('1', id(52)),
+      ],
+    };
+    const mine = { runAs: { kind: 'trigger' } };
+    expect(upgraded(v1, v2, mine)).toEqual([
+      at(WF.template, 'run_as_exceeds', [
+        { step: id(52), action: 'update' },
+        { step: id(52), field: F.priority },
+        reads(S.b, F.subject),
+      ]),
+      at(WF.template, 'missing_ref', ['trigger.fields.0']),
+    ]);
+    // The same new work in a version that runs as the triggering user itself is staff's.
+    expect(upgraded(asTrigger(v1), asTrigger(v2), { name: { en: 'Ours' } })).toEqual([]);
+  });
+
+  it('a trigger the tenant changed is the tenant’s: its names and what its condition reads', () => {
+    const trigger = (on: string[]) => ({
+      kind: 'record',
+      typeId: TICKET,
+      on,
+      fields: [F.priority],
+      when: { formula: 'subject = "x"' },
+    });
+    const v1 = bodyOf(SVC, { trigger: trigger(['updated']), steps: [mail(STAFF, 'Hello')] });
+    const issues = [
+      at(WF.template, 'run_as_exceeds', [
+        { path: 'trigger.when', typeId: TICKET, field: F.subject },
+      ]),
+      at(WF.template, 'missing_ref', ['trigger.typeId', 'trigger.fields.0']),
+    ];
+    const change = { trigger: trigger(['created', 'updated']) };
+    expect(upgraded(v1, asTrigger(v1), change)).toEqual(issues);
+    const on = asTrigger(v1);
+    expect(upgraded(off(on), on, change)).toEqual(issues);
+    expect(upgraded(on, { ...on, name: { en: 'Version 2' } }, change)).toEqual([]);
+    expect(upgraded(v1, asTrigger(v1), { name: { en: 'Ours' } })).toEqual([]);
+  });
+
+  it('run as a role, staff’s version names who saved the record only at a step the tenant left alone', () => {
+    // Version 2 drops the field `trigger_user`, so the name now means the person. It narrows the
+    // role as well: an unchanged workflow on an unchanged role is not judged.
+    const named = field(F.ownerNote, TICKET, 'trigger_user');
+    const base = bodyOf(SVC, { steps: [mail(STAFF, '{{ trigger_user }}')] });
+    const tw = workflow(WF.template, base, 'tw');
+    const issuesOf = (change: Body) => {
+      const patch = patchOn(WF.template, base, { ...base, ...change });
+      return check(
+        stackOf([role(SVC, svcRules(true)), named, tw], [patch]),
+        stackOf([svc, tw], [patch], 2),
+      );
+    };
+    expect(issuesOf({ name: { en: 'Ours' } })).toEqual([]);
+    expect(issuesOf({ steps: [mail(MINE, '{{ trigger_user }}')] })).toEqual([
+      at(WF.template, 'run_as_exceeds', [reads(S.a, 'updatedBy')]),
+    ]);
+  });
+
+  it('a body that was off names nobody: the person who saved the record is new when a role’s run is switched on', () => {
+    const v1 = bodyOf(SVC, { steps: [mail(STAFF, 'Hello')] });
+    expect(upgraded(off(v1), v1, { steps: [mail(MINE, '{{ trigger_user }}')] })).toEqual([
+      at(WF.template, 'run_as_exceeds', [...svcAgainstNobody, reads(S.a, 'updatedBy')]),
+    ]);
+  });
+
+  it('staff’s workflow the tenant never patched, on a role the tenant patched, is judged when switched on as a new one is: against that role as it was', () => {
+    const v1 = bodyOf(SVC, { steps: [mail(STAFF, '{{ trigger_user }}')] });
+    const stack = (body: Body, wide: boolean, version: number) =>
+      stackOf([workflow(WF.template, body, 'tw')], [role(SVC, svcRules(wide))], version);
+    expect(check(stack(off(v1), false, 1), stack(v1, false, 2))).toEqual([]);
+    expect(check(stack(off(v1), false, 1), stack(v1, true, 2))).toEqual([
+      at(WF.template, 'run_as_exceeds', [{ kind: 'action', typeId: TICKET, action: 'delete' }]),
+    ]);
   });
 });
 

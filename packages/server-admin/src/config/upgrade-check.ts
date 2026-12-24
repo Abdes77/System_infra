@@ -4,8 +4,11 @@
 // is what it ran as before the write: a workflow the tenant holds (it or its service role) and that
 // the write makes new or changes may run as no more than it did. Staff's work alone (a template
 // workflow on a template role the tenant has no entry for) is not judged, nor is what the
-// template's own version of a workflow gives, except a widened role. Built on the publish check's
-// helpers (`@erp/server`, `publish-check.ts`). Pure: no I/O; the stacks are not changed.
+// template's own version of a workflow gives, except a widened role; that version speaks for a run
+// as the triggering user only when it runs as that user too, and only at a step (or trigger) the
+// tenant left as the template has it. A body that was switched off covers nothing, because publishing
+// never judged it (both TUI04S01c). Built on the publish check's helpers (`@erp/server`,
+// `publish-check.ts`). Pure: no I/O; the stacks are not changed.
 import { isDeepStrictEqual } from 'node:util';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -101,6 +104,34 @@ const writeKey = (w: WorkflowWrite): string | null => {
 /** A read compared by record type and field, never by path (T08E merge-check D1). */
 const readKey = (r: WorkflowRead): string => JSON.stringify([r.typeId, r.fieldId]);
 
+/** `key` within the part of the body it stands in: how the template's own version is compared. */
+const inPart = (part: string, key: string): string => JSON.stringify([part, key]);
+const partReadKey = (r: WorkflowRead): string => inPart(partOf(r.path), readKey(r));
+
+/** The part of a body that is no step. */
+const TRIGGER_PART = 'trigger';
+
+/** The part of a workflow body a path is in: the id of its step, else the trigger. */
+const partOf = (path: string): string => {
+  const [member, stepId] = path.split('.');
+  return member === 'steps' && stepId !== undefined ? stepId : TRIGGER_PART;
+};
+
+/**
+ * The parts of `body` that stand exactly as in `staffs`, the template's own version of it: the
+ * trigger, and each step by its id. A patch replaces a step whole, its `next` included, so a step
+ * that differs in anything is the tenant's (TUI04S01c).
+ */
+const partsLeftAlone = (body: LiveWorkflow['body'], staffs: LiveWorkflow['body']): Set<string> => {
+  const theirs = new Map(staffs.steps.map((step) => [step.id, step]));
+  const parts = new Set<string>();
+  if (isDeepStrictEqual(body.trigger, staffs.trigger)) parts.add(TRIGGER_PART);
+  for (const step of body.steps) {
+    if (isDeepStrictEqual(step, theirs.get(step.id))) parts.add(step.id);
+  }
+  return parts;
+};
+
 /**
  * Where a body names the person who saved the record of its record trigger, as its run resolves
  * the names (`rolePersonReads`): with the role it runs as from `roles`, none for a run as the
@@ -122,22 +153,28 @@ const personReads = (
  * new or changes (its body, or its service role's grants or rules) is judged against what it ran
  * as in `before`:
  * - run as a role R: the holder is the role the workflow ran as in `before`, as it was there (R
- *   when the workflow is new; nobody when that role was not live there or the workflow ran as
- *   the triggering user);
+ *   when the workflow is new, or when it was switched off and the tenant document has no entry of
+ *   it: staff's body, on a role the tenant holds; nobody when that role was not live there, the
+ *   workflow ran as the triggering user, or it was switched off with a body the tenant holds,
+ *   which nobody judged: TUI04S01c);
  *   `run_as_exceeds` when R in `after` is not covered by it (`coverIssues`, then
  *   `conditionIssues`) or, in the same message, for each place that names the person who saved the
  *   record of a record trigger (TUI04S01: `rolePersonReads`; a role's run may start for records the
- *   role cannot read), when neither the body in `before` nor the template's own version names that
- *   person, `missing_ref` for a name hidden from it, `invalid_formula` for a formula
+ *   role cannot read), when neither the body in `before`, if it was enabled, nor the template's own
+ *   version names that person, the latter at a part the tenant left alone (`partsLeftAlone`),
+ *   `missing_ref` for a name hidden from it, `invalid_formula` for a formula
  *   naming what it cannot see; what the template's own version of the workflow gives against the
  *   same holder is staff's work and is removed from the last two, never from the first;
  * - run as the triggering user: no holder is fixed, so `run_as_exceeds` for each write (a create or
  *   update of a record type, a field of its `values`) and for each read (`workflowReads` but the
  *   trigger fields: a field a formula or placeholder reads, the id a notify or approval step hands
  *   on; T08E merge-check D1), and `missing_ref` for each trigger name, that neither its body in
- *   `before` (against the schema of `before`; only when it ran as the triggering user there too,
- *   because a role's run reaches only the records the role reads, TUI04S01b) nor the template's own
- *   version (against the template's schema) has.
+ *   `before` nor the template's own version has. The body in `before` counts against the schema of
+ *   `before`, by record type and field, only when it was enabled and ran as the triggering user
+ *   there too: a role's run reaches only the records the role reads (TUI04S01b), and what was
+ *   switched off nobody judged. The template's own version counts against the template's schema only
+ *   when it runs as the triggering user itself, and only for the same step (or the trigger) where
+ *   the tenant left that alone: a step the tenant changed is judged as his (TUI04S01c).
  * Workflows in the order of `effectiveConfig(after)`, per workflow `run_as_exceeds`, `missing_ref`,
  * `invalid_formula`; then `too_many_active` when more workflows of `after` are live and enabled
  * (templates included) than `activeLimit`.
@@ -198,14 +235,18 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
     if (!changed) continue;
     const path = `objects.${w.id}`;
     const staffs = templateOf().workflows.get(w.id);
+    // The body before, when somebody judged it: nobody judges a workflow that is switched off.
+    const judged = was?.body.enabled === true ? was.body : undefined;
+    const alone = staffs === undefined ? new Set<string>() : partsLeftAlone(w.body, staffs.body);
 
     if (roleId !== undefined) {
       // What the workflow ran as before: the role it ran as then, as it was (a template that moves
       // a tenant-held workflow to another role must not widen it either); nobody when it ran as
-      // the triggering user, who is no fixed holder; R as it was when the workflow is new.
-      const wasRunAs = was?.body.runAs;
+      // the triggering user, who is no fixed holder, or was switched off; R as it was when the
+      // workflow is new, or staff switch on one of theirs that the tenant never patched.
+      const wasRunAs = judged?.runAs;
       const holder =
-        was === undefined
+        was === undefined || (judged === undefined && !own.has(w.id))
           ? holderOf(prevRoles.get(roleId), prevSchemaOf)
           : wasRunAs?.kind === 'role'
             ? holderOf(prevRoles.get(wasRunAs.roleId), prevSchemaOf)
@@ -216,15 +257,19 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
         exceeds.push(...coverIssues(holder, def), ...conditionIssues(holder, def));
       }
       // Who saved the record (TUI04S01): no role covers it, so it is judged as a read of a run as
-      // the triggering user is, against what the workflow and staff's version of it named before.
-      const coveredPerson = new Set([
-        ...(was === undefined ? [] : personReads(was.body, prevSchemaOf(), prevRoles).map(readKey)),
-        ...(staffs === undefined
+      // the triggering user is, against what the workflow named before and what staff's version of
+      // it names where the tenant left that alone.
+      const coveredPerson = new Set(
+        judged === undefined ? [] : personReads(judged, prevSchemaOf(), prevRoles).map(readKey),
+      );
+      const staffPerson = new Set(
+        staffs === undefined
           ? []
-          : personReads(staffs.body, templateOf().schema, templateOf().roles).map(readKey)),
-      ]);
+          : personReads(staffs.body, templateOf().schema, templateOf().roles).map(partReadKey),
+      );
       for (const read of personReads(w.body, schema, nextRoles)) {
         if (coveredPerson.has(readKey(read))) continue;
+        if (alone.has(partOf(read.path)) && staffPerson.has(partReadKey(read))) continue;
         exceeds.push({ path: read.path, typeId: read.typeId, field: read.fieldId });
       }
       if (exceeds.length > 0) {
@@ -262,16 +307,25 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
 
     if (runAs?.kind === 'trigger') {
       // What it did as a role is no cover (TUI04S01b): such a run reads and changes only the
-      // records the role reads, this one every record the triggering user reads.
-      const wasBody = was?.body.runAs?.kind === 'trigger' ? was.body : undefined;
-      const known = [wasBody, staffs?.body].filter((b) => b !== undefined);
+      // records the role reads, this one every record the triggering user reads. The same holds for
+      // staff's version of it, which speaks only for the parts the tenant left alone (TUI04S01c).
+      const wasBody = judged?.runAs?.kind === 'trigger' ? judged : undefined;
+      const staffBody = staffs?.body.runAs?.kind === 'trigger' ? staffs.body : undefined;
       const coveredWrites = new Set(
-        known.flatMap((b) => workflowWrites(b).map(writeKey)).filter((k) => k !== null),
+        wasBody === undefined ? [] : workflowWrites(wasBody).map(writeKey),
+      );
+      const staffWrites = new Set(
+        staffBody === undefined
+          ? []
+          : workflowWrites(staffBody).map((x) => inPart(x.step, writeKey(x) ?? '')),
       );
       const exceeds: (TriggerWriteIssue | TriggerReadIssue)[] = [];
       for (const write of workflowWrites(w.body)) {
         const key = writeKey(write);
         if (key !== null && coveredWrites.has(key)) continue;
+        if (key !== null && alone.has(write.step) && staffWrites.has(inPart(write.step, key))) {
+          continue;
+        }
         exceeds.push(
           'action' in write
             ? { step: write.step, action: write.action }
@@ -282,22 +336,28 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
       // fields are the trigger names judged below (`missing_ref`).
       const readsOf = (s: ReturnType<typeof toSchemaView>, body: unknown): WorkflowRead[] =>
         workflowReads(s, body).filter((r) => !r.path.startsWith('trigger.fields.'));
-      const coveredReads = new Set([
-        ...(wasBody === undefined ? [] : readsOf(prevSchemaOf(), wasBody).map(readKey)),
-        ...(staffs === undefined ? [] : readsOf(templateOf().schema, staffs.body).map(readKey)),
-      ]);
+      const coveredReads = new Set(
+        wasBody === undefined ? [] : readsOf(prevSchemaOf(), wasBody).map(readKey),
+      );
+      const staffReads = new Set(
+        staffBody === undefined ? [] : readsOf(templateOf().schema, staffBody).map(partReadKey),
+      );
       const seenReads = new Set<string>();
       for (const read of readsOf(schema, w.body)) {
         const key = readKey(read);
         if (coveredReads.has(key) || seenReads.has(key)) continue;
+        if (alone.has(partOf(read.path)) && staffReads.has(partReadKey(read))) continue;
         seenReads.add(key);
         exceeds.push({ path: read.path, typeId: read.typeId, field: read.fieldId });
       }
       if (exceeds.length > 0) {
         issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
       }
+      const known = [wasBody, alone.has(TRIGGER_PART) ? staffBody : undefined];
       const coveredNames = new Set(
-        known.flatMap((b) => workflowNames(b, { triggerOnly: true }).map(nameKey)),
+        known.flatMap((b) =>
+          b === undefined ? [] : workflowNames(b, { triggerOnly: true }).map(nameKey),
+        ),
       );
       const names = workflowNames(w.body, { triggerOnly: true }).filter(
         (n) => !coveredNames.has(nameKey(n)),

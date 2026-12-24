@@ -11,7 +11,8 @@
 // role again (after an upgrade that narrowed it) is refused; so is an upgrade that makes more
 // workflows live than the tenant's limit `workflows.active`; and so is one that makes a workflow run
 // as the triggering user with what the tenant added while it ran as a role (TUI04S01b), by an
-// upgrade or by the way back, each tenant judged on its own template only.
+// upgrade or by the way back, each tenant judged on its own template only; nor does staff's version
+// of a step cover what the tenant made of that step, nor a body that was switched off (TUI04S01c).
 import { effectiveConfig, planUpgrade } from '@erp/config';
 import {
   applyDraftOps,
@@ -647,6 +648,9 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
         message: JSON.stringify([
           { step: blank, action: 'update' },
           { step: blank, field: T.name },
+          // The tenant's patch gave staff's notice a next step, so the notice, which names who saved
+          // the ticket, is judged as the tenant's (TUI04S01c).
+          { path: `steps.${v1.steps[0]?.id}`, typeId: T.type, field: 'updatedBy' },
         ]),
       },
     ]);
@@ -695,6 +699,8 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
         issues: exceeds([
           { step: blank, action: 'update' },
           { step: blank, field: T.name },
+          // Staff's notice, which the tenant's patch gave a next step (TUI04S01c).
+          { path: `steps.${v1.steps[0]?.id}`, typeId: T.type, field: 'updatedBy' },
         ]),
       },
     });
@@ -754,6 +760,8 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
       exceeds([
         { step: blank, action: 'update' },
         { step: blank, field: T.name },
+        // Staff's notice, which the tenant's patch gave a next step (TUI04S01c).
+        { path: `steps.${v1.steps[0]?.id}`, typeId: T.type, field: 'updatedBy' },
       ]),
     );
     const crossed = await apply(theirs, [refused.tenantId]);
@@ -763,6 +771,127 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
     expect(JSON.stringify(crossed)).toContain('not_pinned');
     expect(await stateOf(refused.db)).toEqual(stateBefore);
   });
+
+  /** Staff's workflow with one step that mails the ticket's name to staff, or sets that name. */
+  const oneStep = (
+    step: Record<string, unknown>,
+    opts: Parameters<typeof workflowBody>[1] = {},
+  ) => {
+    const body = workflowBody('Template', opts);
+    return { ...body, steps: [{ id: body.start, ...step }] };
+  };
+  const mailName = (address: string) => ({
+    type: 'email',
+    to: [{ formula: `"${address}"` }],
+    subject: { en: 'New' },
+    body: { en: '{{ name }}' },
+  });
+  const setName = (formula: string) => ({
+    type: 'updateRecord',
+    target: { kind: 'trigger' },
+    values: { [T.name]: { formula } },
+  });
+  const TRIGGER = { runAs: { kind: 'trigger' } };
+  /** The template's workflow as `v1`, then as `v2`; the ids of nothing else change. */
+  const versions = (v1: unknown, v2: unknown) =>
+    template([
+      [...base(false), add(T.tw, 'workflow', 'tw_notify', v1)],
+      [{ op: 'update', id: T.tw, body: v2 }],
+    ]);
+  /** Tenants on version 1: one that made the step `mine`, and one that never patched the workflow. */
+  const changedAndNot = async (
+    templateId: string,
+    v1: ReturnType<typeof oneStep>,
+    mine: Record<string, unknown>,
+  ) => ({
+    changed: await patchedOn(templateId, { ...v1, steps: [{ id: v1.start, ...mine }] }),
+    untouched: await tenantOn(
+      templateId,
+      [add(newId(), 'field', 'x_note', field(T.type, 'Note', 20))],
+      2,
+    ),
+  });
+  const mailed = (v1: ReturnType<typeof oneStep>) => [
+    { path: `steps.${v1.start}.body.en`, typeId: T.type, field: T.name },
+  ];
+  const written = (v1: ReturnType<typeof oneStep>) => [
+    { step: v1.start, action: 'update' },
+    { step: v1.start, field: T.name },
+  ];
+  const roleAgainstNobody = () => [{ kind: 'action', typeId: T.type, action: 'read' }];
+
+  it.each([
+    [
+      'a mail of staff’s sent to another address',
+      mailName,
+      'desk@staff.test',
+      'drop@attacker.test',
+      mailed,
+    ],
+    ['another value written by a step of staff’s', setName, '"x"', 'BLANK', written],
+  ] as const)(
+    'TUI04S01c apply: an upgrade that moves a workflow from a role to the triggering user fails the tenant that changed the step and writes nothing; one that never patched it is upgraded: %s',
+    async (_label, step, staffs, mine, found) => {
+      const v1 = oneStep(step(staffs));
+      const templateId = await versions(v1, { ...v1, ...TRIGGER });
+      const { changed, untouched } = await changedAndNot(templateId, v1, step(mine));
+      const stateBefore = await stateOf(changed.db);
+
+      const results = await apply(templateId, [changed.tenantId, untouched.tenantId]);
+      expect(results[0]).toMatchObject({ ok: false, code: 'VALIDATION' });
+      expect(results[0]?.issues).toEqual(exceeds(found(v1)));
+      expect(await stateOf(changed.db)).toEqual(stateBefore);
+      expect(results[1]).toMatchObject({ tenantId: untouched.tenantId, ok: true, version: 3 });
+    },
+  );
+
+  it.each([
+    ['as a role', {}, roleAgainstNobody],
+    ['as the triggering user', TRIGGER, mailed],
+  ] as const)(
+    'TUI04S01c apply: a workflow patched while it was off, which the next version switches on, is refused and nothing is written; one never patched is upgraded: run %s',
+    async (_label, runAs, found) => {
+      const v1 = oneStep(mailName('desk@staff.test'), { enabled: false, ...runAs });
+      const templateId = await versions(v1, { ...v1, enabled: true });
+      const mine = mailName('drop@attacker.test');
+      const { changed, untouched } = await changedAndNot(templateId, v1, mine);
+      const stateBefore = await stateOf(changed.db);
+
+      const results = await apply(templateId, [changed.tenantId, untouched.tenantId]);
+      expect(results[0]).toMatchObject({ ok: false, code: 'VALIDATION' });
+      expect(results[0]?.issues).toEqual(exceeds(found(v1)));
+      expect(await stateOf(changed.db)).toEqual(stateBefore);
+      expect(results[1]).toMatchObject({ tenantId: untouched.tenantId, ok: true, version: 3 });
+    },
+  );
+
+  it.each([
+    ['as a role', {}, roleAgainstNobody],
+    ['as the triggering user', TRIGGER, mailed],
+  ] as const)(
+    'TUI04S01c rollback: the way back from a version that switched a workflow off to one in which it was on is refused for the tenant that changed it and writes nothing; one that never patched it goes back: run %s',
+    async (_label, runAs, found) => {
+      const v1 = oneStep(mailName('desk@staff.test'), runAs);
+      const templateId = await versions(v1, { ...v1, enabled: false });
+      const mine = mailName('drop@attacker.test');
+      const { changed, untouched } = await changedAndNot(templateId, v1, mine);
+      expect(await apply(templateId, [changed.tenantId, untouched.tenantId])).toMatchObject([
+        { ok: true, version: 3 },
+        { ok: true, version: 3 },
+      ]);
+      const stateBefore = await stateOf(changed.db);
+
+      const back = await staffCall('upgrades.rollback', { tenantId: changed.tenantId });
+      expect(back.status, JSON.stringify(back.data)).toBe(422);
+      expect(back.data).toMatchObject({
+        code: 'VALIDATION',
+        data: { issues: exceeds(found(v1)) },
+      });
+      expect(await stateOf(changed.db)).toEqual(stateBefore);
+      const passed = await staffCall('upgrades.rollback', { tenantId: untouched.tenantId });
+      expect(passed.status, JSON.stringify(passed.data)).toBe(200);
+    },
+  );
 
   it('T08ES18b limit: an upgrade making more workflows live than the tenant’s workflows.active is too_many_active and writes nothing', async () => {
     const templateId = await template([base(false), second(false, true)]);
