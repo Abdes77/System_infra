@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-24T05:55:56Z",
-  "runner": "016VpDmn92U1FVqSbP4nSQy6",
+  "runner": "016RdqYkb3F4VSHaVFsZbpDj",
   "lean": true,
   "current": null,
   "steps": {
@@ -96,7 +96,8 @@
     "TPO10S14",
     "TPO10S15"
   ],
-  "watchdog": "trig_01KaNWyasLKPdh3Pwvo9nxcx",
+  "watchdog": null,
   "runner_started_at": "2026-12-24T05:55:58Z",
-  "reason": "account pause until 29 December 16:00 UTC (order of chain A, 24 December); resumes when the board lifts it"
+  "reason": "account pause until 29 December 16:00 UTC (order of chain A, 24 December); resumes when the board lifts it",
+  "taken_over_at": "2026-12-24T23:14:50Z"
 }

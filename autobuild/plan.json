@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TPO10",
-  "branch": "claude/final-build-tpo10",
+  "branch": "claude/final-build-tpo10-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmn92U1FVqSbP4nSQy6",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYkb3F4VSHaVFsZbpDj",
   "requirements": {
     "Q58.1001": "Facts first: docs/research/posting-meta.md, every request with its page, date and confirmed; what is open is on the list of the live check",
     "Q58.1002": "Accounts: Pages the person can post for (task CREATE_CONTENT), the Instagram account joined to each, granted permissions",
