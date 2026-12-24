@@ -4,11 +4,16 @@
 //   2. then everything that names the tenant: `tenant_billing`, `tenant_overrides`,
 //      `tenant_retention`, `tenant_operations`, its domains, routes and sign-in rows.
 //
-// A transaction that writes a row of the second kind calls `lockTenant` first, so two of them for
-// one tenant go one after the other and never wait for each other in a ring. That holds for a
-// plain insert too: its foreign key asks for the tenant's row after the new row is there. The
-// functions of `platform_api` that claim something for a tenant keep the same order;
-// `billing_advance` takes both rows with `skip locked` and waits for neither.
+// A new staff transaction that writes a row of the second kind calls `lockTenant` first, so two of
+// them for one tenant go one after the other and never wait for each other in a ring. That holds
+// for a plain insert too: its foreign key asks for the tenant's row after the new row is there.
+//
+// Not everything goes through this function. `lifecycle/auto.ts`, `lifecycle/retained.ts` and
+// `procedures/experiments.ts` lock the same row first with SQL of their own. Of `platform_api`, the
+// functions that claim something for a tenant take the tenant first and `billing_advance` skips
+// locked rows; `domain_request`, `handoff_create`, `signin_handoff_create`, `usage_add` and
+// `email_tenant_pause` take no lock on it, so one of them during a deletion can fail, or make the
+// deletion fail, which is then run again (autobuild/FINDINGS.md, K4-F5).
 import type { SqlRunner } from '@erp/db';
 
 /**

@@ -88,6 +88,51 @@ const left = async (tenantId: string) =>
   (await sql('select 1 from platform.tenants where id = $1::uuid', [tenantId])).length;
 
 describe('two staff transactions on one tenant', () => {
+  it('a deletion locks the tenant before its overrides and billing: an extension finds none', async () => {
+    const tenantId = await trialTenant();
+    expect((await setGrace(tenantId)).status).toBe(200);
+    const [deleted, extended] = await interleaved(
+      'tenant_overrides',
+      tenantId,
+      () => remove(tenantId),
+      () => extend(tenantId),
+    );
+    expect(deleted).toMatchObject({ status: 'fulfilled' });
+    expect(extended).toMatchObject({ status: 'fulfilled', value: { status: 404 } });
+  });
+
+  it('a deletion holds off a row that would come to name the tenant', async () => {
+    const tenantId = await trialTenant();
+    const [deleted, named] = await interleaved(
+      'tenant_domains',
+      tenantId,
+      () => remove(tenantId),
+      () => sql('insert into platform.tenant_overrides (tenant_id) values ($1::uuid)', [tenantId]),
+    );
+    expect(deleted).toMatchObject({ status: 'fulfilled' });
+    // The foreign key of the new row finds the tenant gone.
+    expect(named).toMatchObject({ status: 'rejected', reason: { code: '23503' } });
+    expect(await left(tenantId)).toBe(0);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['staff.settingPresets.assign', { preset: 'lock-order' }],
+    ['lifecycle.setRetention', { closedKeepDays: 60, reason: 'Asked for by the customer' }],
+    ['emailOps.pause', { reason: 'Complaints' }],
+    ['emailOps.resume', { reason: 'Looked at' }],
+  ])('a deletion under way and %s: it finds no tenant', async (path, input) => {
+    const tenantId = await trialTenant();
+    const [deleted, changed] = await interleaved(
+      'tenant_domains',
+      tenantId,
+      () => remove(tenantId),
+      () => staff.call(path, { tenantId, ...input }, owner.cookie),
+    );
+    expect(deleted).toMatchObject({ status: 'fulfilled' });
+    expect(changed).toMatchObject({ status: 'fulfilled', value: { status: 404 } });
+    expect(await left(tenantId)).toBe(0);
+  });
+
   it('a deletion under way and trials.extend: the tenant goes, the extension finds none', async () => {
     const tenantId = await trialTenant();
     const [deleted, extended] = await interleaved(
