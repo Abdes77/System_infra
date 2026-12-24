@@ -85,6 +85,9 @@ const BRACKET = /\[\$([^\][-]*)(?:-([^\][]*))?\]/g;
 const QUOTED = /"[^"]*"/g;
 const CODE = /(?<!\p{L})[A-Z]{3}(?!\p{L})/gu;
 
+/** A pattern or shown form that is longer is no number's, and a page may hold 20,000 of them. */
+const FORMAT_CHARS = 1_000;
+
 /** The one value of a list whose entries all agree, else `null`. */
 const onlyOne = (values: readonly string[]): string | null =>
   new Set(values).size === 1 ? (values[0] as string) : null;
@@ -93,6 +96,7 @@ const onlyOne = (values: readonly string[]): string | null =>
 export function currencyOf(pattern?: string, shown?: string): string | null {
   const format = typeof pattern === 'string' ? pattern : '';
   const text = typeof shown === 'string' ? shown : '';
+  if (format.length > FORMAT_CHARS || text.length > FORMAT_CHARS) return null;
   const brackets = [...format.matchAll(BRACKET)];
   const places = [
     ...brackets.map((found) => found[1] ?? ''),
@@ -145,6 +149,20 @@ function dateOf(serial: number): Made | null {
 
 const CUSTOM_ZONE = /^GMT([+-])([01]\d|2[0-3]):([0-5]\d)$/;
 
+/**
+ * The time zone of a spreadsheet for the cells of one page: `GMT+hh:mm` as it is, a name as the
+ * runtime writes it, empty when it is not known. `isValidTimeZone` remembers up to 1,000 texts for the
+ * whole process, so made-up names of one vendor's answers would push out everybody's real ones.
+ */
+export function knownZone(zone: string): string {
+  if (typeof zone !== 'string' || CUSTOM_ZONE.test(zone)) return zone;
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone;
+  } catch {
+    return '';
+  }
+}
+
 /** `null` for a local date outside 0001-01-02 to 9999-12-30, where a zone could leave the years. */
 function dateTimeOf(serial: number, zone: string): Made | null {
   const seconds = Math.round(serial * DAY_SECONDS) - EPOCH_DAY * DAY_SECONDS;
@@ -178,7 +196,7 @@ const DIGITS = /^\d+$/;
 
 /** The shown form of a number when the number would lose a leading zero or `+` of it. */
 function keptForm(n: number, shown: unknown): string | null {
-  if (typeof shown !== 'string') return null;
+  if (typeof shown !== 'string' || shown.length > FORMAT_CHARS) return null;
   let digits = shown.replace(SEPARATORS, '');
   const plus = digits.startsWith('+');
   if (plus) digits = digits.slice(1);

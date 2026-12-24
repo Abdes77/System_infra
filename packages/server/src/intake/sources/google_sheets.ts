@@ -5,8 +5,13 @@
 // guessed: every later page asks the header and the last row handed on once more and compares them.
 // No cursor holds the customer's own text, only ids, numbers, codes and hashes.
 //
-// Known limit: `objects` and `fields` are paged by the caller without a pace, and `Paged` has no
-// `waitMs`; a 429 there is `rate_limited` and the same cursor can be asked again later.
+// Known limits:
+// - `objects` and `fields` are paged by the caller without a pace, and `Paged` has no `waitMs`; a 429
+//   there is `rate_limited` and the same cursor can be asked again later.
+// - A later page compares the header, the last row handed on and the number of rows. A row moved from
+//   below that row to above it, while another above it goes and the number of rows stays (its cells
+//   deleted and shifted up), is missing without a word. Only reading every row above again would show
+//   it: Sheets gives no version of a tab.
 import { createHash } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { z } from 'zod';
@@ -30,6 +35,7 @@ import {
 import {
   headerOf,
   headerText,
+  knownZone,
   readLink,
   type SheetRow,
   sheetCell,
@@ -103,8 +109,19 @@ async function ask<T>(
   return good(answer.value.empty === true ? null : (answer.value as unknown as T));
 }
 
-const askSpreadsheet = (ctx: SourceContext, spreadsheet: string, used: boolean) =>
-  ask<Spreadsheet>(ctx, 'import_spreadsheet', { spreadsheet }, used);
+/** Whether every tab has an id of its own; else the rows of one would be given as another's. */
+const idsDiffer = (tabs: readonly Tab[]): boolean =>
+  new Set(tabs.map((tab) => tab.id)).size === tabs.length;
+
+async function askSpreadsheet(
+  ctx: SourceContext,
+  spreadsheet: string,
+  used: boolean,
+): Promise<Answer<Spreadsheet>> {
+  const listed = await ask<Spreadsheet>(ctx, 'import_spreadsheet', { spreadsheet }, used);
+  const alike = listed.ok && listed.value !== null && !idsDiffer(listed.value.tabs);
+  return alike ? failed('bad_answer') : listed;
+}
 
 const askCells = (
   ctx: SourceContext,
@@ -186,7 +203,8 @@ const objectsPlace = z.strictObject({
 /**
  * A search for the header: ask `k` rows from row `a`; `o` is the row kept, the first one with one
  * filled cell, and `a === o` says that row `a` is the header. `s` counts the filled rows passed since
- * `o`, for the notice about the rows above the header; it is left out while it is 0.
+ * `o`, for the notice about the rows above the header; it is left out while it is 0. `r` is the
+ * number of rows the tab had: with fewer, the header may have moved up among the rows passed.
  */
 const searchPlace = z
   .strictObject({
@@ -195,13 +213,14 @@ const searchPlace = z
     k: z.int().min(1).max(FIELD_ROWS[0]),
     o: z.int().min(1).max(HEADER_ROWS).nullable(),
     s: z.int().min(1).max(HEADER_ROWS).optional(),
+    r: ROW.optional(),
   })
   .refine(({ a, o }) => o === null || o <= a);
 
 const rowsPlace = z
   .strictObject({
     v: z.literal(1),
-    /** Hash of the tab's title and the time zone. */
+    /** Hash of the spreadsheet, the tab, its title and the time zone. */
     t: HASH,
     /** Header row, next row, last filled row handed on. */
     h: z.int().min(1).max(HEADER_ROWS),
@@ -329,6 +348,8 @@ async function objects(ctx: SourceContext, q: PageQuery): Promise<Outcome<Paged<
   }
   if (answer.value.empty === true) return failed('bad_answer');
   const sheet = answer.value as unknown as Spreadsheet;
+  // Every spreadsheet has a tab: without one, the link would give nothing and say nothing.
+  if (sheet.tabs.length === 0 || !idsDiffer(sheet.tabs)) return failed('bad_answer');
   const h = tabsHash(id, sheet.tabs);
   // Other tabs, or another order of them, than on the page before.
   if (t > 0 && (t >= sheet.tabs.length || place.h !== h)) return failed('cursor_expired');
@@ -429,14 +450,14 @@ function stepOf(
   const kept = o ?? (seen === null ? null : a + seen.index);
   if (a + k <= last) {
     const filled = passed + (kept === null ? 0 : filledRows(rows));
-    const search: SearchPlace = { v: 1, a: a + k, k, o: kept, ...(filled > 0 && { s: filled }) };
-    return { search };
+    const s = filled > 0 && { s: filled };
+    return { search: { v: 1, a: a + k, k, o: kept, ...s, r: answer.rows } };
   }
   if (kept === null) return 'none';
   // The search is over: the row kept is the header, asked for again when it is not in this answer.
   return kept >= a
     ? found(kept, 0)
-    : { search: { v: 1, a: kept, k, o: kept } satisfies SearchPlace };
+    : { search: { v: 1, a: kept, k, o: kept, r: answer.rows } satisfies SearchPlace };
 }
 
 /**
@@ -473,7 +494,10 @@ async function search(
   if (!blocksAre(page, rows)) return failed('bad_answer');
   // No sheet is so long, and no cursor could say where to go on.
   if (page.rows > MAX_ROW) return failed('bad_answer');
-  const step = stepOf(page, from, k, (rows[0] as { to: number }).to, last);
+  const { to } = rows[0] as { to: number };
+  // Fewer rows than were asked for (a number left out is 0) would end the read here without a word.
+  if (page.rows < Math.max(to, from.r ?? 0)) return failed(used ? 'cursor_expired' : 'bad_answer');
+  const step = stepOf(page, from, k, to, last);
   if (step === 'none') return failed('not_found');
   return step === 'expired' ? gone : good({ step, sheet, tab, columns });
 }
@@ -550,7 +574,9 @@ const rowHash = (row: SheetRow | undefined, columns: readonly number[]): string 
     }),
   );
 
-const titleHash = (tab: Tab, timeZone: string): string => hashOf([tab.title, timeZone]);
+/** With both ids: a copy of a spreadsheet has the same titles, headers and rows. */
+const titleHash = (id: string, tab: Tab, timeZone: string): string =>
+  hashOf([id, tab.id, tab.title, timeZone]);
 
 /**
  * Notices of a page: one for each code and column, counted. More than the runner takes (hundreds of
@@ -578,7 +604,8 @@ function counter() {
 }
 
 /** The rows of a block as cells of the saved columns; blank rows are left out. */
-function rowsOf(q: ReadQuery, block: Block, zone: string, add: ReturnType<typeof counter>['add']) {
+function rowsOf(q: ReadQuery, block: Block, given: string, add: ReturnType<typeof counter>['add']) {
+  const zone = knownZone(given);
   const columns = savedColumns(q.fields);
   const width = columns.reduce((most, at) => Math.max(most, at + 1), 0);
   const rows: Cell[][] = [];
@@ -659,7 +686,7 @@ async function firstRows(
     const headerHash = rowHash(header, saved);
     const place: RowsPlace = {
       v: 1,
-      t: titleHash(tab, sheet.timeZone),
+      t: titleHash(key.id, tab, sheet.timeZone),
       h,
       n: next,
       l: last?.n ?? h,
@@ -688,7 +715,7 @@ async function laterRows(
   const tab = sheet.tabs.find((one) => String(one.id) === key.sheet);
   const { h, n, l, r, c } = place;
   // A renamed tab, or another one that took the name; a tab that shrank cannot be asked so far.
-  if (tab === undefined || titleHash(tab, sheet.timeZone) !== place.t) return gone;
+  if (tab === undefined || titleHash(key.id, tab, sheet.timeZone) !== place.t) return gone;
   if (tab.rows < r || tab.columns < c) return gone;
   const atOnce = Math.min(SOURCE_LIMITS.pageRows, PAGE_CELLS / c);
   const size = Math.max(1, Math.floor((atOnce * q.size) / SOURCE_LIMITS.pageRows));

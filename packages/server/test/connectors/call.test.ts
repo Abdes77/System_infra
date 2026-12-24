@@ -1101,17 +1101,44 @@ describe('a cut mark', () => {
     },
   ];
 
+  /** A mark that no value of `cases` reaches into. */
+  const FITS = [0xe010, 0xe011, 0xe012, 0xe013, 0xe014, 0xe015, 0xe016, 0xe017];
+  /** How often the text `plain`, which every case has once, was searched with others and alone. */
+  const passes = () => {
+    const held = (watched.searched ?? []).filter((text) => text.includes('plain'));
+    const alone = held.filter((text) => text === 'plain').length;
+    return { joined: held.length - alone, alone };
+  };
+
   it.each(cases)(
-    'a named value that $name: a mark it reaches into gives the cleaning text by text',
+    'a named value that $name: three marks it reaches into give the cleaning text by text',
     async ({ value, read, cleaned, mark }) => {
       outputRead = read;
       await quietCalls(value, async (get) => {
-        watched.planned = [...mark];
+        watched.planned = [...mark, ...mark, ...mark];
         const res = await get();
         expect(res.ok && res.output).toEqual(cleaned);
-        // Positive control: the planned mark was used and cut, so each text was searched alone.
+        // Positive control: the planned mark was used and cut three times, so each text was searched
+        // alone.
         expect(watched.planned).toEqual([]);
-        expect(watched.searched).toContain('plain');
+        expect(watched.drawn).toBe(24);
+        expect(passes()).toEqual({ joined: 3, alone: 1 });
+      });
+    },
+  );
+
+  // Text by text would give the same output: that it was not reached shows in what was searched.
+  it.each(cases.flatMap((one) => [1, 2].map((cuts) => ({ ...one, cuts }))))(
+    'a named value that $name: after $cuts cut mark(s) the next one that fits is one pass',
+    async ({ value, read, cleaned, mark, cuts }) => {
+      outputRead = read;
+      await quietCalls(value, async (get) => {
+        watched.planned = [...Array.from({ length: cuts }, () => mark).flat(), ...FITS];
+        const res = await get();
+        expect(res.ok && res.output).toEqual(cleaned);
+        expect(watched.planned).toEqual([]);
+        expect(watched.drawn).toBe(8 * (cuts + 1));
+        expect(passes()).toEqual({ joined: cuts + 1, alone: 0 });
       });
     },
   );
@@ -1125,13 +1152,15 @@ describe('a cut mark', () => {
       await quietCalls(value, async (get) => {
         for (; calls < 5_000; calls++) {
           watched.searched = null;
+          watched.drawn = 0;
           const res = await get().catch((error: unknown) => ({ ok: false as const, error }));
           if (!res.ok || !isDeepStrictEqual(res.output, cleaned)) wrong.push(res);
+          // Each call drew a mark of its own, and up to two more when it was cut.
+          if (![8, 16, 24].includes(watched.drawn)) wrong.push(watched.drawn);
         }
       });
       expect(wrong).toEqual([]);
-      // Each call drew a mark of its own.
-      expect(watched.drawn).toBe(8 * calls);
+      expect(calls).toBe(5_000);
     },
     120_000,
   );

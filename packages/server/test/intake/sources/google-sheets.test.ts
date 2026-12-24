@@ -467,7 +467,7 @@ describe('header search', () => {
       cursors.push(cursor);
     }
     expect(columns).toEqual(['Name', 'row_number']);
-    expect(cursors.map((c) => JSON.parse(c))).toContainEqual({ v: 1, a: 1, k: 5, o: 1 });
+    expect(cursors.map((c) => JSON.parse(c))).toContainEqual({ v: 1, a: 1, k: 5, o: 1, r: 25 });
   });
 
   it('is not_found without a filled cell in rows 1 to 20, and for a tab that is gone', async () => {

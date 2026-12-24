@@ -205,9 +205,11 @@ function cleanJson(value: Json, clean: Clean, number: (n: number) => Json = (n) 
 /**
  * What `read` made of an answer, its texts and names cleaned. All are searched at once, joined by a
  * mark no answer can foresee: a cleaning builds its search anew for every text, which for the cells
- * of thousands of rows would hold the one thread for seconds. Numbers stay as they are unless
- * `numbers` is given: then one that holds a value (a secret of digits, echoed in escapes and
- * converted, as `body.read` can make it) becomes null.
+ * of thousands of rows would hold the one thread for seconds. A named value that holds private-use
+ * characters can reach into the mark and cut it: then a fresh mark is drawn, and after three cut
+ * ones the texts are cleaned one by one. Numbers stay as they are unless `numbers` is given: then one
+ * that holds a value (a secret of digits, echoed in escapes and converted, as `body.read` can make
+ * it) becomes null.
  */
 function cleanData(data: Json, clean: Clean, { numbers = false } = {}): Json {
   const texts: string[] = [];
@@ -216,11 +218,14 @@ function cleanData(data: Json, clean: Clean, { numbers = false } = {}): Json {
     return text;
   };
   cleanJson(data, note, numbers ? (n) => note(String(n)) : undefined);
-  // Private-use characters: no form of a value that is not made of them can reach into the mark.
-  const mark = String.fromCharCode(...Array.from({ length: 8 }, () => randomInt(0xe000, 0xf900)));
-  const joined = clean(texts.join(mark)).split(mark);
-  // A named value that holds private-use characters can reach into the mark: then text by text.
-  const cleaned = joined.length === Math.max(1, texts.length) ? joined : texts.map(clean);
+  /** All texts searched in one pass, joined by a fresh mark; undefined when the mark was cut. */
+  const atOnce = (): string[] | undefined => {
+    // Private-use characters: no form of a value that is not made of them can reach into the mark.
+    const mark = String.fromCharCode(...Array.from({ length: 8 }, () => randomInt(0xe000, 0xf900)));
+    const joined = clean(texts.join(mark)).split(mark);
+    return joined.length === Math.max(1, texts.length) ? joined : undefined;
+  };
+  const cleaned = atOnce() ?? atOnce() ?? atOnce() ?? texts.map(clean);
   let at = 0;
   const next = (): string => cleaned[at++] as string;
   return cleanJson(data, next, numbers ? (n) => (next() === String(n) ? n : null) : undefined);

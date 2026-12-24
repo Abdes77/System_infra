@@ -84,6 +84,12 @@ function listOf(value: Json | undefined): Obj[] {
   return Array.isArray(value) && value.every(isObj) ? (value as Obj[]) : odd();
 }
 
+/** A text member, cleaned; empty for none. A number would else be left out without a word. */
+function textOf(value: Json | undefined): string {
+  if (value === undefined || value === null) return '';
+  return typeof value === 'string' ? cleanText(value) : odd();
+}
+
 /** The rows of an answer; more than a page may hold are refused before one is looked at. */
 function rowsIn(value: Obj): Obj[] {
   const rows = value.rows;
@@ -318,7 +324,7 @@ function cellsOf(person: Obj): Map<string, Cell> {
 /** The groups a person is in, but the one of everybody. */
 function groupsIn(person: Obj): string[] {
   return listOf(person.memberships).flatMap((entry) => {
-    const group = cleanText(objOf(entry.contactGroupMembership).contactGroupResourceName as string);
+    const group = textOf(objOf(entry.contactGroupMembership).contactGroupResourceName);
     return group === '' || group === ALL_GROUP ? [] : [group];
   });
 }
@@ -327,7 +333,7 @@ function groupsIn(person: Obj): string[] {
 
 /** A group without its resource name cannot be told apart, so the answer is bad. */
 function groupNameOf(group: Obj): string {
-  return cleanText(group.resourceName as string) || odd();
+  return textOf(group.resourceName) || odd();
 }
 
 // ---------- the questions ----------
@@ -373,7 +379,7 @@ async function fields(
   return answerOrBad(() => {
     const options = rowsIn(answer.value).flatMap((group) => {
       const value = groupNameOf(group);
-      const label = cleanText(group.name as string).replaceAll('|', '/');
+      const label = textOf(group.name).replaceAll('|', '/');
       return value === ALL_GROUP || label === '' ? [] : [{ value, label }];
     });
     const items = fieldsOf(PEOPLE_COLUMNS).map((field) =>
@@ -399,6 +405,24 @@ interface Made {
 }
 
 /**
+ * The rows with each id once: who saves a page by id cannot save two rows of one. The later one
+ * stays, as it does for two pages, and the others are counted.
+ */
+function onceEach(made: Made): Made {
+  const last = new Map(made.ids.map((id, i) => [id, i]));
+  const count = made.ids.length - last.size;
+  if (count === 0) return made;
+  const kept = <T>(list: T[]): T[] => list.filter((_, i) => last.get(made.ids[i] as string) === i);
+  return {
+    ...made,
+    rows: kept(made.rows),
+    ids: kept(made.ids),
+    changedAt: kept(made.changedAt),
+    notices: [...made.notices, { code: 'row_repeated', count }],
+  };
+}
+
+/**
  * The digits of `people/c<digits>` in hexadecimal are the id of the person's entry (from memory, not
  * confirmed by Google's documentation).
  */
@@ -415,7 +439,9 @@ function peopleIn(rows: readonly Obj[], saved: readonly SourceField[]): Made {
     const source = listOf(metadata.sources).find(
       (entry) => typeof entry.type === 'string' && !NOT_THE_BOOK.has(entry.type),
     );
-    const id = source === undefined ? null : cleanText(source.id as string) || odd();
+    const id = source === undefined ? null : textOf(source.id) || odd();
+    // Read as a person who is there, one that is gone would empty the row that was read before.
+    if (![undefined, null, true, false].includes(metadata.deleted as boolean)) odd();
     if (metadata.deleted === true) {
       const digits = NUMBERED.exec(cellOf(person.resourceName) ?? '')?.[1];
       const known = id ?? (digits === undefined ? null : BigInt(digits).toString(16));
@@ -500,7 +526,7 @@ async function read(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePag
 
   return answerOrBad(() => {
     const rows = rowsIn(value);
-    const made = people ? peopleIn(rows, q.fields) : groupRowsIn(rows);
+    const made = onceEach(people ? peopleIn(rows, q.fields) : groupRowsIn(rows));
     const next = typeof value.next === 'string' ? value.next : null;
     const sync = typeof value.sync === 'string' ? value.sync : null;
     return good<SourcePage>({
