@@ -51,10 +51,11 @@ import { type StaffTestSession, signInStaff, staffApp, staffTestAuth } from '../
 
 const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
-/** The tenant openers of `@erp/db`. */
-const DIRECT = /\b(getTenantDb|snapshotTenantDb|purgeTenantData)\b/;
+/** The tenant openers of `@erp/db`, and `emptyTenant` of `@erp/db/copy`, which only `tools/` may call. */
+const DIRECT = /\b(getTenantDb|snapshotTenantDb|purgeTenantData|emptyTenant)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
-const OPENER = /\b(getTenantDb|snapshotTenantDb|purgeTenantData|loadConfigInput|openQueue)\b/;
+const OPENER =
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|emptyTenant|loadConfigInput|openQueue)\b/;
 
 // ---------- the source guard ----------
 

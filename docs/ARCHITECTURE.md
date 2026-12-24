@@ -7233,9 +7233,11 @@ while rows remain.
   database in `pnpm db:parts`, `datedPartsStatus(databaseId)` hourly). To move a tenant, copy
   through the parents `tenant.audit_log_v2` and `tenant.outbox_v2` (never the parts), and copy the old
   `tenant.audit_log` and `tenant.outbox` too: they may still hold rows of a closed tenant and of
-  events not yet delivered. Remove the tenant from the old database with `purgeOrder(databaseId)` and
-  `purgeTenantBatch(tenantId, table, 1000)` (T11F), never `purge_tenant` in one call. Run the owner
-  run on the new database from the month of the oldest copied row (`--from`), so that every copied
+  events not yet delivered. Remove the tenant from the old database with `emptyTenant` of
+  `@erp/db/copy` (`packages/db/src/copy/purge.ts`), which calls the owner functions of T11F in the
+  database it is given; never with `purgeTenantBatch` of `@erp/db`, which acts in the tenant's current
+  database, after the switch the one with the live rows, and never with `purge_tenant` in one call.
+  Run the owner run on the new database from the month of the oldest copied row (`--from`), so that every copied
   audit row finds its part.
 - **Measured** (`autobuild/kpi.json`, `docs/KPI_LOG.md`): KL1 the switch under load, 0 failed of
   7,979 requests, no audit row lost or doubled, no event lost, `mismatched` 0; KL2 the p95 of a

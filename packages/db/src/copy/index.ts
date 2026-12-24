@@ -66,6 +66,12 @@ export {
   type Refusal,
   type RefusalCode,
 } from './preflight.ts';
+export {
+  type EmptyTenantOptions,
+  emptyTenant,
+  type MoveSafetyCode,
+  MoveSafetyError,
+} from './purge.ts';
 export { type ReportingCopySight, reportingCopySees } from './reporting-copy.ts';
 export {
   loadMove,

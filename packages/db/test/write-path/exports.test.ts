@@ -355,6 +355,12 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       expect(Object.keys(snapshotFake)).not.toContain(name);
       expect(Object.keys(storageModule)).not.toContain(name);
     }
+    // TS6DS07c: the opener of a tenant database as the migrator, and the purge that uses it, are for
+    // `tools/` alone.
+    for (const name of ['emptyTenant', 'openCopySide']) {
+      expect(Object.keys(entry)).not.toContain(name);
+      expect(Object.keys(copyModule)).toContain(name);
+    }
     expect(Object.keys(storageModule).sort()).toEqual([
       'recordStorageDefault',
       'setRecordStorage',

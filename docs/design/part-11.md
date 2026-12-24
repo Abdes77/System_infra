@@ -879,8 +879,11 @@ track: `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kp
 - **Moving a tenant:** copy through the parents `tenant.audit_log_v2` and `tenant.outbox_v2`
   (never the parts); the old `tenant.audit_log` and `tenant.outbox` may still hold rows of a
   closed tenant and of undelivered events, so copy them too. Remove the tenant from the old
-  database with `purgeOrder(databaseId)` and `purgeTenantBatch(tenantId, table, 1000)` (T11F),
-  never `purge_tenant` in one call. Retained files and exports are keyed by tenant id in the ops
+  database with `emptyTenant` of `@erp/db/copy` (part 30, 2.21), which calls the owner functions
+  `tenant_fn.purge_order` and `tenant_fn.purge_tenant_batch` (T11F) in the database it is given;
+  never with `purgeTenantBatch` of `@erp/db`, which acts in the tenant's current database, after the
+  switch the one with the live rows, and never with `purge_tenant` in one call. Retained files and
+  exports are keyed by tenant id in the ops
   store, not by database, and need no move.
 - **Exports from a branch:** `branch.ts` reads `NEON_PROJECT_ID_<DATABASE ID>`, falling back to
   `NEON_PROJECT_ID`; a database at another host (Canada) has no such variable and its exports use
@@ -945,7 +948,9 @@ the staff worker of T02A; `objectStore()` with `removeTenant`, `tenant.file_obje
   `packages/db/src/write-path.ts` (T06A also adds a row there), `delete.ts` and `export.ts`
   (T03 and T06B edit them before T11F), `tools/stripe-mock/server.mjs` (T06B and T11C).
 - **Later tracks:** TS6 should need T11A and T11F (its move tool copies the dated parents and
-  empties the old database with `purge_tenant_batch`). T19 should need T11C, T11D, T11E and T11F,
+  empties the old database with the owner function `tenant_fn.purge_tenant_batch`, called there by
+  `emptyTenant`, never with `purgeTenantBatch` of `@erp/db`). T19 should need T11C, T11D, T11E and
+  T11F,
   so that every staff screen exists when F18 rebuilds the console from blocks.
 - **`docs/plan/BUILD_ORDER.md`, "What interrupts people", part 11:** there is no write pause
   (2.3). The row should read "Nothing: the audit log and the outbox move to their dated form while
