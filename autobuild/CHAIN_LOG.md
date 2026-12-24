@@ -508,3 +508,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 08:02 UTC: TAB3 parked (3a404fee0, 15 of 23): tick 2,457 of 2,000 ms, watch round 6 of 5 minutes, both NOT met, repaired first on 29 December. TVSP2: on GitHub no gain seen in one run (three test jobs 47 against 48 minutes): measure before it counts.
 - 2026-12-24 08:07 UTC: TUI02 parked (42590f3c7, 5 of 25 and one unreviewed).
 - 2026-12-24 08:12 UTC: bundle 6 (TAB1 on TS9B, e2bae3552) pushed, not reviewed. TAB1 moves time to kpi:k1 (240 to 360 s) and its self-test (300 to 580 s), written openly in its DECISIONS by the rule of CHAIN.md on the acceptance budget; TS7B (360) and TS6C (465) too: kpi:k1 is made faster first, see the hand-over.
+- 2026-12-24 08:16 UTC: TS7B's 192 green on GitHub; the session stopped.
