@@ -1750,6 +1750,8 @@ or the block finds no view. Whatever gets a portal role is then hidden from memb
 - Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
   `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
+- The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
+- A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -1983,6 +1985,70 @@ TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there fi
 5. A point no page settles stays `confirmed: false` and gets a `TADT-5` line in `docs/HUMAN_TODO.md`.
 6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
    `pnpm verify`.
+
+## Give a record another owner
+
+`setRecordOwner` of `@erp/records` (contract: `docs/contracts/records.md` §6.17; built:
+`docs/ARCHITECTURE.md` section 6). Use it when the person who made a record, and still owns it, hands it
+to a colleague. It is not for taking a record, for passing on someone else's, or for the records of a
+person who left: each of those needs its own clause and review. `update` cannot change the owner.
+
+The function does not know who is a member. The caller checks that the new owner is one, and compares
+the owner first: handing a record to the owner it already has is written like any other hand-over (a new
+version, a history row, an audit row and an event).
+
+```ts
+import {
+  createRecordStore,
+  type RecordRow,
+  type RecordStoreDeps,
+  setRecordOwner,
+  ValidationError,
+} from '@erp/records';
+
+export async function giveRecord(
+  deps: RecordStoreDeps,
+  typeId: string,
+  id: string,
+  input: { expectedVersion: number; ownerId: string; commandId: string },
+  isMember: (userId: string) => Promise<boolean>,
+): Promise<RecordRow> {
+  const record = await createRecordStore(deps).get(typeId, id);
+  // Nothing to do. This also answers a repeat of a hand-over that went through.
+  if (record !== null && record.ownerId === input.ownerId) return record;
+  if (!(await isMember(input.ownerId))) {
+    throw new ValidationError([{ path: 'ownerId', code: 'not_a_member' }]);
+  }
+  return setRecordOwner(deps, typeId, id, input);
+}
+```
+
+`deps` are those of `createRecordStore` for the signed-in person. `expectedVersion` is the version the
+person saw; there is no merge.
+
+Errors, in this order:
+
+- `NotFoundError`: no such type or record, or one the person may not read.
+- `ForbiddenError`: the person did not make the record or no longer owns it, or the `update` rule does not
+  hold on the stored row or on the row with the new owner (a person whose rule admits only their own
+  records cannot give one away).
+- `ValidationError`: `expectedVersion` `out_of_range`, `ownerId` `invalid_id` (a lower-case UUID).
+- `ConflictError`: the stored version is another; it carries the current row as the person may see it.
+- `ValidationError` of a `save` field or a rule of the type on the new row (`currency_mix`,
+  `rule_failed`, `rule_error`). A `commandId` used for something else is `key_reused`.
+
+Two do not stand in that order. The `update` rule on the row with the new owner is tested on the written
+row, so that `ForbiddenError` comes last, after the conflict and the rules of the type; nothing is kept.
+The `commandId` is claimed first, so for a known type `key_reused` comes before every other refusal, and a repeat of a
+hand-over that went through is answered before the input is looked at: with the record, or with
+`NotFoundError` when the giver may no longer read it. So a `NotFoundError` on a retry does not mean that the
+hand-over failed. A repeat sent with another `ownerId` is no error either: compare `ownerId` of the answer
+with the one you wanted.
+
+A new caller needs three things before it merges: its line in the frozen list
+`packages/records/test/contract/owner-callers.allow.json`, a change of records.md §6.17 (both with their
+record lines, "How to change a frozen contract"), and an independent review. A workflow on `updated` with neither `fields` nor
+`when` starts on a hand-over (design case 52): settle that first.
 
 ## Add a component to answers
 
@@ -2668,6 +2734,20 @@ A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (
 1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
 2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
+
+## Add a profile of a system's export
+
+A profile says what the tables of one system's export become (`docs/ARCHITECTURE.md`, section 30). It is data in `templates/crm/intake/`; no code changes, but a field the template lacks is listed in `tools/seed/crm-new-fields.ts` (step 3). In this order:
+
+1. **The note first.** Write in `docs/design/part-40-vendors/` what the vendor's own pages say about the export: files, headers in each language, date and number forms, links, what is private. Mark what is not read at the source.
+2. **Then the fixture with its expected values.** A maker in `templates/crm/intake/fixtures/make/`, added to `index.ts`, from the invented people of `make/people.ts`. Expected values come from the invented person, never from code of `@erp/intake`. Write `pnpm exec tsx templates/crm/intake/fixtures/write.ts` and commit `files/` and `expected/`.
+3. **Then `profiles/<id>.json`**, naming **every column the note knows** in the tables that give records, in each language. A column without a field needs one of four reasons: `system` (the old system's bookkeeping), `duplicate` (says what a mapped column says), `private` (nobody should import it unasked), `scale` (a unit the field does not mean). Tables that must not become records are `leaveOut` with a reason. A field the template does not have is a `newField` whose key and type stand in `tools/seed/crm-new-fields.ts`, with the same label in every profile; add it there first if it is missing, or the tests refuse the fixture and the profile. The rules are no safety net: on tables nobody had seen `proposePlan` found 49 % of the fields at best (33 % with its limits as merged), so what a profile does not name is more often lost to a question than mapped. A name from memory is a further alias after the noted ones, marked `memory`.
+4. **The README section** `## <id>` in `templates/crm/intake/README.md`, in the form its part "Profiles" describes: each column with where its name comes from and, without a field, which of the four reasons; the left-out tables; `Limits:`; the sentence `No real export file was available.`
+5. **The tests and the figure:** `pnpm test tools/seed/crm-profiles.test.ts tools/seed/crm-exports.test.ts tools/seed/crm-exports-run.test.ts`, then `pnpm exec tsx tools/kpi/crm-exports.ts --print` (or `--gate`). Every export must be read, recognised and at its targets.
+
+**How to correct a name** after a real export: add the header the file really has as an alias in the group of `profiles/<id>.json` (normalized as `normalizeHeader` gives it; the group's id stays its first alias, so no other place changes), change its row in the README (the alias and its source, no longer `memory`), rename the column in the maker of the fixture if the old name was wrong, write the fixtures again and run step 5. Never commit the customer's file: this repository is public.
+
+**A new record type of the template** needs its bindings in `templates/crm/intake/concepts.json`, or `targetsOf` gives it without concepts and neither the rules nor a profile's unknown columns find its fields.
 
 ## Add a sign-in dialect
 

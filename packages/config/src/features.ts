@@ -415,6 +415,11 @@ export const FEATURES = [
       'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
   },
   {
+    key: 'intake.ai',
+    description:
+      'Let AI propose what the rules leave open when a file is mapped; off unless granted',
+  },
+  {
     key: 'advertising.core',
     description:
       "Advertising: the automation behind a workspace's advertisements; needs connectors.core and connectors.oauth; off unless granted",

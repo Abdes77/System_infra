@@ -1120,6 +1120,29 @@ Pinned by `docs/contracts/records.md` §2.1, §2.2, §6.8 and §6.9.
 - Formulas read an `orgUnit` field as the formula type `user` (an id). The input and display widgets
   for the field are not built yet (`autobuild/UI_DEFERRED.md`).
 
+### Handing a record to another owner (track TIMPCO)
+
+`setRecordOwner(deps, typeId, id, { expectedVersion, ownerId, commandId? })` in
+`packages/records/src/store/owner.ts`, exported by `@erp/records`, gives a record another owner. The
+contract is `docs/contracts/records.md` §6.17 (with §6.8, §6.12 and permissions.md §4.3).
+
+- **Who may call it.** Only the person who made the record **and** still owns it (`created_by` and
+  `owner_id` of the locked row are both the actor's user), and besides only with the `update` rule
+  on the stored row and on the row with the new owner. An actor without a user is refused.
+- **Why nobody else.** The hand-over is for records that stayed locked to whoever created them, for
+  example records imported from another system for the people who work on them (design part 40, P13).
+  Without the maker-and-owner rule a person who may change a record could take it for themselves, or
+  pass another person's on, and with it every right that asks for the owner.
+- **What it writes.** One `commitChange`: the owner, `version` plus 1, `updated_at`, `updated_by`,
+  the `save` values that changed, the history row (action `update`), the audit row `record.owner` and
+  the event `record.updated`.
+- **Outside the store.** It is no member of `RecordStore`, so whatever holds a store cannot call it.
+  It therefore applies `effectivePolicy` and forgets the tenant's kept totals itself, as
+  `createRecordStore` does for its own writes.
+- **Nothing calls it yet.** The frozen list
+  `packages/records/test/contract/owner-callers.allow.json` is empty;
+  `packages/records/test/owner/callers.test.ts` holds the sources to it, and `callers-review.test.ts` beside it covers what that scan leaves out.
+
 ## 6a. Formulas (track T07B)
 
 The language is described in `docs/FORMULAS.md`; the design is `docs/design/part-07.md`.
@@ -10860,6 +10883,153 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 ## Deleting a tenant as an operation (track T11F)
 
 **Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything read the tenant again and end `cancelled` `not_closed` when it was reopened), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export.
+
+## The AI's part in mapping a file (track TIMPA)
+
+One turn of a model proposes what the rules of `@erp/intake` (section 6j) left open in an import plan. The
+task is `intake.map` (`ai/tasks.ts`: model `'default'`, effort `high`, at most 8,192 output tokens), the feature
+key `intake.ai` (off, in no plan). Nothing in the app calls it yet: there is no procedure and no screen, the
+caller is the import core (TIMPS1). Quality with a real model has not been measured (no key), and neither has
+the answer time.
+
+The code is in `packages/server/src/intake/`:
+
+| File | What it does |
+| --- | --- |
+| `ai-map-request.ts` | `buildMapRequest`: the two messages of a call, what is asked and what is left, the size cuts, and what of a file is sent |
+| `ai-map-answer.ts` | the answer's schema and `mergeProposal`: each item of an answer is checked and taken or dropped |
+| `ai-map-types.ts` | `settleTypes`: the rules once more for the tables whose type the answer gave, and new types |
+| `ai-map-open.ts` | what is open, read off a stored plan, and the check of the stored `stillToAsk` |
+| `ai-map.ts` | `proposeWithModel`: the call, its time, the fall-backs and the usage |
+
+`ai-map-util.ts` holds small helpers they share.
+
+### The path of a call
+
+`proposeWithModel` takes the tables with their profiles, the targets the person may write (rights and hidden
+fields are the caller's work, done in `targets`; no tenant database is opened) and the `samples` mode. In order:
+
+1. The rules (`proposePlan`), or the caller's plan and what is open in it (`goOn`).
+2. `buildMapRequest`. With nothing to ask, the plan is returned and nothing is counted.
+3. Checks: the tenant is `active` and has `intake.ai`, its billing stage allows spending, a model is ready on
+   its route, the month's tokens (`ai.tokens_month`) and the day's requests are not used up. The request is
+   counted last.
+4. One turn: `askModel` with a structured answer, no tool, `maxRetries: 0`.
+5. `settleTypes`, then `mergeProposal`: a column the rules settled stays; one bad item is dropped alone, with a
+   code, in `dropped`, and a column that stays open is for a person.
+
+The call returns `{ plan, open, source, usage, stillToAsk, taken, dropped }`. Whatever the model, the credit or
+the database does, the caller gets a valid plan and no error for the AI's sake.
+
+No text of the model reaches the plan, `open`, `taken` or `dropped`. The answer only points at tables, columns,
+fields and options that exist; every string of the plan comes from the file, the workspace's targets, the
+profile or the hints; what the answer spells itself (a sign, a currency, a joiner, a separator, a date pattern)
+is from a fixed list or, for a pattern, only the letters and signs of a date pattern, checked against the cells.
+
+### The contract for the caller
+
+- Run the rules in a job and the model turn in a request, outside every transaction, with
+  `goOn: { plan, stillToAsk }` of the project. Without `goOn` the rules run inside the call, which is for
+  tests, the evaluation and small files only.
+- `stillToAsk` is a list of `{ table, from }` (an entry may also hold `type: true`, and the first one notes for
+  later calls). The caller stores it unread and calls again while it is not empty.
+- "Nothing asked yet" is `stillToAsk` left out, or every table as `{ table, from: 0, type: true }`. An empty
+  list means done, so the `[]` a new project starts with is no first call.
+- The list also comes back empty when nobody could be asked (the feature is off, the credit or the allowance is
+  used up, no model is available), so that a caller who repeats comes to an end. `dropped` then has `not_asked`
+  for each table. To ask again later the caller passes `goOn: { plan }` without `stillToAsk`, not the empty list.
+- `taken` and `dropped` are of one call. What was asked and failed counts as asked.
+- A plan cannot show everything: a first date pattern somebody confirmed, a new field kept as the rules made it
+  and a column left out on purpose look open again and may be asked again; what changes is in `taken`.
+- An item of `taken` with a `check` asks the person to look at the column. `check: 'signs'`: the decimal and
+  group signs of a number are the model's word, because no cell proves them or none of those read does.
+  `check: 'unread'`: none of the first 1,000 filled cells gives a value as the column is read now. Neither says
+  that no cell of the column can be read.
+- At the customer's setting "off" the caller does not call. A caller with no time left does not call either
+  (a `timeLimitMs` of 0 or less counts as none given).
+
+### What of a file is sent
+
+At every value: names of tables and columns, the kind of each column (read off its cells), what each column is
+already mapped to, and of the workspace the labels of types, fields and options and their keys and ids.
+
+| `samples` | Also sent, for the columns asked about |
+| --- | --- |
+| `none` (the setting's `names`) | nothing: no value of any cell |
+| `examples` | at most 5 example values of at most 80 characters, how many cells are filled and distinct, and the format read off them (date pattern, signs, currency, words for yes and no) |
+| `rows` | also at most 20 rows a table, the cells of the asked columns only; over several calls this can add up to whole rows |
+
+Columns that are not asked about are sent by name, kind and mapping only.
+
+### Limits
+
+12 columns a call; 60,000 characters a request, of which the targets at most 28,000; 20 seconds a call, 3 of
+them kept for the rules when a type is asked; after a turn, the tables with the first 1,200 open columns stay
+in `stillToAsk`; 50 objects and 200 fields an object, as for any plan.
+
+### Usage, allowance and the second request
+
+A turn adds one to `ai_requests` and its tokens to the meters of `chat` plus `ai_tokens.intake.map`, in the
+request's counters or, without them, written by the call. A turn that may have been written but came without a
+usage (out of time, aborted, an answer nobody could read) is counted at the estimate of its request (characters
+divided by 4), and with the whole output limit when the provider says that no output came; a request the
+provider refused adds no tokens. One turn a call, with one exception the caller
+cannot turn off: with `AI_FALLBACK_MODEL` set (on the eu route `AI_BEDROCK_FALLBACK_MODEL`) the adapter asks that model
+once more when the first declines, inside the same time. A tenant of the eu route stays on it.
+
+### The currency a header names, amounts in thousands, and the plan's size
+
+Four repairs in `@erp/intake` (and the same reading in the server), ordered by the chain session:
+
+- TIMPAS08B: a money column whose header names a currency (`Price EUR`, `price_eur`) is read in it, or is a
+  question when the cells or a currency column disagree. Open: currencies written as words (`Price in euro`).
+- TIMPAS08C1: a plan over its limit of bytes is cut at the table that takes the most, so one table never pays
+  for another's size; a header of over 10,000 signs is no name. Open: a reference column cut only for the size
+  of its own table may be listed with another code than `openOf` would give it (read from the code, not run).
+- TIMPAS08D: a money column whose header says thousands or millions (`MEUR`, `Tkr`) is a question and nothing
+  is multiplied. Open: no plan can say a scale.
+- TIMPAS08E: one rule for a scale in a header, the same in both readers. Open: some forms still read as plain
+  amounts (`Price 1000`, `Sales MN`, `SEK/1000`, `5M SEK`, other languages, a scale in a title or a row).
+
+A plan currency that is not the workspace's must be shown to the person before the import (`part-40-core.md`,
+5.2); nothing in the plan's `open` tells of it.
+
+### The evaluation
+
+Cases in `packages/server/test/ai-eval/cases/intake-map/` (85: 55 quality, 20 injection, 6 canary,
+4 permission), run on the stand-in by `intake-map.test.ts`, live by `pnpm ai:eval --task intake.map --live`
+(which also maps the held-out and fresh tables). `intake-map-ceiling.test.ts` and `intake-map-fresh.test.ts`
+show what a perfect answer reaches. The readings KIMP2 and KIMP8: `node tools/kpi/intake-map.mjs`.
+
+## 30. Profiles of known exports (track TIMPP)
+
+A **profile** is data that says what the tables of one system's export become: which columns a table is known by, which records it gives and with which fields, or why it gives none. With it, an export of a known system is mapped without a question per column. Eight profiles lie in `templates/crm/intake/profiles/`: `hubspot`, `pipedrive`, `salesforce`, `zoho-crm`, `jobber`, `google-contacts`, `outlook-contacts` and `vcard`. The code is in `packages/intake` (`@erp/intake`), pure, and knows no record type and no vendor by name. There is no table, procedure, job, screen or feature key.
+
+**The way.** A file is **read** (`readSource`, section 6k) and its columns are described (`detectColumns`, section 6j). `matchProfile` says which profile the upload belongs to and which table is which: **recognised**. `planFromProfile` makes an ordinary import plan and the list of what stays open: **planned**. `applyPlan` turns each row into values and coded issues: **applied**. A plan from a profile is the same format as one from `proposePlan`, so nothing after the plan knows that there was a profile.
+
+- `profileSchema` (`src/profile.ts`) is the format: tables, each with `recognise` (required and optional **alias groups** of normalized headers, the group's id being its first alias, and `fileNames`) and either a plan `object` with `override` entries, or `leaveOut` with a reason. It refuses what a plan could not hold, and has size limits.
+- `matchProfile(tables, profiles)` (`src/profile-match.ts`): a table fits a profile table when every required group has a column. The profile that recognises the largest share of the tables wins; an equal best, or nothing recognised, is `null`, and the upload goes to the rules as an unknown file. Doubt is no answer: a wrong profile would load records into wrong fields. `fileNames` only decides between two tables that fit equally well.
+- `planFromProfile(profile, match, tables, targets, { dictionary, hints })` (`src/profile-plan.ts`): a field is taken only when its columns are there and, for a reference, the table it points at is recognised once. A **left-out** table gets no object, never goes through the rules and is open as `type_unknown`. Several fields with one `to` are **alternatives**: the first usable one is taken, per file. An **override** lets another column decide a choice (a won or lost mark over the stage). What only the file or the workspace knows (date form, decimal sign, currency, time zone) is filled when the plan is made. Columns the profile does not name are given to the rules of `proposePlan`, so a customer's own columns are not lost; a column named with a reason (`system`, `duplicate`, `private`, `scale`) is never filled.
+
+**The template's data.** `templates/crm/intake/concepts.json` says which field of each of the seven record types that take imports holds which concept of the header dictionary. `tools/seed/template-intake.ts` reads it and the profiles: `readIntake(folder)` gives `{ concepts, profiles }`, and `targetsOf(folder)` gives every record type of the template as a `TargetType` for the planner, with those concepts. The data lies under `templates/crm/intake/` and not in a package because a profile names CRM record types and vendors, and `packages/` and `apps/` hold no word of the CRM template and no vendor's name (M15). `README.md` there says for every column of every profile what it goes to and where its name comes from; `tools/seed/crm-profiles.test.ts` holds profiles, README, record types and fixtures against each other.
+
+**Proof.** `templates/crm/intake/fixtures/` holds fourteen exports written by the track from invented people (makers in `make/`, files and expected rows written by `write.ts`; new fields in `tools/seed/crm-new-fields.ts`). `tools/seed/crm-exports-run.ts` (`runExport`) sends one through read, match, plan and apply; `crm-exports-score.ts` (`score`, pure) measures tables recognised and recognised wrongly, rows that end as values or a coded issue, and columns right in every row. `tools/kpi/crm-exports.ts` prints or records this as **KIMP1a** (100 % recognised and 0 wrong, 100 % of rows, at least 95 % of columns for each system). Rows the plan format cannot say rightly and rows the store would refuse are counted beside the figures, never inside them.
+
+**Limits.**
+
+- No real export file was available. The fixtures come from the same vendor notes (`docs/design/part-40-vendors/`) and, for some names, from memory, so the figures show that the profiles agree with them, not that a real export is recognised.
+- The rules are no safety net for a column a profile does not name: on tables nobody had seen `proposePlan` found 49 % of the fields at best, 33 % with its limits as merged.
+- The plan format cannot give a fallback for an empty required field, filter rows, join a link over a file in parts, split a cell into several links or values, make one record of one client on several rows, or make two kinds of record of one table.
+- A column nobody names in a recognised table goes to the rules of `proposePlan`: it becomes a new field, if the workspace allows new fields, or stays open (`column_unmatched`), as when its header is over 10,000 signs.
+
+**Money.** The columns a profile names are filled by `planFromProfile` itself, not by the rules: an amount takes the currency of the table's currency column where the profile names one and the file has it, else the workspace's. A cell that carries another currency's mark is then an issue (`unknown_currency`) and its value is not loaded. A row whose currency cell is empty takes the workspace's currency, without an issue. No profile states a currency code of its own. The rules' care about a currency or a scale in a header (track TIMPA) applies only to what the profile does not name, and to tables it does not recognise. Seen on small invented tables in a USD workspace:
+
+- in a table **without a currency column**, an unknown column with currency marks in its cells becomes a new money field with that **fixed currency, also when it is not the workspace's** (`€12.00` gives `EUR`), and nothing is listed as open, so a screen must show the plan's currency to the person;
+- in a table **with the currency column of the profile** (sales of most systems), the same column becomes a new money field that reads its currency from that column: in a row of another currency `€12.00` is an `unknown_currency` issue and is not loaded, and nothing is listed as open. When its header names a currency too (`Fee EUR`) and the table holds any other code, it is `column_unmatched`;
+- an unknown column of plain numbers whose header names a currency (`Price EUR`) becomes a new field that is no money (a number, or a text when all its cells are whole numbers), with the header as its label; the currency is only in that label and nothing is open;
+- an unknown column whose header gives a scale or contradicts its cells (`Cost (kSEK)` with `kr` cells, `Revenue EUR` with `$` cells) is `column_unmatched`.
+
+**Who calls it.** Nobody yet. `packages/server` imports `@erp/intake` for track TIMPA's mapping with a model (`src/intake/ai-map*.ts`, `proposeWithModel`), but no server code imports the three functions of this track or reads `templates/` at run time; the run is in `tools/` only. `proposeWithModel` already says what its caller does after a profile: hand in the plan (`goOn`) and add the profile's `open`. The track that builds the import's server side (TIMPS1) has left no marked place, so the chain session assigns it: there the server must call `matchProfile` before `proposePlan` and get the bindings and profiles to the running server.
 
 ## The door to the advertising platforms (track TADH)
 
