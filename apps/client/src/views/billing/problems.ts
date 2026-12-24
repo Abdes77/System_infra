@@ -17,6 +17,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
   no_subscription: 'problems.noSubscription',
   invalid_proration_date: 'problems.previewExpired',
   amount_changed: 'problems.amountChanged',
+  changed_meanwhile: 'problems.changedMeanwhile',
   preview_unavailable: 'problems.previewUnavailable',
 };
 

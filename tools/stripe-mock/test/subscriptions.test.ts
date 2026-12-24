@@ -73,6 +73,26 @@ async function refusal(call: Promise<unknown>) {
 }
 
 describe('POST /v1/subscriptions/:id', () => {
+  it('replays a change with the same idempotency key and refuses the key for another one', async () => {
+    const { sub } = await subscribe(2);
+    const change = (quantity: number) =>
+      stripe.subscriptions.update(
+        sub.id,
+        { items: [{ id: itemOf(sub).id, quantity }], proration_behavior: 'always_invoice' },
+        { idempotencyKey: `change-${sub.id}` },
+      );
+    const n = sent.length;
+    expect((await change(5)).lastResponse.headers['idempotent-replayed']).toBeUndefined();
+    const events = since(n).length;
+    const again = await change(5);
+    expect(again.lastResponse.headers['idempotent-replayed']).toBe('true');
+    expect(itemOf(again).quantity).toBe(5);
+    const other = await refusal(change(6));
+    expect([other.statusCode, other.type]).toEqual([400, 'StripeIdempotencyError']);
+    expect(since(n)).toHaveLength(events);
+    expect(itemOf(await stripe.subscriptions.retrieve(sub.id)).quantity).toBe(5);
+  });
+
   it('an increase with always_invoice invoices the net proration at once', async () => {
     const { sub } = await subscribe(3);
     const item = itemOf(sub);

@@ -3,22 +3,17 @@
 // and keeps only one whose row in `auth.subscription` belongs to that tenant, so no caller can name
 // another. The checks of a change, in the design's order: a current subscription, a public and
 // active plan, seats within the plan's bounds, seats not below the members in use. The preview and
-// the change are the Stripe calls of ./stripe.ts; after the change the tenant's plan follows.
+// the change are the Stripe calls of ./stripe.ts; the seats and the plan are then saved together. What
+// happens when something else changes the subscription at the same moment: `applyPlanChange`.
 import type { BillingChangeRefusal } from '@erp/api-contract';
 import { type PlatformApi, type PublicPlan, platformApi } from '@erp/db';
 import type Stripe from 'stripe';
 import { scrubError } from '../adapters/scrub.ts';
 import { StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { priceObjectOf } from './checkout.ts';
-import { subscriptionFields } from './events.ts';
+import { keepSubscription, tokenOf } from './events.ts';
 import { noteBillingChange } from './grace.ts';
-import {
-  customerOfTenant,
-  findSubscription,
-  SEATED_STATUSES,
-  saveSubscription,
-  subscriptionSeats,
-} from './store.ts';
+import { customerOfTenant, findSubscription, SEATED_STATUSES, subscriptionSeats } from './store.ts';
 import {
   type ChangePreview,
   ChangePreviewError,
@@ -262,20 +257,165 @@ export function prorationOf(change: CheckedChange): ProrationBehavior {
   return !sameInterval(change) || after > before ? 'always_invoice' : 'create_prorations';
 }
 
-/** The plan and seats before and after a change, as its audit row holds them. */
+/** A change Stripe made: the plan and seats before and after it, as its audit row holds them. */
 export interface AppliedChange {
   before: { planKey: string; seats: number };
   after: { planKey: string; seats: number };
   proration: ProrationBehavior;
+  /** False when something else came right after it, so that it is not what applies now. */
+  stands: boolean;
+}
+
+/** What a change rests on, of a subscription as Stripe has it: another tells that Stripe changed. */
+function basisOf(sub: Stripe.Subscription): string {
+  const item = sub.items.data[0];
+  return JSON.stringify([
+    sub.status,
+    sub.cancel_at,
+    sub.cancel_at_period_end,
+    item?.id,
+    item?.price.id,
+    item?.quantity,
+    item?.current_period_start,
+  ]);
+}
+
+/** Whether the subscription is current and has the plan and the seats of the change. */
+function stands(sub: Stripe.Subscription, { price, seats }: CheckedChange): boolean {
+  const item = sub.items.data[0];
+  return seated(sub.status) && item?.price.id === price.id && item?.quantity === seats;
+}
+
+/** Stripe's code while a request with the same idempotency key is still being answered. */
+const KEY_IN_USE = 'idempotency_key_in_use';
+
+/** Something was written since the change was checked; the next request reads all of it afresh. */
+const changedMeanwhile = (): never => {
+  noteBillingChange();
+  return refuse({ kind: 'validation', path: 'subscription', code: 'changed_meanwhile' });
+};
+
+/** What a change is made with. */
+interface Changing {
+  tenantId: string;
+  change: CheckedChange;
+  stripe: Stripe;
+  api: PlatformApi;
+  deps: BillingDeps;
+}
+
+/** A subscription as Stripe has it, and its token from before Stripe was asked. */
+interface Seen {
+  sub: Stripe.Subscription;
+  token: string;
+}
+
+async function look({ change, stripe, api }: Changing): Promise<Seen> {
+  const { id } = change.current.subscription;
+  const token = await tokenOf(api, id);
+  return { sub: await stripe.subscriptions.retrieve(id), token };
+}
+
+/** `look`; null when Stripe does not answer. */
+async function lookIfAnswered(changing: Changing): Promise<Seen | null> {
+  try {
+    return await look(changing);
+  } catch (error) {
+    if (!(error instanceof changing.stripe.errors.StripeError)) throw error;
+    console.error('billing: a subscription could not be read', scrubError(error));
+    return null;
+  }
+}
+
+/** Saves the subscription with its seats and its plan, in one step, unless its token is an old one. */
+const keep = ({ api, deps, tenantId }: Changing, { sub, token }: Seen) =>
+  keepSubscription(api, deps, tenantId, sub, token);
+
+/**
+ * Asks Stripe for the change. Answers the subscription Stripe then has; null when that is still to be
+ * read. Throws the refusal, or the error when it is not known that the change was made.
+ */
+async function sendChange(
+  changing: Changing,
+  prorationDate: number,
+  token: string,
+): Promise<Seen | null> {
+  const { change, stripe } = changing;
+  const terms = termsOf(change);
+  try {
+    const sub = await updateSubscription(
+      { ...terms, prorationDate, idempotencyKey: `change:${terms.subscriptionId}:${token}` },
+      { stripe },
+    );
+    // The answer of an earlier request with the same terms: Stripe may have moved on since.
+    const replayed = sub.lastResponse?.headers['idempotent-replayed'] === 'true';
+    return replayed ? null : { sub, token };
+  } catch (error) {
+    const { errors } = stripe;
+    if (!(error instanceof errors.StripeError)) throw error;
+    // Another change is being made this moment. The state it was decided on keeps its token.
+    if (error.code === KEY_IN_USE) return changedMeanwhile();
+    const now = await lookIfAnswered(changing);
+    const other = error instanceof errors.StripeIdempotencyError;
+    const refused =
+      other ||
+      error instanceof errors.StripeInvalidRequestError ||
+      error instanceof errors.StripeCardError;
+    if (!refused) {
+      // No answer that says no: whether the change was made is what Stripe has now.
+      if (now && stands(now.sub, change)) return now;
+      throw error;
+    }
+    // Refused, so nothing was made. The key is used up: the save gives the next try a new one.
+    if (now) await keep(changing, now);
+    if (prorationRefused(stripe, error)) {
+      return refuse({ kind: 'validation', path: 'prorationDate', code: 'invalid_proration_date' });
+    }
+    if (other || (now && basisOf(now.sub) !== basisOf(change.current.subscription))) {
+      return changedMeanwhile();
+    }
+    throw error;
+  }
+}
+
+/** How often a save that lost against another one is made anew, with what Stripe then says. */
+const ROUNDS = 5;
+
+/**
+ * Brings the platform to what Stripe has after the change was made: `made`, or what Stripe says when
+ * that is null or something was written since. Answers whether the change is what applies now.
+ */
+async function follow(changing: Changing, made: Seen | null): Promise<boolean> {
+  let seen = made;
+  for (let round = 0; round < ROUNDS; round += 1) {
+    seen ??= await lookIfAnswered(changing);
+    if (!seen) return false;
+    const saved = await keep(changing, seen);
+    if (saved !== 'changed') return saved === 'saved' && stands(seen.sub, changing.change);
+    seen = null;
+  }
+  return false;
 }
 
 /**
- * Refuses a `prorationDate` outside `PRORATION_WINDOW` and, given the amount due now that the
- * customer has `seen`, a change for which Stripe says another amount for the same second
- * (`amount_changed`). Then it makes the checked change at Stripe (`updateSubscription`), writes the
- * subscription's new seats (`saveSubscription`), sets the tenant's plan (`tenant_set_plan`) and
- * drops this process's cached tenant states (`noteBillingChange`), so the new plan's features act
- * on the next request.
+ * Makes the checked change (step TUI08S13c). What Stripe has decides: the platform follows it, and
+ * nothing Stripe did is undone. In order:
+ *  1. The token of the subscription (`tokenOf`: another one after every save and every event), then
+ *     the subscription from Stripe. When it is no longer what was checked, it is saved and the change
+ *     refused. With the amount due now that the customer has `seen`, so is a change for which Stripe
+ *     says another amount for the same second (`amount_changed`).
+ *  2. The token again: another one means that something was written meanwhile. `changed_meanwhile`, and
+ *     Stripe was asked for nothing.
+ *  3. Stripe is asked for the change, once. The idempotency key is the token, so of two changes decided
+ *     on the same state Stripe makes one: the other is refused, or is the same and gets its answer.
+ *  4. Seats and plan are saved in one step, over the token. When an event came first, Stripe is asked
+ *     what it has now, and that is saved.
+ * From 3 on the change is made, so it is answered here also when another one came right after it
+ * (`stands` false): the caller writes the audit row and then says `changed_meanwhile`, which is true
+ * then too, for it never says that nothing was changed or charged. If the server dies after 3, the
+ * event of the change brings the platform to what Stripe has (./events.ts); a second try meets another
+ * amount or the used key, so nothing is charged twice.
+ * Tests: test/billing/change-race.test.ts.
  */
 export async function applyPlanChange(
   tenantId: string,
@@ -291,28 +431,27 @@ export async function applyPlanChange(
     return refuse({ kind: 'validation', path: 'prorationDate', code: 'invalid_proration_date' });
   }
   const stripe = deps.stripe ?? stripeClient();
+  const api = deps.platform ?? platformApi();
+  const changing: Changing = { tenantId, change, stripe, api, deps };
+  const checked = await look(changing);
+  if (basisOf(checked.sub) !== basisOf(change.current.subscription)) {
+    await keep(changing, checked);
+    return changedMeanwhile();
+  }
   if (seen) {
     const { dueNow } = await previewPlanChange(change, prorationDate, { stripe });
     if (dueNow.amount !== seen.amount || dueNow.currency !== seen.currency.toLowerCase()) {
       return refuse({ kind: 'validation', path: 'dueNow', code: 'amount_changed' });
     }
   }
-  const terms = termsOf(change);
-  let updated: Stripe.Subscription;
-  try {
-    updated = await updateSubscription({ ...terms, prorationDate }, { stripe });
-  } catch (error) {
-    if (prorationRefused(stripe, error)) {
-      return refuse({ kind: 'validation', path: 'prorationDate', code: 'invalid_proration_date' });
-    }
-    throw error;
-  }
-  await saveSubscription(tenantId, change.plan.key, subscriptionFields(updated), deps.db);
-  await (deps.platform ?? platformApi()).tenant_set_plan(tenantId, change.plan.key);
+  if ((await tokenOf(api, checked.sub.id)) !== checked.token) return changedMeanwhile();
+  const made = await sendChange(changing, prorationDate, checked.token);
+  const applies = await follow(changing, made);
   noteBillingChange();
   return {
     before: { planKey: planBefore, seats: change.current.item.quantity ?? 1 },
     after: { planKey: change.plan.key, seats: change.seats },
-    proration: terms.prorationBehavior,
+    proration: prorationOf(change),
+    stands: applies,
   };
 }

@@ -31,8 +31,11 @@ export interface Step {
   basis: string;
   /** The plan after the change does not include everything there is now. */
   lacks: boolean;
-  /** Why these figures replaced older ones: those expired or no longer held, or the amount did. */
-  renewed: false | 'newFigures' | 'amountChanged';
+  /**
+   * Why these figures replaced older ones: those expired or no longer held, the amount did, or the
+   * subscription was written while the change was on its way.
+   */
+  renewed: false | 'newFigures' | 'amountChanged' | 'changedMeanwhile';
 }
 
 export function ConfirmChange({

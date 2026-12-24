@@ -33,8 +33,8 @@
 //                Recorded as `older` (`billing_event_older`), answered as received, nothing else.
 //   an end       `canceled` or `incomplete_expired`: applied as it is.
 //   any other    a newer one, one of the same second, one that does not carry the subscription, the first
-//                after a Checkout attached it or `billing.change` wrote it: Stripe is asked once, and what
-//                it says now is saved. A newer event is no exception: the row was read from Stripe, maybe
+//                after a Checkout attached it or an old server wrote it: Stripe is asked once, and what
+//                it says now is saved. `billing.change` saves what Stripe says too (./change.ts). A newer event is no exception: the row was read from Stripe, maybe
 //                after that event was made, and only our own clock, not Stripe's, says when.
 // So the row is at any time at least as new as the event the mark names, or the subscription was
 // cancelled as a second one, whose end is still to come. A save changes the token of the subscription
@@ -210,7 +210,7 @@ async function tenantOfSubscription(
 }
 
 /** The state of a subscription as it is known now, to be named by the save decided on it. */
-const tokenOf = async (api: PlatformApi, subscriptionId: string): Promise<string> =>
+export const tokenOf = async (api: PlatformApi, subscriptionId: string): Promise<string> =>
   (await api.billing_event_state('', subscriptionId, new Date())).token;
 
 /**
@@ -219,7 +219,7 @@ const tokenOf = async (api: PlatformApi, subscriptionId: string): Promise<string
  * key no plan has leaves the plan as it is; so does a subscription that ended (a newer one may name
  * another plan). A retired plan is still followed. `token`: `tokenOf` from before `sub` was asked for.
  */
-async function keepSubscription(
+export async function keepSubscription(
   api: PlatformApi,
   deps: BillingDeps,
   tenantId: string,

@@ -768,6 +768,63 @@ describe('the workspace, the plans or the feature change meanwhile', () => {
     expect(calls('billing.change')).toEqual([]);
   });
 
+  /** The server answers `changed_meanwhile`; `now` is what the workspace has from then on. */
+  const overtaken = async (now: ReturnType<typeof plansOf>) => {
+    stub['billing.change'].mockImplementationOnce(async () => {
+      stub['billing.plans'].mockResolvedValue(now);
+      throw invalid('changed_meanwhile');
+    });
+    await open();
+    await toConfirm();
+  };
+
+  it('changed_meanwhile: says so, shows the new figures and state, and is confirmed again', async () => {
+    const renewed = {
+      ...PREVIEW,
+      dueNow: { amount: 1100, currency: 'eur' },
+      prorationDate: PREVIEW.prorationDate + 60,
+    };
+    stub['billing.preview'].mockResolvedValueOnce(PREVIEW).mockResolvedValueOnce(renewed);
+    await overtaken(plansOf(9));
+    const read = calls('billing.status').length;
+    await click(confirm());
+    expect(dialog()?.textContent).toContain(words.changedMeanwhile);
+    expect(row('seatsBefore')).toBe('9');
+    expect(row('dueNow')).toBe(money(1100));
+    expect(calls('billing.change')).toHaveLength(1);
+    expect(calls('billing.status').length).toBeGreaterThan(read);
+    expect(statuses()).not.toContain(words.done);
+    expect(accessProblems(document.body)).toEqual([]);
+    await click(confirm());
+    expect(calls('billing.change')[1]).toEqual({
+      planKey: 'standard',
+      seats: 7,
+      prorationDate: renewed.prorationDate,
+      dueNow: renewed.dueNow,
+    });
+    expect(statuses()).toContain(words.done);
+  });
+
+  it('changed_meanwhile and the subscription ended: says so, and offers the payment', async () => {
+    await overtaken(plansOf(null));
+    await click(confirm());
+    expect(dialog()).toBeNull();
+    expect(alerts()).toContain(problems.changedMeanwhile);
+    expect(button(en.billing.page.continue)).toBeDefined();
+    expect(calls('billing.change')).toHaveLength(1);
+  });
+
+  it('changed_meanwhile and no new figures: never says that nothing was changed', async () => {
+    stub['billing.preview']
+      .mockResolvedValueOnce(PREVIEW)
+      .mockRejectedValueOnce(invalid('preview_unavailable'));
+    await overtaken(plansOf(9));
+    await click(confirm());
+    expect(dialog()).toBeNull();
+    expect(alerts()).toEqual([problems.changedMeanwhile]);
+    expect(calls('billing.change')).toHaveLength(1);
+  });
+
   it('a chosen plan that leaves the list is not replaced by another one', async () => {
     stub['billing.plans'].mockResolvedValue(plansOf(null));
     await open();

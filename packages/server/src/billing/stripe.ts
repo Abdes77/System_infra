@@ -108,13 +108,18 @@ export interface SubscriptionChange {
   prorationBehavior: ProrationBehavior;
   /** The time (seconds) the proration is calculated for: the one the preview used. */
   prorationDate?: number;
+  /**
+   * Of all requests with one key Stripe makes the first only: the same request gets its answer again,
+   * another one is refused (docs.stripe.com/api/idempotent_requests).
+   */
+  idempotencyKey?: string;
 }
 
 /**
  * What Stripe is told of a change. The change and its preview both take it from here, so that they
  * cannot be asked for different things.
  */
-function changeParams(change: Omit<SubscriptionChange, 'subscriptionId'>) {
+function changeParams(change: Omit<SubscriptionChange, 'subscriptionId' | 'idempotencyKey'>) {
   return {
     items: [{ id: change.itemId, price: change.priceId, quantity: change.quantity }],
     proration_behavior: change.prorationBehavior,
@@ -126,9 +131,11 @@ function changeParams(change: Omit<SubscriptionChange, 'subscriptionId'>) {
 export async function updateSubscription(
   change: SubscriptionChange,
   deps: Pick<BillingDeps, 'stripe'> = {},
-): Promise<Stripe.Subscription> {
+): Promise<Stripe.Response<Stripe.Subscription>> {
   const stripe = deps.stripe ?? stripeClient();
-  return stripe.subscriptions.update(change.subscriptionId, changeParams(change));
+  const { idempotencyKey } = change;
+  const options = idempotencyKey === undefined ? undefined : { idempotencyKey };
+  return stripe.subscriptions.update(change.subscriptionId, changeParams(change), options);
 }
 
 export interface ChangePreviewInput {
