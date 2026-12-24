@@ -17,6 +17,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, meQuery } from '../../api';
+import { UpgradeTabs } from '../../views/care/upgrade-tabs';
 import { templatesQuery, templateVersionsQuery } from '../templates/queries';
 import { ChangeList } from './change-list';
 import { candidatesQuery } from './queries';
@@ -102,6 +103,7 @@ export function UpgradesPage() {
   if (me.data && !me.data.permissions.includes('upgrades.run')) {
     return (
       <div className="flex flex-col gap-4">
+        <UpgradeTabs current="single" />
         <h1 className="text-xl font-semibold">{t('upgrades')}</h1>
         <p role="alert" className="m-0 text-sm">
           {t('upgradesPage.notAllowed')}
@@ -121,6 +123,7 @@ export function UpgradesPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <UpgradeTabs current="single" />
       <h1 className="text-xl font-semibold">{t('upgrades')}</h1>
       <div className="flex flex-wrap items-end gap-4">
         <label className="flex flex-col gap-1 text-sm">

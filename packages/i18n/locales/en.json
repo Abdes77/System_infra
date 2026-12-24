@@ -2569,6 +2569,158 @@
       "isolationGood": "No defect",
       "isolationBad": "Needs repair",
       "isolationNone": "Not run yet"
+    },
+    "waves": {
+      "tabs": {
+        "label": "Ways to upgrade",
+        "single": "One after the other",
+        "waves": "In waves"
+      },
+      "title": "Upgrades in waves",
+      "intro": "A newer template version reaches customers a few at a time, with a check after each wave. Times are in UTC.",
+      "new": "New upgrade in waves",
+      "noTemplates": "You can read these upgrades; templates are shown by their id. Planning a new one takes the permission “{{permission}}”.",
+      "filter": "State",
+      "allStates": "Every state",
+      "state": {
+        "planning": "Planning",
+        "ready": "Ready to start",
+        "empty": "Nobody needs it",
+        "running": "Running",
+        "paused": "Paused",
+        "done": "Done",
+        "cancelled": "Cancelled"
+      },
+      "loading": "Loading the upgrades...",
+      "failed": "The upgrades in waves could not be loaded.",
+      "empty": {
+        "none": "No upgrades in waves yet",
+        "noneText": "Plan one to bring customers to a newer template version a few at a time.",
+        "filtered": "No upgrade is in this state",
+        "filteredText": "Choose another state.",
+        "showAll": "Show every state"
+      },
+      "listLabel": "Upgrades in waves",
+      "name": "{{template}}, version {{version}}",
+      "versionN": "Version {{version}}",
+      "column": {
+        "state": "State",
+        "customers": "Customers",
+        "wave": "Wave now",
+        "made": "Made"
+      },
+      "whom": {
+        "everybody": "Everybody on an older version",
+        "plans": "Plans: {{names}}",
+        "regions": "Regions: {{names}}",
+        "chosen_one": "{{count}} chosen customer",
+        "chosen_other": "{{count}} chosen customers",
+        "excluded_one": "{{count}} customer left out",
+        "excluded_other": "{{count}} customers left out"
+      },
+      "noWave": "Not started",
+      "waveN": "Wave {{wave}}",
+      "madeBy": "By {{who}}",
+      "more": "Load more",
+      "moreFailed": "More upgrades could not be loaded.",
+      "openOne": "Open {{name}} ({{state}})",
+      "form": {
+        "nothingChanges": "Nothing changes at a customer before you start.",
+        "template": "Template",
+        "pickTemplate": "Choose a template",
+        "templatesLoading": "Loading the templates...",
+        "noTemplates": "No template has a published version yet.",
+        "version": "Upgrade to",
+        "pickVersion": "Choose a version",
+        "versionsLoading": "Loading the versions...",
+        "readFailed": "This could not be loaded.",
+        "who": "For whom",
+        "whoIs": {
+          "everybody": "Everybody on an older version",
+          "plans": "Some plans",
+          "regions": "Some regions",
+          "chosen": "Chosen customers"
+        },
+        "everybodyOnly": "This upgrade is for everybody on an older version. Choosing or leaving out customers takes the permission “{{permission}}”.",
+        "plans": "Plans",
+        "plansLoading": "Loading the plans...",
+        "noPlans": "There is no plan.",
+        "region": "Region",
+        "regionHelp": "Type a region and add it.",
+        "addRegion": "Add region",
+        "regions": "Chosen regions",
+        "counting": "Counting the customers of region “{{region}}”...",
+        "regionNone": "No customer is in region “{{region}}”, so it was not added.",
+        "regionFailed": "The customers of region “{{region}}” could not be counted. Try again.",
+        "regionCount_one": "{{region}}: {{count}} customer",
+        "regionCount_other": "{{region}}: {{count}} customers",
+        "chosenSearch": "Find a customer to take",
+        "chosen": "Chosen customers",
+        "noneChosen": "No customer is chosen yet.",
+        "excludedSearch": "Find a customer to leave out",
+        "excluded": "Left out",
+        "noneExcluded": "Nobody is left out.",
+        "search": "Search",
+        "searching": "Searching...",
+        "searchFailed": "Customers could not be searched. Try again.",
+        "nothingFound": "No customer fits.",
+        "found_one": "{{count}} customer found",
+        "found_other": "{{count}} customers found",
+        "moreFound": "{{shown}} of {{total}} shown. Type more of the name.",
+        "results": "Customers found",
+        "add": "Add",
+        "addNamed": "Add {{name}}",
+        "remove": "Remove",
+        "removeNamed": "Remove {{name}}",
+        "sizes": "Sizes of the waves",
+        "sizesHelp": "Customers in each wave, 1 to 10 waves. Everybody left over makes one last wave.",
+        "sizeN": "Wave {{number}}",
+        "removeSizeN": "Remove wave {{number}}",
+        "addSize": "Add a size",
+        "observe": "Minutes to watch after each wave",
+        "observeHelp": "0 to 1,440.",
+        "maxFailures": "Failures allowed in a wave",
+        "maxFailuresHelp": "0 or more. With more failures the waves stop.",
+        "errorThreshold": "Errors that stop it",
+        "errorThresholdHelp": "1 or more.",
+        "note": "Note",
+        "noteHelp": "Only staff see it. At most {{max}} characters."
+      },
+      "issue": {
+        "rollout_open": "An upgrade in waves of this template is already open, so nothing was created.",
+        "unknown_template_version": "This version of the template is not published.",
+        "size": {
+          "out_of_range": "Type a whole number from 1 to 100,000."
+        },
+        "sizes": {
+          "out_of_range": "Give 1 to 10 sizes."
+        },
+        "observe": {
+          "out_of_range": "Type a whole number from 0 to 1,440."
+        },
+        "maxFailures": {
+          "out_of_range": "Type a whole number, 0 or more."
+        },
+        "errorThreshold": {
+          "out_of_range": "Type a whole number, 1 or more."
+        },
+        "plans": {
+          "required": "Choose at least one plan.",
+          "out_of_range": "Too many plans are chosen."
+        },
+        "regions": {
+          "required": "Add at least one region.",
+          "not_added": "Add the region you typed, or clear the field.",
+          "out_of_range": "At most 1,000 regions."
+        },
+        "chosen": {
+          "required": "Choose at least one customer.",
+          "out_of_range": "At most 1,000 customers."
+        },
+        "excluded": {
+          "out_of_range": "At most 1,000 customers."
+        }
+      }
     }
   },
   "emails": {

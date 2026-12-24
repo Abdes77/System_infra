@@ -23,6 +23,38 @@ export function validateAlertsSearch(raw: Record<string, unknown>): AlertsSearch
   return out;
 }
 
+/** The states of an upgrade in waves, as the server names them. */
+export const WAVE_STATES = [
+  'planning',
+  'ready',
+  'empty',
+  'running',
+  'paused',
+  'done',
+  'cancelled',
+] as const;
+
+/** The search parameters of `/upgrades/waves`; `new` opens the form, filled in with the others. */
+export type WavesSearch = {
+  state?: (typeof WAVE_STATES)[number];
+  new?: 1;
+  template?: string;
+  version?: number;
+};
+
+export function validateWavesSearch(raw: Record<string, unknown>): WavesSearch {
+  const out: WavesSearch = {};
+  const state = WAVE_STATES.find((known) => known === raw.state);
+  if (state) out.state = state;
+  // The router reads `?new=1` as a number, a quoted one stays text.
+  if (Number(raw.new) !== 1) return out;
+  out.new = 1;
+  if (typeof raw.template === 'string' && raw.template !== '') out.template = raw.template;
+  const version = Number(raw.version);
+  if (Number.isInteger(version) && version > 0) out.version = version;
+  return out;
+}
+
 export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
   [
     createRoute({
@@ -30,5 +62,11 @@ export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
       path: '/alerts',
       validateSearch: validateAlertsSearch,
       component: lazyRouteComponent(() => import('../../routes/alerts/page'), 'AlertsPage'),
+    }),
+    createRoute({
+      getParentRoute: () => authRoute,
+      path: '/upgrades/waves',
+      validateSearch: validateWavesSearch,
+      component: lazyRouteComponent(() => import('../../routes/waves/page'), 'WavesPage'),
     }),
   ] as const;
