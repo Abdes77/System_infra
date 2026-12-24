@@ -97,6 +97,20 @@ export const settingPresetRowSchema = z.object({
 });
 export type SettingPresetRow = z.infer<typeof settingPresetRowSchema>;
 
+/** One declared setting as staff see it: what a form for a preset's value is drawn from. */
+export const settingDeclarationSchema = z.object({
+  key: z.string(),
+  /** Catalog keys. */
+  labelKey: z.string(),
+  helpKey: z.string().nullable(),
+  /** The field's description (kind, limits, options with their label keys), as JSON. */
+  field: schemas.jsonObjectSchema,
+  default: z.unknown(),
+  /** Where a value may be stored; `settingPresets.set` refuses a setting without `preset`. */
+  scopes: z.array(z.enum(['preset', 'tenant'])),
+});
+export type SettingDeclarationInfo = z.infer<typeof settingDeclarationSchema>;
+
 const settingPresetKey = z.object({ preset: z.string(), module: z.string(), key: z.string() });
 
 /**
@@ -105,6 +119,17 @@ const settingPresetKey = z.object({ preset: z.string(), module: z.string(), key:
  * `assign` gives one tenant instead of its plan's. Tenants only read the result.
  */
 const settingPresets = {
+  /**
+   * Every module that declares settings, in the order of the registry (by name), each with its
+   * settings in declaration order. Declarations only: no preset and no tenant's value is read.
+   */
+  modules: adminProcedure('tenants.read').output(
+    z.object({
+      modules: z.array(
+        z.object({ module: z.string(), settings: z.array(settingDeclarationSchema) }),
+      ),
+    }),
+  ),
   /** The rows of one preset by module and key, one page at a time, and every preset name in use. */
   list: adminProcedure('tenants.read')
     .input(
@@ -445,6 +470,8 @@ export const overridesSchema = z.object({
   tenantId: z.string(),
   planKey: z.string(),
   planName: z.string(),
+  /** The named settings preset of `staff.settingPresets.assign`; null: the plan's preset applies. */
+  settingPreset: z.string().nullable().optional(),
   /** Every tenant feature (never `admin.core`) with whether it is on and why. */
   features: z.array(
     z.object({
@@ -1113,6 +1140,11 @@ export const planSchema = z.object({
   limits: z.record(z.string(), z.number()),
   /** The tenants on the plan, closed ones included. */
   tenantCount: z.number().int(),
+  /**
+   * Changes exactly when a field `plans.save` writes changes (not the features, limits or
+   * `tenantCount`); `plans.save` takes it back as `expectedVersion`.
+   */
+  version: z.string(),
 });
 export type Plan = z.infer<typeof planSchema>;
 
@@ -1126,6 +1158,12 @@ export const planSaveInputSchema = z.object({
   seatMax: z.number().int().nullable(),
   billingPolicy: z.string().nullable(),
   status: planStatusSchema,
+  /**
+   * `new` for a plan that must not exist yet (`CONFLICT`, reason `plan_exists`), else the `version`
+   * the plan was read with (`CONFLICT`, reason `stale`, when it was changed since). Omitted: the
+   * save overwrites whatever is there.
+   */
+  expectedVersion: z.string().optional(),
 });
 export type PlanSaveInput = z.infer<typeof planSaveInputSchema>;
 
@@ -1135,7 +1173,10 @@ const planKey = z.object({ key: z.string() });
 const plans = {
   list: adminProcedure('tenants.read').output(z.object({ plans: z.array(planSchema) })),
   get: adminProcedure('tenants.read').input(planKey).output(planSchema),
-  /** Creates the plan of `key`, or edits it; a plan with tenants cannot be retired (`CONFLICT`). */
+  /**
+   * Creates the plan of `key`, or edits it; a plan with tenants cannot be retired (`CONFLICT`).
+   * `expectedVersion` keeps two staff from overwriting each other.
+   */
   save: adminProcedure('plans.write').input(planSaveInputSchema).output(planSchema),
   /** `on` true gives the plan the feature, false takes it away; never `admin.core`. */
   setFeature: adminProcedure('plans.write')
@@ -1219,6 +1260,11 @@ export const trialOfferSchema = z.object({
   status: trialOfferStatusSchema,
   createdBy: z.string(),
   createdAt: z.string(),
+  /**
+   * Changes exactly when a field an edit writes changes (not `uses`); `trials.offers.save` takes
+   * it back as `expectedVersion`.
+   */
+  version: z.string(),
 });
 export type TrialOffer = z.infer<typeof trialOfferSchema>;
 
@@ -1238,6 +1284,11 @@ export const trialOfferSaveInputSchema = z.object({
   validUntil: z.string().nullable().optional(),
   /** Omitted: `active` for a new offer, unchanged for an edit. */
   status: trialOfferStatusSchema.optional(),
+  /**
+   * Only with `id`: the `version` the offer was read with; an offer changed since is refused
+   * (`CONFLICT`, reason `stale`). Omitted: the save overwrites whatever is there.
+   */
+  expectedVersion: z.string().optional(),
 });
 export type TrialOfferSaveInput = z.infer<typeof trialOfferSaveInputSchema>;
 

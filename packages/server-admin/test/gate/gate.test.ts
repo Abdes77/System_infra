@@ -191,6 +191,7 @@ describe('the gate', () => {
       'staff.me',
       'staff.settingPresets.assign',
       'staff.settingPresets.list',
+      'staff.settingPresets.modules',
       'staff.settingPresets.remove',
       'staff.settingPresets.set',
       'staffRoles.list',

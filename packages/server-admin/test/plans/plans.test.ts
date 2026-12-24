@@ -25,6 +25,7 @@ interface Plan {
   features: string[];
   limits: Record<string, number>;
   tenantCount: number;
+  version: string;
 }
 
 const staff = staffApp();
@@ -79,6 +80,7 @@ describe('plans.save, plans.get and plans.list', () => {
       features: [],
       limits: {},
       tenantCount: 0,
+      version: expect.stringMatching(/^[0-9a-f]{16}$/),
     });
     const got = await call('plans.get', { key: plan.key });
     expect(got.status).toBe(200);

@@ -63,6 +63,7 @@ import {
 import {
   settingPresetsAssign,
   settingPresetsList,
+  settingPresetsModules,
   settingPresetsRemove,
   settingPresetsSet,
 } from './setting-presets.ts';
@@ -113,6 +114,7 @@ export const implemented: Tree = {
   staff: {
     me: staffMe,
     settingPresets: {
+      modules: settingPresetsModules,
       list: settingPresetsList,
       set: settingPresetsSet,
       remove: settingPresetsRemove,

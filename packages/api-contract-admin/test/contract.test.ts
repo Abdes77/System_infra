@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import {
   adminContract,
   contractToJson,
+  overridesSchema,
   permissionProblems,
   procedurePaths,
   ROLE_VOCABULARY,
@@ -171,6 +172,52 @@ describe('staff roles', () => {
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['jobs.read', 'jobs.manage']));
     expect(STAFF_ROLES.support).toContain('jobs.read');
     expect(STAFF_ROLES.support).not.toContain('jobs.manage');
+  });
+});
+
+describe('the declarations, the preset and the versions (TUI08S02)', () => {
+  const planInput = {
+    key: 'pro',
+    name: 'Pro',
+    description: {},
+    public: true,
+    sort: 1,
+    seatMin: 1,
+    seatMax: null,
+    billingPolicy: null,
+    status: 'active',
+  };
+  const offerInput = { scope: 'plan', planKey: 'pro', days: 14, cardRequired: false };
+
+  it('staff.settingPresets.modules needs tenants.read and takes no input', () => {
+    const found = contractToJson(adminContract).procedures.find(
+      (p) => p.path === 'staff.settingPresets.modules',
+    );
+    expect(found?.meta).toEqual({ feature: 'admin.core', permission: 'tenants.read' });
+    expect(found?.input ?? null).toBeNull();
+  });
+
+  it('expectedVersion is optional text on plans.save and trials.offers.save', () => {
+    for (const [procedure, input] of [
+      [adminContract.plans.save, planInput],
+      [adminContract.trials.offers.save, offerInput],
+    ] as const) {
+      const schema = inputOf(procedure);
+      expect(schema.safeParse(input).success).toBe(true);
+      expect(schema.parse({ ...input, expectedVersion: 'new' })).toMatchObject({
+        expectedVersion: 'new',
+      });
+      expect(schema.safeParse({ ...input, expectedVersion: 3 }).success).toBe(false);
+      expect(schema.safeParse({ ...input, expectedVersion: null }).success).toBe(false);
+    }
+  });
+
+  it('the answer of overrides may leave settingPreset out, or give a name or null', () => {
+    const field = overridesSchema.shape.settingPreset;
+    for (const value of [undefined, null, 'winter']) {
+      expect(field.safeParse(value).success, String(value)).toBe(true);
+    }
+    expect(field.safeParse(1).success).toBe(false);
   });
 });
 
