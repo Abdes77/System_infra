@@ -30,12 +30,11 @@ The figures of a above are wall time inside the test's own clock. By the chain s
 
 - Causes, code, old against new on generated data, decisions.
 - First independent review: accepted, no difference in results; the test gaps it named are closed, but for two that are left: `<` for `<=` at exactly 10,000 cells in `provenSigns`, and `NaN`, which no stored value is.
-- Test a in CPU time.
+- Test a in CPU time. The reviewer's second look: accepted, the change of the test signed, the 14 faults that nothing caught are red now.
 
 ## Next
 
-1. The reviewer's second look (the change of test a and its line in `docs/DECISIONS.md`, the new cases).
-2. Prune the local test database, `vacuum analyze`, one full `pnpm verify`, `pnpm kpi:k1 --gate`.
-3. Report "ready".
+1. Prune the local test database, `vacuum analyze`, one full `pnpm verify`, `pnpm kpi:k1 --gate`.
+2. Report "ready".
 
 Not ours to repair, only to report: `decide/pure.test.ts:16` still allows `sameValue` of `@erp/settings-registry`, which nothing in `decide` imports now.
