@@ -49,26 +49,49 @@ export function addressDigest(email: string): string {
   return createHash('sha256').update(email.trim().toLowerCase(), 'utf8').digest('hex');
 }
 
-/** The signing key: derived from `authSecret()`, so no other value signed with it is a step. */
-function stepKey(): Buffer {
-  return Buffer.from(hkdfSync('sha256', authSecret(), Buffer.alloc(0), KEY_INFO, 32));
+/** The signature under the key of `label`, derived from `authSecret()`: no other label's fits. */
+function sign(label: string, payload: string): string {
+  const key = Buffer.from(hkdfSync('sha256', authSecret(), Buffer.alloc(0), label, 32));
+  return createHmac('sha256', key).update(`${VERSION}.${payload}`).digest('base64url');
 }
 
-const sign = (payload: string): string =>
-  createHmac('sha256', stepKey()).update(`${VERSION}.${payload}`).digest('base64url');
+/**
+ * A signed cookie value: `v1.<payload>.<signature>`, both base64url. `label` names the cookie and is
+ * its key's label, so a value of one cookie never reads as another's. Signed, not encrypted. Also the
+ * scheme of `erp.sso_state` (../sso/state.ts).
+ */
+export function signCookieValue(label: string, data: Record<string, unknown>): string {
+  const payload = Buffer.from(JSON.stringify(data), 'utf8').toString('base64url');
+  return `${VERSION}.${payload}.${sign(label, payload)}`;
+}
 
-/** The cookie value of a step: `v1.<payload>.<signature>`, both base64url. */
+/** What `signCookieValue` signed under `label`, or null when the value is malformed or altered. */
+export function openCookieValue(
+  label: string,
+  value: string | null | undefined,
+): Record<string, unknown> | null {
+  if (typeof value !== 'string') return null;
+  const parts = value.split('.');
+  if (parts.length !== 3 || parts[0] !== VERSION) return null;
+  const [, payload, signature] = parts as [string, string, string];
+  const expected = Buffer.from(sign(label, payload), 'base64url');
+  const given = Buffer.from(signature, 'base64url');
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  try {
+    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) ?? {};
+  } catch {
+    return null;
+  }
+}
+
+/** The cookie value of a step (`signCookieValue`). */
 export function encodeStep(step: SigninStep): string {
-  const payload = Buffer.from(
-    JSON.stringify({
-      m: step.method,
-      r: step.remember,
-      a: step.address,
-      e: Math.floor(step.expiresAt.getTime() / 1000),
-    }),
-    'utf8',
-  ).toString('base64url');
-  return `${VERSION}.${payload}.${sign(payload)}`;
+  return signCookieValue(KEY_INFO, {
+    m: step.method,
+    r: step.remember,
+    a: step.address,
+    e: Math.floor(step.expiresAt.getTime() / 1000),
+  });
 }
 
 /** The step a cookie value holds, or null when it is malformed, altered or expired at `now`. */
@@ -76,20 +99,9 @@ export function decodeStep(
   value: string | null | undefined,
   now: Date = new Date(),
 ): SigninStep | null {
-  if (typeof value !== 'string') return null;
-  const parts = value.split('.');
-  if (parts.length !== 3 || parts[0] !== VERSION) return null;
-  const [, payload, signature] = parts as [string, string, string];
-  const expected = Buffer.from(sign(payload), 'base64url');
-  const given = Buffer.from(signature, 'base64url');
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-  let data: unknown;
-  try {
-    data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-  } catch {
-    return null;
-  }
-  const { m, r, a, e } = (data ?? {}) as Record<string, unknown>;
+  const data = openCookieValue(KEY_INFO, value);
+  if (!data) return null;
+  const { m, r, a, e } = data;
   if (typeof m !== 'string' || typeof r !== 'boolean' || typeof a !== 'string') return null;
   if (typeof e !== 'number' || !Number.isFinite(e)) return null;
   const expiresAt = new Date(e * 1000);
@@ -98,7 +110,7 @@ export function decodeStep(
 }
 
 /** The values of the cookie `name` in a `Cookie` request header, in order. */
-function cookieValues(header: string | null | undefined, name: string): string[] {
+export function cookieValues(header: string | null | undefined, name: string): string[] {
   if (!header) return [];
   const out: string[] = [];
   for (const part of header.split(';')) {

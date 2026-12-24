@@ -9,6 +9,9 @@ const expected = {
   packages: [
     'ads-signals',
     'finder',
+    'automations',
+    'experiment-rules',
+    'experiments',
     'ui',
     'i18n',
     'db',
@@ -32,6 +35,7 @@ const expected = {
     'formula',
     'money',
     'stock',
+    'intake-files',
     'tax',
     'country-packs',
     'einvoice',
@@ -42,9 +46,12 @@ const expected = {
     'scheduling',
     'knowledge',
     'ledger',
+    'intake',
     'ads-wire-linkedin',
     'ads-wire-meta',
     'ads-wire-tiktok',
+    'inbox-widget-client',
+    'site',
   ],
 };
 
