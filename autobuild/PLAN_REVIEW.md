@@ -105,3 +105,12 @@ One limit is left and stands in the spec: a closed account leaves the set by our
   when that screen is built.
 - **K1**: the four tables in `NOT_COMPARED` are accepted by the chain session; the Fable review of TADOS14 reads that line and the test that
   `erp_client` has no right on them (`packages/db/test/ads-overview-tables.test.ts`).
+- **Orders 477 and 484 of the board** (24 December 2026), for the `replan` after TADOS01; check first that pull request 216 is in `main`:
+  - Lock order: a staff procedure that locks a tenant takes the tenant first, `packages/server-admin/src/tenant-lock.ts`. For TADOS08 (Q41.1908
+    locks the tenant `for key share` first already), TADOS10 and TADOS14. TADOS10 compares it with Q41.1921 (the wake locks the tenants, the
+    row of `ads_platforms` comes last) and reports a contradiction instead of choosing.
+  - Money on the screens: digits from the one table in `@erp/money`, never `Intl`, never `/100`.
+  - A screen with its own cache of a person's data outside the query clients listens to `onOtherUser` of `@erp/runtime`.
+  - Google bills surcharges by country on top of the account's budget (up to 5 % in Austria, 2 to 3 % in the United Kingdom, Spain, France,
+    Italy and Turkey, none in the United States), and they are not in the spent figure: wherever a staff screen shows "spent" for Google, it
+    says that this is the platform's cost before surcharges, until the money track settles a reserve. The runbook (TADOS19) says it too.
