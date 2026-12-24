@@ -498,3 +498,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 07:43 UTC: 193 LANDED (main 640ee88df) by the coordinator's yes. Pull request 198 = TS9B on that main; bundle 6 (TAB1 on top) is being merged. Correction of the coordinator: chain C does NOT land our pull requests; what has not landed at the pause leaves the lane until Tuesday.
 - 2026-12-24 07:43 UTC: TUI04 (8ce110329) and TAB2 (a1d5588d9) parked; T20B READY (195, 15 of 15, K1 to K4 good, Fable approved); T13B's merge pushed (840058bc9).
 - 2026-12-24 07:51 UTC: pull request 199 = bundle 7 (TS9B + T20B on 640ee88df, bbe0be5c2); lands in place of 198 when green, else 198 alone.
+- 2026-12-24 07:52 UTC: GitHub's machines queue: the runs of T20B's branch and of 198 cancelled (superseded by bundle 7, 199); 198 left the lane.
