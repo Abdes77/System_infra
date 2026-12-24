@@ -205,6 +205,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 10. Pull request 178, repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4), chain c. Deploy: nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms
 11. Pull request 179, T09E, chain a. Deploy: tenant migrations 0930_webhooks.sql (two tables) and 0931_webhook_deliveries_due.sql (one index, built concurrently), both additive; no variable, start-up check, online step or cron route; queue webhooks creates itself; feature webhooks.core is off
 12. Pull request 182, design of part 48, industry packs and the unit record: documents only, chain a. Deploy: nothing
+13. Pull request 184, TADH, chain c. Deploy: migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start
 
 ## Who builds what
 
@@ -302,7 +303,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-24T01:32Z, orders read 181 of 186; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 186; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T01:33Z, orders read 182 of 186; 12 places
+- c: last heard from 2026-12-24T01:58Z, orders read 182 of 186; 12 places
 - d: last heard from 2026-12-24T01:57Z, orders read 186 of 186; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 186; marked away until 2026-12-24T21:00Z; 20 places
 

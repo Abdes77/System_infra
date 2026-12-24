@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T01:33:53.236Z",
+   "beat": "2026-12-24T01:58:14.752Z",
    "slots": 12,
    "read": 182
   },
@@ -770,6 +770,14 @@
    "chain": "a",
    "deploy": "nothing",
    "at": "2026-12-24T00:52:59.913Z"
+  },
+  {
+   "pr": 184,
+   "track": "TADH",
+   "branch": "claude/final-build-tadh-c",
+   "chain": "c",
+   "deploy": "migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start",
+   "at": "2026-12-24T01:58:14.752Z"
   }
  ],
  "laneHeadSince": "2026-12-24T01:56:47.652Z",
