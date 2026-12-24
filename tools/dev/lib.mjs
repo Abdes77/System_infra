@@ -62,6 +62,12 @@ export function parseStackArgs(argv) {
   };
 }
 
+/**
+ * What the staff processes of a local stack get instead of a key the shell or `.env.<target>` holds
+ * for the client side: the admin API refuses to start with either (`adminKeysProblem`).
+ */
+export const NO_CLIENT_KEYS = { TENANT_SECRETS_KEYS: '', ADS_MANAGER_PRIVATE_KEY: '' };
+
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {
   const file = join(root, `.env.${target}`);

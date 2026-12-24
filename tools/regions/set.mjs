@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import postgres from 'postgres';
 import { commandEnv, DbEnvError } from '../../packages/db/src/env.ts';
+import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { CONTROL_PLANE_REGION, REGIONS } from '../../packages/db/src/regions.ts';
 import { passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
@@ -106,7 +107,7 @@ function isThisMachine(url) {
   }
   const local = (host) => LOCAL_HOSTS.has(host.toLowerCase().replace(/^\[(.*)\]$/, '$1'));
   // Making the client connects to nothing: the driver connects at the first statement.
-  const { host: hosts } = postgres(url).options;
+  const { host: hosts } = postgres(url, { types: JSON_TYPES }).options;
   return local(own) && hosts.length === 1 && hosts.every(local);
 }
 

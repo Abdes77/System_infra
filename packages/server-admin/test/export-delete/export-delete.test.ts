@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import type { DbTarget } from '@erp/db';
+import { type DbTarget, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -16,6 +16,7 @@ import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapt
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { withManagerRows } from '../../../db/test/ads-managers-lock.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { createExportRunner } from '../../src/lifecycle/export.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
@@ -62,6 +63,8 @@ const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 const STAGE = ['restore_stage'];
 /** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
 const MOVE_NOTES = ['record_type_move_dirty'];
+/** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
+const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -469,7 +472,7 @@ describe('tenant export and deletion', () => {
     expect(manifest.format).toBe(2);
     expect(manifest.snapshot).toBe('live');
     expect(manifest.tenantId).toBe(tenantId);
-    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...TOTALS, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {
@@ -1032,6 +1035,77 @@ describe('tenant export and deletion', () => {
     expect(await namesOfB()).toEqual(before);
   });
 
+  it('deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const seed = (owner: string) =>
+      withConn('migrator', 'platform', async (c) => {
+        for (const platform of ['google', 'amazon']) {
+          // In the future, so that no call of another test file cleans the window up.
+          await c.query(
+            `insert into platform.ads_pace_tenants (platform, window_start, tenant_id, used)
+             values ($1, now() + interval '1 day', $2::uuid, 1)`,
+            [platform, owner],
+          );
+          await c.query(
+            `insert into platform.ads_alarms (platform, tenant_id, day, code)
+             values ($1, $2::uuid, current_date, 'wrong_account')`,
+            [platform, owner],
+          );
+        }
+      });
+    await seed(tenantId);
+    await seed(b.tenantId);
+    const rowsOf = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.ads_pace_tenants x where x.tenant_id = $1::uuid
+            union all
+           select x::text from platform.ads_alarms x where x.tenant_id = $1::uuid
+            order by 1`,
+          [owner],
+        ),
+      );
+    expect(await rowsOf(tenantId)).toHaveLength(4);
+    const ofB = await rowsOf(b.tenantId);
+    expect(ofB).toHaveLength(4);
+    await deleteTenant(tenantId);
+    expect(await rowsOf(tenantId)).toEqual([]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await rowsOf(b.tenantId)).toEqual(ofB);
+  });
+
+  it('leaves the manager credentials of the platform alone (TADHS07): they belong to no tenant', async () => {
+    const release = await withManagerRows();
+    try {
+      const rows = () =>
+        withConn('migrator', 'platform', (c) =>
+          c.query('select xmin::text as version, x::text as r from platform.ads_managers x'),
+        );
+      const { tenantId } = await seedTenant({
+        subdomain: unique('xg'),
+        plan: 'standard',
+        users: [`${unique('g')}@example.test`],
+      });
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.ads_managers (platform, external_id, state)
+           values ('google', '1234567890', 'received')`,
+        ),
+      );
+      const before = await rows();
+      expect(before).toHaveLength(1);
+      await deleteTenant(tenantId);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await rows()).toEqual(before);
+    } finally {
+      await release();
+    }
+  }, 120_000);
+
   it('deletes the Calendly routes of the tenant (TSCHS03b) and keeps those of B', async () => {
     const subdomain = unique('xs');
     const { tenantId } = await seedTenant({
@@ -1065,5 +1139,132 @@ describe('tenant export and deletion', () => {
     ).toBe(0);
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
+  });
+
+  it('deletes the test index and the off switch of the tenant (TAB1S03) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xt'),
+      plan: 'standard',
+      users: [`${unique('t')}@example.test`],
+    });
+    // A switch of no tenant: a kind that no code registers, so it switches nothing off.
+    const kindScope = `kind:export_delete.${newId()}`.replaceAll('-', '');
+    const switchOff = (scope: string, owner: string | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
+           values ($1, $2::uuid, true, 'off for a test', $3::uuid)`,
+          [scope, owner, newId()],
+        ),
+      );
+    const indexRow = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
+           values ($1::uuid, $2::uuid, 'test.kind', 'running', 2)`,
+          [owner, newId()],
+        ),
+      );
+    const rowsOf = async (owner: string) =>
+      (
+        await withConn('migrator', 'platform', (c) =>
+          c.query<{ r: string }>(
+            `select 'index:' || x::text as r from platform.experiment_index x
+              where x.tenant_id = $1::uuid
+             union all
+             select 'switch:' || x::text from platform.experiment_switches x
+              where x.tenant_id = $1::uuid
+             order by 1`,
+            [owner],
+          ),
+        )
+      ).map((row) => row.r);
+    await switchOff(kindScope, null);
+    try {
+      for (const owner of [tenantId, b.tenantId]) {
+        await switchOff(`tenant:${owner}`, owner);
+        await indexRow(owner);
+      }
+      await indexRow(tenantId);
+      expect(await rowsOf(tenantId)).toHaveLength(3);
+      const ofB = await rowsOf(b.tenantId);
+      expect(ofB).toHaveLength(2);
+      await deleteTenant(tenantId);
+      expect(await rowsOf(tenantId)).toEqual([]);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await rowsOf(b.tenantId)).toEqual(ofB);
+      const kept = await withConn('migrator', 'platform', (c) =>
+        c.query('select scope from platform.experiment_switches where scope = $1', [kindScope]),
+      );
+      expect(kept).toEqual([{ scope: kindScope }]);
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.experiment_switches where scope = $1', [kindScope]),
+      );
+    }
+  });
+
+  it('leaves no index row that was written while the tenant was deleted (TAB1S08c)', async () => {
+    const seed = () =>
+      seedTenant({
+        subdomain: unique('xr'),
+        plan: 'standard',
+        users: [`${unique('r')}@example.test`],
+      });
+    const rowsOf = (tenantId: string) =>
+      platformCount('platform.experiment_index where tenant_id = $1::uuid', tenantId);
+    /** Waits until a call waits for the connection `pid`. */
+    const somebodyWaitsFor = (pid: unknown) =>
+      expect
+        .poll(
+          () =>
+            withConn('migrator', 'platform', async (c) => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where $1::int = any(pg_blocking_pids(pid))`,
+                [pid],
+              );
+              return row?.n ?? 0;
+            }),
+          { timeout: 20_000, interval: 20 },
+        )
+        .toBeGreaterThan(0);
+
+    // A move was committed just before the purge, and its index row is on its way.
+    const { tenantId } = await seed();
+    await withConn('client', 'platform', async (c) => {
+      const [own] = await c.query('select pg_backend_pid() as pid');
+      await c.query('begin');
+      await c.query(
+        `select platform_api.experiment_index_put($1::uuid, $2::uuid, 'test.kind', 'running', null, 2)`,
+        [tenantId, newId()],
+      );
+      const deleting = deleteTenant(tenantId);
+      deleting.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+      await c.query('commit');
+      await deleting;
+    });
+    expect(await rowsOf(tenantId)).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+
+    // One that comes while the deletion is not committed waits, and is refused.
+    const { tenantId: next } = await seed();
+    let put: Promise<unknown> = Promise.resolve();
+    await deleteTenant(next, async (tx) => {
+      const [own] = await tx.query('select pg_backend_pid() as pid');
+      put = platformApi('client').experiment_index_put(
+        next,
+        newId(),
+        'test.kind',
+        'running',
+        null,
+        2,
+      );
+      put.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+    });
+    await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
+    expect(await rowsOf(next)).toBe(0);
   });
 });

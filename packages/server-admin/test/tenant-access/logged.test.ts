@@ -3,7 +3,7 @@
 // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
 //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
 //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
-//   below, each a file and the exact expression with its reason; the five moved files name none of
+//   below, each a file and the exact expression with its reason; the seven moved files name none of
 //   the tenant openers at all.
 // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
@@ -32,6 +32,7 @@ import { newId } from '@erp/db/id';
 import { dispatchDatabaseIds } from '@erp/db/queue';
 import {
   createTestTenant,
+  grantTenantFeature,
   purgeTenant,
   type ScratchQueue,
   scratchQueue,
@@ -62,6 +63,7 @@ import {
   staffApp,
   staffTestAuth,
 } from '../../src/testing.ts';
+import { testInput } from '../experiments/stories/input.ts';
 import { stubStores } from '../lifecycle/delete-support.ts';
 
 const HOOK_MS = 60_000;
@@ -86,6 +88,8 @@ interface Entry {
 const T12H = 'published version and pins only, no record or log row; T12H moves it to a tick';
 const ROLLOUT_TICK =
   'the rollout tick (worker or cron, no staff request); published versions and pins only, no record or log row, and an upgrade it writes logs itself with the staff id that started the rollout';
+const TESTS_TICK =
+  'the experiments part of the fleet tick (worker or cron, no staff request); it ends open tests, deletes old units and compares index rows, never a record or log row, and every change it writes logs itself';
 const DELETION =
   'the deletion operation of a tenant (tenants.delete or the automatic one); the log goes with the tenant and platform.staff_audit keeps the record';
 const EXPORT =
@@ -309,6 +313,38 @@ const ENTRIES: readonly Entry[] = [
     kind: 'comment',
     reason: 'a comment of the test seam of the queues; opens nothing',
   },
+  {
+    file: 'experiments/staff-read.ts',
+    expression: "await commitStaffRead(getTenantDb(tenantId, 'admin'), staff, now);",
+    kind: 'logged',
+    reason:
+      'noteStaffRead of experiments.list, get and events (the daily record of a look and its notification), called by lookInto after staffTenantDb committed the log row (tests_read) of the same tenant: on a later look of the day it writes nothing, and it reads the configuration and the roles of the tenant for its notification',
+  },
+  {
+    file: 'experiments/close.ts',
+    expression:
+      "await stopTenantTest(getTenantDb(tenantId, 'admin'), SYSTEM, testId, why, { now });",
+    kind: 'exempt',
+    reason: `closeTest: ${TESTS_TICK}`,
+  },
+  {
+    file: 'experiments/close.ts',
+    expression: "const db = getTenantDb(tenantId, 'admin');",
+    kind: 'exempt',
+    reason: `closeAndLook: ${TESTS_TICK}`,
+  },
+  {
+    file: 'experiments/steps/mend-index.ts',
+    expression: "return getTenantDb(tenantId, 'admin').read((tx) =>",
+    kind: 'exempt',
+    reason: `wrongRows: ${TESTS_TICK}`,
+  },
+  {
+    file: 'experiments/steps/upkeep.ts',
+    expression: "const db = getTenantDb(tenantId, 'admin');",
+    kind: 'exempt',
+    reason: `upkeepStep: ${TESTS_TICK}`,
+  },
 ];
 
 /** The files that open a tenant only through `staffTenantDb`: they name no tenant opener at all. */
@@ -318,6 +354,8 @@ const MOVED = [
   'procedures/tenant-config.ts',
   'procedures/jobs.ts',
   'procedures/record-storage.ts',
+  'procedures/totals-rollups.ts',
+  'procedures/experiments.ts',
 ];
 
 /**
@@ -369,6 +407,22 @@ const REQUEST_PATHS = [
     verdict: 'exempt',
     reason:
       'creates the tenant: @erp/server provision writes its first configuration through commitChange (its own audit rows); no existing tenant data is read',
+  },
+  {
+    procedure: 'totalsRollups.tenant, create, rebuild, setEnabled',
+    file: 'procedures/totals-rollups.ts',
+    name: 'publishedConfigOf',
+    verdict: 'logged',
+    reason:
+      'the published configuration is read by @erp/server after staffTenantDb logged the request',
+  },
+  {
+    procedure: 'experiments.list, experiments.get, experiments.events',
+    file: 'experiments/staff-read.ts',
+    name: 'noteStaffRead',
+    verdict: 'logged',
+    reason:
+      'the daily record of a look (@erp/server commitStaffRead, which reads the configuration and the roles of the tenant through tenantAdmins) runs after staffTenantDb logged the request',
   },
   {
     procedure: 'recordStorage.tenant',
@@ -472,7 +526,64 @@ describe('the source guard', () => {
     expect(text.match(/\btypeKeys\(/g)).toHaveLength(2);
   });
 
-  it('the five moved files name no tenant opener at all, comments and imports included', () => {
+  it('totalsRollups.* read the configuration after the log row', () => {
+    const text = files.find((f) => f.rel === 'procedures/totals-rollups.ts')?.text ?? '';
+    const handlers = text.split('.handler(').slice(1);
+    expect(handlers).toHaveLength(4);
+    for (const handler of handlers) {
+      const logged = handler.indexOf('await staffTenantDb(');
+      expect(logged).toBeGreaterThan(0);
+      expect(handler.indexOf('await schemaOf(')).toBeGreaterThan(logged);
+    }
+  });
+
+  it('experiments.* writes the record of a look after the log row, in one place', () => {
+    const text = files.find((f) => f.rel === 'procedures/experiments.ts')?.text ?? '';
+    const start = text.indexOf('async function lookInto(');
+    expect(start).toBeGreaterThan(0);
+    const body = text.slice(start, text.indexOf('\n}\n', start));
+    const logged = body.indexOf("await opened(context, tenantId, 'tests_read')");
+    expect(logged).toBeGreaterThan(0);
+    expect(body.indexOf('noteStaffRead(')).toBeGreaterThan(logged);
+    // The one call of it in `src/`, and the one place that opens a tenant to read its tests.
+    const callers = files.filter((f) => /\bnoteStaffRead\(/.test(withoutImports(f.text)));
+    expect(callers.map((f) => f.rel).sort()).toEqual([
+      'experiments/staff-read.ts',
+      'procedures/experiments.ts',
+    ]);
+    expect(text.match(/\bnoteStaffRead\(/g)).toHaveLength(1);
+    // Every other open of a tenant in the file is `opened`, which is `staffTenantDb`.
+    expect(text.match(/\bstaffTenantDb\(/g)).toHaveLength(1);
+  });
+
+  it('no staff procedure runs the units of the experiments tick, whose openers are exempt', () => {
+    const TICK =
+      /\b(closeTenantTests|closeAndLook|forgetTenant|mendIndexRows|experimentsPart|PLATFORM_TICK_STEPS|closingStep|purgeUnitsStep|upkeepStep|mendIndexStep)\b/;
+    const named = (f: SourceFile) =>
+      TICK.test(f.text) || /experiments\/(close|tick|walk|steps\/)/.test(f.text);
+    expect(
+      files.filter((f) => f.rel.startsWith('procedures/') && named(f)).map((f) => f.rel),
+    ).toEqual([]);
+    // The folder is reached from the fleet tick alone, apart from the two files of the staff API.
+    const importers = files.filter(
+      (f) =>
+        !f.rel.startsWith('experiments/') && /from '\.\.?\/(\.\.\/)?experiments\//.test(f.text),
+    );
+    expect(importers.map((f) => f.rel).sort()).toEqual([
+      'fleet/tick.ts',
+      'procedures/experiments.ts',
+    ]);
+    const procedure = files.find((f) => f.rel === 'procedures/experiments.ts')?.text ?? '';
+    expect(procedure.match(/from '\.\.\/experiments\/[\w-]+\.ts'/g)?.sort()).toEqual([
+      "from '../experiments/staff-read.ts'",
+      "from '../experiments/store.ts'",
+    ]);
+    // Neither of the two opens a tenant outside the entry above.
+    const store = files.find((f) => f.rel === 'experiments/store.ts')?.text ?? '';
+    expect(OPENER.test(store)).toBe(false);
+  });
+
+  it('the seven moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -689,6 +800,7 @@ beforeAll(async () => {
     createTestTenant(),
   ]);
   tenants.push(a, b, c, r);
+  await grantTenantFeature(a.tenantId, 'experiments.core');
   // The restore tenant was made 10 minutes ago, as far as a restore sees.
   await withConn('migrator', 'platform', (conn) =>
     conn.query(
@@ -815,6 +927,37 @@ const CASES: Case[] = [
     input: () => ({ tenantId: a.tenantId }),
   },
   {
+    procedure: 'totalsRollups.tenant',
+    access: 'totals_read',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId }),
+  },
+  // Refused (the tenant has no record type, no such rollup), after the row.
+  {
+    procedure: 'totalsRollups.create',
+    access: 'totals_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      typeId: newId(),
+      dateField: null,
+      dims: [],
+      measures: [],
+    }),
+  },
+  {
+    procedure: 'totalsRollups.rebuild',
+    access: 'totals_write',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, rollupId: newId() }),
+  },
+  {
+    procedure: 'totalsRollups.setEnabled',
+    access: 'totals_write',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, rollupId: newId(), enabled: true }),
+  },
+  {
     procedure: 'tenantConfig.draftGet',
     access: 'config_read',
     role: 'client',
@@ -888,6 +1031,49 @@ const CASES: Case[] = [
     access: 'job_discard',
     role: 'admin',
     input: async () => ({ id: await addFailure(a) }),
+  },
+  {
+    procedure: 'experiments.list',
+    access: 'tests_read',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId }),
+  },
+  {
+    procedure: 'experiments.get',
+    access: 'tests_read',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId, testId: newId() }),
+  },
+  {
+    procedure: 'experiments.events',
+    access: 'tests_read',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId, testId: newId() }),
+  },
+  {
+    procedure: 'experiments.create',
+    access: 'tests_write',
+    role: 'client',
+    // No kind of this name: refused by the engine, after the database was opened.
+    input: () => ({ ...testInput('loggedtest.kind'), tenantId: a.tenantId }),
+  },
+  {
+    procedure: 'experiments.start',
+    access: 'tests_write',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId, testId: newId(), rev: 1 }),
+  },
+  {
+    procedure: 'experiments.setShares',
+    access: 'tests_write',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId, testId: newId(), shares: { a: 5000, b: 5000 } }),
+  },
+  {
+    procedure: 'experiments.stop',
+    access: 'tests_write',
+    role: 'client',
+    input: () => ({ tenantId: a.tenantId, testId: newId(), reason: 'a logged stop' }),
   },
 ];
 
@@ -1064,7 +1250,7 @@ describe('while the deletion of the tenant runs', () => {
 });
 
 describe('the sites without a role of their own keep the process role', () => {
-  // `tenantConfig.*` and `upgrades.*` opened the tenant with a bare `getTenantDb(id)`, the
+  // `tenantConfig.*`, `upgrades.*` and `experiments.*` opened the tenant with a bare `getTenantDb(id)`, the
   // process role: the staff server sets `admin` when it starts (`apps/admin/server/index.ts`,
   // `hosted.ts`), the tests leave `client`. They still open with whichever it is.
   it.each([
@@ -1073,6 +1259,8 @@ describe('the sites without a role of their own keep the process role', () => {
     ['upgrades.plan', () => ({ tenantIds: [a.tenantId], target: target() })],
     ['upgrades.apply', () => ({ tenantIds: [a.tenantId], target: target() })],
     ['rollouts.rollback', async () => ({ rolloutId: await doneRollout() })],
+    ['experiments.list', () => ({ tenantId: a.tenantId })],
+    ['experiments.stop', () => ({ tenantId: a.tenantId, testId: newId(), reason: 'as admin' })],
   ] as const)('%s opens on admin when the process runs as admin', async (procedure, input) => {
     const given = await input();
     const from = opened.length;
@@ -1292,7 +1480,9 @@ describe('fail closed', () => {
         owner.cookie,
       );
       expect(draft.status).toBeGreaterThanOrEqual(400);
-      expect(tried).toBe(2);
+      const tests = await call('experiments.list', { tenantId: a.tenantId });
+      expect(tests).toBeGreaterThanOrEqual(400);
+      expect(tried).toBe(3);
       // No database was handed out, so no tenant reader ran; nothing of the rows committed.
       expect(opened.slice(from)).toEqual([]);
       expect(await accessRows(a.tenantId)).toHaveLength(before);
@@ -1303,5 +1493,64 @@ describe('fail closed', () => {
     } finally {
       setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
     }
+  });
+
+  it('experiments.list leaves no record of a look when the row cannot be written, and the row first when it can', async () => {
+    // A tenant nobody of the staff opened: the daily record of the look is still to write.
+    const d = await createTestTenant();
+    tenants.push(d);
+    const LOOK = 'experiments.staff_read';
+    const inTenant = async () =>
+      (
+        await getTenantDb(d.tenantId, 'admin').read((tx) =>
+          tx.query<{ action: string }>(
+            `select a.action from ${AUDIT_LOG_SOURCE} a
+              where a.tenant_id = $1::uuid and a.actor_staff_id = $2::uuid
+              order by a.at, a.id`,
+            [d.tenantId, owner.staffId],
+          ),
+        )
+      ).map((row) => row.action);
+    const inStaffAudit = async () =>
+      (
+        await withConn('migrator', 'platform', (conn) =>
+          conn.query(
+            `select 1 from platform.staff_audit
+              where staff_id = $1::uuid and action = $2 and target = $3`,
+            [owner.staffId, LOOK, `tenant:${d.tenantId}`],
+          ),
+        )
+      ).length;
+    expect(await inTenant()).toEqual([]);
+    expect(await inStaffAudit()).toBe(0);
+    const from = opened.length;
+    let tried = 0;
+    setStaffTenantAccessForTests({
+      write: () => {
+        tried += 1;
+        throw new Error('the log row cannot be written (test)');
+      },
+      opened: (entry) => void opened.push(entry),
+    });
+    try {
+      for (const [procedure, input] of [
+        ['experiments.list', { tenantId: d.tenantId }],
+        ['experiments.get', { tenantId: d.tenantId, testId: newId() }],
+        ['experiments.events', { tenantId: d.tenantId, testId: newId() }],
+      ] as const) {
+        expect(await call(procedure, input), procedure).toBeGreaterThanOrEqual(500);
+      }
+    } finally {
+      setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
+    }
+    expect(tried).toBe(3);
+    // Nothing was opened, so nothing of the look was written: no row, no notification, no staff row.
+    expect(opened.slice(from)).toEqual([]);
+    expect(await inTenant()).toEqual([]);
+    expect(await inStaffAudit()).toBe(0);
+
+    expect(await call('experiments.list', { tenantId: d.tenantId })).toBe(200);
+    expect(await inTenant()).toEqual(['staff_access.tests_read', LOOK]);
+    expect(await inStaffAudit()).toBe(1);
   });
 });

@@ -1,0 +1,189 @@
+{
+  "id": "intake.map.unknown-djurklinik",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "PAT",
+      "type": null,
+      "columns": [
+        "JNR",
+        "Djurets namn",
+        "Art",
+        "Ras",
+        "Kön",
+        "Född",
+        "Chipnr",
+        "Vikt kg",
+        "Ägnr",
+        "Försäkr."
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "date",
+          "field": null
+        },
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "boolean",
+          "field": null
+        }
+      ],
+      "rows": [
+        "J5501¦Musse¦Katt¦Huskatt¦Hane¦2019-04-02¦752093900011204¦4,8¦118¦ja",
+        "J5502¦Rufsa¦Hund¦Border terrier¦Tik¦2021-07-19¦752093900011377¦6,2¦121¦ja",
+        "J5507¦Doris¦Hund¦Labrador¦Tik¦2016-10-30¦752093900008820¦29,5¦118¦nej",
+        "J5510¦Pelle¦Kanin¦Dvärgvädur¦Hane¦2023-01-11¦752093900014018¦1,9¦130¦nej",
+        "J5513¦Skrållan¦Katt¦Birma¦Hona¦2018-05-25¦752093900010441¦3,7¦134¦ja",
+        "J5519¦Bosse¦Hund¦Tax¦Hane¦2020-12-08¦752093900012963¦9,1¦121¦ja",
+        "J5522¦Tussan¦Katt¦Huskatt¦Hona¦2022-08-14¦752093900013590¦4,1¦137¦nej"
+      ]
+    },
+    {
+      "name": "BES",
+      "type": null,
+      "columns": ["Löp", "JNR", "Dat", "Kl", "Orsak", "Åtg.kod", "Beh.vet", "Arvode", "Återbes."],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "date",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "boolean",
+          "field": null
+        }
+      ],
+      "rows": [
+        "90021¦J5501¦2026-02-03¦09:20¦Vaccination¦V10¦Dr Lind¦690,00¦nej",
+        "90022¦J5507¦2026-02-03¦10:00¦Hälta vänster bak¦U21¦Dr Lind¦1 240,00¦ja",
+        "90023¦J5502¦2026-02-03¦10:45¦Tandsten¦T05¦Dr Alm¦2 310,00¦nej",
+        "90024¦J5513¦2026-02-04¦08:30¦Klåda¦U21¦Dr Alm¦980,00¦ja",
+        "90025¦J5510¦2026-02-04¦09:15¦Kloklippning¦K01¦Dr Lind¦320,00¦nej",
+        "90026¦J5519¦2026-02-04¦11:10¦Ryggbesvär¦R30¦Dr Alm¦3 150,00¦ja",
+        "90027¦J5522¦2026-02-05¦09:40¦Vaccination¦V10¦Dr Lind¦690,00¦nej"
+      ]
+    },
+    {
+      "name": "DJÄG",
+      "type": "person",
+      "columns": [
+        "Ägnr",
+        "Förn",
+        "Eft",
+        "Gata o nr",
+        "Pnr/ort",
+        "Tfn dagtid",
+        "Mejladr",
+        "Kund sen"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the source's own id"
+        },
+        {
+          "kind": "text",
+          "field": "first_name"
+        },
+        {
+          "kind": "text",
+          "field": "last_name"
+        },
+        {
+          "kind": "text",
+          "field": "street"
+        },
+        {
+          "kind": "text",
+          "field": null,
+          "note": "two values in one cell"
+        },
+        {
+          "kind": "phone",
+          "field": "phone"
+        },
+        {
+          "kind": "email",
+          "field": "email"
+        },
+        {
+          "kind": "date",
+          "field": null,
+          "note": "since when a customer"
+        }
+      ],
+      "rows": [
+        "118¦Agneta¦Forshed¦Klintvägen 6¦302 45 Halmstad¦031-390 06 03¦agneta.forshed@example.com¦2015-02-11",
+        "121¦Hampus¦Älvhage¦Dammgatan 22¦311 31 Falkenberg¦031-390 06 18¦hampus.alvhage@example.com¦2021-08-02",
+        "130¦Milla¦Strömbäck¦Prästgatan 9¦302 50 Halmstad¦031-390 06 29¦milla.stromback@example.com¦2023-02-01",
+        "134¦Rune¦Ekskär¦Lövstigen 15¦313 32 Oskarström¦031-390 06 41¦rune.ekskar@example.com¦2018-06-18",
+        "137¦Saga¦Norrhed¦Torggatan 1¦302 42 Halmstad¦031-390 06 65¦saga.norrhed@example.com¦2022-09-05"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "A vet's journal program: the animals, their visits and the owners."
+}

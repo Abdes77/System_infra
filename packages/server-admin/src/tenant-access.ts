@@ -35,6 +35,10 @@ export const STAFF_TENANT_ACCESS = [
   'job_retry',
   'job_discard',
   'storage_read',
+  'totals_read',
+  'totals_write',
+  'tests_read',
+  'tests_write',
 ] as const;
 export type StaffTenantAccess = (typeof STAFF_TENANT_ACCESS)[number];
 

@@ -23,7 +23,8 @@
 // a record id only when the caller's store reads that record, never a value nor a connector's
 // declared output. `cancel` and `retry` are the engine's `cancelRun` and `retryRun`; `start` is
 // `startRun` with the request's tenant state, after the checks of 2.36 made with the caller's own
-// roles and store in the published configuration. T08ES15: a preview never starts a run when it
+// roles and store in the published configuration (`checkButtonStart` and `startButton`, which the
+// assistant uses too, T13BS04A). T08ES15: a preview never starts a run when it
 // is read-only (a click in the builder's preview changes nothing: `FORBIDDEN`; a preview as roles
 // is read-only, `live` or not), and in a `live` preview the record is read with the clicker's
 // published rights, as in every preview (configuration.md §8.3). T08E merge-check L2: such a
@@ -33,7 +34,9 @@ import {
   type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
+  isMemberRole,
   type LiveObject,
+  rolesOf,
   toSchemaView,
   workflowFormulaIssues,
 } from '@erp/config';
@@ -159,7 +162,9 @@ export interface WorkflowCheckInput {
  *   of a valid shape, `run_as_required` at `runAs` (a schedule or webhook trigger that does not
  *   run as a role), `trigger_needs_type` at `trigger.typeId` (a record trigger on a type that is
  *   not in the visible schema), and `missing_ref` at each path of `workflowRefs` whose record
- *   type, field or role is not in the visible draft (users and connections are tenant data).
+ *   type, field or role is not in the visible draft (users and connections are tenant data). A
+ *   portal role is answered as a role that does not exist (design part 20, 2.10): no member holds
+ *   one and no run acts as one.
  *   Sorted by path, code, then `from`.
  * - `features`: the keys of `workflowFeatureUnits(body)` that are not in `features`, sorted.
  */
@@ -182,7 +187,9 @@ export function workflowCheck(input: WorkflowCheckInput): {
   if (parsed.success) {
     const { trigger, runAs } = parsed.data;
     const types = new Map(schema.types.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
-    const roles = new Set(effective.objects.filter((o) => o.kind === 'role').map((o) => o.id));
+    const roles = new Set(
+      effective.objects.flatMap((o) => (o.kind === 'role' && isMemberRole(o.body) ? [o.id] : [])),
+    );
     if ((trigger.kind === 'schedule' || trigger.kind === 'webhook') && runAs.kind !== 'role') {
       issues.push({ path: 'runAs', code: 'run_as_required' });
     }
@@ -498,28 +505,80 @@ async function stepItems(
   });
 }
 
-/** The published button workflow `workflowId` with every feature it needs on; else null. */
-async function startableButton(t: TenantContext, workflowId: string): Promise<WorkflowBody | null> {
-  const published = await publishedConfig(t.tenant.id);
-  const found = published?.effective.objects.find(
-    (o) => o.kind === 'workflow' && o.id === workflowId,
-  );
-  if (found?.kind !== 'workflow') return null;
-  const body = found.body;
-  if (!isStartable(body, 'button')) return null;
+// ---------- the start of a button workflow (T13BS04A) ----------
+// What `workflows.start` does, as functions: the assistant's proposal of a start calls them too.
+// None of them checks the feature `workflows.core`: the request path does it for the procedure, and
+// every other caller checks it itself.
+
+/** Why a button workflow is not started. */
+export type ButtonRefusal = 'not_found' | 'forbidden' | 'command_used' | 'limit_runs' | 'read_only';
+
+/** A refused start; `workflows.start` answers it as its error of the contract. */
+export class ButtonStartError extends Error {
+  constructor(readonly refusal: ButtonRefusal) {
+    super(`the button workflow was not started: ${refusal}`);
+    this.name = 'ButtonStartError';
+  }
+}
+
+export type ButtonBody = WorkflowBody & {
+  trigger: Extract<WorkflowBody['trigger'], { kind: 'button' }>;
+};
+
+/**
+ * The conditions of a start that do not depend on the record, for the objects of the published
+ * configuration: the workflow is an enabled button workflow with every feature it needs on (else
+ * `not_found`), the request is no preview that changes nothing (T08ES15: a preview as roles is
+ * read-only whatever `x-config-preview` says, configuration.md §8.3) and the person holds one of
+ * the trigger's roles (else `forbidden`). The roles are the person's own in the published
+ * configuration, never a preview's, as a member holds them: a portal role's id among the assigned
+ * ones opens nothing (`rolesOf`). They are read when a workflow first asks for them, once.
+ * `features: false` leaves the features out (`namedButtons`: what may be named, not started).
+ */
+function buttonConditions(
+  t: TenantContext,
+  effective: EffectiveConfig | undefined,
+  { features = true } = {},
+) {
   const on = new Set(t.features);
-  return workflowFeatureUnits(body).every((key) => on.has(key)) ? body : null;
+  const noChange = readOnlyPreview(t);
+  let held: Promise<Set<string>> | undefined;
+  const heldRoles = () => {
+    held ??= getUserRoleIds(t.db, t.user.id).then(
+      (ids) => new Set(effective ? rolesOf(effective, ids).map((role) => role.id) : []),
+    );
+    return held;
+  };
+  return async (
+    found: LiveObject | undefined,
+  ): Promise<{ body: ButtonBody } | { refusal: 'not_found' | 'forbidden' }> => {
+    if (found?.kind !== 'workflow') return { refusal: 'not_found' };
+    const body = found.body;
+    if (!isStartable(body, 'button')) return { refusal: 'not_found' };
+    if (features && !workflowFeatureUnits(body).every((key) => on.has(key))) {
+      return { refusal: 'not_found' };
+    }
+    if (noChange) return { refusal: 'forbidden' };
+    const { roles } = body.trigger;
+    if (roles !== undefined && roles.length > 0) {
+      const mine = await heldRoles();
+      if (!roles.some((roleId) => mine.has(roleId))) return { refusal: 'forbidden' };
+    }
+    return { body };
+  };
 }
 
 /**
- * The clicker's record store in the **published** configuration: the request's own unless the
- * request is a preview, whose store may be read-only or narrowed to the roles it names (T08ES15).
- * The roles are read now, as the trigger's role check reads them.
+ * The person's store, policy and schema in the **published** configuration: the request's own
+ * unless the request is a preview, whose store may be read-only or narrowed to the roles it names
+ * (T08ES15). The roles are read now, as the trigger's role check reads them.
  */
-async function publishedStore(t: TenantContext) {
-  if (previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants) === null) return t.store;
+async function publishedAccess(
+  t: TenantContext,
+): Promise<Pick<TenantContext, 'store' | 'policy' | 'schema'>> {
+  if (previewOptions(t.headers.get(PREVIEW_HEADER), t.features, t.grants) === null) return t;
   const roles = { get: getUserRoleIds, clear: () => {} };
-  const access = await accessFor(
+  return accessFor(
     {
       tenantId: t.tenant.id,
       user: { id: t.user.id },
@@ -529,7 +588,6 @@ async function publishedStore(t: TenantContext) {
     },
     { roles },
   );
-  return access.store;
 }
 
 /** The run of `workflowId` a button click `commandId` started, and who started it; else null. */
@@ -542,6 +600,172 @@ async function clickedRun(db: TenantDb, workflowId: string, commandId: string) {
     ),
   );
   return row ?? null;
+}
+
+/**
+ * The checks of a start that need no write, in the order of `workflows.start`; it starts no run.
+ * Throws `ButtonStartError` with `not_found` or `forbidden`. The month's limit is not among them
+ * (`monthRunsUsedUp`). `typeId` is the trigger's own type, whether or not the person may read it.
+ */
+export async function checkButtonStart(
+  t: TenantContext,
+  input: { workflowId: string; recordId?: string | undefined },
+): Promise<{ body: WorkflowBody; typeId: string | null }> {
+  const published = await publishedConfig(t.tenant.id);
+  const checked = await buttonConditions(
+    t,
+    published?.effective,
+  )(published?.effective.objects.find((o) => o.kind === 'workflow' && o.id === input.workflowId));
+  if ('refusal' in checked) throw new ButtonStartError(checked.refusal);
+  const { body } = checked;
+  const { typeId } = body.trigger;
+  if (input.recordId !== undefined) {
+    // The person must read the record (also for a run as a service role), of the trigger's type,
+    // with their published rights.
+    if (typeId === undefined) throw new ButtonStartError('forbidden');
+    let readable = false;
+    try {
+      const { store } = await publishedAccess(t);
+      readable = (await store.get(typeId, input.recordId)) !== null;
+    } catch (error) {
+      // A type unknown to the person's schema, or one they may not read at all: not readable.
+      if (!(error instanceof NotFoundError || error instanceof ForbiddenError)) throw error;
+    }
+    if (!readable) throw new ButtonStartError('forbidden');
+  }
+  return { body, typeId: typeId ?? null };
+}
+
+/** The run a click with this command id started, for the person who clicked; else null. */
+export async function startedRun(
+  t: TenantContext,
+  workflowId: string,
+  commandId: string,
+): Promise<{ runId: string } | null> {
+  const run = await clickedRun(t.db, workflowId, commandId);
+  return run !== null && run.started_by === t.user.id ? { runId: run.id } : null;
+}
+
+/**
+ * `checkButtonStart`, then the start. The same command id again answers the same run, also when the
+ * month's runs are used up since; another person's is refused with `command_used`. Whether the
+ * month has a run left is decided by `startRun` alone, under its lock (`limit_runs`).
+ */
+export async function startButton(
+  t: TenantContext,
+  input: { workflowId: string; recordId?: string | undefined; commandId: string },
+): Promise<{ runId: string }> {
+  await checkButtonStart(t, input);
+  /** The run this click already started: its id for the same person; else refused. */
+  const repeated = async (): Promise<{ runId: string } | null> => {
+    const run = await clickedRun(t.db, input.workflowId, input.commandId);
+    if (!run) return null;
+    if (run.started_by !== t.user.id) throw new ButtonStartError('command_used');
+    return { runId: run.id };
+  };
+  const before = await repeated();
+  if (before) return before;
+  const result = await startRun(
+    t.db,
+    null,
+    {
+      workflowId: input.workflowId,
+      trigger: {
+        kind: 'button',
+        commandId: input.commandId,
+        ...(input.recordId !== undefined ? { recordId: input.recordId } : {}),
+      },
+      startedBy: t.user.id,
+      depth: 1,
+    },
+    // The tenant's state as this request read it: its features, limits and billing stage.
+    { runtime: { get: async () => t.runtime } },
+  );
+  if ('runId' in result) return { runId: result.runId };
+  switch (result.skipped) {
+    case 'limit':
+      throw new ButtonStartError('limit_runs');
+    case 'duplicate': {
+      const after = await repeated();
+      if (after) return after;
+      throw new ButtonStartError('command_used');
+    }
+    case 'read_only':
+      throw new ButtonStartError('read_only');
+    default:
+      throw new ButtonStartError('not_found');
+  }
+}
+
+/**
+ * Whether the month's runs are used up: `monthUsage` against `workflowLimitsOf(t.limits)`, without
+ * the lock. Only to say so before a start is proposed; `startButton` does not ask it.
+ */
+export async function monthRunsUsedUp(t: TenantContext): Promise<boolean> {
+  const { runs } = await t.db.read((tx) => monthUsage(tx));
+  return runs >= workflowLimitsOf(t.limits).runsPerMonth;
+}
+
+/** The most button workflows `startableButtons` gives. */
+const BUTTONS_MAX = 50;
+
+/**
+ * The button workflows this person may start, by name; with `typeId` only those on that type. At
+ * most 50. `checkButtonStart` passes for each of them (without a record). `typeId` is null for a
+ * workflow without a type and for one on a type the person may not read, which the narrowing by
+ * type leaves out as well, so neither says that such a type has a workflow.
+ */
+export async function startableButtons(
+  t: TenantContext,
+  typeId?: string,
+): Promise<{ id: string; name: string; typeId: string | null }[]> {
+  const published = await publishedConfig(t.tenant.id);
+  const check = buttonConditions(t, published?.effective);
+  const found: { id: string; body: ButtonBody }[] = [];
+  for (const o of published?.effective.objects ?? []) {
+    const checked = await check(o);
+    if ('body' in checked) found.push({ id: o.id, body: checked.body });
+  }
+  if (found.length === 0) return [];
+  const { policy, schema } = await publishedAccess(t);
+  const hidden = hiddenFor({ policy });
+  const types = new Set(schema.types.map((x) => x.id).filter((id) => !hidden(id, NO_FIELD)));
+  const lang = await localeOf(t);
+  return found
+    .map(({ id, body }) => {
+      const on = body.trigger.typeId;
+      return {
+        id,
+        name: textIn(body.name, lang),
+        typeId: on !== undefined && types.has(on) ? on : null,
+      };
+    })
+    .filter((button) => typeId === undefined || button.typeId === typeId)
+    .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
+    .slice(0, BUTTONS_MAX);
+}
+
+/**
+ * Of the workflows `ids`, those whose name this person may be told, by id with the published body:
+ * the enabled button workflows whose roles the person holds, as `startableButtons` lists them. One
+ * that is gone, off, no button workflow or another role's is not in it, so nothing of it is told.
+ * The tenant's features do not count here: a start that was proposed or made keeps its name when
+ * the tenant loses a feature, which is no secret of another role.
+ */
+export async function namedButtons(
+  t: TenantContext,
+  ids: ReadonlySet<string>,
+): Promise<Map<string, ButtonBody>> {
+  const found = new Map<string, ButtonBody>();
+  if (ids.size === 0) return found;
+  const published = await publishedConfig(t.tenant.id);
+  const check = buttonConditions(t, published?.effective, { features: false });
+  for (const o of published?.effective.objects ?? []) {
+    if (!ids.has(o.id)) continue;
+    const checked = await check(o);
+    if ('body' in checked) found.set(o.id, checked.body);
+  }
+  return found;
 }
 
 export const workflows = {
@@ -718,74 +942,24 @@ export const workflows = {
 
   start: impl.workflows.start.handler(async ({ input, context, errors }) => {
     const raise = errors as unknown as Raise;
-    const t = tenantContext(context);
-    const body = await startableButton(t, input.workflowId);
-    if (!body || body.trigger.kind !== 'button') throw raise.NOT_FOUND?.();
-    // A read-only preview changes nothing, a run included (T08ES15). A preview as roles is
-    // read-only whatever `x-config-preview` says (configuration.md §8.3), `live` included.
-    if (readOnlyPreview(t)) throw raise.FORBIDDEN?.();
-    const trigger = body.trigger;
-    // The clicker's own roles in the published configuration (never a preview's).
-    if (trigger.roles !== undefined && trigger.roles.length > 0) {
-      const held = new Set(await getUserRoleIds(t.db, t.user.id));
-      if (!trigger.roles.some((roleId) => held.has(roleId))) throw raise.FORBIDDEN?.();
-    }
-    if (input.recordId !== undefined) {
-      // The clicker must read the record (also for a run as a service role), of the trigger's
-      // type, with their published rights.
-      if (trigger.typeId === undefined) throw raise.FORBIDDEN?.();
-      let readable = false;
-      try {
-        const store = await publishedStore(t);
-        readable = (await store.get(trigger.typeId, input.recordId)) !== null;
-      } catch (error) {
-        // A type unknown to the caller's schema, or one they may not read at all: not readable.
-        if (!(error instanceof NotFoundError || error instanceof ForbiddenError)) throw error;
+    try {
+      return await startButton(tenantContext(context), input);
+    } catch (error) {
+      if (!(error instanceof ButtonStartError)) throw error;
+      switch (error.refusal) {
+        case 'limit_runs':
+          throw raise.VALIDATION?.({
+            data: { issues: [{ path: 'workflowId', code: 'limit_runs' }] },
+          });
+        case 'command_used':
+          throw raise.CONFLICT?.({ data: { reason: 'command_used' } });
+        case 'read_only':
+          throw raise.TENANT_READ_ONLY?.();
+        case 'forbidden':
+          throw raise.FORBIDDEN?.();
+        case 'not_found':
+          throw raise.NOT_FOUND?.();
       }
-      if (!readable) throw raise.FORBIDDEN?.();
-    }
-    /** The run this click already started: its id for the same clicker; else a conflict. */
-    const repeated = async (): Promise<{ runId: string } | null> => {
-      const run = await clickedRun(t.db, input.workflowId, input.commandId);
-      if (!run) return null;
-      if (run.started_by !== t.user.id) {
-        throw raise.CONFLICT?.({ data: { reason: 'command_used' } });
-      }
-      return { runId: run.id };
-    };
-    const before = await repeated();
-    if (before) return before;
-    const result = await startRun(
-      t.db,
-      null,
-      {
-        workflowId: input.workflowId,
-        trigger: {
-          kind: 'button',
-          commandId: input.commandId,
-          ...(input.recordId !== undefined ? { recordId: input.recordId } : {}),
-        },
-        startedBy: t.user.id,
-        depth: 1,
-      },
-      // The tenant's state as this request read it: its features, limits and billing stage.
-      { runtime: { get: async () => t.runtime } },
-    );
-    if ('runId' in result) return { runId: result.runId };
-    switch (result.skipped) {
-      case 'limit':
-        throw raise.VALIDATION?.({
-          data: { issues: [{ path: 'workflowId', code: 'limit_runs' }] },
-        });
-      case 'duplicate': {
-        const after = await repeated();
-        if (after) return after;
-        throw raise.CONFLICT?.({ data: { reason: 'command_used' } });
-      }
-      case 'read_only':
-        throw raise.TENANT_READ_ONLY?.();
-      default:
-        throw raise.NOT_FOUND?.();
     }
   }),
 };

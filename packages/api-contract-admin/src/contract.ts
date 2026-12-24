@@ -6,6 +6,8 @@
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
+import { advertisingManagers } from './advertising/managers.ts';
+import { finder } from './finder.ts';
 import { adminProcedure } from './meta.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
 
@@ -929,7 +931,10 @@ export const jobsOverviewSchema = z.object({
       oldestQueuedSeconds: z.number().int(),
     }),
   ),
-  /** The pointers waiting in `jobs.due`. */
+  /**
+   * The pointers of `jobs.due`: all of them, those planned for later included, and how long the
+   * one due longest has been due (0 when none is due).
+   */
   due: z.object({ count: z.number().int(), oldestSeconds: z.number().int() }),
   openFailures: z.number().int(),
 });
@@ -1090,6 +1095,69 @@ export type RecordStorageTenant = z.infer<typeof recordStorageTenantSchema>;
 const recordStorage = {
   /** Which storage layout one tenant's records use, their counts per type and the fields being indexed. */
   tenant: adminProcedure('tenants.read').input(tenantId).output(recordStorageTenantSchema),
+};
+
+// The stored totals of one tenant (docs/design/part-32.md 4.3; track TS9B): which definitions it
+// keeps and how they are doing, and adding, rebuilding and switching one off or on by hand. No
+// answer holds a record value, a bucket, a dimension value or a sum.
+export const totalsRollupSchema = z.object({
+  id: z.string(),
+  typeId: z.string(),
+  /** The type's key in the tenant's published configuration; null when it is not in it. */
+  typeKey: z.string().nullable(),
+  /** Field refs: a custom field id or a system field name. */
+  dateField: z.string().nullable(),
+  grain: z.enum(['day', 'hour', 'none']),
+  dims: z.array(z.string()),
+  measures: z.array(z.string()),
+  /** Who made it: the daily plan or staff. */
+  source: z.enum(['plan', 'staff']),
+  state: z.enum(['building', 'live', 'disabled', 'failed']),
+  /** A fixed word saying why it is `disabled` or `failed`. */
+  reason: z.string().nullable(),
+  rowCount: z.number(),
+  memberCount: z.number(),
+  /** ISO times; null: not yet. */
+  syncedAt: z.string().nullable(),
+  checkedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export const totalsRollupsTenantSchema = z.object({
+  /** Whether the tenant has the feature `totals.rollups`. */
+  feature: z.boolean(),
+  /** Oldest first. */
+  rollups: z.array(totalsRollupSchema),
+});
+export type TotalsRollupsTenant = z.infer<typeof totalsRollupsTenantSchema>;
+
+const totalsRollupId = z.object({ tenantId: z.string(), rollupId: z.string() });
+
+const totalsRollups = {
+  tenant: adminProcedure('tenants.read').input(tenantId).output(totalsRollupsTenantSchema),
+  /**
+   * Stores a definition (0 to 4 dimensions, 0 to 10 measured fields), which the background job
+   * builds. A member the record type does not allow, or a limit, is `VALIDATION`; an active equal
+   * definition is `CONFLICT`.
+   */
+  create: adminProcedure('totals.manage')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        typeId: z.string(),
+        dateField: z.string().nullable(),
+        dims: z.array(z.string()),
+        measures: z.array(z.string()),
+      }),
+    )
+    .output(z.object({ id: z.string() })),
+  /** Replaces a rollup by a new one, built again from the records; the answer is the new id. */
+  rebuild: adminProcedure('totals.manage')
+    .input(totalsRollupId)
+    .output(z.object({ id: z.string() })),
+  /** Off: `disabled`, and the daily plan does not undo it. On: rebuilt under a new id. */
+  setEnabled: adminProcedure('totals.manage')
+    .input(totalsRollupId.extend({ enabled: z.boolean() }))
+    .output(z.object({ ok: z.literal(true) })),
 };
 
 // The restore of one tenant to a past moment (docs/design/part-38.md 4.1; track TRST1): a dry run
@@ -2022,6 +2090,195 @@ const changeSets = {
     .output(z.object({ results: z.array(changeSetApplyResultSchema) })),
 };
 
+// ---- experiments: tests with real visitors, companies or cases (design part 43) ----
+
+const experimentStateSchema = z.enum(['draft', 'running', 'waits', 'watching', 'ended']);
+const experimentOutcomeSchema = z.enum([
+  'applied',
+  'returned',
+  'no_better',
+  'no_difference',
+  'undecided',
+  'broken',
+  'declined',
+  'stopped',
+]);
+/** Per version `a` to `d` its share, in parts of 10,000. */
+const experimentSharesSchema = z.record(z.string(), z.number());
+const experimentGoalSchema = z.object({
+  key: z.string(),
+  measure: z.enum(['share', 'amount', 'rate']),
+  better: z.enum(['more', 'less']),
+  role: z.enum(['winner', 'guard', 'shown']),
+  afterHours: z.number(),
+  baseline: z.number(),
+  capMinor: z.number().nullable(),
+  uncutCapMinor: z.number().nullable(),
+  uncutBaseline: z.number().nullable(),
+  currency: z.string().nullable(),
+  tolerance: z.number(),
+});
+
+/** A test of the platform, or of the one tenant that was asked for. */
+export const experimentRowSchema = z.object({
+  scope: z.enum(['platform', 'tenant']),
+  id: z.string(),
+  kind: z.string(),
+  subject: z.string(),
+  name: z.string(),
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  /** Those of the newest stage. */
+  shares: experimentSharesSchema,
+  rev: z.number().int(),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  endedAt: z.string().nullable(),
+});
+/** Where a test of some tenant is found: codes only, no name, subject or content. */
+export const experimentIndexRowSchema = z.object({
+  scope: z.literal('index'),
+  tenantId: z.string(),
+  testId: z.string(),
+  kind: z.string(),
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  rev: z.number().int(),
+  updatedAt: z.string(),
+});
+/** One test with its versions, stages and goals. */
+export const experimentSchema = experimentRowSchema.omit({ shares: true }).extend({
+  key: z.string().nullable(),
+  delivery: z.enum(['drawn', 'outside']),
+  watchedBy: z.enum(['engine', 'kind']),
+  versions: z.array(
+    z.object({
+      key: z.string(),
+      ref: z.string(),
+      content: z.unknown(),
+      droppedAt: z.string().nullable(),
+      dropCode: z.string().nullable(),
+    }),
+  ),
+  /** By number; a draft has stage 1 with the shares it will start with. */
+  stages: z.array(
+    z.object({ no: z.number().int(), from: z.string(), shares: experimentSharesSchema }),
+  ),
+  goals: z.array(experimentGoalSchema),
+  forecast: z.unknown(),
+  minDays: z.number().int(),
+  maxDays: z.number().int(),
+  limitsRev: z.number().int().nullable(),
+  waived: z.array(z.string()),
+  waivedBy: z.string().nullable(),
+  waivedRev: z.number().int().nullable(),
+  winner: z.string().nullable(),
+  outcomeCode: z.string().nullable(),
+  origin: z.enum(['ai', 'staff', 'kind']),
+  staffId: z.string().nullable(),
+  intakeUntil: z.string().nullable(),
+  watchFrom: z.string().nullable(),
+  watchedUntil: z.string().nullable(),
+  updatedAt: z.string(),
+});
+/** What happened to a test, in codes and numbers. */
+export const experimentEventSchema = z.object({
+  id: z.string(),
+  event: z.string(),
+  detail: opaque,
+  origin: z.enum(['ai', 'staff', 'kind', 'watch']),
+  staffId: z.string().nullable(),
+  at: z.string(),
+});
+/** Whether testing is off for `all`, `kind:<key>` or `tenant:<id>`; a row stays when it is on again. */
+export const experimentSwitchSchema = z.object({
+  scope: z.string(),
+  tenantId: z.string().nullable(),
+  off: z.boolean(),
+  reason: z.string(),
+  setBy: z.string(),
+  at: z.string(),
+});
+export type ExperimentRow = z.infer<typeof experimentRowSchema>;
+export type ExperimentIndexRow = z.infer<typeof experimentIndexRowSchema>;
+export type ExperimentDetail = z.infer<typeof experimentSchema>;
+export type ExperimentEvent = z.infer<typeof experimentEventSchema>;
+export type ExperimentSwitch = z.infer<typeof experimentSwitchSchema>;
+
+const experimentPage = {
+  cursor: z.string().optional(),
+  limit: z.number().int().min(1).max(50).optional(),
+};
+/** `tenantId`: the test is that tenant's own; without it one of the platform. */
+const experimentRef = z.object({ testId: z.string(), tenantId: z.string().optional() });
+const experimentRev = z.number().int();
+
+const experiments = {
+  /**
+   * Newest first: the tests of the platform; with `tenantId` that tenant's own (its record of the
+   * look is written first); with `scope: 'tenant'` alone where the tests of all tenants are, by
+   * their last change. The rows say by `scope` which of them they are.
+   */
+  list: adminProcedure('experiments.read')
+    .input(
+      z.object({
+        scope: z.enum(['platform', 'tenant']).optional(),
+        tenantId: z.string().optional(),
+        kind: z.string().optional(),
+        state: experimentStateSchema.optional(),
+        ...experimentPage,
+      }),
+    )
+    .output(
+      z.object({
+        rows: z.array(
+          z.discriminatedUnion('scope', [experimentRowSchema, experimentIndexRowSchema]),
+        ),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+  get: adminProcedure('experiments.read').input(experimentRef).output(experimentSchema),
+  /** The events of one test, newest first. */
+  events: adminProcedure('experiments.read')
+    .input(experimentRef.extend(experimentPage))
+    .output(z.object({ rows: z.array(experimentEventSchema), nextCursor: z.string().nullable() })),
+  /**
+   * A draft. The first version is the one in use now; without `goals` it gets those of its kind. A
+   * `key` that exists answers the test it already names.
+   */
+  create: adminProcedure('experiments.manage')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        kind: z.string(),
+        subject: z.string(),
+        name: z.string(),
+        key: z.string().optional(),
+        versions: z.array(z.object({ ref: z.string(), content: z.unknown() })),
+        shares: experimentSharesSchema,
+        goals: z.array(experimentGoalSchema).optional(),
+        minDays: z.number(),
+        maxDays: z.number(),
+      }),
+    )
+    .output(z.object({ testId: z.string(), rev: experimentRev })),
+  /** `rev` is the one the caller saw; another one is `CONFLICT` `changed_since`, here and below. */
+  start: adminProcedure('experiments.manage')
+    .input(experimentRef.extend({ rev: experimentRev }))
+    .output(z.object({ rev: experimentRev })),
+  setShares: adminProcedure('experiments.manage')
+    .input(experimentRef.extend({ shares: experimentSharesSchema, rev: experimentRev.optional() }))
+    .output(z.object({ stage: z.number().int(), rev: experimentRev })),
+  /** Ends an open test as `stopped`; the reason has 3 to 500 characters. */
+  stop: adminProcedure('experiments.manage')
+    .input(experimentRef.extend({ reason: z.string(), rev: experimentRev.optional() }))
+    .output(z.object({ rev: experimentRev })),
+  /** Switches testing off, or on again, for `all`, `kind:<key>` or `tenant:<id>`. */
+  switch: adminProcedure('experiments.manage')
+    .input(z.object({ scope: z.string(), off: z.boolean(), reason: z.string() }))
+    .output(experimentSwitchSchema),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -2037,6 +2294,7 @@ export const adminContract = {
   usage,
   limits,
   recordStorage,
+  totalsRollups,
   emailOps,
   connectorTypes,
   jobs,
@@ -2053,5 +2311,8 @@ export const adminContract = {
   lifecycle,
   rollouts,
   changeSets,
+  experiments,
+  finder,
+  advertisingManagers,
 };
 export type AdminContract = typeof adminContract;

@@ -19,6 +19,7 @@
     "@erp/api-contract-admin": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/experiments": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/knowledge": "workspace:*",
     "@erp/permissions": "workspace:*",
@@ -30,6 +31,7 @@
     "ai": "catalog:",
     "better-auth": "catalog:",
     "hono": "catalog:",
+    "jose": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

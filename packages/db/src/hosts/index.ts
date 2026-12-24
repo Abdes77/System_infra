@@ -5,9 +5,10 @@
 // No error of these files holds a URL, a password or a key: it is a fixed sentence with an
 // SQLSTATE or HTTP status at most, and it has no `cause`. What the caller's own `saveRef` throws
 // passes through unchanged.
-import postgres, { type Sql } from 'postgres';
+import type { Sql } from 'postgres';
 import type { DatabaseHost, DatabaseKind } from '../contract.ts';
 import type { Env } from '../env.ts';
+import { isPostgresError } from '../pg-error.ts';
 import { localHost } from './local.ts';
 import { neonHost } from './neon.ts';
 import { postgresHost } from './postgres.ts';
@@ -132,7 +133,7 @@ export async function onConnection<T>(sql: Sql, fn: (sql: Sql) => Promise<T>): P
     return await fn(sql);
   } catch (error) {
     if (error instanceof HostError) throw error;
-    if (error instanceof postgres.PostgresError) {
+    if (isPostgresError(error)) {
       throw new HostError('failed', 'the database server refused a statement or the login', {
         sqlstate: error.code,
       });

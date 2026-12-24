@@ -6,8 +6,9 @@
 // No error of this file holds a URL, a password or a statement: it is a fixed sentence with a
 // role name and an SQLSTATE at most, and it has no `cause`.
 import { randomBytes } from 'node:crypto';
-import postgres, { type Sql, type TransactionSql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { quoteIdent } from '../migrate.ts';
+import { isPostgresError } from '../pg-error.ts';
 
 export interface DatabaseRole {
   /** The login role, as `erp_client`. */
@@ -94,7 +95,7 @@ const PASSWORD_RULE = /^[A-Za-z0-9_-]{8,128}$/;
 const NOT_PERMITTED = '42501';
 
 function sqlstateOf(error: unknown): string | undefined {
-  return error instanceof postgres.PostgresError ? error.code : undefined;
+  return isPostgresError(error) ? error.code : undefined;
 }
 
 interface Planned {

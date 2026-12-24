@@ -5,6 +5,8 @@ export {
   bumpFeedEpoch,
   configuredDatabaseIds,
   expireFeed,
+  FEED_EPOCH_SQL,
+  FEED_HORIZON_SQL,
   FEED_ROW_LIMIT,
   type FeedRead,
   type FeedRow,

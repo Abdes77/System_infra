@@ -9,6 +9,7 @@
 import postgres from 'postgres';
 import type { DatabaseState } from './contract.ts';
 import { DbEnvError, type Env } from './env.ts';
+import { JSON_TYPES } from './json-types.ts';
 import {
   assertDirectUrl,
   defaultMigrationsDir,
@@ -47,6 +48,7 @@ async function recordedFiles(url: string, kind: MigrationKind): Promise<Map<stri
     max: 1,
     connect_timeout: CONNECT_TIMEOUT_S,
     onnotice: () => {},
+    types: JSON_TYPES,
     connection: { default_transaction_read_only: true, statement_timeout: STATEMENT_TIMEOUT_MS },
   });
   // `connect_timeout` bounds one attempt; the driver tries a server that hangs up again and again.

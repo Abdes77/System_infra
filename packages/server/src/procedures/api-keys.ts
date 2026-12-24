@@ -21,8 +21,8 @@ import {
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS, userNames } from '../auth/index.ts';
 import { previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
-import { unstorableText } from '../offline/settings.ts';
 import { publishedConfig } from '../role-access.ts';
+import { unstorableText } from '../storable-text.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
 

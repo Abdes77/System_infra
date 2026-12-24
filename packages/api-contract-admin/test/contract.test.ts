@@ -18,9 +18,10 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, lifecycle, rollouts and changeSets', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
+        'advertisingManagers',
         'alerts',
         'audit',
         'billingPolicies',
@@ -30,6 +31,8 @@ describe('staff contract', () => {
         'databases',
         'design',
         'emailOps',
+        'experiments',
+        'finder',
         'fleet',
         'isolation',
         'jobs',
@@ -38,6 +41,7 @@ describe('staff contract', () => {
         'overrides',
         'plans',
         'recordStorage',
+        'totalsRollups',
         'rollouts',
         'signin',
         'staff',
@@ -125,6 +129,26 @@ describe('staff contract', () => {
     });
   });
 
+  it('the experiments procedures: three need experiments.read, five experiments.manage', () => {
+    const permissionOf = Object.fromEntries(
+      contractToJson(adminContract)
+        .procedures.filter((p) => p.path.startsWith('experiments.'))
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(permissionOf).toEqual({
+      'experiments.list': 'experiments.read',
+      'experiments.get': 'experiments.read',
+      'experiments.events': 'experiments.read',
+      'experiments.create': 'experiments.manage',
+      'experiments.start': 'experiments.manage',
+      'experiments.setShares': 'experiments.manage',
+      'experiments.stop': 'experiments.manage',
+      'experiments.switch': 'experiments.manage',
+    });
+    expect(STAFF_ROLES.support).not.toContain('experiments.manage');
+    expect(STAFF_ROLES.support).not.toContain('experiments.limits');
+  });
+
   it('every procedure names admin.core and a permission of the seeded roles', () => {
     expect(permissionProblems(adminContract)).toEqual([]);
   });
@@ -154,10 +178,12 @@ describe('staff roles', () => {
     expect([...STAFF_ROLES.owner].sort()).toEqual([...STAFF_PERMISSIONS].sort());
     expect([...STAFF_ROLES.support].sort()).toEqual(
       [
+        'advertising.read',
         'audit.read',
         'alerts.manage',
         'billing.override',
         'credits.read',
+        'experiments.read',
         'fleet.read',
         'jobs.read',
         'support.signin',
@@ -173,6 +199,44 @@ describe('staff roles', () => {
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['jobs.read', 'jobs.manage']));
     expect(STAFF_ROLES.support).toContain('jobs.read');
     expect(STAFF_ROLES.support).not.toContain('jobs.manage');
+  });
+
+  it('advertising.read is held by owner and support, advertising.manage by owner only', () => {
+    const names = ['advertising.read', 'advertising.manage'];
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(names));
+    expect(STAFF_ROLES.support).toContain('advertising.read');
+    expect(STAFF_ROLES.support).not.toContain('advertising.manage');
+  });
+
+  it('advertising.read is held by owner and support, advertising.money by owner only', () => {
+    expect(STAFF_PERMISSIONS.slice(-3)).toEqual([
+      'advertising.read',
+      'advertising.manage',
+      'advertising.money',
+    ]);
+    expect(STAFF_ROLES.owner).toEqual(
+      expect.arrayContaining(['advertising.read', 'advertising.money']),
+    );
+    expect(STAFF_ROLES.support).toContain('advertising.read');
+    expect(STAFF_ROLES.support).not.toContain('advertising.money');
+  });
+});
+
+describe('the totalsRollups group', () => {
+  it('reads with tenants.read and writes with totals.manage, held by owner only', () => {
+    const json = contractToJson(adminContract).procedures.filter((p) =>
+      p.path.startsWith('totalsRollups.'),
+    );
+    expect(json.map((p) => [p.path, p.meta]).sort()).toEqual(
+      [
+        ['totalsRollups.create', 'totals.manage'],
+        ['totalsRollups.rebuild', 'totals.manage'],
+        ['totalsRollups.setEnabled', 'totals.manage'],
+        ['totalsRollups.tenant', 'tenants.read'],
+      ].map(([path, permission]) => [path, { feature: 'admin.core', permission }]),
+    );
+    expect(STAFF_ROLES.owner).toContain('totals.manage');
+    expect(STAFF_ROLES.support).not.toContain('totals.manage');
   });
 });
 

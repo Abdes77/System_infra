@@ -294,7 +294,7 @@ describe('a region without an active tenant', () => {
   it('runs exactly the jobs that belong to the deployment, once, and reports one that fails', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const own = jobs.filter((job) => job.perDeployment).map((job) => job.name);
-    expect(own).toEqual(['billing-advance', 'feed-expire', 'money-rates-fetch']);
+    expect(own).toEqual(['billing-advance', 'feed-expire', 'ads-managers', 'money-rates-fetch']);
     const ran: string[] = [];
     const played = jobs.map((job) => ({
       ...job,

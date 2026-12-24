@@ -4,10 +4,10 @@
 // role when it is null), so the standby switch-over (tools/standby/switch.mjs,
 // docs/design/part-31.md 2.7) checks the application roles of a database it opens with the same
 // query over its own connection.
-import postgres from 'postgres';
 import type { UnsafeDbRoleReason } from './contract.ts';
 import { UnsafeDbRoleError } from './contract.ts';
 import { commandEnv, type DbEnv, type Env, loadDbEnv } from './env.ts';
+import { isPostgresError } from './pg-error.ts';
 import { errorFields, localDatabaseIds, servedIds } from './region-sweep.ts';
 import { appRegionProblem, isRegionalDeployment } from './regions.ts';
 import { databaseUrl } from './registry.ts';
@@ -132,7 +132,7 @@ export async function assertSafeDbRoleAt(
     await check(kind, [...new Set(urls)]);
   } catch (error) {
     if (error instanceof UnsafeDbRoleError) throw error;
-    const state = error instanceof postgres.PostgresError ? ` (SQLSTATE ${error.code})` : '';
+    const state = isPostgresError(error) ? ` (SQLSTATE ${error.code})` : '';
     throw new Error(`the login role of a database URL could not be checked${state}`);
   }
 }

@@ -3,8 +3,10 @@
 // migrator's platform URL names a server that is not this machine.
 import postgres, { type Sql } from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from '../env.ts';
+import { JSON_TYPES } from '../json-types.ts';
 import { LOCAL_SUPERUSER } from '../local-superuser.ts';
 import { quoteIdent } from '../migrate.ts';
+import { isPostgresError } from '../pg-error.ts';
 import {
   checkDatabaseId,
   type HostAdapter,
@@ -50,6 +52,7 @@ function connectTo(server: URL): Sql {
     max: 1,
     connect_timeout: 10,
     onnotice: () => {},
+    types: JSON_TYPES,
   });
 }
 
@@ -80,7 +83,7 @@ async function createIfMissing(sql: Sql, database: string): Promise<void> {
         `create database ${quoteIdent(database)} owner ${quoteIdent(OWNER)} template template0`,
       );
     } catch (error) {
-      const code = error instanceof postgres.PostgresError ? error.code : '';
+      const code = isPostgresError(error) ? error.code : '';
       if (!EXISTS_ALREADY.has(code)) throw error;
     }
   }

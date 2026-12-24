@@ -11,8 +11,9 @@
 //             tenant database in pages (`liveSource`). It fixes the export's time, its key and
 //             the list of tables; the manifest's `snapshot` says which source it was.
 //   tables    the tables of schema `tenant` from the catalog in name order, leaving out what is
-//             no tenant content (`DERIVED_TABLES`), what the admin role may not read
-//             (`TRANSIENT_TABLES` of `@erp/db`) and the record table the tenant's layout does
+//             no tenant content (`DERIVED_TABLES`), the `TRANSIENT_TABLES` of `@erp/db` (the working
+//             rows of a restore run, which the admin role may not read, and the stored totals,
+//             which are derived from the records) and the record table the tenant's layout does
 //             not use; keyset pages of EXPORT_PAGE_ROWS rows on the primary key, each page its own
 //             read transaction, into entries `tenant/<table>/<00001>.jsonl` of at most
 //             EXPORT_ENTRY_ROWS rows. An entry is appended and checkpointed as one unit, so it is

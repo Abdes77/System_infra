@@ -4,6 +4,7 @@
 // loaded by tenant-db.ts, and role-safety.ts needs the lists of databases, which load tenant-db.ts.
 import postgres, { type ISql } from 'postgres';
 import type { UnsafeDbRoleReason } from './contract.ts';
+import { JSON_TYPES } from './json-types.ts';
 
 // `$1` is the role to check; null checks the connection's own role (`current_user`).
 const CHECK = `
@@ -58,7 +59,7 @@ export async function unsafeReason(
   kind: 'client' | 'admin',
   limitMs?: number,
 ): Promise<UnsafeDbRoleReason | null> {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
   // Drops the connection whatever it waits for: to open, to sign in or for the answer.
   const timer =
     limitMs === undefined ? undefined : setTimeout(() => void sql.end({ timeout: 0 }), limitMs);

@@ -2,6 +2,7 @@
 // docs/design/part-30.md 2.10). Nothing is made here: `create` checks the owner URL it is given
 // and that the database is new, and `remove` is always refused.
 import postgres, { type Options, type Sql } from 'postgres';
+import { JSON_TYPES } from '../json-types.ts';
 import { assertDirectUrl, quoteIdent } from '../migrate.ts';
 import {
   checkDatabaseId,
@@ -158,6 +159,7 @@ export function postgresHost(options: HostOptions): HostAdapter {
         max: 1,
         connect_timeout: 10,
         onnotice: () => {},
+        types: JSON_TYPES,
       });
       await onConnection(connection, async (sql) => {
         const [row] = await sql.unsafe(

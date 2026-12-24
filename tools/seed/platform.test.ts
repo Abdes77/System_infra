@@ -1,19 +1,32 @@
 // pnpm seed:platform: FEATURES in platform.features; the plan `standard` with core, builder and the
 // six extras (and never `staff`); a plan that exists already keeps its name and gets the missing
 // features; the staff roles owner and support are inserted when missing and never reset; the same
-// after a second run.
+// after a second run. The plan `basic` of the demo workspace holds exactly its three features and is
+// offered to nobody.
 import { describe, expect, it } from 'vitest';
 import { STAFF_ROLES } from '../../packages/api-contract-admin/src/roles.ts';
 import { FEATURES } from '../../packages/config/src/features.ts';
 import { loadDbEnv } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { withConn } from '../../packages/db/src/testing.ts';
-import { STAFF_ROLE_NAMES, STANDARD_PLAN, seedPlatform, seedStaffRoles } from './platform.mjs';
+import {
+  BASIC_PLAN,
+  STAFF_ROLE_NAMES,
+  STANDARD_PLAN,
+  seedPlan,
+  seedPlatform,
+  seedStaffRoles,
+} from './platform.mjs';
 
 /** The names `owner` holds by definition only, never written into its row. */
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
   'design.manage',
+  'totals.manage',
+  'experiments.read',
+  'experiments.manage',
+  'experiments.limits',
+  'advertising.money',
   'databases.read',
   'databases.manage',
 ];
@@ -166,6 +179,40 @@ describe('seed:platform', () => {
     } finally {
       await sql.end({ timeout: 5 });
       await dropPlan(key);
+    }
+  });
+
+  // The browser tests that need a workspace without a feature stand on this list (e2e/README.md).
+  it('BASIC_PLAN is plan basic with exactly builder, core and org.units, and not public', () => {
+    expect(BASIC_PLAN).toEqual({
+      key: 'basic',
+      name: 'Basic',
+      public: false,
+      features: ['builder', 'core', 'org.units'],
+    });
+  });
+
+  it('seedPlan makes the basic plan once, with its three features, and nobody is offered it', async () => {
+    const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+    const basic = planKey('basic');
+    const shown = planKey('shown');
+    try {
+      await seedPlatform(sql, { key: shown, name: 'Shown', public: true, features: [] });
+      await seedPlan(sql, { ...BASIC_PLAN, key: basic });
+      await seedPlan(sql, { ...BASIC_PLAN, key: basic, name: 'Other name' });
+      expect(await featuresOfPlan(sql, basic)).toEqual(['builder', 'core', 'org.units']);
+      const rows = await sql.unsafe('select name, public from platform.plans where key = $1', [
+        basic,
+      ]);
+      expect(rows.map((r) => ({ ...r }))).toEqual([{ name: 'Basic', public: false }]);
+      const offered = await sql.unsafe('select key from platform_api.plans_public()');
+      const keys = offered.map((r) => r.key as string);
+      expect(keys).toContain(shown);
+      expect(keys).not.toContain(basic);
+    } finally {
+      await sql.end({ timeout: 5 });
+      await dropPlan(basic);
+      await dropPlan(shown);
     }
   });
 

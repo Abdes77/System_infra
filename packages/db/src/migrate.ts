@@ -28,6 +28,7 @@ import { DatabaseIdentityError } from './contract.ts';
 import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
 import { type ApplyGeneratedResult, applyGeneratedMigrations } from './generated/apply.ts';
+import { JSON_TYPES } from './json-types.ts';
 import {
   codeSuffix,
   type MigrationTarget,
@@ -152,7 +153,7 @@ export function quoteIdent(name: string): string {
 /** Opens the one connection a runner uses (the advisory lock belongs to this session). */
 export function connect(url: string): postgres.Sql {
   assertDirectUrl(url);
-  return postgres(url, { max: 1, max_lifetime: null, onnotice: () => {} });
+  return postgres(url, { max: 1, max_lifetime: null, onnotice: () => {}, types: JSON_TYPES });
 }
 
 /** How often a runner asks again for the lock another one holds. */
