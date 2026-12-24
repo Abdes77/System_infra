@@ -130,23 +130,31 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 - **The reading process (TIMPU1).** The owner answered "Allow the one file" on 22 December 2026 (the
   first question D12) for `packages/intake-docs/src/process/host.ts`, on a description that was too
-  strong: a harmful document that takes the process over can still, at least, read, and by the same
-  route probably write or delete (not tried), any file the server's user may, and read the server's
-  keys, if a suitable native add-on lies on the same disk (not checked on the hosted build); write
-  picture files over other files, use the network in several ways and run text as code inside itself.
-  Step TIMPU1S15 has narrowed it since; that version is not in `main` and not closed. The reading
-  process is ended when it reaches a mark of 471 MB. It can pass 512 MB when the server is busy: 645
-  MB was the most we saw (631 MB in the reviewer's own runs, with the server held for 50 thousandths
-  of a second at a time; 473 to 492 MB with an idle server). This is measured, not guaranteed. If the
-  server is killed, an endless loop ends by itself about a second after the time for a page. In some
-  rare cases it does not, and the process stays until something ends it. The server's files and keys
-  are closed to it in JavaScript only. Whoever gets around that has the rights of the server. It can
-  still send out what it has: in the trial, on our test machine, a made-up secret arrived by UDP and
-  inside a DNS question. A further attack step on this (S17) has not run yet, so none of it is to be
-  read as closed. So that yes switches nothing on (order 220): `intake.documents` stays off for every
-  customer, nothing uses `host.ts`, and `packages/intake-docs/src/process/doors.ts` stays refused. D12
-  is asked anew (24 December) for a reader outside the server: `docs/OPEN_QUESTIONS.md`, and
-  `docs/design/part-40.md`, section 15.
+  strong. As step TIMPU1S14 first built it, a harmful document that took the process over could, at
+  least, read any file the server's user may, and the server's keys, if a suitable native add-on
+  lies on the same disk (tried with made-up ones, it worked; not checked on the hosted build); write
+  a picture over any file the server's user may write (tried, it worked); use the network in several
+  ways and run text as code inside itself. To write or delete a file, or to start a program, through
+  such an add-on was tried by nobody. Step TIMPU1S15 has narrowed it since, and that version is the
+  one in `main` with TIMPU1. The reading process is ended when it reaches a mark of 471 MB. It can
+  pass 512 MB when the server is busy: 645 MB was the most we saw, with the server held for 50
+  thousandths of a second at a time (up to 631 MB in the reviewers' own runs of that kind; 468 to
+  492 MB with a server that nothing held up on purpose). This is measured, not guaranteed. If the
+  server is killed, an endless loop ends by itself about a second after the time for a page. Two
+  kinds of cases are known in which it does not: a loop in the first part of a callback that Node
+  calls stays until something ends it, and a call into native code stays for as long as it takes.
+  Code that has taken the process over could choose either. The server's files and keys, and the
+  writing over files, are closed to it in JavaScript only. Whoever gets around that has the rights
+  of the server. It can still send out what it has: in the trial, on our test machine, a made-up
+  secret arrived by UDP and inside a DNS question. None of the 38 attacks of step TIMPU1S17 and of
+  the runs of the reviewer of TIMPU1S18 gets through what is closed now (forged page pictures did,
+  until TIMPU1S17 made the check of their form strict); that holds in JavaScript only and for what
+  was tried (`docs/design/part-40-documents.md`, D14, also for what was not). The server itself
+  would still decode each drawn page's picture with native code; a harmful picture of the right form
+  is not ruled out. So that yes switches nothing on (order 220): `intake.documents` stays off for
+  every customer, nothing in a running server uses `host.ts`, and
+  `packages/intake-docs/src/process/doors.ts` stays refused. D12 is asked anew (24 December) for a
+  reader outside the server: `docs/OPEN_QUESTIONS.md`, and `docs/design/part-40.md`, section 15.
 - **Connections to platforms** are built and tested against fakes only: keys off, no live check, no
   developer app, until the owner answers on the platforms' terms (`docs/HUMAN_TODO.md`, 12.TIMP-1).
   TIMPVS, TIMPVZ and TIMPVO wait for that answer, TIMPVT for a written yes from ServiceTitan.

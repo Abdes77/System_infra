@@ -6,7 +6,7 @@ Section 11 lists what in `part-40.md` should be read differently because of it; 
 not changed here. Reviewed and repaired on 21 December 2026: `part-40-documents-review.md` holds
 each finding with its evidence. Where this file and `part-40-core.md` (the intake core, tracks
 TIMPS1, TIMPS2 and TIMPS) disagree about the core, that file wins. The specs are
-`autobuild/specs/TIMPU1/`, `TIMPU2/`, `TIMPU3/` and `TIMPU/`.
+`autobuild/archive/TIMPU1/SPEC.md` (built) and `autobuild/specs/` with `TIMPU2/`, `TIMPU3/` and `TIMPU/`.
 
 **Correction of 24 December 2026** (board orders 212 and 220): where D14, section 4 and 10.1 below give the
 reader "its own process" on the server, that process is weaker than they say: "no writing", "makes no
