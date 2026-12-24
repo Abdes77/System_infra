@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 13,
    "branch": "claude/final-build-tab1-engine",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAB7",
@@ -17,7 +17,7 @@
    "needs": [],
    "steps_estimate": 8,
    "branch": "claude/final-build-tab7",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAB2",
@@ -29,7 +29,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tab2",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAB3",
@@ -41,7 +41,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tab3",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAB4",
@@ -53,7 +53,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tab4",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAB5",
@@ -67,7 +67,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tab5",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TAB6",
@@ -79,7 +79,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tab6",
-   "priority": 3
+   "priority": 4
   }
  ]
 }
