@@ -18,4 +18,4 @@ beforeAll(async () => {
 });
 afterAll(() => home?.close());
 
-tellGuardStories(() => home, 'tenant', ['start', 'arm', 'touch']);
+tellGuardStories(() => home, 'tenant', ['start', 'arm', 'touch', 'apply']);

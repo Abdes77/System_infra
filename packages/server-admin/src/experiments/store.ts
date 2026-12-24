@@ -10,12 +10,11 @@ import { newId } from '@erp/db/id';
 import type { Outcome, Stage, TestInput } from '@erp/experiments';
 import {
   type By,
-  blockedStop,
   type Confirm,
   columnsOf,
   createMove,
   ExperimentError,
-  finishMove,
+  endOfTest,
   type GateRun,
   type GateTest,
   gateTestOf,
@@ -31,16 +30,14 @@ import {
   startGate,
   startMove,
   startQuestion,
-  stopMove,
   TEST_COLUMNS,
   type TestRow,
   testRowOf,
-  undoMark,
   withConfirmation,
 } from '@erp/server/experiments';
 import { staffAudit } from '../audit.ts';
 import { AUTO_AUDIT } from '../credits/audit.ts';
-import { finishApply, standingApply, takeBack } from './applies.ts';
+import { endOfUse, standingApply } from './applies.ts';
 import { policyIn, readerOn } from './policy.ts';
 
 const SCOPE = 'platform';
@@ -339,22 +336,8 @@ export async function endPlatformTest(
   rev?: number,
 ): Promise<void> {
   const apply = await standingApply(tx, row.id);
-  // Refuses before anything is taken back or finished.
-  const move = stopMove(row, why, apply !== null, by, now, rev);
-  if (apply === null || row.state !== 'watching') {
-    await makeMove(tx, row, move);
-    return;
-  }
-  if (why.outcome === 'applied') {
-    const finish = finishMove(row, why.code, true, by, now, rev);
-    await finishApply(tx, apply);
-    await makeMove(tx, row, finish);
-    return;
-  }
-  const blocked = blockedStop(why, by);
-  const mark = undoMark(by, why.code);
-  const done = (await takeBack(tx, apply, mark, now, blocked.countsAsUndone)) === 'done';
-  await makeMove(tx, row, stopMove(row, done ? why : blocked.why, true, by, now, rev, done));
+  const end = endOfTest(row, apply, why, { by, now, rev });
+  await makeMove(tx, row, await end(endOfUse(tx, now)));
 }
 
 /**

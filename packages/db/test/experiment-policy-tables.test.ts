@@ -1,6 +1,6 @@
 // The tables of the brake of the test engine (TAB3S02a, design part 43): `platform.experiment_kinds`,
 // `experiment_limit_history`, `experiment_applies` and `experiment_touches` (4320, 4325), and
-// `tenant.experiment_applies` (4322). Each check refuses a value that breaks it alone: the insert
+// `tenant.experiment_applies` (4322, 4328). Each check refuses a value that breaks it alone: the insert
 // names the constraint, and the same row goes into a copy of the table without that constraint.
 // Then the defaults, the unique keys, the rights of both app roles verb by verb, and what the
 // purge of a tenant removes. The deletion of a tenant's touches is proven in
@@ -224,13 +224,7 @@ const BAD_APPLIES: Bad[] = [
     'an undo_reason of 501 characters',
     { ...UNDONE, undo_reason: 'r'.repeat(501) },
   ],
-];
-/** The two checks of 4325, which the table of the tenants does not have yet. */
-const PLATFORM_APPLY_CHECKS = [
-  'experiment_applies_test_by_check',
-  'experiment_applies_test_version_check',
-];
-const BAD_PLATFORM_APPLIES: Bad[] = [
+  // The two checks of 4325 and 4328.
   ...(['ai', 'kind', 'watch'] as const).map(
     (by): Bad => [
       'experiment_applies_test_by_check',
@@ -257,7 +251,7 @@ const BAD_TOUCHES: Bad[] = [
 const BAD: Record<string, Bad[]> = {
   experiment_kinds: BAD_KINDS,
   experiment_limit_history: BAD_HISTORY,
-  experiment_applies: [...BAD_APPLIES, ...BAD_PLATFORM_APPLIES],
+  experiment_applies: BAD_APPLIES,
   experiment_touches: BAD_TOUCHES,
 };
 
@@ -510,7 +504,7 @@ describe('tenant.experiment_applies', () => {
     ...over,
   });
 
-  it('has the columns, types, defaults and checks of the platform’s table but the two of 4325', async () => {
+  it('has the columns, types, defaults and checks of the platform’s table', async () => {
     const shape = (target: DbTarget, schema: string) =>
       withConn('migrator', target, async (c) => ({
         columns: await c.query(
@@ -529,9 +523,6 @@ describe('tenant.experiment_applies', () => {
       }));
     const platform = await shape('platform', 'platform');
     expect(platform.columns).toHaveLength(17);
-    const isOwn = ({ name }: { name?: unknown }) => PLATFORM_APPLY_CHECKS.includes(String(name));
-    expect(platform.checks.filter(isOwn)).toHaveLength(2);
-    platform.checks = platform.checks.filter((check) => !isOwn(check));
     for (const { id, target } of tenantDatabases()) {
       expect(await shape(target, 'tenant'), id).toEqual(platform);
     }

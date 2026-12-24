@@ -108,7 +108,11 @@ function shareRefusal(limits: Limits, shares: Shares): Refused | null {
 }
 
 /** Whether version `a` is what is in use now, with the same content. */
-async function isInUse(kind: TestKind, { subject, versions }: GateTest, read: Reader) {
+export async function isInUse(
+  kind: TestKind,
+  { subject, versions }: Pick<GateTest, 'subject' | 'versions'>,
+  read: Reader,
+): Promise<boolean> {
   const now = await kind.current(read, subject);
   const a = versions.find(({ key }) => key === 'a');
   return (

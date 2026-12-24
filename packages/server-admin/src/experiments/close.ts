@@ -9,7 +9,7 @@ import {
   tenantWork,
 } from '@erp/server/experiments';
 import type { PlatformTickStep } from './tick.ts';
-import { answerOf, walkTenants } from './walk.ts';
+import { answerOf, reportFailure, walkTenants } from './walk.ts';
 
 const SYSTEM: Actor = { userId: null, staffId: null, requestId: 'experiments.closing' };
 const PAGE = 500;
@@ -24,16 +24,26 @@ export async function forgetTenant(tenantId: string): Promise<void> {
   );
 }
 
-/** Ends one open test; false when another call ended it first. */
+/**
+ * Ends one open test; a winner that is still watched is taken back in the same change. It acts as the
+ * watch: an undo that something else in use blocks is then left to staff, and not counted as made. No
+ * `rev` is named, because every open test ends, whatever moved it. False: another call ended it first,
+ * or this process does not know how its kind takes a winner back. That test stays open, so that its
+ * winner does not stay in use unseen, and the next pass tries again; until then the guard counts
+ * nobody, because the feature is off, and a page gives the version before.
+ */
 async function closeTest(tenantId: string, testId: string, now: Date): Promise<boolean> {
-  // An apply that is still watched is undone here, before its test ends (track TAB3).
   try {
     const why = { outcome: 'stopped', code: 'feature_off' } as const;
-    await stopTenantTest(getTenantDb(tenantId, 'admin'), SYSTEM, testId, why, { now });
+    const opts = { now, by: 'watch' } as const;
+    await stopTenantTest(getTenantDb(tenantId, 'admin'), SYSTEM, testId, why, opts);
     return true;
   } catch (error) {
-    if (error instanceof ExperimentError && error.code === 'wrong_state') return false;
-    throw error;
+    if (!(error instanceof ExperimentError)) throw error;
+    if (error.code === 'wrong_state') return false;
+    if (error.code !== 'no_apply') throw error;
+    reportFailure(error, 'closing', ` for the test ${testId} of the tenant ${tenantId}`);
+    return false;
   }
 }
 

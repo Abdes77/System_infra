@@ -12,7 +12,7 @@ import {
   type TestTenant,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil, purgeTenant, withConn } from '@erp/db/testing';
+import { purgeTenant, withConn } from '@erp/db/testing';
 import type { Facts, LimitSpec } from '@erp/experiment-rules';
 import type { Json, Stage, TestInput } from '@erp/experiments';
 import {
@@ -28,7 +28,11 @@ import {
   type TestRow,
 } from '@erp/server/experiments';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
-import { asTenantOwner, deleteIndexRows } from '../../../server/test/experiments/planted-tests.ts';
+import {
+  asTenantOwner,
+  deleteIndexRows,
+  waitsFor,
+} from '../../../server/test/experiments/planted-tests.ts';
 import {
   createPlatformTest,
   readPlatformTest,
@@ -100,18 +104,7 @@ async function held<T>(
   });
 }
 
-/** Waits until a transaction waits for the one of the process `pid`. */
-export const waitsFor = (target: Parameters<typeof withConn>[1], pid: number) =>
-  withConn('migrator', target, (c) =>
-    pollUntil(async () => {
-      const [row] = await c.query<{ n: number }>(
-        `select count(*)::int as n from pg_stat_activity
-          where $1::int = any(pg_blocking_pids(pid))`,
-        [pid],
-      );
-      return (row?.n ?? 0) > 0;
-    }),
-  );
+export { waitsFor };
 
 export function platformSide(): Side {
   const made: string[] = [];

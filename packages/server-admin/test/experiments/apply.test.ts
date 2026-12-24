@@ -12,6 +12,7 @@ import {
   armFor,
   type By,
   ExperimentError,
+  lockSubject,
   setTenantShares,
   type TestKind,
   type TestRow,
@@ -464,6 +465,63 @@ describe('who may put which version into use', () => {
 });
 
 const at = (ms = 0) => new Date(Date.now() + ms).toISOString();
+
+describe('what somebody else put into use while the test ran', () => {
+  it('is overwritten by nobody, and nothing is written', async () => {
+    const engine = await stand();
+    const itself = await stand({ watchedBy: 'kind' });
+    for (const [by, kind, over] of [
+      [AI, engine, {}],
+      [WATCH, engine, {}],
+      [KIND, itself, { watchedBy: 'kind' }],
+      [STAFF, engine, {}],
+      [STAFF, engine, { state: 'waits', winner: 'b' }],
+    ] as const) {
+      const one = await running(kind, over);
+      await putThing(kind.key, one.subject, 'other');
+      expect(await refused(one, (tx) => one.use(tx, by)), by.origin).toBe('changed_since');
+      expect(await one.inUse()).toBe('other');
+      expect(kind.calls.filter(({ subject }) => subject === one.subject)).toEqual([]);
+      // Once version `a` is in use again the winner may be too.
+      await putThing(kind.key, one.subject, 'old');
+      await move((tx) => one.use(tx, by));
+      expect(await one.inUse()).toBe('new');
+    }
+  });
+
+  it('counts by its content too, and also when nothing is in use any more', async () => {
+    for (const now of [thing('old', 'other words'), null]) {
+      const one = await running(await stand({ current: async () => now }));
+      expect(await refused(one, (tx) => one.use(tx, STAFF))).toBe('changed_since');
+    }
+  });
+
+  it('at the same moment, in both orders', async () => {
+    const kind = await stand();
+    // Staff change the thing by hand in a transaction of their own, which holds the subject.
+    const byHand =
+      ({ subject }: Case) =>
+      async (tx: SqlRunner) => {
+        await lockSubject(tx, { kind: kind.key, subject });
+        await tx.query(
+          `update things_of_tests.in_use set ref = 'other' where kind = $1 and subject = $2`,
+          [kind.key, subject],
+        );
+      };
+    for (const by of [AI, STAFF]) {
+      const one = await running(kind);
+      expect(await inOrder(byHand(one), (tx) => one.use(tx, by))).toEqual(['ok', 'changed_since']);
+      expect(await one.inUse()).toBe('other');
+      expect(await rowsOf('experiment_applies', 'subject', one.subject)).toEqual([]);
+      const two = await running(kind);
+      expect(await inOrder((tx) => two.use(tx, by), byHand(two))).toEqual(['ok', 'ok']);
+      // What is in use now is theirs, so the end of the test does not take it away.
+      await move((tx) => stopPlatformTest(tx, two.id, STOPPED, WATCH));
+      expect(await two.row()).toMatchObject({ outcome: 'stopped', outcomeCode: 'undo_blocked' });
+      expect(await two.inUse()).toBe('other');
+    }
+  });
+});
 
 describe('what an apply writes', () => {
   it('the record, the state, the stage with the dropped ones, the times and one event', async () => {

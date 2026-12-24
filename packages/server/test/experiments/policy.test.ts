@@ -506,7 +506,7 @@ describe('policyFrom', () => {
         expect(policyFrom(kind, [row(key, ai)], []).mode).toBe('staff_first');
       };
       check();
-      define('', { key, family: 'text' });
+      define('', { key, family: 'automation' });
       check();
     });
 

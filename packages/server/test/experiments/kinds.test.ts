@@ -71,6 +71,11 @@ const NOT_HELD: [string, () => TestKind, { path: string; code: string }][] = [
     () => base({ scope: 'tenant', confirmsMissing: true, amounts }),
     { path: 'confirmsMissing', code: 'scope' },
   ],
+  [
+    'a key of an automation with another family',
+    () => base({ key: 'automation:kinds_test.reply', family: 'text' }),
+    { path: 'family', code: 'format' },
+  ],
 ];
 
 /** What is wrong, the kind, and the path the refusal names. */
@@ -116,7 +121,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   for (const kind of testKinds()) {
-    if (kind.key.startsWith('kinds_test')) removeTestKindForTests(kind.key);
+    if (/^(automation:)?kinds_test/.test(kind.key)) removeTestKindForTests(kind.key);
   }
 });
 
@@ -142,6 +147,14 @@ describe('a kind that is in order', () => {
     defineTestKind(base({ key: 'kinds_test.of_tenants', scope: 'tenant', limits: [limit] }));
     defineTestKind(base({ key: 'kinds_test.family:price' }));
     defineTestKind(base({ key: 'kinds_test.confirms', confirmsMissing: true, amounts }));
+  });
+
+  it('may be of the family automation, with and without the prefix in its key', () => {
+    for (const key of ['kinds_test.reply', 'automation:kinds_test.reply']) {
+      const kind = base({ key, family: 'automation' });
+      expect(defineTestKind(kind)).toBe(kind);
+      expect(testKind(key)).toBe(kind);
+    }
   });
 
   it('has its goals asked for its example subject', () => {
@@ -276,29 +289,34 @@ describe('@erp/server/experiments', () => {
       'TENANT_TICK_STEPS',
       'TESTS_SLICE',
       'TEST_COLUMNS',
-      'applyMove',
+      'WATCHED',
+      'allowApply',
+      'allowUndo',
       'applyReason',
       'applyRegistry',
+      'applyTenantVersion',
       'armFor',
-      'blockedStop',
       'byOfActor',
       'columnsOf',
       'commitStaffRead',
       'createMove',
       'createTenantTest',
       'declineMove',
+      'declineTenantTest',
       'defineTestKind',
       'dropMove',
-      'finishMove',
+      'endOfTest',
+      'endTenantApplied',
       'forgetOpenTests',
       'gateTestOf',
       'inSoftwareTest',
+      'isFinished',
       'isOpen',
       'isTestId',
+      'kindOfHome',
       'limitsOf',
       'lockSubject',
       'modeKeyOf',
-      'mustAllowUndo',
       'mustBeAbout',
       'noteTenantUnits',
       'oldUnitsBefore',
@@ -309,18 +327,17 @@ describe('@erp/server/experiments', () => {
       'policyFrom',
       'policyOf',
       'purgeTenantUnits',
-      'putBack',
+      'putIntoUse',
       'readTenantTest',
       'recheckTests',
       'recheckedMove',
       'registerExperimentsTenantTickJob',
+      'registerTenantApply',
       'removeUnits',
-      'repeatedApply',
       'replaceMove',
       'replaceTenantDraft',
       'reportTouch',
       'resendIndexRows',
-      'returnMove',
       'returnWantedMove',
       'setTenantShares',
       'sharesMove',
@@ -332,18 +349,19 @@ describe('@erp/server/experiments', () => {
       'startTenantTest',
       'stopMove',
       'stopTenantTest',
+      'takeBackNoted',
       'tenantArmFor',
       'tenantArmsFor',
       'tenantOff',
+      'tenantVerdictOfTest',
       'tenantWork',
       'testKind',
       'testKinds',
       'testRowOf',
-      'undoMark',
-      'undoMarkOf',
-      'versionToApply',
-      'versionWithoutTest',
+      'undoTenantApply',
+      'verdictSource',
       'waitMove',
+      'waitTenantTest',
       'withConfirmation',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');

@@ -2192,6 +2192,11 @@ export const experimentApplies = tenantSchema.table(
       'experiment_applies_undo_reason_len',
       sql`char_length(${t.undoReason}) between 1 and 500`,
     ),
+    check('experiment_applies_test_by_check', sql`${t.testId} is not null or ${t.by} = 'staff'`),
+    check(
+      'experiment_applies_test_version_check',
+      sql`${t.testId} is null or ${t.version} in ('b', 'c', 'd')`,
+    ),
     uniqueIndex('experiment_applies_test_idx')
       .on(t.tenantId, t.testId)
       .where(sql`${t.testId} is not null`),

@@ -334,7 +334,7 @@ describe('closeTenantTests', () => {
     });
 
     expect(await closeTenantTests(t.tenantId, now)).toEqual({ closed: 0 });
-    expect(await eventsOf(t, open)).toEqual([{ event: 'stopped', origin: 'kind' }]);
+    expect(await eventsOf(t, open)).toEqual([{ event: 'stopped', origin: 'watch' }]);
   });
 
   it('two at once, or one that was killed half-way, end each test once', async () => {

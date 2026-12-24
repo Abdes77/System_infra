@@ -3,7 +3,8 @@
 // the SQL and the change. A move is one `commitChange`: the test's row is locked and the move decided
 // in `validate`; the row (compare-and-set on `rev`) and its event are written in `apply`, the audit
 // row and the outbox entry beside them. A refusal is thrown inside the change, so nothing of it stays.
-// After the commit the index row is written (index-row.ts). The caller checks the feature
+// What a move changes in the thing itself, a version put into use or taken back, is written there too,
+// before the test's row. After the commit the index row is written (index-row.ts). The caller checks the feature
 // `experiments.core`: a tenant that lost it must still have its tests stopped.
 import {
   type Actor,
@@ -16,11 +17,13 @@ import {
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { Outcome, Stage, TestInput } from '@erp/experiments';
+import type { Json, Outcome, Stage, TestInput } from '@erp/experiments';
+import { endOfTest } from './apply-fns.ts';
 import { type By, byOfActor, type SystemOrigin } from './by.ts';
 import { ExperimentError } from './errors.ts';
 import { type Confirm, type GateRun, stageGate, startGate } from './gates.ts';
 import { putIndexRow } from './index-row.ts';
+import type { Reader } from './kinds.ts';
 import { lockStartsOfAi, lockSubject, mustBeAbout } from './locks.ts';
 import {
   createMove,
@@ -31,17 +34,30 @@ import {
   sharesQuestion,
   startMove,
   startQuestion,
-  stopMove,
 } from './moves.ts';
 import { policyOf, tenantOff } from './policy.ts';
 import { columnsOf, isTestId, TEST_COLUMNS, type TestRow, testRowOf } from './row.ts';
+import { endOfUse, standingApply } from './tenant-applies.ts';
 
 const SCOPE = 'tenant';
 
-type Action = 'create' | 'replace' | 'start' | 'shares' | 'stop' | 'touch' | 'recheck';
+/** `experiments.<action>` is the action of the audit row and the topic of the outbox entry. */
+type Action =
+  | 'create'
+  | 'replace'
+  | 'start'
+  | 'shares'
+  | 'stop'
+  | 'touch'
+  | 'recheck'
+  | 'waits'
+  | 'declined'
+  | 'applied'
+  | 'returned'
+  | 'ended';
 
 /** Who may move a tenant's test: staff and the system (a job), no person of the tenant. */
-function mustBeAllowed(actor: Actor): void {
+export function mustBeAllowed(actor: Actor): void {
   if (actor.userId !== null && actor.staffId === null) throw new ForbiddenError();
 }
 
@@ -62,11 +78,43 @@ async function find(
   return row ? testRowOf(row) : null;
 }
 
-/** The test with its row locked until the change ends. */
-async function locked(tx: SqlRunner, tenantId: string, testId: string): Promise<TestRow> {
+/** The test with its row locked until the change ends. For this folder only. */
+export async function locked(tx: SqlRunner, tenantId: string, testId: string): Promise<TestRow> {
   const row = await find(tx, tenantId, testId, 'for update');
   if (!row) throw new ExperimentError('not_found');
   return row;
+}
+
+/**
+ * The test for a start, or for a move that ends it or changes what is in use: its subject is locked
+ * before its row. For this folder only.
+ */
+export async function lockedForUse(
+  tx: SqlRunner,
+  tenantId: string,
+  testId: string,
+): Promise<TestRow> {
+  const seen = await find(tx, tenantId, testId);
+  if (!seen) throw new ExperimentError('not_found');
+  await lockSubject(tx, seen, tenantId);
+  const row = await locked(tx, tenantId, testId);
+  mustBeAbout(row, seen);
+  return row;
+}
+
+/** The id of the open test of the subject, or null. The caller holds `lockSubject`. For this folder only. */
+export async function openTestIdOf(
+  tx: SqlRunner,
+  tenantId: string,
+  { kind, subject }: Pick<TestRow, 'kind' | 'subject'>,
+): Promise<string | null> {
+  const [open] = await tx.query<{ id: string }>(
+    `select id::text as id from tenant.experiments
+      where tenant_id = $1::uuid and kind = $2 and subject = $3
+        and state in ('running', 'waits', 'watching')`,
+    [tenantId, kind, subject],
+  );
+  return open?.id ?? null;
 }
 
 async function insert(tx: SqlRunner, tenantId: string, move: Move): Promise<TestRow> {
@@ -122,85 +170,127 @@ async function addEvent(
   );
 }
 
-/** What a change is about: the stored row it moves, null for a new test, and the moves in order. */
-interface Decided {
-  before: TestRow | null;
-  moves: readonly [Move, ...Move[]];
+/** What a change wrote beside the row of its test, and what it does to that row. */
+interface Written {
+  /** In their order; none when no test moves. */
+  moves: readonly Move[];
+  /** For the audit row and the outbox entry: ids and codes only. */
+  about?: Readonly<Record<string, Json>>;
 }
 
-type Moves = Move | Decided['moves'];
+/** What `validate` found: the locked row, null without one, and what `apply` writes. */
+interface Decided {
+  before: TestRow | null;
+  write(tx: TenantWriteTx): Written | Promise<Written>;
+}
+
+type Moves = Move | readonly [Move, ...Move[]];
+
+/** Ends a change that has nothing to write, with what its caller hears. For this folder only. */
+export class NothingToWrite<T> extends Error {
+  constructor(readonly answer: T) {
+    super('nothing is to be written');
+  }
+}
+
+/** What the audit row names. */
+export const testObject = (testId: string): Change<unknown>['object'] => ({
+  kind: 'experiment',
+  id: String(testId).toLowerCase(),
+});
 
 /** Makes the change: `commitChange`, or `ctx.commit` of a job, which refuses a run that was cut off. */
 type Commit = <T>(change: Change<T>) => Promise<T>;
 
 /**
- * One move, or several of one test, as one change, then the index row; answers the test as it is
- * now. `decide` runs in `validate`, in the transaction of the change. The audit row holds the detail
- * of the last move.
+ * One change with its audit row and outbox entry, then the index row of a test that moved; answers the
+ * test as it is now. `decide` runs in `validate`, in the transaction of the change: it takes the locks
+ * and refuses. The audit row holds the detail of the last move. For this folder only.
  */
-async function commitMove(
+export async function commitMove(
   db: TenantDb,
   actor: Actor,
   action: Action,
-  testId: string,
+  object: Change<unknown>['object'],
   decide: (tx: TenantWriteTx) => Promise<Decided>,
   commit: Commit = (change) => commitChange(db, change),
-): Promise<TestRow> {
+): Promise<TestRow | null> {
   const name = `experiments.${action}`;
   let decided: Decided | undefined;
-  const { after } = await commit({
+  const { after, moved } = await commit({
     actor,
     action: name,
-    object: { kind: 'experiment', id: String(testId).toLowerCase() },
+    object,
     authorize: async () => mustBeAllowed(actor),
     validate: async (tx) => {
       decided = await decide(tx);
     },
     apply: async (tx) => {
-      const { before, moves } = decided as Decided;
-      const make = async (row: TestRow | null, move: Move): Promise<TestRow> => {
-        const made = row
-          ? await update(tx, db.tenantId, row, move)
+      const { before, write } = decided as Decided;
+      const { moves, about = {} } = await write(tx);
+      let after = before;
+      for (const move of moves) {
+        after = after
+          ? await update(tx, db.tenantId, after, move)
           : await insert(tx, db.tenantId, move);
-        await addEvent(tx, db.tenantId, made.id, move.event);
-        return made;
-      };
-      const [first, ...others] = moves;
-      let after = await make(before, first);
-      for (const move of others) after = await make(after, move);
-      return { after, detail: (moves.at(-1) as Move).event.detail };
+        await addEvent(tx, db.tenantId, after.id, move.event);
+      }
+      return { after, moved: moves.at(-1)?.event.detail, about };
     },
     // Codes and numbers only, as the event holds them.
-    audit: ({ after, detail }) => ({ ...detail, state: after.state }),
-    events: ({ after: { id, state, rev } }) => [
-      { topic: name, payload: { testId: id, state, rev } },
+    audit: ({ after, moved, about }) => ({
+      ...moved,
+      ...(after ? { state: after.state } : {}),
+      ...about,
+    }),
+    events: ({ after, about }) => [
+      {
+        topic: name,
+        payload: {
+          ...(after ? { testId: after.id, state: after.state, rev: after.rev } : {}),
+          ...about,
+        },
+      },
     ],
   });
-  await putIndexRow(db, after, actor.requestId);
+  if (after && moved) await putIndexRow(db, after, actor.requestId);
   return after;
 }
 
-/** The moves of a stored test: its row stays locked until the change ends. For this folder only. */
-export const moveStored = (
+const movesOf = (moves: Moves): readonly Move[] => ('set' in moves ? [moves] : moves);
+
+/**
+ * The moves of a stored test that change nothing that is in use: its row alone is locked, until the
+ * change ends. For this folder only.
+ */
+export const moveStored = async (
   db: TenantDb,
   actor: Actor,
   action: Action,
   testId: string,
   decide: (row: TestRow, tx: TenantWriteTx) => Moves | Promise<Moves>,
   commit?: Commit,
-): Promise<TestRow> =>
-  commitMove(
+): Promise<TestRow> => {
+  const after = await commitMove(
     db,
     actor,
     action,
-    testId,
+    testObject(testId),
     async (tx) => {
       const before = await locked(tx, db.tenantId, testId);
-      const decided = await decide(before, tx);
-      return { before, moves: 'set' in decided ? [decided] : decided };
+      const moves = movesOf(await decide(before, tx));
+      return { before, write: () => ({ moves }) };
     },
     commit,
   );
+  return after as TestRow;
+};
+
+/** How a kind of the tenant reads in a change: over its transaction. For this folder only. */
+export const readerOver = (tx: TenantWriteTx): Extract<Reader, { scope: 'tenant' }> => {
+  const { tenantId } = tx;
+  return { scope: 'tenant', tenantId, db: { tenantId, read: (fn) => fn(tx) } };
+};
 
 /**
  * What a gate asks for a test of this tenant. A kind reads over the transaction of the change. The
@@ -208,7 +298,7 @@ export const moveStored = (
  */
 const gateRun = (tx: TenantWriteTx, tenantId: string, kind: string, by: By): GateRun => ({
   by,
-  read: { scope: 'tenant', tenantId, db: { tenantId, read: (fn) => fn(tx) } },
+  read: readerOver(tx),
   off: async () => (await tenantOff(kind, tenantId, { fresh: true })).off,
   policy: async (lock) => {
     if (lock === 'update') await lockStartsOfAi(tx, tenantId, kind);
@@ -226,7 +316,7 @@ const gateRun = (tx: TenantWriteTx, tenantId: string, kind: string, by: By): Gat
 });
 
 /** `by`: what a process of the system moves the test as; staff are staff whatever it says. */
-interface ActsAs {
+export interface ActsAs {
   by?: SystemOrigin;
 }
 
@@ -255,7 +345,10 @@ export async function createTenantTest(
   const first = key === null ? null : await testOfKey(db, key);
   if (first) return first;
   try {
-    await commitMove(db, actor, 'create', testId, async () => ({ before: null, moves: [move] }));
+    await commitMove(db, actor, 'create', testObject(testId), async () => ({
+      before: null,
+      write: () => ({ moves: [move] }),
+    }));
   } catch (error) {
     if (key === null || !isTaken(error)) throw error;
     // Another call wrote the key in the meantime, and this change is rolled back.
@@ -297,27 +390,14 @@ export async function startTenantTest(
   const by = byOfActor(actor, opts.by);
   // No kind of a tenant confirms amounts.
   const confirm: Confirm | undefined = rev === undefined ? undefined : { codes: [], rev };
-  await commitMove(db, actor, 'start', testId, async (tx) => {
-    const seen = await find(tx, tenantId, testId);
-    if (!seen) throw new ExperimentError('not_found');
-    await lockSubject(tx, seen, tenantId);
-    const row = await locked(tx, tenantId, testId);
-    mustBeAbout(row, seen);
+  await commitMove(db, actor, 'start', testObject(testId), async (tx) => {
+    const row = await lockedForUse(tx, tenantId, testId);
     const question = startQuestion(row, SCOPE, confirm);
     const run = { ...gateRun(tx, tenantId, row.kind, by), ...(confirm ? { confirm } : {}) };
     const answer = await startGate(question, run);
-    return { before: row, moves: [startMove(row, question, answer, by, now)] };
+    const move = startMove(row, question, answer, by, now);
+    return { before: row, write: () => ({ moves: [move] }) };
   });
-}
-
-/** Ends the change of shares a test has already: nothing is written, so there is no change. */
-class SharesRepeated extends Error {
-  constructor(
-    readonly stage: number,
-    readonly rev: number,
-  ) {
-    super('the test has these shares');
-  }
 }
 
 /**
@@ -334,11 +414,14 @@ export async function setTenantShares(
 ): Promise<{ stage: number; rev: number }> {
   const { now = new Date(), rev } = opts;
   const by = byOfActor(actor, opts.by);
+  type Answer = { stage: number; rev: number };
   let stage = 0;
   try {
     const after = await moveStored(db, actor, 'shares', testId, async (row, tx) => {
       const question = sharesQuestion(row, SCOPE, shares, rev);
-      if (question.repeated !== null) throw new SharesRepeated(question.repeated, row.rev);
+      if (question.repeated !== null) {
+        throw new NothingToWrite<Answer>({ stage: question.repeated, rev: row.rev });
+      }
       const answer = await stageGate(
         question.test,
         question.shares,
@@ -351,12 +434,40 @@ export async function setTenantShares(
     });
     return { stage, rev: after.rev };
   } catch (error) {
-    if (error instanceof SharesRepeated) return { stage: error.stage, rev: error.rev };
+    if (error instanceof NothingToWrite) return error.answer as Answer;
     throw error;
   }
 }
 
-/** Ends an open test. `opts.rev` as in `setTenantShares`. */
+/** The end of the row of `lockedForUse`, an apply that stands with it. For this folder only. */
+export async function endOf(
+  tx: TenantWriteTx,
+  row: TestRow,
+  why: { outcome: Outcome; code: string },
+  at: { by: By; now: Date; rev: number | undefined },
+): Promise<Decided> {
+  const apply = await standingApply(tx, row.id);
+  const end = endOfTest(row, apply, why, at);
+  return {
+    before: row,
+    async write(tx) {
+      const move = await end(endOfUse(tx, at.now));
+      const { undone } = move.event.detail;
+      const about = {
+        ...(apply === null ? {} : { applyId: apply.id }),
+        ...(undone === undefined ? {} : { undone }),
+      };
+      return { moves: [move], about };
+    },
+  };
+}
+
+/**
+ * Ends an open test. `opts.rev` as in `setTenantShares`. A winner that is in use is taken back first, in
+ * the same change; with the outcome `applied` it stays, and the kind is told that the test is over
+ * (`finish`). When something else is in use by now that stays, and the test ends as `stopped`, code
+ * `undo_blocked`; for a kind the outcome it asked for stays.
+ */
 export async function stopTenantTest(
   db: TenantDb,
   actor: Actor,
@@ -365,9 +476,10 @@ export async function stopTenantTest(
   opts: ActsAs & { now?: Date; rev?: number } = {},
 ): Promise<void> {
   const { now = new Date(), rev } = opts;
-  await moveStored(db, actor, 'stop', testId, (row) =>
-    // There is no table of applies before track TAB3, so no version of a test was applied.
-    stopMove(row, why, false, byOfActor(actor, opts.by), now, rev),
+  const by = byOfActor(actor, opts.by);
+  const action = why.outcome === 'applied' ? 'ended' : 'stop';
+  await commitMove(db, actor, action, testObject(testId), async (tx) =>
+    endOf(tx, await lockedForUse(tx, db.tenantId, testId), why, { by, now, rev }),
   );
 }
 

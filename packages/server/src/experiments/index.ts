@@ -3,17 +3,21 @@
 export type { Facts, FactValue, LimitSpec } from '@erp/experiment-rules';
 export {
   type ApplyFns,
+  type ApplyInput,
   type ApplyRecord,
   type ApplyRegistry,
+  type ApplyRows,
+  allowApply,
+  allowUndo,
   applyReason,
   applyRegistry,
-  mustAllowUndo,
-  putBack,
-  repeatedApply,
+  type EndOfUse,
+  endOfTest,
+  type NewApply,
+  putIntoUse,
+  takeBackNoted,
   type UndoMark,
-  undoMark,
-  undoMarkOf,
-  versionToApply,
+  verdictSource,
 } from './apply-fns.ts';
 export { armFor } from './arm.ts';
 export { type By, byOfActor, type SystemOrigin } from './by.ts';
@@ -41,25 +45,23 @@ export {
 } from './kinds.ts';
 export { lockSubject, mustBeAbout } from './locks.ts';
 export {
-  applyMove,
-  blockedStop,
   createMove,
   declineMove,
   dropMove,
-  finishMove,
   gateTestOf,
+  isFinished,
+  kindOfHome,
   type Move,
   type MoveEvent,
   recheckedMove,
   replaceMove,
-  returnMove,
   returnWantedMove,
   sharesMove,
   sharesQuestion,
   startMove,
   startQuestion,
   stopMove,
-  versionWithoutTest,
+  WATCHED,
   waitMove,
 } from './moves.ts';
 export {
@@ -82,6 +84,14 @@ export {
 export { commitStaffRead, STAFF_READ_ACTION } from './staff-read.ts';
 export { purgeTenantUnits } from './steps/purge-units.ts';
 export { type RecheckHome, recheckTests } from './steps/recheck.ts';
+export {
+  applyTenantVersion,
+  declineTenantTest,
+  endTenantApplied,
+  registerTenantApply,
+  undoTenantApply,
+  waitTenantTest,
+} from './tenant-apply.ts';
 export { tenantArmFor, tenantArmsFor } from './tenant-arm.ts';
 export {
   createTenantTest,
@@ -98,5 +108,6 @@ export {
   type TenantTickStep,
 } from './tenant-tick.ts';
 export { noteTenantUnits } from './tenant-units.ts';
+export { tenantVerdictOfTest } from './tenant-verdict.ts';
 export { reportTouch, type Touch } from './touch.ts';
 export { oldUnitsBefore, removeUnits, TESTS_SLICE, type TenantWork, tenantWork } from './work.ts';

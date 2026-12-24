@@ -11,7 +11,7 @@ import {
   type StaffLimits,
 } from '@erp/experiment-rules';
 import { type Kept, keptReads, type ReadOpts, seamOf } from './kept.ts';
-import { type Family, type TestKind, testKind } from './kinds.ts';
+import { type Family, isAutomationKey, type TestKind, testKind } from './kinds.ts';
 
 /** Frozen, with all it holds. */
 export interface Policy {
@@ -46,7 +46,7 @@ export function modeKeyOf(kind: string): ModeKey | null {
     seen.add(key);
     const found = testKind(key);
     if (found?.follows === undefined) {
-      const family = key.startsWith('automation:') ? 'automation' : found?.family;
+      const family = isAutomationKey(key) ? 'automation' : found?.family;
       return { key, family: family ?? null };
     }
     key = found.follows;
@@ -176,8 +176,12 @@ export async function policyOf(kind: string, opts: ReadOpts = {}): Promise<Polic
  * `policyOf`: the list may be known while a switch or the currencies are not. It shares the read that
  * `policyOf` makes. `complete` is not to be relied on: nobody asked for the currencies.
  */
-export async function limitsKept(kind: string, opts: ReadOpts = {}): Promise<StaffLimits> {
-  return policyFrom(kind, await rowsOf(kind, opts), []).limits;
+export async function limitsKept(
+  kind: string,
+  opts: ReadOpts = {},
+): Promise<StaffLimits & { readonly readAt: string }> {
+  const rows = await rowsOf(kind, opts);
+  return { ...policyFrom(kind, rows, []).limits, readAt: rows.readAt };
 }
 
 /**

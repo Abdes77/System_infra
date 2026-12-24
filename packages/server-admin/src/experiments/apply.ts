@@ -7,23 +7,22 @@
 // procedure writes its own audit row; what the AI, a kind or the watch does leaves one here.
 import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { TestVersion, VersionKey } from '@erp/experiments';
+import type { VersionKey } from '@erp/experiments';
 import {
-  applyMove,
+  type ApplyInput,
+  type ApplyRows,
+  allowApply,
+  allowUndo,
   applyReason,
   type By,
   declineMove,
   ExperimentError,
+  isFinished,
+  kindOfHome,
   lockSubject,
-  mustAllowUndo,
-  mustBeAbout,
-  repeatedApply,
-  returnMove,
+  putIntoUse,
   type TestRow,
-  testKind,
-  undoMarkOf,
-  versionToApply,
-  versionWithoutTest,
+  WATCHED,
   waitMove,
 } from '@erp/server/experiments';
 import { applyOf, insertApply, platformApplies, standingApply, takeBack } from './applies.ts';
@@ -42,90 +41,47 @@ import { verdictOfTest } from './verdict.ts';
 export { registerPlatformApply } from './applies.ts';
 
 const SCOPE = 'platform';
-/** The code of a test whose winner was watched to the end. */
-const WATCHED = 'watched';
 
-/** What is asked for: a challenger of a test by its key, or without a test any version. */
-type Asked =
-  | { test: TestRow; key: VersionKey; repeated: string | null }
-  | { test: null; version: TestVersion };
-
-/** The caller holds `lockSubject`. */
-async function askedFor(
-  tx: SqlRunner,
-  about: { kind: string; subject: string },
-  {
-    testId,
-    version,
-    rev,
-  }: { testId: string | null; version: VersionKey | TestVersion; rev?: number },
-): Promise<Asked> {
-  if (testId === null && typeof version !== 'string') {
-    const plain = versionWithoutTest(about.subject, version);
-    // Version `a` of an open test would no longer be what is in use.
-    if ((await openTestIdOf(tx, about)) !== null) throw new ExperimentError('in_test');
-    return { test: null, version: plain };
-  }
-  if (testId === null || typeof version !== 'string') {
-    throw new ExperimentError('invalid', { issues: [{ path: 'version', code: 'type' }] });
-  }
-  const test = await locked(tx, testId);
-  mustBeAbout(test, about);
-  const standing = await standingApply(tx, test.id);
-  return { test, key: version, repeated: repeatedApply(test, standing, version, rev) };
-}
+const rowsOf = (tx: SqlRunner): ApplyRows => ({
+  test: (id) => locked(tx, id),
+  openTestId: (about) => openTestIdOf(tx, about),
+  standing: (id) => standingApply(tx, id),
+  record: (id) => applyOf(tx, id, 'for update'),
+});
 
 /**
  * Puts a version into use: with `testId` the challenger `version` of that test, which is watched from
  * then on; without one a version that staff hand over. Every origin but staff needs the mode *the AI
  * applies it* with a complete list and the server's own figures for it (`applyRefusal`), all read in
- * this transaction. No limit is passed by anybody. Asked for a second time it answers the same id and
+ * this transaction. No limit is passed by anybody, and what somebody else put into use while the test
+ * ran is not overwritten (`changed_since`). Asked for a second time it answers the same id and
  * changes nothing. `rev`: the one of the test that the caller decided on; another one is
  * `changed_since`.
  */
 export async function applyVersion(
   tx: SqlRunner,
-  input: {
-    kind: string;
-    subject: string;
-    testId: string | null;
-    version: VersionKey | TestVersion;
-    reason: string;
-    rev?: number;
-  },
+  input: ApplyInput,
   by: By,
   now: Date = new Date(),
 ): Promise<{ applyId: string }> {
-  const { subject, testId } = input;
   const reason = applyReason(input.reason);
-  const kind = testKind(input.kind);
-  if (!kind) throw new ExperimentError('unknown_kind');
-  if (kind.scope !== SCOPE) throw new ExperimentError('wrong_home');
+  const kind = kindOfHome(SCOPE, input.kind);
   const fns = platformApplies.of(kind.key);
-
-  const about = { kind: kind.key, subject };
+  const about = { kind: kind.key, subject: input.subject };
   await lockSubject(tx, about);
-  const asked = await askedFor(tx, about, input);
-  if (asked.test !== null && asked.repeated !== null) return { applyId: asked.repeated };
-  const version = await versionToApply(kind, asked, {
+  const allowed = await allowApply(kind, input, rowsOf(tx), {
     by,
     read: readerOn(tx),
     policy: (lock) => policyIn(tx, kind.key, lock),
     verdict: (id) => verdictOfTest(tx, id),
   });
+  if (allowed.repeated !== null) return { applyId: allowed.repeated };
 
-  const { before, after } = await fns.apply(tx, { subject, version, testId });
   const applyId = newId();
-  const staffId = by.origin === 'staff' ? by.staffId : null;
-  await insertApply(tx, {
-    ...{ id: applyId, testId, ...about, before, after },
-    version: asked.test === null ? version.ref : version.key,
-    ...{ by: by.origin, staffId, reason, at: now },
-  });
-  if (asked.test !== null) {
-    const move = applyMove(asked.test, SCOPE, { version: version.key, applyId }, by, now);
-    await makeMove(tx, asked.test, move);
-  }
+  const why = { applyId, scope: SCOPE, ...about, reason } as const;
+  const insert = insertApply.bind(null, tx);
+  const move = await putIntoUse(tx, fns, allowed, why, { by, now }, insert);
+  if (move !== null) await makeMove(tx, allowed.test as TestRow, move);
   return { applyId };
 }
 
@@ -144,21 +100,12 @@ export async function undoApply(
   now: Date = new Date(),
   rev?: number,
 ): Promise<'done' | 'changed_since'> {
-  // A record is never about another thing than when it was written.
   const seen = await applyOf(tx, applyId);
   if (!seen) throw new ExperimentError('not_found');
   await lockSubject(tx, seen);
-  const own = seen.testId === null ? null : await locked(tx, seen.testId);
-  const apply = await applyOf(tx, seen.id, 'for update');
-  if (!apply) throw new ExperimentError('not_found');
-  if (apply.isUndone) return 'done';
-
-  const openId = await openTestIdOf(tx, apply);
-  mustAllowUndo(own, openId, by, rev);
-  const mark = undoMarkOf(reason, by, own);
-  const isWatched = own !== null && own.id === openId;
-  // Refuses before the kind changes anything.
-  const move = isWatched ? returnMove(own, mark.code, by, now, rev) : null;
+  const allowed = await allowUndo(seen, rowsOf(tx), { reason, by, now, rev });
+  if (allowed === null) return 'done';
+  const { apply, own, mark, move } = allowed;
   const answer = await takeBack(tx, apply, mark, now);
   if (answer !== 'done') return answer;
   if (move !== null) await makeMove(tx, own as TestRow, move);
@@ -185,8 +132,8 @@ export async function endApplied(
   rev?: number,
 ): Promise<void> {
   const row = await lockedForEnd(tx, testId);
-  if (row.state === 'ended' && row.outcome === 'applied') return;
-  await endPlatformTest(tx, row, { outcome: 'applied', code: WATCHED }, by, now, rev);
+  if (isFinished(row)) return;
+  await endPlatformTest(tx, row, WATCHED, by, now, rev);
 }
 
 /**

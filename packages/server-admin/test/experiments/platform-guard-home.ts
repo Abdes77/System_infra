@@ -6,7 +6,7 @@
 // here as far as both homes have it; its faults need a test file that wires faulty-db.ts. The group
 // `apply` is here for a home that says how it moves (`ApplyMoves`); what is in use are rows of
 // apply-kinds.ts. Whoever connects the group `watch` adds it here.
-import { authDb, platformApi, type SqlRunner } from '@erp/db';
+import { authDb, platformApi, type SqlRunner, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { Key, Origin, Verdict } from '@erp/experiment-rules';
@@ -154,6 +154,8 @@ export interface PlacedRecord {
 /** A home whose tests are rows; the kinds and the staff's list are the same for both. */
 export abstract class StoredGuardHome implements Home.GuardHome {
   abstract readonly name: Exclude<Home.HomeName, 'memory'>;
+  /** The database of the tests, where the things in use are too. */
+  protected readonly target: TestTenant['target'] = 'platform';
   /** `armFor` takes `fresh`; a tenant's own things are asked without it. */
   readonly hasFresh: boolean = true;
   protected readonly db = authDb('admin');
@@ -215,7 +217,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
       minDays: 14,
       maxDays: 60,
       current: async (_read, subject) => {
-        const ref = (await thingsOf(key)).get(subject);
+        const ref = (await thingsOf(key, this.target)).get(subject);
         return ref === undefined ? null : { ref, content: contentOf(ref) };
       },
       facts: async (_read, { ref }) => {
@@ -227,7 +229,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
         const { price, currency } = things.facts.get(ref) as { price: number; currency: string };
         return { lowMinor: price, highMinor: price, currency };
       },
-      subjects: async () => [...(await thingsOf(key)).keys()],
+      subjects: async () => [...(await thingsOf(key, this.target)).keys()],
       ...(currencies ? { currencies: async () => [...currencies()] } : {}),
     });
     this.kinds.set(key, things);
@@ -239,7 +241,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
     }
     for (const [subject, version] of Object.entries(spec.inUse)) {
       this.know(things, version);
-      await putThing(key, subject, version.ref);
+      await putThing(key, subject, version.ref, this.target);
     }
     return key;
   }
@@ -286,7 +288,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
     this.tests.push(id);
     if (isWatched) {
       const { a: before, [winner]: after = before } = versions;
-      await putThing(kind, subject, after.ref);
+      await putThing(kind, subject, after.ref, this.target);
       const use = (ref: string) => ({ ref, content: contentOf(ref) });
       await this.record({
         testId: id,
@@ -376,13 +378,13 @@ export abstract class StoredGuardHome implements Home.GuardHome {
         reason,
       })),
     inUse: async (kind, subject) => {
-      const ref = (await thingsOf(kind)).get(subject);
+      const ref = (await thingsOf(kind, this.target)).get(subject);
       if (ref === undefined) throw new Error(`nothing is in use for ${subject}`);
       return ref;
     },
     putInUse: async (kind, subject, version) => {
       this.know(this.things(kind), version);
-      await putThing(kind, subject, version.ref);
+      await putThing(kind, subject, version.ref, this.target);
     },
     unregister: async (kind) => void removeTestKindForTests(kind),
   };
@@ -568,7 +570,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
     }
     this.undoSeam();
     this.undoVerdicts();
-    await forgetThings(kinds);
+    await forgetThings(kinds, this.target);
     await asOwner('delete from platform.experiment_switches where scope = any($1::text[])', [
       kinds.map((kind) => `kind:${kind}`),
     ]);

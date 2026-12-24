@@ -4,18 +4,32 @@
 // moves of the test itself are in moves.ts.
 import type { SqlRunner } from '@erp/db';
 import { applyRefusal, heldTo, type Origin, type Verdict } from '@erp/experiment-rules';
-import type { Goal, Json, TestVersion, VersionKey } from '@erp/experiments';
+import type { Goal, Json, Outcome, Scope, TestVersion, VersionKey } from '@erp/experiments';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '../middleware/report.ts';
 import { unstorableText } from '../storable-text.ts';
 import type { By } from './by.ts';
 import { ExperimentError } from './errors.ts';
-import { type GateRun, useRefusal } from './gates.ts';
+import { type GateRun, isInUse, useRefusal } from './gates.ts';
 import { inSoftwareTest, type TestKind } from './kinds.ts';
-import { applyQuestion, mustHaveSeen } from './moves.ts';
+import { mustBeAbout } from './locks.ts';
+import {
+  applyMove,
+  applyQuestion,
+  blockedStop,
+  finishMove,
+  type Move,
+  mustHaveSeen,
+  returnMove,
+  stopMove,
+  versionWithoutTest,
+} from './moves.ts';
 import { isOpen, type TestRow } from './row.ts';
 
-/** How a kind changes what is in use, always in the transaction of the record. */
+/**
+ * How a kind changes what is in use, always in the transaction of the record, which holds `lockSubject`.
+ * Whoever else changes the thing takes that lock too, else an apply at the same moment does not see it.
+ */
 export interface ApplyFns<Tx> {
   /** Puts the version into use and says what was there before. */
   apply(
@@ -110,7 +124,7 @@ const STAFF_CODE = 'staff';
 const SAVEPOINT = 'experiment_undo';
 
 /** `code`: why, of everybody but staff. `words`: what a staff member wrote. */
-export const undoMark = (by: By, code: string, words: string | null = null): UndoMark =>
+const undoMark = (by: By, code: string, words: string | null = null): UndoMark =>
   by.origin === 'staff'
     ? { by: 'staff', staffId: by.staffId, code: STAFF_CODE, reason: words }
     : { by: by.origin, staffId: null, code, reason: null };
@@ -119,7 +133,7 @@ export const undoMark = (by: By, code: string, words: string | null = null): Und
  * The mark of an undo asked for with `reason`: a staff member's words, of everybody else a code. The
  * code for which the test's return is wanted is taken as it stands there.
  */
-export function undoMarkOf(reason: string, by: By, test: TestRow | null): UndoMark {
+function undoMarkOf(reason: string, by: By, test: TestRow | null): UndoMark {
   if (by.origin === 'staff') return undoMark(by, STAFF_CODE, applyReason(reason));
   if (reason !== test?.returnWanted && !UNDO_CODE.test(reason)) throw badReason('format');
   return undoMark(by, reason);
@@ -130,7 +144,7 @@ export function undoMarkOf(reason: string, by: By, test: TestRow | null): UndoMa
  * changes nothing. One who decided on another `rev` hears `changed_since`, also when somebody else did
  * the same before him.
  */
-export function repeatedApply(
+function repeatedApply(
   row: TestRow,
   standing: ApplyRecord | null,
   version: VersionKey,
@@ -142,7 +156,7 @@ export function repeatedApply(
   return standing.id;
 }
 
-/** What a home reads for an apply, in the transaction of the change where it can. */
+/** What decides about an apply, read in the transaction of the change where the home can. */
 export interface ApplyRun extends Pick<GateRun, 'by' | 'read' | 'policy'> {
   /** The newest figures of the test that the server holds. No caller hands over his own. */
   verdict(testId: string): Promise<Verdict | null>;
@@ -158,7 +172,7 @@ const winnerGoal = ({ goals }: TestRow): Goal => {
  * The version that comes into use, once this caller may do it, the test allows it and no limit stops
  * the version as it is now. `asked`: the key of a version of `test`, or without a test the version.
  */
-export async function versionToApply(
+async function versionToApply(
   kind: TestKind,
   asked: { test: TestRow; key: VersionKey } | { test: null; version: TestVersion },
   run: ApplyRun,
@@ -181,6 +195,10 @@ export async function versionToApply(
   if (refused !== null) throw new ExperimentError(refused);
 
   const version = test === null ? asked.version : applyQuestion(test, asked.key, by);
+  // Somebody else put something into use while the test ran: that stays, for every origin.
+  if (test !== null && !(await isInUse(kind, test, read))) {
+    throw new ExperimentError('changed_since');
+  }
   // In a test it is a challenger that is not in use yet; without one staff make it what is in use.
   const held =
     test !== null && isOpen(test.state)
@@ -193,11 +211,99 @@ export async function versionToApply(
   return version;
 }
 
+/** What is asked for: a challenger of a test by its key, or without a test any version. */
+export interface ApplyInput {
+  kind: string;
+  subject: string;
+  testId: string | null;
+  version: VersionKey | TestVersion;
+  reason: string;
+  /** The one of the test that the caller decided on; another one is `changed_since`. */
+  rev?: number;
+}
+
+/** How a home reads its rows for an apply and an undo, in the transaction that holds `lockSubject`. */
+export interface ApplyRows {
+  /** The test with its row locked, or the refusal `not_found`. */
+  test(testId: string): Promise<TestRow>;
+  /** The id of the open test about the subject, or null. */
+  openTestId(about: { kind: string; subject: string }): Promise<string | null>;
+  /** The apply of the test that was not undone, or null; its row stays locked. */
+  standing(testId: string): Promise<ApplyRecord | null>;
+  /** One record with its row locked, or null. */
+  record(applyId: string): Promise<ApplyRecord | null>;
+}
+
+/** An apply that nothing speaks against. `test`: as it is stored, or null without one. */
+interface AllowedApply {
+  test: TestRow | null;
+  version: TestVersion;
+}
+
+/**
+ * May this version be put into use now? `repeated`: the id of the apply that has done it already, then
+ * nothing is to be written. Everything else that speaks against it is thrown.
+ */
+export async function allowApply(
+  kind: TestKind,
+  { subject, testId, version, rev }: ApplyInput,
+  rows: ApplyRows,
+  run: ApplyRun,
+): Promise<{ repeated: string } | ({ repeated: null } & AllowedApply)> {
+  const about = { kind: kind.key, subject };
+  if (testId === null && typeof version !== 'string') {
+    const plain = versionWithoutTest(subject, version);
+    // Version `a` of an open test would no longer be what is in use.
+    if ((await rows.openTestId(about)) !== null) throw new ExperimentError('in_test');
+    const allowed = await versionToApply(kind, { test: null, version: plain }, run);
+    return { repeated: null, test: null, version: allowed };
+  }
+  if (testId === null || typeof version !== 'string') {
+    throw new ExperimentError('invalid', { issues: [{ path: 'version', code: 'type' }] });
+  }
+  const test = await rows.test(testId);
+  mustBeAbout(test, about);
+  const repeated = repeatedApply(test, await rows.standing(test.id), version, rev);
+  if (repeated !== null) return { repeated };
+  return { repeated, test, version: await versionToApply(kind, { test, key: version }, run) };
+}
+
+/** A record as it is written. */
+export type NewApply = Omit<ApplyRecord, 'isUndone'> & {
+  staffId: string | null;
+  reason: string;
+  at: Date;
+};
+
+/**
+ * Puts the allowed version into use with its record, `applyId`; answers the move of the test, which the
+ * home makes in the same transaction, or null without a test.
+ */
+export async function putIntoUse<Tx>(
+  tx: Tx,
+  fns: ApplyFns<Tx>,
+  { test, version }: AllowedApply,
+  why: { applyId: string; scope: Scope; kind: string; subject: string; reason: string },
+  { by, now }: { by: By; now: Date },
+  insert: (record: NewApply) => Promise<unknown>,
+): Promise<Move | null> {
+  const { applyId, scope, kind, subject, reason } = why;
+  const testId = test?.id ?? null;
+  const { before, after } = await fns.apply(tx, { subject, version, testId });
+  await insert({
+    ...{ id: applyId, testId, kind, subject, before, after, reason, at: now },
+    version: test === null ? version.ref : version.key,
+    by: by.origin,
+    staffId: by.origin === 'staff' ? by.staffId : null,
+  });
+  return test === null ? null : applyMove(test, scope, { version: version.key, applyId }, by, now);
+}
+
 /**
  * Refuses an undo that may not be made now. `own`: the test of the apply; `openId`: the open test about
  * the same thing. `rev`: the one of `own` that the caller decided on.
  */
-export function mustAllowUndo(
+function mustAllowUndo(
   own: TestRow | null,
   openId: string | null,
   by: By,
@@ -211,10 +317,36 @@ export function mustAllowUndo(
 }
 
 /**
+ * May `seen` be taken back now? Null: it is undone already. `move`: the end of its test when that is
+ * still open. `reason`: the words of a staff member, of everybody else a code. The home has locked the
+ * subject of `seen`; a record is never about another thing than when it was written.
+ */
+export async function allowUndo(
+  seen: ApplyRecord,
+  rows: ApplyRows,
+  { reason, by, now, rev }: { reason: string; by: By; now: Date; rev: number | undefined },
+): Promise<{
+  apply: ApplyRecord;
+  own: TestRow | null;
+  mark: UndoMark;
+  move: Move | null;
+} | null> {
+  const own = seen.testId === null ? null : await rows.test(seen.testId);
+  const apply = await rows.record(seen.id);
+  if (!apply) throw new ExperimentError('not_found');
+  if (apply.isUndone) return null;
+  const openId = await rows.openTestId(apply);
+  mustAllowUndo(own, openId, by, rev);
+  const mark = undoMarkOf(reason, by, own);
+  const isWatched = own !== null && own.id === openId;
+  return { apply, own, mark, move: isWatched ? returnMove(own, mark.code, by, now, rev) : null };
+}
+
+/**
  * Asks the kind to put back what was in use before. What it wrote before it answered `changed_since`
  * is taken back. An error of the kind is thrown on and must end the transaction.
  */
-export async function putBack<Tx extends SqlRunner>(
+async function putBack<Tx extends SqlRunner>(
   tx: Tx,
   fns: ApplyFns<Tx>,
   { subject, before, after }: ApplyRecord,
@@ -227,4 +359,89 @@ export async function putBack<Tx extends SqlRunner>(
   if (answer === 'changed_since') await tx.query(`rollback to savepoint ${SAVEPOINT}`);
   await tx.query(`release savepoint ${SAVEPOINT}`);
   return answer;
+}
+
+/** How a home writes on the record what became of an undo. */
+interface UndoNotes {
+  undone(mark: UndoMark): Promise<unknown>;
+  refused(code: string): Promise<unknown>;
+}
+
+/**
+ * Takes what `apply` put into use back. When something else is in use by now nothing of it changes, and
+ * the record says that the undo was refused, or with `countsAsUndone` that it is undone. The caller holds
+ * the row of the record, and no other lock is taken.
+ */
+export async function takeBackNoted<Tx extends SqlRunner>(
+  tx: Tx,
+  fns: ApplyFns<Tx>,
+  apply: ApplyRecord,
+  { mark, countsAsUndone }: { mark: UndoMark; countsAsUndone: boolean },
+  note: UndoNotes,
+): Promise<'done' | 'changed_since'> {
+  const answer = await putBack(tx, fns, apply);
+  await (answer === 'done' || countsAsUndone ? note.undone(mark) : note.refused(answer));
+  return answer;
+}
+
+/** What the end of a test does to what is in use, in the home's transaction. */
+export interface EndOfUse {
+  takeBack(
+    apply: ApplyRecord,
+    mark: UndoMark,
+    countsAsUndone: boolean,
+  ): Promise<'done' | 'changed_since'>;
+  finish(apply: ApplyRecord): Promise<unknown>;
+}
+
+/**
+ * The end of the open test `row`, whose apply that stands is `apply`. Refuses at once, before anything
+ * is taken back or finished. The answer does that and says the move: a winner that is in use is taken
+ * back first; with the outcome `applied` it stays, and the kind is told that the test is over. When
+ * something else is in use by now that stays, and the test ends as `blockedStop` says.
+ */
+export function endOfTest(
+  row: TestRow,
+  apply: ApplyRecord | null,
+  why: { outcome: Outcome; code: string },
+  { by, now, rev }: { by: By; now: Date; rev: number | undefined },
+): (use: EndOfUse) => Promise<Move> {
+  const move = stopMove(row, why, apply !== null, by, now, rev);
+  if (apply === null || row.state !== 'watching') return async () => move;
+  if (why.outcome === 'applied') {
+    const finish = finishMove(row, why.code, true, by, now, rev);
+    return async (use) => {
+      await use.finish(apply);
+      return finish;
+    };
+  }
+  const blocked = blockedStop(why, by);
+  return async (use) => {
+    const answer = await use.takeBack(apply, undoMark(by, why.code), blocked.countsAsUndone);
+    const done = answer === 'done';
+    return stopMove(row, done ? why : blocked.why, true, by, now, rev, done);
+  };
+}
+
+/** Asks for the newest whole verdict of an open test, over `conn`; null: there is none. */
+type VerdictReader<Conn> = (conn: Conn, testId: string) => Promise<Verdict | null>;
+
+/** The figures one home decides by, from `real`; a software test may put others in their place. */
+export function verdictSource<Conn>(real: VerdictReader<Conn>): {
+  of: VerdictReader<Conn>;
+  /** Test seam: does nothing outside a software test. Answers the undo. */
+  replace(next: VerdictReader<Conn>): () => void;
+} {
+  let reader = real;
+  return {
+    of: (conn, testId) => (inSoftwareTest() ? reader : real)(conn, testId),
+    replace(next) {
+      if (!inSoftwareTest()) return () => {};
+      const before = reader;
+      reader = next;
+      return () => {
+        reader = before;
+      };
+    },
+  };
 }

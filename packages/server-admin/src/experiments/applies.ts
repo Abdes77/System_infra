@@ -3,13 +3,14 @@
 // the row of the test already. For this folder only; apply.ts and the stop in store.ts use it, which
 // must not import each other.
 import type { Row, SqlRunner } from '@erp/db';
-import type { Origin } from '@erp/experiment-rules';
 import {
   type ApplyFns,
   type ApplyRecord,
   applyRegistry,
+  type EndOfUse,
   isTestId,
-  putBack,
+  type NewApply,
+  takeBackNoted,
   type UndoMark,
 } from '@erp/server/experiments';
 
@@ -51,15 +52,7 @@ export async function applyOf(
   return row ?? null;
 }
 
-export async function insertApply(
-  tx: SqlRunner,
-  apply: Omit<ApplyRecord, 'isUndone' | 'by'> & {
-    by: Origin;
-    staffId: string | null;
-    reason: string;
-    at: Date;
-  },
-): Promise<void> {
+export async function insertApply(tx: SqlRunner, apply: NewApply): Promise<void> {
   await tx.query(
     `insert into platform.experiment_applies
        (id, test_id, kind, subject, version, before, after, by, staff_id, reason, at)
@@ -73,42 +66,41 @@ export async function insertApply(
   );
 }
 
-/**
- * Takes what `apply` put into use back. When something else is in use by now nothing of it changes,
- * and the record says that the undo was refused, or with `countsAsUndone` that it is undone. Takes no
- * lock but that of the record, which the caller holds.
- */
-export async function takeBack(
+/** `takeBackNoted` for a record of this home. */
+export const takeBack = (
   tx: SqlRunner,
   apply: ApplyRecord,
   mark: UndoMark,
   now: Date,
   countsAsUndone = false,
-): Promise<'done' | 'changed_since'> {
-  const answer = await putBack(tx, platformApplies.of(apply.kind), apply);
-  if (answer === 'done' || countsAsUndone) {
-    await tx.query(
-      `update platform.experiment_applies
-          set undone_at = $2::timestamptz, undone_by = $3, undone_staff_id = $4::uuid,
-              undo_code = $5, undo_reason = $6
-        where id = $1::uuid`,
-      [apply.id, now.toISOString(), mark.by, mark.staffId, mark.code, mark.reason],
-    );
-  } else {
-    await tx.query(
-      `update platform.experiment_applies
-          set undo_refused_at = $2::timestamptz, undo_code = $3
-        where id = $1::uuid`,
-      [apply.id, now.toISOString(), answer],
-    );
-  }
-  return answer;
-}
+): Promise<'done' | 'changed_since'> =>
+  takeBackNoted(
+    tx,
+    platformApplies.of(apply.kind),
+    apply,
+    { mark, countsAsUndone },
+    {
+      undone: ({ by, staffId, code, reason }) =>
+        tx.query(
+          `update platform.experiment_applies
+              set undone_at = $2::timestamptz, undone_by = $3, undone_staff_id = $4::uuid,
+                  undo_code = $5, undo_reason = $6
+            where id = $1::uuid`,
+          [apply.id, now.toISOString(), by, staffId, code, reason],
+        ),
+      refused: (code) =>
+        tx.query(
+          `update platform.experiment_applies
+              set undo_refused_at = $2::timestamptz, undo_code = $3
+            where id = $1::uuid`,
+          [apply.id, now.toISOString(), code],
+        ),
+    },
+  );
 
-/** The test ended with what it put into use: the kind may close what it kept for version `a`. */
-export async function finishApply(
-  tx: SqlRunner,
-  { kind, subject, before, after }: ApplyRecord,
-): Promise<void> {
-  await platformApplies.of(kind).finish?.(tx, { subject, before, after });
-}
+/** What the end of a test does to what its apply put into use. */
+export const endOfUse = (tx: SqlRunner, now: Date): EndOfUse => ({
+  takeBack: (apply, mark, countsAsUndone) => takeBack(tx, apply, mark, now, countsAsUndone),
+  finish: async ({ kind, subject, before, after }) =>
+    platformApplies.of(kind).finish?.(tx, { subject, before, after }),
+});

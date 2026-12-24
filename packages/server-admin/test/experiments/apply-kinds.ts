@@ -1,22 +1,27 @@
 // Stand-in things in use as rows, for whoever puts versions into use in a software test (track TAB3):
-// one table of the tests' own beside those of the platform, the functions with which a stand-in kind
+// one table of the tests' own beside those of the platform, and in each database of tenants one beside
+// theirs (`target`), the functions with which a stand-in kind
 // changes it (`ApplyFns`), and a transaction whose process dies after a write. The table lies in a
 // schema of its own, names no tenant and is never dropped: its rows belong to kinds that no other file
 // has, and each file takes its own away.
-import type { Row, SqlRunner } from '@erp/db';
+import type { Row, SqlRunner, TestTenant } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import type { Json } from '@erp/experiments';
 import type { ApplyFns } from '@erp/server/experiments';
 
 const TABLE = 'things_of_tests.in_use';
+/** A database: the platform's, or the one a tenant lies in. */
+type Target = TestTenant['target'];
 
-const asOwner = <R extends Row>(text: string, params: unknown[] = []) =>
-  withConn('migrator', 'platform', (c) => c.query<R>(text, params));
+const asOwner = <R extends Row>(target: Target, text: string, params: unknown[] = []) =>
+  withConn('migrator', target, (c) => c.query<R>(text, params));
 
-let made: Promise<void> | null = null;
+const made = new Map<Target, Promise<void>>();
 /** Makes the table where it is missing; files run beside each other, so one after the other. */
-export function thingsTable(): Promise<void> {
-  made ??= withConn('migrator', 'platform', async (c) => {
+export function thingsTable(target: Target = 'platform'): Promise<void> {
+  const known = made.get(target);
+  if (known) return known;
+  const making = withConn('migrator', target, async (c) => {
     await c.query(`select pg_advisory_lock(hashtextextended('${TABLE}', 0))`);
     const [there] = await c.query(`select 1 where to_regclass('${TABLE}') is not null`);
     if (there) return;
@@ -29,13 +34,20 @@ export function thingsTable(): Promise<void> {
     await c.query(`grant select, insert, update on ${TABLE} to erp_admin`);
     await c.query('commit');
   });
-  return made;
+  made.set(target, making);
+  return making;
 }
 
 /** Somebody changes what is in use outside a test. */
-export async function putThing(kind: string, subject: string, ref: string): Promise<void> {
-  await thingsTable();
+export async function putThing(
+  kind: string,
+  subject: string,
+  ref: string,
+  target: Target = 'platform',
+): Promise<void> {
+  await thingsTable(target);
   await asOwner(
+    target,
     `insert into ${TABLE} (kind, subject, ref) values ($1, $2, $3)
      on conflict (kind, subject) do update set ref = excluded.ref`,
     [kind, subject, ref],
@@ -43,18 +55,25 @@ export async function putThing(kind: string, subject: string, ref: string): Prom
 }
 
 /** What is committed as in use, by subject; read on a connection of its own, never of the pool. */
-export async function thingsOf(kind: string): Promise<ReadonlyMap<string, string>> {
-  await thingsTable();
+export async function thingsOf(
+  kind: string,
+  target: Target = 'platform',
+): Promise<ReadonlyMap<string, string>> {
+  await thingsTable(target);
   const rows = await asOwner<{ subject: string; ref: string }>(
+    target,
     `select subject, ref from ${TABLE} where kind = $1 order by subject`,
     [kind],
   );
   return new Map(rows.map(({ subject, ref }) => [subject, ref]));
 }
 
-export async function forgetThings(kinds: readonly string[]): Promise<void> {
-  await thingsTable();
-  await asOwner(`delete from ${TABLE} where kind = any($1::text[])`, [kinds]);
+export async function forgetThings(
+  kinds: readonly string[],
+  target: Target = 'platform',
+): Promise<void> {
+  await thingsTable(target);
+  await asOwner(target, `delete from ${TABLE} where kind = any($1::text[])`, [kinds]);
 }
 
 /** What a kind was asked, oldest first, also in a transaction that was rolled back. */
@@ -107,7 +126,7 @@ const LOCK_ROW = /^\s*insert into platform\.experiment_kinds\b/i;
  * `tx` of a process that dies after its write number `most`: every later statement fails.
  * `writes` counts, also when it does not die.
  */
-export function dyingAfter(tx: SqlRunner, most: number): { tx: SqlRunner; writes(): number } {
+export function dyingAfter<T extends SqlRunner>(tx: T, most: number): { tx: T; writes(): number } {
   let writes = 0;
   return {
     writes: () => writes,

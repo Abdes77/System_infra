@@ -77,6 +77,9 @@ export interface TestKind {
 
 type Fault = { path: string; code: string };
 
+/** A key that says of itself that its kind is an automation, also of a kind nobody registered. */
+export const isAutomationKey = (key: string): boolean => key.startsWith('automation:');
+
 const KIND_KEY = /^[a-z][a-z0-9_.:]{0,79}$/;
 
 /** The code of a touch holds 80 characters (`outcome_code`), and `:` with a currency adds four. */
@@ -155,8 +158,11 @@ function faultsOf(kind: TestKind): Fault[] {
     delivery: kind.delivery,
     watchedBy: kind.watchedBy,
   });
+  // The mode is that of the family the key names, so another one would never be asked.
+  const isMisnamed = isAutomationKey(key) && kind.family !== 'automation';
   return [
     ...found,
+    ...(isMisnamed ? [{ path: 'family', code: 'format' }] : []),
     ...twice(kind.acts, (i) => `acts[${i}]`),
     ...twice(
       kind.limits.map((limit) => limit.code),

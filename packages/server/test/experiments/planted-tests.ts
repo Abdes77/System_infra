@@ -2,7 +2,7 @@
 // that ended a month ago, thousands of units, an index row that is behind.
 import type { TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { pollUntil, withConn } from '@erp/db/testing';
 import { columnsOf, type TestRow } from '@erp/server/experiments';
 import { platformRow } from './platform-tests.ts';
 
@@ -119,3 +119,37 @@ export const deleteIndexRows = (tenantIds: readonly string[]) =>
   withConn('migrator', 'platform', (c) =>
     c.query('delete from platform.experiment_index where tenant_id = any($1::uuid[])', [tenantIds]),
   );
+
+/** Waits until a transaction waits for the one of the process `pid`. */
+export const waitsFor = (target: TestTenant['target'], pid: number) =>
+  withConn('migrator', target, (c) =>
+    pollUntil(async () => {
+      const [row] = await c.query<{ n: number }>(
+        `select count(*)::int as n from pg_stat_activity
+          where $1::int = any(pg_blocking_pids(pid))`,
+        [pid],
+      );
+      return (row?.n ?? 0) > 0;
+    }),
+  );
+
+/** All that a move may write in the database of the tenant, by table, in the order it was made. */
+export async function writtenFor(t: Where) {
+  const rowsOf = async (...tables: string[]) => {
+    const parts = tables.map((table) => `select to_jsonb(x) as r from ${table} x`);
+    const rows = await asTenantOwner<{ r: Record<string, unknown> }>(
+      t,
+      `select r from (${parts.join(' union all ')}) a where r ->> 'tenant_id' = ($1::uuid)::text
+        order by r ->> 'id'`,
+      [t.tenantId],
+    );
+    return rows.map(({ r }) => r);
+  };
+  return {
+    tests: await rowsOf('tenant.experiments'),
+    events: await rowsOf('tenant.experiment_events'),
+    applies: await rowsOf('tenant.experiment_applies'),
+    audits: await rowsOf('tenant.audit_log', 'tenant.audit_log_v2'),
+    outbox: await rowsOf('tenant.outbox', 'tenant.outbox_v2'),
+  };
+}

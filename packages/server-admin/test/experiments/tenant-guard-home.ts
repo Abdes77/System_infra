@@ -4,23 +4,30 @@
 import { type Actor, commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
-import type { Key, LimitSpec } from '@erp/experiment-rules';
+import type { Key, LimitSpec, Origin } from '@erp/experiment-rules';
 import type { Draw, Stage, TestInput } from '@erp/experiments';
 import {
+  applyTenantVersion,
   type By,
   type Confirm,
   columnsOf,
   createTenantTest,
+  declineTenantTest,
   forgetOpenTests,
   noteTenantUnits,
   readTenantTest,
+  registerTenantApply,
   replaceTenantDraft,
   setTenantShares,
   startTenantTest,
+  stopTenantTest,
   type TestRow,
   tenantArmFor,
+  undoTenantApply,
 } from '@erp/server/experiments';
 import { recheckStep } from '../../../server/src/experiments/steps/recheck.ts';
+import { tenantApplies } from '../../../server/src/experiments/tenant-applies.ts';
+import { setTenantVerdictsForTests } from '../../../server/src/experiments/tenant-verdict.ts';
 import { dbFaults } from '../../../server/test/experiments/faulty-db.ts';
 import { jobContext } from '../../../server/test/experiments/job-context.ts';
 import {
@@ -28,8 +35,14 @@ import {
   deleteIndexRows,
   plantTest,
 } from '../../../server/test/experiments/planted-tests.ts';
+import { dyingAfter } from './apply-kinds.ts';
 import type * as Home from './guard/home.ts';
-import { type PlacedRecord, StoredGuardHome, storyEvent } from './platform-guard-home.ts';
+import {
+  type ApplyMoves,
+  type PlacedRecord,
+  StoredGuardHome,
+  storyEvent,
+} from './platform-guard-home.ts';
 
 /** Who acts in a tenant: a staff member, or the system, which says what it is. */
 function actsAs(by: By): { actor: Actor; opts: { by?: 'ai' | 'kind' | 'watch' } } {
@@ -43,11 +56,16 @@ function actsAs(by: By): { actor: Actor; opts: { by?: 'ai' | 'kind' | 'watch' } 
 export class TenantGuardHome extends StoredGuardHome {
   readonly name = 'tenant';
   override readonly hasFresh = false;
+  protected override readonly target: TestTenant['target'];
   private readonly own;
+  /** Of the staff side, whose role alone may write the things in use of apply-kinds.ts. */
+  private readonly ofStaff;
 
   constructor(private readonly tenant: TestTenant) {
     super();
+    this.target = tenant.target;
     this.own = getTenantDb(tenant.tenantId);
+    this.ofStaff = getTenantDb(tenant.tenantId, 'admin');
   }
 
   /**
@@ -70,6 +88,74 @@ export class TenantGuardHome extends StoredGuardHome {
   override async read(id: string): Promise<Home.TestRead> {
     const test = await super.read(id);
     return { ...test, waived: test.waived.map((code) => code.replace(/\.(?=[A-Z]{3}$)/, ':')) };
+  }
+
+  private readonly moves: ApplyMoves = {
+    register: (kind, fns) => registerTenantApply(kind, fns),
+    unregister: (kind) => void tenantApplies.removeForTests(kind),
+    apply: (input, by, now) => {
+      const { actor, opts } = actsAs(by);
+      return applyTenantVersion(this.ofStaff, actor, { ...input, ...opts }, now);
+    },
+    undo: (applyId, reason, by, now) => {
+      const { actor, opts } = actsAs(by);
+      return undoTenantApply(this.ofStaff, actor, applyId, reason, { ...opts, now });
+    },
+    stop: (id, by, now) => {
+      const { actor, opts } = actsAs(by);
+      const why = { outcome: 'stopped', code: 'by_staff' } as const;
+      return stopTenantTest(this.ofStaff, actor, id, why, { ...opts, now });
+    },
+    decline: (id, by, now, rev) => {
+      const { actor, opts } = actsAs(by);
+      return declineTenantTest(this.ofStaff, actor, id, { ...opts, now, rev });
+    },
+    useVerdicts: (verdictOf) => setTenantVerdictsForTests(async (_db, id) => verdictOf(id)),
+    records: (kind, subject) =>
+      asTenantOwner<{ id: string; ref: string; by: Origin; undone: boolean }>(
+        this.tenant,
+        `select id::text as id, after ->> 'ref' as ref, by, undone_at is not null as undone
+           from tenant.experiment_applies
+          where tenant_id = $1::uuid and kind = $2 and subject = $3`,
+        [this.tenant.tenantId, kind, subject],
+      ),
+    refused: (kinds) =>
+      asTenantOwner<{ kind: string; subject: string }>(
+        this.tenant,
+        `select kind, subject from tenant.experiment_applies
+          where tenant_id = $1::uuid and undone_at is null and undo_refused_at is not null
+            and kind = any($2::text[])`,
+        [this.tenant.tenantId, kinds],
+      ),
+    killed: async (at, fn) => {
+      let isDead = false;
+      dbFaults.change = (change) => ({
+        ...change,
+        apply: async (tx) => {
+          if (isDead) throw new Error('the process is dead');
+          const dying = dyingAfter(tx, at === 'write' ? 1 : Number.POSITIVE_INFINITY);
+          try {
+            const result = await change.apply(dying.tx);
+            if (at === 'commit' || dying.writes() === 0) return result;
+            throw new Error('the process died before the end');
+          } finally {
+            isDead = dying.writes() > 0;
+          }
+        },
+      });
+      // Dead after the commit too: the platform hears nothing of the move.
+      dbFaults.indexPut = () => Promise.reject(new Error('the process is dead'));
+      await fn()
+        .catch(() => undefined)
+        .finally(() => {
+          dbFaults.change = null;
+          dbFaults.indexPut = null;
+        });
+      if (!isDead) throw new Error('nothing was written, so nothing was killed');
+    },
+  };
+  protected override applyMoves(): ApplyMoves {
+    return this.moves;
   }
 
   protected create = async (input: TestInput, by: By) => {

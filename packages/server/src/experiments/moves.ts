@@ -161,11 +161,17 @@ export function versionWithoutTest(
   return { key: 'a', ref, content, droppedAt: null, dropCode: null };
 }
 
-/** The registered kind of a test of `scope`, once the whole test holds for a start. */
-function checkedKind(scope: Scope, input: TestInput): TestKind {
-  const kind = testKind(input.kind);
+/** The registered kind `key`, or the refusal when nobody knows it or its tests live elsewhere. */
+export function kindOfHome(scope: Scope, key: string): TestKind {
+  const kind = testKind(key);
   if (!kind) throw new ExperimentError('unknown_kind');
   if (kind.scope !== scope) throw new ExperimentError('wrong_home');
+  return kind;
+}
+
+/** The registered kind of a test of `scope`, once the whole test holds for a start. */
+function checkedKind(scope: Scope, input: TestInput): TestKind {
+  const kind = kindOfHome(scope, input.kind);
   const { delivery, watchedBy } = kind;
   check({ ...input, delivery, watchedBy, state: 'running' });
   return kind;
@@ -617,6 +623,13 @@ export function returnMove(row: TestRow, code: string, by: By, now: Date, seen?:
   mustHaveSeen(row, seen);
   return endOf(row, 'returned', { outcome: 'returned', code }, { version: row.winner }, by, now);
 }
+
+/** The end of a test whose winner was watched for the whole time. */
+export const WATCHED = { outcome: 'applied', code: 'watched' } as const;
+
+/** Whether the test ended with its winner in use, so that ending it so again changes nothing. */
+export const isFinished = ({ state, outcome }: TestRow): boolean =>
+  state === 'ended' && outcome === 'applied';
 
 /**
  * The winner stays in use and is watched no longer. One that has to go back does not stay:

@@ -21,6 +21,8 @@ export function dying<T extends SqlRunner>(tx: T): T {
 export const dbFaults: {
   /** `apply` of every change dies before its second write statement. */
   killing: boolean;
+  /** Puts another change in the place of every one: a process that dies after a write of its choice. */
+  change: (<T>(change: Change<T>) => Change<T>) | null;
   /** Answers instead of the platform when an index row is written. */
   indexPut: PlatformApi['experiment_index_put'] | null;
   /** Answers instead of the platform when a touch is counted. */
@@ -33,6 +35,7 @@ export const dbFaults: {
   asked: string[] | null;
 } = {
   killing: false,
+  change: null,
   indexPut: null,
   touch: null,
   note: null,
@@ -68,11 +71,13 @@ const counted = (api: PlatformApi, asked: string[]): PlatformApi =>
 export function faultyDb(real: typeof import('@erp/db')): typeof import('@erp/db') {
   return {
     ...real,
-    commitChange: <T>(db: TenantDb, change: Change<T>) =>
-      real.commitChange(
+    commitChange: <T>(db: TenantDb, given: Change<T>) => {
+      const change = dbFaults.change?.(given) ?? given;
+      return real.commitChange(
         db,
         dbFaults.killing ? { ...change, apply: (tx) => change.apply(dying(tx)) } : change,
-      ),
+      );
+    },
     platformApi: (...args) => {
       const api = real.platformApi(...args);
       const { indexPut, touch, note, unreadable, asked } = dbFaults;
