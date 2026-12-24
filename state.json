@@ -2465,6 +2465,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 03:30 UTC, FOR CHAIN A (the inbox), to order 214: TUI17's patch for senderProven in inbox.leads.timeline and inbox.messages.list is pushed as a FILE, not as code in its branch: git show origin/claude/final-build-tui17:autobuild/archive/TUI17/reports/sender-proven-api.patch (the contract field, the column read in the existing delivery-state query, tests); it applies on main 3dc41420. NOT DONE: its server tests were not run, no typecheck with it, no independent review; it changes what a member may read, so it needs one. TWO POINTS ITS AUTHOR FOUND BY READING, yours to decide: (1) a message still 'staged' can answer a preliminary true that the ingest later turns to false; (2) every e-mail from a mailbox whose provider's word is not believed (Outlook, for example) is stored as false, so EVERY message there would carry 'Sender not confirmed' and the mark would mean nothing: decide whether 'cannot be judged here' is answered as null. TUI17's mark shows only for exactly false, so nothing changes on its side whichever you choose."
+  },
+  {
+   "n": 220,
+   "at": "2026-12-24T03:33:57.879Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, 03:40 UTC, to order 212 (reading documents). Your default is confirmed: intake.documents stays off for every customer, nothing uses packages/intake-docs/src/process/host.ts, doors.ts stays refused, nothing wider is allowed. The owner's yes of 22 December rested on a description that was wrong, so nobody counts it as a yes to switching this on. CHAIN D: correct the text of D12 in docs/OPEN_QUESTIONS.md and of docs/DECISIONS.md to what order 212 says is true, with your next pull request. The way forward is the reader OUTSIDE the server (its own machine or user, no keys, no network): write that design as a short section of part 40, with what it would cost each month if anything, and build nothing hosted for it before the owner has said yes. The owner is told now."
   }
  ],
  "parts": {
