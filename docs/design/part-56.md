@@ -56,19 +56,19 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 ### 2.3 Ordering a unit online
 
-**D17. The order holds the unit from the moment the buyer goes to pay.** Under the lock of the unit one buyer gets the hold; a second one reads "Somebody is ordering this one right now". The hold ends after 70 minutes without payment (the payment page lives 60), else at the company's answer, at the latest after the time the company set (default 48 hours, at most 5 days).
+**D17. The order holds the unit from the moment the buyer goes to pay.** Under the lock of the unit one buyer gets the hold; a second one reads "Somebody is ordering this one right now". The hold ends after 110 minutes without payment (the address makes a payment page for 60 minutes and the page lives up to 35 more), earlier when the page has expired; after payment it ends at the company's answer, at the latest after the time the company set (default 48 hours, at most 5 days). **Nothing is held before the buyer has typed the code that was sent to his e-mail address**, and one address has one open order: else a stranger could block the whole stock.
 
 **D18. Money is taken and given back, not reserved on the card.** A reservation on a card lapses after days we do not control, and part 45's payments know none. The company chooses per unit or for all: a deposit (default), the whole price up to the payment provider's largest amount, or nothing (invoice or financing). *Approve* turns the money into money held (TFIN6, `security`) for the coming invoice; *decline*, or no answer in time, pays back everything at once. The platform never has the money (part 45, D13).
 
-**D19. Paying back without a person is one narrow door.** `refundPayment` asks for a member. Time running out has none. A function of its own, `refundWhole(tx, { paymentId, because: 'order_expired' | 'unit_gone' })`, gives back the whole payment once, only for the purpose `unit_order`, only when the order is in the state `expired` or `lost`, to the card that paid. Its review is a money review on Fable.
+**D19. Paying back without a person is one narrow door.** `refundPayment` asks for a member. Time running out has none. A function of its own, `refundWhole(tx, { paymentId, because: 'order_expired' | 'unit_gone' | 'order_declined' | 'order_withdrawn', by })`, gives back the whole payment once, only for the purpose `unit_order`, only for an order that is over (`expired`, `lost`, `declined`, `withdrawn`) **and was never approved**, to the card that paid; the database refuses every other row. *Decline* uses it too, in the member's name and in the same change, because `refundPayment` commits by itself and a crash between the two would keep the money. After the approval only a member pays back (`onlineOrders.payBack`). Its review is a money review on Fable.
 
 **D20. The terms are frozen at the press.** What the buyer saw (unit, price, extras, delivery, right of withdrawal, the text) is one document with a hash in the order; a price changed a second later changes nothing for him. Orders use the withdrawal function of part 45's shop.
 
-**D21. Who the buyer is.** An e-mail address is confirmed always. A check of identity by an outside service is an adapter with a stand-in and part 52's customer check (TSAL13): until a contract exists the company checks by hand before it approves. No national identity number is asked for on the page.
+**D21. Who the buyer is.** An e-mail address is confirmed always, by a code before the order (D17). A check of identity by an outside service is an adapter with a stand-in and part 52's customer check (TSAL13): until a contract exists the company checks by hand before it approves. No national identity number is asked for on the page.
 
 **D22. Delivery by distance in zones the company draws.** A zone is a list of countries and beginnings of postal codes with a price, or "ask us". A price per kilometre needs a supplier of distances: an adapter with a stand-in, off. *Rejected:* distances from an open list of places: its licence is none of those `CLAUDE.md` allows.
 
-**D23. One register of channels closes them all.** `registerUnitChannel({ key, close, state })`. When a unit is held for a sale, reserved or sold, one job per open channel closes it, tried again until it answers, and shown on the unit ("Where it is offered"). What a unit's state is, is decided by parts 48 and 52 alone; a channel never decides. The own website needs no job (D1).
+**D23. One register of channels closes them all.** `registerUnitChannel({ key, close, state })`. When a unit is held for a sale or an offer, reserved, sold, handed to somebody else or taken off sale, one job per open channel closes it, tried again until it answers, and shown on the unit ("Where it is offered"). An order on the payment page closes nothing, else a stranger who never pays would empty every marketplace; a paid one closes (`closeUnitChannels`). A channel can say which holds it lives with (`keepsOn`): an auction's own hold does not close its listing. When a unit is free again nothing opens by itself; whoever opened the listing is told. What a unit's state is, is decided by parts 48 and 52 alone; a channel never decides. The own website is a channel without a row and needs no job (D1).
 
 ### 2.4 Between companies
 
@@ -86,13 +86,13 @@ This is the fork that matters most in this part. The owner's rules: off until th
 
 **D25. A company writes only into itself; the other side fetches.** The server never opens another tenant's database handle because of the market. What happens on a listing is noted in `platform.market_news` for the company it concerns; that company's own job, `market.news`, reads its news and writes them into its own tenant with one `commitChange`. So every job of a tenant still touches that tenant only, and the isolation suite's rule for jobs stays as it is. The one other way in is a visitor of the *public* marketplace, whose enquiry goes to the seller like the form of a website: the listing names the tenant as a host name does (D37).
 
-**D26. One door.** `packages/server/src/market/door.ts` is the only file that calls `platformApi().market*`. Each of its functions takes the `TenantDb` of the request or job and passes **its** tenant id; none has a tenant id among its arguments. The check `market-door` refuses the names `market_` and `platformApi().market` anywhere else, and in the door any argument named like a tenant. The functions in the database trust the id they get (as all of `platform_api` do, tenancy.md section 3), and check everything else themselves: both sides members, not stopped, terms accepted, the listing's state, who may see which column.
+**D26. One door.** `packages/server/src/market/door.ts` is the only file that calls `platformApi().market*`. Each of its functions takes the `TenantDb` of the request or job and passes **its** tenant id; none has a tenant id among its arguments. Visitors of the public marketplace have no tenant; for them the door has a second, closed list of functions, named one by one in the check, that take a `ref` and nothing else about whom it concerns. The check `market-door` refuses the names `market_` and `platformApi().market` anywhere else, and in the door any argument named like a tenant. The functions in the database trust the id they get (as all of `platform_api` do, tenancy.md section 3), and check everything else themselves: both sides members, not stopped, terms accepted, the listing's state, who may see which column.
 
 **D27. No answer says who.** No function returns a tenant id. A company is known on the market by `ref`, a random id of its membership; a listing by its own `ref`; a bidder by a number that counts only within that listing ("Bidder 3"). The seller's name is shown unless the listing hides it (then only country and region, until the deal). A bidder's name is shown to nobody but, for the winner, the seller. Refusals do not say why when the reason is another company ("This listing is not available").
 
-**D28. The consent is a row, given by a person of the company.** `tenant.market_consents`, only ever added: which of the two switches, on or off, who, when, the version and the hash of the terms he read. Turning on asks for: the grant `manageMembers`; a real member (`actor.userId`, no `staffId`); no preview; a sign-in not older than 15 minutes (`freshContext`); the tick under the terms, never ticked beforehand. A key, a workflow, an automation and the assistant cannot reach the procedure: it is not `publicApi`, it is `never` in the assistant's list, and it exists nowhere else. Turning **off** asks for `manageMembers` only, always works, also when the company does not pay, and is never refused for a deal that is open.
+**D28. The consent is a row, given by a person of the company.** `tenant.market_consents`, only ever added: which of the three switches (`trade`, `public`, `private`), on or off, who, when, the version and the hash of the terms he read. Turning on asks for: the grant `manageMembers`; a real member (`actor.userId`, no `staffId`); no preview; a sign-in not older than 15 minutes (`freshContext`); the tick under the terms, never ticked beforehand. A key, a workflow, an automation and the assistant cannot reach the procedure: it is not `publicApi`, it is `never` in the assistant's list, and it exists nowhere else. Turning **off** asks for `manageMembers` only, always works, also when the company does not pay, and is never refused for a deal that is open.
 
-**D29. The database refuses what the code should not do.** `platform.market_members` says who is on; it is what every reading function asks. A trigger lets `trade_on` or `public_on` become true only (1) when the session is the app's role `erp_client`, never `erp_admin`, `erp_migrator` or a job of staff, and (2) with the id of a consent that was not used before. Staff can only ever set `stopped_at`. So a plan, an override, a script of staff or a template that "turns it on" gets an error, and the test tries each of them.
+**D29. The database refuses what the code should not do.** `platform.market_members` says who is on; it is what every reading function asks. A trigger lets `trade_on`, `public_on` or `private_on` become true only (1) when the session is the app's role `erp_client`, never `erp_admin`, `erp_migrator` or a job of staff, and (2) with the id of a consent that was not used before. Staff can only ever set `stopped_at`. So a plan, an override, a script of staff or a template that "turns it on" gets an error, and the test tries each of them.
 
 **D30. The feature key makes the switch visible, nothing more.** `market.trade` in a company's plan shows the page *Trade with other companies* in the settings. With the key and without the consent nothing is shown, listed or fetched. The keys begin with `market.`, which part 48 already refuses in packs, installs and signup links (its section 5). They are not in the lists of what tests (part 43) and automations (part 44) may vary.
 
@@ -108,9 +108,9 @@ This is the fork that matters most in this part. The owner's rules: off until th
 
 **D36. One deal per listing, one settlement per deal.** `platform.market_deals` has a unique key on the listing. Each company settles in its own tenant, by its own job, with a key made from the deal: the seller gets a sale with a draft invoice (part 52), the buyer a purchase case that is agreed (part 49). Nothing is posted by itself. Both get the same confirmation document with the same hash, each other's legal details, and the buyer now gets the identifier and the full facts. The buyer pays the seller directly. **No fee**: the calculation of a fee exists as data with the value nothing, it is written into the deal, and nothing charges it (C56-1).
 
-**D37. The public marketplace is a second consent and a second choice per listing.** It has an address of the platform's own, served by `apps/site`, and its functions read only listings of members with `public_on` that are marked `public`. An enquiry is written straight into the seller's tenant and nowhere else; the platform keeps a number per listing and day. The page says who the seller is, that he is a company, how the order of the list is made (newest first, nothing can be bought), and has *Report this*.
+**D37. The public marketplace is a second consent and a second choice per listing.** It has an address of the platform's own, served by `apps/site`, and its functions read only listings of members with `public_on` that are marked `public`. An enquiry is written straight into the seller's tenant and nowhere else; the platform keeps a number per listing and day. A listing can be `public` only with the seller's name shown, a fixed price and a price with tax; auctions stay between companies (a lawyer confirms the rest, 12.TSHO-2). The page says who the seller is, that he is a company, how the order of the list is made (newest first, nothing can be bought), and has *Report this*.
 
-**D38. Private sellers: closed offers, and the seller's name only for the one he picks.** A person describes a unit with photos and confirms his e-mail address. Members that want it (a tick of its own in the settings, asked with the consent) see the facts and the region, and each gives one offer that no other company sees. After 7 days, or earlier, he picks one or none. Only the picked company gets his contact details, as a purchase case. Everything else is deleted 30 days after the end.
+**D38. Private sellers: closed offers, and the seller's name only for the one he picks.** A person describes a unit with photos and confirms his e-mail address. Members that want it (a tick of its own in the settings, asked with the consent) see the facts and the region, and each gives one offer that no other company sees. After 7 days, or earlier, he picks one or none. Seven days for offers, one final offer per company; he may choose until day 14. Only the picked company's own job can fetch his contact details, once, into a purchase case (D25). Everything else is deleted 30 days after the end; only while a report or an appeal is open the facts stay, at most 6 months, never the person's details.
 
 **D39. Outside text is data.** A listing, an offer's message or an enquiry is another company's text. It is shown as text, goes to a model only marked as somebody else's words, and never into a search of records, a total, a figure or a valuation of the reader's company. `market-door` also refuses an import of the market in `packages/server/src/{buying,figures,search,assistant}` except the assistant's list of actions.
 
@@ -130,18 +130,20 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 5605 | `tenant.showroom_alerts` | `id`, `email`, `kind` (`price`, `search`), `unit_id`, `search jsonb`, `language`, `token_hash`, `state` (`waiting`, `on`, `ended`), `last_price_minor`, `sent_at`, `expires_at` | keep | TSHO2 |
 | tenant 5607 | `tenant.showroom_uploads` | pictures a visitor sent before he pressed *Send*: `id`, `ticket_id`, `file_id`, `state`, `expires_at` (1 day) | transient | TSHO3 |
 | tenant 5608 | `tenant.showroom_estimates` | what a visitor was told: `id`, `entry_id`, `low_minor`, `high_minor`, `currency`, `method`, `at` | keep | TSHO3 |
-| tenant 5610 | `tenant.unit_channels` | `unit_id`, `channel` (key), `ref`, `state` (`open`, `closing`, `closed`, `failed`), `tries`, `error_code`, `since`, `why` | keep | TSHO13 |
+| tenant 5610 | `tenant.unit_channels` | `unit_id`, `channel` (key), `ref`, `state` (`open`, `closing`, `closed`, `failed`), `tries`, `next_try_at`, `error_code`, `since`, `why`, `opened_by`, `free_since`, `rev` | keep | TSHO13 |
 | tenant 5612 | `tenant.rt_online_order` (record type `online_order`) | section 4.5 | keep | TSHO5 |
+| tenant 5614 | `tenant.online_order_starts` (address, unit, hash of the code), `tenant.online_order_links` (`token_hash`, `order_id`, `until`) | before the press; the buyer's own page | transient, keep | TSHO5 |
+| tenant 5615, 5616 | columns: `because` on `tenant.payment_refunds` with a guard, `online_pay` on `tenant.showroom_choices` | D19, D18 | as the tables | TSHO5 |
 | tenant 5613 | `tenant.online_order_events` | `order_id`, `seq`, `from`, `to`, `at`, `by_kind`, `key`; insert only | keep | TSHO5 |
 | tenant 5618 | `tenant.showroom_embeds` | `id`, `key` (unique), `site_id`, `origins text[]`, `what` (`list`, `campaign`, `offer_unit`), `settings`, `on` | restore | TSHO9 |
-| platform 5620 | `platform.market_members` | `tenant_id` (key), `ref`, `trade_on`, `trade_consent`, `trade_at`, `public_on`, `public_consent`, `public_at`, `private_on`, `terms_version`, `terms_until`, `stopped_at`, `stopped_reason`, `profile jsonb`, `rev`; the trigger of D29 | keep | TSHO7 |
+| platform 5620 | `platform.market_members` | `tenant_id` (key), `ref`, `trade_on`, `trade_consent`, `trade_at`, `public_on`, `public_consent`, `public_at`, `private_on`, `private_consent`, `private_at`, `terms_version`, `terms_until`, `stopped_at`, `stopped_reason`, `profile jsonb`, `rev`; the trigger of D29 | keep | TSHO7 |
 | platform 5621 | `platform.market_listings` | `id`, `tenant_id`, `ref`, `kind` (`price`, `auction`), `doc`, `sha256`, the columns searched (`class_key`, `maker_norm`, `model_norm`, `model_year`, `usage_amount`, `usage_measure`, `price_minor`, `currency`, `price_eur_minor`, `country`, `region`, `words`), `show_name`, `public`, `state` (`live`, `held`, `agreed`, `withdrawn`, `ended`, `cancelled`), `why`, `unit_mark` (D42), `published_at`, `until`, `rev` | keep | TSHO7 |
 | platform 5621 | `platform.market_pictures` | `listing_id`, `n`, `key`, `widths`, `sha256` | keep | TSHO7 |
 | platform 5622 | `platform.market_offers` | `id`, `listing_id`, `buyer`, `bidder_no`, `amount_minor`, `currency`, `message`, `state` (`open`, `accepted`, `declined`, `taken_back`, `expired`, `void`), `until`, `key`, `at` | keep | TSHO7 |
 | platform 5622 | `platform.market_deals` | `id`, `listing_id` (unique), `seller`, `buyer`, `how` (`offer`, `auction`), `amount_minor`, `currency`, `price_tax`, `terms jsonb`, `sha256`, `fee_minor` (0), `state` (`agreed`, `handed_over`, `done`, `cancelled`, `disputed`), `seller_state`, `buyer_state`, `agreed_at` | keep | TSHO7 |
 | platform 5623 | `platform.market_news` | `seq`, `tenant_id`, `kind`, `listing_id`, `offer_id`, `deal_id`, `wanted_id`, `at`; deleted after 30 days | keep | TSHO7 |
 | platform 5623 | `platform.market_wanted` | `id`, `tenant_id`, `ref`, `doc`, the columns matched, `state`, `until` | keep | TSHO7 |
-| tenant 5624 | `tenant.market_consents` | `id`, `what` (`trade`, `public`), `on`, `user_id`, `at`, `terms_version`, `terms_sha256`; insert only, by trigger | keep | TSHO7 |
+| tenant 5624 | `tenant.market_consents` | `id`, `what` (`trade`, `public`, `private`), `on`, `user_id`, `at`, `terms_version`, `terms_sha256`; insert only, by trigger | keep | TSHO7 |
 | tenant 5624 | `tenant.market_moves` | the journal of what this company does on the market: `id` (= the key at the platform), `kind`, `body`, `state` (`started`, `done`, `refused`), `answer`, `at` | keep | TSHO7 |
 | tenant 5624 | `tenant.market_cursor` | `seq` | keep | TSHO7 |
 | tenant 5625 | `tenant.rt_market_listing`, `rt_market_offer`, `rt_market_wanted`, `rt_market_deal` (record types of the same names) | the company's own side, section 4.6; written by the system only | keep | TSHO7 |
@@ -151,7 +153,7 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | platform 5643 | `platform.market_year` | per seller and quarter: number of deals, sum per currency, fee | keep | TSHO17 |
 | tenant 5650 | `tenant.market_enquiries` | `id`, `listing_id`, `answers`, `state`, `lead_type_id`, `lead_id`, `at` | keep | TSHO6 |
 | platform 5651 | `platform.market_days` | `listing_id`, `day`, `views`, `enquiries` | keep | TSHO6 |
-| platform 5657 | `platform.market_requests`, `market_request_pictures`, `market_request_offers` | a private person's unit, his contact details apart from the facts, the companies' offers | keep | TSHO16 |
+| platform 5657 | `platform.market_requests`, `market_request_people`, `market_request_links`, `market_request_mails`, `market_request_pictures`, `market_request_offers` | a private person's unit, his contact details apart from the facts, the companies' offers | keep | TSHO16 |
 | tenant 5663 | `tenant.showroom_days`, `tenant.showroom_searches`, `tenant.showroom_chat_days` | sums per day: views, opened pictures, favourites, enquiries per unit; filters, count, without a hit; questions of the chat by subject, answered or handed over | keep | TSHO10 |
 | tenant 5670 | `tenant.work_bookings` | `id`, `service_id`, `order_id`, `token_hash`, `starts_at`, `ends_at`, `branch_id`, `entry_id`, `state` | keep | TSHO11 |
 
@@ -159,7 +161,7 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 
 **D42. The same unit offered by two companies.** At publishing the server sends `unit_mark`, a keyed hash (HMAC with `MARKET_MARK_KEY`) of the normalised main identifier. The publisher is told so. It is compared at publishing; a second live listing with the same mark by another member is *held* until staff have looked. The mark is never in an answer to a company, and only "same unit" is shown to staff, not the identifier.
 
-**How long things are kept.** A listing that is over: its copy, pictures, offers and bids 90 days, then only the row without `doc`. A deal: until both sides are done and 90 days more, then without papers; the companies have their own. `market_year` 7 years (a duty to report may ask for it, 12.TSHO-3). Orders: as sales. Enquiries: as leads.
+**How long things are kept.** A listing that is over: its copy, pictures, offers and bids 90 days, then only the row without `doc`. A deal: until both sides are done and 90 days more, then without papers; the companies have their own. `market_year` 7 years, also when the company is deleted, which its certificate then says (a duty to report may ask for it, 12.TSHO-3). A report's copy of a listing: 6 months after the measure, as long as an appeal is possible. Orders: as sales. Enquiries: as leads.
 
 ## 4. Server and API
 
@@ -208,19 +210,20 @@ Part `offer_unit`: what (class, the fields of the pack's section `buying`), usag
 
 ### 4.5 Ordering a unit online (TSHO5, TSHO13)
 
-States of `online_order`, a system column: `started` → `paying` → `waiting` → `approved` → `sold`; ends: `lapsed` (not paid in time), `declined`, `expired`, `lost` (the unit went although it was held: a person overrode it), `withdrawn` (by the buyer), `cancelled` (the sale fell through).
+States of `online_order`, a system column: `paying` → `waiting` → `approved` → `sold`; ends: `lapsed` (not paid in time), `declined`, `expired`, `lost` (the unit went although it was held: a person overrode it), `withdrawn` (by the buyer), `cancelled` (the sale fell through). Beside it `money` says where the money is. **The full table of events, with late, double, slow and differing payments, disputes and refused refunds, is Q56.510 in `autobuild/specs/TSHO5/SPEC.md`**; the main ones:
 
 | Event | In one change | Then |
 | --- | --- | --- |
-| Buyer presses *Order with obligation to pay* | entry stored, terms frozen (D20), `holdUnit` (`online_order`, 70 min), order `paying`, `preparePayment` | the payment page; without payment by choice: `waiting` at once |
-| "paid" | order `waiting`, hold until the deadline | mail to the buyer, notice to those who may approve |
-| "paid" after the hold ended | hold tried again; if taken, order `lost` | `refundWhole` |
-| *Approve* | order `approved`, `openSaleInChange` (part 52), payment to money held (`receiveAdvance`, `security`) | mail; the sale goes on in part 52 |
-| *Decline* with a reason | order `declined`, hold released | `refundPayment` in the member's name |
-| Deadline | order `expired`, hold released | `refundWhole` |
-| Withdrawal before the delivery | order `withdrawn`; sale cancelled when there is one | refund by the shop's rules (TWS10) |
+| Buyer presses *Order with obligation to pay*, his address proven by a code | entry stored, terms frozen (D20), `holdUnit` (`online_order`, 110 min), order `paying`, `preparePayment` | the payment page; without payment by choice: `waiting` at once |
+| "paid" | order `waiting`, hold until the deadline, `closeUnitChannels` | mail to the buyer, notice to those who may approve |
+| "paid" after the hold ended | hold tried again; if taken, order `lost`, `refundWhole` | mail |
+| *Approve* | order `approved`, `openSaleInChange` (part 52, takes the hold over), payment to money held (`requestAdvanceInChange`, `receiveAdvanceInChange`, `security`) | mail; the sale goes on in part 52 |
+| *Decline* with a reason; the deadline; a withdrawal before the answer | order `declined`, `expired` or `withdrawn`, hold released, `refundWhole` | mail |
+| Withdrawal after the approval | order `withdrawn`; `cancelSaleInChange` | a person pays back (`onlineOrders.payBack`), reminded after 7 and 12 days |
 
-`onlineOrders.list`, `.get` (read), `.approve`, `.decline` (named action `decide`; always), `.setTerms` (`config.edit.data`; always). Which units: setting per branch, `online` per unit (D3), never without a price, a picture and, for a consigned unit, part 49's `consignmentOf`. Accessories are products of the shop (TWS10). `registerUnitChannel` (TSHO13): `packages/server/src/units/channels.ts`, with `openUnitChannel(c, { unitId, channel, ref })`, `unitChannels(ctx, unitId)`; job `units.channels.close { unitId, channel }` on `unit.state.changed` and `unit.hold.changed`; panel *Where it is offered*.
+**Locks**, everywhere in this order: payment, order, units, hold, sale, advance.
+
+`onlineOrders.list`, `.get` (read), `.approve`, `.decline`, `.payBack` (named action `decide`; always; the last two with a sign-in of 15 minutes), `.setTerms` (`config.edit.data`; always). Which units: setting per branch, `online` per unit (D3), never without a price, a picture and, for a consigned unit, part 49's `consignmentOf`. Accessories are products of the shop (TWS10). `registerUnitChannel` (TSHO13): `packages/server/src/units/channels.ts`, with `openUnitChannel(c, { unitId, channel, ref })`, `closeUnitChannels(c, { unitId, why })`, `unitChannels(ctx, unitId)`; job `units.channels.close { unitId, channel }` on `unit.state.changed` and `unit.hold.changed`; panel *Where it is offered*.
 
 ### 4.6 The market (TSHO18, TSHO7)
 
@@ -277,12 +280,12 @@ A person who is a member of the seller's company and bids for another is not ref
 
 ### 4.9 Moderation (TSHO17), the public side (TSHO6), private sellers (TSHO16)
 
-- **Reports** by a member, a visitor or a check: reason from a list, text, on a listing, an offer, a wanted list, a private request or a company. **Measures** (staff permission `market.moderate`, new): *hold*, *take down*, *stop the company*, *release*; each with a reason that the company reads and the ground (terms or law); a repeated reason makes the page propose the stop. **Appeals**: one per measure within 6 months, decided by another member of staff than the one who took it. A stop withdraws everything; when it is lifted the company publishes again itself, staff never publish. A dispute about a deal: staff read what both wrote, may give advice and stop a company, and never change a deal, money or a record.
+- **Reports** by a member, a visitor or a check: reason from a list, text, on a listing, an offer, a wanted list, a private request or a company. **Measures** (staff permission `market.moderate`, new): *hold*, *take down*, *stop the company*, *release*; each with a reason that the company reads and the ground (terms or law); a repeated reason makes the page propose the stop. **Appeals**: one per measure within 6 months, decided by another member of staff than the one who took it; when nobody else holds `market.moderate`, by the same one, which is stored and told to the company. A stop withdraws everything; when it is lifted the company publishes again itself, staff never publish. A dispute about a deal: it is a report of kind `deal` (`market.reports.make`), staff read what both wrote, may give advice and stop a company, and never change a deal, money or a record.
 - **Checks at publishing** (no model): words and patterns of a list, contact details, the mark of D42, a price below a tenth or above ten times the middle of like listings, more than 200 new ones a day. A hit *holds* the listing and says so.
-- **The stop for all**: `defineModuleStop` with the keys `market`, `market.auctions`, `market.public` (TBUY6), asked by the door itself. A stop lengthens running auctions by its duration when it is lifted.
+- **The stop for all**: `defineModuleStop` with the keys `market`, `market.auctions`, `market.public` (TBUY6), asked by the door itself; `market` and `market.public` are declared without features, because a stop with features refuses every changing procedure and *Turn off* must always work (D28). A stop lengthens running auctions by its duration when it is lifted.
 - **Yearly figures** (`market_year`): per seller, quarter, currency: number and sum of deals, with the legal details of the profile. A report to a tax authority is made by a person from the export (12.TSHO-3).
-- **The public marketplace** (`apps/site`, host `MARKET_HOST`; without the variable it does not exist): search, a listing, the seller's listings, *Ask the seller*, *Report this*, how the list is ordered, terms, privacy. Functions `market_public_search`, `_get`, `_picture`, `_seller`. The enquiry: door of TWS18, then `marketEnquiry(ref, …)`, which asks `market_enquiry_target(ref)` (listing to tenant, given to this one function), opens that tenant and writes with `commitChange`; the lead comes from the job as for a form. The same answer whether it worked or not.
-- **Private sellers**: D38; tables apart, the contact details in one column group that only `market_request_pick` hands out. Members' page *Offers wanted* with `market.requests.*`. The person's own pages are the link in his mail (a token of 32 bytes, only its hash stored).
+- **The public marketplace** (`apps/site`, host `MARKET_HOST`; without the variable it does not exist): search, a listing, the seller's listings, *Ask the seller*, *Report this*, how the list is ordered, terms, privacy. Functions `market_public_search`, `_get`, `_picture`, `_seller`. The enquiry: door of TWS18, then `marketEnquiry(ref, …)`, which asks `market_enquiry_target(ref)` (listing to tenant, given to this one function), opens that tenant and writes with `commitChange`; the lead comes from the job as for a form. The visitor reads "If this listing is still there, the seller has your question now"; a failure of ours is said and keeps what was typed. An enquiry that could not be bound to a listing of ours waits on the page of our listings (`market.enquiries.list`, `.accept`, `.discard`).
+- **Private sellers**: D38; tables apart, the contact details in a table of their own (`market_request_people`) that only `market_request_won` hands to the picked company's job and that the mail task reads. `apps/site` holds no key for mail: a task of the client app sends the mail and makes the token at that moment. Members' page *Offers wanted* with `market.requests.*`. The person's own pages are the link in his mail (a token of 32 bytes, only its hash stored).
 
 ### 4.10 Feature keys (all off, in no plan)
 
@@ -342,7 +345,7 @@ Nothing until their company has the keys. Then: a page *Showroom* and a tab *Whe
 | 5,000 tenants | A company's showroom reads its own index. The market: 1,000,000 listings of 5,000 members, all by index; news only for tenants that have some | KSHO1, KSHO8 |
 | A job killed half-way or run twice | Every act on the market, order, booking and answer has an id fixed before; the platform answers a repeated key the same | KSHO5, KSHO9, KSHO11, KSHO12 |
 | Cost to the app's normal pages | No code of the showroom or market in the first load; nothing asked without the key; the index's job is one more per change of a unit | KSHO14 |
-| Off without a deployment | One company: its admin, its keys, a stop by staff. All: the stop keys, at most 10 seconds | KSHO7 |
+| Off without a deployment | One company: its admin, its keys, a stop by staff. All: the stop keys (`market`, `market.auctions`, `market.public`, `online_orders`), at most 10 seconds | KSHO7 |
 
 ## 9. Tests and measurements
 
@@ -380,7 +383,7 @@ showroomAddress(db, unitId): Promise<string | null>;                      // par
 showroomList, showroomUnit, showroomByIds;                                 // for anything a visitor sees; nobody else reads units for visitors
 registerShowroomContent(read);                                             // part 51
 registerItemSource(key, source);                                           // any part with one page per thing
-registerUnitChannel({ key, title, close(c: JobContext, i: { unitId; ref }): Promise<'closed' | 'again'>, state }); openUnitChannel(c, …); unitChannels(ctx, unitId);   // part 51 (TLST6)
+registerUnitChannel({ key, title, keepsOn?, close(c: JobContext, i: { unitId; ref }): Promise<'closed' | 'again'>, state }); openUnitChannel(c, …); unitChannels(ctx, unitId);   // part 51 (TLST6)
 freeWorkTimes, bookWork;                                                   // packages/server/src/work/outside.ts
 ```
 
@@ -406,13 +409,13 @@ freeWorkTimes, bookWork;                                                   // pa
 | TSHO4 | Offers accepted or declined by the signed-in customer | TSAL17, TUI23 | 6 |
 | TSHO11 | Services booked online with price, place and time | TWRK2, TWRK3, TWS8 | 13 |
 | TSHO12 | Partner companies ask for jobs | TWRK1, TUI23 | 9 |
-| TSHO5 | One unit ordered online, held until approved or paid back | TSHO1, TSHO13, TSAL10, TSAL13, TFIN10, TWS10 | 18 |
+| TSHO5 | One unit ordered online, held until approved or paid back | TSHO1, TSHO13, TSAL10, TSAL13, TFIN10, TWS10 | 19 |
 | TSHO7 | Trade between companies: consent, published copies, offers, wanted lists | TSHO18, TSHO13, TIP3, TIP8, TBUY6, TWS18 | 20 |
 | TSHO14 | Auctions | TSHO7 | 14 |
 | TSHO15 | One settlement per deal | TSHO7, TSAL10, TBUY1 | 13 |
-| TSHO17 | Reports, stops, appeals, yearly figures | TSHO7 | 13 |
+| TSHO17 | Reports, stops, appeals, yearly figures | TSHO7 | 14 |
 | TSHO6 | The public marketplace | TSHO7, TSHO17, TWS1, TWS8 | 15 |
-| TSHO16 | Private sellers get offers from several companies | TSHO6, TBUY1 | 13 |
+| TSHO16 | Private sellers get offers from several companies | TSHO6, TSHO3 | 13 |
 
 2. **What can start today**: TSHO18. Then, with `--early`: the pure package `@erp/showroom` (TSHO1S01), the designs (TSHO2S01), the layouts of signs (TSHO8S01).
 3. **TSHO1 does not need TLST5** (D7). **TSHO4 needs neither T20D nor TPREP4**: the link is part 52's (TSAL17). **TSHO7 needs neither TSHO1 nor TSAL4**: it is not about the website, and a deal is confirmed by a document both have, not by a signature; TSAL1 comes with TSHO13. **TSHO5 needs TFIN10** (part 53, section 11), and TLST6 is no need: it registers as a channel. **TSHO6 does not need TSHO5**: nothing is bought there. **TSHO3 does not need the visitors' figures** (TSHO10 does).
@@ -437,6 +440,8 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-51-2 | TLST5 | `registerShowroomContent` for its channel `website` | the unit's own text |
 | A56-45-1 | TWS1 | the query of a request reaches a loader; a page with a source; a header rule per route | TSHO1's and TSHO9's steps add them, with TWS1's tests unchanged |
 | A56-45-2 | TWS9 | `refundWhole` (D19) | TSHO5 adds it, reviewed as money |
+| A56-45-3 | TWS10 | its withdrawal page takes other kinds of order (`registerWithdrawal`) | TSHO5 adds it |
+| A56-53-1 | TFIN6 | `requestAdvanceInChange` beside `requestAdvance` | TSHO5 takes the inside out, tests of TFIN6 unchanged |
 | A56-48-1 | TIP1, TIP8 | `market` in the list of modules, marked "by consent only"; refused in packs, signup links and staff installs | TSHO7 adds the mark |
 | A56-54-1 | part 54 | additive types in the layer `work`; `work/outside.ts` inside its folder | TSHO11 adds them |
 | A56-59-1 | TUI23 | the customer portal's pages have a place for *Offers* and *Requests* | those two steps wait |
@@ -506,7 +511,7 @@ A screen is built with its feature (rule 16 of `autobuild/RULES.md`); none is le
 
 **16. Publish** (TSHO7; `BlockForm`), a drawer from the panel `market_listing` (order 48) on `unit`: which facts and pictures, price or auction, show our name, public too; *Preview* is the listing exactly as others get it; *Publish*. A telephone number in a text is marked and stops the button. `e2e/market-publish.spec.ts`.
 
-**17. Our listings, offers and wanted lists** (TSHO7; `LeadsDesktop`, `BlockDetail`): listings with their offers, *Accept* and *Decline*; our offers with their state; wanted lists with matches. `e2e/market-ours.spec.ts`, `market-wanted.spec.ts`.
+**17. Our listings, offers and wanted lists** (TSHO7; `LeadsDesktop`, `BlockDetail`): listings with their offers, *Accept* and *Decline*; our offers with their state; wanted lists with matches; on a listing the enquiries from the public marketplace that wait (TSHO6). `e2e/market-ours.spec.ts`, `market-wanted.spec.ts`.
 
 **18. An auction** (TSHO14; `BlockDetail`): time left by the platform's clock, highest bid, "reserve reached" or "not yet", the next step as a button and a field, "You are the highest", what was extended and why. *Not connected*: the bid field is locked and says so. For the seller: plan, watch, cancel. `e2e/market-auction.spec.ts`, `market-auction-plan.spec.ts`.
 
