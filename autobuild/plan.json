@@ -154,7 +154,7 @@
    "id": "KU5e",
    "name": "Browser time taken out of the suite",
    "target": "at least 260 s less, no assertion dropped or loosened",
-   "how": "seconds per spec file before and after, same machine and command; node autobuild/steps/tui05-checks.mjs won 260",
+   "how": "seconds per spec file before and after, same machine and command; node autobuild/steps/tui05-checks.mjs won 81",
    "step": "TUI05S00"
   },
   {
@@ -210,7 +210,7 @@
      "timeout_s": 1800
     },
     "node autobuild/steps/tui05-checks.mjs lines TUI05S00 'Browser time before:' 'Browser time after:' 'Cause:' 'Assertions:'",
-    "node autobuild/steps/tui05-checks.mjs won 260",
+    "node autobuild/steps/tui05-checks.mjs won 81",
     "git diff --quiet HEAD -- packages apps tools/accept tools/e2e playwright.config.ts",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
