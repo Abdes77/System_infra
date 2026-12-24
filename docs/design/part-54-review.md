@@ -4,14 +4,30 @@ Each round: a fresh reviewer that did not see the writing attacks the design, th
 
 ## Hand-over (kept up to date; read this first)
 
-- **Where it stands.** Branch `claude/part-54-design-b`, documents only. It holds `main` 6eb2b25d1; the chain session merges the newer `main` when the design is in the lane. **Part 54 is held: no pull request is open.** `origin/claude/part-54-design` never lands (board order 81); nothing is taken from it.
+- **Where it stands.** Branch `claude/part-54-design-b`, documents only. The newer `main` was merged on 24 December 2026, after the last reading. **Part 54 stays held until this design is in `main`;** the chain session opens the pull request "Part 54 design: the workshop". `origin/claude/part-54-design` never lands (board order 81); nothing is taken from it.
 - **Who read what.** Rounds 1 and 2: independent reviewers, all repaired. The stronger model has read three times: `0ebdc0cc6` (may land after 6 MUSTs), `bb6c14c09` (after 5 MUSTs), `e4286670b` (**verdict C: rewrite erasure with restore on one principle; the rest may land**; the whole report is `autobuild/handoff/reviews/part54-fable-review-3.md`). Between them fresh reviewers in rounds 4 and 6. Everything found is repaired or replaced.
-- **NOT yet read again:** every commit after `e4286670b`: 4.5 from "The principle" on, 4.6, A12-54-2, A50-54-4, TWRK1S14a and S14b, Q54.117, and four small corrections in 6.3 and 6.6. A fresh reviewer read the rewrite (`073369464`): the principle holds, 6 MUST in single sentences; their repairs were read by nobody but their writer.
-- **Ruling of the chain session, the end of this.** The nine points are read once more on the stronger model. No MUST: the whole design lands. A MUST in the principle: the design lands at once **without** it: 4.5 from "The principle" on, 4.6, TWRK1S14a, S14b and KWRK15 are marked "open: not to be built before its own design review", TWRK1 may merge without them, and nothing more is patched.
+- **The last reading on the stronger model** (of `783b55c71`): **verdict B, the principle holds and the design lands whole** after six exact word repairs, which are in (`59c81f27e`). The report is `autobuild/handoff/reviews/part54-fable-review-4.md`. Nothing more is patched. Read by nobody but their writer: the two clauses in A12-54-2 (point 7 below) and the notes in TWRK1's spec.
 - **Needs on the board.** A12-54-2 in its new wording (one list, no choice; earlier wordings are not to be answered). A50-54-4 with two added clauses. A00-54-1 now says 61 procedures. Withdrawn: A16-54-2. Changed since first asked: A16-54-3 (names the column `given_value`), A57-54-1 (parts sold). Accepted: A12-54-1 (order 256), A48-54-10 and A48-54-11 (order 271; in `main` as section 18 of `part-48.md`). The exact words are in the design, 5.4.
 - **To record on the board before TWRK1S14a is built:** the lock `erp.restore` in `packages/server-admin/src/restore/swap.ts`, which every eraser takes in its shared form, and the step up of versions inside a swap.
 - **Owner questions** C54-1 to C54-6 are in `docs/OPEN_QUESTIONS.md`, each with a default that is built until it is answered. C54-1 was reworded in round 5.
 - **Not checked by anybody:** part 52's design; the code of T16C, T16I and T12I; the object store's deletion job after a restore; the mock-ups.
+
+### Notes for the builder (from the last reading; no rules of the design)
+
+1. The core needs a mode (erasure, second pass, replay); the signature `erase(tx, person, also?)` does not show it.
+2. "Text typed again" in the list of what is not guaranteed covers these too: text sent as a **new** order or comment from a form opened before the erasure, a creation queued on a phone, and a job that carries old text in its payload.
+3. A record named in `also` that does not exist in the restored world is no error.
+4. A record with a row never gets a PDF again, also when an undone restore gave its order back to another customer. Staff make a new version; one line for the runbook.
+5. A50-54-4, "until then": one audit row with a number. Who writes it is open: a replay hook cannot write one within the rules today.
+6. `REPLAY_REQUIRED` gets `redactions` only together with T12I's hook.
+7. A12-54-2: what `forId` is, and that the operation takes a pending row `for update` before it blanks. Both are in its wording now.
+8. The runbook's tool sets its transaction limit to 50 seconds and never to none: the minute rests on it.
+9. Step 4 of the core does not say who calls part 50's eraser for an order at an erasure and at the second pass.
+10. "The release of files once more" names no source of the file ids.
+11. 6.11 says "after an erasure or a replay": a pass that calls the core queues another pass, which ends by itself.
+12. For a member, "future slots" in a replay: as of when is open.
+
+Points 1, 3, 4, 6 and 8 to 12 stand in TWRK1's spec too, under "Carried into the steps".
 
 ## Round 1 (24 December 2026, on `bc3feecf5`)
 
