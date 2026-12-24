@@ -1,0 +1,74 @@
+# TPO1S02 · Pacing for more vendors (5801)
+
+## Outcome
+
+The tables that pace calls take the vendor keys posting needs. A key names an **app**: `meta` and `linkedin` are shared with
+advertising; `google_business`, `tiktok_social`, `youtube`, `x` are their own. An alarm of a new key cannot silence advertising's.
+
+## Read
+
+- packages/db/migrations/platform/4100_ads_pace.sql; docs/HOWTO.md, its section on adding a migration
+- packages/db/src/schema/platform.ts (search `ADS_PLATFORM_KEYS`), packages/db/src/contract.ts and platform-api.ts (search `AdsPlatformKey`)
+- packages/server/src/connectors/send/pacing.ts (after TPO1S01); packages/server-admin/src/fleet/ads-rules.ts, alerts.ts lines 700 to 730; packages/db/test/ads-pace.test.ts lines 165 to 187 and 825 to 845
+
+## Owns
+
+- packages/db/migrations/platform/5801_vendor_keys.sql; its mirrors in packages/db/src/schema/platform.ts, contract.ts, platform-api.ts (types)
+- the table of rates in packages/server/src/connectors/send/pacing.ts; packages/server-admin/src/fleet/ads-rules.ts and test/fleet/ads-rules.test.ts; packages/db/test/ads-pace.test.ts; packages/server/test/connectors/send/vendors.test.ts
+
+## Do not change
+
+- 4100, 4101 and the check of `ads_managers` (4101 keeps its closed list); the bodies of the `ads_*` functions; advertising's own closed type of its platforms.
+
+## What to build
+
+**TADH did not do this**: 4100 still has `ads_pace_platform_check`, `ads_pace_tenants_platform_check`, `ads_holds_platform_check` and
+`ads_alarms_platform_check` with six names.
+
+1. 5801 replaces these four by `^[a-z][a-z0-9_]{0,39}$`: add the wider check `not valid`, validate it, drop the old one, safe to run
+   again. The old release keeps working beside it (K4).
+2. **`ads_alarms_code_check` stays closed**: `wrong_account` is enough for posting. The design speaks of "the closed lists"; the code is
+   not needed wider, so it is not opened (DECISIONS line).
+3. In code the vendors are a closed type: the six of advertising and the four new ones. Rates: `google_business` 4 a second (300 a minute,
+   design 3.1). The others have none until their track gives one: `takeSlot` for them, and for any other word, is a `TypeError`
+   that writes nothing. So a misspelled key fails before the database.
+4. `ads-rules.ts` declares six names for its parameter, and **a rule that returns an undeclared value writes no alert at all**
+   (`checkCondition` throws, the whole rule is dropped). It gets the four new keys, and leaves out rows whose key it does not know, with
+   one log line, so the others are still raised.
+
+**A test changes its clause.** `ads-pace.test.ts`, "knows the six platforms and refuses another one", expects `pinterest` to be refused by the
+table. That is what 5801 changes on purpose: well formed keys pass there, and the closed list is now held by the code (point 3). Write the
+case anew: the six and the four pass `ads_pace_take`, `ads_hold_put`, `ads_alarm_note`; `''`, `*`, `Meta`, `a-b` and 41 letters fail with the same
+`CHECK`; `pinterest` is refused by `takeSlot`. The clause and this reason go to DECISIONS and into the review report. The case "refuses a code
+outside the closed list" stays word for word.
+
+## Verify on this machine
+
+- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
+  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S02.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S02.log`. Wait with foreground commands of under ten minutes until the last line
+  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S02.md`.
+- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
+  yours should end in about a minute where it stays reliable.
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+  `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
+  skipped, dropped or retried. Leave no process running.
+- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S02: <choice and why>`.
+
+## For the reviewer
+
+- You have not seen the work. Read the diff against this brief. Look for another place with the closed list: search `packages/` for `'linkedin'` beside `'tiktok'`. Judge the changed clause of `ads-pace.test.ts`: is anything refused before now accepted by code as well as by the table?
+- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S02.review.md`: `Verify: exit 0` after a full
+  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict.
+
+## Done when
+
+- 5801 runs twice, on an empty database and on one with rows of 4100
+- the new cases of `ads-pace.test.ts` pass, and `takeSlot({ vendor: 'pinterest' })` is a `TypeError` without a row
+- rows of `meta` and `google_business` give two alerts; with a third row of an unknown key `meta`'s alert is still raised
+- 50 ordinary calls at once on `meta` fill the second, and a `safety` call of advertising still leaves (its reserve)
+
+## Out of scope
+
+- Connectors (TPO1S05). Not beside TPO1S04 or TPO1S04b: they change the same three files of `packages/db/src`.

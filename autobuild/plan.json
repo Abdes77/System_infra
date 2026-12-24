@@ -1,0 +1,1948 @@
+{
+  "version": 1,
+  "project": "erp-final-TPO1",
+  "branch": "claude/final-build-tpo1",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYifDTcz8omrf4YQ44H",
+  "requirements": {
+    "Q58.101": "One sender: the neutral half lives in connectors/send/, advertising uses it from there without a change of behaviour",
+    "Q58.102": "Pacing for any vendor key of code (5801); the alarm of a wrong account and staff's rules know the new keys",
+    "Q58.103": "Three connectors with their dialects: meta_social, linkedin_social, google_business; without variables \"Not available yet\"",
+    "Q58.104": "Channels (5802): connect, found, add, set, pause, remove, test, list for two kinds of readers; only what the network lists now",
+    "Q58.105": "Reuse of an advertising sign-in whose permissions suffice; removing it stops the channel in the same change",
+    "Q58.106": "Sending for a channel: features, switches, active, the account equals the channel's, hosts, pace of the channel; uploads",
+    "Q58.107": "Health: the check, the end of a refresh token (5803), warnings 30 and 7 days before, a dead sign-in told once",
+    "Q58.108": "Taking away: secrets deleted when no channel uses them, revoked only when nothing else of this tenant uses that vendor",
+    "Q58.109": "Switches (5800): all, a network, a company; at most 10 seconds old; not readable means nothing is sent",
+    "Q58.110": "Ceiling of costs (5804): reserved before every request that costs, reads included; never passed by two at once",
+    "Q58.111": "What must be gone (5805): the entry before the row, a sweep over every company that exists, also without the feature",
+    "Q58.112": "Where a sign-in comes back to: a key from the server's own caller, sealed with the state, mapped to a constant",
+    "Q58.113": "Screens: /settings/post-channels in the client, /posts in the staff app, by the design",
+    "Q58.114": "Pretended networks in the app with POSTS_FAKE=1, impossible in production"
+  },
+  "kpis": [
+    {
+      "id": "KPO15",
+      "name": "Money spent over the ceiling",
+      "target": "0 over 1,000 histories with kills, two at once, reads counted",
+      "how": "node tools/kpi/posts.mjs --only KPO15 --gate",
+      "step": "TPO1S09b"
+    },
+    {
+      "id": "KPO11",
+      "name": "A dead sign-in",
+      "target": "everybody named is told within 24 h; 0 calls leave for the channel meanwhile",
+      "how": "node tools/kpi/posts.mjs --only KPO11 --gate",
+      "step": "TPO1S09b"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0 leaks, with cases 1 to 4 and the platform's half of 16a, 18 and 18b",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TPO1S20"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "0 differences, with the rows of posts.channels.*",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TPO1S20"
+    },
+    {
+      "id": "K4",
+      "name": "Speed of lists",
+      "target": "not worse than main",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TPO1S20"
+    },
+    {
+      "id": "K6",
+      "name": "Weight of the client",
+      "target": "not worse than main; the new page is a chunk of its own",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TPO1S20"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The one sender and the table of the channels"
+    },
+    {
+      "id": "M2",
+      "title": "Platform, sign-in and the door"
+    },
+    {
+      "id": "M3",
+      "title": "Channels, health, money, and what must be gone"
+    },
+    {
+      "id": "M4",
+      "title": "Screens"
+    },
+    {
+      "id": "M5",
+      "title": "Attack, review, acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TPO1S01",
+      "title": "The one sender: move the neutral half",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It moves the code that holds the tokens of every advertising account; one changed byte or one missed check is a leak or a wrong send. Fable reviews because it is the credential path (COORDINATION 13).",
+      "depends_on": [],
+      "covers": [
+        "Q58.101"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/connectors/send/index.ts && test -f packages/server/test/connectors/send/moved.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/connectors packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S01.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S01.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/server/src/advertising/transport/wire-types.ts",
+        "packages/db/migrations",
+        "packages/egress"
+      ]
+    },
+    {
+      "id": "TPO1S02",
+      "title": "Pacing for more vendors (5801)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One migration that widens four checks, one table of rates and one alert rule, each with a named test; the review looks for a fifth closed list.",
+      "depends_on": [
+        "TPO1S01"
+      ],
+      "covers": [
+        "Q58.102"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/db/migrations/platform/5801_vendor_keys.sql && test -f packages/server/test/connectors/send/vendors.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "grep -q '^- TPO1S02:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/ads-pace.test.ts packages/server/test/advertising/transport/pacing.test.ts packages/server/test/connectors/send packages/server-admin/test/fleet/ads-rules.test.ts packages/server-admin/test/fleet/alert-rules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S02.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S02.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/db/test/contract"
+      ]
+    },
+    {
+      "id": "TPO1S03",
+      "title": "Tables of the channels and the feature keys (5802, 5803)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A tenant table with row security and a foreign key across a credential; every later step stores into it.",
+      "depends_on": [],
+      "covers": [
+        "Q58.104",
+        "Q58.107"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/db/migrations/tenant/5802_post_channels.sql && test -f packages/db/migrations/tenant/5803_oauth_refresh_end.sql && test -f packages/db/test/post-channels-table.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/post-channels-table.test.ts packages/db/test/contract packages/server/test/connectors/uses.test.ts packages/server/test/isolation/tables.test.ts packages/api-contract/test/contract.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S03.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S03.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TPO1S04",
+      "title": "Switches, life spans and networks in the database (5800, 5805, 5806)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Definer functions for the client role and a frozen list: a wrong null rule or a missing revoke opens the platform schema.",
+      "depends_on": [
+        "TPO1S02",
+        "TPO1S03"
+      ],
+      "covers": [
+        "Q58.109",
+        "Q58.111"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/db/migrations/platform/5800_post_switches.sql && test -f packages/db/migrations/platform/5805_post_expiries.sql && test -f packages/db/migrations/platform/5806_post_networks.sql && test -f packages/db/test/post-platform.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "grep -q '^- TPO1S04:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q post_switch docs/contracts/tenancy.md && grep -q post_expiry_put docs/contracts/tenancy.md && grep -q post_network_note docs/contracts/tenancy.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/post-platform.test.ts packages/db/test/contract packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/platform-api.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/lifecycle/delete.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S04.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S04.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src"
+      ]
+    },
+    {
+      "id": "TPO1S04b",
+      "title": "The ceiling of costs in the database (5804)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It limits the owner's money under concurrent calls; the rule that null must refuse and the one lock are decided here. Fable reviews because it is money.",
+      "depends_on": [
+        "TPO1S04"
+      ],
+      "covers": [
+        "Q58.110"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/db/migrations/platform/5804_post_costs.sql && test -f packages/db/test/post-costs.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "grep -q '^- TPO1S04b:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q post_cost_begin docs/contracts/tenancy.md && grep -q post_cost_end docs/contracts/tenancy.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/post-costs.test.ts packages/db/test/contract packages/db/test/security packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/platform-api.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/lifecycle/delete.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S04b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S04b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src",
+        "packages/db/migrations/platform/5800_post_switches.sql",
+        "packages/db/migrations/platform/5805_post_expiries.sql",
+        "packages/db/migrations/platform/5806_post_networks.sql"
+      ]
+    },
+    {
+      "id": "TPO1S05",
+      "title": "Three connectors and their dialects",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Sign-in code: the dialects share one flow with every existing connector, whose requests may not change by a byte.",
+      "depends_on": [
+        "TPO1S03"
+      ],
+      "covers": [
+        "Q58.103",
+        "Q58.107"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/test/connectors/social-connectors.test.ts && test -f packages/server/test/connectors/social-golden.json",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server-admin/test/connector-types",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S05.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S05.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/server/src/connectors/oauth/start.ts",
+        "packages/server/src/connectors/oauth/callback.ts",
+        "packages/server/src/advertising",
+        "packages/server/src/connectors/send"
+      ]
+    },
+    {
+      "id": "TPO1S14",
+      "title": "Where a sign-in comes back to",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The end of a sign-in redirects a browser; a way to choose the address would be an open redirect with a session.",
+      "depends_on": [],
+      "covers": [
+        "Q58.112"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/test/connectors/oauth-return.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/routes",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S14.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S14.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/procedures/connections-oauth.test.ts",
+        "packages/server/test/isolation/oauth.test.ts",
+        "packages/server/src/connectors/oauth/dialects.ts",
+        "packages/server/src/connectors/oauth/flow.ts",
+        "packages/server/src/connectors/oauth/refresh.ts",
+        "packages/server/src/connectors/oauth/store.ts",
+        "packages/api-contract",
+        "packages/db"
+      ]
+    },
+    {
+      "id": "TPO1S10",
+      "title": "Switches: the staff procedure and the reader",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The emergency stop: an error, a hang or a cache that counts as \"on\" would send when staff said stop. New staff permissions.",
+      "depends_on": [
+        "TPO1S04"
+      ],
+      "covers": [
+        "Q58.109"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/switches.ts && test -f packages/server/test/posts/switches.test.ts && test -f packages/server-admin/test/posts/switch.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/switches.test.ts packages/server-admin/test/posts packages/server-admin/test/staff-roles packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/coverage.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S10.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S10.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/migrations/platform/5800_post_switches.sql",
+        "packages/db/test/contract"
+      ]
+    },
+    {
+      "id": "TPO1S07",
+      "title": "Sending for a channel: the door",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The one door through which a company's token leaves for a network; it decides whose account a request may name.",
+      "depends_on": [
+        "TPO1S01",
+        "TPO1S02",
+        "TPO1S03",
+        "TPO1S05",
+        "TPO1S10"
+      ],
+      "covers": [
+        "Q58.106"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/transport.ts && test -f packages/server/test/posts/transport.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S07.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S07.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/posts",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts"
+      ]
+    },
+    {
+      "id": "TPO1S07b",
+      "title": "Uploads through the door",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A network names an address and we send bytes to it: this is the place for a request to a host of somebody else's choice.",
+      "depends_on": [
+        "TPO1S07"
+      ],
+      "covers": [
+        "Q58.106"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/uploads.ts && test -f packages/server/test/posts/uploads.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors/send",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S07b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S07b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/posts",
+        "packages/db",
+        "packages/egress",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts"
+      ]
+    },
+    {
+      "id": "TPO1S07c",
+      "title": "Pretended networks in the app",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "It joins sign-in, sender and wires for the first time, and a switch that stands in for the vendor must be impossible in production.",
+      "depends_on": [
+        "TPO1S07b",
+        "TPO1S14",
+        "TPO1S05"
+      ],
+      "covers": [
+        "Q58.114"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/test/posts/fake.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q 'Plan changes needed' autobuild/reports/TPO1S07c.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S07c.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S07c.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/posts",
+        "packages/server/src/connectors/oauth",
+        "packages/server/src/posts/transport.ts",
+        "packages/server/src/advertising"
+      ]
+    },
+    {
+      "id": "TPO1S06",
+      "title": "Channel store: connect, found, add, test, limits",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It decides which account a company may post for, across an await to the network and under concurrent adds.",
+      "depends_on": [
+        "TPO1S07c"
+      ],
+      "covers": [
+        "Q58.104"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/channels/store.ts && test -f packages/server/src/posts/limits.ts && test -f packages/server/test/posts/channels.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S06:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S06.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S06.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/connectors",
+        "packages/server/src/posts/transport.ts",
+        "packages/posts",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TPO1S06b",
+      "title": "Who sees and uses a channel: list, branches, set, pause",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A permission rule with two kinds of readers; the wrong default shows other branches or opens a closed channel.",
+      "depends_on": [
+        "TPO1S06"
+      ],
+      "covers": [
+        "Q58.104"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/channels/list.ts && test -f packages/server/test/posts/channels-people.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S06b:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S06b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S06b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/permissions",
+        "packages/server/src/connectors",
+        "packages/server/src/posts/transport.ts",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TPO1S08",
+      "title": "Reuse of an advertising sign-in, and taking away",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It deletes and revokes credentials that another module may use, inside the changes of the connection store.",
+      "depends_on": [
+        "TPO1S06b"
+      ],
+      "covers": [
+        "Q58.105",
+        "Q58.108"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/connectors/down.ts && test -f packages/server/test/posts/reuse.test.ts && test -f packages/server/test/posts/remove.test.ts && test -f packages/server/test/connectors/connection-down.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S08:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/procedures/connections.test.ts packages/server/test/isolation/connection-uses.test.ts packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S08.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S08.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/procedures/connections-oauth.test.ts",
+        "packages/server/test/isolation/oauth.test.ts",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TPO1S09",
+      "title": "Health of a sign-in and its notices",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three signals race for one status, beside renewals and new sign-ins; a wrong turn stops a good channel or keeps a dead one.",
+      "depends_on": [
+        "TPO1S08"
+      ],
+      "covers": [
+        "Q58.107"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/jobs.ts && test -f packages/server/test/posts/health.test.ts && test -f packages/server/test/isolation-jobs/posts.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S09:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/isolation/jobs.test.ts packages/server/test/connectors/oauth-job.test.ts packages/server/test/connectors/oauth-refresh.test.ts packages/server/test/connectors/oauth-store.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S09.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S09.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TPO1S12",
+      "title": "What must be gone: the entry before the row, and the sweep",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A law sets the hour, and a race between put, write and sweep would keep data for ever without anybody seeing it.",
+      "depends_on": [
+        "TPO1S04"
+      ],
+      "covers": [
+        "Q58.111"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/expiry.ts && test -f packages/server-admin/src/posts/expire.ts && test -f packages/server/test/posts/expiry.test.ts && test -f packages/server-admin/test/posts/expire.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S12:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/expiry.test.ts packages/server-admin/test/posts packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/playbooks/work.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S12.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S12.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/migrations",
+        "packages/server-admin/src/experiments"
+      ]
+    },
+    {
+      "id": "TPO1S12b",
+      "title": "What must be gone when the feature or the company goes",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It deletes a company's rows from the staff side, by a feature read across four ways of changing it, beside a running deletion.",
+      "depends_on": [
+        "TPO1S12"
+      ],
+      "covers": [
+        "Q58.111"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server-admin/src/posts/feature-off.ts && test -f packages/server-admin/test/posts/feature-off.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S12b:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/posts packages/server-admin/test/plans packages/server-admin/test/overrides packages/server-admin/test/lifecycle/delete.test.ts packages/server-admin/test/export-delete",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S12b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S12b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/migrations",
+        "packages/server/src/billing"
+      ]
+    },
+    {
+      "id": "TPO1S11",
+      "title": "Ceiling of costs: the reservation in the door, and staff's side",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every request that costs money passes here, with kills and lost answers between reservation and end. Fable reviews because it is money.",
+      "depends_on": [
+        "TPO1S04b",
+        "TPO1S07",
+        "TPO1S09",
+        "TPO1S10"
+      ],
+      "covers": [
+        "Q58.110"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/src/posts/costs.ts && test -f packages/server/test/posts/costs.test.ts && test -f packages/server-admin/test/posts/costs.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/db/test/post-costs.test.ts packages/server-admin/test/posts packages/server-admin/test/gate packages/server-admin/test/staff-roles packages/server-admin/test/overrides packages/server-admin/test/coverage.test.ts packages/server-admin/test/fleet/rules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S11.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S11.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/posts",
+        "packages/db/migrations",
+        "packages/db/test/contract"
+      ]
+    },
+    {
+      "id": "TPO1S09b",
+      "title": "The two measures: KPO11 and KPO15",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A measure of money and of dead sign-ins is worth only what its planted faults prove; many processes and kills.",
+      "depends_on": [
+        "TPO1S09",
+        "TPO1S11"
+      ],
+      "covers": [
+        "Q58.107",
+        "Q58.110"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f tools/kpi/posts/kpo11.mjs && test -f tools/kpi/posts/kpo15.mjs && test -f tools/kpi/test/posts-channels.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/posts-channels.test.ts tools/kpi/test/posts.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/posts.mjs --only KPO11 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/posts.mjs --only KPO15 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/posts.mjs --only KPO11 --plant all --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/posts.mjs --only KPO15 --plant all --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/posts.mjs --only KPO3 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KPO11 && node tools/checks/kpi-log.mjs KPO15",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S09b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S09b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "tools/kpi/posts/kpo3.mjs",
+        "tools/kpi/lib.mjs"
+      ]
+    },
+    {
+      "id": "TPO1S13",
+      "title": "Procedures posts.channels.*",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A thin layer over finished functions, with the form of connections beside it; the matrix and the isolation cases prove it, and opus reviews because it holds permissions.",
+      "depends_on": [
+        "TPO1S08",
+        "TPO1S09",
+        "TPO1S11",
+        "TPO1S06b"
+      ],
+      "covers": [
+        "Q58.104",
+        "Q58.113"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/api-contract/src/contract/posts.ts && test -f packages/server/src/procedures/posts.ts && test -f packages/server/test/procedures/posts-channels.test.ts && test -f packages/server/test/isolation-inputs/posts.ts && test -f packages/permissions/test/matrix/part-58.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q 'Plan changes needed' autobuild/reports/TPO1S13.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/procedures/posts-channels.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/permissions/test/matrix packages/api-contract packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S13.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S13.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/src/connectors",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TPO1S15",
+      "title": "Screen: channels, connect, what was found",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A page after a written design with finished procedures; the browser flow and the scan prove it.",
+      "depends_on": [
+        "TPO1S13"
+      ],
+      "covers": [
+        "Q58.113"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f apps/client/src/views/settings/post-channels.tsx && test -f apps/client/test/post-channels.test.tsx && test -f e2e/posts-channels.spec.ts && test -f e2e/a11y/posts.spec.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test/post-channels.test.tsx packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/posts-channels.spec.ts e2e/a11y/posts.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S15.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S15.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server",
+        "packages/db",
+        "packages/api-contract",
+        "packages/ui/src/styles.css"
+      ]
+    },
+    {
+      "id": "TPO1S16",
+      "title": "Screen: a channel, its states, sign in again, remove",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The second half of the same page, with every state named in the design; tests by state.",
+      "depends_on": [
+        "TPO1S15"
+      ],
+      "covers": [
+        "Q58.113"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f apps/client/test/post-channels-states.test.tsx",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test/post-channels.test.tsx apps/client/test/post-channels-states.test.tsx packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S16.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S16.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server",
+        "packages/db",
+        "packages/api-contract",
+        "packages/ui/src/styles.css"
+      ]
+    },
+    {
+      "id": "TPO1S17",
+      "title": "Staff page: switches and ceiling",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page of the staff app in the form of the credits page; the amounts are checked by the server as well.",
+      "depends_on": [
+        "TPO1S10",
+        "TPO1S11"
+      ],
+      "covers": [
+        "Q58.113"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f apps/admin/src/routes/posts/page.tsx && test -f e2e/admin/posts.spec.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/admin",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/posts.spec.ts e2e/a11y/admin.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S17.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S17.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server",
+        "packages/server-admin/src",
+        "packages/db",
+        "packages/blocks-staff"
+      ]
+    },
+    {
+      "id": "TPO1S18",
+      "title": "Attack cases against the finished track",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "It plays the cases of the design against the whole, which no single step could; needs a view over sign-in, sender, store and sweep.",
+      "depends_on": [
+        "TPO1S12b",
+        "TPO1S13",
+        "TPO1S16",
+        "TPO1S17",
+        "TPO1S09b"
+      ],
+      "covers": [
+        "Q58.101",
+        "Q58.102",
+        "Q58.103",
+        "Q58.104",
+        "Q58.105",
+        "Q58.106",
+        "Q58.107",
+        "Q58.108",
+        "Q58.109",
+        "Q58.110",
+        "Q58.111",
+        "Q58.112",
+        "Q58.113",
+        "Q58.114"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/test/isolation/posts-channels.test.ts && test -f packages/server-admin/test/posts/attack.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/posts-channels.test.ts packages/server-admin/test/posts packages/server/test/isolation/oauth.test.ts packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S18.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S18.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/db/test/contract",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TPO1S18b",
+      "title": "Leak test of posting",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "It searches every sink for tokens and network texts under every failure; a sink that is not really read would prove nothing.",
+      "depends_on": [
+        "TPO1S18"
+      ],
+      "covers": [
+        "Q58.101",
+        "Q58.103",
+        "Q58.104",
+        "Q58.106",
+        "Q58.108",
+        "Q58.112"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/test/posts/leak.test.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/leak.test.ts packages/server/test/connectors/leak.test.ts packages/server/test/advertising/transport/leak.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S18b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S18b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/db/test/contract",
+        "packages/db/migrations"
+      ]
+    },
+    {
+      "id": "TPO1S19",
+      "title": "Independent review as an attacker, and hardening",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent review REQUIREMENTS section 12 asks for before sign-in, permissions and isolation are merged; Fable is the reviewer who has not seen the work (COORDINATION 13).",
+      "depends_on": [
+        "TPO1S18b"
+      ],
+      "covers": [
+        "Q58.101",
+        "Q58.102",
+        "Q58.103",
+        "Q58.104",
+        "Q58.105",
+        "Q58.106",
+        "Q58.107",
+        "Q58.108",
+        "Q58.109",
+        "Q58.110",
+        "Q58.111",
+        "Q58.112",
+        "Q58.113",
+        "Q58.114"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/isolation/posts-channels.test.ts packages/server/test/procedures/posts-channels.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/server-admin/test/posts packages/db/test/post-costs.test.ts packages/db/test/post-platform.test.ts packages/db/test/post-channels-table.test.ts packages/db/test/contract",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/posts.mjs --only KPO11 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/posts.mjs --only KPO15 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S19.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S19.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts"
+      ]
+    },
+    {
+      "id": "TPO1S19b",
+      "title": "Second look at the last reviewer's changes",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "What a reviewer changes in code for credentials or money is read once more by somebody else; this step is itself that review.",
+      "depends_on": [
+        "TPO1S19"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "grep -Eq '^[*-]* *Verdict:' autobuild/reports/TPO1S19b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/isolation/posts-channels.test.ts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/server-admin/test/posts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts"
+      ]
+    },
+    {
+      "id": "TPO1S20",
+      "title": "Acceptance: the suites, once",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One full verify by the builder, then the gate runs the slow suites a single time; there is no code and no judgment to review, and the commands prove it completely.",
+      "depends_on": [
+        "TPO1S19b"
+      ],
+      "covers": [
+        "Q58.101",
+        "Q58.102",
+        "Q58.103",
+        "Q58.104",
+        "Q58.105",
+        "Q58.106",
+        "Q58.107",
+        "Q58.108",
+        "Q58.109",
+        "Q58.110",
+        "Q58.111",
+        "Q58.112",
+        "Q58.113",
+        "Q58.114"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S20.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S20.md; for w in 'Before \\(main\\):' 'Licences:' 'Files beyond the spec:' 'Open findings:' 'Not verified:' 'For the chain session:'; do grep -Eq \"^[*-]* *$w\" $f || { echo \"$f lacks: $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S07 TPO1S07b TPO1S07c TPO1S06 TPO1S06b TPO1S08 TPO1S09 TPO1S12 TPO1S12b TPO1S11 TPO1S09b TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18 TPO1S18b TPO1S19; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "{ test \"$(git rev-parse --is-shallow-repository)\" = false || git fetch -q --unshallow origin; } && node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k6 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/posts.mjs --only KPO11 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/posts.mjs --only KPO15 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 2700
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "apps",
+        "packages",
+        "tools",
+        "templates",
+        "e2e",
+        "docs/design",
+        "docs/contracts",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/DECISIONS.md",
+        "docs/REQUIREMENTS.md"
+      ]
+    },
+    {
+      "id": "TPO1S21",
+      "title": "The documents",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes documents from the code, the reports and the readings; opus reads them against the code, because eight tracks build from the hand-over.",
+      "depends_on": [
+        "TPO1S20"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "grep -q '^## Channels for posts (track TPO1)' docs/ARCHITECTURE.md && grep -q '^### What the tracks after this one must know' docs/ARCHITECTURE.md && grep -q '^## Add a network for posts' docs/HOWTO.md && grep -q '^## Final build, track TPO1' docs/BUILD_REPORT.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q POSTS_META_CONFIG_ID docs/HUMAN_TODO.md && grep -q OAUTH_LINKEDIN_SOCIAL_ID docs/HUMAN_TODO.md && grep -q OAUTH_GOOGLE_BUSINESS_ID docs/HUMAN_TODO.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -Eq '^[*-]* *For the chain session:' autobuild/reports/TPO1S21.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "apps",
+        "packages",
+        "tools",
+        "templates",
+        "e2e",
+        "autobuild/kpi.json",
+        "docs/contracts",
+        "docs/design"
+      ]
+    }
+  ]
+}

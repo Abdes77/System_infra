@@ -1,0 +1,75 @@
+# TPO1S06 · Channel store: connect, found, add, test, limits
+
+## Outcome
+
+A company can sign in, see what the person may post for, and make channels of it. Only what the network lists at that moment becomes a
+channel, and only what it lists again is ever active again.
+
+## Read
+
+- autobuild/SPEC.md Q58.104; docs/design/part-58.md 7.3 (Connecting, Reuse, The adding person), section 8 (`posts.channels.*`, "Limits"), case 2
+- packages/server/src/posts/{transport,channels/networks,channels/read}.ts; packages/posts/src/wire.ts (`FoundAccount`, `accounts`, `granted`)
+- packages/server/src/connectors/oauth/start.ts (`back`), connectors/store.ts lines 95 to 190 and 640 to 680 (locks, input errors)
+- docs/HOWTO.md: "Write a test that runs beside the whole suite"
+
+## Owns
+
+- packages/server/src/posts/channels/{store,connect,found}.ts, packages/server/src/posts/limits.ts; packages/server/test/posts/channels.test.ts
+
+## Do not change
+
+- packages/server/src/connectors/** (its hooks come in TPO1S08); posts/transport.ts.
+
+## What to build
+
+Functions, all with the tenant's handle and an actor, all writes by `commitChange`; the procedures are TPO1S13's.
+
+- **`connect({ network })`** makes a connection of the network's connector and starts the sign-in with `back: 'post_channels'`. It takes the starter's own
+  connection that never got a token before it makes a new one; at most 5 unfinished ones per network, else `unfinished_limit`. When the start fails
+  (`oauth_state_limit`, `not_configured`) no new connection is left behind. With the pretended networks on, the answer's address goes through the
+  function of posts/fake/ that TPO1S07c wrote for it; nothing else here knows of them.
+- **`connect({ channelId })`** signs in again on the channel's own connection when that is of our connector. **On a reused advertising connection, or with none, it
+  makes a connection of our own connector**: a new sign-in there would put another person under advertising (DECISIONS line). The channel is not touched yet.
+- **`found({ connectionId })`**: every page of `accounts`, for each network of that connector that is on; stores nothing. Texts of the network (`name`, `detail`) are
+  cut to 200, control and bidi signs removed. An incomplete list says so.
+- **`add({ connectionId, network, externalId })`** asks the network **again**, compares the id sign for sign, and takes name, parent and facts from that fresh
+  answer alone. Refused: not listed, listed for another network, `blocked`, an incomplete list. A channel that exists for this account (also a `removed` one) gets the
+  new connection and becomes `active`; so a new connection reaches the old channel. Lock the connection row (`for key share`) first, then the channel.
+- **`test({ channelId })`** asks once; for a channel in `sign_in_again` it is the way back: `active` **only when the network lists this channel's account for the token there
+  is now**. A finished sign-in alone never makes a channel active: somebody without the page may have signed in.
+- **`unfinished`**: signed-in connections of our connectors without a channel, with their id and network.
+- **Limits**: `posts/limits.ts` holds the default of `posts.channels`, 10; a plan's or staff's value for that key wins. Counted from the rows inside the change, under a
+  lock of the tenant, removed ones not counted; never `checkQuota`. Later tracks add their limits to this file.
+
+## Verify on this machine
+
+- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
+  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S06.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S06.log`. Wait with foreground commands of under ten minutes until the last line
+  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S06.md`.
+- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
+  yours should end in about a minute where it stays reliable.
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+  `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
+  skipped, dropped or retried. Leave no process running.
+- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S06: <choice and why>`.
+
+## For the reviewer
+
+- You have not seen the work. Read the diff against this brief. Try to get a channel for an account the sign-in does not list. Look at each await between asking the network and writing the row.
+- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S06.review.md`: `Verify: exit 0` after a full
+  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict.
+
+## Done when
+
+- `add` refuses, without a row: an id not listed, one listed for the other network, one with a space, other case or percent-encoded, an extra `name` or `parentExternalId`, one that vanished after `found`, a list whose second page fails; a new request was seen each time
+- in `sign_in_again` the person signs in as somebody without the page: the status stays; as somebody with it: `active`
+- `connect({ channelId })` on a reused `meta_ads` connection leaves its box, `connected_by` and version as they were
+- 11 channels at once: 10 rows; with a value of 3 for the tenant: 3
+- 30 broken starts leave at most 5 connections per network; the 21st live state is a readable `oauth_state_limit` with nothing left behind
+- a page name with markup, bidi signs and 60,000 characters is stored cut and clean, and stands in no audit row, event or log
+
+## Out of scope
+
+- Who may see and use a channel, `set`, `pause` (TPO1S06b); reuse, removing (TPO1S08); the check (TPO1S09).

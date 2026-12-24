@@ -1,0 +1,82 @@
+# TPO1S04b · The ceiling of costs in the database (5804)
+
+## Outcome
+
+The database holds one ceiling for all companies together, and two callers can never pass it. There is no reserve-and-settle in the
+product yet; this is the first one.
+
+## Read
+
+- docs/design/part-58.md section 4 (5804) and section 8 "Costs"; autobuild/SPEC.md Q58.110
+- packages/db/migrations/platform/4100_ads_pace.sql lines 92 to 250 (`ads_pace_take`: insert on conflict, `for update`, compare, the clock read after the lock) and 4101 (an id made by the caller, compare-and-set on it)
+- what TPO1S04 added, in the same lists; packages/db/test/ads-managers-lock.ts (tests that share a closed list); packages/db/test/ads-pace.test.ts lines 190 to 330
+
+## Owns
+
+- packages/db/migrations/platform/5804_post_costs.sql; packages/db/src/{schema/platform,contract,platform-api}.ts; packages/db/test/post-costs.test.ts; one entry in each list TPO1S04 names
+
+## Do not change
+
+- 5800, 5805, 5806; `packages/server/src/**`.
+
+## The contract
+
+`post_cost_limits`, key `(purpose, month)`: `ceiling_micro_usd` (null: none), `used_micro_usd` (0), `rev`, `set_by`, `at`. **The one locked row.**
+`post_costs`: `id`, `month`, `purpose` (`x`, `pictures`), `tenant_id`, `reserved_micro_usd`, `cost_micro_usd` (null until settled), `at`, `ended_at`.
+
+- `post_cost_begin(p_id uuid, p_tenant uuid, p_purpose text, p_micro_usd bigint) returns uuid`: the id, or null (over the ceiling, or none set).
+- `post_cost_end(p_id uuid, p_tenant uuid, p_micro_usd bigint) returns boolean`: true once, false for a second end or another tenant's id.
+
+Rules, each with its test:
+
+- **Decided after the lock**: `(used + new <= ceiling) is true`, evaluated in a statement after `select … for update` of the purpose's row. In plpgsql
+  `if used + new > null` is not true, so the plain comparison would let a missing ceiling through. No row, null and 0 all refuse.
+- **`used` lives on the limit row** and never falls when ledger rows go: else deleting a company would open the ceiling again.
+- **Month**: the UTC month of `clock_timestamp()` read after the lock, never `now()`, never a parameter, never the session's zone. A small function
+  of a time gives it, tested at 2026-12-31T23:59:59.999Z and 2027-01-01T00:00:00Z.
+- **The ceiling holds until it is changed**: the first begin of a month makes its row from the newest earlier one with `used` 0. The design's "per
+  month" could also mean set anew each month; then X would stop on every first (DECISIONS line).
+- **Unsettled counts in full, for ever**: no job frees it. End books `cost - reserved` on the row of the reservation's **own** month. A cost above the
+  reservation is booked as it is, so the figure stays true.
+- **The same call twice** (its answer was lost): the same id, tenant, purpose and amount answers the same id and counts once; the same id with
+  anything else raises.
+- **Amounts**: null, 0, below 0 and above 1,000,000,000 raise in begin; null and below 0 in end; 0 is allowed there (nothing was sent). A
+  negative amount would lower `used`. `int8` arrives as text: read it with a safe-integer check.
+- One lock order everywhere: tenant (`for key share`, an unknown one raises), limit row, ledger row. Both functions are for `erp_client` alone; no function
+  raises a ceiling or answers an amount.
+- Millionths of a US dollar are no tenant's money, so "minor units with a currency code" does not fit: the name of the column holds the unit (DECISIONS line).
+- `RESTORE_OUTSIDE` and the deletion after the tenant's row: `post_costs`; `post_cost_limits` has no tenant.
+
+## Verify on this machine
+
+- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
+  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S04b.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S04b.log`. Wait with foreground commands of under ten minutes until the last line
+  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S04b.md`.
+- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
+  yours should end in about a minute where it stays reliable.
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+  `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
+  skipped, dropped or retried. Leave no process running.
+- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S04b: <choice and why>`.
+
+## For the reviewer
+
+- You have not seen the work. Read the diff against this brief. Fable, because this limits money (`autobuild/COORDINATION.md` section 13). Try to pass the ceiling with your own script: calls at once, a kill between begin and commit, a rollback of the first, a deleted tenant, a change of month. Name the frozen files `packages/db/test/contract/platform-api.test.ts` and `docs/contracts/tenancy.md` by full path in your report.
+- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S04b.review.md`: `Verify: exit 0` after a full
+  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict.
+- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with the step and its commits.
+
+## Done when
+
+- connection 1 holds an open begin of 60,000 of 100,000; connection 2 with 60,000 **waits** (`wait_event_type = 'Lock'`), then gets null after a commit and an id after a rollback
+- 50 callers of 15,000 at once under 120,000: exactly 8 ids, `used` 120,000; what is just left passes, one more does not
+- end twice, two ends at once, end with B's id under A, end over the new year: `used` is right in both months
+- 40 pairs of begin and end in opposite order on two connections: no deadlock
+- tenant A used all of 100 and is deleted: its rows are gone, `used` is 100, B gets null
+- `Pacific/Kiritimati` and `Etc/GMT+12` as the session's zone give the same month
+
+## Out of scope
+
+- The caller, the staff procedure and the prices (TPO1S11); KPO15 (TPO1S09b). Side by side: TPO1S05, TPO1S14; not TPO1S04.

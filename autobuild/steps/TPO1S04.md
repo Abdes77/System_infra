@@ -1,0 +1,76 @@
+# TPO1S04 · Switches, life spans and networks in the database (5800, 5805, 5806)
+
+## Outcome
+
+The platform keeps the switches of posting, when data must be gone, and which networks are set up. A tenant's process reaches each only
+through one narrow function that never answers for another tenant.
+
+## Read
+
+- docs/design/part-58.md section 4 (5800, 5805), 7.8 "Life spans", section 9 cases 18 and 18b
+- packages/db/migrations/platform/4300_experiments.sql (`experiment_switches`) and 4303_experiments_functions.sql (`experiment_off`, `experiment_index_put`: the tenant's row `for key share`, an unknown one raises); 4101 line 181 (a function only the client may call)
+- docs/HOWTO.md: "Add a table that names a tenant outside schema tenant", "How to add a definer function", "How to change a frozen contract"
+- packages/server-admin/src/restore/outside.ts; packages/server-admin/src/lifecycle/delete.ts lines 165 to 230
+
+## Owns
+
+- packages/db/migrations/platform/5800_post_switches.sql, 5805_post_expiries.sql, 5806_post_networks.sql; packages/db/src/{schema/platform,contract,platform-api}.ts; packages/db/test/post-platform.test.ts
+- one entry each in: packages/db/test/client-role.extras.json, packages/db/test/contract/platform-api.test.ts, docs/contracts/tenancy.md, packages/server/test/isolation-inputs/platform-api.ts, packages/server/test/isolation/client-functions.test.ts, packages/server-admin/src/restore/outside.ts, packages/server-admin/src/lifecycle/delete.ts, docs/THREAT_MODEL.md
+
+## Do not change
+
+- `packages/server/src/**` (the callers come later); any other clause of the frozen contract; 5804 (TPO1S04b).
+
+## The contract (later steps are written against these names)
+
+| Table | Columns | Function, for `erp_client` alone (`revoke … from public, erp_admin`) |
+| --- | --- | --- |
+| 5800 `post_switches` | `scope` primary key: `all`, `network:<one of the seven>`, `tenant:<id>`; `tenant_id`, `off`, `reason`, `set_by`, `at` | `post_switch(p_tenant uuid, p_network text) returns boolean`: true is **off** |
+| 5805 `post_expiries` | key `(tenant_id, what)`, `what` in `comments`, `figures`, `renditions`; `due_at`, `rev bigint`, `put_at`, `looked_at` | `post_expiry_put(p_tenant uuid, p_what text, p_due timestamptz) returns void` |
+| 5806 `post_networks` | `network` primary key (the seven), `configured`, `at` | `post_network_note(p_network text, p_configured boolean) returns void` |
+
+- **Switch.** One boolean, never which one, why or who. **Null arguments and an unknown network answer true** (`experiment_off` lets a null kind
+  skip its switch; do not copy that). The table's check has the closed list of the seven networks, so `network:facebok` is refused: it
+  would switch nothing while staff believe it is off.
+- **Put.** `due_at` becomes the earlier of the two; `rev` always grows and `put_at` is the database's clock at every put. An unknown `what`, a null or
+  infinite time and an unknown tenant raise (`experiment_index_put`, not the silence of `ads_alarm_note`). `rev`, `put_at` and
+  `looked_at` are additions to the design: without them a put that comes while the sweep reads is lost (TPO1S12) (DECISIONS line).
+- **5806 is an addition to the spec**: staff's page says what is configured, and only the client's process knows it; the admin app has
+  other variables (`connector-types.ts` says so). One boolean per network, no name of a variable (DECISIONS line).
+- `RESTORE_OUTSIDE`: `post_switches`, `post_expiries`. The deletion of a tenant removes both **after** the tenant's own row, as lines 211 to
+  221 do and for their reason. Staff's role writes the tables directly.
+- The three functions go into the frozen list, tenancy.md, the extras and the isolation inputs with swapped ids; the frozen test compares only
+  the names in its list, so a forgotten one would pass. The record line for DECISIONS is made with `pnpm contract:record`.
+
+## Verify on this machine
+
+- First `pg_ctlcluster 16 main start`. The gate does not run `pnpm verify` (20 to 35 minutes on 4 CPUs, over its limit of 1,000 s; `autobuild/CHAIN_C.md`, difference 8).
+  You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 3,600,000 ms:
+  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S04.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S04.log`. Wait with foreground commands of under ten minutes until the last line
+  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S04.md`.
+- While you work, independent slow suites may run side by side when they share neither the database nor what they measure; the full run is alone. A test or script of
+  yours should end in about a minute where it stays reliable.
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+  `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
+  skipped, dropped or retried. Leave no process running.
+- Every step may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S04: <choice and why>`.
+
+## For the reviewer
+
+- You have not seen the work. Read the diff against this brief. You examine frozen files: name `packages/db/test/contract/platform-api.test.ts` and `docs/contracts/tenancy.md` by full path in your report. Call each function as `erp_client` with nulls, another tenant's id and an unknown one.
+- If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S04.review.md`: `Verify: exit 0` after a full
+  run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- List every changed frozen file by its full path, with your verdict.
+
+## Done when
+
+- all combinations of the three scopes answer rightly, and null tenant, null network and `facebok` answer off
+- 10:00 then 12:00 stays 10:00, 12:00 then 10:00 becomes 10:00, twenty puts at once keep the earliest, and each raises `rev`
+- a put for a tenant that is being deleted leaves no row (the interleaving of `ads-pace.test.ts`, "deleted while it waits")
+- `erp_client` gets 42501 for the four verbs on the tables, `erp_admin` for the three functions
+- the restore test knows the tables, and a deleted tenant leaves no row in them
+
+## Out of scope
+
+- Staff procedures and the cached reader (TPO1S10); the sweep (TPO1S12); costs (TPO1S04b).
+- Side by side: TPO1S05, TPO1S14; not TPO1S02 or TPO1S04b.
