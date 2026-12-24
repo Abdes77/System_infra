@@ -12,6 +12,7 @@ import {
   BlockRuntimeContext,
   createRegistry,
   type EventPayload,
+  loadBlock,
   type MoneyState,
   registerStandardBlocks,
   useMoney,
@@ -165,7 +166,7 @@ let money: ReturnType<typeof moneyStore>;
 let emit: ReturnType<typeof vi.fn<(event: string, payload?: EventPayload) => void>>;
 
 beforeAll(async () => {
-  await formBlock.component();
+  await loadBlock(formBlock);
 });
 beforeEach(() => {
   input.standIn = false;
@@ -353,6 +354,17 @@ describe('the base currency', () => {
     expect(rt.creates[0]?.values[COST]).toEqual({ amount: 1505, currency: 'KWD' });
   });
 
+  it('stays beside an amount typed in it when another one is told later', async () => {
+    await show();
+    await money.answer('EUR');
+    await setValue(field(PRICE), '12.50');
+    await money.answer('KWD');
+    expect($(`[data-field="${PRICE}"]`)?.textContent).toContain('EUR');
+    await setValue(field(PRICE), '13.50');
+    await press();
+    expect(sent(PRICE)).toEqual({ amount: 1350, currency: 'EUR' });
+  });
+
   it('stays in use when a later read fails or starts again', async () => {
     await show();
     await money.answer('EUR');
@@ -425,6 +437,26 @@ describe('a currency that is not a guess', () => {
     await press();
     expect(sent(PRICE)).toEqual({ amount: typedAgain ? 600 : 500, currency: 'USD' });
   });
+
+  it.each(['1', 'abc'])(
+    'a copy that arrives after %s was typed does not turn the guess into a choice',
+    async (text) => {
+      rt.server.status = 'pending';
+      rt.server.row = null;
+      await show({ ...create, copyFrom });
+      await setValue(field(PRICE), text);
+      rt.server.status = 'success';
+      rt.server.row = { ...row(21), values: { [D_AMOUNT]: { amount: 500, currency: 'GBP' } } };
+      await show({ ...create, copyFrom });
+      expect(field(PRICE).value).toBe(text);
+      await setValue(field(PRICE), '12');
+      await press();
+      expect(saves()).toBe(0);
+      await money.answer('EUR');
+      await wait(0);
+      expect(sent(PRICE)).toEqual({ amount: 1200, currency: 'EUR' });
+    },
+  );
 
   it('a default beside a guess is sent as it is', async () => {
     const defaults = [{ field: QTY, from: { value: 4 } }];
@@ -508,6 +540,17 @@ describe('while the save waits', () => {
   });
 });
 
+it('Cancel ends the wait of a form that could be saved as it starts', async () => {
+  await show({ ...create, defaults: [{ field: TITLE, from: { value: 'Default' } }] });
+  await setValue(field(PRICE), '12.50');
+  await press();
+  await click(cancelButton());
+  expect(submitButton().textContent).toBe('Save');
+  await money.answer('EUR');
+  await wait(5);
+  expect(saves()).toBe(0);
+});
+
 it('reports a conflict of a save that waited, with the amount in the base currency kept', async () => {
   rt.conflict = { ...row(7), version: 4, values: { [TITLE]: 'Theirs' } };
   await show(edit);
@@ -566,6 +609,47 @@ describe('a form that has no guessed amount', () => {
     await setValue(field(PRICE), '12.50');
     await press();
     expect(sent(PRICE)).toEqual({ amount: 1250, currency: 'USD' });
+  });
+});
+
+describe.each([
+  ['the input', false],
+  ['the stand-in', true],
+])('a money field nobody touched, with %s', (_input, standIn) => {
+  const defaults = [{ field: TITLE, from: { value: 'Default' } }];
+  const copyFrom = [
+    { typeId: DEAL_TYPE, recordId: { var: 'page.deal' }, fields: [{ from: D_AMOUNT, to: PRICE }] },
+  ];
+  beforeEach(() => {
+    input.standIn = standIn;
+  });
+
+  it.each(['before', 'after'])('is not in a create sent %s the answer', async (when) => {
+    await show({ ...create, defaults });
+    // Cancel drops the title that `show` typed: nothing is typed, the title comes from the page.
+    await click(cancelButton());
+    if (when === 'after') await money.answer('KWD');
+    await press();
+    expect(rt.creates).toEqual([{ typeId: TYPE, values: { [TITLE]: 'Default' } }]);
+  });
+
+  it.each(['before', 'after'])('is not in an update sent %s the answer', async (when) => {
+    stored({ [PRICE]: { amount: 700, currency: 'GBP' } });
+    // `defaults` and `copyFrom` are for a new record: an edit takes neither.
+    await show({ ...edit, defaults, copyFrom });
+    if (when === 'after') await money.answer('KWD');
+    // Untouched: Save is off, and a submit that comes anyway sends nothing.
+    expect(submitButton().disabled).toBe(true);
+    await act(async () => {
+      ($('form') as HTMLFormElement).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+      );
+    });
+    expect(saves()).toBe(0);
+    await setValue(field(QTY), '3');
+    await press();
+    // Neither the stored amount nor the empty one is sent, nor the default of the title.
+    expect(rt.updates.map((u) => u.values)).toEqual([{ [QTY]: 3 }]);
   });
 });
 

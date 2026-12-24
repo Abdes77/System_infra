@@ -126,15 +126,14 @@ async function open(mode: 'create' | 'edit', answers?: () => Promise<MoneyContex
 const priceInput = () => host.querySelector(`[data-field="${PRICE}"] input`) as HTMLInputElement;
 const button = () => host.querySelector('button[type=submit]') as HTMLButtonElement;
 const refusal = () => host.querySelector('[role=alert][data-slot=form-no-currency]');
-async function price(text: string) {
+async function enter(field: string, text: string) {
+  const input = host.querySelector(`[data-field="${field}"] input`) as HTMLInputElement;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
-      priceInput(),
-      text,
-    );
-    priceInput().dispatchEvent(new Event('input', { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, text);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+const price = (text: string) => enter(PRICE, text);
 async function press() {
   await act(async () => button().click());
   await flush();
@@ -197,6 +196,23 @@ describe.each(['create', 'edit'] as const)(
       expect(calls(api)).toHaveLength(1);
       expect(calls(api)[0]?.values[PRICE]).toEqual({ amount: 1250, currency: 'EUR' });
     });
+
+    it.each(['before', 'after'])(
+      'is not sent when nobody typed one, %s the answer',
+      async (when) => {
+        const slow: Deferred<MoneyContext> = deferred();
+        const api = await open(mode, () => slow.promise);
+        if (when === 'after') await act(async () => slow.resolve(contextOf('KWD')));
+        await flush();
+        await press();
+        // A new record may be empty; an edit without a change is no save.
+        expect(calls(api).map((c) => c.values)).toEqual(mode === 'create' ? [{}] : []);
+        await flush();
+        await enter(TITLE, 'Other');
+        await press();
+        expect(calls(api).at(-1)?.values).toEqual({ [TITLE]: 'Other' });
+      },
+    );
 
     it('is sent as before by a client that cannot call money.context', async () => {
       const api = await open(mode);

@@ -7904,3 +7904,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI09S05b: A waiting save goes on when the context answers or fails, not when the guessed amount is emptied: a person who clears the field to type another amount is not done.
 - TUI09S05b: A press on Save that is refused because the context failed asks for the context once more, so the next press can work; with the change feed nothing else would read it again. The refused save itself does not go on by itself.
 - TUI09S05b: An amount refused in the guessed currency for a third decimal, in a workspace whose currency has three, keeps its text and is asked for again: the form gets no text from the input.
+- TUI09S05b (review): An amount typed as a guess stays one when a copied value (`copyFrom`) arrives under it before the base currency is known: it is saved in the base currency. The copied currency is kept only when the field is emptied first, or was never typed in.

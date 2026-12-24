@@ -143,8 +143,11 @@ export function useFormMoney(
       return currencyOf(known?.[ref]) ?? latest ?? undefined;
     },
     typed(ref, value) {
+      // An amount that is a guess already stays one when a copied value arrives under it.
       const guessed =
-        unknown && currencyOf(value) === DEFAULT_CURRENCY && !currencyOf(known?.[ref]);
+        unknown &&
+        currencyOf(value) === DEFAULT_CURRENCY &&
+        (ref in guesses || !currencyOf(known?.[ref]));
       mark(ref, guessed ? 'amount' : null);
     },
     refused(ref) {
