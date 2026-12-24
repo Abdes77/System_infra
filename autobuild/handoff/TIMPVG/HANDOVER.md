@@ -12,16 +12,14 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 
 ## Next, in order
 
-1. TIMPVGS08 (Contacts source). Its one full `pnpm verify` also proves S05a, S06 and S07: its gate wants their test files and call.test.ts in it, passed.
-2. TIMPVGS09 (harden; its review is owed on the stronger model), 10 (acceptance, live test file), 11 (documents).
+1. TIMPVGS08 (Contacts source): built, being read again and reviewed, without a full run. Then TIMPVGS08a: two low repairs of `cleanData`, ordered by the chain after the stronger reading (verdict: safe to land).
+2. TIMPVGS09 (harden; review owed on the stronger model): its one full `pnpm verify` proves S05a to S08a too, and runs on ANOTHER machine (no further full run here: KINB9 is red each time). Then 10 and 11.
 3. Closing: archive to `autobuild/archive/TIMPVG/`, last checks, "ready" to the chain.
 
 ## Rulings not yet built (chain session)
 
 - "intake.google_sheets and intake.google_contacts are granted to no workspace before TIMPVH is in main": in HUMAN_TODO `12.TIMPVG-1` and DECISIONS (S05a), and once more in the Deploy line of "ready".
-- TIMPV1 is in main. Main is merged again only when the chain asks, between two steps.
-- No sixth full run on the old machine: if the shared run is red again only in files outside the track that pass alone, report the figures (`uptime`, `free -m`, `df -h /`,
-  databases, tenants, own processes); the place goes to a fresh session on this branch.
+- TIMPV1 is in main. Main is merged again only when the chain asks, between two steps. No further full run on the machine of 23 and 24 December (chain's rule).
 - "ready" goes to the chain with a Deploy line; then no merge and no push until it writes "at the head, merge main". No pull request by the track, no hosted migration, no key, no live call.
 - Screens owed go into the report of S11 (`## Screens owed`), no rows in `autobuild/UI_DEFERRED.md`.
 
@@ -44,10 +42,8 @@ TIMPV1's repair of TIMPVM-F1 in `runRead` (a page with only deleted ids is no em
 ## Not verified
 
 - Nothing was ever checked against Google: every fact is from the notes of part 40, the types of the npm packages or memory (list "Not confirmed" in the head of google.ts, report of S01).
-- **No green full `pnpm verify` since S05** (1,698 s, 23 December). On S06's work four finished runs were red, only outside the track: 1,812 s (definer-temp-types, lock timeout; alone 6 of 6),
-  2,676 s (kpi.test.ts hook, delegation, request-path), 3,235 s (ads-wire-tiktok answers.test.ts "createAdGroup", invalid-index), 3,678 s (kpi.test.ts, answers.test.ts). The others passed alone,
-  kpi and request-path only after `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`. None counts as green. The run on S07's first build (24 December, main 42dad6d6b, 3,743 s): 89,429 passed, 2 failed:
-  KINB9, outside the track, and our own timing test of google-sheets-cells.test.ts, repaired in S07 (shortest of five readings, limit unchanged).
+- **No green full `pnpm verify` since S05** (1,698 s, 23 December). Six finished runs since were red. The last (S08's first build, 24 December, main 42dad6d6b, 3,640 s): 89,510 passed, 1 failed, KINB9 of
+  inbox/ai/kpi.test.ts (8,277 ms against 8,000; alone 3 of 3); every test file of this track passed in it. The one before (S07): KINB9 and a timing test of ours, repaired since. The four of S06 are in its report.
 
 ## Traps
 

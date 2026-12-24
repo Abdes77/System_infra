@@ -2818,8 +2818,8 @@
       "model": "opus",
       "effort": "high",
       "depends_on": [
-        "TIMPVGS06",
-        "TIMPVGS05a"
+        "TIMPVGS07",
+        "TIMPVGS08"
       ],
       "covers": [
         "Q40.247",
@@ -3136,7 +3136,8 @@
       "effort": "high",
       "depends_on": [
         "TIMPVGS07",
-        "TIMPVGS08"
+        "TIMPVGS08",
+        "TIMPVGS08a"
       ],
       "covers": [
         "Q40.245",
