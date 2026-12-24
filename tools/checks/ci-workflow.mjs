@@ -7,7 +7,9 @@
 // STANDBY_URLS, STANDBY_REPLICATOR_URLS and STANDBY_SOURCE_URLS in its env (docs/design/part-31.md
 // 2.4). A step of job `deploy` that takes the North American project (design 2.20) is optional;
 // when there is one it rewrites the region first, comes after the EU's steps and runs only when the
-// project's secret is set.
+// project's secret is set. Then the step of each client project also compares the variables it pulled
+// with its region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project
+// never runs as another region's.
 // The workflow starts on pull requests into any branch and on pushes to main only: `push` has
 // exactly `branches: [main]` under it and `pull_request` has no branch filter. When
 // .github/workflows/generated-migrations.yml exists it is checked too (TS10AS07): triggers exactly
@@ -76,8 +78,24 @@ function checkNorthAmerica(deploy) {
   const lastEu = ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID'].map((name) =>
     steps.findLastIndex((s) => takes(s, name)),
   );
+  // The comparison of a step with its region: after the pull that writes the variables, before the
+  // build, and as a line of its own, so its exit code ends the step.
+  const comparesRegion = (step, region) => {
+    const command = `node tools/deploy/region-env.mjs --region ${region}`;
+    const run = blockOf(step, 'run');
+    const pull = run.findIndex((l) => /\bvercel(@\S+)?\s+pull\b/.test(l));
+    const build = run.findIndex((l) => /\bvercel(@\S+)?\s+build\b/.test(l));
+    const at = run.indexOf(command);
+    if (pull >= 0 && at > pull && (build < 0 || at < build)) return;
+    errors.push(
+      `${found}: the step of job deploy that takes ${region === 'eu' ? 'VERCEL_CLIENT_PROJECT_ID' : project} must run "${command}" between "vercel pull" and "vercel build"`,
+    );
+  };
   const na = steps.flatMap((s, i) => (takes(s, project) ? [i] : []));
   if (na.length === 0) return;
+  // With two client projects their settings can be mixed up, so both steps compare.
+  for (const s of steps) if (takes(s, 'VERCEL_CLIENT_PROJECT_ID')) comparesRegion(s, 'eu');
+  for (const i of na) comparesRegion(steps[i], 'na');
 
   // The region, read from packages/db/src/regions.ts so it is written once (a fixture has no copy).
   const regions = readFileSync(join(repoRoot, 'packages/db/src/regions.ts'), 'utf8');

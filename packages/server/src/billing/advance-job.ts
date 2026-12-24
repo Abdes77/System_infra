@@ -205,6 +205,7 @@ export async function runBillingAdvance(
 export function billingAdvanceJob(opts: BillingAdvanceOptions = {}): CronJob {
   return {
     name: BILLING_ADVANCE_JOB,
+    perDeployment: true,
     async run(_tenantId, budget) {
       await runBillingAdvance(budget, opts);
     },

@@ -89,6 +89,8 @@ type Case = {
   prints?: string;
   /** The answer of a health check (default 200). */
   status?: (url: string) => number;
+  /** The body of a health check (default `{}`: a build that names no region). */
+  body?: (url: string) => string;
   stopAfter?: string;
 };
 
@@ -142,7 +144,7 @@ async function go(o: Case) {
       },
       healthFetch: async (u: string | URL) => {
         asked.push(String(u));
-        return new Response('{}', { status: o.status?.(String(u)) ?? 200 });
+        return new Response(o.body?.(String(u)) ?? '{}', { status: o.status?.(String(u)) ?? 200 });
       },
     },
     waits: { deployPollMs: 1, healthIntervalMs: 5, healthMs: 200 },
@@ -481,6 +483,33 @@ describe('the after-commands of a switch, per region', () => {
       log: () => {},
     });
     expect(ran).toEqual(['jobs:rebuild']);
+  });
+});
+
+describe('the region a health answer names', () => {
+  const healthy = (region?: string) => JSON.stringify({ ok: true, region });
+
+  it('that is another one than the target’s fails the stage: the project has the settings of the EU', async () => {
+    const r = await go({ env: envNa(), body: () => healthy('eu') });
+    expect(r.code).toBe(1);
+    expect(r.text).toMatch(
+      /stopped at health: the target "client-na" did not answer 200 within 0\.2 s \(last: answer 200 of region eu, not na\)/,
+    );
+    const other = await go({ env: envNa(), body: () => healthy('postgres://u:pw@h/x') });
+    expect(other.code).toBe(1);
+    expect(other.text).toContain('last: answer 200 of region unknown, not ');
+    expect(other.text).not.toContain('u:pw');
+  });
+
+  it('that is the target’s passes; so does an answer without one', async () => {
+    for (const named of [true, false]) {
+      const body = (u: string) => {
+        if (!named || u.includes('//admin.')) return named ? healthy() : 'no JSON';
+        return healthy(u.includes('//na.') ? 'na' : 'eu');
+      };
+      const r = await go({ env: envNa(), body });
+      expect(r.code, r.text).toBe(0);
+    }
   });
 });
 

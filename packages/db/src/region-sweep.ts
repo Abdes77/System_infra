@@ -17,7 +17,13 @@ import {
   servedDatabaseRegions,
   servingRegion,
 } from './regions.ts';
-import { databaseRegion, listDatabases, tenantDatabaseIds } from './registry.ts';
+import {
+  databaseRegion,
+  isUndefinedFunction,
+  knownDatabaseRegion,
+  listDatabases,
+  tenantDatabaseIds,
+} from './registry.ts';
 import { scrubUrlText } from './url-scrub.ts';
 
 export interface SweepLocalTenantsOptions {
@@ -28,9 +34,6 @@ export interface SweepLocalTenantsOptions {
   /** Default: the process environment (`APP_REGION`, and the connections of `platformApi`). */
   env?: Env;
 }
-
-/** SQLSTATE undefined_function: the platform migration that adds the function has not run yet. */
-const UNDEFINED_FUNCTION = '42883';
 
 let fallbackLogged = false;
 
@@ -54,8 +57,7 @@ export async function sweepLocalTenants(
   try {
     return await api.sweep_region_tenants(appRegion(opts.env), after, limit);
   } catch (error) {
-    const code = (error as { code?: unknown } | null | undefined)?.code;
-    if (code !== UNDEFINED_FUNCTION || isRegionalDeployment(opts.env)) throw error;
+    if (!isUndefinedFunction(error) || isRegionalDeployment(opts.env)) throw error;
     if (!fallbackLogged) {
       fallbackLogged = true;
       console.warn(
@@ -82,9 +84,9 @@ function servesNone(env?: Env): boolean {
 }
 
 /**
- * The one line of a list that cannot be read. The ids the environment names are used then: they are
- * this deployment's own by configuration, and the guard of tenant-db.ts still refuses the client a
- * database of another region.
+ * The one line of a list that cannot be read. Of the ids the environment names, those are used then
+ * that need no list to be this deployment's own (`servedByMemory`); the others wait until it can be
+ * read.
  */
 function listFailed(role: DbRole, error: unknown): void {
   console.error(`regions.list_failed ${JSON.stringify({ role, ...errorFields(error) })}`);
@@ -96,6 +98,40 @@ function listFailed(role: DbRole, error: unknown): void {
  */
 function credentialUnopened(role: DbRole, id: string): void {
   console.error(`regions.credential_unopened ${JSON.stringify({ id, role })}`);
+}
+
+/**
+ * Those of `ids` this deployment serves as far as that is known without the list, which failed with
+ * `error`: a database whose region this process read earlier has kept it (`databases_region_fixed`).
+ * Of the others the control plane's deployment keeps `main`, its own database, and, while the
+ * platform function of the list does not exist yet (the upgrade of a running deployment), every one
+ * its environment names, as `databaseRegion` does. A regional deployment keeps none: neither the
+ * dispatcher's queue nor the role check has a guard behind this list, so a URL of another region
+ * left in its environment would be opened (security review of TS7B, F7). With `undecided` an id
+ * nothing is known of is kept in the control plane whatever failed.
+ */
+function servedByMemory(
+  ids: readonly string[],
+  role: DbRole,
+  error: unknown,
+  env?: Env,
+  undecided = false,
+): string[] {
+  const reader = role === 'dispatch' ? 'client' : role;
+  const regionOf = (id: string): string | undefined => {
+    try {
+      return knownDatabaseRegion(id, reader, env);
+    } catch {
+      // Without the platform's URL no list was ever read.
+      return undefined;
+    }
+  };
+  return ids.filter((id) => {
+    const region = regionOf(id);
+    if (region !== undefined) return servingRegion(region) === appRegion(env);
+    if (isRegionalDeployment(env)) return false;
+    return id === 'main' || undecided || isUndefinedFunction(error);
+  });
 }
 
 /** Whether this deployment serves `databaseId`, which its environment names. */
@@ -125,20 +161,24 @@ async function keepServed(ids: readonly string[], role: DbRole, env?: Env): Prom
 
 /**
  * Those of `ids`, database ids the environment names, that this deployment's region serves, in
- * their order; all of them when the list of `role` cannot be read (`listFailed`), none when
- * `APP_REGION` is unfit. For the lists of this package (queue.ts, role-safety.ts).
+ * their order; when the list of `role` cannot be read (`listFailed`) those known to be its own
+ * without it (`servedByMemory`), none when `APP_REGION` is unfit. For the lists of this package
+ * (queue.ts, role-safety.ts). `keepUndecided` is the role check's: with an unreadable list the
+ * control plane also checks the role on a database nothing is known of, so that a database that is
+ * its own is never used unchecked.
  */
 export async function servedIds(
   ids: readonly string[],
   role: DbRole,
   env?: Env,
+  opts: { keepUndecided?: boolean } = {},
 ): Promise<string[]> {
   if (servesNone(env)) return [];
   try {
     return await keepServed(ids, role, env);
   } catch (error) {
     listFailed(role, error);
-    return [...ids];
+    return servedByMemory(ids, role, error, env, opts.keepUndecided);
   }
 }
 
@@ -156,9 +196,10 @@ export interface LocalDatabaseIdsOptions {
  *
  * A database of a served region whose sealed credential does not open is left out alone, with one
  * line `regions.credential_unopened`. When the list or a credential cannot be read at all, or
- * DATABASE_SECRET_KEYS is missing or malformed: one line `regions.list_failed` and the ids the
- * environment names. With an unfit `APP_REGION`: one line and no id. It rejects only when the
- * environment lacks a URL the role needs.
+ * DATABASE_SECRET_KEYS is missing or malformed: one line `regions.list_failed` and, of the ids the
+ * environment names, those known to be served here without the list (`servedByMemory`). With an
+ * unfit `APP_REGION`: one line and no id. It rejects only when the environment lacks a URL the role
+ * needs.
  */
 export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Promise<string[]> {
   const role = opts.role ?? currentDbRole();
@@ -178,6 +219,6 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
     return [...ids].sort();
   } catch (error) {
     listFailed(role, error);
-    return own.sort();
+    return servedByMemory(own, role, error, env).sort();
   }
 }

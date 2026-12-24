@@ -6,6 +6,8 @@
 // databases of its own (`twoRegions`), with no other worker in them.
 import { DbEnvError } from '@erp/db/queue';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetRegistryCaches } from '../../db/src/registry.ts';
+import { pollUntil } from '../../db/src/testing.ts';
 import { recorded } from '../../db/test/regions/recording.ts';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -125,6 +127,47 @@ describe('the worker', () => {
     deploy('eu');
     expect(await lanes({ databaseIds: ['na1'] })).toEqual(['na1']);
     await expect(lanes({ databaseIds: ['nope'] })).rejects.toThrow(TypeError);
+  });
+
+  it('started while the list cannot be read opens what is its own once it can be, and never the rest', async () => {
+    const list = 'function platform_api.databases_list()';
+    const start = () =>
+      startWorker({
+        role: 'client',
+        kind: 'worker',
+        queues: ['bulk'],
+        dispatch: false,
+        stopGraceMs: 1000,
+        relistMs: 20,
+      });
+    const failures = () => lines.filter((l) => l.startsWith('regions.list_failed ')).length;
+    for (const [region, first, all] of [
+      ['eu', ['main'], ['main']],
+      ['na', [], ['ca1', 'na1']],
+    ] as const) {
+      deploy(region);
+      resetRegistryCaches();
+      opened.length = 0;
+      lines.length = 0;
+      await db.sql('platform', `revoke execute on ${list} from erp_client`);
+      let worker: Awaited<ReturnType<typeof start>> | undefined;
+      try {
+        worker = await start();
+        // It asked again, and still opened nothing it does not know to be its own.
+        await pollUntil(async () => failures() >= 3);
+        expect(opened, region).toEqual(first);
+      } finally {
+        await db.sql('platform', `grant execute on ${list} to erp_client`);
+      }
+      try {
+        await pollUntil(async () => opened.length >= all.length);
+        const before = failures();
+        await pollUntil(async () => failures() === before && opened.length === all.length);
+      } finally {
+        await worker?.stop();
+      }
+      expect([...opened].sort(), region).toEqual(all);
+    }
   });
 
   it('without a database yet starts and waits', async () => {

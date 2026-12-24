@@ -20,6 +20,11 @@ export interface Budget {
 
 export interface CronJob {
   name: string;
+  /**
+   * True when the work is the deployment's and `run` ignores its tenant: such a job also runs, once
+   * and with an empty id, in a call whose sweep visited no tenant (a region without an active one).
+   */
+  perDeployment?: boolean;
   run(tenantId: string, budget: Budget): Promise<void>;
 }
 

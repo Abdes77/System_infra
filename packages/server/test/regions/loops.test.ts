@@ -15,10 +15,11 @@ import {
 } from '../../../db/test/regions/two-regions.ts';
 import {
   BILLING_ADVANCE_CURSOR,
+  billingAdvanceJob,
   billingAdvanceMemory,
   runBillingAdvance,
 } from '../../src/billing/advance-job.ts';
-import type { Budget, CronJob } from '../../src/cron.ts';
+import { type Budget, type CronJob, jobs } from '../../src/cron.ts';
 import { FEED_EXPIRE_CURSOR, feedExpireJob, feedExpireMemory } from '../../src/feed/expire-job.ts';
 import { BILLING_NOTICE_TOPIC } from '../../src/jobs/billing-notice.ts';
 import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
@@ -246,6 +247,81 @@ describe('the billing sweep', () => {
     for (const region of [undefined, 'na'] as const) {
       expect(await sweep(region, 20)).toEqual({ claimed: [], handled: 0, failed: 0 });
     }
+  });
+});
+
+describe('a region without an active tenant', () => {
+  const setStatus = (ids: string[], status: 'active' | 'closed') =>
+    platformSql(
+      `update platform.tenants
+          set status = $2, closed_at = case when $2 = 'closed' then now() end
+        where id = any($1::uuid[])`,
+      [`{${ids.join(',')}}`, status],
+    );
+
+  it('still hands on the notice of a closed one', async () => {
+    const last = na[0] as string;
+    await platformSql(
+      `insert into platform.tenant_billing (tenant_id, trial_ends_at)
+       values ($1::uuid, now() - interval '60 days')
+       on conflict (tenant_id) do update
+         set trial_ends_at = excluded.trial_ends_at, past_due_since = null`,
+      [last],
+    );
+    const closedNotice = () =>
+      platformSql(
+        `select sent_at from platform.billing_notices
+          where tenant_id = $1::uuid and kind = 'closed'`,
+        [last],
+      );
+    await setStatus(na, 'closed');
+    try {
+      const billing = billingAdvanceJob({
+        now: () => new Date(T0 + 24 * 60 * 60_000),
+        memory: billingAdvanceMemory(),
+      });
+      const visits: string[] = [];
+      const perTenant: CronJob = { name: 'tenants', run: async (id) => void visits.push(id) };
+      expect((await cron('na', { jobs: [perTenant, billing] })).status).toBe(200);
+      // A job of a tenant's own is not run without one.
+      expect(visits).toEqual([]);
+      expect(await closedNotice()).toEqual([{ sent_at: expect.any(Date) }]);
+    } finally {
+      await setStatus(na, 'active');
+    }
+  });
+
+  it('runs exactly the jobs that belong to the deployment, once, and reports one that fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const own = jobs.filter((job) => job.perDeployment).map((job) => job.name);
+    expect(own).toEqual(['billing-advance', 'feed-expire', 'money-rates-fetch']);
+    const ran: string[] = [];
+    const played = jobs.map((job) => ({
+      ...job,
+      run: async (id: string) => {
+        ran.push(`${job.name}:${id}`);
+        if (job.name === 'money-rates-fetch') throw new Error('no rates');
+      },
+    }));
+    const reported: string[] = [];
+    await setStatus(na, 'closed');
+    try {
+      const run = { jobs: played, report: (e: unknown) => void reported.push(String(e)) };
+      expect((await cron('na', run)).done).toBe(true);
+    } finally {
+      await setStatus(na, 'active');
+    }
+    expect(ran).toEqual(own.map((name) => `${name}:`));
+    expect(error.mock.calls.map(([line]) => line)).toEqual([
+      'cron: job money-rates-fetch failed for the deployment',
+    ]);
+    expect(reported.join()).toContain(
+      'cron job money-rates-fetch failed (error) for the deployment',
+    );
+    // With a tenant to visit they run for it, as before, and not once more.
+    ran.length = 0;
+    await cron('na', { jobs: played, cursor: `loops.${newId()}`, budgetMs: 0 });
+    expect(ran).toEqual(jobs.map((job) => `${job.name}:${na[0]}`));
   });
 });
 

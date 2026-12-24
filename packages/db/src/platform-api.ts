@@ -1030,6 +1030,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         touchedAt: r.touched_at as Date | null,
       }));
     },
+    async database_region(databaseId) {
+      const r = await first('select platform_api.database_region($1::text) as region', [
+        databaseId,
+      ]);
+      return (r?.region as string | null | undefined) ?? null;
+    },
     async database_endpoint(databaseId) {
       const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
         databaseId,

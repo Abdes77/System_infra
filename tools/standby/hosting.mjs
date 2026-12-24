@@ -578,9 +578,19 @@ export async function hostingStage(prepared, { region, log, drivers }) {
   return { result, waiting };
 }
 
+const REGION_ID = /^[a-z]{2,8}$/;
+
+/** The region a health answer names; undefined when it is no JSON or names none. */
+async function regionOf(res) {
+  const body = await res.json().catch(() => undefined);
+  return typeof body?.region === 'string' ? body.region : undefined;
+}
+
 /**
  * Stage `health`: every target's `healthUrl` answers 200 within `waits.healthMs` (default 10
- * minutes), asked every `waits.healthIntervalMs`. Returns the time each took, by target name.
+ * minutes), asked every `waits.healthIntervalMs`. An answer that names another region than the
+ * target's is not healthy: that project runs with another region's settings. One that names none
+ * counts (the staff API, a build from before TS7BS17). Returns the time each took, by target name.
  */
 export async function healthStage(prepared, { fetch = globalThis.fetch, waits = {} } = {}) {
   const w = { ...DEFAULT_HOSTING_WAITS, ...waits };
@@ -598,9 +608,15 @@ export async function healthStage(prepared, { fetch = globalThis.fetch, waits = 
               redirect: 'manual',
               signal: AbortSignal.timeout(left),
             });
-            await res.body?.cancel?.().catch(() => {});
             last = `answer ${res.status}`;
-            return res.status === 200;
+            if (res.status !== 200 || !target.region) {
+              await res.body?.cancel?.().catch(() => {});
+              return res.status === 200;
+            }
+            const region = await regionOf(res);
+            if (region === undefined || region === target.region) return true;
+            last = `answer 200 of region ${REGION_ID.test(region) ? region : 'unknown'}, not ${target.region}`;
+            return false;
           } catch {
             last = 'no answer';
             return false;

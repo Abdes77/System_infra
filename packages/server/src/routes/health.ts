@@ -1,13 +1,25 @@
 // `GET /api/health`: answers on every hostname, before any tenant is resolved. It checks the
 // settings (`settingsRefusal`: 503 `deploy-mode-invalid`, `tenant-domain-invalid`,
-// `hosting-cname-missing`, `ai-task-overrides-invalid` or `app-region-invalid`) and that the process connects with a safe database role
-// (assertSafeDbRole), cached for 60 s, and asks the database (`select 1`, `pingDb`) on every call, so an outage shows at once.
+// `hosting-cname-missing`, `ai-task-overrides-invalid` or `app-region-invalid`; in a regional
+// deployment also `database-keys-missing`: it reaches its databases through their sealed
+// credentials only, and without a key of DATABASE_SECRET_KEYS every tenant request fails) and that
+// the process connects with a safe database role (assertSafeDbRole), cached for 60 s, and asks the
+// database (`select 1`, `pingDb`) on every call, so an outage shows at once. A healthy answer names
+// the region the deployment serves: `200 {"ok":true,"region":"eu"}`; the switch-over compares it
+// with its target's (tools/standby/hosting.mjs).
 //
 // `GET /api/health/ready`: answers on every hostname without a session, `200 {"status":"ready"}`
 // or `503 {"status":"not_ready"}`; the holder of `CRON_SECRET` also gets the codes of the
 // verdict (`{"status":…,"codes":[…]}`). One evaluation of the facts (`health/facts.ts`) serves
 // the app for 15 s. Never cached by anyone else, never a tenant row, a secret or a variable name.
-import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
+import {
+  appRegion,
+  assertSafeDbRole,
+  isRegionalDeployment,
+  loadSecretKeys,
+  pingDb,
+  UnsafeDbRoleError,
+} from '@erp/db';
 import { settingsRefusal } from '../domain.ts';
 import { gatherReadinessFacts } from '../health/facts.ts';
 import {
@@ -30,6 +42,17 @@ const connectionKey = (): string =>
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, value]) => `${name}=${value}`)
     .join('\n');
+
+/** Whether this regional deployment has no key that could open a credential of its databases. */
+function databaseKeysMissing(): boolean {
+  if (!isRegionalDeployment()) return false;
+  try {
+    return loadSecretKeys().length === 0;
+  } catch {
+    // Malformed: it opens nothing either. The error would name the entry; the reason is enough.
+    return true;
+  }
+}
 
 /** The health route with its own `ping` (default: `select 1` as the client role). */
 export function healthRouteWith(ping: () => Promise<void> = () => pingDb('client')): RouteModule {
@@ -55,6 +78,9 @@ export function healthRouteWith(ping: () => Promise<void> = () => pingDb('client
       app.get('/api/health', async (c) => {
         const refusal = settingsRefusal();
         if (refusal !== null) return c.json({ ok: false, reason: refusal.reason }, 503);
+        if (databaseKeysMissing()) {
+          return c.json({ ok: false, reason: 'database-keys-missing' }, 503);
+        }
         const key = connectionKey();
         if (!cached || cached.key !== key || Date.now() - cached.at >= HEALTH_TTL_MS) {
           try {
@@ -75,7 +101,7 @@ export function healthRouteWith(ping: () => Promise<void> = () => pingDb('client
         } catch {
           return c.json({ ok: false, reason: 'database-unavailable' }, 503);
         }
-        return c.json(cached.outcome, 200);
+        return c.json({ ...cached.outcome, region: appRegion() }, 200);
       });
     },
   };

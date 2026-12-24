@@ -286,6 +286,52 @@ describe('a signup for eu', () => {
   });
 });
 
+describe('signup.status in the na deployment', () => {
+  it('hands the founder of a finished eu workspace over without asking its database', async () => {
+    const signup = await paid('eu');
+    await provision(signup.id);
+    deployWithMockHosting(regions, 'na');
+    for (const answer of await polled(signup)) expectHandedOver(answer, signup);
+  });
+
+  it('resumes nothing of an eu workspace, finished or not', async () => {
+    const signup = await paid('eu');
+    versions.fails = true;
+    await expect(provision(signup.id)).rejects.toThrow('killed');
+    const [tenant] = await tenantsOf(signup);
+    await sql('delete from auth.member where organization_id = $1::uuid', [tenant?.id]);
+    versions.asked = 0;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    deployWithMockHosting(regions, 'na');
+    expect(await polled(signup)).toEqual([WAITING, WAITING]);
+    // Nor was a run tried and refused.
+    expect(error).not.toHaveBeenCalled();
+    expect(versions.asked).toBe(0);
+  });
+});
+
+describe('a signup whose address names another workspace meanwhile', () => {
+  it('is not judged by the region of that one: its own database is refused', async () => {
+    const [signup, other] = [await paid('na'), await paid('na')];
+    const { tenantId } = await provision(signup.id);
+    const { tenantId: otherId } = await provision(other.id);
+    const holder = (id: string) =>
+      sql('update platform.tenant_domains set tenant_id = $2::uuid where hostname = $1', [
+        hostOf(signup),
+        id,
+      ]);
+    await holder(otherId);
+    versions.asked = 0;
+    try {
+      await expect(provision(signup.id)).rejects.toMatchObject({ code: 'WRONG_REGION' });
+      expect(versions.asked).toBe(0);
+    } finally {
+      await holder(tenantId);
+    }
+    expect((await provision(signup.id)).tenantId).toBe(tenantId);
+  });
+});
+
 describe('a regional deployment', () => {
   it('makes no workspace: refused before anything is written', async () => {
     const signups = [await startSignup(), await paid('na'), await paid('eu')];

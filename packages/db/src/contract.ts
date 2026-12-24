@@ -673,6 +673,11 @@ export interface PlatformApi {
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
   /**
+   * The region of a tenant database whatever its state, a `retired` one included; null for an id
+   * without a row (TS7BS17).
+   */
+  database_region(databaseId: string): Promise<string | null>;
+  /**
    * The sealed connection URL of the calling login role for one database (the `client` row for
    * erp_client, `admin` for erp_admin); null when that role has none there.
    */

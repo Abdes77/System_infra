@@ -306,15 +306,29 @@ describe("the control plane's deployment", () => {
     expect(await outcome()).toMatch(/^other: /);
   });
 
-  it('with an unreadable list checks every id, with one log line', async () => {
-    // The region is known from an earlier list; an unreadable one still leaves nothing out.
+  it('with an unreadable list checks every id but one known to be of another region', async () => {
     deploy('eu', { CLIENT_TENANT_DATABASE_URL_NA1: owner(regions.naDatabase) });
     expect(await outcome()).toBe('safe');
-    await withoutList(async () => {
+    // Refused to the client's role, the list fails in another way than one that is not there yet.
+    const list = 'function platform_api.databases_list()';
+    await regions.sql('platform', `revoke execute on ${list} from erp_client`);
+    try {
       setRegistryClock(() => Date.now() + REGISTRY_LIST_TTL_MS + 1);
+      // The region is known from the earlier list, and a database keeps it: nothing is opened there.
+      expect(await outcome()).toBe('safe');
+      expect(clientsOf(regions.naDatabase)).toEqual([]);
+      expect(lines).toEqual([expect.stringMatching(/^regions\.list_failed .*"code":"42501"/)]);
+      // Nothing is known of it in a process that starts now: checked, never left out unsaid.
+      resetRegistryCaches();
       expect(await outcome()).toBe('owns-tenant-table');
-      expect(lines).toEqual([expect.stringMatching(/^regions\.list_failed /)]);
-    });
+      deploy('eu', {
+        CLIENT_TENANT_DATABASE_URL_NA1: undefined,
+        CLIENT_TENANT_DATABASE_URL_EU2: owner(regions.euDatabase),
+      });
+      expect(await outcome()).toBe('owns-tenant-table');
+    } finally {
+      await regions.sql('platform', `grant execute on ${list} to erp_client`);
+    }
   });
 
   it('with only main asks the platform for no list', async () => {

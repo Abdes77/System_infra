@@ -8,7 +8,7 @@
 // up to 25 seconds and closes its queues. A job cut off
 // returns to the queue when it expires. A lost database connection is logged and tried again; it
 // never ends the process.
-import type { DbRole } from '@erp/db';
+import { appRegionProblem, type DbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
@@ -48,6 +48,8 @@ const CLEANUP_EVERY_MS = 60 * 60 * 1000;
 const FAILURE_DAYS = 90;
 /** The pause before a queue that could not be opened is tried again. */
 const REOPEN_MS = 5_000;
+/** How often a worker that left out a database its environment names asks again whose it is. */
+export const RELIST_MS = 30_000;
 const MAX_LOG_MESSAGE = 300;
 
 export interface StartWorkerOptions {
@@ -84,6 +86,8 @@ export interface StartWorkerOptions {
    * exists in one database only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
+  /** Test seam: the pause before the databases left out are asked for again (default 30000). */
+  relistMs?: number;
 }
 
 /** A running worker. `stop()` resolves once its queues are closed; it is safe to call again. */
@@ -195,8 +199,10 @@ function workHandler(
 
 /**
  * Starts the worker loop in this process, on the tenant databases with a dispatch URL that the
- * deployment's region serves (as `admin`: on all), read once at the start; without one it waits,
- * and a database added later needs a restart. Resolves once every one of them was tried once; a
+ * deployment's region serves (as `admin`: on all); without one it waits, and a database whose URL
+ * is added later needs a restart. While one its environment names is left out (another region
+ * serves it, or the list of databases could not be read), it asks again every 30 seconds and opens
+ * what turns out to be its own. Resolves once every one of them was tried once; a
  * database that could not be reached is tried again every 5 seconds. Throws `DbEnvError` (from
  * `assertDispatchConfigured`: never in a regional deployment) when the queue's connection URL is
  * not set.
@@ -356,13 +362,37 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     }
   };
 
-  for (const databaseId of databaseIds) {
+  const started = new Set<string>();
+  const start = async (databaseId: string): Promise<void> => {
+    started.add(databaseId);
     try {
       await openLane(databaseId);
     } catch (error) {
       logError('worker.error', { step: 'open', databaseId }, error);
       loops.push(reopen(databaseId));
     }
+  };
+
+  /** Asks for the databases left out until every one the environment names is open or it stops. */
+  const relist = async (named: number): Promise<void> => {
+    while (!stopping && started.size < named) {
+      await pause(options.relistMs ?? RELIST_MS);
+      if (stopping) return;
+      try {
+        for (const databaseId of await localDispatchIds(undefined, role)) {
+          if (!stopping && !started.has(databaseId)) await start(databaseId);
+        }
+      } catch (error) {
+        logError('worker.error', { step: 'relist' }, error);
+      }
+    }
+  };
+
+  for (const databaseId of databaseIds) await start(databaseId);
+  // An unfit APP_REGION serves none until the process starts anew with another one.
+  if (!options.databaseIds && appRegionProblem() === null) {
+    const named = (await localDispatchIds(undefined, 'admin')).length;
+    if (started.size < named) loops.push(relist(named));
   }
 
   const beats = setInterval(() => {

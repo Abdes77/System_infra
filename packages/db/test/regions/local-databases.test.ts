@@ -6,7 +6,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { setDbRole } from '../../src/db-role.ts';
 import { localDatabaseIds } from '../../src/index.ts';
 import { localDispatchIds } from '../../src/queue.ts';
-import { resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
+import {
+  REGISTRY_LIST_TTL_MS,
+  resetRegistryCaches,
+  setRegistryClock,
+  tenantDatabaseIds,
+} from '../../src/registry.ts';
 import { SCRATCH_TIMEOUT_MS, type TwoRegions, twoRegions } from './two-regions.ts';
 
 const URL_OF_NONE = 'postgres://erp_client:marker-word@127.0.0.1:1/x';
@@ -33,6 +38,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setRegistryClock();
   setDbRole('client');
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -45,6 +51,18 @@ const named = (region: 'eu' | 'na', prefix: 'CLIENT' | 'DISPATCH') => ({
   [`${prefix}_TENANT_DATABASE_URL_NA1`]: URL_OF_NONE,
   [`${prefix}_TENANT_DATABASE_URL_OWN`]: URL_OF_NONE,
 });
+
+/** While `work` runs, the client may not read the list; what it read before is past its time. */
+async function withoutList(work: () => Promise<void>): Promise<void> {
+  const list = 'function platform_api.databases_list()';
+  await regions.sql('platform', `revoke execute on ${list} from erp_client`);
+  try {
+    setRegistryClock(() => Date.now() + REGISTRY_LIST_TTL_MS + 1);
+    await work();
+  } finally {
+    await regions.sql('platform', `grant execute on ${list} to erp_client`);
+  }
+}
 
 describe('localDatabaseIds', () => {
   it('names the databases of the served regions, from the registry', async () => {
@@ -67,14 +85,12 @@ describe('localDatabaseIds', () => {
     expect(await localDatabaseIds({ env, role: 'client' })).toEqual(['main']);
   });
 
-  it('an unreadable list is one line and the ids the environment names; an unfit region none', async () => {
+  it('an unreadable list is one line: main in the control plane, nothing elsewhere; an unfit region none', async () => {
     const away = { CLIENT_PLATFORM_DATABASE_URL: URL_OF_NONE };
     expect(await localDatabaseIds({ env: { ...named('eu', 'CLIENT'), ...away } })).toEqual([
       'main',
-      'na1',
-      'own',
     ]);
-    expect(await localDatabaseIds({ env: { ...regions.env('na'), ...away } })).toEqual([]);
+    expect(await localDatabaseIds({ env: { ...named('na', 'CLIENT'), ...away } })).toEqual([]);
     expect(lines).toHaveLength(2);
     for (const line of lines) {
       expect(line).toMatch(/^regions\.list_failed \{"role":"client","code":"ECONNREFUSED",/);
@@ -153,9 +169,9 @@ describe('a sealed credential that does not open', () => {
     const marker = 'marker-ring';
     for (const DATABASE_SECRET_KEYS of [`k1:${marker}`, '']) {
       lines.length = 0;
-      const own = { ...named('na', 'CLIENT'), CLIENT_TENANT_DATABASE_URL_NA1: undefined };
-      const env = { ...own, DATABASE_SECRET_KEYS };
-      expect(await localDatabaseIds({ env })).toEqual(['main', 'own']);
+      const env = { ...named('na', 'CLIENT'), DATABASE_SECRET_KEYS };
+      // The list was read: of the named ones it told which is served here, without a credential.
+      expect(await localDatabaseIds({ env })).toEqual(['na1']);
       expect(lines).toEqual([expect.stringMatching(/^regions\.list_failed \{"role":"client",/)]);
       expect(lines[0]).not.toContain(marker);
     }
@@ -174,12 +190,41 @@ describe('localDispatchIds', () => {
     expect(lines).toEqual([]);
   });
 
-  it('an unreadable list is one line and every id; an unfit region none', async () => {
-    const env = { ...named('eu', 'DISPATCH'), CLIENT_PLATFORM_DATABASE_URL: URL_OF_NONE };
-    expect(await localDispatchIds(env)).toEqual(['main', 'na1', 'own']);
-    expect(lines).toEqual([expect.stringMatching(/^regions\.list_failed /)]);
+  it('an unreadable list is one line: [main] in the control plane, [] elsewhere; an unfit region none', async () => {
+    const away = { CLIENT_PLATFORM_DATABASE_URL: URL_OF_NONE };
+    const env = { ...named('eu', 'DISPATCH'), ...away };
+    expect(await localDispatchIds(env)).toEqual(['main']);
+    // A North American project that kept the EU's dispatch URL: its queue is not opened.
+    expect(await localDispatchIds({ ...named('na', 'DISPATCH'), ...away })).toEqual([]);
+    expect(lines).toEqual(Array(2).fill(expect.stringMatching(/^regions\.list_failed /)));
     lines.length = 0;
     expect(await localDispatchIds({ ...env, APP_REGION: 'ca' })).toEqual([]);
     expect(lines).toEqual([expect.stringMatching(/^regions\.unfit /)]);
+  });
+
+  it('an unreadable list keeps what this process knows to be its own, and leaves out the rest', async () => {
+    const both = async (region: 'eu' | 'na') => [
+      await localDispatchIds(named(region, 'DISPATCH')),
+      await localDatabaseIds({ env: named(region, 'CLIENT') }),
+    ];
+    // Read once, so the regions of `main`, `na1` and `ca1` are known; `own` has no row.
+    await both('eu');
+    await withoutList(async () => {
+      expect(await both('eu')).toEqual([['main'], ['main']]);
+      expect(await both('na')).toEqual([['na1'], ['na1']]);
+      expect(lines).toEqual(Array(4).fill(expect.stringMatching(/^regions\.list_failed .*42501/)));
+    });
+  });
+
+  it('before the list exists the control plane keeps every id it names, as the guard does', async () => {
+    const rename = (from: string, to: string) =>
+      regions.sql('platform', `alter function platform_api.${from}() rename to ${to}`);
+    await rename('databases_list', 'databases_list_later');
+    try {
+      expect(await localDispatchIds(named('eu', 'DISPATCH'))).toEqual(['main', 'na1', 'own']);
+      expect(await localDispatchIds(named('na', 'DISPATCH'))).toEqual([]);
+    } finally {
+      await rename('databases_list_later', 'databases_list');
+    }
   });
 });

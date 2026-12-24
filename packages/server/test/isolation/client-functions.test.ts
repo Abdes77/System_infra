@@ -245,6 +245,9 @@ const SURFACE: Record<string, Surface> = {
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
   database_endpoint: at('CF-TS6A-1'),
+  // ... and the region of a database by its id, a retired one included (TS7BS17, migration 3113;
+  // pg_temp last): nothing else of the row, and no tenant.
+  database_region: at('CF-TS6A-1'),
 };
 
 /**
@@ -1236,6 +1239,13 @@ describe('the chain, as erp_client, from no id at all', () => {
         expect(Object.values(own ?? {})).toEqual([sealed.client]);
         const [none] = await rowsOf(q, 'database_endpoint', ['text'], [`${db}x`]);
         expect(Object.values(none ?? {})).toEqual([null]);
+        // The region is all that is told of a retired database; nothing of an unknown one.
+        expect(await rowsOf(q, 'database_region', ['text'], [db])).toEqual([
+          { database_region: 'eu' },
+        ]);
+        expect(await rowsOf(q, 'database_region', ['text'], [`${db}x`])).toEqual([
+          { database_region: null },
+        ]);
         expect((await q('select * from platform.database_credentials')).code).toBe('42501');
       });
     } finally {

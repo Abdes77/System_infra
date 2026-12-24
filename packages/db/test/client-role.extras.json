@@ -31,6 +31,7 @@
   "EXECUTE on platform_api.schedule_route_find",
   "EXECUTE on platform_api.databases_list",
   "EXECUTE on platform_api.database_endpoint",
+  "EXECUTE on platform_api.database_region",
   "EXECUTE on platform_api.billing_stage",
   "SELECT, INSERT, UPDATE, DELETE on tenant.search_index",
   "EXECUTE on platform_api.handoff_staff",

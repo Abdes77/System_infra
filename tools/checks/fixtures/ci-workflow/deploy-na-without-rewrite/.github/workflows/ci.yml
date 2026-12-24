@@ -204,6 +204,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}
         run: |
           pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          node tools/deploy/region-env.mjs --region eu
           pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
           pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
 
@@ -223,5 +224,6 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_NA_PROJECT_ID }}
         run: |
           pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          node tools/deploy/region-env.mjs --region na
           pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
           pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"

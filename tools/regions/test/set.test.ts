@@ -81,6 +81,7 @@ const openInTable = async () =>
       (r) => [r.id, r.open],
     ),
   );
+const PLAN = 'regions_set';
 const CLOSED = { eu: true, na: false, ca: false };
 const OPENED = { eu: true, na: true, ca: false };
 
@@ -90,6 +91,7 @@ const offered = () => platformApi('client', db.env).regions_open();
 beforeAll(async () => {
   db = await regionScratch();
   env = { MIGRATOR_PLATFORM_DATABASE_URL: db.env.MIGRATOR_PLATFORM_DATABASE_URL };
+  await db.sql('insert into platform.plans (key, name) values ($1, $1)', [PLAN]);
 }, SCRATCH_TIMEOUT_MS);
 afterAll(async () => {
   await db?.drop();
@@ -269,6 +271,48 @@ describe('opening, closing and the list', () => {
     expect(await set('eu', true)).toEqual({ code: 0, out: ['region eu is already open'], err: [] });
   });
 
+  it('closing a region names the signups that will still be provisioned there', async () => {
+    await database();
+    await set('na', true);
+    const api = platformApi('client', db.env);
+    const signup = async (region: 'eu' | 'na') => {
+      const id = newTenantId();
+      const name = `s${id.replaceAll('-', '').slice(-12)}`;
+      await api.signup_create({
+        id,
+        email: `${name}@example.test`,
+        userId: null,
+        companyName: name,
+        subdomain: name,
+        planKey: PLAN,
+        seats: 1,
+      });
+      if (region !== 'eu') await api.signup_set_region(id, region);
+      return id;
+    };
+    const [paid, gone] = [await signup('na'), await signup('na'), await signup('eu')];
+    await api.signup_mark_paid(paid);
+    // One whose workspace exists waits for nothing.
+    await db.sql(`update platform.signups set status = 'provisioned' where id = $1::uuid`, [gone]);
+    await signup('na');
+
+    const waiting =
+      '- signups that chose it and have no workspace yet: 2; each still gets one there when its payment or its code arrives';
+    expect(await set('na', false)).toEqual({
+      code: 0,
+      out: ['region na is closed: tenants there go on working, only new ones are refused', waiting],
+      err: [],
+    });
+    // Asked again, the number is still there to read; so in the list.
+    expect((await set('na', false)).out).toEqual(['region na is already closed', waiting]);
+    expect((await run(['--list'])).out).toEqual([
+      expect.stringMatching(/^eu .* waiting_signups=1$/),
+      expect.stringMatching(/^ca .* waiting_signups=0$/),
+      expect.stringMatching(/^na .* waiting_signups=2$/),
+    ]);
+    await db.sql('delete from platform.signups');
+  });
+
   it('opens a region with one usable database among others, and closes it without any', async () => {
     await database({ acceptsNew: false });
     await database({ kind: 'dedicated' });
@@ -288,9 +332,9 @@ describe('opening, closing and the list', () => {
     expect(await run(['--list'])).toEqual({
       code: 0,
       out: [
-        'eu serving=eu open=yes hosting=fra1 accepting_databases=main',
-        'ca serving=na open=no hosting=- accepting_databases=-',
-        `na serving=na open=yes hosting=iad1 accepting_databases=${a},${b}`,
+        'eu serving=eu open=yes hosting=fra1 accepting_databases=main waiting_signups=0',
+        'ca serving=na open=no hosting=- accepting_databases=- waiting_signups=0',
+        `na serving=na open=yes hosting=iad1 accepting_databases=${a},${b} waiting_signups=0`,
       ],
       err: [],
     });
@@ -323,7 +367,7 @@ describe('a hosted platform database, while other tracks must land first', () =>
   const HOST = 'db.example.test';
   const at = (url: string): Env => ({ MIGRATOR_PLATFORM_DATABASE_URL: url });
   const hosted = at(`postgres://erp_migrator:${password}@${HOST}/erp`);
-  const LEFT = 'before these have landed: TS6B, TS6C, TS7B-F2, TS7B-F3;';
+  const LEFT = 'before these have landed: TS6B, TS6C, TS7B-F2, TS7B-F3, TS7B-F4;';
   const refusal = (region: string) =>
     `regions:set: ${region} is not opened on a hosted platform database ${LEFT} see docs/RUNBOOK.md, "Open the North American region"`;
   const openIt = (id: string) => ['--id', id, '--open', 'true'];

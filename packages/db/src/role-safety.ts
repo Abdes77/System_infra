@@ -53,6 +53,7 @@ const REGISTRY_CHECK_MS = 3000;
  * The check of the client: the platform connection and each tenant database the environment names,
  * except one whose listed region another deployment serves, which the guard of tenant-db.ts refuses
  * to the client anyway. An `APP_REGION` that is unfit leaves none out: nothing tells whose they are.
+ * Nor does the control plane leave out one it knows nothing of while the list cannot be read.
  * A regional deployment names no tenant URL, so there the client's sealed credential of each
  * database it serves is checked too; one that cannot be reached is logged only.
  */
@@ -60,7 +61,7 @@ async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promis
   const named = Object.keys(tenantUrls);
   const local = isRegionalDeployment(env)
     ? await localDatabaseIds({ role: 'client', env })
-    : await servedIds(named, 'client', env);
+    : await servedIds(named, 'client', env, { keepUndecided: true });
   const own = Object.entries(tenantUrls)
     .filter(([id]) => local.includes(id) || appRegionProblem(env) !== null)
     .map(([, url]) => url);

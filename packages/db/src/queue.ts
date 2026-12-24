@@ -674,7 +674,8 @@ export function dispatchDatabaseIds(env: Env = process.env): string[] {
  * The ids of `dispatchDatabaseIds` this deployment's region serves (docs/design/part-31.md 2.19), in
  * its order; as `admin` (default: the process role) all of them. The registry is read as `client`:
  * `erp_dispatch` reaches no platform database. When it cannot be read: one line
- * `regions.list_failed` and every id; with an unfit `APP_REGION`: one line and none.
+ * `regions.list_failed` and only the ids known to be served here without it (`servedIds`), so a
+ * long-lived caller asks again; with an unfit `APP_REGION`: one line and none.
  */
 export async function localDispatchIds(
   env: Env = process.env,

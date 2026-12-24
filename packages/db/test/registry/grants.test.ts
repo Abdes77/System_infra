@@ -5,7 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { withConn } from '../../src/testing.ts';
 
-const FUNCTIONS = ['platform_api.databases_list()', 'platform_api.database_endpoint(text)'];
+const FUNCTIONS = [
+  'platform_api.databases_list()',
+  'platform_api.database_endpoint(text)',
+  'platform_api.database_region(text)',
+];
 
 describe('the grants of the registry functions', () => {
   it('every erp_* login role but erp_migrator and erp_dispatch may execute both', async () => {

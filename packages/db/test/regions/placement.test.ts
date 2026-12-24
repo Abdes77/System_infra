@@ -338,4 +338,22 @@ describe('the region of a database is fixed (3111)', () => {
       expect(rows).toEqual([{ region: 'na', note: 'moved', accepts_new: false }]);
     },
   );
+
+  it('admin: a row is not deleted, so an id cannot come back in another region (3113)', async () => {
+    const id = await database();
+    const remove = withConn('admin', 'platform', (c) =>
+      c.query('delete from platform.databases where id = $1', [id]),
+    );
+    await expect(remove).rejects.toMatchObject({ code: '42501' });
+    // Retiring it, what is done instead, stays the staff's.
+    await withConn('admin', 'platform', (c) =>
+      c.query(
+        `update platform.databases set state = 'retired', accepts_new = false where id = $1`,
+        [id],
+      ),
+    );
+    expect(
+      await db.sql('select region, state from platform.databases where id = $1', [id]),
+    ).toEqual([{ region: 'na', state: 'retired' }]);
+  });
 });

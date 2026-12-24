@@ -300,6 +300,8 @@ describe('ci-workflow: the North American step of job deploy', () => {
     'deploy-na-before-eu',
     'deploy-na-without-if',
     'deploy-na-other-region',
+    'deploy-na-without-region-check',
+    'deploy-eu-without-region-check',
   ])('fails on the fixture %s with exactly its one expected error', (name) => {
     const r = run(join(fixtures, name));
     expect(r.status).toBe(1);
@@ -317,6 +319,27 @@ describe('ci-workflow: the North American step of job deploy', () => {
     const r = withStep(REWRITE, lines);
     expect(r.status).toBe(1);
     expect(r.out).toContain(RUN_FIRST);
+  });
+
+  // TS7BS17: each client project compares the variables it pulled with its region.
+  const PULL =
+    '          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"';
+  const COMPARE = '          node tools/deploy/region-env.mjs --region na';
+  it.each([
+    ['a comparison before the pull', PULL, [COMPARE, PULL], true],
+    ['one whose failure is ignored', COMPARE, [`${COMPARE} || true`], false],
+    ['one with the region of the EU', COMPARE, [COMPARE.replace('na', 'eu')], false],
+  ])('refuses %s', (_name, from, to, moved) => {
+    const lines = own();
+    const at = lines.indexOf(from, lines.indexOf(NAME));
+    expect(at).toBeGreaterThan(0);
+    const changed = [...lines.slice(0, at), ...to, ...lines.slice(at + 1)];
+    if (moved) changed.splice(changed.lastIndexOf(COMPARE), 1);
+    const r = checkLines(changed);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(
+      `must run "${COMPARE.trim()}" between "vercel pull" and "vercel build"`,
+    );
   });
 
   it('refuses the step when the job does not give its condition the variable', () => {

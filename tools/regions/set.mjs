@@ -22,13 +22,14 @@ const USAGE =
 /**
  * What must land before a region beside `eu` may be opened on a hosted platform database
  * (autobuild/specs/TS7B-JOIN.md, section 8): the releases migrate every registered database (track
- * TS6B); the jobs, the staff jobs and the nightly copy reach it (track TS6C); and two findings of
- * autobuild/FINDINGS.md are repaired: Meta's webhook knows one address per app (TS7B-F2), and the
- * hourly generated-migrations run reaches only the databases its environment names (TS7B-F3). Each
+ * TS6B); the jobs, the staff jobs and the nightly copy reach it (track TS6C); and three findings of
+ * autobuild/FINDINGS.md are repaired: Meta's webhook knows one address per app (TS7B-F2), the
+ * hourly generated-migrations run reaches only the databases its environment names (TS7B-F3), and
+ * the staff server deletes and exports a workspace of the control plane's region only (TS7B-F4). Each
  * track takes its own name out when it lands, a finding goes out with its repair. When nothing is
  * left, this list, `refuseHostedOpening` and its cases go.
  */
-export const OPENING_WAITS_FOR = ['TS6B', 'TS6C', 'TS7B-F2', 'TS7B-F3'];
+export const OPENING_WAITS_FOR = ['TS6B', 'TS6C', 'TS7B-F2', 'TS7B-F3', 'TS7B-F4'];
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
@@ -119,14 +120,19 @@ function refuseHostedOpening({ id, open }, url) {
   );
 }
 
-/** Every region, `eu` first, with the ids of the databases a new tenant of it can be placed on. */
+/**
+ * Every region, `eu` first, with the ids of the databases a new tenant of it can be placed on and
+ * the number of its signups that are not provisioned yet.
+ */
 export async function listRegions(sql) {
   const rows = await sql.unsafe(
     `select r.id, r.serving_region, r.open, r.hosting_region,
             array(select d.id from platform.databases d
                    where d.region = r.id and d.kind = 'shared' and d.state = 'active'
                      and d.accepts_new
-                   order by d.id) as accepting
+                   order by d.id) as accepting,
+            (select count(*)::int from platform.signups s
+              where s.region = r.id and s.status <> 'provisioned') as waiting
        from platform.regions r
       order by r.id <> $1, r.id`,
     [CONTROL_PLANE_REGION],
@@ -137,6 +143,7 @@ export async function listRegions(sql) {
     open: r.open,
     hostingRegion: r.hosting_region,
     accepting: [...r.accepting],
+    waitingSignups: r.waiting,
   }));
 }
 
@@ -149,6 +156,7 @@ export function formatRegionList(rows) {
       `open=${r.open ? 'yes' : 'no'}`,
       `hosting=${r.hostingRegion ?? '-'}`,
       `accepting_databases=${r.accepting.join(',') || '-'}`,
+      `waiting_signups=${r.waitingSignups}`,
     ].join(' '),
   );
 }
@@ -199,11 +207,25 @@ export async function setRegionOpen(sql, { id, open }) {
   });
 }
 
-/** What the command prints after `setRegionOpen`. */
-export function formatChange({ id, open }, changed) {
-  if (!changed) return [`region ${id} is already ${open ? 'open' : 'closed'}`];
+/**
+ * What the command prints after `setRegionOpen`. Closing stops new signups only: `provision_tenant`
+ * takes the region a signup stored while it was open, because refusing there would leave a customer
+ * who paid without a workspace. `waitingSignups` says how many may still land there.
+ */
+export function formatChange({ id, open }, changed, waitingSignups = 0) {
+  if (open && !changed) return [`region ${id} is already open`];
   if (!open) {
-    return [`region ${id} is closed: tenants there go on working, only new ones are refused`];
+    const lines = [
+      changed
+        ? `region ${id} is closed: tenants there go on working, only new ones are refused`
+        : `region ${id} is already closed`,
+    ];
+    if (waitingSignups > 0) {
+      lines.push(
+        `- signups that chose it and have no workspace yet: ${waitingSignups}; each still gets one there when its payment or its code arrives`,
+      );
+    }
+    return lines;
   }
   return [
     `region ${id} is open for new tenants; before people sign up, all of this must be true:`,
@@ -228,9 +250,14 @@ export async function main(argv, io = {}, env = process.env) {
     secrets = passwordsOf(url);
     if (!args.list) refuseHostedOpening(args, url);
     sql = connect(url);
-    const lines = args.list
-      ? formatRegionList(await listRegions(sql))
-      : formatChange(args, await setRegionOpen(sql, args));
+    let lines;
+    if (args.list) lines = formatRegionList(await listRegions(sql));
+    else {
+      const changed = await setRegionOpen(sql, args);
+      // Read after the commit: a signup that stored the region just before it is counted too.
+      const row = args.open ? undefined : (await listRegions(sql)).find((r) => r.id === args.id);
+      lines = formatChange(args, changed, row?.waitingSignups);
+    }
     for (const line of lines) stdout.write(`${line}\n`);
     return 0;
   } catch (e) {

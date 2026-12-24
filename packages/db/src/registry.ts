@@ -204,12 +204,42 @@ async function listedRegion(
   return knownDatabaseRegion(databaseId, role, env);
 }
 
+/** Whether `error` says that a platform function does not exist yet (the upgrade of a deployment). */
+export function isUndefinedFunction(error: unknown): boolean {
+  return (error as { code?: unknown } | null | undefined)?.code === UNDEFINED_FUNCTION;
+}
+
+/**
+ * The region of the row of `databaseId`, which no list names: that of a retired database, then
+ * remembered as any other; undefined without a row, or while the platform function does not exist
+ * yet.
+ */
+async function unlistedRegion(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+): Promise<string | undefined> {
+  const platformUrl = platformOf(role, env);
+  try {
+    const region = await scrubbing(platformUrl, () =>
+      platformApi(role, env).database_region(databaseId),
+    );
+    if (region === null) return undefined;
+    regions.set(regionKey(platformUrl, databaseId), region);
+    return region;
+  } catch (error) {
+    if (isUndefinedFunction(error)) return undefined;
+    throw error;
+  }
+}
+
 /**
  * The region of `databaseId` for the region guard (TS7BS12): remembered, else read from the list.
  * A list that cannot be read rejects with its own scrubbed error; nothing is remembered then. An
  * id no list names is `UnknownDatabaseError`, except one the environment names in the control
- * plane's deployment: it counts as `eu` for this call, also while `databases_list` does not exist
- * yet (the upgrade of a running deployment; such a database serves no tenant).
+ * plane's deployment: a retired database has the region of its row, and one without any row counts
+ * as `eu` for this call, also while the platform functions do not exist yet (the upgrade of a
+ * running deployment; such a database serves no tenant).
  */
 export async function databaseRegion(databaseId: string, role: DbRole, env?: Env): Promise<string> {
   const known = knownDatabaseRegion(databaseId, role, env);
@@ -219,11 +249,12 @@ export async function databaseRegion(databaseId: string, role: DbRole, env?: Env
   try {
     listed = await listedRegion(databaseId, role, env);
   } catch (error) {
-    const code = (error as { code?: unknown } | null | undefined)?.code;
-    if (!named || code !== UNDEFINED_FUNCTION) throw error;
+    if (!named || !isUndefinedFunction(error)) throw error;
   }
   if (listed !== undefined) return listed;
-  if (named && !isRegionalDeployment(env)) return CONTROL_PLANE_REGION;
+  if (named && !isRegionalDeployment(env)) {
+    return (await unlistedRegion(databaseId, role, env)) ?? CONTROL_PLANE_REGION;
+  }
   throw new UnknownDatabaseError(databaseId);
 }
 

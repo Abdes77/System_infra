@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS7BS17",
+    "phase": "review",
+    "attempt": 1,
+    "base": "f7a41617c62ec26e772607b1aa842e10571d958d",
+    "issued": false,
+    "issued_at": "2026-12-23T22:19:52Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS7BS01": {
       "status": "done",
@@ -144,7 +153,7 @@
     },
     "TS7BS17": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS7BS18": {
       "status": "todo",
@@ -196,6 +205,5 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z",
-  "reason": "stop 2, do autobuild/steps/ORCHESTRATOR_NOTES.md stop 2 items 3 to 5 before resume: security review of TS7B"
+  "runner_started_at": "2026-12-22T23:48:11Z"
 }

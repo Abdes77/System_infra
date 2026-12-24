@@ -467,7 +467,9 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       };
       // The archive of `tenants.export` is a stream, which the oRPC answer cannot carry.
       if (procedure === 'tenants.export' && !deps.router) {
-        return exportResponse(input, context, (code) => adminErrorResponse(code, requestId));
+        return exportResponse(input, context, (code, data) =>
+          adminErrorResponse(code, requestId, data),
+        );
       }
       const { matched, response } = await handler.handle(c.req.raw, {
         prefix: RPC_PREFIX,

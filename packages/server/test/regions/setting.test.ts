@@ -1,8 +1,10 @@
 // `APP_REGION` on the client and the portal API (docs/design/part-31.md 2.15, 2.20): a value that
 // is no region with a deployment of its own (`ca`, a typing mistake) answers 503 on every route
 // with the health reason `app-region-invalid`, in every environment; unset, empty, `eu` and `na`
-// start with nothing else set, and `na` is healthy without a tenant database. The staff API's own
-// refusal does not ask. The setting is read per request.
+// start, and a healthy answer names the region served. `na` is healthy without a tenant database but
+// not without a key of DATABASE_SECRET_KEYS, which `eu` never needs. The staff API's own refusal does
+// not ask. The setting is read per request.
+import { randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.ts';
 import { APP_REGION_INVALID, settingsRefusal, staffSettingsRefusal } from '../../src/domain.ts';
@@ -55,6 +57,8 @@ function noTenantDatabase(): void {
   }
 }
 
+const RING = `k1:${randomBytes(32).toString('base64')}`;
+
 describe.each(APPS)('the %s API and APP_REGION', (_name, create, paths) => {
   it.each(['ca', 'xx', ' CA ', 'constructor'])(
     '%s: every route answers 503 app-region-invalid',
@@ -73,16 +77,42 @@ describe.each(APPS)('the %s API and APP_REGION', (_name, create, paths) => {
     },
   );
 
-  it.each([undefined, '', 'eu', 'na', ' NA '])('%s: starts and is healthy', async (region) => {
+  it.each([
+    [undefined, 'eu'],
+    ['', 'eu'],
+    ['eu', 'eu'],
+    ['na', 'na'],
+    [' NA ', 'na'],
+  ])('%s: starts, is healthy and says so for region %s', async (region, served) => {
     vi.stubEnv('APP_REGION', region);
+    vi.stubEnv('DATABASE_SECRET_KEYS', served === 'eu' ? undefined : RING);
     const res = await create().fetch(request('GET', '/api/health'));
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, region: served });
     expect(res.status).toBe(200);
+  });
+
+  it('na without DATABASE_SECRET_KEYS is 503 database-keys-missing, eu is not', async () => {
+    const marker = 'marker-ring';
+    const app = create();
+    for (const keys of [undefined, '', ' ', `k1:${marker}`]) {
+      vi.stubEnv('DATABASE_SECRET_KEYS', keys);
+      vi.stubEnv('APP_REGION', 'na');
+      const res = await app.fetch(request('GET', '/api/health'));
+      expect(await res.json()).toEqual({ ok: false, reason: 'database-keys-missing' });
+      expect(res.status).toBe(503);
+      vi.stubEnv('APP_REGION', 'eu');
+      expect((await app.fetch(request('GET', '/api/health'))).status).toBe(200);
+    }
+    // Per request too: with the key it serves.
+    vi.stubEnv('APP_REGION', 'na');
+    vi.stubEnv('DATABASE_SECRET_KEYS', RING);
+    expect((await app.fetch(request('GET', '/api/health'))).status).toBe(200);
   });
 
   it('na is healthy without any tenant database, eu is not', async () => {
     noTenantDatabase();
     vi.stubEnv('APP_REGION', 'na');
+    vi.stubEnv('DATABASE_SECRET_KEYS', RING);
     expect((await create().fetch(request('GET', '/api/health'))).status).toBe(200);
     vi.stubEnv('APP_REGION', '');
     const res = await create().fetch(request('GET', '/api/health'));

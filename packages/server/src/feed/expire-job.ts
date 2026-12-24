@@ -82,7 +82,7 @@ const consoleLog = (line: string): void => console.error(line);
 
 /**
  * The databases of a run. An unreadable registry is `localDatabaseIds`'s own case: it logs one line
- * and answers the environment's databases.
+ * and answers the databases it knows to be served here.
  */
 async function databasesOf(
   opts: FeedExpireOptions,
@@ -114,6 +114,7 @@ async function expireAll(opts: FeedExpireOptions, log: (line: string) => void): 
 export function feedExpireJob(opts: FeedExpireOptions = {}): CronJob {
   return {
     name: FEED_EXPIRE_JOB,
+    perDeployment: true,
     // The tenant id is ignored on purpose: the expiry is the same for every tenant of a database.
     async run(_tenantId: string, budget: Budget) {
       const memory = opts.memory ?? processMemory;

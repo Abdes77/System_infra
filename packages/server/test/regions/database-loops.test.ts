@@ -221,7 +221,7 @@ describe('the scheduled call of each region', () => {
     }
   });
 
-  it('a list that cannot be read is logged, and the databases the environment names are used', async () => {
+  it('a list that cannot be read is logged: the eu run works on main, the na run opens nothing', async () => {
     const list = 'platform_api.databases_list()';
     await db.sql('platform', `alter function ${list} rename to databases_list_later`);
     try {
@@ -234,12 +234,12 @@ describe('the scheduled call of each region', () => {
         expect.stringMatching(/^regions\.list_failed \{"role":"client","code":"42883",/),
       ]);
 
-      // The North American environment names one database for the dispatcher and none for the
-      // client: its queue is drained, and no feed is expired until the list is back.
+      // Nothing tells a North American process whose the database is that its environment names for
+      // the dispatcher: no queue is drained and no feed is expired until the list is back.
       lines.length = 0;
       const na = await cron('na', db.stub('na'));
-      expect(na.drain.ran).toBe(true);
-      expect(recorded.queues).toEqual(['na1']);
+      expect(na.drain.ran).toBe(false);
+      expect(recorded.queues).toEqual([]);
       expect(expired()).toEqual([]);
       expect(touched(db, 'eu')).toEqual(NOTHING);
       expect(lineOf('regions.list_failed')).toHaveLength(2);
@@ -249,6 +249,9 @@ describe('the scheduled call of each region', () => {
         'alter function platform_api.databases_list_later() rename to databases_list',
       );
     }
+    // The drain asks at each call: the next one works.
+    expect((await cron('na', db.stub('na'))).drain.ran).toBe(true);
+    expect(recorded.queues).toEqual(['na1']);
   });
 
   it('a credential of na1 that does not open leaves the eu run whole, and is a line of the na run', async () => {

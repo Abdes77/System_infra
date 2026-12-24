@@ -2,7 +2,9 @@
 // `Authorization: Bearer` equal to CRON_SECRET, walks the active tenants the deployment's region
 // serves in pages and runs every job for each tenant within a time budget. The position is kept,
 // one per region, with `job_cursor_get` and `job_cursor_set`, so the next call continues where
-// this one stopped; a walk that reached the end starts again from the beginning.
+// this one stopped; a walk that reached the end starts again from the beginning. A call that finds
+// no tenant (a region without an active one) runs the deployment's own jobs once (`perDeployment`):
+// the notice of a tenant that was just closed must still be handed on.
 // Before the sweep, while no worker host exists, the call does the worker's job in one bounded
 // pass ("drain mode", docs/design/part-02.md section 2.7): when the dispatch URL is set and no
 // `worker` heartbeat is younger than 30 seconds. With a live worker the drain does not touch the
@@ -118,6 +120,21 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
         let failures = 0;
         // The sweep's failures by job and code: one report per pair, with the first error.
         const failed = new Map<string, { name: string; code: string; error: unknown; n: number }>();
+        /** Runs `job` for a tenant, or (null) once for the deployment; a failure is counted. */
+        const runJob = async (job: CronJob, id: string | null): Promise<void> => {
+          try {
+            await job.run(id ?? '', budget);
+          } catch (error) {
+            failures++;
+            const code = codeOf(error);
+            const key = JSON.stringify([job.name, code]);
+            const seen = failed.get(key);
+            if (seen) seen.n++;
+            else failed.set(key, { name: job.name, code, error, n: 1 });
+            const whom = id === null ? 'the deployment' : `tenant ${id}`;
+            console.error(`cron: job ${job.name} failed for ${whom}`, scrubError(error));
+          }
+        };
         let done = false;
         try {
           // At least one tenant per call, so a tiny budget still makes progress.
@@ -129,22 +146,13 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
             }
             for (const id of ids) {
               if (tenants > 0 && budget.expired()) break;
-              for (const job of jobs) {
-                try {
-                  await job.run(id, budget);
-                } catch (error) {
-                  failures++;
-                  const code = codeOf(error);
-                  const key = JSON.stringify([job.name, code]);
-                  const seen = failed.get(key);
-                  if (seen) seen.n++;
-                  else failed.set(key, { name: job.name, code, error, n: 1 });
-                  console.error(`cron: job ${job.name} failed for tenant ${id}`, scrubError(error));
-                }
-              }
+              for (const job of jobs) await runJob(job, id);
               tenants++;
               after = id;
             }
+          }
+          if (tenants === 0) {
+            for (const job of jobs) if (job.perDeployment) await runJob(job, null);
           }
         } finally {
           await api.job_cursor_set(cursorName, done ? '' : (after ?? ''));
@@ -153,7 +161,10 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
           throttledReport(
             report,
             `cron:${name}:${code}`,
-            reportableError(error, `cron job ${name} failed (${code}) for ${n} tenants`),
+            reportableError(
+              error,
+              `cron job ${name} failed (${code}) for ${tenants === 0 ? 'the deployment' : `${n} tenants`}`,
+            ),
             { requestId },
           );
         }
