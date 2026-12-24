@@ -1,0 +1,67 @@
+{
+  "type": "figure",
+  "feature": "core",
+  "version": 1,
+  "title": "Figure",
+  "settings": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "typeId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "title": "Record type",
+        "x-label": "records:figure.settings.typeId",
+        "x-widget": "recordType"
+      },
+      "filter": {
+        "title": "Filter",
+        "x-label": "records:figure.settings.filter",
+        "x-widget": "expression"
+      },
+      "measure": {
+        "type": "object",
+        "properties": {
+          "fn": {
+            "type": "string",
+            "enum": ["count", "sum", "avg"],
+            "title": "Measure",
+            "x-label": "records:figure.settings.measureFn"
+          },
+          "field": {
+            "title": "Field",
+            "x-label": "records:figure.settings.measureField",
+            "x-widget": "field",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": ["fn"],
+        "title": "Measure",
+        "x-label": "records:figure.settings.measure"
+      },
+      "label": {
+        "title": "Label",
+        "x-label": "records:figure.settings.label",
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "format": {
+        "default": "standard",
+        "title": "Number format",
+        "x-label": "records:figure.settings.format",
+        "type": "string",
+        "enum": ["standard", "compact"]
+      }
+    },
+    "required": ["typeId", "measure"]
+  },
+  "slots": "children"
+}

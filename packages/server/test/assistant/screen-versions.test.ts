@@ -1,6 +1,7 @@
 // The versions of a block a screen may hold (`screen-versions.ts`). `as before` is the same server
-// with the catalogue of before the list's version 2 (`list-version-1.json`, its entry as it was).
-import { SCREEN_BLOCKS, type ScreenDoc } from '@erp/api-contract/screen';
+// with the catalogue of before the version 2 of list, board, chart and figure
+// (`<type>-version-1.json`, their entries as they were).
+import { SCREEN_BLOCKS, type ScreenDoc, type ScreenIssue } from '@erp/api-contract/screen';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import catalogue from '../../src/ai/block-catalogue.json' with { type: 'json' };
@@ -12,7 +13,10 @@ import {
   screenBlocks,
   trimScreen,
 } from '../../src/assistant/screens.ts';
+import boardVersion1 from './fixtures/screens/board-version-1.json' with { type: 'json' };
+import chartVersion1 from './fixtures/screens/chart-version-1.json' with { type: 'json' };
 import everyBlock from './fixtures/screens/every-block.json' with { type: 'json' };
+import figureVersion1 from './fixtures/screens/figure-version-1.json' with { type: 'json' };
 import listVersion1 from './fixtures/screens/list-version-1.json' with { type: 'json' };
 import { generateScreens, withoutMade } from './screens-gen.ts';
 import {
@@ -29,13 +33,22 @@ import {
 type Node = ScreenDoc['root'];
 type Settings = Record<string, unknown>;
 
+/** The blocks raised to version 2, with their entry of before. */
+const VERSION_1: Record<string, (typeof catalogue)[number]> = {
+  list: listVersion1 as never,
+  board: boardVersion1 as never,
+  chart: chartVersion1 as never,
+  figure: figureVersion1 as never,
+};
+const RAISED = Object.keys(VERSION_1);
+
 const CATALOGUE = '../../src/ai/block-catalogue.json';
 let before: typeof import('../../src/assistant/screens.ts');
 let toolsBefore: typeof import('../../src/assistant/screen-tools.ts');
 beforeAll(async () => {
   vi.resetModules();
   vi.doMock(CATALOGUE, () => ({
-    default: catalogue.map((entry) => (entry.type === 'list' ? listVersion1 : entry)),
+    default: catalogue.map((entry) => VERSION_1[entry.type] ?? entry),
   }));
   before = await import('../../src/assistant/screens.ts');
   toolsBefore = await import('../../src/assistant/screen-tools.ts');
@@ -49,8 +62,9 @@ const nodesOf = (node: Node): Node[] => [
   node,
   ...[node.children ?? [], ...Object.values(node.slots ?? {})].flat().flatMap(nodesOf),
 ];
-const listsOf = (screen: ScreenDoc | null) =>
-  screen ? nodesOf(screen.root).filter((n) => n.type === 'list') : [];
+const raisedOf = (screen: ScreenDoc | null) =>
+  screen ? nodesOf(screen.root).filter((n) => RAISED.includes(n.type)) : [];
+const listsOf = (screen: ScreenDoc | null) => raisedOf(screen).filter((n) => n.type === 'list');
 const node = (type: string, settings: Settings, more: object = {}): Node =>
   ({ id: newId(), type, v: versionOf(type), settings, ...more }) as Node;
 const screenOf = (root: Node): ScreenDoc => ({ format: 1, title: 'x', root });
@@ -80,7 +94,7 @@ const issues = (screen: unknown, ctx: ScreenContext = contextOf('full')) => {
 
 describe('the table of older versions', () => {
   it('names only versions the catalogue has raised since', () => {
-    expect(SCREEN_OLDER_VERSIONS.list).toEqual([1]);
+    expect(SCREEN_OLDER_VERSIONS).toEqual({ list: [1], board: [1], chart: [1], figure: [1] });
     for (const [type, older] of Object.entries(SCREEN_OLDER_VERSIONS)) {
       expect(SCREEN_BLOCKS).toContain(type);
       for (const v of older) {
@@ -102,20 +116,20 @@ describe('the table of older versions', () => {
   });
 });
 
-describe('a stored list of version 1', () => {
+describe('a stored block of version 1', () => {
   it('is judged, cut and answered as before, for every role, over 1,500 screens', async () => {
-    let lists = 0;
     let kept = 0;
+    const seen = new Map<string, number>();
     let refused = 0;
     for (const { role, features, input, number } of generateScreens(1201, 1, 1500)) {
       const screen = structuredClone(input);
-      for (const old of listsOf(screen)) {
+      for (const old of raisedOf(screen)) {
         old.v = 1;
         // The server of before knew no such setting; its own refusal is compared below.
         delete (old.settings as Settings).viewId;
       }
-      if (listsOf(screen).length === 0) continue;
-      lists += listsOf(screen).length;
+      if (raisedOf(screen).length === 0) continue;
+      for (const { type } of raisedOf(screen)) seen.set(type, (seen.get(type) ?? 0) + 1);
       const context = () => ({ ...contextOf(role), features });
       const what = `number ${number} (${role})`;
       const now = checkScreen(context(), screen);
@@ -132,12 +146,12 @@ describe('a stored list of version 1', () => {
         const old = await before.trimScreen(context(), screen, { dropText });
         expect(cut.removed, what).toBe(old.removed);
         expect(withoutMade(cut.screen), what).toBe(withoutMade(old.screen));
-        expect(listsOf(cut.screen).map((n) => n.v)).toEqual(listsOf(old.screen).map(() => 1));
-        kept += listsOf(cut.screen).length;
+        expect(raisedOf(cut.screen).map((n) => n.v)).toEqual(raisedOf(old.screen).map(() => 1));
+        kept += raisedOf(cut.screen).length;
       }
     }
     // The proof is not empty.
-    expect(lists).toBeGreaterThan(200);
+    for (const type of RAISED) expect(seen.get(type), type).toBeGreaterThan(50);
     expect(kept).toBeGreaterThan(200);
     expect(refused).toBeGreaterThan(50);
   }, 60_000);
@@ -174,13 +188,57 @@ describe('a stored list of version 1', () => {
     }
   });
 
-  it('get_blocks tells the model of a list what it told before', () => {
+  it.each(RAISED)('get_blocks tells the model of a %s what it told before', (type) => {
     const now = screenBlocks(WORLD_FEATURES);
     const then = before.screenBlocks(WORLD_FEATURES);
-    expect(then.get('list')?.entry.version).toBe(1);
-    const told = toolsBefore.blocksAnswer(now, ['list']);
+    expect(then.get(type as never)?.entry.version).toBe(1);
+    const told = toolsBefore.blocksAnswer(now, [type]);
     expect(told.blocks).toHaveLength(1);
-    expect(told).toEqual(toolsBefore.blocksAnswer(then, ['list']));
+    expect(told).toEqual(toolsBefore.blocksAnswer(then, [type]));
+  });
+
+  // The schema of version 2 asks for neither, since a saved view may bring them; a screen has none.
+  it.each([
+    ['chart', 'groupBy'],
+    ['chart', 'measure'],
+    ['figure', 'measure'],
+  ])('a %s without %s is refused and cut, as before', async (type, member) => {
+    const { [member]: _gone, ...settings } = example(type);
+    for (const [, place] of PLACES) {
+      for (const v of [1, 2]) {
+        const input = place(node(type, settings, { v }));
+        expect(issues(input)).toEqual([[expect.stringMatching(`settings.${member}$`), 'settings']]);
+        const old = place(node(type, settings, { v: 1 }));
+        expect(issues(input)).toEqual(
+          (before.checkScreen(contextOf('full'), old) as { issues: ScreenIssue[] }).issues.map(
+            ({ path, code }) => [path, code],
+          ),
+        );
+        const cut = await trimScreen(contextOf('full'), input);
+        const then = await before.trimScreen(contextOf('full'), old);
+        expect(cut.removed).toBe(then.removed);
+        expect(raisedOf(cut.screen)).toEqual([]);
+      }
+    }
+  });
+});
+
+describe.each(['board', 'chart', 'figure'])('a %s with a saved view', (type) => {
+  it.each(PLACES)('%s: refused for every role, of either version, as before', async (_, place) => {
+    for (const role of WORLD_ROLES) {
+      for (const viewId of [...Object.values(VIEW), newId()]) {
+        for (const v of [1, 2]) {
+          const settings = { ...example(type), viewId };
+          const input = place(node(type, settings, { v }));
+          const codes = issues(input, contextOf(role)).map(([path]) => path);
+          expect(codes.some((path) => path?.endsWith('.settings.viewId'))).toBe(true);
+          expect(raisedOf((await trimScreen(contextOf(role), input)).screen)).toEqual([]);
+          const old = place(node(type, settings, { v: 1 }));
+          expect(before.checkScreen(contextOf(role), old)).toHaveProperty('issues');
+          expect(raisedOf((await before.trimScreen(contextOf(role), old)).screen)).toEqual([]);
+        }
+      }
+    }
   });
 });
 
@@ -222,9 +280,9 @@ describe('any other version', () => {
   it('zero, negative, broken, huge and no number at all is no screen', async () => {
     const wrong = [0, -1, -2, 0.5, 1.5, 2 ** 53, 1e308, Number.NaN, Number.POSITIVE_INFINITY];
     for (const v of [...wrong, '1', '2', '', null, true, [1], {}]) {
-      for (const [, place] of PLACES) {
-        const input = place(list({}, v));
-        const what = `${typeof v} ${v}`;
+      for (const [type, place] of RAISED.flatMap((t) => PLACES.map(([, p]) => [t, p] as const))) {
+        const input = place(node(type, example(type), { v }));
+        const what = `${type} ${typeof v} ${v}`;
         expect(new Set(issues(input).map(([, code]) => code)), what).toEqual(new Set(['shape']));
         const cut = await trimScreen(contextOf('full'), input);
         expect(cut, what).toEqual({ screen: null, removed: 1 });

@@ -46,6 +46,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'measure.field': field('measure'),
     label: text,
     format: plain,
+    viewId: { is: 'refused' },
   },
   chart: {
     typeId: type,
@@ -56,6 +57,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     'measure.field': field('measure'),
     kind: plain,
     label: text,
+    viewId: { is: 'refused' },
   },
   list: {
     typeId: type,
@@ -78,6 +80,7 @@ export const SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, Screen
     filter,
     sumFieldId: field('measure', 'money'),
     pageSize: plain,
+    viewId: { is: 'refused' },
   },
   calendar: {
     'sources[].typeId': type,

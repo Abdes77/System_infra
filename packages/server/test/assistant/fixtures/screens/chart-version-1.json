@@ -1,0 +1,88 @@
+{
+  "type": "chart",
+  "feature": "core",
+  "version": 1,
+  "title": "Chart",
+  "settings": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "typeId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "title": "Record type",
+        "x-label": "records:chart.settings.typeId",
+        "x-widget": "recordType"
+      },
+      "filter": {
+        "title": "Filter",
+        "x-label": "records:chart.settings.filter",
+        "x-widget": "expression"
+      },
+      "groupBy": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "title": "Group by",
+            "x-label": "records:chart.settings.groupField",
+            "x-widget": "field"
+          },
+          "period": {
+            "title": "Period",
+            "x-label": "records:chart.settings.period",
+            "type": "string",
+            "enum": ["day", "week", "month", "quarter", "year"]
+          }
+        },
+        "required": ["field"],
+        "title": "Group by",
+        "x-label": "records:chart.settings.groupBy"
+      },
+      "measure": {
+        "type": "object",
+        "properties": {
+          "fn": {
+            "type": "string",
+            "enum": ["count", "sum", "avg"],
+            "title": "Measure",
+            "x-label": "records:chart.settings.measureFn"
+          },
+          "field": {
+            "title": "Field",
+            "x-label": "records:chart.settings.measureField",
+            "x-widget": "field",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": ["fn"],
+        "title": "Measure",
+        "x-label": "records:chart.settings.measure"
+      },
+      "kind": {
+        "default": "bar",
+        "title": "Chart kind",
+        "x-label": "records:chart.settings.kind",
+        "type": "string",
+        "enum": ["bar", "line", "pie"]
+      },
+      "label": {
+        "title": "Label",
+        "x-label": "records:chart.settings.label",
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "required": ["typeId", "groupBy", "measure"]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "type": "board",
+  "feature": "core",
+  "version": 1,
+  "title": "Board",
+  "settings": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "typeId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "title": "Record type",
+        "x-label": "records:board.settings.typeId",
+        "x-widget": "recordType"
+      },
+      "columnFieldId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "title": "Column field (single choice)",
+        "x-label": "records:board.settings.columnFieldId",
+        "x-widget": "field"
+      },
+      "titleFieldId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+        "title": "Card title",
+        "x-label": "records:board.settings.titleFieldId",
+        "x-widget": "field"
+      },
+      "cardFieldIds": {
+        "default": [],
+        "title": "Card fields",
+        "x-label": "records:board.settings.cardFieldIds",
+        "x-widget": "field",
+        "maxItems": 3,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      },
+      "filter": {
+        "title": "Default filter",
+        "x-label": "records:board.settings.filter",
+        "x-widget": "expression"
+      },
+      "sumFieldId": {
+        "title": "Sum per column (money field)",
+        "x-label": "records:board.settings.sumFieldId",
+        "x-widget": "field",
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      },
+      "pageSize": {
+        "default": 100,
+        "title": "Cards per page",
+        "x-label": "records:board.settings.pageSize",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200
+      }
+    },
+    "required": ["typeId", "columnFieldId", "titleFieldId"]
+  }
+}

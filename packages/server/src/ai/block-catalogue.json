@@ -2,7 +2,7 @@
   {
     "type": "board",
     "feature": "core",
-    "version": 1,
+    "version": 2,
     "title": "Board",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -60,6 +60,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "viewId": {
+          "title": "Saved view",
+          "x-label": "records:board.settings.viewId",
+          "x-widget": "view",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       },
       "required": [
@@ -235,7 +242,7 @@
   {
     "type": "chart",
     "feature": "core",
-    "version": 1,
+    "version": 2,
     "title": "Chart",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -254,6 +261,9 @@
           "x-widget": "expression"
         },
         "groupBy": {
+          "title": "Group by",
+          "x-label": "records:chart.settings.groupBy",
+          "x-from-view": "groupBy",
           "type": "object",
           "properties": {
             "field": {
@@ -279,11 +289,15 @@
           },
           "required": [
             "field"
-          ],
-          "title": "Group by",
-          "x-label": "records:chart.settings.groupBy"
+          ]
         },
         "measure": {
+          "default": {
+            "fn": "count"
+          },
+          "title": "Measure",
+          "x-label": "records:chart.settings.measure",
+          "x-from-view": "measures",
           "type": "object",
           "properties": {
             "fn": {
@@ -307,9 +321,7 @@
           },
           "required": [
             "fn"
-          ],
-          "title": "Measure",
-          "x-label": "records:chart.settings.measure"
+          ]
         },
         "kind": {
           "default": "bar",
@@ -333,12 +345,17 @@
             "type": "string",
             "maxLength": 200
           }
+        },
+        "viewId": {
+          "title": "Saved view",
+          "x-label": "records:chart.settings.viewId",
+          "x-widget": "view",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       },
       "required": [
-        "typeId",
-        "groupBy",
-        "measure"
+        "typeId"
       ]
     }
   },
@@ -497,7 +514,7 @@
   {
     "type": "figure",
     "feature": "core",
-    "version": 1,
+    "version": 2,
     "title": "Figure",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -516,6 +533,12 @@
           "x-widget": "expression"
         },
         "measure": {
+          "default": {
+            "fn": "count"
+          },
+          "title": "Measure",
+          "x-label": "records:figure.settings.measure",
+          "x-from-view": "measures",
           "type": "object",
           "properties": {
             "fn": {
@@ -539,9 +562,7 @@
           },
           "required": [
             "fn"
-          ],
-          "title": "Measure",
-          "x-label": "records:figure.settings.measure"
+          ]
         },
         "label": {
           "title": "Label",
@@ -564,11 +585,17 @@
             "standard",
             "compact"
           ]
+        },
+        "viewId": {
+          "title": "Saved view",
+          "x-label": "records:figure.settings.viewId",
+          "x-widget": "view",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       },
       "required": [
-        "typeId",
-        "measure"
+        "typeId"
       ]
     },
     "slots": "children"

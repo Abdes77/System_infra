@@ -6,7 +6,7 @@ import { type BoardSettings, boardSettings } from './settings.ts';
 
 export const boardBlock = defineBlock<BoardSettings>({
   type: 'board',
-  version: 1,
+  version: 2,
   feature: 'core',
   audiences: ['members', 'portal'],
   settings: boardSettings,

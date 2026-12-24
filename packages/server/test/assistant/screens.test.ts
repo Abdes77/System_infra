@@ -634,7 +634,7 @@ describe('checkScreen', () => {
 
   it('takes a draft without ids, format and version, and a stored screen', () => {
     const screen = accepted(check(figure()));
-    expect(screen).toMatchObject({ format: 1, title: 'x', root: { type: 'figure', v: 1 } });
+    expect(screen).toMatchObject({ format: 1, title: 'x', root: { type: 'figure', v: 2 } });
     for (const stored of everyBlock.screens) accepted(check(stored));
   });
 
@@ -714,8 +714,10 @@ describe('checkScreen', () => {
   // ---------- 3. the version ----------
 
   it('fills in a missing version and refuses any other than that of the catalogue', () => {
-    expect(accepted(check(figure())).root.v).toBe(1);
-    const versioned = (v: unknown) => ({ title: 'x', root: { ...figure().root, v } });
+    // A text has no older version.
+    const text = () => draft('text', { text: { en: 'a' } });
+    expect(accepted(check(text())).root.v).toBe(1);
+    const versioned = (v: unknown) => ({ title: 'x', root: { ...text().root, v } });
     accepted(check(versioned(1)));
     expect(issues(versioned(2))).toEqual([['root.v', 'settings']]);
     expect(issues(versioned(0))).toEqual([['root.v', 'shape']]);
@@ -724,10 +726,11 @@ describe('checkScreen', () => {
 
   it('refuses the older version of a block the catalogue has raised', () => {
     const blocks = new Map(screenBlocks(full.features));
-    const { entry, refs } = blocks.get('figure') as NonNullable<ReturnType<ScreenBlocks['get']>>;
-    blocks.set('figure', { entry: { ...entry, version: 2 }, refs });
+    const { entry, refs } = blocks.get('text') as NonNullable<ReturnType<ScreenBlocks['get']>>;
+    blocks.set('text', { entry: { ...entry, version: 2 }, refs });
+    const root = draft('text', { text: { en: 'a' } }).root;
     const versioned = (v?: number) =>
-      checkScreenWith(full, { title: 'x', root: { ...figure().root, v } }, blocks);
+      checkScreenWith(full, { title: 'x', root: { ...root, v } }, blocks);
     expect(said(versioned(1))).toEqual([['root.v', 'settings']]);
     expect(said(versioned(3))).toEqual([['root.v', 'settings']]);
     expect(accepted(versioned(2)).root.v).toBe(2);
@@ -746,6 +749,17 @@ describe('checkScreen', () => {
     }
     for (const settings of [{ typeId: TYPE.job }, { typeId: TYPE.job, columns: [] }]) {
       expect(issues(draft('list', settings))).toEqual([['root.settings.columns', 'settings']]);
+    }
+  });
+
+  it('takes no saved view in a board, a chart or a figure either', async () => {
+    for (const type of ['board', 'chart', 'figure']) {
+      for (const viewId of [VIEW.openJobs, newId()]) {
+        const planted = draft(type, { ...example(type), viewId });
+        expect(issues(planted)).toEqual([['root.settings.viewId', 'settings']]);
+        const stored = { ...planted, format: 1 } as unknown as ScreenDoc;
+        expect((await trimScreen(full, stored)).screen).toBeNull();
+      }
     }
   });
 
@@ -1671,7 +1685,7 @@ describe('trimScreen', () => {
     const wrong = [
       draft('form', { typeId: TYPE.job }),
       draft('invented', {}),
-      draft('figure', figure().root.settings, { v: 2 }),
+      draft('figure', figure().root.settings, { v: 3 }),
       figure({ hack: 1 }),
       figure({ measure: { fn: 'sum' } }),
       figure({ filter: filter({ op: 'eq', left: { field: 'id' }, right: { var: 'page.x' } }) }),
@@ -1956,7 +1970,11 @@ describe('generated screens', () => {
     expect(REFERENCE_PATHS.length).toBeGreaterThanOrEqual(26);
     expect(rare(REFERENCE_PATHS, (v) => v.paths)).toEqual([]);
     expect(rare([...MARKER_PLACES, 'variable name'], (v) => v.places)).toEqual([]);
-    expect(BLOCK_VERSIONS).toEqual(expect.arrayContaining(['list 1', 'list 2']));
+    expect(BLOCK_VERSIONS).toEqual(
+      expect.arrayContaining(
+        ['list', 'board', 'chart', 'figure'].flatMap((type) => [`${type} 1`, `${type} 2`]),
+      ),
+    );
     expect(rare(BLOCK_VERSIONS, (v) => v.versions)).toEqual([]);
     expect(sum((v) => v.accepted)).toBeGreaterThanOrEqual(1000);
     expect(sum((v) => v.clean)).toBeGreaterThanOrEqual(1000);

@@ -11,6 +11,9 @@ type Members = Record<string, unknown>;
  */
 export const SCREEN_OLDER_VERSIONS: Partial<Record<ScreenBlockType, readonly number[]>> = {
   list: [1],
+  board: [1],
+  chart: [1],
+  figure: [1],
 };
 
 /** Whether a screen may hold a block of version `v`: that of the catalogue or one of the table. */
@@ -26,8 +29,32 @@ export function lacksColumns(type: string, { columns = [] }: Members): boolean {
   return type === 'list' && Array.isArray(columns) && columns.length === 0;
 }
 
-/** The settings of a block as `get_blocks` tells them, with the columns a list has to have. */
+// The same goes for the grouping and the measure of a chart and the measure of a figure.
+const FROM_VIEW: Partial<Record<string, readonly string[]>> = {
+  chart: ['groupBy', 'measure'],
+  figure: ['measure'],
+};
+
+/** The settings a screen's block has to have that its schema no longer asks for, and it lacks. */
+export function lackedSettings(type: string, settings: Members): string[] {
+  return (FROM_VIEW[type] ?? []).filter((member) => settings[member] === undefined);
+}
+
+/** The settings of a block as `get_blocks` tells them, with what a screen's block has to have. */
 export function askColumns(type: string, told: Members | null): Members | null {
+  const needs = FROM_VIEW[type];
+  if (needs && told) {
+    const properties = { ...(told.properties as Record<string, Members>) };
+    for (const member of needs) {
+      const { default: _none, ...needed } = properties[member] as Members;
+      properties[member] = needed;
+    }
+    return {
+      ...told,
+      properties,
+      required: [...new Set([...(told.required as string[]), ...needs])],
+    };
+  }
   if (type !== 'list' || !told) return told;
   const { columns, ...others } = told.properties as Record<string, Members>;
   const { default: _none, ...needed } = columns as Members;

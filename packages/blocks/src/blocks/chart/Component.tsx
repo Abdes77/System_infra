@@ -19,8 +19,13 @@ import {
 } from 'recharts';
 import type { BlockProps } from '../../contract.ts';
 import { formatMoney, formatNumber } from '../../fields/format.ts';
+import { Filling, useFilling } from '../../fields/index.ts';
 import { usePageScope, useTotals } from '../../hooks.ts';
-import { chartData, chartQuery, type Series } from './query.ts';
+import { useWithView, ViewNotice } from '../figure/ViewGate.tsx';
+import { fieldOf } from '../list/query.ts';
+import { chartWithView } from '../view.ts';
+import { useGroupNames } from './names.ts';
+import { chartData, chartQuery, type GroupedSettings, isGrouped, type Series } from './query.ts';
 import type { ChartSettings } from './settings.ts';
 
 const COLORS = [
@@ -31,19 +36,41 @@ const COLORS = [
   'var(--chart-5)',
 ];
 
-export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) {
+/** The chart with its saved view, when it names one: the view's filter, grouping and first measure. */
+export default function ChartBlock(props: BlockProps<ChartSettings>) {
+  const { t } = useTranslation('records');
+  const shown = useWithView(props.settings, chartWithView);
+  const unavailable = t('chart.unavailable');
+  if ('problem' in shown) {
+    return (
+      <ViewNotice slot="chart-block" id={props.id} problem={shown.problem} mismatch={unavailable} />
+    );
+  }
+  if (!isGrouped(shown.settings)) {
+    return (
+      <ViewNotice slot="chart-block" id={props.id} problem="mismatch" mismatch={unavailable} />
+    );
+  }
+  return <ChartView {...props} settings={shown.settings} />;
+}
+
+function ChartView({ id, settings }: BlockProps<GroupedSettings>) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const { scope, recordTypes } = usePageScope();
   const type = recordTypes.find((x) => x.id === settings.typeId);
-  const groupField = type?.fields.find((f) => f.id === settings.groupBy.field);
+  // A custom field of the type or a system field (created, owner).
+  const group = type ? fieldOf(type, settings.groupBy.field) : undefined;
   const measureField = type?.fields.find((f) => f.id === settings.measure.field);
-  const totals = useTotals(chartQuery(settings, scope));
+  const query = chartQuery(settings, scope);
+  const totals = useTotals(query);
+  const filling = useFilling(totals, JSON.stringify(query));
+  const name = useGroupNames(group?.field, totals.groups, settings.groupBy.period);
   const unavailable =
     !type ||
-    !groupField ||
+    !group ||
     (settings.measure.fn !== 'count' &&
-      (!measureField || !FIELD_TYPES[measureField.type].totalable));
+      (!measureField || !FIELD_TYPES[measureField.type]?.totalable));
   if (unavailable) {
     return (
       <section data-slot="chart-block" data-block-id={id} className="text-muted-foreground">
@@ -51,15 +78,12 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) 
       </section>
     );
   }
+  const groupLabel = group.system
+    ? t(`list.system.${group.ref}`)
+    : pickText(group.name ?? {}, lang) || group.ref;
   const caption =
     pickText(settings.label ?? {}, lang) ||
     (measureField ? pickText(measureField.name, lang) : t('figure.count'));
-  const name = (key: string | number | boolean | null): string => {
-    if (key === null) return '—';
-    const option = groupField.options?.find((o) => o.id === key);
-    if (option) return pickText(option.label, lang) || String(key);
-    return String(key);
-  };
   const { series, rows } = chartData(totals.groups, name);
   const seriesName = (s: Series) => (s.currency ? `${caption} (${s.currency})` : caption);
   const fmt = (s: Series, n: number) =>
@@ -68,7 +92,9 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) 
   return (
     <section data-slot="chart-block" data-block-id={id} className="flex flex-col gap-2">
       <h3 className="font-medium text-sm">{caption}</h3>
-      {totals.status === 'pending' ? (
+      {filling ? (
+        <Filling onRetry={() => totals.refetch?.()} />
+      ) : totals.status === 'pending' ? (
         <p className="text-muted-foreground text-sm">{t('list.loading')}</p>
       ) : totals.status === 'error' ? (
         <p role="alert" className="text-destructive text-sm">
@@ -94,8 +120,9 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) 
                     nameKey="name"
                     isAnimationActive={false}
                   >
-                    {rows.map((r, i) => (
-                      <Cell key={r.name} fill={COLORS[i % COLORS.length]} />
+                    {rows.map((_, i) => (
+                      // By position: two groups may have the same name.
+                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
                     ))}
                   </Pie>
                   <Tooltip />
@@ -142,7 +169,7 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) 
             <caption>{caption}</caption>
             <thead>
               <tr>
-                <th scope="col">{pickText(groupField.name, lang)}</th>
+                <th scope="col">{groupLabel}</th>
                 {series.map((s) => (
                   <th key={s.key} scope="col">
                     {seriesName(s)}

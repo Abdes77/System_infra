@@ -1,7 +1,9 @@
 // Pure helpers of the figure and chart blocks: the measure and the totals query. No React here.
+import type { ResolvedView } from '@erp/config';
 import type { Scope } from '@erp/records/expr';
 import type { DataNeed, RecordMeasure, TotalsQuery } from '../../contract.ts';
 import { bindScope } from '../list/query.ts';
+import { figureWithView, type WithView } from '../view.ts';
 import type { FigureSettings, MeasureSettings } from './settings.ts';
 
 export function toMeasure(m: MeasureSettings): RecordMeasure {
@@ -18,7 +20,34 @@ export function figureQuery(settings: FigureSettings, scope: Scope): TotalsQuery
   };
 }
 
-/** What the figure reads before the user acts (`BlockDefinition.data`). */
-export function figureNeeds(settings: FigureSettings, scope: Scope): DataNeed[] {
-  return [{ source: 'records', kind: 'totals', ...figureQuery(settings, scope) }];
+/** One of the functions of `view.ts`. */
+export type ApplyView<S, R extends S> = (settings: S, view: ResolvedView) => WithView<R>;
+
+/**
+ * The settings a block reads with before it is drawn: its own, or those of the view it names;
+ * `undefined` when it then reads nothing (no view, or one that does not fit).
+ */
+export function viewedSettings<S extends { viewId?: string | undefined }, R extends S>(
+  own: S,
+  views: readonly ResolvedView[] | undefined,
+  apply: ApplyView<S, R>,
+): S | R | undefined {
+  if (own.viewId === undefined) return own;
+  const view = views?.find((v) => v.id === own.viewId);
+  const out = view && apply(own, view);
+  return out && !('problem' in out) ? out.settings : undefined;
+}
+
+/**
+ * What the figure reads before the user acts (`BlockDefinition.data`). A figure that names a view
+ * reads nothing without it.
+ */
+export function figureNeeds(
+  own: FigureSettings,
+  scope: Scope,
+  _recordTypes?: unknown,
+  views?: readonly ResolvedView[],
+): DataNeed[] {
+  const settings = viewedSettings(own, views, figureWithView);
+  return settings ? [{ source: 'records', kind: 'totals', ...figureQuery(settings, scope) }] : [];
 }

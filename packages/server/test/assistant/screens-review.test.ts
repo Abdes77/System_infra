@@ -324,3 +324,102 @@ describe('a saved view gives a list of a screen nothing', () => {
     }
   });
 });
+
+// The same for a board, a chart and a figure, which may name a view since their version 2.
+describe.each([
+  ['board', { columnFieldId: JOB.state, titleFieldId: JOB.title }],
+  ['chart', { groupBy: { field: JOB.state }, measure: { fn: 'count' as const } }],
+  ['figure', { measure: { fn: 'count' as const } }],
+])('a saved view gives a %s of a screen nothing', (type, own) => {
+  const typeId = TYPE.job;
+  const view = {
+    id: newId(),
+    key: 'v',
+    name: { en: 'V' },
+    typeId,
+    sort: [{ field: JOB.price, dir: 'asc' as const }],
+    measures: [{ fn: 'sum' as const, field: JOB.price }],
+  };
+  const given = (ctx: ScreenContext): ScreenContext => ({
+    ...ctx,
+    config: { ...ctx.config, views: [...(ctx.config.views ?? []), view] },
+  });
+  const blockOf = (viewId: string, v?: number) => {
+    const whole = draft(type, { typeId, ...own, viewId });
+    for (const node of whole.root.children ?? []) if (v !== undefined) node.v = v;
+    return whole;
+  };
+
+  it('is answered as a view that never existed, and no query is tried', async () => {
+    for (const person of [
+      memberOf(ROLE_VARS_MAX_IDS + 1),
+      contextOf('hidden'),
+      contextOf('full'),
+    ]) {
+      const ctx = given(person);
+      for (const v of [undefined, 1, 2]) {
+        const planted = blockOf(view.id, v);
+        const unknown = checkScreen(ctx, blockOf(newId(), v));
+        expect(unknown).toHaveProperty('issues');
+        expect(checkScreen(ctx, planted)).toEqual(unknown);
+        const cut = await trimScreen(ctx, planted);
+        expect(cut.removed).toBe(1);
+        expect(JSON.stringify(cut)).not.toContain(`"${type}"`);
+      }
+    }
+    const base = probeContext();
+    const run = newScreenRun();
+    const ctx = { ...given(base), store: base.store };
+    const answer = await screenTools.show_screen.execute(blockOf(view.id), { ctx, run });
+    expect(answer).toMatchObject({ shown: false });
+    expect(run.screen).toBeNull();
+    expect(base.store.asked).toEqual([]);
+  });
+
+  it('what such a view holds, written into the block itself, is judged as before', async () => {
+    const some = (field: string) => ({
+      v: 1,
+      root: { op: 'not', arg: { op: 'empty', arg: { field } } },
+    });
+    const parts: [string, (field: string) => Settings][] = [
+      ['a filter', (field) => ({ ...own, filter: some(field) })],
+      ...(type === 'board'
+        ? [['a sum', (field: string) => ({ ...own, sumFieldId: field })] as never]
+        : [['a measure', (field: string) => ({ ...own, measure: { fn: 'sum', field } })] as never]),
+    ];
+    const state: typeof parts = [['a filter', (field) => ({ ...own, filter: some(field) })]];
+    if (type === 'board')
+      state.push(['the columns', (field) => ({ ...own, columnFieldId: field })]);
+    if (type === 'chart') {
+      state.push(['a grouping', (field) => ({ ...own, groupBy: { field } })]);
+    }
+    // The price is hidden from the first two, the state, which `own` names, from the second only.
+    const cases = [
+      [memberOf(ROLE_VARS_MAX_IDS + 1), JOB.price, parts],
+      [contextOf('hidden'), JOB.price, parts],
+      [contextOf('hidden'), JOB.state, state],
+    ] as const;
+    for (const [person, field, tried] of cases) {
+      for (const [part, of] of tried) {
+        for (const v of [1, 2]) {
+          const what = `${part}, version ${v}`;
+          const blockWith = (name: string) => {
+            const whole = draft(type, { typeId, ...of(name) });
+            for (const node of whole.root.children ?? []) node.v = v;
+            return whole;
+          };
+          expect(checkScreen(contextOf('full'), blockWith(field)), what).toHaveProperty('screen');
+          const refused = checkScreen(person, blockWith(field));
+          const twin = checkScreen(person, blockWith(newId()));
+          expect(refused, what).toMatchObject({
+            issues: expect.arrayContaining([{ path: expect.any(String), code: 'not_available' }]),
+          });
+          expect(refused, what).toEqual(twin);
+          const cut = await trimScreen(person, blockWith(field));
+          expect(cut.removed, what).toBe(1);
+          expect(JSON.stringify(cut), what).not.toContain(field);
+        }
+      }
+    }
+  });
+});

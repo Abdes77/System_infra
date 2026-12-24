@@ -664,6 +664,7 @@
       "unavailable": "This chart is not available.",
       "loadFailed": "The chart could not be loaded.",
       "noData": "No data to show.",
+      "unnamed": "Unnamed ({{number}})",
       "settings": {
         "typeId": "Record type",
         "filter": "Filter",

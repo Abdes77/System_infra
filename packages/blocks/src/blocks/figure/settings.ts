@@ -39,7 +39,8 @@ export const measureSettings = (block: string) =>
       message: 'sum and avg need a field',
       path: ['field'],
     })
-    .meta(label(block, 'measure', 'Measure'));
+    .default({ fn: 'count' })
+    .meta(label(block, 'measure', 'Measure', { 'x-from-view': 'measures' }));
 
 export const FIGURE_FORMATS = ['standard', 'compact'] as const;
 
@@ -58,6 +59,11 @@ export const figureSettings = z.object({
     .enum(FIGURE_FORMATS)
     .default('standard')
     .meta(label('figure', 'format', 'Number format')),
+  viewId: z
+    .string()
+    .regex(UUID)
+    .optional()
+    .meta(label('figure', 'viewId', 'Saved view', { 'x-widget': 'view' })),
 });
 
 export type FigureSettings = z.infer<typeof figureSettings>;

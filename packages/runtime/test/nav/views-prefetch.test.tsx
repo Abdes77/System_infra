@@ -223,3 +223,86 @@ describe('the prefetch of a page with a saved view', () => {
     },
   );
 });
+
+const CHOICE = '0190a2c4-0000-7000-8000-000000000013';
+const boardItem = {
+  ...item,
+  fields: [
+    ...item.fields,
+    { ...field(CHOICE, 'choice', 'Status'), options: [{ id: 'open', label: { en: 'Open' } }] },
+  ],
+} as unknown as ResolvedRecordType;
+const OTHERS = {
+  board: { columnFieldId: CHOICE, titleFieldId: TITLE, pageSize: 10 },
+  chart: { groupBy: { field: CHOICE }, measure: { fn: 'count' } },
+  figure: { measure: { fn: 'count' } },
+} as const;
+
+describe.each(Object.entries(OTHERS))('the prefetch of a %s with a saved view', (type, own) => {
+  const configWith = (views: ResolvedView[]): ResolvedConfig => {
+    const block = node(
+      type,
+      { typeId: TYPE, viewId: VIEW, filter: settings.filter, ...own },
+      { v: 2 },
+    );
+    const params = [{ name: 'name', type: 'text' as const }];
+    return {
+      ...config([page('home', 'Home', block, { params })], [nav('i-home', 'Home', 'home')]),
+      recordTypes: [boardItem],
+      views,
+    };
+  };
+  const show = async (cfg: ResolvedConfig, fake: FakeApi, c: QueryClient) => {
+    await registry.get(type)?.component();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    cleanup.push(async () => {
+      await act(async () => root.unmount());
+      host.remove();
+    });
+    await act(async () => {
+      root.render(
+        <I18nextProvider i18n={i18n}>
+          <AppRuntime
+            config={cfg}
+            registry={registry}
+            api={fake.api}
+            queryClient={c}
+            location={HREF}
+            navigate={vi.fn()}
+            fallback={<p>loading</p>}
+          >
+            <PageView />
+          </AppRuntime>
+        </I18nextProvider>,
+      );
+    });
+    for (let i = 0; i < 50 && !host.querySelector(`[data-slot="${type}-block"]`); i++) {
+      await settle();
+    }
+    await settle();
+    return host.querySelector(`[data-slot="${type}-block"]`);
+  };
+
+  it('QU05.46: reads ahead exactly the queries the block then makes', async () => {
+    const cfg = configWith([view()]);
+    const before = await ahead(cfg);
+    const alone = client();
+    await show(cfg, api(), alone);
+    // The chart's lookup of record names, without ids, holds a place in the cache and asks nothing.
+    const read = keysOf(alone).filter((key) => !key.endsWith('"labels",[]]'));
+    expect(keysOf(before.c).length).toBeGreaterThan(0);
+    expect(read).toEqual(keysOf(before.c));
+    expect(read.join()).toContain('Ada');
+  });
+
+  it('QU05.46: reads nothing for a reader who is not given the view, ahead or on the page', async () => {
+    const cfg = configWith([view({ id: OTHER })]);
+    const { fake, c } = await ahead(cfg);
+    const shown = await show(cfg, fake, c);
+    expect(shown?.textContent).toBe('This view is not available to you');
+    expect(reads(fake)).toEqual([0, 0]);
+    expect(keysOf(c)).toEqual([]);
+  });
+});

@@ -43,7 +43,9 @@ import {
   useRecords,
   useTotals,
 } from '../../hooks.ts';
-import { bindScope } from '../list/query.ts';
+import { useWithView, ViewNotice } from '../figure/ViewGate.tsx';
+import { bindScope, knownSort } from '../list/query.ts';
+import { type BoardQuery, boardWithView } from '../view.ts';
 import { columnCollision, columnKeyboardOptions } from './dnd.ts';
 import { ColumnKeyboardSensor } from './keyboard.ts';
 import {
@@ -75,36 +77,46 @@ function payloadOf(row: RecordRow): Record<string, ScopeValue> {
 const isEmpty = (v: unknown) =>
   v === null || v === undefined || (Array.isArray(v) && v.length === 0);
 
+/** The board with its saved view, when it names one: the view's filter and sort on top of its own. */
 export default function BoardBlock(props: BlockProps<BoardSettings>) {
   const { t } = useTranslation('records');
   const { recordTypes } = usePageScope();
+  const shown = useWithView(props.settings, boardWithView);
+  const notice = (problem: 'unavailable' | 'mismatch' | 'too_complex') => (
+    <ViewNotice
+      slot="board-block"
+      id={props.id}
+      problem={problem}
+      mismatch={t('board.unavailable')}
+    />
+  );
+  if ('problem' in shown && shown.problem === 'unavailable') return notice(shown.problem);
   const type = recordTypes.find((x) => x.id === props.settings.typeId);
   const column = type ? columnField(type, props.settings) : undefined;
-  if (!type || !column) {
-    return (
-      <section data-slot="board-block" data-block-id={props.id} className="text-muted-foreground">
-        {t('board.unavailable')}
-      </section>
-    );
-  }
-  return <Board {...props} type={type} column={column} />;
+  if (!type || !column) return notice('mismatch');
+  if ('problem' in shown) return notice(shown.problem);
+  return <Board {...props} settings={shown.settings} type={type} column={column} />;
 }
 
-type ViewProps = BlockProps<BoardSettings> & { type: ResolvedRecordType; column: ResolvedField };
+type ViewProps = BlockProps<BoardQuery> & { type: ResolvedRecordType; column: ResolvedField };
 
 function Board({ id, settings, emit, type, column }: ViewProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const { scope } = usePageScope();
   const plans = useFormulaPlans(type.id);
+  const modes = useMemo(() => modesOf(plans), [plans]);
   const { updateRecord } = useAction();
   const filter = bindScope(settings.filter, scope);
+  // A view's sort; a field computed on read is left out, as in the list.
+  const sort = settings.sort && knownSort(type, settings.sort, modes);
   const records = useRecords({
     typeId: type.id,
     ...(filter ? { filter } : {}),
+    ...(sort ? { sort } : {}),
     limit: settings.pageSize,
   });
-  const filling = useFilling(records, JSON.stringify([type.id, filter]));
+  const filling = useFilling(records, JSON.stringify([type.id, filter, sort]));
   const [notice, setNotice] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const dndId = useId();
@@ -112,7 +124,6 @@ function Board({ id, settings, emit, type, column }: ViewProps) {
   const canMove = type.access.update.allow && !column.readonly;
   const titleField = type.fields.find((f) => f.id === settings.titleFieldId);
   const shown = useMemo(() => cardFields(type, settings), [type, settings]);
-  const modes = useMemo(() => modesOf(plans), [plans]);
   const money = sumField(type, settings, modes);
   const sums = totalsOf(type, settings, scope, modes);
   const rowIds = records.rows.map((r) => r.id);

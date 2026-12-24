@@ -454,7 +454,7 @@
       "root": {
         "id": "01a2a0ec-4bfc-7344-9c93-ca24d683df51",
         "type": "figure",
-        "v": 1,
+        "v": 2,
         "settings": {
           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
           "filter": {
@@ -487,7 +487,7 @@
       "root": {
         "id": "01a2a0ec-4bfc-7345-9f2b-c7084b776867",
         "type": "chart",
-        "v": 1,
+        "v": 2,
         "settings": {
           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
           "filter": {
@@ -594,7 +594,7 @@
       "root": {
         "id": "01a2a0ec-4bfc-7347-a2e3-8ed8ad0551f6",
         "type": "board",
-        "v": 1,
+        "v": 2,
         "settings": {
           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
           "columnFieldId": "01a2a0eb-d988-746b-859c-9c262d14fb06",

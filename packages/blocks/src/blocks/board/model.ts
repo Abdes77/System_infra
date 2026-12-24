@@ -1,12 +1,14 @@
 // Pure helpers of the board block: the columns, the cards in them, what the block asks the record
 // store for, and where a keyboard drag goes. No React here.
-import type { ResolvedField, ResolvedRecordType } from '@erp/config';
+import type { ResolvedField, ResolvedRecordType, ResolvedView } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
 import type { DataNeed, Scope, TotalsQuery } from '../../contract.ts';
 import { type ComputedModes, queryable } from '../../fields/computed.ts';
 import { formatMoney } from '../../fields/format.ts';
 import type { MeasureMoney } from '../../hooks.ts';
+import { viewedSettings } from '../figure/query.ts';
 import { bindScope } from '../list/query.ts';
+import { boardWithView } from '../view.ts';
 import type { BoardSettings } from './settings.ts';
 
 /** The id of the column of an option (`useDroppable`), and of the column of cards without one. */
@@ -92,8 +94,19 @@ export function totalsOf(
   };
 }
 
-/** What the board reads before the user acts (`BlockDefinition.data`). */
-export function boardNeeds(settings: BoardSettings, scope: Scope): DataNeed[] {
+/**
+ * What the board reads before the user acts (`BlockDefinition.data`). A board that names a view
+ * reads nothing without it. The prefetch leaves unknown fields out of the sort, as the board does.
+ */
+export function boardNeeds(
+  own: BoardSettings,
+  scope: Scope,
+  _recordTypes?: unknown,
+  views?: readonly ResolvedView[],
+): DataNeed[] {
+  const settings = viewedSettings(own, views, boardWithView);
+  if (!settings) return [];
+  const sort = 'sort' in settings ? settings.sort : undefined;
   const filter = bindScope(settings.filter, scope);
   const needs: DataNeed[] = [
     {
@@ -101,6 +114,7 @@ export function boardNeeds(settings: BoardSettings, scope: Scope): DataNeed[] {
       kind: 'list',
       typeId: settings.typeId,
       ...(filter ? { filter } : {}),
+      ...(sort ? { sort } : {}),
       limit: settings.pageSize,
     },
   ];

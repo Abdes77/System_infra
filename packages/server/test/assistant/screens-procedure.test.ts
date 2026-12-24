@@ -156,6 +156,26 @@ describe('screens.check', () => {
     expect(plain(await check(ws.members.admin, screen))).toEqual(whole(screen));
   });
 
+  it.each([
+    ['board', { columnFieldId: STAGE, titleFieldId: NAME }],
+    ['chart', { groupBy: { field: STAGE }, measure: { fn: 'count' } }],
+    ['figure', { measure: { fn: 'count' } }],
+  ])('keeps a stored %s of version 1 whole, and drops one with a saved view', async (type, own) => {
+    const old = { ...block(type, { typeId: DEAL, ...own }), v: 1 };
+    const screen = { format: 1, title: 'Deals', root: old } as ScreenDoc;
+    const { status, data } = await check(ws.members.admin, screen);
+    expect([status, data.removed]).toEqual([200, 0]);
+    expect(bare((data.screen as ScreenDoc).root)).toEqual(bare(old));
+    const refused = [
+      { ...old, settings: { ...old.settings, viewId: newId() } },
+      { ...old, v: versionOf(type) + 1 },
+    ];
+    for (const root of refused) {
+      const got = await check(ws.members.admin, { ...screen, root });
+      expect(got).toEqual({ status: 200, data: { screen: null, removed: 1 } });
+    }
+  });
+
   it('keeps a stored list of version 1 whole, alone and inside tabs, and cuts it as any other', async () => {
     const old = { ...list([NAME, AMOUNT], { sort: [{ field: NAME, dir: 'asc' }] }), v: 1 };
     const alone: ScreenDoc = { format: 1, title: 'Deals', root: old };

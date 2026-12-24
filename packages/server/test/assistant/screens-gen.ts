@@ -475,7 +475,8 @@ function generateOne(rng: Rng, seed: number, number: number): GeneratedScreen {
       node.type = rng.pick(['form', 'button', 'chat', 'invented']);
       mark.lost = true;
     } else if (node.type === 'tabs') return;
-    else if (node.type !== 'list' || rng.chance(0.5)) node.v = versionOf(node.type) + 1;
+    else if (!(node.type in SCREEN_OLDER_VERSIONS) || rng.chance(0.5))
+      node.v = versionOf(node.type) + 1;
     else node.settings.viewId = rng.pick([...Object.values(VIEW), rng.id()]);
     mark.refused = true;
   };
