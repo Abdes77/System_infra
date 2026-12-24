@@ -98,19 +98,37 @@ export function flightsOf(account: Account, campaignId: string): Flight[] {
   return account.flights.filter((flight) => flight.campaignId === campaignId);
 }
 
+/** The rows of both, of each day the higher one. */
+function higherDays(a: GuardItem['days'], b: GuardItem['days']): GuardItem['days'] {
+  const most = new Map(a.map(({ day, maxMinor }) => [day, maxMinor]));
+  for (const { day, maxMinor } of b) most.set(day, Math.max(maxMinor, most.get(day) ?? 0));
+  return [...most].map(([day, maxMinor]) => ({ day, maxMinor }));
+}
+
 function itemNow(account: Account, known: Known, now: number, today: number): GuardItem {
   fill(known, today);
   let { item } = known;
-  // of a change on its way only the days count: what it is after it, the kernel works out itself
-  let after = item;
+  // of a change on its way only the days count: what it is after it, the kernel works out itself. Each may have
+  // worked or got lost, so a day has the highest budget of all that can be: a cut that got lost before a start
+  // lowers no day of it
+  const looks = new Map([['', item]]);
   for (const { change, sentAt } of flightsOf(account, item.id))
-    after = itemAfter(after, change.action, {
-      sentAt: instant(sentAt),
-      confirmedAt: instant(now),
-      platform: account.platform,
-      timeZone: account.zone,
-    });
-  if (after !== item) item = { ...item, days: after.days };
+    for (const look of [...looks.values()]) {
+      const after = itemAfter(look, change.action, {
+        sentAt: instant(sentAt),
+        confirmedAt: instant(now),
+        platform: account.platform,
+        timeZone: account.zone,
+      });
+      const key = `${after.status} ${after.dailyMinor}`;
+      const same = looks.get(key);
+      looks.set(key, same ? { ...after, days: higherDays(same.days, after.days) } : after);
+    }
+  if (looks.size > 1) {
+    let { days } = item;
+    for (const look of looks.values()) days = higherDays(days, look.days);
+    item = { ...item, days };
+  }
   if (known.life !== null) {
     let read = 0;
     for (const minor of account.shown.get(item.id)?.values() ?? []) read += minor;

@@ -934,6 +934,7 @@ export class History {
 
   #answer(changes: Change[], ids: string[], verdicts: GuardVerdict[]): void {
     let raised = false;
+    let isAlone = true;
     changes.forEach((change, i) => {
       const [verdict, id] = [verdicts[i], ids[i]];
       if (verdict === undefined || id === undefined) return;
@@ -946,7 +947,8 @@ export class History {
       if (verdict.verdict !== 'allowed') return;
       if (isStart && this.#tenant.isStopped) this.#wrong('a start though stopped');
       if (this.#isWatched && this.#wouldPause(change)) return;
-      raised = this.#mark(change, id, verdict) || raised;
+      raised = this.#mark(change, id, verdict, isAlone) || raised;
+      isAlone = false;
       this.#send(change, id);
     });
     if (changes.length > 0) this.#listen();
@@ -963,18 +965,21 @@ export class History {
     );
   }
 
-  /** Remembers the limits as they were at the last raise. Tells whether it was one. */
-  #mark(change: Change, id: string, { worstCase: told }: GuardVerdict): boolean {
+  /**
+   * Remembers the limits as they were at the last raise. Tells whether it was one. `isAlone`: nothing of the same
+   * answer was sent before it, so that the guard, asked once more, sees what it saw then.
+   */
+  #mark(change: Change, id: string, { worstCase: told }: GuardVerdict, isAlone: boolean): boolean {
     const { action } = change;
     const account = this.#account(change.accountId);
     const truth = this.#truthOf(account.id);
     if (isPause(action) || action.kind === 'create_campaign') return false;
-    // any answer may lead to other figures; but one the guard takes for no raise must keep to what it counted
-    truth.said.clear();
-    truth.saidEver = null;
     const month = monthOf(dayAt(account.zone, this.#now));
-    if (this.#saysNoRaise(change)) this.#count('no_raise');
+    const isFree = this.#saysNoRaise(change);
+    if (isFree) this.#count('no_raise');
     else {
+      truth.said.clear();
+      truth.saidEver = null;
       truth.counted.clear();
       if (account.origin === 'managed') this.#fundsCounted = told?.fundsNeededMinor ?? null;
       if (told !== null) {
@@ -989,11 +994,15 @@ export class History {
       (action.kind === 'set_budget' && action.toMinor > (state?.leastBudget ?? 0)) ||
       (action.kind === 'set_end_day' && dayNumber(action.toDay) > (state?.firstEnd ?? 0));
     const today = dayAt(account.zone, this.#now);
-    // a cut may have been judged as a raise too (E4): then the higher of both limits counts
+    // a cut that was judged as a raise (E4) is one (Q41.129); one that raises nothing brings no new limit. Where
+    // the referee does not ask which it was, the higher of both limits counts
+    const isAsked = isAlone && this.#hole === null && !this.#isWatched;
+    const isJudged = isRaise || (isAsked && !isFree);
     const put = (marks: Marks, minor: number, from = month) => {
       const before = markOf(marks, from);
-      if (isRaise) marks.push({ month: from, minor });
-      else if (before !== null) marks.push({ month: from, minor: Math.max(before, minor) });
+      if (isJudged) marks.push({ month: from, minor });
+      else if (!isAsked && before !== null)
+        marks.push({ month: from, minor: Math.max(before, minor) });
     };
     put(truth.marks, account.limit);
     // what nobody can add up was not judged: a raise that costs nothing in the month others have left
@@ -1003,8 +1012,11 @@ export class History {
     );
     put(this.#totals, this.#tenant.total, told === null ? latest : month);
     const received = this.#tenant.funds?.receivedMinor ?? 0;
-    if (account.origin === 'managed' && (isRaise || this.#fundsMark !== null))
-      this.#fundsMark = isRaise ? received : Math.max(this.#fundsMark ?? 0, received);
+    if (account.origin === 'managed') {
+      if (isJudged) this.#fundsMark = received;
+      else if (!isAsked && this.#fundsMark !== null)
+        this.#fundsMark = Math.max(this.#fundsMark, received);
+    }
     if (isRaise) {
       // a campaign that never had an end day runs on when its first one gets lost
       if (known === undefined || known.item.endDay !== null) truth.raised.set(id, today);
@@ -1036,7 +1048,12 @@ export class History {
     for (const [i, account] of this.#tenant.accounts.entries()) {
       const cost = said[account.id];
       const given = input.accounts[i];
-      if (!cost || given === undefined) continue;
+      if (given === undefined) continue;
+      // what this server gives is sound, and `itemAfter` wrote it: nothing of it may be unreadable
+      if (!cost) {
+        this.#wrong(`no worst case of ${account.id}: ${JSON.stringify(given.items)}`);
+        continue;
+      }
       const truth = this.#truthOf(account.id);
       const today = dayAt(account.zone, this.#now);
       const month = monthOf(today);

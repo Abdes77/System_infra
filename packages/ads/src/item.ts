@@ -14,7 +14,7 @@ import { CAPABILITIES, type SpendRule } from './capabilities.ts';
 import type { ChangeAction } from './change.ts';
 import type { GuardItem } from './guard.ts';
 import type { AdsPlatform } from './model.ts';
-import { endDayStartsAnew } from './spend.ts';
+import { endDayStartsAnew, MOST } from './spend.ts';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
@@ -74,6 +74,22 @@ function uncertainMilliDays(first: string, last: string, rule: SpendRule): numbe
   return period.whole - period.left;
 }
 
+/** No week or month has more days. */
+const MOST_DAYS = 31;
+
+/**
+ * `previousMaxMinor` of the item, or the largest amount that can be read (Q41.116) when that says the same: each time
+ * one value is sent again it grows 4 to 16 times over, and after some times the account could not be computed any
+ * more. It says the same when all days of the period together have no higher budget: then the rule of a single day is
+ * the lower one with either amount.
+ */
+function readable(previousMaxMinor: number, { dailyMinor, days }: GuardItem): number {
+  if (previousMaxMinor <= MOST) return previousMaxMinor;
+  let highest = dailyMinor ?? 0;
+  for (const { maxMinor } of days) highest = Math.max(highest, maxMinor);
+  return MOST_DAYS * highest <= MOST ? MOST : previousMaxMinor;
+}
+
 /** `ceil(amount / divisor)`, exact. */
 function ceilOf(amount: bigint, divisor: number): number {
   const by = BigInt(divisor);
@@ -104,7 +120,7 @@ function sentAgain(
   for (const row of after.days) if (isIn(row.day)) highest = Math.max(highest, row.maxMinor);
   if (since !== null && isIn(since.day)) highest = Math.max(highest, since.previousMaxMinor);
   const more = BigInt(period.whole) * BigInt(highest) - BigInt(period.left) * BigInt(dailyMinor);
-  return { day, previousMaxMinor: highest + ceilOf(more, rule.dayPerMille) };
+  return { day, previousMaxMinor: readable(highest + ceilOf(more, rule.dayPerMille), after) };
 }
 
 function changed(item: GuardItem, action: ChangeAction): GuardItem | null {
@@ -220,7 +236,10 @@ export function itemAfter(
     after.since = {
       ...(isSame
         ? sentAgain(item, after, last, before, rule)
-        : { day: last, previousMaxMinor: before + ceilOf(added(), rule.dayPerMille) }),
+        : {
+            day: last,
+            previousMaxMinor: readable(before + ceilOf(added(), rule.dayPerMille), after),
+          }),
       ...(isMovedEnd ? { endDayMoved: true } : {}),
     };
   }

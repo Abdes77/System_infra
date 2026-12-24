@@ -6,12 +6,14 @@ import { addDays, firstDay, localDayAt, monthOf } from '../src/calendar.ts';
 import { CAPABILITIES } from '../src/capabilities.ts';
 import type { Change, ChangeAction } from '../src/change.ts';
 import {
+  decide,
   type GuardAccount,
   type GuardInput,
   type GuardItem,
   type GuardReason,
   type GuardVerdict,
   guardChanges,
+  openLedger,
 } from '../src/guard.ts';
 import { itemAfter } from '../src/item.ts';
 import { changeOf, createOf } from './guard-inputs.ts';
@@ -45,7 +47,14 @@ export function answerTo(input: StateInput, change: Change): GuardVerdict {
 
 /** The caps and the funds that the guard finds for one change; more budget edits than allowed hide none. */
 export function moneyAgainst(input: StateInput, change: Change): GuardReason[] {
-  const { reasons, worstCase } = answerTo(input, change);
+  return capsIn(input, change, answerTo(input, change));
+}
+
+function capsIn(
+  input: StateInput,
+  change: Change,
+  { reasons, worstCase }: GuardVerdict,
+): GuardReason[] {
   if (reasons[0] !== 'edit_rate') return reasons.filter((reason) => MONEY.includes(reason));
   // only a raise has this reason; its figures are in the verdict
   if (worstCase === null) throw new Error('a raise that cannot be compared with the limits');
@@ -93,19 +102,46 @@ export function afterChange(input: StateInput, { accountId, action }: Change, wa
   return { ...input, accounts };
 }
 
-/** For each budget from 0 up to the limit, or to the present one if that is higher, whether it fits. */
-export function everyBudget(input: StateInput, accountId: string, endDay?: string): boolean[] {
+/** Whether each budget fits without a word on the end day, by the text of the state: two tests ask of the same states. */
+const alone = new Map<string, readonly boolean[]>();
+
+/**
+ * The state is opened once for all budgets (`decide` counts nothing in it); one in the middle, asked after the lower
+ * ones, and the highest are asked of `guardChanges` too, which opens it anew.
+ */
+function everyAlone(input: StateInput, accountId: string): readonly boolean[] {
+  const text = `${accountId} ${JSON.stringify(input)}`;
+  const known = alone.get(text);
+  if (known !== undefined) return known;
   const { limitMinor, items } = accountIn(input, accountId);
   const present = items.find(({ id }) => id === 'c')?.dailyMinor ?? 0;
-  return Array.from({ length: Math.max(limitMinor ?? 0, present) + 1 }, (_, minor) => {
+  const highest = Math.max(limitMinor ?? 0, present);
+  const ledger = openLedger({ ...input, changes: [], approved: [] });
+  const fits = Array.from({ length: highest + 1 }, (_, minor) => {
     const change = budgetChange(input, accountId, minor);
-    if (moneyAgainst(input, change).length > 0) return false;
-    if (endDay === undefined) return true;
-    // both looks of Q41.119
-    return [0, 60].every((way) => {
-      const after = afterChange(input, change, way);
-      return moneyAgainst(after, endDayChange(after, accountId, endDay)).length === 0;
-    });
+    const { verdict } = decide(ledger, change);
+    if (minor === highest || minor === highest >> 1) {
+      const [asked, anew] = [verdict, answerTo(input, change)].map((one) => JSON.stringify(one));
+      if (asked !== anew) throw new Error(`${asked} beside other budgets, alone ${anew}`);
+    }
+    return capsIn(input, change, verdict).length === 0;
+  });
+  alone.set(text, fits);
+  return fits;
+}
+
+/** For each budget from 0 up to the limit, or to the present one if that is higher, whether it fits. */
+export function everyBudget(input: StateInput, accountId: string, endDay?: string): boolean[] {
+  return everyAlone(input, accountId).map((isAlone, minor) => {
+    if (!isAlone || endDay === undefined) return isAlone;
+    // both looks of Q41.119; most of the time they are one
+    const change = budgetChange(input, accountId, minor);
+    const looks = [0, 60].map((way) => afterChange(input, change, way));
+    const texts = looks.map(({ accounts }) => JSON.stringify(accounts));
+    const others = texts[0] === texts[1] ? looks.slice(1) : looks;
+    return others.every(
+      (after) => moneyAgainst(after, endDayChange(after, accountId, endDay)).length === 0,
+    );
   });
 }
 

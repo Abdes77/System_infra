@@ -143,13 +143,16 @@ describe('what the guard counts for next month', () => {
             changes: [changeOf('acc', cap)],
             approved: [],
           });
-          const cost = judgedCosts(whole, referenceWorstCase)[account.id];
+          const known = referenceWorstCase(whole);
+          const cost = judgedCosts(whole, (one) =>
+            one === whole ? known : referenceWorstCase(one),
+          )[account.id];
           const figures = verdict?.worstCase;
           expectEqual(
             figures && [figures.accountMinor, figures.accountNextMinor],
             cost && [cost.minor, cost.nextMinor],
           );
-          const real = referenceWorstCase(whole)[account.id];
+          const real = known[account.id];
           if (cost && real && cost.nextMinor > real.nextMinor) dearer += 1;
         }),
         { numRuns: 170, seed: 41 },

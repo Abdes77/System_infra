@@ -20,7 +20,7 @@ import {
   smallState,
 } from './budget-inputs.ts';
 import { broken, changeOf, createOf, deepFreeze, guardInput } from './guard-inputs.ts';
-import { referenceItemAfter, referenceWorstCase } from './reference/spend.ts';
+import { referenceItemAfter, referenceUntilEnd, referenceWorstCase } from './reference/spend.ts';
 import { PLATFORMS, rowsOf } from './spend-items.ts';
 
 /** One account at noon in UTC, all figures just read, with funds and a total that do not matter. */
@@ -332,9 +332,9 @@ function endingOn(input: StateInput, day: string): StateInput {
 }
 
 function needOn(input: StateInput, day: string): number {
-  const costs = referenceWorstCase(endingOn(input, day));
+  const costs = referenceUntilEnd(endingOn(input, day));
   return managedOf(input).reduce((sum, account) => {
-    const open = costs[account.id]?.untilEndMinor as number;
+    const open = costs[account.id] as number;
     return sum + account.spentBeforeMinor + settled(account) + open;
   }, 0);
 }

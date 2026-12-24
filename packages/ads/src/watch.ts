@@ -373,6 +373,10 @@ function verdictOf(
  * look again, so that known spending and what could come until a pause works stay within the account's
  * limit, the total and the funds, also at a platform that keeps only the rule of a single day. Never
  * throws; what cannot be known counts as over.
+ *
+ * The guard counts on the platform's month or week, so at a platform that does not keep it a raise it allows can
+ * come too near to a limit for a pause to stop it in time. A caller asks here once more before it sends one, with the
+ * raise in `inFlight`, and does not send it when an account gets `pause`.
  */
 export function watchSpend(input: Omit<GuardInput, 'changes' | 'approved'>): WatchVerdict[] {
   const costs = new Map<string, AccountCost>();

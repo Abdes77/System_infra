@@ -1174,15 +1174,32 @@ function worstCaseOf(costs: AccountCosts, accountId: string, sums: Sums): WorstC
  * `worstCase` null, because what the other accounts spent in that month is not known any more. It can be
  * asked again once the account has passed its own midnight. A pause and everything that raises nothing
  * pass, also with `worstCase` null.
+ *
+ * A lower budget can be a raise: it can start a month or a week anew that is spent already, and while nobody knows
+ * when the last change worked, the caps judge every new one (`isInDoubt`). At Google that is so for the rest of a
+ * month in which an end day was moved. Over a limit, as after it was lowered, such a cut is refused and
+ * `largestBudget` is 0: the pause is what is left.
  */
 export function guardChanges(input: GuardInput): GuardVerdict[] {
   const ledger = openLedger(input);
   return input.changes.map((change) => {
-    const weighed = weigh(ledger, change);
-    const sums = sumsOf(ledger, weighed.costs, change.accountId);
-    const { verdict, reasons } = judge(ledger, weighed, sums);
-    if (verdict === 'allowed') count(ledger, weighed);
-    const worst = worstCaseOf(weighed.costs, change.accountId, sums);
-    return { key: change.key, verdict, reasons: [...reasons], worstCase: worst };
+    const { weighed, verdict } = decide(ledger, change);
+    if (verdict.verdict === 'allowed') count(ledger, weighed);
+    return verdict;
   });
+}
+
+/** The verdict on one change after those that are counted; it counts nothing. Internal. */
+export function decide(
+  ledger: Ledger,
+  change: Change,
+): { weighed: Weighed; verdict: GuardVerdict } {
+  const weighed = weigh(ledger, change);
+  const sums = sumsOf(ledger, weighed.costs, change.accountId);
+  const { verdict, reasons } = judge(ledger, weighed, sums);
+  const worst = worstCaseOf(weighed.costs, change.accountId, sums);
+  return {
+    weighed,
+    verdict: { key: change.key, verdict, reasons: [...reasons], worstCase: worst },
+  };
 }

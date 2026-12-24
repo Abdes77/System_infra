@@ -150,7 +150,8 @@ export type SpendInput = Pick<GuardInput, 'now' | 'accounts' | 'inFlight'>;
 
 // ---------- malformed data (Q41.116) ----------
 
-const MOST = 100_000_000_000;
+/** The largest amount of an account that can be read, in minor units. */
+export const MOST = 100_000_000_000;
 const MOST_BEFORE = 1_000_000_000_000;
 /** A sum below it can take one more amount and is still an exact whole number. */
 const EXACT_PART = 2 ** 52;

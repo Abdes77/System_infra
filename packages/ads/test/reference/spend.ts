@@ -391,7 +391,15 @@ const emptyItem = (id: string): GuardItem => ({
   edits: [],
 });
 
-function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[]): Cost | null {
+const RANGES: readonly Range[] = ['this', 'next', 'end'];
+
+/** A range that is not among `ranges` costs nothing in the answer: only who asks for few of them knows which. */
+function accountCost(
+  account: GuardAccount,
+  now: number,
+  inFlight: ChangeAction[],
+  ranges = RANGES,
+): Cost | null {
   if (malformed(account, inFlight)) return null;
   const today = localDay(now, account.timeZone);
   const items = [...account.items];
@@ -446,7 +454,7 @@ function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[
       if (item.dailyMinor === null && item.lifetimeLeftMinor === null) return null;
       if (state.endDay === null && account.origin === 'managed') return null;
     }
-    for (const range of ['this', 'next', 'end'] as const) {
+    for (const range of ranges) {
       const costs = states.map((state) => {
         const { settled, open } = costOf(range, state, context);
         return roundedUp(open) + (range === 'end' ? 0n : settled);
@@ -459,7 +467,18 @@ function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[
   return Object.values(cost).every(Number.isSafeInteger) ? cost : null;
 }
 
-export function referenceWorstCase(input: SpendInput): Record<string, Cost | null> {
+/** `untilEndMinor` of `referenceWorstCase`, without the work for the two months. */
+export function referenceUntilEnd(input: SpendInput): Record<string, number | null> {
+  const costs = Object.entries(costsOf(input, ['end']));
+  return Object.fromEntries(
+    costs.map(([id, cost]) => [id, cost === null ? null : cost.untilEndMinor]),
+  );
+}
+
+export const referenceWorstCase = (input: SpendInput): Record<string, Cost | null> =>
+  costsOf(input, RANGES);
+
+function costsOf(input: SpendInput, ranges: readonly Range[]): Record<string, Cost | null> {
   const now = Date.parse(input.now);
   const ids = input.accounts.map((a) => a.id);
   const broken = Number.isNaN(now) || !allDiffer(ids);
@@ -468,12 +487,20 @@ export function referenceWorstCase(input: SpendInput): Record<string, Cost | nul
     sorted.map((account) => {
       const inFlight = input.inFlight.filter((c) => c.accountId === account.id);
       const actions = inFlight.map((c) => c.action);
-      return [account.id, broken ? null : accountCost(account, now, actions)];
+      return [account.id, broken ? null : accountCost(account, now, actions, ranges)];
     }),
   );
 }
 
 // ---------- an item after a change (Q41.112) ----------
+
+/** An amount over the largest readable one is that one, unless 31 days of the highest budget are more (Q41.116). */
+function readable(n: number, after: GuardItem): number {
+  const most = 100_000_000_000;
+  if (n <= most) return n;
+  const highest = Math.max(after.dailyMinor ?? 0, ...after.days.map(({ maxMinor }) => maxMinor));
+  return 31 * highest <= most ? most : n;
+}
 
 export function referenceItemAfter(
   item: GuardItem,
@@ -542,7 +569,7 @@ export function referenceItemAfter(
     const all =
       period.kind === 'week' ? 7000 : Math.max(period.fullMonthMilliDays ?? 0, 1000 * daysIn(c));
     const over = big(all) * big(h) - big(1000 * (daysFrom(c, lastDay) + 1)) * big(b2);
-    after.since = { day: c, previousMaxMinor: h + Number((over + f - 1n) / f) };
+    after.since = { day: c, previousMaxMinor: readable(h + Number((over + f - 1n) / f), after) };
     if (endDayMoved) after.since.endDayMoved = true;
     return after;
   }
@@ -555,7 +582,7 @@ export function referenceItemAfter(
     x = full - 1000 * (daysFrom(t1, lastOf(t1)) + 1);
   }
   const added = (big(b2) * big(x) + f - 1n) / f;
-  after.since = { day: t1, previousMaxMinor: p + Number(added) };
+  after.since = { day: t1, previousMaxMinor: readable(p + Number(added), after) };
   if (endDayMoved) after.since.endDayMoved = true;
   return after;
 }

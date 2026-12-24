@@ -344,6 +344,46 @@ describe('itemAfter, largestDaily and largestMovableDaily', () => {
     }
   });
 
+  // 1,000 a day from Thursday 14 to Sunday 31 January, changed on the 15th: 18 days by the rule of a day where
+  // months or no weeks count; else that rule for the 14th to the 16th and the 31st, and two whole weeks
+  it.each<[AdsPlatform, number]>([
+    ['google', 18 * 2000],
+    ['microsoft', 18 * 2000],
+    ['amazon', 18 * 2000],
+    ['linkedin', 18 * 2000],
+    ['meta', 4 * 1750 + 2 * 7250],
+    ['tiktok', 4 * 1250 + 2 * 7000],
+  ])(
+    'the same value sent again and again at %s leaves an account that is read',
+    (platform, minor) => {
+      const same: ChangeAction[] = [
+        { kind: 'set_budget', objectId: 'c1', fromMinor: 1000, toMinor: 1000 },
+        { kind: 'set_end_day', objectId: 'c1', fromDay: '2027-02-10', toDay: '2027-02-10' },
+      ];
+      for (const action of same) {
+        let item = anItem({ endDay: '2027-02-10', days: [] });
+        for (let n = 0; n < 40; n += 1) {
+          // each answer comes a day late
+          const when = { sentAt: '2027-01-14T12:00:00.000Z', confirmedAt: NOW, platform };
+          item = ads.itemAfter(item, action, { ...when, timeZone: 'Europe/Amsterdam' });
+        }
+        expect(item.since?.previousMaxMinor ?? 0).toBeLessThanOrEqual(100_000_000_000);
+        const accounts = [anAccount({ platform, items: [item], spend: [] })];
+        const { worst, verdicts } = askAll(`${platform} ${action.kind}`, { accounts });
+        expect(worst.a1).not.toBeNull();
+        expect(verdicts.flatMap(({ reasons }) => reasons)).not.toContain('unknown_budget');
+        if (item.since === null) continue;
+        expect(worst.a1?.minor).toBe(minor);
+        // a cut can start the month or the week anew, so the caps judge it; at LinkedIn an end day leaves no week
+        const cut = { kind: 'set_budget', objectId: 'c1', fromMinor: 1000, toMinor: 900 } as const;
+        const tight = [anAccount({ platform, items: [item], spend: [], limitMinor: 0 })];
+        const changes = [changeOf(cut)];
+        const [told] = askAll('a cut', { accounts: tight, changes }).verdicts;
+        expect(told?.reasons.includes('month_cap')).toBe(platform !== 'linkedin');
+      }
+    },
+  );
+
   it('the largest budgets are whole amounts, and 0 for what is none', () => {
     for (const platform of [...PLATFORMS, OTHER]) {
       for (const startDay of [...STRANGE_DAYS, '9998-12-31', '2027-01-15']) {

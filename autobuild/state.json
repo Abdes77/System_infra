@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01Mqro967D3xQYnPr4p7B3BF",
   "lean": true,
-  "current": {
-    "id": "TADKS18",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f0c8a274e825012f37235df84fde205a1bcec2cb",
-    "issued": false,
-    "issued_at": "2026-12-24T13:38:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -180,8 +171,12 @@
       "review": "applied"
     },
     "TADKS18": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T20:42:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADKS19": {
       "status": "todo",
@@ -269,5 +264,6 @@
   ],
   "watchdog": "trig_01UixXaknxwn2khy4S7T5KU1",
   "runner_started_at": "2026-12-22T00:43:19Z",
-  "taken_over_at": "2026-12-23T16:20:37Z"
+  "taken_over_at": "2026-12-23T16:20:37Z",
+  "reason": "Brief of TADKS19 gets the open point of the TADKS18 review"
 }
