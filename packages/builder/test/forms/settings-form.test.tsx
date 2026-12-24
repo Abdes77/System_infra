@@ -20,6 +20,7 @@ import {
   lookups,
   type Mounted,
   mount,
+  OTHER_TYPE,
   PAGE,
   PAGE_2,
   PRICE,
@@ -71,6 +72,7 @@ const SAMPLES: Record<string, Settings> = {
   chat: { title: { en: 'Ask' }, placeholder: { en: 'Hint' } },
   'print.button': { typeId: TYPE, recordId: { var: 'page.item' } },
   'print.document': { typeId: TYPE },
+  'email.document': { typeId: TYPE, subject: { en: 'Your invoice' } },
   // The test lookups have no date field; the schema checks only that the start is a field id.
   calendar: {
     sources: [{ typeId: TYPE, startFieldId: QTY, titleFieldId: TITLE, colorFieldId: STATUS }],
@@ -131,6 +133,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Paper size'), 'A5');
     return (s) => s.paper;
   },
+  'email.document': async (h) => {
+    await setValue(byLabel(h, 'Record type'), OTHER_TYPE);
+    return (s) => s.typeId;
+  },
   calendar: async (h) => {
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
@@ -150,6 +156,7 @@ const EXPECTED: Record<string, unknown> = {
   calendar: 'week',
   'print.button': PAGE_2,
   'print.document': 'A5',
+  'email.document': OTHER_TYPE,
 };
 
 interface Seen {

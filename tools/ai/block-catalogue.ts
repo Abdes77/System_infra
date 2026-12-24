@@ -7,6 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRegistry, settingsJsonSchema } from '../../packages/blocks/src/registry.ts';
 import { registerStandardBlocks } from '../../packages/blocks/src/standard.ts';
+import { registerTemplateParts } from '../../packages/blocks/src/template-parts/index.ts';
 import en from '../../packages/i18n/locales/en.json' with { type: 'json' };
 
 export const CATALOGUE_FILE = 'packages/server/src/ai/block-catalogue.json';
@@ -30,10 +31,11 @@ function blockTitle(type: string): string {
   return typeof name === 'string' && name !== '' ? name : type;
 }
 
-/** One entry per standard block type, sorted by type. */
+/** One entry per standard block type and inner print block, sorted by type. */
 export function buildCatalogue(): CatalogueEntry[] {
   const registry = createRegistry();
   registerStandardBlocks(registry);
+  registerTemplateParts(registry);
   return registry.list().map((def) => {
     const entry: CatalogueEntry = {
       type: def.type,

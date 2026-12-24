@@ -40,6 +40,16 @@ export const shots: Record<string, Shot> = {
     user: 'admin@gallery.test',
     open: (page, host) => showDocument(page, host, 'Item 7'),
   },
+  'email-preview': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await page.goto(`http://${host}/p/${await pageId(page, host, 'x_page_email')}`);
+      await page.getByRole('combobox', { name: 'Record', exact: true }).fill('Item 7');
+      await page.getByRole('option', { name: 'Item 7', exact: true }).click();
+      const mail = page.frameLocator('iframe[title="E-mail"]');
+      await expect(mail.getByRole('heading', { name: 'Item sheet: Item 7' })).toBeVisible();
+    },
+  },
   'document-two-pages': {
     user: 'admin@gallery.test',
     // The second half of the document, scrolled in its frame, between the header and the footer.

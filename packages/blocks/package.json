@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./document": "./src/document/index.ts",
+    "./template-parts": "./src/template-parts/index.ts",
     "./blocks/text/markdown": "./src/blocks/text/markdown.ts"
   },
   "scripts": {

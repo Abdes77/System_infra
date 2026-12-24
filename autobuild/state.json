@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "01Mqro964NPh4aXQB4WMHza6",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI10S07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "96f72eb8fd626fbee18427474d2faacf681d8007",
+    "issued": false,
+    "issued_at": "2026-12-24T16:36:45Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -56,7 +65,7 @@
     },
     "TUI10S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI10S08": {
       "status": "todo",
@@ -149,5 +158,5 @@
   "watchdog": "trig_0183dkYsk29kaFk7BBiXffVp",
   "runner_started_at": "2026-12-23T22:11:06Z",
   "taken_over_at": "2026-12-24T12:58:09Z",
-  "reason": "rule of order 387 goes into the SPEC first"
+  "reason": "K1 on a pruned database and the chain's points after S06a"
 }

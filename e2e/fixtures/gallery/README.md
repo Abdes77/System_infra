@@ -4,7 +4,8 @@ One page per JSON file. `pnpm seed` gives the tenant `gallery` one page for each
 
 - A file holds the body of a page: `title` (language map), `params`, `vars` and `root`, a block
   node. Node ids are made with `newId()`.
-- The file name decides the page key: `home.json` becomes the page `x_home`.
+- The file name decides the page key: `home.json` becomes the page `x_home`. A name that a field
+  of `x_item` already has as its key gets `x_page_`: `email.json` is the page `x_page_email`.
 - Every page is a top-level navigation item, except files whose name starts with `admin-`:
   those go into the group "Admin area", which only the role `admin` sees.
 - Remove a file and the next `pnpm seed` removes the page and its navigation item.
@@ -24,3 +25,6 @@ A page whose root is `print.document` is a print template; its slots `header`, `
 hold print blocks (`print.text`, `print.fields`, ...), which only the server prints. `document.json`
 is one about `x_item` with an optional parameter `id`: without it the page asks for a record. The
 item with the quantity 30 ("Item 30") prints more than one page, every other item one.
+
+A page whose root is `email.document` is an e-mail template (`email.json`, about `x_item`): the
+page shows the subject, HTML and text of the e-mail for the record, without sending anything.

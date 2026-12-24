@@ -4,10 +4,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isFeatureKey } from '@erp/config';
-import { printBlockSettings } from '@erp/print/blocks/settings';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createRegistry, registerStandardBlocks, settingsJsonSchema } from '../src';
+import { registerTemplateParts } from '../src/template-parts';
 
 const root = join(import.meta.dirname, '..');
 const blocksDir = join(root, 'src', 'blocks');
@@ -18,6 +18,8 @@ const catalog = JSON.parse(
 const registry = createRegistry();
 registerStandardBlocks(registry);
 const blocks = registry.list();
+const parts = createRegistry();
+registerTemplateParts(parts);
 
 const STANDARD = ['board', 'button', 'chart', 'detail', 'figure', 'form', 'list', 'tabs', 'text'];
 
@@ -193,9 +195,8 @@ describe('the standard block set', () => {
       slots?: Record<string, Node[]>;
     };
     const walk = (node: Node, file: string) => {
-      // The blocks inside a print template are printed by the server only: their settings alone.
-      const def =
-        registry.get(node.type) ?? printBlockSettings.find((half) => half.type === node.type);
+      // The inner blocks of a template are registered for the builder alone.
+      const def = registry.get(node.type) ?? parts.get(node.type);
       expect(def, `${file}: ${node.type}`).toBeTruthy();
       const parsed = def?.settings.safeParse(fill(node.settings));
       expect(parsed?.success, `${file}: ${node.type} ${node.id} ${parsed?.error?.message}`).toBe(

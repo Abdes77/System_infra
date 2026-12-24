@@ -17,7 +17,7 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `print.button`, `print.document`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`detail`, `email.document`, `figure`, `form`, `list`, `print.button`, `print.document`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -134,6 +134,25 @@ The parts stand in `packages/blocks/src/document/`, for screens that are no bloc
   hold it. `e2e/print/document-frame.spec.ts` reads the same corpus in Chromium.
 - A longer document scrolls in its frame. Chromium's Tab key passes over a frame with nothing to stop
   at, so with `scrolls` the drawn body has `tabindex="0"` and its own focus ring.
+
+## E-mail
+
+`email.document` (feature `print.emails`) is the root of an e-mail template. On its page it shows
+subject, HTML and text for the record `page.id`, or for one chosen in a search; a template without a
+record type shows its e-mail at once. Without an e-mail runtime (the builder's canvas) its `body`
+slot shows. The view is `EmailPreview({ pageId, recordId, withoutRecord? })` of `@erp/blocks/document`,
+over `useEmailTemplates`; the HTML stands in `DocumentFrame`, the text in `<pre>`. On the screen the
+e-mail's 600 px card is made as narrow as the room.
+
+## Inner print blocks
+
+The thirteen blocks inside a template (`print.text` to `print.pageNumber`, without `print.document`
+and `email.document`) are printed by the server. For the builder and the AI's block catalogue they
+are registered by `registerTemplateParts(registry)` of `@erp/blocks/template-parts`
+(`packages/blocks/src/template-parts/`), never in an app's first load. Each draws one line,
+`summary(type, settings, recordTypes, lang)`: "Field: Amount". A field or a record type that is not
+among `recordTypes` leaves the block's name alone, also when the template gave it a label; a formula
+is never quoted. `print.columns` draws its columns under the line.
 
 ## Calendar
 

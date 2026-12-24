@@ -1131,7 +1131,23 @@
         "calendar": "Calendar",
         "print": {
           "button": "Print button",
-          "document": "Document"
+          "document": "Document",
+          "text": "Text",
+          "field": "Field",
+          "value": "Value",
+          "fields": "Fields",
+          "lines": "Lines",
+          "totals": "Totals",
+          "image": "Image",
+          "barcode": "Barcode",
+          "columns": "Columns",
+          "divider": "Divider",
+          "spacer": "Spacer",
+          "pageBreak": "Page break",
+          "pageNumber": "Page number"
+        },
+        "email": {
+          "document": "E-mail"
         }
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
@@ -3221,7 +3237,24 @@
     "attachNotice": "Once attached, the file follows the record's rules: everyone who may see the record's field can download it.",
     "myFiles": "My files",
     "emailSubject": "{{name}}",
-    "emailText": "Your document \"{{name}}\" is attached."
+    "emailText": "Your document \"{{name}}\" is attached.",
+    "email": {
+      "subject": "Subject",
+      "noSubject": "No subject",
+      "parts": "Parts of the e-mail",
+      "html": "HTML",
+      "text": "Text",
+      "frame": "E-mail",
+      "loading": "Loading the e-mail…",
+      "failed": "The e-mail could not be loaded."
+    },
+    "part": {
+      "line": "{{name}}: {{detail}}",
+      "logo": "Logo",
+      "code128": "Code 128",
+      "qr": "QR code",
+      "mm": "{{mm}} mm"
+    }
   },
   "reports": {
     "notice": {

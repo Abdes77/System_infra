@@ -12,17 +12,31 @@ const STANDARD = [
   'chart',
   'chat',
   'detail',
+  'email.document',
   'figure',
   'form',
   'list',
+  'print.barcode',
   'print.button',
+  'print.columns',
+  'print.divider',
   'print.document',
+  'print.field',
+  'print.fields',
+  'print.image',
+  'print.lines',
+  'print.pageBreak',
+  'print.pageNumber',
+  'print.spacer',
+  'print.text',
+  'print.totals',
+  'print.value',
   'tabs',
   'text',
 ];
 
 describe('block catalogue', () => {
-  it('holds the 13 standard types, sorted, each with feature, version, title and settings', () => {
+  it('holds the 14 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
     const list = buildCatalogue();
     expect(list.map((e) => e.type)).toEqual(STANDARD);
     for (const e of list) {
@@ -34,15 +48,21 @@ describe('block catalogue', () => {
     expect(list.find((e) => e.type === 'list')?.title).toBe('List');
     // A dotted type finds its nested name.
     expect(list.find((e) => e.type === 'print.button')?.title).toBe('Print button');
+    expect(list.find((e) => e.type === 'print.field')?.title).toBe('Field');
+    expect(list.find((e) => e.type === 'email.document')?.title).toBe('E-mail');
   });
 
   it('names the child lists of a block with slots', () => {
     const list = buildCatalogue();
     expect(list.filter((e) => e.slots !== undefined).map((e) => e.type)).toEqual([
+      'email.document',
       'figure',
+      'print.columns',
       'print.document',
       'text',
     ]);
+    expect(list.find((e) => e.type === 'print.columns')?.slots).toEqual(['c1', 'c2', 'c3']);
+    expect(list.find((e) => e.type === 'email.document')?.slots).toEqual(['body']);
     expect(list.find((e) => e.type === 'print.document')?.slots).toEqual([
       'header',
       'body',
