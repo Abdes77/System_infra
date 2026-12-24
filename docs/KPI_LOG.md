@@ -1739,3 +1739,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TS9BS15 | TS9B-KT3 | worst p95 16.104 s; 300 saves, one a second: 14.997 s; 100 saves while a rollup was built anew: 8.973 s; 100 saves after a burst of 10,000 in 38.8 s: 15.2 s, the burst itself 16.104 s; 2,000,000 records | target met |
 | 2026-12-23 | TS9BS15 | TS9B daily check | total 26.1 s, longest slice 2.7 s (rollup D); 374 slices over 4 rollups of 2,000,000 records | no target; no finding |
 | 2026-12-23 | TS9BS15 | K3 | list p95 36.6 ms; total 599.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-24 | TS9BS17 | K3 | list p95 42.9 ms; total 605.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-24 | TS9BS17 | TS9B-KT4 | slowest build 416.6 s; each of 2,000,000 records, one after the other: A 299.7 s (52,800 rows, 0.0264 per member; batch 138.3 ms, job at work 99 %); B 289.4 s (400 rows, 0.0002 per member; batch 141.8 ms, job at work 99 %); C 416.6 s (110,000 rows, 0.055 per member; batch 203 ms, job at work 98 %) | target met |
+| 2026-12-24 | TS9BS17 | TS9B-KT1 | worst p95 44.47 ms; 200 calls of each question over 2,000,000 records, all from stored totals and equal to the live answer: count by month over 12 months p95 26.23 ms; sum of price by status p95 10.63 ms; own records: sum of price by month p95 44.47 ms | target met |
+| 2026-12-24 | TS9BS17 | TS9B-KT3 | worst p95 16.185 s; 300 saves, one a second: 14.996 s; 100 saves while a rollup was built anew: 8.926 s; 100 saves after a burst of 10,000 in 42.3 s: 14.709 s, the burst itself 16.185 s; 2,000,000 records | target met |
+| 2026-12-24 | TS9BS17 | TS9B daily check | total 26.6 s, longest slice 2.8 s (rollup D); 374 slices over 4 rollups of 2,000,000 records | no target; no finding |
+| 2026-12-24 | TS9BS17 | TS9B-KT2 | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | target met |
+| 2026-12-24 | TS9BS17 | K3 vs base | branch median total 837.6 ms, base 993.7 ms (ratio 0.843); list p95 median 57.5 ms | not worse than 4a9c1452; 3 rounds each; absolute 1000 ms met |
+| 2026-12-24 | TS9BS17 | K5 | signup 7.04 s; provisioning 1.23 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-24 | TS9BS17 | K6 | navigation p95 64.9 ms; shell 319.8 kB gzip | target met; visited p95 64.9 ms, hovered p95 47.1 ms; browser test e2e/perf/navigation.spec.ts |

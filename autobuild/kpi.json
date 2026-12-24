@@ -12,10 +12,10 @@
     "detail": "13948 of 13948 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 6168)"
   },
   "K3": {
-    "value": 36.6,
+    "value": 42.9,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 36.6 ms, grouped total 599.2 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 35.2 ms; page 21 p95 36.6 ms; count and money sum by status 599.2 ms; count by month 475.7 ms; pages found by walk1 231)"
+    "detail": "list p95 42.9 ms, grouped total 605.8 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 39.8 ms; page 21 p95 42.9 ms; count and money sum by status 605.8 ms; count by month 472.5 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -24,19 +24,19 @@
     "detail": "0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c)"
   },
   "K5": {
-    "value": 6.11,
+    "value": 7.04,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 7.04 s end to end, provisioning 1.23 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 98.9,
-      "shellKb": 319.71
+      "navP95Ms": 64.9,
+      "shellKb": 319.8
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 98.9 ms (visited 98.9 ms over 60, hovered 43.1 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
+    "detail": "navigation p95 64.9 ms (visited 64.9 ms over 60, hovered 47.1 ms over 20, 7 pages); shell 319.8 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -198,24 +198,24 @@
     "value": 0,
     "target": "0 differences in >= 5000 comparisons",
     "pass": true,
-    "detail": "TS9BS14 2026-12-23T20:40:38.247Z: 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live)"
+    "detail": "TS9BS17 2026-12-24T03:05:31.536Z: 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live)"
   },
   "TS9B-KT4": {
-    "value": 429.9,
+    "value": 416.6,
     "target": "<= 1200 s for each rollup",
     "pass": true,
-    "detail": "TS9BS15 2026-12-23T21:17:18.567Z: slowest build 429.9 s; each of 2,000,000 records, one after the other: A 327.6 s (52,800 rows, 0.0264 per member; batch 162.1 ms, job at work 99 %); B 300.7 s (400 rows, 0.0002 per member; batch 138.6 ms, job at work 91 %); C 429.9 s (110,000 rows, 0.055 per member; batch 200.8 ms, job at work 94 %)"
+    "detail": "TS9BS17 2026-12-24T02:45:18.020Z: slowest build 416.6 s; each of 2,000,000 records, one after the other: A 299.7 s (52,800 rows, 0.0264 per member; batch 138.3 ms, job at work 99 %); B 289.4 s (400 rows, 0.0002 per member; batch 141.8 ms, job at work 99 %); C 416.6 s (110,000 rows, 0.055 per member; batch 203 ms, job at work 98 %)"
   },
   "TS9B-KT1": {
-    "value": 39.58,
+    "value": 44.47,
     "target": "p95 <= 150 ms for each of 3 questions",
     "pass": true,
-    "detail": "TS9BS15 2026-12-23T21:34:08.113Z: worst p95 39.58 ms; 200 calls of each question over 2,000,000 records, all from stored totals and equal to the live answer: count by month over 12 months p95 18.74 ms; sum of price by status p95 9.01 ms; own records: sum of price by month p95 39.58 ms"
+    "detail": "TS9BS17 2026-12-24T02:45:41.174Z: worst p95 44.47 ms; 200 calls of each question over 2,000,000 records, all from stored totals and equal to the live answer: count by month over 12 months p95 26.23 ms; sum of price by status p95 10.63 ms; own records: sum of price by month p95 44.47 ms"
   },
   "TS9B-KT3": {
-    "value": 16.104,
+    "value": 16.185,
     "target": "p95 <= 30 s from a save to its inclusion",
     "pass": true,
-    "detail": "TS9BS15 2026-12-23T21:48:46.342Z: worst p95 16.104 s; 300 saves, one a second: 14.997 s; 100 saves while a rollup was built anew: 8.973 s; 100 saves after a burst of 10,000 in 38.8 s: 15.2 s, the burst itself 16.104 s; 2,000,000 records"
+    "detail": "TS9BS17 2026-12-24T03:00:48.570Z: worst p95 16.185 s; 300 saves, one a second: 14.996 s; 100 saves while a rollup was built anew: 8.926 s; 100 saves after a burst of 10,000 in 42.3 s: 14.709 s, the burst itself 16.185 s; 2,000,000 records"
   }
 }
