@@ -45,6 +45,13 @@ The track session has merged main into this branch before this step. This step m
 - Orders 448 and 450: the record store pages wrongly when sorted by `createdAt` or `updatedAt`, and a filtered list is slow without statistics. The keeper repairs both: no way round them in a screen, and no paging test over those sorts counts as proof.
 - One Playwright suite at a time; never `playwright install`; every promise in test code is awaited; every server you start is stopped.
 - Search the code before writing a generic helper and say what you searched (RULES 14). No git writes. Under `autobuild/` you write only `autobuild/reports/TUI06S15c.md` (first line `STATUS: DONE`) and `kpi.json` through its command.
+- The merge is `a0c6b3e43` (main `b069e2035`). Typecheck, lint and `check` were green on it. In `apps/client`, `packages/{builder,runtime,blocks,i18n}`, `tools/{seed,bundle}` 4,047 tests passed and three failed; each is a join to make, never a test to loosen:
+  1. `apps/client/test/import-reasons.test.ts`: main brought new codes of an import; each gets its own sentence in the catalog.
+  2. `tools/bundle/test/blocks-side-effects.test.ts`: a module of `@erp/blocks` that main brought does something on import: move that work out of the import, or judge why it may stay (then `sideEffects` must name it).
+  3. `tools/seed/gallery.test.ts`: the merge put main's `settings.module` and `design.packs` into `GALLERY_FEATURES`; the list the test expects gets the two.
+  The rest of the suite was not run on the merge: your full verify is the first. The conflicts were joined by a script of the track session; `RuntimeDataProvider.tsx` now has main's `rereadType` beside our `refreshImported` with the same body: keep one.
+- Order 476: TUI05's commit `dbf4d4098` (not in main) also changes `screen-refs.ts`, `screen-versions.ts`, `screens.ts` and the generated `block-catalogue.json`. Take nothing from it; keep our change in `screen-refs.ts` as small as point 2 says.
+- The order of the steps of this branch: `git show a0c6b3e43 --remerge-diff` shows how each conflict was joined.
 - **Reviewer**: you judge three things as questions of permissions and data, not of style: point 2 (can an answer screen show anybody a value or a setting they could not see before?), point 3 (tenant isolation, audit), and the merge commit itself, which no one else reviews: read `git show --remerge-diff <merge>` whole for code files. RUN the step's tests and TRY TO BREAK them: at least one planted fault a test must catch, taken out again (`git diff` proves it). Follow every changed function to all its callers. End with "Ran" and "Read". No full `pnpm verify` (this replaces that sentence of your prompt; chain C, difference 8).
 
 ## Out of scope
