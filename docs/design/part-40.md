@@ -947,6 +947,12 @@ Where the header and the table disagree, or nobody can be sure what the header n
 currencies, a code that is a word as in `Price all`, a `$` that cannot mean the workspace's
 currency), the column is `column_unmatched` and no amount is read on a guess.
 
+A header that says thousands or millions (`kEUR`, `M$`, `Tkr`, `SEK m`, `Belopp i miljoner`) makes a
+money column `column_unmatched`, whatever the cells, a currency column or the workspace say, and the
+merge refuses the model's money field there with `bad_currency` (TIMPAS08D). Nothing is multiplied,
+what follows `per` or a `/` is a unit and no scale (`Pris/m SEK`), and a number or text field reads
+such a column as before, its label still saying the scale.
+
 A header of over 10,000 signs as it is written, blanks included, is no name: no field, id, currency
 or reference reads its column, which is `column_unmatched` (TIMPAS08C1). A plan over its limit of
 bytes is cut at the table that takes the most at that moment, its largest map first, then its last

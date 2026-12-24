@@ -280,6 +280,8 @@ interface HeaderReading {
   hasWordCode: boolean;
   /** Each sign once. */
   signs: readonly HeaderSign[];
+  /** The amounts are in thousands or millions, which no plan can say: `kEUR`, `Tkr`, `SEK million`. */
+  hasScale: boolean;
 }
 
 const WORD_CODES: ReadonlySet<string> = new Set(
@@ -300,6 +302,86 @@ function lettersOf(text: string, index: number, sign: string): string {
   const after = text.slice(index + 1, index + 6);
   const country = () => DOLLAR_BEFORE.exec(before) ?? DOLLAR_AFTER.exec(after);
   return (JOINED.exec(before) ?? (sign === '$' ? country() : null))?.[0] ?? '';
+}
+
+// ---- the scale a header says: the same as in `shapes.ts` of `@erp/intake`, word for word
+
+/** What says thousands or millions, joined to a code or `kr` (`kEUR`, `mnkr`) or beside a code or sign. */
+const MARKED = /^(?:K|T|MN|MM?)(KR|[A-Z]{3})$/;
+const MARKS: ReadonlySet<string> = new Set('K T M MM MN 000'.split(' '));
+/** The words that say it wherever they stand; `MN` in capitals is Minnesota too. */
+const SCALE_WORDS: ReadonlySet<string> = new Set(
+  'THOUSAND THOUSANDS MILLION MILLIONS TUSEN TUSENTAL MILJON MILJONER MN MLN MIO 000S'.split(' '),
+);
+/** A mark and a code that are together a word of English or Swedish: `Mars` is a month. */
+const MARKED_WORDS: ReadonlySet<string> = new Set(
+  'KALL KERN KRON MALL MARS MILS TALL TARS TERN TRON TSAR'.split(' '),
+);
+/** `EURm`: a code in capitals and a mark in small letters, which the humps would tear apart. */
+const CODE_THEN_MARK = /(?<![\p{Lu}\p{M}\p{N}])([A-Z]{3})(?:k|t|mn|mm?)(?![\p{Ll}\p{M}\p{N}])/gu;
+/** What may stand between a mark and its code or sign; a `/` says `per`: `SEK/m`, `Pris/m SEK`. */
+const GAP = /^[\s\p{Pd}\p{Pc}\p{Ps}\p{Pe}.,:;'’]*$/u;
+const SIGN_BEFORE = /\p{Sc}[\s\p{Pd}\p{Pc}\p{Ps}\p{Pe}.,:;'’]*$/u;
+const SIGN_AFTER = /^[\s\p{Pd}\p{Pc}\p{Ps}\p{Pe}.,:;'’]*\p{Sc}/u;
+const WORDS = /[\p{L}\p{M}\p{N}]+/gu;
+
+/** Whether the word is a code with a mark before it, and not a word of the language. */
+function isMarkedCode(word: string, isCapitals: boolean): boolean {
+  const upper = word.toUpperCase();
+  const code = MARKED.exec(upper)?.[1];
+  if (code === undefined || (code !== 'KR' && !isCurrency(code))) return false;
+  // As with a code that is a word, the only capitals of a header set it apart: `Price MARS`.
+  return !MARKED_WORDS.has(upper) || (!isCapitals && /[A-Z]{3}$/.test(word));
+}
+
+/**
+ * Whether a header says that its amounts are in thousands or millions: `kEUR`, `Tkr`, `EUR k`,
+ * `M$`, `SEK million`. What follows `per` is a unit (`Price per m EUR`, `Cost per thousand`), and
+ * three letters that are a code (`KES`) are only that code.
+ */
+function saysScale(header: string): boolean {
+  const raw = header
+    .trim()
+    .normalize('NFKC')
+    .replace(/US(?=\$)/g, '');
+  for (const { 1: code = '' } of raw.matchAll(CODE_THEN_MARK)) if (isCurrency(code)) return true;
+  const text = raw.replace(HUMPS, ' ');
+  const isCapitals = !/[^\P{L}\p{Lu}]/u.test(raw);
+  const words = [...text.matchAll(WORDS)];
+  // `kEUR` is one word as it is written, and `priceMEUR` holds one behind its hump.
+  const isMarked = ({ 0: word }: RegExpExecArray) => isMarkedCode(word, isCapitals);
+  if (words.some(isMarked) || [...raw.matchAll(WORDS)].some(isMarked)) return true;
+
+  const isMoney = (word: string) => word === 'KR' || isCurrency(word);
+  return words.some(({ 0: found, index }, n) => {
+    const word = found.toUpperCase();
+    if (!MARKS.has(word) && !SCALE_WORDS.has(word)) return false;
+    const before = words[n - 1];
+    const after = words[n + 1];
+    const previous = before?.[0].toUpperCase() ?? '';
+    const next = after?.[0].toUpperCase() ?? '';
+    const lead = text.slice(before === undefined ? 0 : before.index + before[0].length, index);
+    const tail = text.slice(index + found.length, after?.index);
+    if (previous === 'PER') return false;
+    if (SCALE_WORDS.has(word) && found !== 'MN') return true;
+    if (word === '000') {
+      if (/^['’‘`]$/.test(tail) && next === 'S') return true;
+      if (lead.length === 1 && /\p{N}$/u.test(previous)) return false; // `1 000`, `1'000`
+      if (/['’‘`]$/.test(lead)) return true;
+    }
+    if (/\/\s*$/.test(lead)) return false;
+    const isNear = GAP.test(lead);
+    const isNextNear = GAP.test(tail);
+    // `t.o.m.` and `m m` are short forms of Swedish.
+    const isShort = (isNear && /^[OM]$/.test(previous)) || (isNextNear && /^[OM]$/.test(next));
+    if ((word === 'T' || word === 'M') && isShort) return false;
+    return (
+      SIGN_BEFORE.test(lead) ||
+      SIGN_AFTER.test(tail) ||
+      (isNear && isMoney(previous)) ||
+      (isNextNear && isMoney(next))
+    );
+  });
 }
 
 export function readHeader(header: string): HeaderReading {
@@ -324,19 +406,19 @@ export function readHeader(header: string): HeaderReading {
     const letters = lettersOf(text, index, sign);
     signs.set(letters + sign, { sign, letters });
   }
-  return { codes, hasWordCode, signs: [...signs.values()] };
+  return { codes, hasWordCode, signs: [...signs.values()], hasScale: saysScale(header) };
 }
 
 /**
  * The currency a header names in a workspace of this currency; `undefined` when it names none,
- * `null` when nobody can be sure which.
+ * `null` when nobody can be sure which or the amounts are in thousands or millions.
  */
 export function headerCurrency(
   header: string,
   usual: string | undefined,
 ): string | null | undefined {
-  const { codes, hasWordCode, signs } = readHeader(header);
-  if (hasWordCode || codes.size > 1) return null;
+  const { codes, hasWordCode, signs, hasScale } = readHeader(header);
+  if (hasScale || hasWordCode || codes.size > 1) return null;
   const [code] = codes;
   if (signs.length === 0) return code;
   const plain = signs.map(({ sign }) => currencyOfMark(sign, undefined)).find(Boolean);
@@ -354,6 +436,7 @@ function isRulesCurrency(
   format: ColumnProfile['format'],
   defaultCurrency: string | undefined,
 ): boolean {
+  if (readHeader(name).hasScale) return false;
   if ('column' in currency) {
     return defaultCurrency === undefined || headerCurrency(name, defaultCurrency) !== null;
   }

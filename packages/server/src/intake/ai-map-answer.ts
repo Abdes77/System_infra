@@ -158,7 +158,7 @@ export type DropCode =
   | 'wrong_transform'
   /** A pattern, sign, separator or joiner that is not allowed or that the cells rule out. */
   | 'bad_format'
-  /** No currency, or one that the cells or the header contradict. */
+  /** No currency, one that the cells or the header contradict, or amounts in thousands or millions. */
   | 'bad_currency'
   /** Neither the answer nor the profile nor the hints say what the transform needs. */
   | 'missing_part'
@@ -669,6 +669,8 @@ function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
 function numberTransform(context: Context, kind: 'number' | 'money'): Made {
   const { source, columns, item, shown } = context;
   const [column] = columns;
+  // `kEUR`, `Tkr`: no answer can say a scale, so each amount would be too small.
+  if (kind === 'money' && readHeader(column.name).hasScale) return 'bad_currency';
   if (lacksRows(source, column)) return 'no_rows';
   const signs = signsOf(item, column.profile?.format);
   if (typeof signs === 'string') return signs;
