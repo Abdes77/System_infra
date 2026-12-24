@@ -175,7 +175,7 @@ export function scratchDatabases(prefix: string): ScratchDatabases {
   };
 
   afterAll(async () => {
-    for (const sql of conns.splice(0)) await sql.end({ timeout: 5 });
+    await Promise.all(conns.splice(0).map((sql) => sql.end({ timeout: 2 })));
     await dropWithin([...created.splice(0), ...leftBehind(prefix)]);
     for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
   });

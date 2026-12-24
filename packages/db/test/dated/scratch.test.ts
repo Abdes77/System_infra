@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { dropDatabase } from '../../../../tools/db/lib.mjs';
-import { dropWithin, leftBehind, psql, SCRATCH_TIMEOUT_MS } from './scratch.ts';
+import { dropWithin, leftBehind, psql, SCRATCH_TIMEOUT_MS, scratchDatabases } from './scratch.ts';
 
 const own = `erp_scratchtest_${randomBytes(3).toString('hex')}_`;
 const made: string[] = [];
@@ -58,6 +58,37 @@ describe('the scratch databases of a test file', () => {
       make(aged(1));
       make(`${own}x_${Math.floor(Date.now() / 1000) - 3 * 3600}_0123abcd`);
       expect(leftBehind(own)).toEqual([old]);
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+});
+
+// The hook belongs to the block that called `scratchDatabases`: it has run when the next one starts.
+const hooked = `erp_scratchtest_${randomBytes(3).toString('hex')}_`;
+const ofHook: string[] = [];
+describe('a file that makes scratch databases', () => {
+  const dbs = scratchDatabases(hooked);
+  it(
+    'makes one with a client in it, beside one a killed run left',
+    async () => {
+      const db = dbs.create();
+      const old = `${hooked}${Math.floor(Date.now() / 1000) - 3 * 3600}_0123abcd`;
+      ofHook.push(db.name, make(old));
+      await db.connect()`select 1`;
+      expect(ofHook.map(exists)).toEqual([true, true]);
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+});
+
+describe('after that file', () => {
+  it(
+    'both are gone',
+    async () => {
+      expect(ofHook).toHaveLength(2);
+      await expect
+        .poll(() => ofHook.map(exists), { timeout: 60_000, interval: 200 })
+        .toEqual([false, false]);
     },
     SCRATCH_TIMEOUT_MS,
   );
