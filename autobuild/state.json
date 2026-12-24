@@ -225,7 +225,7 @@
     "TAS8S11r",
     "TAS8S12r"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01YVza2RqCD1yYZyfhfKqSNb",
   "runner_started_at": "2026-12-23T02:33:49Z",
   "last_failure": {
     "id": "TAS8S02",
