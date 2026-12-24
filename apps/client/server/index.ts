@@ -9,9 +9,11 @@ import {
   type RouteModule,
   routes,
 } from '@erp/server';
-import { assertEgressConfig } from '@erp/server/adapters';
-import { assertSigninConfig } from '@erp/server/auth';
-import { shutdown } from '@erp/server/shutdown';
+import { assertEgressConfig, assertTaxProviderConfig } from '@erp/server/adapters';
+import { API_SERVER_OPTIONS } from '@erp/server/api-server';
+import { afterAnswerDone, assertSigninConfig } from '@erp/server/auth';
+import { SHUTDOWN_GRACE_MS, shutdown } from '@erp/server/shutdown';
+import { warnSsoSecretsConfig } from '@erp/server/sso/secrets';
 import { serve } from '@hono/node-server';
 
 /**
@@ -83,11 +85,24 @@ export async function start(port: number): Promise<void> {
     );
     process.exit(1);
   }
-  const server = serve({ fetch: app.fetch, port }) as Server;
+  warnSsoSecretsConfig();
+  try {
+    assertTaxProviderConfig();
+  } catch (error) {
+    console.error(
+      `client API refuses to start: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exit(1);
+  }
+  const server = serve({
+    fetch: app.fetch,
+    port,
+    serverOptions: API_SERVER_OPTIONS,
+  }) as Server;
   console.log(`client API listening on ${port}`);
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
-      void shutdown(server).then(() => process.exit(0));
+      void shutdown(server, SHUTDOWN_GRACE_MS, afterAnswerDone).then(() => process.exit(0));
     });
   }
 }

@@ -1,3 +1,4 @@
+export { API_SERVER_OPTIONS } from '@erp/server/api-server';
 export {
   type AdminDeps,
   createAdminApp,
@@ -168,6 +169,12 @@ export {
 } from './gate.ts';
 export { registerStaffJobs } from './jobs/index.ts';
 export { STAFF_ONLY_MARKER } from './marker';
+export {
+  type PlaybookTickOptions,
+  type PlaybookTickResult,
+  runPlaybookTick,
+  startPlaybookRunner,
+} from './playbooks/runner.ts';
 export type { AdminContext } from './procedures/base.ts';
 export { type DeletedTenant, deleteTenant } from './procedures/delete.ts';
 export { exportTenant } from './procedures/export.ts';
@@ -183,3 +190,14 @@ export {
   type StaffChangeRefusal,
   staffCovers,
 } from './staff-rules.ts';
+export {
+  STAFF_ACCESS_TOPIC,
+  STAFF_TENANT_ACCESS,
+  type StaffTenantAccess,
+  type StaffTenantAccessEntry,
+  type StaffTenantAccessSeam,
+  type StaffTenantRole,
+  setStaffTenantAccessForTests,
+  staffProcessRole,
+  staffTenantDb,
+} from './tenant-access.ts';

@@ -24,7 +24,7 @@ import {
 } from '../contract.ts';
 import { parseExpr } from '../expr/schema.ts';
 import { compileExpr } from '../sql/compile.ts';
-import { FieldNotReadyError, readinessOf, withReadiness } from './computed.ts';
+import { accessIn, FieldNotReadyError, readinessOf, readsCopy, withReadiness } from './computed.ts';
 import {
   type ReadAccess,
   readAccess,
@@ -441,7 +441,7 @@ function canonicalJson(value: unknown, seen: Set<object> = new Set()): string | 
  * here where the read rule is applied so that it cannot drift from it: the tenant, the type, the
  * configuration version, and the SHA-256 of the canonical JSON of everything `totalsParts` built
  * for this caller and query (the whole `where`, the query's filter and the compiled read
- * condition; the `columns`; the group key; the measures; every bound parameter, which hold the
+ * condition; the `columns`; both group keys; the measures; every bound parameter, which hold the
  * caller's `user.id` and `now` whenever the filter or the rule uses them), whether a count is
  * capped, whether money entries carry their counts (`moneyCounts`, so a total kept without them is
  * never given to a query with them, nor the reverse), and the sorted hidden fields. Two callers
@@ -465,11 +465,9 @@ export function totalsKey(
   let text: string | undefined;
   try {
     text = canonicalJson({
-      where: parts.where,
-      columns: parts.columns,
-      key: parts.key,
-      measures: parts.measures,
-      params: parts.params,
+      // Every part, not a list of them: a part left out of a list gives two different totals one
+      // key (`key2`, the second grouping, was missing).
+      ...parts,
       capCounts,
       moneyCounts,
       hidden,
@@ -511,7 +509,9 @@ export async function totals(
   const capCounts =
     q.groupBy === undefined && q.exactCount !== true && measures.some((m) => m.fn === 'count');
   const compute = () => computeTotals(ctx, q, type, access, measures, capCounts);
-  if (!memory || options?.fresh === true) return compute();
+  // The memory holds totals of the database itself: a store on a reporting handle takes none from
+  // it and puts none in it.
+  if (!memory || options?.fresh === true || readsCopy(ctx)) return compute();
   const key = totalsKey(
     ctx.db.tenantId,
     type,
@@ -542,7 +542,7 @@ async function computeTotals(
     // Planner settings of the totals transaction, its parallel workers included.
     await readSettings(tx, { hashGroups: true });
     // The statements are built here, in the transaction that runs them.
-    const parts = totalsParts(ctx, q, type, access);
+    const parts = totalsParts(ctx, q, type, await accessIn(ctx, tx, type, access));
     const from = `${tableOf(type)} r where ${parts.where.join(' and ')}`;
     const base = `select ${parts.columns.join(', ')} from ${from}`;
     const run = async () => {

@@ -3,11 +3,12 @@
 // the user's access policy in one call. A field or record type added in a published
 // configuration is usable at once: the schema is derived from the configuration, never stored.
 // Server only.
-import { getTenantDb, type TenantDb } from '@erp/db';
+import { getTenantDb, type SqlRunner, type TenantDb } from '@erp/db';
 import {
   buildAccessPolicy,
   intersectPolicies,
   type PolicyUser,
+  type RoleDef,
   RULE_ACTIONS,
   readOnlyPolicy,
   type UserAttributes,
@@ -32,12 +33,12 @@ import {
   parseConfigDoc,
   previewDoc,
   type ResolvedConfig,
-  resolveConfig,
   rolesOf,
   type ThemeBody,
   toSchemaView,
 } from '../index.ts';
-import { type LiveSide, resolvePreview } from '../resolve.ts';
+import { policyShape } from '../member-policy.ts';
+import { copyStoredPages, type LiveSide, resolvePreview, resolveWithin } from '../resolve.ts';
 import { getDraft, getPublished } from './store.ts';
 import { layersOf } from './tenant-store.ts';
 
@@ -80,8 +81,13 @@ const effectives = new WeakMap<ConfigStack, EffectiveConfig>();
 const notProvisioned = (): ConfigConflictError =>
   new ConfigConflictError('not_provisioned' satisfies ConfigConflictReason);
 
-async function publishedVersion(db: TenantDb): Promise<number | null> {
-  const rows = await db.read((tx) => tx.query(`select published_version from tenant.config_state`));
+/**
+ * The published version as the transaction `tx` of the tenant sees it now; null for a tenant
+ * without a configuration. For a write that judged by `loadConfigInput` before its lock and must
+ * know, under it, that no publish came between (`members.*`).
+ */
+export async function publishedVersionIn(tx: SqlRunner): Promise<number | null> {
+  const rows = await tx.query(`select published_version from tenant.config_state`);
   return rows[0] ? Number(rows[0].published_version) : null;
 }
 
@@ -96,7 +102,7 @@ function remember(tenantId: string, loaded: LoadedConfig): void {
 }
 
 async function loadPublished(db: TenantDb): Promise<LoadedConfig> {
-  const version = await publishedVersion(db);
+  const version = await db.read(publishedVersionIn);
   if (version === null) throw notProvisioned();
   const hit = published.get(db.tenantId);
   if (hit && hit.version === version) return hit;
@@ -238,7 +244,8 @@ const RESOLVED_MAX_BYTES = 2 * 1024 * 1024;
  * insertion order and a hit moves its entry to the end). Never read and never written for a
  * preview. Nothing in a result depends on the user beyond `id === null` (`resolveConfig` reads
  * `user` only through `buildAccessPolicy`, which gives an empty policy for `null`), and a user
- * with `id: null` holds no roles, so the held role ids stand for the user.
+ * with `id: null` holds no roles, so the held role ids stand for the user; so does, for a member
+ * whose own policy opens less than their roles do, its shape in the key (`memberShape`).
  */
 const resolvedCache = new Map<string, ResolvedConfig>();
 let resolvedRuns = 0;
@@ -249,16 +256,19 @@ let resolvedHits = 0;
  * (each once: `resolveConfig` reads them as a set) and the ids of the held roles sorted. It is
  * the JSON text of that list of four, so no two different inputs give one string: JSON writes
  * every string in quotes with its own quotes and backslashes escaped, so no id or feature key,
- * whatever characters it holds, can run into its neighbour or into the next part.
+ * whatever characters it holds, can run into its neighbour or into the next part. `shape` is that
+ * of a member whose policy opens less than their roles do (`memberShape`): the fifth of the list.
  */
 function resolvedKey(
   tenantId: string,
   version: number,
   features: readonly string[],
   heldRoleIds: readonly string[],
+  shape: string | undefined,
 ): string {
   const sorted = (list: readonly string[]) => [...new Set(list)].sort();
-  return JSON.stringify([tenantId, version, sorted(features), sorted(heldRoleIds)]);
+  const parts = [tenantId, version, sorted(features), sorted(heldRoleIds)];
+  return JSON.stringify(shape === undefined ? parts : [...parts, shape]);
 }
 
 function deepFreeze<T>(value: T): T {
@@ -278,6 +288,8 @@ function deepFreeze<T>(value: T): T {
 function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
   if (Buffer.byteLength(JSON.stringify(result)) > RESOLVED_MAX_BYTES) return result;
   const kept = deepFreeze(structuredClone(result));
+  // The print path's templates (`pagesAsStored`) of the kept copy, frozen as the copy is.
+  copyStoredPages(result, kept, (pages) => deepFreeze(structuredClone(pages)));
   resolvedCache.set(key, kept);
   while (resolvedCache.size > RESOLVED_MAX) {
     const oldest = resolvedCache.keys().next().value;
@@ -285,6 +297,91 @@ function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
     resolvedCache.delete(oldest);
   }
   return kept;
+}
+
+/** The most expanded role sets kept per stack; the least recently used goes first. */
+const EXPANDED_MAX = 500;
+/**
+ * What a loaded stack keeps for its roles: the schema of that stack with its tag unions
+ * (`toSchemaView`, made when a held role first carries a tag rule) and, by the sorted ids of the
+ * held roles, those roles with their tag rules expanded (design part 12, 2.12), least recently
+ * used first, frozen. Keyed by the stack object, which `loadConfigInput` keeps per tenant and
+ * published version: a new version, another tenant or a preview (its own object each time) never
+ * reads another stack's entry, and an entry goes with its stack.
+ */
+interface StackRoles {
+  schema: SchemaView | undefined;
+  roles: Map<string, readonly RoleDef[]>;
+}
+let stackRoles = new WeakMap<ConfigStack, StackRoles>();
+let expansionRuns = 0;
+let expansionHits = 0;
+
+/**
+ * `rolesOf` of the stack for these role ids, with the tag rules expanded with the schema of the
+ * same stack, computed once per stack object and role set (an id given twice counts once).
+ */
+function heldRolesOf(loaded: ConfigStack, roleIds: readonly string[]): readonly RoleDef[] {
+  let entry = stackRoles.get(loaded);
+  if (!entry) {
+    entry = { schema: undefined, roles: new Map() };
+    stackRoles.set(loaded, entry);
+  }
+  const key = JSON.stringify([...new Set(roleIds)].sort());
+  const hit = entry.roles.get(key);
+  if (hit) {
+    entry.roles.delete(key);
+    entry.roles.set(key, hit);
+    expansionHits += 1;
+    return hit;
+  }
+  expansionRuns += 1;
+  const effective = effectiveOf(loaded);
+  const kept = entry;
+  const schemaOf = (): SchemaView => {
+    kept.schema ??= toSchemaView(effective);
+    return kept.schema;
+  };
+  // A deep copy, frozen: an unexpanded role shares its rules with the loaded documents.
+  const roles = deepFreeze(structuredClone(rolesOf(effective, roleIds, schemaOf)));
+  entry.roles.set(key, roles);
+  while (entry.roles.size > EXPANDED_MAX) {
+    const oldest = entry.roles.keys().next().value;
+    if (oldest === undefined) break;
+    entry.roles.delete(oldest);
+  }
+  return roles;
+}
+
+/** The schema views `requestSchemaOf` keeps, by stack object. */
+let taggedSchemas = new WeakMap<ConfigStack, SchemaView>();
+
+/**
+ * The schema a request's store works with. A view with tags and computed fields is a new object
+ * with the tag unions (`withComputedTags`), and `plansOf` finds that union and the store's plans
+ * by hashing the whole schema once per object: a copy of such a view is kept per stack object,
+ * frozen, so this is not repeated per request (K3). Keyed as `stackRoles` above, and the same for
+ * every role of the stack. Any other view is made anew, as before.
+ */
+function requestSchemaOf(loaded: ConfigStack, effective: EffectiveConfig): SchemaView {
+  const kept = taggedSchemas.get(loaded);
+  if (kept) return kept;
+  const view = toSchemaView(effective);
+  const fields = view.types.flatMap((type) => type.fields);
+  if (!fields.some((f) => f.computed !== undefined) || !fields.some((f) => f.tags !== undefined)) {
+    return view;
+  }
+  const copy = deepFreeze(structuredClone(view));
+  taggedSchemas.set(loaded, copy);
+  return copy;
+}
+
+/**
+ * How often `loadAccess` expanded the tag rules of a role set and how often the per-stack cache
+ * answered, since the last reset (T12DS11 measures K3 with it).
+ */
+export function roleExpansionStats(): { expanded: number; hits: number } {
+  return { expanded: expansionRuns, hits: expansionHits };
 }
 
 /** How often `resolveConfig` ran for `loadAccess` and how often the cache answered, since the last reset. */
@@ -318,11 +415,13 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   // The user the policies are built for; `resolveConfig` gets `user`, never the attributes.
   const member: PolicyUser = attributes === null ? user : { ...attributes, id: user.id };
   const effective = effectiveOf(live);
-  const held = user.id === null ? [] : rolesOf(effective, roleIds);
-  const schema = toSchemaView(effective);
+  // Their tag rules are expanded with the published schema.
+  const held = user.id === null ? [] : heldRolesOf(live, roleIds);
+  const schema = requestSchemaOf(live, effective);
   const policy = buildAccessPolicy(held, member);
   if (preview === undefined) {
-    return { config: resolvedFor(input, live, held, user), schema, policy, attributes };
+    const config = resolvedFor(input, live, held, user, attributes === null ? undefined : policy);
+    return { config, schema, policy, attributes };
   }
 
   // What is drawn. A preview neither reads nor writes the cache of resolved configurations.
@@ -336,16 +435,17 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const side: LiveSide = { effective, held };
   if (viewed.length > 0) {
     // Their rules as published: a role only the draft has is not among them and allows nothing.
-    const theirs = rolesOf(effective, viewed);
+    const theirs = heldRolesOf(live, viewed);
+    const both = intersectPolicies(policy, buildAccessPolicy(theirs, member));
     return {
-      ...resolvePreview(drawnInput, viewed, user, { ...side, viewed: theirs }),
+      ...resolvePreview(drawnInput, viewed, user, { ...side, viewed: theirs, member: both }),
       schema,
-      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(theirs, member))),
+      policy: readOnlyPolicy(both),
       attributes,
     };
   }
   return {
-    ...resolvePreview(drawnInput, roleIds, user, side),
+    ...resolvePreview(drawnInput, roleIds, user, { ...side, member: policy }),
     schema,
     policy: preview.readOnly ? readOnlyPolicy(policy) : policy,
     attributes,
@@ -370,10 +470,14 @@ export function roleVarsUsed(stack: ConfigStack): boolean {
     if (typeof rules !== 'object' || rules === null) return false;
     return Object.values(rules).some((rule: unknown) => {
       if (typeof rule !== 'object' || rule === null) return false;
-      return RULE_ACTIONS.some((action) => {
-        const r: unknown = Object.hasOwn(rule, action)
-          ? (rule as Record<string, unknown>)[action]
-          : undefined;
+      const fields = rule as Record<string, unknown>;
+      const named: unknown = Object.hasOwn(fields, 'actions') ? fields.actions : undefined;
+      const candidates: unknown[] = RULE_ACTIONS.map((action) =>
+        Object.hasOwn(fields, action) ? fields[action] : undefined,
+      );
+      // Named actions (design part 12, 2.14) carry conditions as the four do.
+      if (typeof named === 'object' && named !== null) candidates.push(...Object.values(named));
+      return candidates.some((r) => {
         if (typeof r !== 'object' || r === null) return false;
         const { allow, when } = r as { allow?: unknown; when?: unknown };
         return allow === true && usesRoleVars(when);
@@ -400,21 +504,43 @@ export async function holderAttributes(
   return cache.get(db, userId);
 }
 
+/** The shape of the policy of a role set without attributes, by the array `heldRolesOf` keeps. */
+const roleShapes = new WeakMap<readonly RoleDef[], string>();
+
 /**
- * The published configuration resolved for the held roles: from the cache, or computed and kept.
- * Never called for a preview.
+ * The shape of `policy`, built with a member's attributes, when it opens less than the roles do
+ * for a member without any (a condition was refused for them), else undefined: nearly every
+ * member, who then shares the result of their roles.
+ */
+function memberShape(held: readonly RoleDef[], policy: AccessPolicy): string | undefined {
+  let ofRoles = roleShapes.get(held);
+  if (ofRoles === undefined) {
+    // Any id: a shape holds no condition, so it names no user.
+    ofRoles = policyShape(buildAccessPolicy(held, { id: 'anyone' }));
+    roleShapes.set(held, ofRoles);
+  }
+  const own = policyShape(policy);
+  return own === ofRoles ? undefined : own;
+}
+
+/**
+ * The published configuration resolved for the held roles, within `policy` when it was built with
+ * the member's attributes: from the cache, or computed and kept. Never called for a preview.
  */
 function resolvedFor(
   input: LoadAccessInput,
   loaded: LoadedConfig,
-  held: readonly { id: string }[],
+  held: readonly RoleDef[],
   user: PolicyUser,
+  policy: AccessPolicy | undefined,
 ): ResolvedConfig {
+  const shape = policy === undefined ? undefined : memberShape(held, policy);
   const key = resolvedKey(
     input.tenantId,
     loaded.version,
     input.features,
     held.map((r) => r.id),
+    shape,
   );
   const hit = resolvedCache.get(key);
   if (hit) {
@@ -426,18 +552,24 @@ function resolvedFor(
   resolvedRuns += 1;
   const { layers, doc } = loaded;
   const ids = held.map((r) => r.id);
-  return keepResolved(key, resolveConfig({ layers, doc, features: input.features }, ids, user));
+  const stack = { layers, doc, features: input.features };
+  const within = shape === undefined ? undefined : policy;
+  return keepResolved(key, resolveWithin(stack, ids, user, within));
 }
 
 /**
- * For tests: forget the published inputs, the resolved configurations, the shared role cache and
- * the shared attribute cache.
+ * For tests: forget the published inputs, the resolved configurations, the expanded roles, the
+ * shared role cache and the shared attribute cache.
  */
 export function resetLoaderCaches(): void {
   published.clear();
   resolvedCache.clear();
   resolvedRuns = 0;
   resolvedHits = 0;
+  stackRoles = new WeakMap();
+  taggedSchemas = new WeakMap();
+  expansionRuns = 0;
+  expansionHits = 0;
   sharedRoles.clear();
   sharedAttributes.clear();
 }

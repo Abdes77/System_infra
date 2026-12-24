@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 16,
    "branch": "claude/final-build-tadk",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADN",
@@ -17,7 +17,7 @@
    "needs": [],
    "steps_estimate": 8,
    "branch": "claude/final-build-tadn",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADW",
@@ -26,7 +26,7 @@
    "needs": [],
    "steps_estimate": 11,
    "branch": "claude/final-build-tadw",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADH",
@@ -35,7 +35,7 @@
    "needs": [],
    "steps_estimate": 14,
    "branch": "claude/final-build-tadh",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADY",
@@ -44,7 +44,7 @@
    "needs": [],
    "steps_estimate": 14,
    "branch": "claude/final-build-tady",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADG",
@@ -53,7 +53,7 @@
    "needs": [],
    "steps_estimate": 15,
    "branch": "claude/final-build-tadg",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADF",
@@ -62,7 +62,7 @@
    "needs": [],
    "steps_estimate": 14,
    "branch": "claude/final-build-tadf",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADB",
@@ -71,7 +71,7 @@
    "needs": [],
    "steps_estimate": 13,
    "branch": "claude/final-build-tadb",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADT",
@@ -80,7 +80,7 @@
    "needs": [],
    "steps_estimate": 13,
    "branch": "claude/final-build-tadt",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADL",
@@ -89,7 +89,7 @@
    "needs": [],
    "steps_estimate": 12,
    "branch": "claude/final-build-tadl",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADS",
@@ -101,7 +101,7 @@
    ],
    "steps_estimate": 58,
    "branch": "claude/final-build-tads",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADM",
@@ -112,7 +112,7 @@
    ],
    "steps_estimate": 33,
    "branch": "claude/final-build-tadm",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADP",
@@ -124,7 +124,7 @@
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-tadp",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADA",
@@ -136,7 +136,7 @@
    ],
    "steps_estimate": 18,
    "branch": "claude/final-build-tada",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADG2",
@@ -148,7 +148,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tadg2",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADF2",
@@ -160,7 +160,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tadf2",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADB2",
@@ -172,7 +172,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tadb2",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADT2",
@@ -184,7 +184,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tadt2",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADL2",
@@ -196,7 +196,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tadl2",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADI",
@@ -207,7 +207,7 @@
    ],
    "steps_estimate": 20,
    "branch": "claude/final-build-tadi",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADC",
@@ -218,7 +218,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tadc",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADX",
@@ -231,7 +231,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tadx",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADO",
@@ -242,7 +242,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tado",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADV",
@@ -253,7 +253,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tadv",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TADZ",
@@ -262,7 +262,7 @@
    "needs": [],
    "steps_estimate": 11,
    "branch": "claude/final-build-tadz",
-   "priority": 3,
+   "priority": 2,
    "owner_answer": "question C14 (docs/OPEN_QUESTIONS.md)"
   }
  ]

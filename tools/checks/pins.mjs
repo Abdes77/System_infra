@@ -44,6 +44,8 @@ const allowedMajor = {
   'squawk-cli': '2',
   'dependency-cruiser': '18',
   'license-checker-rseidelsohn': '5',
+  // Speed and weight of the public pages in tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
+  lighthouse: '13',
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',
@@ -122,6 +124,9 @@ const allowedMajor = {
   // MIT-0 and MIT).
   'postal-mime': '4',
   htmlparser2: '12',
+  // Types of the schema.org data of the public pages, packages/site/src/structured.ts (TWS7S07;
+  // Apache-2.0, development only).
+  'schema-dts': '2',
   // robots.txt rules of the knowledge base crawl, packages/knowledge/src/robots.ts only (TKNWS01,
   // design part 37 M1; MIT).
   'robots-parser': '3',
@@ -150,6 +155,32 @@ const allowedMajor = {
   'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
+  // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).
+  // Guesses the encoding of a text file.
+  chardet: '2',
+  // Decodes old encodings to Unicode.
+  'iconv-lite': '0.7',
+  // Finds the separator of a CSV file.
+  papaparse: '5',
+  // Reads the cells of an Excel workbook.
+  'read-excel-file': '9',
+  // Tells a number format of Excel that shows a date or elapsed time (TIMPRS04; MIT, no dependencies).
+  numfmt: '4',
+  // Scans the XML of a workbook against the limits before it is read.
+  saxen: '11',
+  // Unpacks zip archives.
+  yauzl: '3',
+  // Types of papaparse and yauzl, which ship none (MIT, development only).
+  '@types/papaparse': '5',
+  '@types/yauzl': '3',
+  // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
+  'fast-check': '5',
+  // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
+  'openid-client': '6',
+  // The SAML service provider of company sign-on (T12ES01, design part 12 2.16; MIT).
+  '@node-saml/node-saml': '5',
+  // Signs the SAML responses of the stand-in tools/idp-mock/saml.mjs (T12ES01; MIT, development only).
+  'xml-crypto': '6',
 };
 
 const errors = [];

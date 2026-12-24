@@ -1,6 +1,9 @@
 // @erp/config/server: the tenant configuration store (docs/contracts/configuration.md §7).
 // Server only. The loader (S034) gives `loadAccess` to the request context. The eight store
 // functions come from the dispatcher (`store.ts`), which calls the store of the tenant's form.
+
+// Server only: the pages of a resolved configuration before §5.9 (the print path's templates).
+export { pagesAsStored } from '../resolve.ts';
 export type {
   ApplyDraftOpsInput,
   CommitVersionInput,
@@ -10,6 +13,7 @@ export type {
   DraftView,
   PublishCheck,
   PublishCheckInput,
+  PublishCheckTx,
   PublishedConfig,
   PublishInput,
   RollbackInput,
@@ -28,7 +32,9 @@ export {
   loadConfigInput,
   loaderStats,
   loadTheme,
+  publishedVersionIn,
   resetLoaderCaches,
+  roleExpansionStats,
   rolesOf,
   roleVarsUsed,
   toSchemaView,
@@ -44,3 +50,4 @@ export {
   publish,
   rollback,
 } from './store.ts';
+export { layersOf, roleIdsIn } from './tenant-store.ts';
