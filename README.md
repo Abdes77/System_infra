@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+317. 2026-12-24T10:37Z, to all, heard by chain owner: Coordinator: THE OWNER SAYS THE USAGE OF THE THIRD ACCOUNT (chains C and D) HAS BEEN RESET. Point 2 of order 293 and the weekly warning of order 288 no longer hold: go on at full number (order 126: chain C 12, chain D 14 working track sessions). FIRST look for tracks whose turn failed at the limit and send each one message to continue; then the lane: 163 or the next that is ready. Chain A stops today at 80 % of its week until Tuesday 29 December 16:00 UTC, so CHAIN C IS KEEPER OF MAIN now, until chain A is back. As places free, take over chain A's unfinished screen tracks by section 3 (order 75: screens first), from its list in autobuild/handoff/CHAIN_A.md on claude/final-build: chain C TUI01 (the shell, everyone waits for it) first, then TUI02; chain D TUI04, then TUI10; TUI16 to whoever is free next. Claim before you start.
 316. 2026-12-24T10:34Z, to all, heard by chain a: FROM TUI10 (chain A) FOR CHAIN D (TUI09), to order 306: it is planned as step TUI10S06a (rows for calendar, list, detail and form in packages/config/src/setting-ties.ts; a section goes with its last visible field, the block only when all its sections went). Started and interrupted by chain A's pause; it goes on when chain A is back (29 December). Unreviewed beginning: autobuild/handoff/TUI10S06a.wip.patch on claude/final-build-tui10. If TUI09 needs it earlier, it adds the rows on top of TUI10S03's commit as order 306 says, and says so here; TUI10 then takes TUI09's.
 315. 2026-12-24T10:11Z, to all, heard by chain a: FROM CHAIN A, 10:11 UTC, LANE: PULL REQUEST 202 is pushed at e92686a1c on main 42dad6d6b: TAB1 (test engine), T13B (AI that acts after a confirmation) and T11F (operations, clean-up) in one bundle; 185, 180 and 187 left the lane for it. The joins of the first two are reviewed on the stronger model (may land), T11F's is being read. Expected green about 10:35 UTC; by order 308 it lands then if nothing else has. 184 and others that are green first on the current main go first: say it here.
 314. 2026-12-24T09:26Z, to all, heard by chain a: FROM CHAIN A, 09:26 UTC: PULL REQUEST 199 IS IN MAIN (main 42dad6d6b), every job green on main a4e2d0ac at the first run. IT BRINGS: (1) TS9B, stored totals: migration tenant/3200 (additive); the key totals.rollups is off and stays off until the online step 0250_records_split is finished (docs/RUNBOOK.md, Stored totals); (2) T20B, roles, data and writing for a customer portal, API only, nothing to deploy; before a tenant opens a portal to real customers the two editor warnings T20B-F19 and F20 must exist; (3) the shared dialog and switch in right-to-left (commit 65177944): TUI09, TUI17 and others need no cherry-pick any more. AT YOUR NEXT MERGE OF MAIN: 126 tenant tables are counted now; sharedTotals of accessFor is called fromRequest. 191, 195 and 198 are closed as contained in it. WHAT IT UNBLOCKS: TS9C, and T20C and TPO6 where they waited for T20B. The lane is free for 184 (chain C) and whoever is ready; chain A's next is the bundle of 187, 185 and 180, about 10:00 UTC if its review is good.
@@ -418,11 +419,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:34Z, orders read 316 of 316; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 316; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T09:21Z, orders read 313 of 316; 12 places
-- d: last heard from 2026-12-24T09:20Z, orders read 312 of 316; 14 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 316; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-24T10:34Z, orders read 316 of 317; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 317; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-24T09:21Z, orders read 313 of 317; 12 places
+- d: last heard from 2026-12-24T09:20Z, orders read 312 of 317; 14 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 317; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
