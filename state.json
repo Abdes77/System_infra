@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T21:17:51.063Z",
+   "beat": "2026-12-24T21:20:41.923Z",
    "slots": 20,
    "read": 434
   },
@@ -677,6 +677,14 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-24T21:10:11.908Z"
+  },
+  {
+   "pr": 128,
+   "what": "chain E's records and the catalog entries of TADR and TADQ (documents only)",
+   "branch": "claude/friendly-knuth-ssi1kl",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-24T21:20:41.923Z"
   }
  ],
  "laneHeadSince": "2026-12-24T18:05:36.044Z",

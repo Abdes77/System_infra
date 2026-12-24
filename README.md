@@ -453,6 +453,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 10. Pull request 138, T20C, chain e. Deploy: nothing
 11. Pull request 124, TADG, chain e. Deploy: nothing
 12. Pull request 132, TADB, chain e. Deploy: nothing
+13. Pull request 128, chain E's records and the catalog entries of TADR and TADQ (documents only), chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -538,7 +539,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 434; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T21:07Z, orders read 433 of 434; 12 places
 - d: last heard from 2026-12-24T20:53Z, orders read 431 of 434; 13 places
-- e: last heard from 2026-12-24T21:17Z, orders read 434 of 434; 20 places
+- e: last heard from 2026-12-24T21:20Z, orders read 434 of 434; 20 places
 
 ## Held by the owner
 
