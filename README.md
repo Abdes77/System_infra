@@ -387,6 +387,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 6. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 7. Pull request 205, TIMPP, chain d. Deploy: nothing: no migration, no variable, no start-up check; lands after 204 (TIMPA), which it carries
 8. Pull request 206, TUI05 part A: the formula editor (steps S00, S01, S04, S06 of TUI05; TUI04 and other screen tracks build on it), chain d. Deploy: nothing: no migration, procedure, permission or feature key
+9. Pull request 207, The owner's order 372: new order of the groups, priority values only (documents and catalog, no code), chain owner. Deploy: nothing
 
 ## Who builds what
 

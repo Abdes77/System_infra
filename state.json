@@ -676,6 +676,14 @@
    "chain": "d",
    "deploy": "nothing: no migration, procedure, permission or feature key",
    "at": "2026-12-24T12:56:00.912Z"
+  },
+  {
+   "pr": 207,
+   "what": "The owner's order 372: new order of the groups, priority values only (documents and catalog, no code)",
+   "branch": "claude/fervent-bell-si90zv",
+   "chain": "owner",
+   "deploy": "nothing",
+   "at": "2026-12-24T14:33:10.220Z"
   }
  ],
  "laneHeadSince": "2026-12-24T09:03:14.345Z",
