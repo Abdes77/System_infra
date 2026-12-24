@@ -61,6 +61,10 @@ TikTok, what protects the money, what is not confirmed and what staff do when Ti
   autobuild/archive/TADT2/steps/tadt2-checks.mjs archived`. After each merge of `main`: `… kinds` again. Then the list of deleted files names our own
   spec folder and nothing else.
 
+- **When TADT2S16 closed with `leads: waits for TADI`** (chain session, 24 December 2026): the line stands in the report for the "ready" message, and
+  `docs/HUMAN_TODO.md` says under what is open before TikTok is switched on for any customer: leads of a TikTok account are not read until TADI has the
+  state of the lead file, and the attack cases of TADT2S16 run then.
+
 ## Done when
 
 - every command above ended with exit 0, its reading in the report and in `autobuild/kpi.json`; K4 and K6 not worse than at the start

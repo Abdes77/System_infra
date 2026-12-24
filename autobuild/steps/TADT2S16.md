@@ -44,6 +44,7 @@ waits for.
     task id of A's other account; a task id of another form; a task id that was never stored. Control: the honest read passes for both kinds of row.
   - TADI is in `main` without this, or TADS's `owned` does not answer for a task: `STATUS: BLOCKED` with the exact need. TADI is not in `main` at all:
     the line `leads: waits for TADI` (Q41.1513), and the cases are named in it.
+    TADT2S23 carries that line into the "ready" message and into the list of what is open before TikTok is switched on for any customer.
   - When TADI or TADS settled it in another way that the chain session passed on, theirs stands: the same attacks, their shape.
 - Leads: over three regions each once; the same twice; a list that breaks off starts again at `cursor: null` with the same `from`; the next `from` is
   never later than the start of the last read; a form of another tenant; a form that changes its tenant between two pages; `ad_id` is a creative's and
