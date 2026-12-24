@@ -6,7 +6,7 @@ import { getTenantDb } from '@erp/db';
 import { createTestTenant, grantTenantFeature } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { bookEntry, ledgerOf, readState } from '../../../src/advertising/funds/book.ts';
-import { chargeOf, saveCharge } from '../../../src/advertising/funds/charges.ts';
+import { chargeOf, saveCharge, versionOf } from '../../../src/advertising/funds/charges.ts';
 import { settleFundsForDeletion } from '../../../src/advertising/funds/deletion.ts';
 import { FUNDS_FEATURE, inLanes, sliceOf } from '../../../src/advertising/funds/deps.ts';
 import { runCloseout } from '../../../src/advertising/funds/job.ts';
@@ -116,8 +116,12 @@ describe('funds seams: when an invoice was read', () => {
     const other = await rig.stripe.invoices.create({ customer, currency: 'eur', metadata });
     await rig.advance(3_600);
     const syncedAt = async () => (await db.read((tx) => chargeOf(tx, chargeId))).syncedAt;
+    const version = () => db.read((tx) => versionOf(tx, chargeId));
+    const before = await version();
     await syncInvoice(other.id, rig.deps());
     expect(await syncedAt()).toEqual(START);
+    // And still a sync that runs beside it sees that it was here.
+    expect(await version()).not.toBe(before);
     await syncInvoice(invoiceId, rig.deps());
     expect(await syncedAt()).toEqual(rig.now());
   });

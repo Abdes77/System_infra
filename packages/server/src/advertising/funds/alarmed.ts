@@ -5,7 +5,7 @@
  *
  * `ads_funding.alarms` keeps it, not the ledger: an invoice that does not match writes nothing there.
  */
-import { getTenantDb, type TenantDb, type TenantWriteTx } from '@erp/db';
+import { getTenantDb, type TenantDb, TenantNotFoundError, type TenantWriteTx } from '@erp/db';
 import type { FundsAlarmCode } from './alarm.ts';
 import { lockFunding, type Reader } from './book.ts';
 import { chargeOfInvoice } from './charges.ts';
@@ -46,12 +46,21 @@ export async function noteAlarm(
 
 /**
  * The tenant that remembers the alarm of an invoice whose customer leads to none: the one whose
- * charge holds it. The metadata only says where to look, since it can be edited at Stripe.
+ * charge holds it. The metadata only says where to look, since it can be edited at Stripe; it can also
+ * name a tenant that was deleted since.
  */
-async function holderOf(invoiceId: string, namedTenantId: string | undefined) {
+async function holderOf(
+  invoiceId: string,
+  namedTenantId: string | undefined,
+): Promise<TenantDb | null> {
   if (!namedTenantId || !UUID.test(namedTenantId)) return null;
   const db = getTenantDb(namedTenantId.toLowerCase());
-  return (await db.read((tx) => chargeOfInvoice(tx, invoiceId, undefined))) && db;
+  try {
+    return (await db.read((tx) => chargeOfInvoice(tx, invoiceId, undefined))) && db;
+  } catch (error) {
+    if (error instanceof TenantNotFoundError) return null;
+    throw error;
+  }
 }
 
 /**

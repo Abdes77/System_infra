@@ -9,11 +9,13 @@
  *
  * A request ends after 30 seconds, and reading or paying back hundreds of invoices takes longer. So a
  * call begins nothing new after `SLICE_MS` and refuses; what it did stays done, and the next one goes
- * on where it stopped. No invoice stays unread: each has been read within the hour before the end.
+ * on where it stopped. No invoice stays unread: each has been read within `READ_DAYS` before the end,
+ * and the last call reads again as many as its time allows, the one read longest ago first.
  */
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import Stripe from 'stripe';
 import { createStripeClient } from '../../billing/stripe.ts';
+import { DAY_MS } from './amounts.ts';
 import { type Reader, readFunding } from './book.ts';
 import { type HeldInvoice, heldInvoices, unpaidCharges, unsettledVoids } from './charges.ts';
 import { type FundsDeps, fundsActor, inLanes, nowOf, sliceOf } from './deps.ts';
@@ -33,8 +35,12 @@ const SLICE_MS = 14_000;
  * (https://docs.stripe.com/rate-limits, read 24 December 2026).
  */
 const LANES = 4;
-/** An invoice read so short a time ago is not read again before everything else is done. */
-const READ_MS = 60 * 60_000;
+/**
+ * An invoice read so short a time ago is not read again before everything else is done. Days and not
+ * an hour, since staff may call once a day ("try again later"): what earlier calls read must still
+ * count, or a tenant with more invoices than one call can read would never get through.
+ */
+const READ_DAYS = 7;
 
 /**
  * `advertising_not_settled`: spending or lead finding may still book something, or Stripe does not
@@ -95,7 +101,7 @@ const readAll = ({ db, deps, goesOn, read }: Call, items: readonly HeldInvoice[]
 
 /**
  * Ends what can still be paid and books what Stripe knows; false when the time was over before all
- * of it was done. An invoice read within the last hour is not read again here (`isStill`): this is
+ * of it was done. An invoice read within `READ_DAYS` is not read again here (`lookAgain`): this is
  * how the calls of one deletion get through many invoices. The refunds go one by one: one that was
  * made for another invoice than the one its charge holds is not found by reading that invoice.
  */
@@ -103,7 +109,7 @@ async function followStripe(call: Call): Promise<boolean> {
   const { db, deps, goesOn } = call;
   const voids = await db.read(unsettledVoids);
   if (!(await inLanes(voids, 1, (row) => settleOne(db, row, deps), goesOn))) return false;
-  const since = nowOf(deps).getTime() - READ_MS;
+  const since = nowOf(deps).getTime() - READ_DAYS * DAY_MS;
   const isOld = ({ syncedAt }: HeldInvoice) => syncedAt === null || syncedAt.getTime() <= since;
   if (!(await readAll(call, (await db.read(heldInvoices)).filter(isOld)))) return false;
   // The one asked after longest ago first: many that wait at Stripe each get their turn.
@@ -122,16 +128,16 @@ const isRefundOpen = async (db: TenantDb): Promise<boolean> =>
   (await isRefundUnderWay(db)) || (await refundableMinor(db)) > 0;
 
 /**
- * Whether nothing changed at Stripe since: the last look, once nothing is left, at the invoices this
- * call did not read. All of them were read within the hour, so what it has no time for is known.
+ * Reads the invoices this call has not read yet, the one read longest ago first, as long as its time
+ * lasts. All of them were read within `READ_DAYS`, so what it has no time for was read by an earlier
+ * call or by the job.
  */
-async function isStill(call: Call): Promise<boolean> {
+async function lookAgain(call: Call): Promise<void> {
   const { db, read } = call;
   await readAll(
     call,
     (await db.read(heldInvoices)).filter(({ id }) => !read.has(id)),
   );
-  return !(await isRefundOpen(db));
 }
 
 /** One step towards the end; answers why it is not reached yet, or null. */
@@ -145,21 +151,25 @@ async function settle(db: TenantDb, deps: FundsDeps): Promise<FundsNotSettledRea
   if (!(await followStripe(call))) return 'advertising_not_settled';
   const now = nowOf(deps);
   // Before lead finding, which closes its month when it is asked.
-  if (await db.read((tx) => isSpendOpen(tx, now))) return 'advertising_not_settled';
+  if (await db.read((tx) => isSpendOpen(tx, now))) {
+    await lookAgain(call);
+    return 'advertising_not_settled';
+  }
   // Asks lead finding also when nothing goes back.
   const slice = { lanes: LANES, goesOn };
   const { isShareOpen } = await beginRefunds(db, fundsActor(), 'deleted', deps, slice);
   if (isShareOpen) return 'advertising_not_settled';
-  const isOver = !(await isRefundOpen(db)) && (await isStill(call));
-  return isOver ? null : 'advertising_refund_open';
+  if (await isRefundOpen(db)) return 'advertising_refund_open';
+  // Whether nothing changed at Stripe since: a refund that had arrived may have come back.
+  await lookAgain(call);
+  return (await isRefundOpen(db)) ? 'advertising_refund_open' : null;
 }
 
 /**
  * Settles the advertising money of a tenant that is to be deleted, or throws `FundsNotSettledError`.
  * Safe to call any number of times; what one call has done stays done, and with many invoices it takes
- * several. A tenant that never had such
- * money passes without a call to Stripe, and so does one that is gone already: a deletion may be run
- * again.
+ * several. A tenant that never had such money passes without a call to Stripe, and so does one that is
+ * gone already: a deletion may be run again.
  */
 export async function settleFundsForDeletion(
   tenantId: string,

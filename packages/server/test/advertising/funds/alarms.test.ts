@@ -151,6 +151,12 @@ describe('funds alarms', () => {
     const other = await rig.tenant();
     await setCustomer(other.tenantId, customer);
     const before = await fundingOf(other.db);
+    // `fundingOf` does not show what is remembered.
+    const remembered = () =>
+      other.db.read((tx) =>
+        tx.query('select alarms from tenant.ads_funding where tenant_id = $1::uuid', [tx.tenantId]),
+      );
+    expect(await remembered()).toEqual([{ alarms: [] }]);
     for (const _ of [1, 2]) await sync(id);
     expect(alarms.slice(1)).toEqual([{ code: 'invoice_mismatch', tenantId: null, invoiceId: id }]);
 
@@ -159,5 +165,16 @@ describe('funds alarms', () => {
     await sync(stranger);
     expect(told().at(-1)).toEqual(['invoice_mismatch', stranger]);
     expect(await fundingOf(other.db)).toEqual(before);
+    expect(await remembered()).toEqual([{ alarms: [] }]);
+  });
+
+  it('an invoice of an organization that was deleted: told of, and no failure', async () => {
+    // A refund or a dispute can come months later. An error would have Stripe send it for days.
+    const { id: customer } = await rig.stripe.customers.create({ name: 'Deleted' });
+    const metadata = { kind: 'advertising_funds', tenantId: newId(), chargeId: newId() };
+    const orphan = (await rig.stripe.invoices.create({ customer, metadata })).id;
+    const nothing = { tenantId: null, chargeId: null, booked: 0, state: null };
+    expect(await sync(orphan)).toEqual(nothing);
+    expect(alarms).toEqual([{ code: 'invoice_mismatch', tenantId: null, invoiceId: orphan }]);
   });
 });

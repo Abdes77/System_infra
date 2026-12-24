@@ -327,11 +327,11 @@ describe('funds deletion: many invoices', () => {
 
   /**
    * A closed tenant with `many` paid invoices, stopped long ago, with the money of the newest
-   * `left` still there. `syncedAt`: when its invoices were read; default: before the hour.
+   * `left` still there. `syncedAt`: when its invoices were read; default: so long ago that it no longer counts.
    */
   async function rich(
     left: number,
-    { many = MANY, syncedAt = new Date(rig.now().getTime() - 2 * 3_600_000) } = {},
+    { many = MANY, syncedAt = new Date(rig.now().getTime() - 7 * DAY * 1_000) } = {},
   ) {
     const tenant = await rig.tenant();
     const { db } = tenant;
@@ -409,6 +409,23 @@ describe('funds deletion: many invoices', () => {
     expect(read).toBeLessThan(MANY);
   });
 
+  it('staff call once a day: every call gets further, and the deletion comes to an end', async () => {
+    const tenant = await rich(3, { many: 24 });
+    /** So slow that a call reads some of the 24 and never all. */
+    const day = async () => {
+      const { deps, seen } = slow();
+      return once(tenant, { ...deps, ticks: () => seen.calls * 700 });
+    };
+    const reasons: (FundsNotSettledReason | null)[] = [];
+    do {
+      reasons.push((await day()).reason);
+      await rig.advance(DAY);
+    } while (reasons.at(-1) !== null && reasons.length < 12);
+    expect(reasons.slice(0, 2)).toEqual([OPEN, OPEN]);
+    expect(reasons.at(-1)).toBeNull();
+    await expectSettled(tenant);
+  });
+
   it('a kill while it reads: the next call goes on where that one stopped', async () => {
     const tenant = await rich(0);
     const asked: unknown[] = [];
@@ -456,6 +473,32 @@ describe('funds deletion: many invoices', () => {
     expect(await leftOf(tenant.db)).toBe((28 - length) * EACH);
     // For the next call, or for the job when the tenant is opened again.
     expect((await fundingOf(tenant.db)).refundAfter).not.toBeNull();
+  });
+
+  it('more refunds that wait at Stripe than a call can ask after: each gets its turn', async () => {
+    const tenant = await rich(12, { many: 12, syncedAt: rig.now() });
+    while ((await once(tenant)).reason !== null);
+    // As if Stripe had them all on their way still.
+    for (const refund of moneyBackAt(rig, tenant.customer).refunds) {
+      (rig.mock.state.refunds.get(refund.id) as { status: string }).status = 'pending';
+    }
+    await change(tenant.db, (tx) =>
+      tx.query(`update tenant.ads_refunds set state = 'waiting' where tenant_id = $1::uuid`, [
+        tx.tenantId,
+      ]),
+    );
+    const askedSince = async (since: Date) =>
+      (await refundRows(tenant.db)).filter(({ syncedAt }) => syncedAt && syncedAt >= since).length;
+    const since = await rig.advance(60).then(() => rig.now());
+    const asked: number[] = [0];
+    while ((asked.at(-1) as number) < 12 && asked.length < 8) {
+      const { deps, seen } = slow();
+      await refused(tenant, REFUND, { ...deps, ticks: () => seen.calls * 700 });
+      asked.push(await askedSince(since));
+      await rig.advance(60);
+    }
+    expect(asked[1]).toBeLessThan(12);
+    expect(asked.at(-1)).toBe(12);
   });
 
   it('two calls at once: every invoice is paid back once', async () => {

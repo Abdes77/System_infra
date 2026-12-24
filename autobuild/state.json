@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01Mqro97h7X2dv59y2fK62er",
   "lean": true,
-  "current": {
-    "id": "TADYS14b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d9cd6e57a45d601bd8154eaa738d3f579ed78031",
-    "issued": false,
-    "issued_at": "2026-12-24T18:33:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADYS01": {
       "status": "done",
@@ -172,8 +163,12 @@
       "review": "applied"
     },
     "TADYS14b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T23:27:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADYS14c": {
       "status": "todo",
@@ -265,5 +260,6 @@
   ],
   "watchdog": "trig_01R5dgxgQGUGmZcGt8NVMF6b",
   "runner_started_at": "2026-12-22T00:47:01Z",
-  "taken_over_at": "2026-12-23T16:37:04Z"
+  "taken_over_at": "2026-12-23T16:37:04Z",
+  "reason": "Before the review gate of TADYS14b: plan corrections for 14c, 15, 16, 17 and the contract"
 }

@@ -2138,6 +2138,7 @@ The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they 
 
 - `advertising_not_settled`: the first call stops collection and voids unpaid invoices. Wait 7 days; when days of spending are missing or lead finding does not finish, at most 35 days from the stop. A Stripe error in the message means that Stripe did not answer: check `STRIPE_SECRET_KEY` and call again.
 - `advertising_refund_open`: see `advertisingFunds.funds.get`. A refund that is `sending` or `waiting` needs time at Stripe. For a `failed` one, call `funds.refund` to pay it back again; or pay by hand and take the amount out with `funds.adjust`, down to what is no longer refundable (`refundableMinor` 0).
+- With some dozens of advertising invoices or more, one call cannot read or pay back all of them, and either reason can mean only that: call again at once, several times. Each call reads about 70 invoices or pays back about 20.
 
 ## Tenant limits
 
