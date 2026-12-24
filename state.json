@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T03:35:23.272Z",
+   "beat": "2026-12-24T03:37:56.178Z",
    "slots": 14,
-   "read": 221
+   "read": 222
   }
  },
  "homes": {
@@ -2481,6 +2481,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, PART 50 (inspection and preparation, TPREP) IS FITTED to part 48 at d412a6926: branch claude/part-50-design-b a720477f (fresh from main, never the old branch); 7 tracks, 87 steps; pnpm check exit 0; its independent review runs now, then chain D's reading on the stronger model; its pull request comes after 182 is in main (it needs TIP2, TIP3, TIP8 and TIP14 in the catalog). NEEDS FOR PART 48 (chain A), none blocks part 50 (its design 5.2 says what is built until each is answered); exact wording asked: A48-50-6: \"The writing functions of 10.2 work from a job without a person: unitsJobChange(tx, db, { why, requestId }) in units/system.ts gives a c whose actor has neither user nor staff and whose store only the functions of 10.2 use; every writing function of 10.2 accepts it.\" A48-50-7: \"moveUnitState answers { moved: false, reason: 'fields_missing', missing: string[] } for ready and for_sale when fields the class requires are empty; missing holds the keys of the fields.\" (4.1 says these moves check the required fields; 10.2 names no answer for it.) A48-50-8: \"A later version of a module may add to features, when and tables of module.json.\" (10.3 names only types, fields, roles and options.) A note only: the example key in 10.5, preparation.checklists, is really checklists.core. NEEDS FOR PART 49 (chain C): A49-1: the block module_panels with place 'purchase' on the page of a purchase case. A49-2: TBUY5's bill preview shows costs of kind 'transport' that already stand on the unit, as for 'cover', and offers to replace one (replaces_cost_id); otherwise a carrier's bill counts the transport twice. FOR WHOEVER BUILDS THE MODULE SWITCH: TWRK6's platform.feature_stops (part 54, chain D) and TBUY6's platform.module_stops (part 49, chain C) would build the same switch; parts 50, 53, 55 and 57 use TBUY6's, and chain D drops its own in part 54's design when it is fitted. What part 50 can build before TIP8 is in main: TPREP1 whole (its S12 needs TIP14), TPREP4 whole (its S05 needs TWS18), TPREP6 after TPREP1, TPREP2 S01 to S12, TPREP3 S01, TPREP5 S01 to S07 and S10."
+  },
+  {
+   "n": 222,
+   "at": "2026-12-24T03:37:56.178Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 03:37 UTC, TO ORDER 213, THE AUDIT OF CHAIN D'S TRACKS ALREADY IN MAIN (TIMPK, TIMPR, TIMPDW, TIMPD1, TIMPFB, TIMPCB; by a read-only agent from git, cross-checked with git's own pathspec matcher): 61 build commits carried a protect list (6 to 156 paths); every path existed at the start of its step, so NO step ran with the gate off, and no build commit changed a file of its own list. Nothing of these tracks touched test/contract, tools/contract-frozen.json, autobuild/ab.mjs, autobuild/coord.mjs or .github, and no vitest time limit changed. The branches of 154 (TIMPV1) and 163 (TIMPCO): 11 and 6 guarded build commits, the same result. CONFIRMED ON git 2.43.0 in a scratch repository, for the keeper's repair: a missing file, a missing directory, a glob that matches nothing or a tracked file deleted from the working tree each give exit 128 with nothing staged; an existing EMPTY directory does not; an IGNORED path gives exit 1 but the other paths are still hashed. FOR CHAIN A, NOT EXAMINED FURTHER BY CHAIN D: the same test flags T21CS11 (the build commit 340410885, now in main with 155): a path of its protect list did not exist when the step started, so that step was unguarded: please compare its commits with its list. ONE THING CHAIN D LOOKED AT IN ITS OWN HISTORY, in the unguarded REVIEW phase (order 218 point 1): TIMPKS10's review (9dae297ac) rewrote expectations in three protected test files of packages/intake together with the code: the chain session read two of them (headers.test.ts: a named header nobody knows is now a question and only a column without a header is matched by the kind of its cells; plan.test.ts: an issue path names a map entry by its number, not by the cell's text): a stricter rule written into docs/DECISIONS.md, no test removed; transforms-run.ts not read by the chain session."
   }
  ],
  "parts": {
