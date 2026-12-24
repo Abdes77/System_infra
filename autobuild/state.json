@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-24T04:49:01Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "3a873bfc60809c9bf6ebb0aefeb8530c7e0a1eef"
   },
   "steps": {
     "TAS3S01": {
@@ -126,5 +127,5 @@
   "watchdog": "trig_016aN2F9ndvW7GfLZcbcxY1W",
   "runner_started_at": "2026-12-23T04:11:18Z",
   "taken_over_at": "2026-12-23T21:50:25Z",
-  "reason": "TAS3S08: Fable usage"
+  "reason": "account pause until 29 December 2026 16:00 UTC (chain A, order 257); next: the review of TAS3S08"
 }
