@@ -1658,7 +1658,8 @@
         "billing": "Billing",
         "audit": "Audit",
         "usage": "Usage",
-        "health": "Health"
+        "health": "Health",
+        "restore": "Restore"
       }
     },
     "overview": {
@@ -3256,6 +3257,171 @@
       "why": {
         "issues": "the result would have these issues",
         "not_found": "the template no longer exists"
+      }
+    },
+    "restore": {
+      "intro": "A restore puts this customer's data back to how it was at a past moment. First a preview says what would go, come back and stay. It changes nothing.",
+      "loading": "Reading whether restoring is allowed…",
+      "failed": "Whether restoring is allowed could not be read.",
+      "utc": "{{time}} UTC",
+      "openRun": "Open the restore",
+      "who": "Only staff with the permission to restore customers (the owner) can ask for a preview.",
+      "switch": {
+        "allowed": "Restoring is allowed for this customer.",
+        "allow": "Allow restoring for this customer",
+        "stop": "Stop allowing",
+        "title": {
+          "allow": "Allow restoring?",
+          "stop": "Stop allowing restoring?"
+        },
+        "text": {
+          "allow": "Restores of this customer can then be previewed and started. Nothing changes at the customer now.",
+          "stop": "While restoring is switched off, past restores, their reports and the way to undo them cannot be read. Nothing is deleted."
+        },
+        "said": {
+          "allow": "Restoring is now allowed for {{name}}.",
+          "stop": "Restoring is now switched off for {{name}}."
+        },
+        "fromPlan": "The customer's plan allows restoring, so it cannot be switched off here.",
+        "open": "A restore of this customer is not finished, so restoring cannot be switched off now.",
+        "unread": "Whether a restore is under way could not be read, so restoring cannot be switched off now.",
+        "checking": "Checking whether a restore is under way…",
+        "whoAllows": "Staff with the permission to change plans can allow restoring.",
+        "whoStops": "Restoring is allowed for this customer. Staff with the permission to change plans can switch it off."
+      },
+      "off": {
+        "title": "Restoring is switched off",
+        "text": "Restoring is switched off for this customer. Past restores, their reports and the way to undo them cannot be read until it is switched on again. Nothing is deleted.",
+        "noPermission": "What was last known can be read by staff who may read the audit log.",
+        "failed": "The audit log could not be read.",
+        "loading": "Reading the audit log…",
+        "fromLog": "From the customer's audit log",
+        "logNamesNone": "The customer's audit log names none.",
+        "older": "Older ones are in the tab Audit log",
+        "opened": "the one you opened",
+        "action": {
+          "requested": "Asked for. How far it got cannot be read here.",
+          "previewed": "The preview was finished. Nothing was changed.",
+          "applied": "The data was exchanged. Whether the rest was finished cannot be read here.",
+          "failed": "It failed. The reason cannot be read here.",
+          "cancelled": "Cancelled. Nothing was changed."
+        }
+      },
+      "form": {
+        "title": "Preview a restore",
+        "moment": "Restore to this moment",
+        "date": "Date",
+        "time": "Time",
+        "zone": "In your time zone ({{zone}}).",
+        "reason": "Reason",
+        "show": "Show what would change",
+        "confirmTitle": "Show what would change?",
+        "confirmText": "Preview for {{local}} ({{zone}}), {{utc}} UTC. A preview changes nothing at the customer.",
+        "skipped": "This time does not exist: the clocks went forward.",
+        "asked": "The preview was asked for. It appears below."
+      },
+      "issue": {
+        "at_in_future": "Choose a moment in the past.",
+        "at_too_old": "This moment is too long ago; the copies do not reach back that far.",
+        "invalid_time": "This is not a valid time.",
+        "reason_length": "Write 3 to 500 characters.",
+        "source_unavailable": "No copy can be made at the moment. Nothing was changed.",
+        "run_open": "A restore of this customer is not finished yet.",
+        "feature_off": "Restoring is not allowed for this customer."
+      },
+      "run": {
+        "name": "Restore {{id}}",
+        "loading": "Reading the restore…",
+        "failed": "The restore could not be read.",
+        "old": "The restore could not be read again. What stands here is the last answer.",
+        "otherCustomer": "This restore belongs to another customer.",
+        "preview": "Preview",
+        "real": "Restore",
+        "moment": "Moment: {{local}} ({{zone}}), {{utc}} UTC",
+        "reason": "Reason: {{reason}}",
+        "code": "The restore stopped with the code {{code}}.",
+        "nothingChanged": "This was a preview: nothing was changed.",
+        "state": {
+          "requested": "Waiting to begin",
+          "snapshot": "Making the copy of that moment",
+          "checking": "Checking",
+          "counting": "Counting what would change",
+          "staging": "Preparing the data",
+          "swapping": "Exchanging the data",
+          "auth": "Putting access back",
+          "finishing": "Finishing",
+          "needs_command": "Waiting for the operator",
+          "done": "Finished",
+          "failed": "Failed",
+          "cancelled": "Cancelled"
+        }
+      },
+      "report": {
+        "tablesTitle": "Rows per table",
+        "recordsTitle": "Records per type",
+        "keptTitle": "Kept as it is today",
+        "eventsTitle": "Events",
+        "accessTitle": "People and access",
+        "filesTitle": "Files",
+        "schemaTitle": "Database",
+        "none": "None",
+        "formerMember": "a former member",
+        "absent": "This table did not exist at that moment.",
+        "notChecked": "Files were not checked.",
+        "rowsLabel": {
+          "removed": "Goes",
+          "added": "Comes back",
+          "kept": "In both"
+        },
+        "access": {
+          "membersRemoved": "Lose access",
+          "membersNotRestored": "Stay removed",
+          "membersRestored": "Get access back",
+          "rolesLowered": "Role goes down",
+          "rolesRaised": "Role goes up",
+          "rolesKeptLive": "Role unchanged",
+          "tenantRolesChanged": "Inside the workspace",
+          "invitationsRemoved": "Invitations",
+          "sessionsEnded": "Sign-ins"
+        },
+        "removed_one": "{{count}} row made after this moment goes.",
+        "removed_other": "{{count}} rows made after this moment go.",
+        "added_one": "{{count}} row deleted since then comes back.",
+        "added_other": "{{count}} rows deleted since then come back.",
+        "kept_one": "{{count}} row is in both and gets the content it had then.",
+        "kept_other": "{{count}} rows are in both and get the content they had then.",
+        "keepLive_one": "Never turned back: {{count}} table, for example the audit log and mail that was sent.",
+        "keepLive_other": "Never turned back: {{count}} tables, for example the audit log and mail that was sent.",
+        "setAside_one": "{{count}} event was not sent yet and will never be sent.",
+        "setAside_other": "{{count}} events were not sent yet and will never be sent.",
+        "membersRemoved_one": "This person joined later and loses access.",
+        "membersRemoved_other": "These people joined later and lose access.",
+        "membersNotRestored_one": "This person was removed later and stays removed.",
+        "membersNotRestored_other": "These people were removed later and stay removed.",
+        "membersRestored_one": "This person gets their access back.",
+        "membersRestored_other": "These people get their access back.",
+        "rolesLowered_one": "Their role goes down.",
+        "rolesLowered_other": "Their role goes down.",
+        "rolesRaised_one": "Their role goes up.",
+        "rolesRaised_other": "Their role goes up.",
+        "rolesKeptLive_one": "Their role stays as it is today.",
+        "rolesKeptLive_other": "Their role stays as it is today.",
+        "tenantRolesChanged_one": "Their roles, groups or units inside the workspace change.",
+        "tenantRolesChanged_other": "Their roles, groups or units inside the workspace change.",
+        "invitationsRemoved_one": "{{count}} invitation stops working.",
+        "invitationsRemoved_other": "{{count}} invitations stop working.",
+        "sessionsEnded_one": "{{count}} sign-in ends: everybody signs in again.",
+        "sessionsEnded_other": "{{count}} sign-ins end: everybody signs in again.",
+        "missing_one": "{{count}} file can no longer be found.",
+        "missing_other": "{{count}} files can no longer be found.",
+        "newerKept_one": "{{count}} newer file disappears from the workspace; its content is kept.",
+        "newerKept_other": "{{count}} newer files disappear from the workspace; their content is kept.",
+        "schema_one": "The database was changed {{count}} time since then.",
+        "schema_other": "The database was changed {{count}} times since then.",
+        "more_one": "{{count}} more",
+        "more_other": "{{count}} more",
+        "emptyTables_one": "{{count}} table with no rows",
+        "emptyTables_other": "{{count}} tables with no rows"
       }
     }
   },

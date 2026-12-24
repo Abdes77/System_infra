@@ -72,7 +72,10 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">{data.name}</h1>
+        {/* Takes the focus when the button that opened a dialog is gone after it. */}
+        <h1 data-slot="page-title" tabIndex={-1} className="text-xl font-semibold outline-none">
+          {data.name}
+        </h1>
         <StatusBadge status={data.status} />
       </div>
       <Tabs value={tab} onValueChange={open}>

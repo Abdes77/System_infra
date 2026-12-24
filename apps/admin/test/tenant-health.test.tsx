@@ -157,12 +157,20 @@ describe('the open tab in the address', () => {
     expect(selected()).toBe(tx('tenant.tabs.members'));
   });
 
-  it('keeps the seven tabs and adds health at the end', async () => {
+  it('keeps the seven tabs and adds health and restore at the end', async () => {
     await open('/tenants/t1', [...ALL, 'usage.read']);
     expect(tabs().map((el) => el.textContent)).toEqual(
-      ['overview', 'members', 'configuration', 'plan', 'billing', 'audit', 'usage', 'health'].map(
-        (key) => tx(`tenant.tabs.${key}`),
-      ),
+      [
+        'overview',
+        'members',
+        'configuration',
+        'plan',
+        'billing',
+        'audit',
+        'usage',
+        'health',
+        'restore',
+      ].map((key) => tx(`tenant.tabs.${key}`)),
     );
   });
 

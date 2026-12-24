@@ -40,4 +40,10 @@ export const careTenantTabs: readonly CareTenantTab[] = [
     permission: 'fleet.read',
     Tab: lazy(() => import('./health/tab')),
   },
+  {
+    key: 'restore',
+    labelKey: 'tenant.tabs.restore',
+    permission: 'tenants.read',
+    Tab: lazy(() => import('./restore/tab')),
+  },
 ];
