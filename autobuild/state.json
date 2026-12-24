@@ -15,8 +15,15 @@
       "review": "applied"
     },
     "TUI08S02": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/plans packages/server-admin/test/trials packages/server-admin/test/overrides packages/server-admin/test/settings-presets packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles packages/api-contract-admin"
+      ],
+      "done_at": "2026-12-24T02:25:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI08S03": {
       "status": "todo",
@@ -108,7 +115,9 @@
     "TUI08S09",
     "TUI08S10",
     "TUI08S11",
+    "TUI08S12a",
     "TUI08S12",
+    "TUI08S12b",
     "TUI08S13",
     "TUI08S14",
     "TUI08S15",
@@ -120,5 +129,5 @@
   ],
   "watchdog": "trig_016bCzExRg5NnwdC7NeyZj1W",
   "runner_started_at": "2026-12-23T20:58:24Z",
-  "reason": "apply the revised plan and merge f0d00218c before S02"
+  "reason": "merge is in; add S12a, S12b and the first-load check"
 }

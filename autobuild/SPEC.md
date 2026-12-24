@@ -169,7 +169,7 @@ Proven against both contracts and their handlers. All are additive. **No frozen 
 the limit's value in `limits.report` (the link leads to it); the price of a plan for staff (TOF2).
 
 **Missing and not built here:** (1) a procedure that stops a subscription: nothing in the server does it; staff do it in the payment service. (2) The answer of `signup.start` gives only the days and whether a card is needed: the plan's name, the features the trial leaves out and its limits are not in it. A change of sign-up code needs its own review, so this is left to TOF1; the page says nothing it does not know.
-**Reviews owed on Fable** (`autobuild/COORDINATION.md` section 13), written to `autobuild/FABLE_OWED.md` by S18: M1 (S01, a new tenant procedure), S12 and S13 (they start a charge). Each has its opus review at once.
+**Reviews owed on Fable** (`autobuild/COORDINATION.md` section 13), written to `autobuild/FABLE_OWED.md` by S18: M1 (S01, a new tenant procedure), S12 and S13 (they start a charge), TUI08S12a (one charge per workspace; read on the stronger model before the pull request lands). Each has its opus review at once.
 
 ### Conditions for M1 to M5 (the chain session, 23 December 2026; part of "Done when" of TUI08S01 and TUI08S02)
 
@@ -231,7 +231,7 @@ Estimate with 0.5 s a reading: 27 s and 26 s. **Without the quick reading the sa
 **When the split is in main** and the chain session gives more time, the first to come back are the scans of the drawers for plans and offers, the extend dialog and the plan tab (2 readings each, about 5 s together).
 The other screen tracks planned 450 s more together (TUI01 60, TUI06 120, TUI09 150, TUI17 120) in the same 297 s: this is over the limit whatever this track does and is the chain's to settle (reported).
 
-**First load.** The client's first load is 319.73 of 350 kB. `/billing`, `/signup` and `/signup/done` become chunks of their own like the new pages, so this track must end **at or under 320 kB**. `packages/ui` exports the field form through its own path `@erp/ui/setting-field`, never through the index.
+**First load.** The client's first load is 319.73 of 350 kB. `/billing`, `/signup` and `/signup/done` become chunks of their own like the new pages, so this track adds next to nothing to it: **first load at most main's own at the merged commit plus 2 kB (`autobuild/specs/TUI08/first-load.json`), never above 350** (ruling of the chain session, 24 December 2026; the first number, 320 kB, was written when main stood at 319.73 and would now measure other tracks' work). Each step that adds to it lists in its report, module by module from the bundle report, what of this track's code is loaded before the first paint and why it is needed there; the reviewer checks the list item by item. More than 2 kB: nobody raises the number, the list goes to the chain session. `apps/client/vite.config.ts` is not changed by this track. `packages/ui` exports the field form through its own path `@erp/ui/setting-field`, never through the index.
 
 **Verify.** On a loaded container a full `pnpm verify` takes up to 50 minutes (baseline 3,119 s, exit 1 with 4 failures on time only: `facts/baseline.md`). It runs once per step, detached, after the step's own tests pass. A step's gate accepts `Verify: exit 0`, or `Verify: exit 1, time limits under load only: <files>`: every failed case a time limit of the runner, in a file the step does not
 touch, 3 of 3 alone, with a line in `docs/DECISIONS.md`, confirmed from the log by the reviewer. By the ruling of the chain session one addition may stand at the end of that line, `; files.test.ts: its own time bound of 1 s`, for `packages/ads-wire-tiktok/test/harden/files.test.ts` alone. No other file, no other assertion. A reviewer who changed code runs the full verify again and writes the line in the review report; the gate checks it.
@@ -245,7 +245,7 @@ touch, 3 of 3 alone, with a line in `docs/DECISIONS.md`, confirmed from the log 
 | --- | --- | --- |
 | K1 Isolation | 0 leaks, `settings.module.list` covered | `pnpm accept:run --only kpi:k1,kpi:k2,kpi:k6 --strict` (S17); a suite stopped on time only is run to its end with `--gate` and stays recorded as not met |
 | K2 Permission matrix | 100 % | the same run (S17) |
-| K6 First load, navigation | first load at most 320 kB (limit 350), p95 at most 150 ms | the same run (S17); `pnpm bundle:report` in the steps |
+| K6 First load, navigation | first load at most main's own at the merged commit plus 2 kB (`autobuild/specs/TUI08/first-load.json`), never above 350, p95 at most 150 ms | the same run (S17); `pnpm bundle:report` in the steps |
 | KU1 Browser time added | at most 60 s (30 staff, 30 customer); the whole suite passes in three parts | Playwright's own report, added up by the gates of S04, S10 and S16; `pnpm accept:run --only test:e2e --strict` (S17) |
 | KU2 Accessibility | 0 serious or critical findings on 10 screens, 2 widths, 2 languages, and on one open staff drawer and the customer's confirm step | the new tests and `test:a11y` (S17); the other drawers and states: `accessProblems` in the component tests |
 | KU3 Amounts | every amount on a customer page is one the server sent (100 % of generated answers) | `apps/client/test/billing-change.test.tsx` (S13) |
