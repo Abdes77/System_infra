@@ -79,6 +79,32 @@ describe('personal-refused', () => {
     });
   });
 
+  it('personal refused: the real link hands the interceptor the path of the call', async () => {
+    const { createORPCClient } =
+      await vi.importActual<typeof import('@orpc/client')>('@orpc/client');
+    const { RPCLink } =
+      await vi.importActual<typeof import('@orpc/client/fetch')>('@orpc/client/fetch');
+    const asked: string[] = [];
+    const client = createORPCClient(
+      new RPCLink({
+        url: 'http://acme.test/api/rpc',
+        interceptors: (links[0]?.interceptors ?? []) as never,
+        fetch: async (request) => {
+          asked.push(new URL(request.url).pathname);
+          const json = { defined: true, code: 'NOT_FOUND', status: 404, message: 'Not found' };
+          return Response.json({ json }, { status: 404 });
+        },
+      }),
+    ) as unknown as Record<string, Record<string, () => Promise<unknown>>>;
+    const heard = vi.fn();
+    stop = onAppEvent('personal-refused', heard);
+    await expect(client.config?.resolved?.()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(heard).not.toHaveBeenCalled();
+    await expect(client.personal?.get?.()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(asked).toEqual(['/api/rpc/config/resolved', '/api/rpc/personal/get']);
+  });
+
   it('personal refused: every client of the app has the interceptor, a preview too', async () => {
     previewApiFor({ live: true });
     expect(links.length).toBeGreaterThan(1);

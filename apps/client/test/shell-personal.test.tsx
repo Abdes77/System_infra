@@ -340,4 +340,40 @@ describe('the shell and the personal layer', () => {
     await tick(120_000);
     expect(configReads()).toBe(2);
   });
+
+  it('shell personal: another user with other features and versions leads to one reading', async () => {
+    await mountApp();
+    // Answered at once: the reading is over before the shell compares what `me` says of B.
+    fake.api.config.resolved.mockResolvedValue(resolvedFor(null));
+    fake.api.me.get.mockResolvedValue(
+      meWith(['core'], { user: 'u2', permissionsVersion: 2, stage: 'restricted' }),
+    );
+    await tick(31_000);
+    expect(configReads()).toBe(2);
+    // From here B's own values are what the next answer is compared with.
+    fake.api.me.get.mockResolvedValue(
+      meWith(['core', ...LAYER], { user: 'u2', permissionsVersion: 2, stage: 'restricted' }),
+    );
+    await tick(31_000);
+    expect(configReads()).toBe(3);
+  });
+
+  it('shell personal: a configuration held for nobody known, or for another workspace, is dropped', async () => {
+    const { meQuery, queryClient } = await import('../src/api.ts');
+    const readMe = () => queryClient.fetchQuery({ ...meQuery(), staleTime: 0 });
+    const hold = () => queryClient.setQueryData(['config'], resolvedFor('Week of A') as never);
+    const held = () => queryClient.getQueryData(['config']);
+    hold();
+    await readMe();
+    expect(held()).toBeUndefined();
+    hold();
+    const other = meWith(['core', ...LAYER]);
+    fake.api.me.get.mockResolvedValue({ ...other, tenant: { ...other.tenant, id: 't2' } });
+    await readMe();
+    expect(held()).toBeUndefined();
+    // The same user of the same workspace keeps it.
+    hold();
+    await readMe();
+    expect(held()).toBeDefined();
+  });
 });
