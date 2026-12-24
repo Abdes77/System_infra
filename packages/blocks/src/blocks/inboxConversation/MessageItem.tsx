@@ -1,0 +1,264 @@
+// One message of the timeline: who, on which channel and when; the bubble; how far it got. What a
+// customer wrote is text and stays text: no markup, no links. The first words of an item are who
+// wrote and the channel, for a screen reader that reads the item alone.
+import { useTranslation } from '@erp/i18n';
+import { Badge, cn } from '@erp/ui';
+import { memo, type ReactNode, useId, useState } from 'react';
+import { SenderNotConfirmedIcon } from '../../icons.ts';
+import { ChannelIcon, channelName } from '../../inbox/channels.tsx';
+import type { KeyedType } from '../../inbox/keyed-type.ts';
+import { notSentKey } from '../../inbox/not-sent.ts';
+import type { InboxAttempt, InboxMessageItem } from '../../inbox.ts';
+import { type MessageView, messageView, sameMessage } from './timeline-model.ts';
+
+/** `delivery.*` of the catalog, but those with words of their own here. */
+const DELIVERY = ['stored', 'staged', 'queued', 'sending', 'sent', 'delivered', 'read'];
+const NOT_SENT = ['failed', 'skipped'];
+
+interface Clock {
+  time: Intl.DateTimeFormat;
+  full: Intl.DateTimeFormat;
+}
+// Making a format is slow and a long timeline needs it for every message.
+const clocks = new Map<string, Clock>();
+function clockOf(lang: string): Clock {
+  let clock = clocks.get(lang);
+  if (!clock) {
+    clock = {
+      time: new Intl.DateTimeFormat(lang, { timeStyle: 'short' }),
+      full: new Intl.DateTimeFormat(lang, { dateStyle: 'full', timeStyle: 'short' }),
+    };
+    clocks.set(lang, clock);
+  }
+  return clock;
+}
+
+/** The hour and minute; the day stands above, and the full time is given on hover. */
+function ClockTime({ iso }: { iso: string }) {
+  const { i18n } = useTranslation('inbox');
+  if (iso === '') return null;
+  const at = Date.parse(iso);
+  const { time, full } = clockOf(i18n.language);
+  return (
+    <time dateTime={iso} title={full.format(at)} className="tabular-nums">
+      {time.format(at)}
+    </time>
+  );
+}
+
+type Side = MessageView['side'];
+
+/** The line above a bubble. */
+function Meta({ who, channel, iso }: { who: ReactNode; channel: string | null; iso: string }) {
+  const { t } = useTranslation('inbox');
+  return (
+    <div className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+      {who}{' '}
+      {channel === null ? null : (
+        <span data-channel={channel} className="inline-flex items-center gap-1">
+          <ChannelIcon kind={channel} />
+          {channelName(t, channel)}
+        </span>
+      )}{' '}
+      <ClockTime iso={iso} />
+    </div>
+  );
+}
+
+const SIDE: Record<Side, string> = {
+  in: 'items-start',
+  out: 'items-end',
+};
+const BUBBLE: Record<Side | 'draft', string> = {
+  in: 'rounded-es-[4px] bg-muted text-foreground',
+  out: 'rounded-ee-[4px] bg-primary text-primary-foreground',
+  draft: 'rounded-ee-[4px] border border-dashed border-muted-foreground bg-card text-foreground',
+};
+const WIDTH = 'max-w-[85%] md:max-w-[70%]';
+
+function Bubble({ look, children }: { look: keyof typeof BUBBLE; children: ReactNode }) {
+  return (
+    <div
+      data-slot="inbox-bubble"
+      className={cn(
+        'flex min-w-0 flex-col gap-1 rounded-[12px] px-3.5 py-2.5 text-sm leading-[1.45]',
+        WIDTH,
+        BUBBLE[look],
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Text as it was written; its own direction, whatever the page's. */
+function PlainText({ className, children }: { className?: string; children: string }) {
+  return (
+    <p dir="auto" className={cn('break-words whitespace-pre-wrap', className)}>
+      {children}
+    </p>
+  );
+}
+
+/** The mark of an e-mail whose sender's address could not be confirmed; a press explains it. */
+function SenderNotConfirmed() {
+  const { t } = useTranslation('inbox');
+  const [open, setOpen] = useState(false);
+  const hint = useId();
+  return (
+    <div data-slot="sender-not-confirmed" className={cn('flex flex-col items-start gap-1', WIDTH)}>
+      <Badge asChild variant="outline">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={hint}
+          aria-describedby={hint}
+          className="min-h-6 cursor-pointer outline-none [&>svg]:size-3.5"
+          onClick={() => setOpen(!open)}
+        >
+          <SenderNotConfirmedIcon aria-hidden="true" focusable="false" />
+          {t('conversation.senderNotConfirmed')}
+        </button>
+      </Badge>
+      <p id={hint} hidden={!open} className="text-xs text-muted-foreground">
+        {t('conversation.senderNotConfirmedHint')}
+      </p>
+    </div>
+  );
+}
+
+function Delivery({ view }: { view: MessageView }) {
+  const { t } = useTranslation('inbox');
+  const { delivery, errorCode } = view;
+  if (delivery === null) return null;
+  // Every other skipped message has a code: this is a draft that was discarded or replaced, and
+  // whose record is still there.
+  if (delivery === 'skipped' && errorCode === null) {
+    return (
+      <p data-delivery={delivery} className="text-xs text-muted-foreground">
+        {t('ai.draftDiscarded')}
+      </p>
+    );
+  }
+  if (NOT_SENT.includes(delivery)) {
+    const reason = notSentKey(errorCode);
+    // The channel gave no answer: that it was not sent is not known either.
+    const isUnknown = reason === 'notSent.send_failed';
+    return (
+      <p data-delivery={delivery} className={cn('text-end text-xs text-muted-foreground', WIDTH)}>
+        <span className={cn('font-semibold', isUnknown ? 'text-foreground' : 'text-destructive')}>
+          {t(isUnknown ? 'reply.unknown' : 'notSent.title')}
+        </span>{' '}
+        {t(reason)}
+      </p>
+    );
+  }
+  // A state this version does not know is left out.
+  if (!DELIVERY.includes(delivery)) return null;
+  return (
+    <p data-delivery={delivery} className="text-xs text-muted-foreground">
+      {t(`delivery.${delivery}`)}
+    </p>
+  );
+}
+
+function Who({ view, name }: { view: MessageView; name: string | undefined }) {
+  const { t } = useTranslation('inbox');
+  const { author } = view;
+  if (view.draft) return <Badge variant="signal">{t('ai.draft')}</Badge>;
+  if (author === null) return null;
+  if (author === 'ai') return <Badge variant="signal">{t('ai.badge')}</Badge>;
+  const text = (author === 'member' && name) || t(`conversation.author.${author}`);
+  return <span className="font-medium text-foreground">{text}</span>;
+}
+
+export interface MessageItemProps {
+  item: InboxMessageItem;
+  message: KeyedType;
+  /** The kind of the message's channel; null when nothing tells it. */
+  channel: string | null;
+  /** The name of the member who wrote it, once it is known. */
+  name: string | undefined;
+}
+
+/** Drawn again only when what it shows changed: a long timeline has hundreds. */
+export const MessageItem = memo(
+  function MessageItem({ item, message, channel, name }: MessageItemProps) {
+    const { t } = useTranslation('inbox');
+    const view = messageView(item, message, channel);
+    return (
+      <li
+        data-message-id={item.row.id}
+        data-side={view.side}
+        className={cn('flex min-w-0 flex-col gap-1', SIDE[view.side])}
+      >
+        <Meta who={<Who view={view} name={name} />} channel={channel} iso={view.sentAt} />
+        <Bubble look={view.draft ? 'draft' : view.side}>
+          {view.subject ? (
+            <PlainText className="font-semibold">
+              {t('conversation.subject', { subject: view.subject })}
+            </PlainText>
+          ) : null}
+          {view.body ? (
+            <PlainText>{view.body}</PlainText>
+          ) : (
+            <p className="italic">{t(view.hasFiles ? 'files.file' : 'conversation.noText')}</p>
+          )}
+        </Bubble>
+        {view.senderNotConfirmed ? <SenderNotConfirmed /> : null}
+        <Delivery view={view} />
+      </li>
+    );
+  },
+  (a, b) =>
+    a.message === b.message &&
+    a.channel === b.channel &&
+    a.name === b.name &&
+    sameMessage(a.item, b.item),
+);
+
+/** A press the server has not confirmed. */
+export const AttemptItem = memo(function AttemptItem({
+  attempt,
+  channel,
+  name,
+}: {
+  attempt: InboxAttempt;
+  channel: string | null;
+  name: string | undefined;
+}) {
+  const { t } = useTranslation('inbox');
+  const { input, state } = attempt;
+  const text = 'text' in input ? input.text : (input.template.preview ?? input.template.name);
+  return (
+    <li
+      data-attempt={state}
+      // The member's own words are read when the server's message takes this one's place; that
+      // nobody knows whether they went out is said at once.
+      aria-live={state === 'sending' ? 'off' : undefined}
+      className={cn('flex min-w-0 flex-col gap-1', SIDE.out)}
+    >
+      <Meta
+        who={
+          <span className="font-medium text-foreground">
+            {name ?? t('conversation.author.member')}
+          </span>
+        }
+        channel={channel}
+        iso={attempt.at}
+      />
+      <Bubble look="out">
+        <PlainText>{text}</PlainText>
+      </Bubble>
+      <p
+        key={state}
+        className={cn(
+          'text-xs',
+          state === 'unknown' ? 'font-semibold text-foreground' : 'text-muted-foreground',
+        )}
+      >
+        {t(`reply.${state}`)}
+      </p>
+    </li>
+  );
+});

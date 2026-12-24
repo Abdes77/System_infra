@@ -230,6 +230,7 @@ describe('the three blocks before their data layers', () => {
   });
 
   const LEAD = '0190a2c4-0000-7000-8000-0000000000a1';
+  const never = () => new Promise<never>(() => {});
   const BLOCKS: {
     type: string;
     slot: string;
@@ -255,7 +256,8 @@ describe('the three blocks before their data layers', () => {
       slot: 'inbox-conversation-block',
       ns: 'inbox',
       feature: 'inbox.core',
-      client: { inbox: {} },
+      // Built (TUI17S07), so it reads: these calls have not been answered yet.
+      client: { inbox: { leads: { timeline: never }, conversations: { list: never } } },
       settings: { leadId: { value: LEAD } },
       gone: [
         { lead: false },
@@ -292,7 +294,11 @@ describe('the three blocks before their data layers', () => {
     };
     const shown = (host: HTMLElement) => {
       const section = host.querySelector(`[data-slot="${slot}"]`);
-      expect(section?.getAttribute('role')).toBe('status');
+      // The block, or the one part of it that is loading.
+      expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+      expect(section?.closest('[role="status"]') ?? section?.querySelector('[role="status"]')).toBe(
+        host.querySelector('[role="status"]'),
+      );
       return { state: section?.getAttribute('data-state'), text: section?.textContent };
     };
 

@@ -1,0 +1,135 @@
+// Where the timeline stands (TUI17, QU17.8): the newest message in view on opening, what is being
+// read stays where it is when older messages come in above it or a new one below, and at the end
+// the view follows. The place is put right before the browser paints; the browser's own scroll
+// anchoring is switched off, because Safari has none and two corrections would add up.
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { hasNew } from './timeline-model.ts';
+
+/** So near the end the view counts as standing at it, in pixels. */
+const AT_END = 24;
+/** So near the top the older messages are asked for. */
+const NEAR_TOP = 160;
+
+/** The index of the first of `count` rows, stacked in order, that ends below `y`; -1: none. */
+export function firstBelow(count: number, endOf: (index: number) => number, y: number): number {
+  let low = 0;
+  let high = count;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (endOf(middle) > y) high = middle;
+    else low = middle + 1;
+  }
+  return low < count ? low : -1;
+}
+
+interface Place {
+  /** The view stands at the end and follows what comes. */
+  following: boolean;
+  /** The first message in view and where it stood in the content. */
+  row: HTMLElement | null;
+  top: number;
+  /** The distance to the end of the content: for when that message is gone. */
+  fromEnd: number;
+}
+
+/** Where the view stands; a message holds the place better than a day, which may move up. */
+function placeOf(view: HTMLElement, list: HTMLElement): Place {
+  const rows = list.children as HTMLCollectionOf<HTMLElement>;
+  const end = (index: number) => {
+    const row = rows[index] as HTMLElement;
+    return row.offsetTop + row.offsetHeight;
+  };
+  let at = firstBelow(rows.length, end, view.scrollTop);
+  while (at >= 0 && at < rows.length && rows[at]?.dataset.messageId === undefined) at += 1;
+  const row = rows[at] ?? null;
+  const fromEnd = view.scrollHeight - view.scrollTop;
+  return {
+    following: fromEnd - view.clientHeight <= AT_END,
+    row,
+    top: row?.offsetTop ?? 0,
+    fromEnd,
+  };
+}
+
+export interface TimelineScroll {
+  /** The element that scrolls; it is positioned, so that rows are measured from it. */
+  view: RefObject<HTMLDivElement | null>;
+  /** The list of rows in it; a message's element carries `data-message-id`. */
+  list: RefObject<HTMLOListElement | null>;
+  onScroll(): void;
+  /** Something new came while the member reads further up. */
+  behind: boolean;
+  toEnd(): void;
+}
+
+export function useTimelineScroll(input: {
+  /** The messages' ids, oldest first; the same array while they are the same. */
+  ids: readonly string[];
+  /** The newest press that has no answer: the view goes to it when it is new. */
+  attempt: string | null;
+  hasOlder: boolean;
+  loadOlder(): void;
+}): TimelineScroll {
+  const view = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const place = useRef<Place>({ following: true, row: null, top: 0, fromEnd: 0 });
+  const shown = useRef<{ ids: readonly string[]; attempt: string | null }>(null);
+  /** The oldest message when older ones were last asked for by the scroll: once for each. */
+  const askedAbove = useRef<string>(undefined);
+  const [behind, setBehind] = useState(false);
+  const latest = useRef(input);
+  latest.current = input;
+
+  /** Remembers the place, and reads on when its top is in view. */
+  const look = useCallback((): void => {
+    // Not on the screen (another tab of the page): there is no place.
+    if (!view.current || !list.current || view.current.clientHeight === 0) return;
+    place.current = placeOf(view.current, list.current);
+    if (place.current.following) setBehind(false);
+    const { ids, hasOlder, loadOlder } = latest.current;
+    const oldest = ids[0] ?? '';
+    if (!hasOlder || view.current.scrollTop > NEAR_TOP || askedAbove.current === oldest) return;
+    askedAbove.current = oldest;
+    loadOlder();
+  }, []);
+
+  /** Puts the place right after the content or the size changed. */
+  const settle = useCallback((): void => {
+    const el = view.current;
+    if (!el || el.clientHeight === 0) return;
+    const { following, row, top, fromEnd } = place.current;
+    if (following) el.scrollTop = el.scrollHeight;
+    else if (row?.isConnected) {
+      const moved = row.offsetTop - top;
+      if (moved !== 0) el.scrollTop += moved;
+    } else el.scrollTop = el.scrollHeight - fromEnd;
+    look();
+  }, [look]);
+
+  const { ids, attempt } = input;
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = { ids, attempt };
+    if (before && attempt !== null && attempt !== before.attempt) place.current.following = true;
+    else if (before && !place.current.following && hasNew(before.ids, ids)) setBehind(true);
+    settle();
+  });
+  // A picture that arrives, a window that turns, a tab that is opened.
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !view.current || !list.current) return;
+    const observer = new ResizeObserver(settle);
+    observer.observe(view.current);
+    observer.observe(list.current);
+    return () => observer.disconnect();
+  }, [settle]);
+
+  const toEnd = useCallback((): void => {
+    place.current.following = true;
+    settle();
+    setBehind(false);
+    // The button that was pressed goes away.
+    view.current?.focus({ preventScroll: true });
+  }, [settle]);
+
+  return { view, list, onScroll: look, behind, toEnd };
+}

@@ -1,34 +1,158 @@
-// The block `inboxConversation` in the page. NOT FINISHED: TUI17S07 to S12 build the timeline, the
-// reply, the header, the templates, the files and the AI, and read `leadId` and the slot `subject`.
-// Until then the block says only what is already true: the inbox is not available here, a type or
-// field it needs is not there for this member, or loading.
+// The block `inboxConversation` in the page: everything said with one lead. This file holds the
+// frame, in the order header, slot `subject`, timeline, reply; and the states in which there is
+// nothing to frame. The header (TUI17S09) and the reply (TUI17S08) are not built yet.
 import { useTranslation } from '@erp/i18n';
+import { Skeleton } from '@erp/ui';
+import { type ReactNode, useMemo } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { usePageScope } from '../../hooks.ts';
-import { keyedType, REQUIRED_FIELD_KEYS } from '../../inbox/keyed-type.ts';
-import { useInbox } from '../../inbox.ts';
+import { ChangeRights } from '../../inbox/rights.tsx';
+import { Empty, LoadError, MissingFields, NoRight, NotSetUp } from '../../inbox/States.tsx';
+import { type InboxAccess, useInbox } from '../../inbox.ts';
+import { resolveRecordId } from '../form/model.ts';
 import type { InboxConversationSettings } from './settings.ts';
+import { Timeline } from './Timeline.tsx';
+import { type ConversationFields, conversationFields, refusedState } from './timeline-model.ts';
 
-/** The record types the conversation is made of. */
-const TYPES = ['lead', 'inbox_message', 'inbox_conversation'] as const;
+type State =
+  | 'unavailable'
+  | 'missingFields'
+  | 'notFound'
+  | 'noRight'
+  | 'notSetUp'
+  | 'error'
+  | 'loading'
+  | 'ready';
 
-export default function InboxConversationBlock({ id }: BlockProps<InboxConversationSettings>) {
-  const { t } = useTranslation('inbox');
-  const { recordTypes } = usePageScope();
-  const inbox = useInbox();
-  const complete = TYPES.every(
-    (key) => keyedType(recordTypes, key, REQUIRED_FIELD_KEYS[key], [])?.missing.length === 0,
-  );
-  const state = !inbox ? 'unavailable' : complete ? 'loading' : 'missingFields';
+/** The states that are one sentence; an error says itself, and loading only the timeline's part. */
+const SENTENCES: readonly State[] = [
+  'unavailable',
+  'missingFields',
+  'notFound',
+  'noRight',
+  'notSetUp',
+];
+
+function Block({ id, state, children }: { id: string; state: State; children: ReactNode }) {
   return (
     <section
       data-slot="inbox-conversation-block"
       data-block-id={id}
       data-state={state}
-      role="status"
-      className="text-muted-foreground text-sm"
+      role={SENTENCES.includes(state) ? 'status' : undefined}
+      className="min-w-0"
     >
-      {t(state)}
+      {children}
     </section>
+  );
+}
+
+/** The timeline before its first answer: bubbles on both sides. */
+function LoadingTimeline() {
+  const { t } = useTranslation('inbox');
+  return (
+    <div role="status" className="flex flex-col gap-2.5">
+      <span className="sr-only">{t('loading')}</span>
+      <Skeleton className="h-10 w-3/5 rounded-[12px]" />
+      <Skeleton className="h-16 w-1/2 self-end rounded-[12px]" />
+      <Skeleton className="h-10 w-2/5 rounded-[12px]" />
+    </div>
+  );
+}
+
+function Conversation({
+  id,
+  leadId,
+  inbox,
+  fields,
+  subject,
+}: {
+  id: string;
+  leadId: string;
+  inbox: InboxAccess;
+  fields: ConversationFields;
+  subject: ReactNode;
+}) {
+  const { t } = useTranslation('inbox');
+  const timeline = inbox.useTimeline(leadId);
+  const { items: conversations } = inbox.useConversations(leadId);
+
+  if (timeline.status === 'error') {
+    const state = refusedState(timeline.error);
+    return (
+      <Block id={id} state={state}>
+        {state === 'notFound' ? (
+          <Empty text={t('conversation.notFound')} />
+        ) : state === 'noRight' ? (
+          <NoRight />
+        ) : state === 'notSetUp' ? (
+          <NotSetUp mayCustomize={inbox.mayCustomize} />
+        ) : (
+          <LoadError onRetry={timeline.refetch} />
+        )}
+      </Block>
+    );
+  }
+  const loading = timeline.status === 'pending';
+  return (
+    <Block id={id} state={loading ? 'loading' : 'ready'}>
+      <div className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 text-card-foreground md:p-5">
+        {/* Without content, also when its blocks draw nothing, it takes no room. */}
+        <div data-slot="inbox-subject" className="min-w-0 empty:hidden">
+          {subject}
+        </div>
+        {loading ? (
+          <LoadingTimeline />
+        ) : (
+          <Timeline timeline={timeline} conversations={conversations} fields={fields} />
+        )}
+      </div>
+    </Block>
+  );
+}
+
+export default function InboxConversationBlock({
+  id,
+  settings,
+  slots,
+}: BlockProps<InboxConversationSettings>) {
+  const { t } = useTranslation('inbox');
+  const { recordTypes, scope } = usePageScope();
+  const inbox = useInbox();
+  const fields = useMemo(() => conversationFields(recordTypes), [recordTypes]);
+  const leadId = resolveRecordId(settings.leadId, scope);
+
+  if (!inbox) {
+    return (
+      <Block id={id} state="unavailable">
+        <Empty text={t('unavailable')} />
+      </Block>
+    );
+  }
+  if (!fields) {
+    return (
+      <Block id={id} state="missingFields">
+        <MissingFields />
+      </Block>
+    );
+  }
+  if (!leadId) {
+    return (
+      <Block id={id} state="notFound">
+        <Empty text={t('conversation.notFound')} />
+      </Block>
+    );
+  }
+  // Another lead is another conversation: nothing of the one before is kept.
+  return (
+    <ChangeRights key={leadId}>
+      <Conversation
+        id={id}
+        leadId={leadId}
+        inbox={inbox}
+        fields={fields}
+        subject={slots?.subject}
+      />
+    </ChangeRights>
   );
 }

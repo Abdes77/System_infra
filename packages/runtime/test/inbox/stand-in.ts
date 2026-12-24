@@ -83,6 +83,8 @@ interface Message {
   conversationId: string;
   delivery: NonNullable<InboxMessageItem['deliveryState']>;
   files: InboxFile[];
+  /** Undefined: the answer does not have the member, as before the column exists. */
+  senderProven: boolean | null | undefined;
 }
 interface Lead {
   row: RecordRow;
@@ -214,6 +216,7 @@ export function createStandIn(options: StandInOptions = {}) {
     conversationId: m.conversationId,
     channel: conversations.get(m.conversationId)?.thread?.kind ?? null,
     deliveryState: { ...m.delivery },
+    ...(m.senderProven === undefined ? {} : { senderProven: m.senderProven }),
   });
 
   // ---------- the state's own changes ----------
@@ -239,13 +242,15 @@ export function createStandIn(options: StandInOptions = {}) {
 
   interface NewMessage {
     direction: 'in' | 'out';
-    author: 'customer' | 'member' | 'ai';
+    author: 'customer' | 'member' | 'ai' | 'system';
     body: string;
     state: string;
     /** When it was sent; now by default. */
     at?: number;
     template?: { name: string; language: string };
     files?: InboxFile[];
+    /** Whether the address of an incoming e-mail was confirmed. */
+    senderProven?: boolean | null;
   }
   const addMessage = (conversationId: string, m: NewMessage): Message => {
     const conversation = conversations.get(conversationId);
@@ -283,6 +288,7 @@ export function createStandIn(options: StandInOptions = {}) {
         failedAt: null,
       },
       files,
+      senderProven: m.senderProven,
     };
     messages.set(message.row.id, message);
     // A draft is not a message of the conversation yet.
