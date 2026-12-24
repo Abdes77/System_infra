@@ -11192,3 +11192,12 @@ Chain C, order 263. Rule 4 of `determineTax` (`packages/tax/src/determine.ts`; a
 - The exact comparisons in `determine.test.ts` and `sale-run.ts` now also compare the warnings; no other row changed.
 
 `packages/country-packs/src` needs no change: `findTaxCode` gives the lookup, and nothing there builds the input. `fast-check` (MIT, already in the catalog) is a new development dependency of `@erp/tax`. No frozen contract covers these functions.
+
+## Chain C's bundle 1 (24 December 2026)
+
+Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 201 (VAT rule 4) joined on `claude/chain-c-bundle-1`, which starts at main 60cd040ec, by three merges, so that every commit of the three stays.
+
+- Conflicts were added lines in `autobuild/FINDINGS.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md` and `docs/OPEN_QUESTIONS.md`; both sides are kept. The four lines of the repair of T15P stand in the list they were written in, before main's later lines. Every file both sides changed was counted line by line against its base (order 250): no line of main is gone except the one below.
+- `docs/OPEN_QUESTIONS.md`: 200 carried the first D12, which main replaced on 24 December; main's stands. Its count of open questions was 48 in main, 38 in 200 and 39 in 201; it is 50, counted from the list (main's 48, C15-1 and C15T-1).
+- `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
+- Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
