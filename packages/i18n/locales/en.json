@@ -72,6 +72,12 @@
       "saveFailed": "The change could not be saved. Try again.",
       "conflict": "Someone else changed this setting. The page shows the newest values."
     },
+    "chat": {
+      "menu": "AI chat",
+      "title": "AI chat",
+      "loading": "Loading the AI chat…",
+      "notInPlan": "The AI chat is not part of this workspace's plan. Ask your administrator."
+    },
     "search": "Search",
     "refreshRequired": "A new version is available. Refresh to continue.",
     "refresh": "Refresh",

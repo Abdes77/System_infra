@@ -191,6 +191,23 @@ const builderRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <BuilderPage />),
 });
 
+// The AI chat is a chunk of its own; its loader also loads the code of the chat block.
+const LazyChatPage = pageChunk(
+  () => import('./views/chat'),
+  (m) => m.ChatPage,
+);
+const ChatPending = chunkPending('shell', 'chat.loading');
+
+const chatRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/chat',
+  // The page's chunk and the block's code before the page shows (QNAV2.1).
+  gcTime: 0,
+  loader: () => LazyChatPage.load(registry),
+  pendingComponent: ChatPending,
+  component: () => (isAppHost() ? <NotFound /> : <LazyChatPage registry={registry} />),
+});
+
 const membersRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/members',
@@ -356,6 +373,7 @@ export const router = createRouter({
       indexRoute,
       pageRoute,
       builderRoute,
+      chatRoute,
       membersRoute,
       staffAccessRoute,
       navigationSettingsRoute,

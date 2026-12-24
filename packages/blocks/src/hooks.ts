@@ -609,6 +609,14 @@ export interface PageScope {
   setVariable(name: string, value: ScopeValue): void;
 }
 
+/** Opens records at the page of the user's app that shows their type. */
+export interface RecordOpener {
+  /** The address of the record's page; null when no page the user can open shows the type. */
+  hrefOf(typeId: string, id: string): string | null;
+  /** Opens it over what is open, which stays; does nothing when `hrefOf` is null. */
+  open(typeId: string, id: string): void;
+}
+
 /**
  * What the runtime provides. The `use*` members are React hooks and follow the hook rules; the
  * block-facing hooks of this module call them and add nothing.
@@ -621,6 +629,8 @@ export interface BlockRuntime {
    * none. A query with a `viewId` reads only a view listed here.
    */
   views?: readonly ResolvedView[];
+  /** The record types and fields the user sees, on an open page or not. */
+  recordTypes?: readonly ResolvedRecordType[];
   /**
    * The data sources of the user's configuration (`ResolvedConfig.dataSources`) and their rows;
    * absent without the feature `datasources.core` or its client.
@@ -641,6 +651,8 @@ export interface BlockRuntime {
   useLabels(typeId: string, ids: readonly string[]): LabelsState;
   useAction(): ActionRunner;
   usePageScope(): PageScope;
+  /** Opens a record at the page that shows it, on an open page or not. */
+  useRecordOpener?(): RecordOpener;
   /** CSV import and export; absent when the tenant does not have the feature `records.csv`. */
   csv?: CsvTransfer;
   /** The chat's question runner; absent when the tenant does not have the feature `ai.chat`. */
@@ -708,6 +720,19 @@ export function useTotals(query: TotalsQuery | ViewTotalsQuery): TotalsState {
 export function useView(viewId: string): ResolvedView | null {
   const views = useBlockRuntime('useView').views;
   return views?.find((v) => v.id === viewId) ?? null;
+}
+const NO_RECORD_TYPES: readonly ResolvedRecordType[] = Object.freeze([]);
+/**
+ * The record types and fields the user sees, for a block that may stand outside an open page
+ * (`usePageScope` throws there); none when the runtime has none.
+ */
+export function useRecordTypes(): readonly ResolvedRecordType[] {
+  return useBlockRuntime('useRecordTypes').recordTypes ?? NO_RECORD_TYPES;
+}
+/** Opens a record at the page that shows its type; `null` when the runtime opens none. */
+export function useRecordOpener(): RecordOpener | null {
+  const runtime = useBlockRuntime('useRecordOpener');
+  return runtime.useRecordOpener ? runtime.useRecordOpener() : null;
 }
 /** A data source of the user's configuration by its id; null when the runtime has none. */
 export function useDataSource(dataSourceId: string): ResolvedDataSource | null {

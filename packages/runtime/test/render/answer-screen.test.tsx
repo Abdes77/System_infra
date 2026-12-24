@@ -14,6 +14,8 @@ import {
   useAsk,
   useCsv,
   usePrint,
+  useRecordOpener,
+  useRecordTypes,
   useReports,
   useTimeline,
 } from '@erp/blocks';
@@ -647,6 +649,22 @@ describe('AnswerScreen', () => {
     expect(all(host, NO_ACTIVE)).toEqual([]);
     expect(all(host, 'em, code')).toEqual([]);
     expect(words(host, 'h1')).toEqual([text]);
+  });
+
+  it('gives a block no opener of records and no record types, which a page gives it', async () => {
+    const seen: { opener: boolean; types: number }[] = [];
+    const registry = standardWith(
+      own('figure', () => {
+        seen.push({ opener: useRecordOpener() !== null, types: useRecordTypes().length });
+        return <p>probe</p>;
+      }),
+    );
+    await draw(screenOf(node('figure', {})), { registry });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((s) => s.opener || s.types > 0)).toEqual([]);
+    await app?.unmount();
+    await drawPage(node('figure', {}), registry);
+    expect(seen.at(-1)).toEqual({ opener: true, types: fixture.recordTypes.length });
   });
 
   it('shows hostile labels as the words they are', async () => {

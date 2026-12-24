@@ -219,6 +219,18 @@ export function TenantShell() {
         }
         user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
         userMenu={[
+          // The one entry of the AI chat. After track TUI01 it becomes a shell entry of its own:
+          // `registerShellEntries` with `place: 'user'` in `packages/server/src/procedures/ai.ts`
+          // and the page file `apps/client/src/screens/chat.tsx`.
+          ...(me.data.features.includes('ai.chat')
+            ? [
+                {
+                  key: 'chat',
+                  label: t('shell:chat.menu'),
+                  onSelect: () => router.navigate({ to: '/chat' }),
+                },
+              ]
+            : []),
           ...(me.data.features.includes('builder') && canOpenBuilder(me.data.grants)
             ? [
                 {

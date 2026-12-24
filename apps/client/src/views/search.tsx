@@ -4,6 +4,7 @@
 // block whose record comes from one of the page's parameters). Every row, and every field in
 // it, is what the API returned: nothing is filtered or added here.
 import { text, useTranslation } from '@erp/i18n';
+import { recordPageOf } from '@erp/runtime';
 import { Input, inAppHref } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
@@ -19,35 +20,14 @@ type Row = Awaited<ReturnType<typeof api.records.search>>['rows'][number];
 const DEBOUNCE_MS = 250;
 const MIN_CHARS = 2;
 
-/** The nodes of a page tree (blocks and everything inside their settings and slots), deepest last. */
-function* nodes(value: unknown): Generator<Record<string, unknown>> {
-  if (Array.isArray(value)) {
-    for (const item of value) yield* nodes(item);
-  } else if (typeof value === 'object' && value !== null) {
-    yield value as Record<string, unknown>;
-    for (const item of Object.values(value)) yield* nodes(item);
-  }
-}
-
 /**
  * The address of the page that shows a record of `typeId`: a page with a `detail` block of that
  * type whose `recordId` is a parameter of the page. Null when the workspace has no such page.
  */
 export function detailHref(pages: readonly Page[], typeId: string, id: string): string | null {
-  for (const page of pages) {
-    for (const node of nodes(page.root)) {
-      if (node.type !== 'detail') continue;
-      const settings = node.settings as
-        | { typeId?: unknown; recordId?: { var?: unknown } }
-        | undefined;
-      const variable = settings?.recordId?.var;
-      if (settings?.typeId !== typeId || typeof variable !== 'string') continue;
-      const name = variable.startsWith('page.') ? variable.slice(5) : '';
-      if (name === '' || !page.params.some((p) => p.name === name)) continue;
-      return `/p/${encodeURIComponent(page.id)}?${encodeURIComponent(name)}=${encodeURIComponent(id)}`;
-    }
-  }
-  return null;
+  const page = recordPageOf(pages, typeId);
+  if (!page) return null;
+  return `/p/${encodeURIComponent(page.pageId)}?${encodeURIComponent(page.param)}=${encodeURIComponent(id)}`;
 }
 
 /** What a result is called: the label field of its type, else its first text value, else its id. */
