@@ -19,7 +19,7 @@ through everything the product keeps or prints finds no value of that file outsi
 
 - packages/server/test/intake/{whole-path,no-values}.test.ts, packages/server/test/isolation/intake-cases/answers.ts (new),
   isolation/intake.test.ts (everything mounted, the switch `INTAKE_CASES` gone)
-- .env.example: remove the `INTAKE_CASES` line that TIMPS1S03 added, with its comment
+- .env.example: remove the `INTAKE_CASES` line that TIMPS1S03 added, with its comment; add the two lines of the limits. packages/server/test/intake/collect.test.ts (their tests)
 - packages/server-admin/test/restore/intake.test.ts (added cases)
 - packages/server/src/intake/**, packages/server/src/jobs/intake-*.ts, packages/server/src/procedures/intake/**: only to repair what these tests show
 
@@ -34,6 +34,12 @@ through everything the product keeps or prints finds no value of that file outsi
 - The other files of `packages/server/test/isolation/intake-cases/`.
 
 ## Interfaces
+
+- **The limits of one file** (condition of the chain session, 24 December 2026, for keeping them above those that docs/ARCHITECTURE.md 6k names for a server). The most cells (1,500,000) and the most rows
+  (250,000) of one file stand in **one** named place of the server and nowhere else as a literal. Both can be lowered without a change of code, by two plain variables of the worker (not secret, two lines in
+  `.env.example`, read as its other positive integers are): no value, or one that is no positive whole number, gives the default, and nothing stops the process from starting; a value above the default counts as the
+  default. What holds is the least of the variable, the project's limit and the reader's. Tests, each with a lowered limit and a small file: exactly at the limit is accepted and one more is refused with its named
+  code, for cells and for rows; no value and a senseless value give the default. The large measures stay in `collect.slow.test.ts`.
 
 - `plan.propose` without `goOn` starts a run (S08a); the plan is there when the run is `done`. So the path below runs that job too, and its `cursor`, `progress`, `counts`,
   audit entries and events are searched for leaked values like those of a collect.
@@ -81,13 +87,18 @@ raised limit. Report `Added to verify, whole track: <s> s`.
 
 - Preview, load, report, undo; the independent review (S11).
 
+## Note for the reviewer
+
+A review runs the step's own tests and tries to break them: take a condition out, see a test fail, put it back. Follow each new procedure and function to all its callers.
+The review report lists what you ran, what you tried and what you only read, also when you change no code.
+
 ## Your full run and the gate
 
-The gate does not run the whole `pnpm verify` (it takes 1,150 to 1,370 s here; `autobuild/CHAIN_C.md`
+The gate does not run the whole `pnpm verify` (it takes about 2,100 s here since the merges of 24 December 2026; `autobuild/CHAIN_C.md`
 difference 8). It runs the checks named in "Done when" and typecheck, lint and check. You run the whole one
 yourself, once, after your last change of code:
 
-- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end.
+- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end, with nothing else running beside it.
 - At its end, before any `--only` run empties the folder:
   `cp .tmp/verify/vitest.json .tmp/timps1-verify-TIMPS1S10c.json`.
 - One line of your report: `Verify: exit 0 in <s> s`, with the seconds measured. No other form is accepted and no failing

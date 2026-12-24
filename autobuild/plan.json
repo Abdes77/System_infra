@@ -2565,11 +2565,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "grep -qE '^## Intake core \\(track TIMPS1\\)' docs/ARCHITECTURE.md && grep -qE '^## Ask whether an import made a record' docs/HOWTO.md && grep -qE '^## Add a source of an import' docs/HOWTO.md && grep -qE '^## Imports \\(track TIMPS1\\)' docs/HUMAN_TODO.md && grep -qE '^## Final build, track TIMPS1' docs/BUILD_REPORT.md && grep -qE '^- TIMPS1S12:.* [0-9.,]+ s.*difference 5.*difference 8' docs/DECISIONS.md && grep -qE 'TIMPS1.*KIMP17' docs/KPI_LOG.md && grep -qE '^\\| TIMPS1 \\|' autobuild/UI_DEFERRED.md",
+          "cmd": "grep -qE '^## Intake core \\(track TIMPS1\\)' docs/ARCHITECTURE.md && grep -qE '^## Ask whether an import made a record' docs/HOWTO.md && grep -qE '^## Add a source of an import' docs/HOWTO.md && grep -qE '^## Imports \\(track TIMPS1\\)' docs/HUMAN_TODO.md && grep -qE '^## Final build, track TIMPS1' docs/BUILD_REPORT.md && grep -qE '^- TIMPS1S12:.* [0-9.,]+ s.*difference 5.*difference 8' docs/DECISIONS.md && grep -qE 'TIMPS1.*KIMP17' docs/KPI_LOG.md",
           "timeout_s": 30
         },
         {
-          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S12 KPIs: Before: Deploy: \"Deleted files:\" \"For the chain session:\" \"Not verified:\"",
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S12 KPIs: Before: Deploy: \"Deleted files:\" \"For the chain session:\" \"Not verified:\" \"Screens owed:\"",
           "timeout_s": 60
         },
         {

@@ -49,6 +49,13 @@ files are. A run that fails or is cut leaves the earlier plan as it was.
 - **TIMPK as merged (chain session, 23 December 2026)**: a known kind fills a field only when the column has no header; a named, unknown header
   comes back `column_unmatched`. A two-digit birthday year and a number column with an unproven thousands or decimal sign come back open.
   `applyPlan` reads a plan as fixed after its first call: change a copy, never the plan itself.
+- **From S07** (autobuild/reports/TIMPS1S07.md and .review.md): `savePlan` judges no plan, so call `checkPlan` first; it refuses while a run is active, and the job saves inside its own active
+  run: except exactly that run, and test that any other active run still refuses.
+- **TIMPA's repaired `proposePlan` is in the tree** (merge of cd799445b; `packages/intake/src/{propose,shapes}.ts`). A money column can come back `column_unmatched` for its header alone (a currency
+  in doubt, or a scale such as thousands); a header of over 10,000 signs gives no field; a plan may hold `currency: { fixed }` that is **not** the workspace's.
+  Test through the job: a foreign fixed currency stays in the plan as proposed, through `plan.save` and `plan.get`, with nothing converted; a money column with such a header
+  stays an open question and is in no field of the plan.
+
 **Migration 4005** widens `intake_runs_kind_check` by `propose` (drop and add, as the comment in 4000 foresees) and adds `intake_projects.plan_checks jsonb not null default '[]'` (what S08 fills; a new proposal
 and a new collect empty it, like `plan_to_ask`). `RunKind`, the contract's list,
 the schema and `RUN_JOBS` follow, so that cancel, the sweep's question to a stuck run and the restore hook know the new kind. Test each of the three.
@@ -96,13 +103,18 @@ targets, dictionary, hints, types? })` over the `ready` objects with their store
 
 - The model, `goOn`, `useAi`, `ai.sends` (S08); profiles (TIMPP); screens.
 
+## Note for the reviewer
+
+A review runs the step's own tests and tries to break them: take a condition out, see a test fail, put it back. Follow each new procedure and function to all its callers.
+The review report lists what you ran, what you tried and what you only read, also when you change no code.
+
 ## Your full run and the gate
 
-The gate does not run the whole `pnpm verify` (it takes 1,150 to 1,370 s here; `autobuild/CHAIN_C.md`
+The gate does not run the whole `pnpm verify` (it takes about 2,100 s here since the merges of 24 December 2026; `autobuild/CHAIN_C.md`
 difference 8). It runs the checks named in "Done when" and typecheck, lint and check. You run the whole one
 yourself, once, after your last change of code:
 
-- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end.
+- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end, with nothing else running beside it.
 - At its end, before any `--only` run empties the folder:
   `cp .tmp/verify/vitest.json .tmp/timps1-verify-TIMPS1S08a.json`.
 - One line of your report: `Verify: exit 0 in <s> s`, with the seconds measured. No other form is accepted and no failing

@@ -51,6 +51,11 @@ finding is repaired with a test that fails without the repair, and K1 and K2 are
 9. A restore by every way in; a paused run taken up again; `collect.start` twice at once.
 10. The frozen clauses: none changed. No line of `packages/intake*`, `procedures/files.ts`, `jobs/file-jobs.ts`, `jobs/records-import.ts` changed.
 
+11. **What earlier reviews did not try.** The reviews of S01, S02, S04, S05, S06a, S09a, S09b, S10a and S10b ran the tests but name no trial of breaking them. Take out, one at a time, and see a test fail each time, then put
+    back: the owner condition of `ownProject` and of every query that carries it; the lock of a run; the refusals `run_active` and `version`; the check for `clean`; the file kind's refusal; the mark's check of the
+    ledger; `settleRun`'s guards; the sweep's time limits; the stop after a restore. List each trial. A condition nothing holds gets a test.
+12. **A type a person may update but not read**: `targetsFor` offers it, and the store answers every such update as not found (S07). Decide what is right by docs/REQUIREMENTS.md, repair it, and give the matrix of part 40 that role.
+
 A finding outside this track's code goes to `For the chain session:`, not into the code.
 
 **autobuild/FABLE_OWED.md**: for each review section 12 would give to Fable, one row at the end of the table:
@@ -67,7 +72,7 @@ mark), S09b (settling), S10b (restore) and S11 (this review).
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0
 - `git diff --stat origin/main...HEAD -- docs/contracts ':(glob)packages/*/test/contract/**'` prints nothing (`git fetch origin main` first)
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0
-- The report holds `Examined:` (the ten points), `Findings:`, `K1:`, `K2:`, `For the chain session:`, `Verdict:` (approve, or what stands in the way) and
+- The report holds `Examined:` (the twelve points), `Findings:`, `K1:`, `K2:`, `For the chain session:`, `Verdict:` (approve, or what stands in the way) and
   the `Verify:` line. `K1:` gives the seconds of `pnpm kpi:k1` too: it stood at 230.9 s and its suite may take 240 s. Over it: say so under
   `For the chain session:`; the limit is not touched and no case is dropped
 
@@ -77,15 +82,18 @@ mark), S09b (settling), S10b (restore) and S11 (this review).
 
 ## Note for the reviewer
 
+A review runs the step's own tests and tries to break them: take a condition out, see a test fail, put it back. Follow each new procedure and function to all its callers.
+The review report lists what you ran, what you tried and what you only read, also when you change no code.
+
 Read the ten answers, repeat the two you trust least, and check that each repair's test fails without it.
 
 ## Your full run and the gate
 
-The gate does not run the whole `pnpm verify` (it takes 1,150 to 1,370 s here; `autobuild/CHAIN_C.md`
+The gate does not run the whole `pnpm verify` (it takes about 2,100 s here since the merges of 24 December 2026; `autobuild/CHAIN_C.md`
 difference 8). It runs the checks named in "Done when" and typecheck, lint and check. You run the whole one
 yourself, once, after your last change of code:
 
-- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end.
+- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end, with nothing else running beside it.
 - At its end, before any `--only` run empties the folder:
   `cp .tmp/verify/vitest.json .tmp/timps1-verify-TIMPS1S11.json`.
 - One line of your report: `Verify: exit 0 in <s> s`, with the seconds measured. No other form is accepted and no failing

@@ -13,8 +13,7 @@ set, never more.
 
 - **autobuild/CORRECTIONS.md lines 6 and 8**; autobuild/SPEC.md Q40.108, Q40.109; docs/design/part-40-core.md 4.3
   (`plan.propose`), 4.4 (the setting), 5.2
-- autobuild/reports/TIMPS1S08a.md; `git show origin/claude/final-build-timpa:autobuild/SPEC.md` Q40.61 to Q40.64 and `:autobuild/steps/TIMPAS04.md`,
-  "The contract for the caller" (they win over older copies under autobuild/specs/)
+- autobuild/reports/TIMPS1S08a.md; packages/server/src/intake/ai-map.ts (its first comment, `ProposeInput`, `ProposeResult`); autobuild/steps/TIMPAS04.md, if there; autobuild/specs/TIMPA/SPEC.md Q40.61 to Q40.64
 - packages/server/src/intake/{plan,settings,store,targets}.ts, packages/server/src/settings-module/resolver.ts
   (`moduleSettingsFor`), packages/server/src/adapters/model.ts (`setMockFixtures`), tools/build/functions.mjs lines 50 to 62
 
@@ -50,6 +49,10 @@ set, never more.
 - **TIMPK as merged (chain session, 23 December 2026)**: a known kind fills a field only when the column has no header; a named, unknown header
   comes back `column_unmatched`. A two-digit birthday year and a number column with an unproven thousands or decimal sign come back open.
   `applyPlan` reads a plan as fixed after its first call: change a copy, never the plan itself.
+- **From S07** (autobuild/reports/TIMPS1S07.md and .review.md): `savePlan` judges no plan, so call `checkPlan` first; it refuses while a run is active.
+- **TIMPA's repaired `proposePlan` is in the tree** (merge of cd799445b; `packages/intake/src/{propose,shapes}.ts`). A money column can come back `column_unmatched` for its header alone (a currency
+  in doubt, or a scale such as thousands); a header of over 10,000 signs gives no field; a plan may hold `currency: { fixed }` that is **not** the workspace's.
+
 **`intake.plan.propose` with `goOn: true`** (S08a built the call without it, which answers a run and stays as it is): `{ projectId, expectedVersion,
 useAi, goOn: true }` → as `plan.get` plus `source: 'rules' | 'rules+ai'`, `stillToAsk`, `taken`, `dropped`. Preview refused, `ownProject`, `run_active`,
 `version`, `nothing_staged`, and `no_plan` when the project has no plan or no `propose` run has ended `done` since its last collect: then the `[]` of
@@ -62,10 +65,10 @@ meanwhile is `CONFLICT` `version`, and the answer is dropped. A failure of the m
 as it was and is never an error to the person. **A table whose turn failed counts as asked and is not put back** into
 `plan_to_ask` (else a client repeats for ever): it is reported in `dropped` (code `not_finished`), and asking again is a new
 `plan.propose` by the person. When the whole call throws, the tables of that call are likewise not asked again.
-`plan.propose` answers `taken` and `dropped` of this one call; the client adds them up. Stored is one thing of them: an entry of `taken` with `check: 'signs'` (a number column whose
-decimal or thousands sign the cells do not prove) goes as `{ table, column, code: 'signs' }`, no cell, into `intake_projects.plan_checks` (S08a), in the commit that saves the plan. `plan.get`
+`plan.propose` answers `taken` and `dropped` of this one call; the client adds them up. Stored is one thing of them: an entry of `taken` with a `check` (`signs`: a number column whose
+decimal or thousands sign the cells do not prove; `unread`: none of the first filled cells gives a value as it is read now) goes as `{ table, column, code }`, no cell, into `intake_projects.plan_checks` (S08a), in the commit that saves the plan. `plan.get`
 answers it as `checks`, so that a person can confirm it. It goes away when the person changes that column's field in `plan.save`, names it in the new optional input
-`checked: { table, column }[]` of `plan.save`, or the table or column is no longer in the plan. A mark never stops a save. An own column, because `planSchema` refuses a member it does not know.
+`checked: { table, column }[]` of `plan.save`, or the table or column is no longer in the plan. `checked` also settles the open `date_order` question of a column it names: a person who agrees with a guessed order has no other way to say so (S07). A mark never stops a save. An own column, because `planSchema` refuses a member it does not know.
 
 **What may leave.** This step decides the level, once: the caller's `useAi: false`, then `ai.sends` through
 `moduleSettingsFor(ctx)` and `mayLeave`. `off`: the model side is not called at all. Otherwise it is called with `samples`
@@ -74,9 +77,8 @@ TIMPA's alone** (chain session, 22 December 2026): pass tables and profiles whol
 choices, references and ids the merge needs. The rows handed over are a bounded read from staging, never the whole table,
 and none are read unless the level is `rows`. The input is built by one pure function, tested for each level.
 
-**TIMPA.** Look whether `proposeWithModel` (`packages/server/src/intake/ai-map.ts`) is in the tree. If so, use it. If not, one line marked `// TIMPA: …` in
-`intake/plan.ts` for whoever comes second: the null default of a port, `proposeModel: ProposeModel | null`, set by tests, with the signature of
-TIMPAS04.md on `origin/claude/final-build-timpa` (the code there wins, once it exists). With null, the answer is `plan.get`'s and `source: 'rules'`.
+**TIMPA is in the tree** (merge of cd799445b): use `proposeWithModel` of `packages/server/src/intake/ai-map.ts`; its first comment is the contract. No port and no stand-in. Tests use
+`setMockFixtures` and its own seams (`intakeAiHooks`). Change no file `intake/ai-map*.ts`; a fault there goes under `For the chain session:`.
 - Every call passes `goOn: { plan, stillToAsk }` out of the project and nothing else. The job stored every table as `{ table, from: 0, type: true }`, which
   means "nothing asked yet"; `[]` means done, so then the model side is not called.
 - The list is **opaque here**: saved in `plan_to_ask` as it comes back, with all its members, and passed on as it is; look only at whether it is empty.
@@ -84,7 +86,7 @@ TIMPAS04.md on `origin/claude/final-build-timpa` (the code there wins, once it e
 - The plan that comes back is a new object where it changed; `checkPlan` judges it before it is saved. A plan with an error is not saved.
 
 **Rule 14.** The dictionary is `@erp/intake`'s; usage and prices are the
-`ai` folder's. The fake model in the tests uses the port; where TIMPA is in the tree, `setMockFixtures`.
+`ai` folder's. The fake model in the tests is `setMockFixtures`.
 
 ## Done when
 
@@ -92,7 +94,7 @@ TIMPAS04.md on `origin/claude/final-build-timpa` (the code there wins, once it e
   exact input asserted (`off`: never called); `useAi: false` under each; a file that needs three calls asks each open column once; `goOn` with nothing
   left changes nothing; a model that throws, times out, refuses, answers rubbish: the plan stays and its tables are not asked again; a save during the turn; no transaction open
   during it (asserted on the pool); the first call after S08a's job really asks; `proposePlan` is never called in a
-  request (asserted); a `signs` mark is stored, shown, confirmed, and gone after a change of its column
+  request (asserted); a `signs` and an `unread` mark is stored, shown, confirmed, and gone after a change of its column; an agreed `date_order` is settled by `checked`
 - The plan it saves always passes `checkPlan` without an error, also for a role with hidden and read-only fields
 - `node autobuild/steps/timps1-gate.mjs cases 1 3 16` exits 0; `pnpm test packages/server/test/isolation/procedures.test.ts
   packages/api-contract` passes
@@ -103,13 +105,18 @@ TIMPAS04.md on `origin/claude/final-build-timpa` (the code there wins, once it e
 
 - The rules and their job, profiles (S08a, TIMPP); the prompt, the tool and merging the answer (TIMPA); the evaluation; a screen for the setting.
 
+## Note for the reviewer
+
+A review runs the step's own tests and tries to break them: take a condition out, see a test fail, put it back. Follow each new procedure and function to all its callers.
+The review report lists what you ran, what you tried and what you only read, also when you change no code.
+
 ## Your full run and the gate
 
-The gate does not run the whole `pnpm verify` (it takes 1,150 to 1,370 s here; `autobuild/CHAIN_C.md`
+The gate does not run the whole `pnpm verify` (it takes about 2,100 s here since the merges of 24 December 2026; `autobuild/CHAIN_C.md`
 difference 8). It runs the checks named in "Done when" and typecheck, lint and check. You run the whole one
 yourself, once, after your last change of code:
 
-- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end.
+- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end, with nothing else running beside it.
 - At its end, before any `--only` run empties the folder:
   `cp .tmp/verify/vitest.json .tmp/timps1-verify-TIMPS1S08.json`.
 - One line of your report: `Verify: exit 0 in <s> s`, with the seconds measured. No other form is accepted and no failing

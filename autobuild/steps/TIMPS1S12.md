@@ -13,13 +13,12 @@ or staff, finds in the documents what was built and what is theirs to do.
 - autobuild/SPEC.md: the KPIs, Q40.114, the row of S12; docs/design/part-40-core.md sections 7 ([TIMPS1] rows), 8, 11 (its last lines)
 - Every report and review of the track in autobuild/reports/; docs/DECISIONS.md, "Final build, track TIMPS1"
 - docs/ARCHITECTURE.md, "Knowledge base (track TKNW)" (the form of a track's section); docs/BUILD_REPORT.md and docs/HUMAN_TODO.md, their last
-  sections; docs/KPI_LOG.md lines 1 to 8; autobuild/UI_DEFERRED.md, "Screens deferred until the owner's mockups"
+  sections; docs/KPI_LOG.md lines 1 to 8; autobuild/UI_DEFERRED.md, "Screens deferred until the owner's mockups" (its form only)
 - autobuild/CHAIN_C.md differences 5, 8 and 9
 
 ## Owns
 
 - docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HOWTO.md, docs/HUMAN_TODO.md, docs/DECISIONS.md, docs/KPI_LOG.md, docs/README.md if its map needs it
-- **autobuild/UI_DEFERRED.md** (added rows only). This brief is your leave to write that file, against builder rule 11.
 
 ## Do not change
 
@@ -45,19 +44,23 @@ or staff, finds in the documents what was built and what is theirs to do.
 - DECISIONS: gather what the steps settled and nobody wrote down yet. One line `- TIMPS1S12:` that the builder's whole `pnpm verify`, run to its end in <s> s (the seconds measured),
   plus the three `--only` phases stand in place of the suite `verify` of `pnpm accept:run`, whose 1,000 s end on time alone on this machine
   (`autobuild/CHAIN_C.md` difference 5 and difference 8); no limit raised, no test removed or loosened. All of it on one line.
-- UI_DEFERRED: the rows of section 7 marked [TIMPS1] (Imports list, Files, Mapping, What the AI may see), and the four intake limits in the plan tab of the staff app.
+- autobuild/UI_DEFERRED.md gets **no** row (chain session, 23 December 2026). List the screens this track owes in the report instead, under `Screens owed:`: section 7's rows marked [TIMPS1] (Imports list, Files, Mapping,
+  What the AI may see), the four intake limits in the plan tab of the staff app, and every "Rule 16" line of the reports, each with its procedures.
+- ARCHITECTURE section 6k (the readers' own section): correct only the sentence on the server's numbers: what the server really passes, where the numbers stand, and why (docs/DECISIONS.md, "merge of main 6c663980e").
+- HUMAN_TODO and BUILD_REPORT say plainly: the import job's process needs about 1 GB of memory free; on a smaller worker lower the two variables of S10c to 500,000 cells and 100,000 rows. Say what was measured: the peak of the
+  whole test process, not of a worker.
 - KPI_LOG: the rows of KIMP17 (S09a) and Staging (S06d) are there; one more row for KIMP17 as measured now. K1 to K7 are written by their commands.
 
 **The readings.** `Before:` K3, K4, K5, K6 and K7 at the branch's start: `git show $(git merge-base origin/main HEAD):autobuild/kpi.json`. The gate runs `pnpm kpi:k3`,
 `kpi:k4`, `kpi:k5`, `kpi:k6` and `kpi:k7`, each with `--gate`; run each yourself first and compare: "not worse" means at target and, for K3 and K6, within 5 %
-of the start or the spread of three runs. K4 (0 failed requests, 0 jobs lost or run twice during an upgrade) is what the four migrations are measured by.
+of the start or the spread of three runs. K4 (0 failed requests, 0 jobs lost or run twice during an upgrade) is what the six migrations are measured by.
 A worse reading is written as worse. K1's seconds over 240 (S11's `K1:`) go under `For the chain session:`.
 
 **History.** The suite `frozen:reviewed` looks for old merge commits. Only if `git rev-parse --is-shallow-repository`
 says `true` (a new container), run `git fetch --unshallow origin` first; in a shallow clone it fails on lines of docs/DECISIONS.md that are not ours.
 
-**The report** holds, for the orchestrating session's "ready" message: `KPIs:` (K1 to K7, KIMP17, Staging, each with target), `Before:`, `Deploy:` (four
-additive migrations 4000 to 4003, no new variable, no start-up check, nothing visible while `intake.core` is off), `Deleted files:` (the reading of
+**The report** holds, for the orchestrating session's "ready" message: `KPIs:` (K1 to K7, KIMP17, Staging, each with target), `Before:`, `Deploy:` (the
+additive migrations, 4000 to 4005 being six files; the two optional variables of S10c with their defaults and the 1 GB of memory above; no start-up check, nothing visible while `intake.core` is off), `Deleted files:` (the reading of
 `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'`: nothing), `For the chain session:` (every such line of the steps; TIMPA's
 changed call; the lines TINT and T09E owe the mark; what the owner of `@erp/intake-files` must still change for Q40.101), `Not verified:`.
 
@@ -74,13 +77,18 @@ changed call; the lines TINT and T09E owe the mark; what the owner of `@erp/inta
 
 - `pnpm test:e2e`, the pull request and the message to the chain session (the orchestrating session); any repair.
 
+## Note for the reviewer
+
+A review runs the step's own tests and tries to break them: take a condition out, see a test fail, put it back. Follow each new procedure and function to all its callers.
+The review report lists what you ran, what you tried and what you only read, also when you change no code.
+
 ## Your full run and the gate
 
-The gate does not run the whole `pnpm verify` (it takes 1,150 to 1,370 s here; `autobuild/CHAIN_C.md`
+The gate does not run the whole `pnpm verify` (it takes about 2,100 s here since the merges of 24 December 2026; `autobuild/CHAIN_C.md`
 difference 8). It runs the checks named in "Done when" and typecheck, lint and check. You run the whole one
 yourself, once, after your last change of code:
 
-- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end.
+- `pg_ctlcluster 16 main start`, then `pnpm verify` in the background, to its end, with nothing else running beside it.
 - At its end, before any `--only` run empties the folder:
   `cp .tmp/verify/vitest.json .tmp/timps1-verify-TIMPS1S12.json`.
 - One line of your report: `Verify: exit 0 in <s> s`, with the seconds measured. No other form is accepted and no failing

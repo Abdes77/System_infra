@@ -16,9 +16,11 @@ import type { TenantIds } from '../../isolation-inputs/types.ts';
 import { type Answer, callAs } from '../api.ts';
 import {
   asTableOwner,
+  type Fingerprint,
   fingerprint,
   type IntakeHome,
   type IntakeIds,
+  partOf,
   seedIntake,
   type Tenant,
   type World,
@@ -195,13 +197,12 @@ export const colleagues = (s: IntakeWorld): [string, TestSession][] => [
 export async function rowsOf(
   t: Tenant | IntakeHome,
   except: readonly string[] = [],
-): Promise<Record<string, string>> {
+): Promise<Fingerprint> {
   const tenant = 'ids' in t ? t : ({ ids: t } as unknown as Tenant);
   const all = await fingerprint(tenant);
-  return Object.fromEntries(
-    Object.entries(all).filter(
-      ([table]) => table.startsWith('tenant.') && !except.includes(table.slice('tenant.'.length)),
-    ),
+  return partOf(
+    all,
+    (table) => table.startsWith('tenant.') && !except.includes(table.slice('tenant.'.length)),
   );
 }
 
