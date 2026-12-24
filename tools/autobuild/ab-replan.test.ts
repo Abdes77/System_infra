@@ -3,7 +3,16 @@
 // fails into rescue, is replaced by rescue children, and the guard around the issued step.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -22,8 +31,9 @@ type Step = {
   depends_on: string[];
   covers: string[];
   checks: string[];
-  review: null;
+  review: null | { model: string; effort: string };
   skip_verify?: boolean;
+  protect?: string[];
 };
 type Plan = { steps: Step[]; [k: string]: unknown };
 type Out = { [k: string]: unknown };
@@ -108,7 +118,7 @@ function repo() {
   const committedPlan = () => git('show', 'HEAD:autobuild/plan.json').stdout;
   writePlan(basePlan());
   expect(ab('init').status).toBe(0);
-  return { dir, ab, agent, state, readPlan, writePlan, planFile, committedPlan };
+  return { dir, git, ab, agent, state, readPlan, writePlan, planFile, committedPlan };
 }
 
 // S1 fails every attempt (verify fails), is rescued by replan into S1a and S1b, and S1a, a
@@ -252,5 +262,119 @@ describe('ab.mjs replan and the plan guard', () => {
     const h = child.ab('gate', '--wait', '60').json;
     expect(String(h.summary)).toContain('changed files it must not touch');
     expect(readFileSync(child.planFile, 'utf8')).toBe(corrected);
+  }, 120_000);
+});
+
+// One step S1 that passes its checks, over a committed tree with `frozen/a.txt`, `frozen/b.txt`
+// and `tracked.log`, which an ignore rule names although it is committed.
+function protectedStep(protect: string[], extra: Partial<Step> = {}) {
+  const r = repo();
+  mkdirSync(join(r.dir, 'frozen'));
+  writeFileSync(join(r.dir, 'frozen', 'a.txt'), 'a\n');
+  writeFileSync(join(r.dir, 'frozen', 'b.txt'), 'b\n');
+  writeFileSync(join(r.dir, 'tracked.log'), 'log\n');
+  writeFileSync(join(r.dir, 'done.flag'), '');
+  writeFileSync(join(r.dir, '.gitignore'), '.gitconfig-selftest\n*.log\nautobuild/logs/\n');
+  const p = r.readPlan();
+  p.steps[0] = step('S1', [], { protect, ...extra });
+  r.writePlan(p);
+  r.git('add', '-A');
+  r.git('add', '-f', 'tracked.log');
+  expect(r.git('commit', '-q', '-m', 'tree').status).toBe(0);
+  const file = (f: string) => join(r.dir, f);
+  const issue = () => r.ab('next').json;
+  const gate = () => r.ab('gate', '--wait', '60').json;
+  return { ...r, file, issue, gate };
+}
+
+describe('ab.mjs protected paths of a step', () => {
+  const MISSING = ['no/such/dir', 'missing.txt', 'none/*.txt'];
+
+  it.each([
+    ['a path that does not exist', 'no/such/dir'],
+    ['a glob that matches nothing', 'none/*.txt'],
+  ])(
+    '%s does not switch the guard off for the others',
+    (_what, missing) => {
+      const r = protectedStep([missing, 'frozen']);
+      expect(r.issue()).toMatchObject({ action: 'build', id: 'S1' });
+      writeFileSync(r.file('frozen/a.txt'), 'changed\n');
+      r.agent('S1');
+      const g = r.gate();
+      expect(g.result).toBe('fail');
+      expect(String(g.summary)).toContain('frozen/a.txt');
+      expect(String(g.summary)).not.toContain('frozen/b.txt');
+      // The file is back, although git has no version of the other path to put back.
+      expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('a\n');
+    },
+    120_000,
+  );
+
+  it('a protected file that is already gone from the working tree does not switch the guard off', () => {
+    const r = protectedStep(['frozen/b.txt', 'frozen/a.txt']);
+    rmSync(r.file('frozen/b.txt'));
+    r.issue();
+    writeFileSync(r.file('frozen/a.txt'), 'changed\n');
+    r.agent('S1');
+    expect(r.gate()).toMatchObject({ result: 'fail' });
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('a\n');
+  }, 120_000);
+
+  it('creating a protected path that was absent is caught and undone', () => {
+    const r = protectedStep([...MISSING, 'frozen']);
+    r.issue();
+    writeFileSync(r.file('missing.txt'), 'new\n');
+    r.agent('S1');
+    const g = r.gate();
+    expect(g.result).toBe('fail');
+    expect(String(g.summary)).toContain('missing.txt');
+    expect(existsSync(r.file('missing.txt'))).toBe(false);
+  }, 120_000);
+
+  it('deleting a protected path is caught and undone', () => {
+    const r = protectedStep([...MISSING, 'frozen']);
+    r.issue();
+    rmSync(r.file('frozen'), { recursive: true });
+    r.agent('S1');
+    expect(r.gate()).toMatchObject({ result: 'fail' });
+    expect(readFileSync(r.file('frozen/b.txt'), 'utf8')).toBe('b\n');
+  }, 120_000);
+
+  it('a protected path an ignore rule names is guarded, committed or not', () => {
+    const r = protectedStep(['tracked.log', 'local.log', 'frozen']);
+    writeFileSync(r.file('local.log'), 'mine\n');
+    r.issue();
+    writeFileSync(r.file('tracked.log'), 'changed\n');
+    writeFileSync(r.file('local.log'), 'changed\n');
+    r.agent('S1');
+    expect(String(r.gate().summary)).toContain('local.log, tracked.log');
+    expect(readFileSync(r.file('local.log'), 'utf8')).toBe('mine\n');
+    expect(readFileSync(r.file('tracked.log'), 'utf8')).toBe('log\n');
+  }, 120_000);
+
+  it('a step that leaves its protected paths alone passes', () => {
+    const r = protectedStep([...MISSING, 'frozen', 'tracked.log']);
+    r.issue();
+    r.agent('S1');
+    expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1', done: true });
+  }, 120_000);
+
+  it('an error of git stops the step from being issued without a guard', () => {
+    const r = protectedStep(['link/a.txt', 'frozen']);
+    symlinkSync('frozen', r.file('link'));
+    const n = r.ab('next');
+    expect(n.status).not.toBe(0);
+    expect(String(n.json.raw ?? n.json.message)).toContain('beyond a symbolic link');
+    expect(r.state().current?.issued ?? false).toBe(false);
+  }, 120_000);
+
+  it('validate warns for a protected path that does not exist now, and only for that', () => {
+    const r = protectedStep([...MISSING, 'frozen', 'frozen/*.txt']);
+    const v = r.ab('validate');
+    expect(v.status).toBe(0);
+    const w = (v.json.warnings as string[]).filter((x) => x.includes('protect'));
+    expect(w).toHaveLength(1);
+    expect(w[0]).toContain(MISSING.join(', '));
+    expect(w[0]).not.toContain('frozen');
   }, 120_000);
 });

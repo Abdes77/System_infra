@@ -186,18 +186,56 @@ function lastChange() {
   return newest ? Math.max(0, Math.round((Date.now() - newest) / 1000)) : null;
 }
 
-// A hash of everything under the given paths, for steps that must leave those paths alone.
-function pathsHash(paths) {
-  if (!isRepo() || !paths || !paths.length) return null;
+// The committed tree with the working tree's version of the given paths over it, as a git tree:
+// what a step's protected paths look like now. Two of these compared name every file that was
+// changed, created or deleted under them. Path by path, because git refuses the whole list when
+// one path matches nothing; such a path is simply absent from the tree, so creating it later
+// shows. Any other failure of git throws: a step must never run unguarded without a word.
+// `ignored`: also take in a path that an ignore rule names (git cannot commit it, but it was
+// listed as protected).
+function protectTree(paths, { ignored = true } = {}) {
   fs.mkdirSync(P.logs, { recursive: true });
   const idx = path.resolve(P.logs, 'protect.index');
   fs.rmSync(idx, { force: true });
-  const env = { ...process.env, GIT_INDEX_FILE: idx };
-  spawnSync('git', ['add', '-A', '--', ...paths.map((x) => `:(top)${x}`)], { env });
-  const r = spawnSync('git', ['write-tree'], { env, encoding: 'utf8' });
-  fs.rmSync(idx, { force: true });
-  return r.status === 0 ? r.stdout.trim() : null;
+  const env = { ...process.env, GIT_INDEX_FILE: idx, LC_ALL: 'C', LANGUAGE: 'C' };
+  const run = (...a) => spawnSync('git', a, { env, encoding: 'utf8' });
+  const must = (r, what) => {
+    if (r.status !== 0) throw new Error(`protected paths: ${what} failed (${r.status ?? r.error}): ${tail(r.stderr || '', 400)}`);
+    return r;
+  };
+  try {
+    if (head()) must(run('read-tree', 'HEAD'), 'git read-tree HEAD');
+    for (const p of paths) {
+      const spec = `:(top)${p}`;
+      const r = run('add', '-A', '--', spec);
+      if (r.status === 128 && /did not match any file/.test(r.stderr)) continue;
+      if (r.status === 1 && /ignored by one of your/.test(r.stderr)) {
+        must(ignored ? run('add', '-A', '-f', '--', spec) : run('add', '-u', '--', ':(top)'), `git add of the ignored path ${p}`);
+        continue;
+      }
+      must(r, `git add ${p}`);
+    }
+    return must(run('write-tree'), 'git write-tree').stdout.trim();
+  } finally { fs.rmSync(idx, { force: true }); }
 }
+// The files under the given paths that differ between two trees.
+function protectDiff(paths, before, after) {
+  const r = spawnSync('git', ['diff-tree', '-r', '-z', '--name-only', '--no-renames', before, after, '--', ...paths.map((p) => `:(top)${p}`)], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Error(`protected paths: git diff-tree failed (${r.status ?? r.error}): ${tail(r.stderr || '', 400)}`);
+  return r.stdout.split('\0').filter(Boolean);
+}
+// Put the given files back as they were in a tree; a file it does not have is removed.
+function protectRestore(files, tree) {
+  const spec = (f) => `:(top,literal)${f}`;
+  const had = (f) => git('ls-tree', '--name-only', tree, '--', f).stdout.trim() !== '';
+  const old = files.filter(had);
+  for (const f of files) if (!old.includes(f)) { try { fs.rmSync(f, { force: true }); } catch { /* named by the caller */ } }
+  for (const f of old) git('restore', `--source=${tree}`, '--worktree', '--', spec(f));
+}
+const some = (files, n = 20) => `${files.slice(0, n).join(', ')}${files.length > n ? ` and ${files.length - n} more` : ''}`;
+// Protected paths that match nothing in the repository now.
+const missingPaths = (paths) => paths.filter((p) => !fs.existsSync(p)
+  && !(/[*?[]/.test(p) && git('ls-files', '-co', '--exclude-standard', '--', `:(top)${p}`).stdout.trim()));
 
 // ---------- plan ----------
 
@@ -273,6 +311,10 @@ function validate() {
     }
 
     if (s.protect !== undefined && !(Array.isArray(s.protect) && s.protect.every((x) => str(x) && !x.startsWith('/') && !x.split('/').includes('..')))) E(`${at}: protect must be an array of paths inside the repository (the files this step may not change)`);
+    else if (s.protect) {
+      const gone = missingPaths(s.protect);
+      if (gone.length) W(`${at}: protect names paths that do not exist now: ${gone.join(', ')} (right only when an earlier step creates them, or when this step may not create them; otherwise correct the path)`);
+    }
 
     if (s.full_agent !== undefined && typeof s.full_agent !== 'boolean') E(`${at}: full_agent must be true or false`);
 
@@ -455,7 +497,7 @@ function setGuard(protect) {
   const files = {};
   for (const f of guardFiles()) files[f] = sha(read(f));
   const paths = Array.isArray(protect) && protect.length ? protect : null;
-  writeJSON(GUARD, { files, state: read(P.state), tree: treeHash(), protect: paths ? { paths, hash: pathsHash(paths) } : null });
+  writeJSON(GUARD, { files, state: read(P.state), tree: treeHash(), protect: paths && isRepo() ? { paths, tree: protectTree(paths) } : null });
 }
 // The guard is armed between "next issued an agent" and "gate judged it".
 function guardArmed() {
@@ -475,11 +517,17 @@ function checkGuard() {
     else if (isRepo()) git('checkout', 'HEAD', '--', f);
   }
   // Paths the step was told to leave alone, typically tests written by an earlier, stronger step.
-  if (g.protect && g.protect.hash && pathsHash(g.protect.paths) !== g.protect.hash) {
-    const specs = g.protect.paths.map((x) => `:(top)${x}`);
-    git('checkout', 'HEAD', '--', ...specs);
-    git('clean', '-fdq', '--', ...specs);
-    changed.push(...g.protect.paths.map((x) => `${x} (protected for this step: make the code satisfy these files instead of changing them)`));
+  if (g.protect) {
+    const { paths } = g.protect;
+    // A guard written by an older version of this script holds no tree; the commit stands in.
+    const before = g.protect.tree || 'HEAD';
+    const files = protectDiff(paths, before, protectTree(paths, { ignored: !!g.protect.tree }));
+    if (files.length) {
+      protectRestore(files, before);
+      const left = protectDiff(paths, before, protectTree(paths, { ignored: !!g.protect.tree }));
+      changed.push(`${some(files)} (protected for this step: make the code satisfy these files instead of changing them)`);
+      if (left.length) changed.push(`${some(left)} (protected as well, and could not be put back: undo that change yourself)`);
+    }
   }
   return changed;
 }
@@ -638,9 +686,10 @@ function nextAction() {
     c.issued = true;
     c.issued_at = now();
   }
-  saveState(s);
+  // Before the state says "issued": when git fails here, the step is not issued without a guard.
   if (fresh) setGuard(c.phase === 'build' ? step.protect : null);
 
+  saveState(s);
   const failure = s.last_failure && s.last_failure.id === step.id ? s.last_failure : null;
   // Lean agent types carry far fewer tool definitions, which every one of their turns re-reads.
   const lean = !!s.lean && !step.full_agent;

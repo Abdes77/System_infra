@@ -212,7 +212,9 @@ judgment is needed, and an expensive one where a command could do the job.
 **Frozen tests come first.** When a step's behaviour can be pinned down by tests, have a
 stronger model write those tests as a step of their own, and list their paths under `protect`
 in the step that implements against them. The gate fails the implementing step if it touched
-a protected path, and puts the files back. A `sonnet` or `haiku` builder that has to pass
+a protected path (changed, created or deleted a file under it), and puts the files back. A path
+that does not exist yet is guarded as absent; `validate` warns about it, since it is often a
+typing mistake. A `sonnet` or `haiku` builder that has to pass
 tests it cannot edit needs no review. This is usually the cheapest safe setup for
 implementation work: it replaces a second agent with a command.
 
