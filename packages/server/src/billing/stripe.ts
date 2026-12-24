@@ -138,6 +138,8 @@ export interface ChangePreviewInput {
   periodEnd?: number;
   /** The subscription is in a trial: Stripe may then answer that nothing is invoiced now. */
   trialing?: boolean;
+  /** When the subscription is set to end (seconds): there may then be no next invoice. */
+  endsAt?: number;
   /** Default: now. The answer carries it, so the change is prorated for the same second. */
   prorationDate?: number;
 }
@@ -199,7 +201,8 @@ const isPeriodLine = (line: Stripe.InvoiceLineItem): boolean =>
  *   on the next invoice, and nothing is due now.
  * When the invoice of the change says nothing of the next one, a second preview gives all that is
  * to come, and what is due now is taken off it, so no charge is said twice. A negative invoice is a
- * credit of the customer, which the next invoice uses. Amounts exclude tax that is not in the
+ * credit of the customer, which the next invoice uses. A subscription set to end has no new period
+ * after its last one: `next` is then 0 on the day it ends. Amounts exclude tax that is not in the
  * price. Throws `ChangePreviewError` when Stripe's answer holds no amount to say.
  */
 export async function previewChange(
@@ -235,14 +238,16 @@ export async function previewChange(
     next = sum(later) - credit;
     at = startOf(later);
   } else if (newPeriod) {
-    next = newPeriod.amount - credit;
     at = newPeriod.period.end;
+    const ends = input.endsAt !== undefined && input.endsAt <= at;
+    next = ends ? 0 : newPeriod.amount - credit;
   } else {
     const all = await askPreview(stripe, input, 'create_prorations', prorationDate);
     const coming = all.lines.filter(isNext);
-    if (coming.length === 0) throw new ChangePreviewError('says nothing of the next invoice');
+    const nextAt = coming.length > 0 ? startOf(coming) : input.endsAt;
+    if (nextAt === undefined) throw new ChangePreviewError('says nothing of the next invoice');
     next = sum(all.lines) - dueNow;
-    at = startOf(coming);
+    at = nextAt;
   }
 
   const back = fromStripe(credit, currency, 'down');

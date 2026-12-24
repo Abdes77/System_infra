@@ -4,8 +4,8 @@
 // here pays 15.00 EUR a month for each of 2 seats, and half of its period is over.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  type CheckedChange,
   ChangePreviewError,
+  type CheckedChange,
   previewChange,
   previewPlanChange,
 } from '../../src/billing/index.ts';
@@ -44,7 +44,16 @@ interface Workspace {
 let rig: BillingRig;
 /** The workspace of the previews; what changes something makes its own. */
 let shared: Workspace;
-const plans = { dear: '', cheap: '', dearYear: '', cheapYear: '', dollar: '', forint: '', dinar: '' };
+const plans = {
+  dear: '',
+  cheap: '',
+  dearYear: '',
+  cheapYear: '',
+  dollar: '',
+  forint: '',
+  dinar: '',
+  unlisted: '',
+};
 
 async function priced(prefix: string, price: Record<string, unknown>): Promise<string> {
   const key = await testPlan(rig, prefix);
@@ -144,6 +153,7 @@ beforeAll(async () => {
   plans.dollar = await priced('cpdollar', { unit_amount: 3000, currency: 'usd' });
   plans.forint = await priced('cpforint', { unit_amount: 299_000, currency: 'huf' });
   plans.dinar = await priced('cpdinar', { unit_amount: 5000, currency: 'kwd' });
+  plans.unlisted = await priced('cpunlisted', { unit_amount: 5000, currency: 'lyd' });
   shared = await workspace();
 }, 60_000);
 afterAll(async () => {
@@ -346,22 +356,24 @@ describe('previews in the words of Stripe', () => {
     expect(said.next).toEqual({ ...eur(12_000), at: NOW + 2 + YEAR });
   });
 
+  const price = (unit_amount: number) => ({
+    id: `price_${unit_amount}`,
+    unit_amount,
+    recurring: { interval: 'month', interval_count: 1 },
+  });
+  /** From 10.00 a month to `after` a month; `fields` are the subscription's own. */
+  const change = (after: number, fields: Record<string, unknown> = {}) =>
+    ({
+      current: {
+        subscription: { id: 'sub_1', status: 'active', ...fields },
+        item: { id: 'si_1', price: price(1000), quantity: 1, current_period_end: NOW + 1000 },
+        customerId: 'cus_1',
+      },
+      price: price(after),
+      seats: 1,
+    }) as unknown as CheckedChange;
+
   it('asks for what the change will send: the same behaviour, the same second', async () => {
-    const price = (unit_amount: number) => ({
-      id: `price_${unit_amount}`,
-      unit_amount,
-      recurring: { interval: 'month', interval_count: 1 },
-    });
-    const change = (after: number) =>
-      ({
-        current: {
-          subscription: { id: 'sub_1', status: 'active' },
-          item: { id: 'si_1', price: price(1000), quantity: 1, current_period_end: NOW + 1000 },
-          customerId: 'cus_1',
-        },
-        price: price(after),
-        seats: 1,
-      }) as unknown as CheckedChange;
     const next = line(500, NOW + 1000);
     const more = answers(preview([line(5, NOW, { proration: true })]), preview([next]));
     await previewPlanChange(change(2000), NOW - 60, more);
@@ -400,6 +412,34 @@ describe('previews in the words of Stripe', () => {
     );
     expect(said.dueNow).toEqual(eur(0));
     expect(said.next).toEqual({ ...eur(2600), at: NOW + 1000 });
+  });
+
+  // Stripe's two ways to say it: the portal sets the one in classic, the other in flexible mode.
+  it.each([
+    { cancel_at_period_end: true, cancel_at: null },
+    { cancel_at_period_end: false, cancel_at: NOW + 1000 },
+  ])('a subscription set to end: the change is due now, nothing after it (%o)', async (fields) => {
+    const now = preview([
+      line(-500, NOW, { proration: true }),
+      line(1000, NOW, { proration: true }),
+    ]);
+    const said = await previewPlanChange(change(2000, fields), NOW, answers(now, now));
+    expect(said.dueNow).toEqual(eur(500));
+    expect(said).not.toHaveProperty('credit');
+    expect(said.next).toEqual({ ...eur(0), at: NOW + 1000 });
+  });
+
+  it('a subscription set to end that starts a new period: that period is its last', async () => {
+    const year = preview([
+      line(-500, NOW, { proration: true }),
+      line(12_000, NOW, { end: NOW + YEAR }),
+    ]);
+    const said = await previewChange({ ...input, endsAt: NOW + 1000 }, answers(year));
+    expect(said.dueNow).toEqual(eur(11_500));
+    expect(said.next).toEqual({ ...eur(0), at: NOW + YEAR });
+    // It ends only after the next period: that one is still charged.
+    const later = await previewChange({ ...input, endsAt: NOW + 2 * YEAR }, answers(year));
+    expect(later.next).toEqual({ ...eur(12_000), at: NOW + YEAR });
   });
 
   it('no line, or none for the next invoice: no amount is made up', async () => {
@@ -473,8 +513,11 @@ describe('billing.change with the amount the customer saw', () => {
 });
 
 describe('billing.plans', () => {
-  it('gives prices in the units of @erp/money, and none it cannot say', async () => {
+  it('gives prices in the units of @erp/money, and none it cannot say, which is logged', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await shared.call('billing.plans');
+    const words = logged.mock.calls.flat().map(String);
+    logged.mockRestore();
     const listed = (res.data as { plans: { key: string; price: unknown }[] }).plans;
     const priceIn = (key: string) => listed.find((plan) => plan.key === key)?.price;
     expect(priceIn(plans.forint)).toEqual({ unitAmount: 2990, currency: 'huf', interval: 'month' });
@@ -483,6 +526,11 @@ describe('billing.plans', () => {
       currency: 'eur',
       interval: 'year',
     });
-    expect(priceIn(plans.dinar)).toBeNull();
+    // 5.000 KWD: thousandths at Stripe and here.
+    expect(priceIn(plans.dinar)).toEqual({ unitAmount: 5000, currency: 'kwd', interval: 'month' });
+    expect(priceIn(plans.unlisted)).toBeNull();
+    const told = words.filter((text) => text.includes(plans.unlisted));
+    expect(told).toHaveLength(1);
+    expect(told[0]).toContain('LYD');
   });
 });

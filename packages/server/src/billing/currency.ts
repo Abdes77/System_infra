@@ -9,16 +9,21 @@
 // - "Special cases": UGX and ISK are zero-decimal, but "you [must] represent it as a two-decimal
 //   value"; HUF and TWD are zero-decimal "for payouts, even though you can charge two-decimal
 //   amounts".
-// - The page names no three-decimal currency, and its list of currencies has none of them.
+// - BHD, JOD, KWD, OMR and TND are on its list of presentment currencies only for an account in the
+//   United Arab Emirates, and the page does not say how they are written. Two other pages of Stripe
+//   do, as thousandths: support.stripe.com/questions/which-payments-methods-and-products-are-available-in-the-uae
+//   ("charges in the following three-decimal currencies") and docs.stripe.com/global-payouts/payout-methods
+//   ("1.000 KWD (`1000`)", "0.005 BHD (`5`)", "0.010 JOD (`10`)", "0.005 OMR (`5`)",
+//   "0.001 TND (`1`)"). That is what `@erp/money` has, so these amounts pass as they are.
 import { currencyDigits } from '@erp/money';
 
 /**
  * Stripe's digits of every currency whose digits are not 2 at Stripe or in `@erp/money`; a
- * currency that is not here has 2 on both sides. `null`: Stripe's page does not list the currency
- * and `@erp/money` gives it other digits than the page's default, so nothing says what an amount
- * would mean, and none is shown.
+ * currency that is not here has 2 on both sides. `null`: Stripe's page lists the currency for no
+ * country and `@erp/money` gives it other digits than the page's default, so nothing says what an
+ * amount would mean, and none is shown.
  */
-export const STRIPE_DIGITS: Readonly<Record<string, 0 | 2 | null>> = Object.freeze({
+export const STRIPE_DIGITS: Readonly<Record<string, 0 | 2 | 3 | null>> = Object.freeze({
   // Zero-decimal on both sides.
   BIF: 0,
   CLP: 0,
@@ -49,19 +54,20 @@ export const STRIPE_DIGITS: Readonly<Record<string, 0 | 2 | null>> = Object.free
   SOS: 2,
   UGX: 2,
   YER: 2,
+  // Three-decimal on both sides.
+  BHD: 3,
+  JOD: 3,
+  KWD: 3,
+  OMR: 3,
+  TND: 3,
   // Not at Stripe.
-  BHD: null,
   CLF: null,
   IQD: null,
   IRR: null,
-  JOD: null,
   KPW: null,
-  KWD: null,
   LYD: null,
-  OMR: null,
   SLL: null,
   SYP: null,
-  TND: null,
   UYI: null,
   UYW: null,
 });
@@ -92,7 +98,11 @@ export function fromStripe(amount: number, currency: string, round: 'up' | 'down
   return round === 'up' ? Math.ceil(ours) : Math.floor(ours);
 }
 
-/** An amount in the minor units of `@erp/money` as Stripe takes it. */
+/**
+ * An amount in the minor units of `@erp/money` as Stripe takes it. Exact: Stripe's pages state no
+ * rounding for the three-decimal currencies today, so whoever is the first to charge such an amount
+ * checks in Stripe's test mode whether its last digit must be 0.
+ */
 export function toStripe(amount: number, currency: string): number {
   return amount * unitsPerOurs(currency);
 }

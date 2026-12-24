@@ -150,6 +150,12 @@ function keepsPeriod({ current, price }: CheckedChange): boolean {
   return before?.interval === after?.interval && before?.interval_count === after?.interval_count;
 }
 
+/** When the subscription is set to end (seconds), by either of Stripe's two fields; else undefined. */
+function endOf({ subscription, item }: CurrentSubscription): number | undefined {
+  if (subscription.cancel_at) return subscription.cancel_at;
+  return subscription.cancel_at_period_end ? item.current_period_end : undefined;
+}
+
 /**
  * What the checked change would cost (`previewChange`), prorated for `prorationDate` (default now)
  * and asked as `applyPlanChange` will ask for the change. What Stripe refuses to compute, or
@@ -161,6 +167,7 @@ export async function previewPlanChange(
   deps: BillingDeps = {},
 ): Promise<ChangePreview> {
   const stripe = deps.stripe ?? stripeClient();
+  const endsAt = endOf(change.current);
   try {
     return await previewChange(
       {
@@ -172,6 +179,7 @@ export async function previewPlanChange(
         prorationBehavior: prorationOf(change),
         trialing: change.current.subscription.status === 'trialing',
         ...(keepsPeriod(change) ? { periodEnd: change.current.item.current_period_end } : {}),
+        ...(endsAt === undefined ? {} : { endsAt }),
         ...(prorationDate === undefined ? {} : { prorationDate }),
       },
       { stripe },

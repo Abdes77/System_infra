@@ -566,7 +566,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
      `POST /v1/invoices/create_preview` and `POST /v1/subscriptions/:id` with the same
      `proration_behavior` and `proration_date` give the same total, and whether an invoice is made at
      once; (3) the same for more seats, and for a change in a trial; (4) that
-     `GET /v1/invoices/:id/lines` answers for a preview. If a month to a cheaper year is not invoiced
+     `GET /v1/invoices/:id/lines` answers for a preview; (5) the same change on a subscription set to
+     end (`cancel_at_period_end`, and `cancel_at`): what both previews hold; (6) with an account that
+     takes KWD: whether an amount whose last digit is not 0 is refused or rounded. If a month to a cheaper year is not invoiced
      at once (flexible billing mode), the customer uses the year before paying for it: decide then to
      send `always_invoice` for every change of the interval.
 9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. Claude Code can

@@ -92,7 +92,10 @@ export type BillingChangeRefusal = (typeof BILLING_CHANGE_REFUSALS)[number];
 /** An amount in the minor units of `@erp/money` with its currency (lower case, as Stripe writes it). */
 export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
 
-/** A public, active plan with its per-seat price; `price` is null when the plan has no Stripe price. */
+/**
+ * A public, active plan with its per-seat price; `price` is null when the plan has no Stripe price
+ * by the month or year, or one in a currency Stripe does not list (the server logs which plan).
+ */
 export const billingPlanSchema = z.object({
   key: z.string(),
   name: z.string(),
@@ -135,7 +138,8 @@ export const billingPreviewSchema = z.object({
   credit: moneySchema.optional(),
   /**
    * The next invoice after the change, as much of `credit` as it can use already taken off; `at` is
-   * its date (ISO). Nothing of `dueNow` is in it.
+   * its date (ISO). Nothing of `dueNow` is in it. When the subscription is set to end and nothing
+   * is charged after the change: 0, and `at` is the day it ends.
    */
   next: moneySchema.extend({ at: z.string() }),
   /** The second (Unix time) the amounts were prorated for; `billing.change` takes it back. */
