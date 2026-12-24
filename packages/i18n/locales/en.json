@@ -2044,11 +2044,13 @@
       "trialDays": "Days to add to the trial",
       "newEndInput": "New end of the trial",
       "newEnd": "The new end is {{end}}.",
+      "notLater": "The new end must be later than the present one.",
       "failed": "The billing of this customer could not be loaded.",
       "delay": "A change reaches the workspace within 30 seconds.",
       "issue": {
         "nothing": "Nothing was saved: no field was changed.",
         "stale": "Someone else changed these rules while you had this open, so nothing was saved. What you typed is still here.",
+        "arrived": "Your change before this one was saved after all. Nothing was sent now; the values here are the newest.",
         "trialStale": "Someone else changed the end of the trial: it now ends on {{end}}. Nothing was saved.",
         "unread": "The customer could not be read just now, so nothing was sent. Try again.",
         "unchecked": "It could not be checked whether this was saved. Close this and look at the rules in force.",

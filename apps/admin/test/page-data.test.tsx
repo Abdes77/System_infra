@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -463,6 +463,14 @@ function counted(): Record<string, number> {
   return Object.fromEntries(Object.entries(fake.counts).filter(([, n]) => n > 0));
 }
 
+// The first load of the app also compiles every module it is made of, which on a loaded machine
+// took most of the first case's time. Here it is done before the cases; each still loads the app
+// afresh (`mountApp`).
+beforeAll(async () => {
+  vi.stubGlobal('__APP_ENV__', 'test');
+  await import('../src/router');
+});
+
 beforeEach(() => {
   fake.failures = {};
   fake.answersLeft = {};
@@ -473,17 +481,60 @@ beforeEach(() => {
   vi.stubGlobal('__APP_ENV__', 'test');
 });
 
+/** True while the cases of one `walk` run: they share the app that is mounted. */
+let walking = false;
+
 afterEach(async () => {
+  if (walking) return;
   await unmount();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
 
+type App = Awaited<ReturnType<typeof mountApp>>;
+
+async function openTenants(): Promise<App> {
+  const app = await mountApp('/tenants');
+  await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
+  return app;
+}
+
+/**
+ * One user who goes from page to page: a case per page, in the order of the list, in one app with
+ * one query cache, so each page is met with what the pages before it have left there. After a case
+ * that failed the next one starts from an app of its own.
+ */
+function walk(
+  title: string,
+  pages: Page[],
+  visit: (app: App, page: Page) => Promise<void>,
+  open: () => Promise<App> = openTenants,
+): void {
+  describe(title, () => {
+    let shared: App | null = null;
+    beforeAll(() => {
+      walking = true;
+    });
+    afterAll(async () => {
+      walking = false;
+      await unmount();
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, '', '/');
+    });
+    it.each(pages)('$name', async (page) => {
+      const app = shared ?? (await open());
+      shared = null;
+      await visit(app, page);
+      shared = app;
+    });
+  });
+}
+
 describe('admin pages load their data before they show', () => {
-  it("keeps the previous page visible until the next page's data has loaded", async () => {
-    const app = await mountApp('/tenants');
-    await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
-    for (const page of PAGES) {
+  walk(
+    "keeps the previous page visible until the next page's data has loaded",
+    PAGES,
+    async (app, page) => {
       const release = hold();
       await app.go(page.path);
       // The data is held: the tenants list and the shell are still on screen.
@@ -501,67 +552,63 @@ describe('admin pages load their data before they show', () => {
       }
       expect(page.hasData(app.host), page.name).toBe(true);
       await app.home();
-    }
-  });
+    },
+  );
 
-  it('draws each page with its data on first paint, never empty', async () => {
-    const app = await mountApp('/tenants');
-    await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
+  walk('draws each page with its data on first paint, never empty', PAGES, async (app, page) => {
     const main = app.host.querySelector('main');
     if (!main) throw new Error('no content area');
-    for (const page of PAGES) {
-      /** Each state of the content area: whether the previous view is gone, and the data shown. */
-      let states: { previousGone: boolean; data: boolean }[] = [];
-      let previousGone = () => !app.tenantsPage();
-      let hasData = () =>
-        page.name === 'tenant-plan' || page.name === 'tenant-billing'
-          ? app.host.textContent?.includes('Globex Holdings') === true
-          : page.hasData(app.host);
-      const observer = new MutationObserver(() => {
-        states.push({ previousGone: previousGone(), data: hasData() });
-      });
-      observer.observe(main, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-      });
-      const release = hold();
-      await app.go(page.path);
-      await release();
-      await vi.waitFor(() => expect(previousGone(), page.name).toBe(true));
+    /** Each state of the content area: whether the previous view is gone, and the data shown. */
+    let states: { previousGone: boolean; data: boolean }[] = [];
+    let previousGone = () => !app.tenantsPage();
+    let hasData = () =>
+      page.name === 'tenant-plan' || page.name === 'tenant-billing'
+        ? app.host.textContent?.includes('Globex Holdings') === true
+        : page.hasData(app.host);
+    const observer = new MutationObserver(() => {
+      states.push({ previousGone: previousGone(), data: hasData() });
+    });
+    observer.observe(main, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+    });
+    const release = hold();
+    await app.go(page.path);
+    await release();
+    await vi.waitFor(() => expect(previousGone(), page.name).toBe(true));
+    await settle();
+    const after = states.slice(states.findIndex((s) => s.previousGone));
+    expect(after.length, page.name).toBeGreaterThan(0);
+    expect(
+      after.every((s) => s.data),
+      `${page.name}: ${JSON.stringify(states)}`,
+    ).toBe(true);
+    if (page.tab) {
+      // The tab: from the first state without the overview, each one shows the tab's data.
+      states = [];
+      previousGone = () => !app.host.querySelector('[role="tabpanel"][id$="-content-overview"]');
+      hasData = () => page.hasData(app.host);
+      await app.openTab(page.tab);
       await settle();
-      const after = states.slice(states.findIndex((s) => s.previousGone));
-      expect(after.length, page.name).toBeGreaterThan(0);
+      const opened = states.slice(states.findIndex((s) => s.previousGone));
+      expect(opened.length, page.name).toBeGreaterThan(0);
       expect(
-        after.every((s) => s.data),
+        opened.every((s) => s.data),
         `${page.name}: ${JSON.stringify(states)}`,
       ).toBe(true);
-      if (page.tab) {
-        // The tab: from the first state without the overview, each one shows the tab's data.
-        states = [];
-        previousGone = () => !app.host.querySelector('[role="tabpanel"][id$="-content-overview"]');
-        hasData = () => page.hasData(app.host);
-        await app.openTab(page.tab);
-        await settle();
-        const opened = states.slice(states.findIndex((s) => s.previousGone));
-        expect(opened.length, page.name).toBeGreaterThan(0);
-        expect(
-          opened.every((s) => s.data),
-          `${page.name}: ${JSON.stringify(states)}`,
-        ).toBe(true);
-        expect(page.hasData(app.host), page.name).toBe(true);
-      }
-      observer.disconnect();
-      await app.home();
+      expect(page.hasData(app.host), page.name).toBe(true);
     }
+    observer.disconnect();
+    await app.home();
   });
 
-  it('fetches no page data for a user who is sent to the sign-in page', async () => {
-    fake.failures['staff.me'] = 'UNAUTHENTICATED';
-    const app = await mountApp('/login');
-    await vi.waitFor(() => expect(app.router.state.resolvedLocation?.pathname).toBe('/login'));
-    for (const page of PAGES) {
+  walk(
+    'fetches no page data for a user who is sent to the sign-in page',
+    PAGES,
+    async (app, page) => {
+      fake.failures['staff.me'] = 'UNAUTHENTICATED';
       await app.go(page.path);
       await vi.waitFor(() =>
         expect(app.router.state.resolvedLocation?.pathname, page.name).toBe('/login'),
@@ -569,15 +616,21 @@ describe('admin pages load their data before they show', () => {
       await settle();
       expect(app.router.state.location.pathname, page.name).toBe('/login');
       expect(app.shell(), page.name).toBeNull();
-    }
-    // Only the session was asked for, never a page's data.
-    expect(Object.keys(counted())).toEqual(['staff.me']);
-  });
+      // Only the session was asked for, never a page's data.
+      expect(Object.keys(counted())).toEqual(['staff.me']);
+    },
+    async () => {
+      fake.failures['staff.me'] = 'UNAUTHENTICATED';
+      const app = await mountApp('/login');
+      await vi.waitFor(() => expect(app.router.state.resolvedLocation?.pathname).toBe('/login'));
+      return app;
+    },
+  );
 
-  it("shows the page's own error state when its data cannot be loaded", async () => {
-    const app = await mountApp('/tenants');
-    await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
-    for (const page of PAGES) {
+  walk(
+    "shows the page's own error state when its data cannot be loaded",
+    PAGES,
+    async (app, page) => {
       fake.failures = { [page.failing]: 'INTERNAL_SERVER_ERROR' };
       fake.counts = {};
       // A first load: the plan tab keeps what an earlier entry read and only says that the
@@ -601,8 +654,8 @@ describe('admin pages load their data before they show', () => {
       fake.failures = {};
       await app.home();
       expect(app.host.textContent, page.name).not.toContain(DEFAULT_ERROR);
-    }
-  });
+    },
+  );
 
   it('shows the forbidden and not-found states as before', async () => {
     const app = await mountApp('/tenants');
@@ -673,24 +726,20 @@ describe('admin pages load their data before they show', () => {
     await app.home();
   });
 
-  it('asks the API once for each query of a navigation', async () => {
-    const app = await mountApp('/tenants');
-    await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
-    for (const page of PAGES) {
+  walk('asks the API once for each query of a navigation', PAGES, async (app, page) => {
+    await settle();
+    fake.counts = {};
+    await app.go(page.path);
+    await vi.waitFor(() => expect(app.tenantsPage(), page.name).toBe(false));
+    await settle();
+    // Counted up to the tab's mousedown: an opened tab refreshes in the background (rule 4).
+    expect(counted(), page.name).toEqual(Object.fromEntries(page.calls.map((c) => [c, 1])));
+    if (page.tab) {
+      await app.openTab(page.tab);
+      expect(page.hasData(app.host), page.name).toBe(true);
       await settle();
-      fake.counts = {};
-      await app.go(page.path);
-      await vi.waitFor(() => expect(app.tenantsPage(), page.name).toBe(false));
-      await settle();
-      // Counted up to the tab's mousedown: an opened tab refreshes in the background (rule 4).
-      expect(counted(), page.name).toEqual(Object.fromEntries(page.calls.map((c) => [c, 1])));
-      if (page.tab) {
-        await app.openTab(page.tab);
-        expect(page.hasData(app.host), page.name).toBe(true);
-        await settle();
-      }
-      await app.home();
     }
+    await app.home();
   });
 
   it('the filters in the address of /trials reach its loader and its page through the router', async () => {
@@ -731,33 +780,29 @@ describe('admin pages load their data before they show', () => {
     expect(fake.counts['limits.report']).toBeUndefined();
   });
 
-  it('waits again for the data on a second visit', async () => {
-    const app = await mountApp('/tenants');
-    await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
-    for (const page of PAGES) {
-      await app.go(page.path);
-      await vi.waitFor(() => expect(app.tenantsPage(), page.name).toBe(false));
-      await app.home();
-      app.queryClient.removeQueries();
-      const release = hold();
-      await app.go(page.path);
-      // Nothing of the page is cached: the tenants list stays until its data is there again.
-      expect(app.tenantsPage(), page.name).toBe(true);
-      expect(page.hasData(app.host), page.name).toBe(false);
-      expect(app.router.state.resolvedLocation?.pathname, page.name).toBe('/tenants');
-      await release();
-      await vi.waitFor(() => expect(app.tenantsPage(), page.name).toBe(false));
-      if (page.tab) await app.openTab(page.tab);
-      expect(page.hasData(app.host), page.name).toBe(true);
-      await settle();
-      await app.home();
-    }
+  walk('waits again for the data on a second visit', PAGES, async (app, page) => {
+    await app.go(page.path);
+    await vi.waitFor(() => expect(app.tenantsPage(), page.name).toBe(false));
+    await app.home();
+    app.queryClient.removeQueries();
+    const release = hold();
+    await app.go(page.path);
+    // Nothing of the page is cached: the tenants list stays until its data is there again.
+    expect(app.tenantsPage(), page.name).toBe(true);
+    expect(page.hasData(app.host), page.name).toBe(false);
+    expect(app.router.state.resolvedLocation?.pathname, page.name).toBe('/tenants');
+    await release();
+    await vi.waitFor(() => expect(app.tenantsPage(), page.name).toBe(false));
+    if (page.tab) await app.openTab(page.tab);
+    expect(page.hasData(app.host), page.name).toBe(true);
+    await settle();
+    await app.home();
   });
 
-  it('asks again when a tab is reopened after an error', async () => {
-    const app = await mountApp('/tenants');
-    await vi.waitFor(() => expect(app.tenantsPage()).toBe(true));
-    for (const page of PAGES.filter((p) => p.tab)) {
+  walk(
+    'asks again when a tab is reopened after an error',
+    PAGES.filter((p) => p.tab),
+    async (app, page) => {
       const tab = page.tab as 'plan' | 'billing';
       fake.failures = { 'overrides.get': 'INTERNAL_SERVER_ERROR' };
       fake.counts = {};
@@ -778,13 +823,13 @@ describe('admin pages load their data before they show', () => {
       await vi.waitFor(() => expect(page.hasData(app.host), page.name).toBe(true));
       expect(fake.counts['overrides.get'], page.name).toBe(asked + 1);
       await app.home();
-    }
-  });
+    },
+  );
 
-  it("sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED", async () => {
-    // One cold start per route; the plan and billing tabs are tabs of the tenant route.
-    const routes = PAGES.filter((p) => !p.tab);
-    for (const page of routes) {
+  // One cold start per route; the plan and billing tabs are tabs of the tenant route.
+  it.each(PAGES.filter((p) => !p.tab))(
+    "sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED: $name",
+    async (page) => {
       fake.failures = { [page.failing]: 'UNAUTHENTICATED' };
       fake.counts = {};
       // The session answers on the first load; once the page's call says it is gone, so does it.
@@ -796,6 +841,6 @@ describe('admin pages load their data before they show', () => {
       expect(fake.counts[page.failing], page.name).toBeGreaterThan(0);
       expect(app.shell(), page.name).toBeNull();
       expect(app.host.textContent, page.name).not.toContain(DEFAULT_ERROR);
-    }
-  });
+    },
+  );
 });

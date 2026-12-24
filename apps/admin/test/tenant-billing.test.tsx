@@ -408,6 +408,21 @@ describe('the stage form', () => {
     expect(accessProblems(dialog())).toEqual([]);
   });
 
+  it('a date typed in part is refused and does not remove the stored one', async () => {
+    overdue(20);
+    server.graceUntil = inDays(5);
+    await draw();
+    await openForm();
+    // A date field that is typed in part has the value '' and says `badInput`.
+    await fill('graceUntil', '');
+    Object.defineProperty(input('graceUntil'), 'validity', { value: { badInput: true } });
+    await because();
+    await save();
+    expect(stages()).toEqual([]);
+    expect(dialogs()).toBe(1);
+    expect(refusalAt(input('graceUntil'))).toBe(tx('billingTab.issue.invalid_date'));
+  });
+
   it('says a refusal that names no field', async () => {
     await draw();
     await openForm();
@@ -419,6 +434,22 @@ describe('the stage form', () => {
     await because();
     await save();
     expect(formProblem()).toBe(tx('pageParts.issue.forbidden'));
+  });
+
+  it('takes an old refusal away before the next try begins', async () => {
+    await draw();
+    await openForm();
+    await fill('shutUntil', local(Date.now() - DAY));
+    await because();
+    await save();
+    expect(formProblem()).not.toBeNull();
+    const release = hold('overrides.get');
+    await save();
+    expect(formProblem()).toBeNull();
+    expect(refusalAt(input('shutUntil'))).toBeUndefined();
+    await twice(button(dialog(), 'Save'));
+    await release();
+    expect(stages()).toHaveLength(2);
   });
 
   it('extends by 7 days to the millisecond and shows the new date', async () => {
@@ -556,6 +587,92 @@ describe('an answer that got lost', () => {
   });
 });
 
+describe('a change that could not be checked and was stored after all', () => {
+  /** Stores the next change; its answer and every read after it are lost until `back` is called. */
+  const vanish = () => {
+    link.answer = async (path, value) => {
+      if (path === 'overrides.setStage' || path === 'trials.extend') {
+        await answer(path, value);
+        link.answer = async () => {
+          throw new Error('offline');
+        };
+      } else return answer(path, value);
+      throw new Error('connection reset');
+    };
+  };
+  const back = () => {
+    link.answer = answer;
+  };
+
+  it('does not add the days a second time when "Save" is clicked again', async () => {
+    overdue(20);
+    await draw();
+    await openForm();
+    await fill('extendBy', '7');
+    await because();
+    vanish();
+    await save();
+    expect(formProblem()).toBe(tx('billingTab.issue.unchecked'));
+    back();
+    await save();
+    expect(stages()).toHaveLength(1);
+    expect(dialogs()).toBe(0);
+    expect(slot('billing-said')).toBe(tx('billingTab.saved'));
+  });
+
+  it('says so when something else was typed since, and takes the added days out', async () => {
+    overdue(20);
+    await draw();
+    await openForm();
+    await fill('extendBy', '7');
+    await because();
+    vanish();
+    await save();
+    back();
+    await fill('shutDaysInput', '45');
+    await save();
+    expect(stages()).toHaveLength(1);
+    expect(formProblem()).toContain(tx('billingTab.issue.arrived'));
+    expect(input('extendBy').value).toBe('');
+    await save();
+    expect(stages()[1]).toEqual({ tenantId: 't1', shutDays: 45, reason: 'Agreed by phone' });
+  });
+
+  const confirm = () => button(dialog(), tx('billingTab.extendTrial'));
+  const alerts = () => dialog().querySelector('[role="alert"]')?.textContent;
+
+  it('does not extend a trial a second time', async () => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    vanish();
+    await click(confirm());
+    expect(alerts()).toBe(tx('billingTab.issue.unchecked'));
+    back();
+    await click(confirm());
+    expect(extensions()).toHaveLength(1);
+    expect(dialogs()).toBe(0);
+    expect(slot('billing-said')).toBe(tx('billingTab.saved'));
+  });
+
+  it('says so when other days were typed for the trial since, and asks for the days anew', async () => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    vanish();
+    await click(confirm());
+    back();
+    await fill('trialDays', '14');
+    await click(confirm());
+    expect(extensions()).toHaveLength(1);
+    expect(alerts()).toBe(tx('billingTab.issue.arrived'));
+    expect(input('trialDays').value).toBe('');
+    expect(confirm().disabled).toBe(true);
+  });
+});
+
 describe('the question before read-only and shut', () => {
   it('asks before 18 days shut a customer 20 days overdue, and Cancel sends nothing', async () => {
     overdue(20);
@@ -604,6 +721,35 @@ describe('the question before read-only and shut', () => {
     await save();
     expect(stages()).toHaveLength(1);
     expect(dialogs()).toBe(0);
+  });
+
+  it('changes stage at the very moment the server does', () => {
+    const now = Date.parse('2026-03-29T00:30:00.000Z');
+    const rules = { graceDays: 0, shutDays: 0, trialReadonlyDays: 0 };
+    const at = (over: Partial<Overrides['billing']>) => ({ ...billing(), ...over });
+    const due = (daysAgo: number, ms = 0) =>
+      at({ pastDueSince: iso(now - daysAgo * DAY + ms), graceDays: 14, shutDays: 30 });
+    // `now() < restricted_at` and `now() < shut_at` (0641_billing_state.sql), days of 24 hours.
+    expect(stageAfter(due(14, 1), {}, rules, now)).toBe('past_due');
+    expect(stageAfter(due(14), {}, rules, now)).toBe('restricted');
+    expect(stageAfter(due(30, 1), {}, rules, now)).toBe('restricted');
+    expect(stageAfter(due(30), {}, rules, now)).toBe('shut');
+    // A policy with 0 days shuts at once; fewer days until shut than until read-only count as none.
+    const none = { policy: 'none', graceDays: null, shutDays: null };
+    expect(stageAfter(due(0), none, rules, now)).toBe('shut');
+    expect(stageAfter(due(14), { shutDays: 3 }, rules, now)).toBe('shut');
+    expect(stageAfter(due(14, 1), { shutDays: 3 }, rules, now)).toBe('past_due');
+    // A fixed lock date moves the shut date with it; a fixed shut date does not move.
+    const until = iso(now);
+    expect(stageAfter(due(40), { graceUntil: until }, rules, now)).toBe('restricted');
+    expect(stageAfter(due(40), { graceUntil: until, shutUntil: until }, rules, now)).toBe('shut');
+    // A trial without a card, and one with a card, which no rule here ends.
+    const ends = at({ trialEndsAt: until, restrictedAt: until });
+    expect(stageAfter(ends, {}, { ...rules, trialReadonlyDays: 1 }, now)).toBe('restricted');
+    expect(stageAfter(ends, {}, { ...rules, trialReadonlyDays: 1 }, now - 1)).toBe('ok');
+    expect(stageAfter(ends, {}, rules, now)).toBe('shut');
+    const card = at({ trialEndsAt: iso(now - DAY), restrictedAt: null });
+    expect(stageAfter(card, { policy: 'none' }, rules, now)).toBe('ok');
   });
 
   it('works out the stage for a trial and a policy that keeps own days', () => {
@@ -700,6 +846,52 @@ describe('a trial', () => {
     expect(said()).toContain('Someone else changed the end of the trial');
     await click(button(dialog(), tx('billingTab.extendTrial')));
     expect(extensions()).toHaveLength(1);
+  });
+
+  it('takes an old refusal away before the next try begins, and sends that try once', async () => {
+    trial(5);
+    await draw();
+    link.answer = async (path, value) => {
+      if (path === 'trials.extend') throw refusal('FORBIDDEN');
+      return answer(path, value);
+    };
+    await extend();
+    expect(said()).toBe(tx('pageParts.issue.forbidden'));
+    const release = hold('overrides.get');
+    const confirm = () => button(dialog(), tx('billingTab.extendTrial'));
+    await twice(confirm());
+    expect(said()).toBeUndefined();
+    await twice(confirm());
+    await release();
+    expect(extensions()).toHaveLength(2);
+  });
+
+  it('is never made shorter by "Extend"', async () => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    const confirm = () => button(dialog(), tx('billingTab.extendTrial'));
+    for (const days of ['0', '-3']) {
+      await fill('trialDays', days);
+      expect(confirm().disabled).toBe(true);
+      expect(dialog().textContent).toContain(tx('billingTab.notLater'));
+    }
+    await fill('newEndInput', local(Date.now() + DAY));
+    expect(confirm().disabled).toBe(true);
+    await fill('trialDays', '1');
+    expect(confirm().disabled).toBe(false);
+  });
+
+  it('sends nothing when the customer began to pay while the dialog was open', async () => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    server.trialEndsAt = null;
+    await click(button(dialog(), tx('billingTab.extendTrial')));
+    expect(extensions()).toEqual([]);
+    expect(said()).toBe(tx('billingTab.issue.no_trial'));
   });
 
   it.each([

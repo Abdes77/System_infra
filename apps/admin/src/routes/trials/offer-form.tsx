@@ -42,6 +42,8 @@ const SELECT = 'h-9 w-full rounded-md border bg-transparent px-3 text-sm disable
 
 type Name = keyof OfferValues;
 
+const noop = (): void => {};
+
 export function OfferForm({
   open,
   offer,
@@ -109,7 +111,7 @@ export function OfferForm({
     },
   });
 
-  const submit = () => {
+  const submit = (): Promise<unknown> | undefined => {
     setNewestHere(false);
     const read = readValues(values, from);
     const codes: Record<string, string> = 'codes' in read ? read.codes : {};
@@ -117,10 +119,11 @@ export function OfferForm({
     if ('codes' in read || Object.keys(codes).length > 0) {
       const fields = Object.entries(codes).map(([f, code]) => [f, issueKeys(NS, code, f)]);
       setIssues({ fields: Object.fromEntries(fields), problem: ['pageParts.issue.check'] });
-      return;
+      return undefined;
     }
     setIssues(NO_ISSUES);
-    save.mutate(read.input);
+    // A refusal is shown by `onError`; the promise only says when it is over.
+    return save.mutateAsync(read.input).then(noop, noop);
   };
 
   const set = <K extends Name>(field: K, value: OfferValues[K]) =>

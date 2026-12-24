@@ -4,12 +4,12 @@
 // answer that got lost is looked up. Whether the trial may be extended is the server's answer.
 import { useTranslation } from '@erp/i18n';
 import { Input } from '@erp/ui';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { api, errorCode } from '../../api';
+import { api, errorCode, meQuery } from '../../api';
 import { wholeNumber } from '../../routes/plans/queries';
 import { ConfirmDialog, Field, issueText } from '../page-parts';
-import { DAY_MS, toLocal, useMoment, zone } from './billing-facts';
+import { canExtendTrial, DAY_MS, toLocal, useMoment, zone } from './billing-facts';
 import { REFUSALS, useReadNow } from './stage-form';
 
 const NS = 'billingTab';
@@ -41,6 +41,7 @@ export function ExtendTrial({
   const { t } = useTranslation('admin');
   const client = useQueryClient();
   const when = useMoment();
+  const me = useQuery(meQuery());
   const readNow = useReadNow(tenantId);
   const [from, setFrom] = useState(trialEndsAt);
   const [days, setDays] = useState(DEFAULT_DAYS);
@@ -49,6 +50,8 @@ export function ExtendTrial({
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  /** What was sent and got no answer: it may be stored all the same, now or a moment later. */
+  const unsure = useRef<{ until: string; reason: string } | null>(null);
 
   const byHand = typed === null ? null : new Date(typed);
   const until = byHand
@@ -56,14 +59,39 @@ export function ExtendTrial({
       ? null
       : byHand.toISOString()
     : addDays(from, days);
+  // The server also takes an earlier end; this dialog extends and never shortens.
+  const later = until !== null && Date.parse(until) > Date.parse(from);
 
   const send = async (reason: string) => {
-    if (!until) return;
+    if (!until || !later) return;
     const now = await readNow();
     if (!now) return setProblem(t('billingTab.issue.unread'));
     const end = now.billing.trialEndsAt;
+    if (!end || !canExtendTrial(now.billing)) {
+      // Paid, overdue or closed since the dialog opened.
+      await client.invalidateQueries({ queryKey: ['tenants'] });
+      return setProblem(t('billingTab.issue.no_trial'));
+    }
     if (end !== from) {
-      if (end) setFrom(end);
+      const last = unsure.current;
+      const written = now.billing.override;
+      unsure.current = null;
+      if (
+        last &&
+        Date.parse(last.until) === Date.parse(end) &&
+        written?.reason === last.reason &&
+        written.by === me.data?.staffId
+      ) {
+        // The one before this was stored after all: its days are not added a second time.
+        if (last.until === until && last.reason === reason) {
+          await client.invalidateQueries({ queryKey: ['tenants'] });
+          return onSaved();
+        }
+        setFrom(end);
+        if (typed === null) setDays('');
+        return setProblem(t('billingTab.issue.arrived'));
+      }
+      setFrom(end);
       return setProblem(t('billingTab.issue.trialStale', { end: when(end) }));
     }
     try {
@@ -79,6 +107,7 @@ export function ExtendTrial({
         return;
       }
       // No answer that says anything: the change may have arrived all the same.
+      unsure.current = { until, reason };
       const after = await readNow();
       if (!after) return setProblem(t('billingTab.issue.unchecked'));
       const stored = after.billing.trialEndsAt;
@@ -111,7 +140,7 @@ export function ExtendTrial({
       reason={t('billingTab.reason')}
       busy={busy}
       problem={problem}
-      confirmDisabled={!until}
+      confirmDisabled={!later}
       onConfirm={confirm}
       onClose={onClose}
     >
@@ -149,7 +178,7 @@ export function ExtendTrial({
         )}
       </Field>
       <p className="m-0 text-sm" data-slot="trial-new-end">
-        {t('billingTab.newEnd', { end: when(until) })}
+        {until && !later ? t('billingTab.notLater') : t('billingTab.newEnd', { end: when(until) })}
       </p>
     </ConfirmDialog>
   );

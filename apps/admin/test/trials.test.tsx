@@ -836,6 +836,22 @@ describe('the end of an offer', () => {
   });
 });
 
+describe('a second try after a refusal', () => {
+  it('sends the end of an offer once, however often it is clicked', async () => {
+    fake.end.mockRejectedValueOnce(refusal('FORBIDDEN'));
+    await draw();
+    await click(button(page.host, tx('trialsPage.endName', { who: 'spring-24' })));
+    await click(button(dialog(), label('end')));
+    expect(dialog().querySelector('[role="alert"]')).not.toBeNull();
+    fake.end.mockReturnValue(new Promise(() => {}));
+    for (let i = 0; i < 4; i++) {
+      await act(async () => button(dialog(), label('end')).click());
+    }
+    await settle();
+    expect(fake.end).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('without a pointer', () => {
   it('makes an offer and is back at the button; ends one', async () => {
     await draw();

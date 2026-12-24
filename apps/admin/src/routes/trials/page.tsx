@@ -194,11 +194,14 @@ function EndQuestion({
       destructive
       busy={end.isPending}
       problem={problem ? t(problem) : undefined}
-      onConfirm={() => end.mutate()}
+      // A refusal is drawn from `end.error`; the promise only says when it is over.
+      onConfirm={() => end.mutateAsync().then(noop, noop)}
       onClose={onClose}
     />
   );
 }
+
+const noop = (): void => {};
 
 const PILL =
   'inline-flex h-8 items-center rounded-full border px-3.5 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50';

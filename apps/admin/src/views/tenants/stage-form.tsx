@@ -189,17 +189,39 @@ export function StageForm({
   const [busy, setBusy] = useState(false);
   /** True from the first answer on: `busy` is drawn a turn later, after a second click. */
   const sending = useRef(false);
+  /** What was sent and got no answer: it may be stored all the same, now or a moment later. */
+  const unsure = useRef<{ change: StageChange; reason: string } | null>(null);
+  /** The date fields: one typed in part has the value '', which would remove the stored date. */
+  const dates = useRef<Partial<Record<TextField, HTMLInputElement | null>>>({});
 
   const from = valuesOf(opened.billing);
   const list: BillingPolicy[] = policies.data?.policies ?? [];
   const refuse = (problem: string[], fields: IssueText['fields'] = {}) =>
     setIssues({ fields, problem });
 
-  /** A colleague's change: nothing is sent, what was typed stays, the rest is the newest. */
+  /** Whether `change` is what is stored now, written by this person for this reason. */
+  const isOurs = (now: Overrides, change: StageChange, why: string): boolean => {
+    const written = now.billing.override;
+    return (
+      me.data !== undefined &&
+      written?.by === me.data.staffId &&
+      written.reason === why &&
+      holds(now.billing, change)
+    );
+  };
+
+  /** Something was stored since the form opened: nothing is sent, what was typed stays. */
   const stale = (now: Overrides) => {
     const next = valuesOf(now.billing);
     const merged = mergeNewest(values, from, next, mine);
-    if (merged.extend.trim() !== '') {
+    const last = unsure.current;
+    const arrived = last !== null && isOurs(now, last.change, last.reason);
+    unsure.current = null;
+    if (arrived && merged.extend.trim() !== '') {
+      // These days are in the new lock date already: they are not added a second time.
+      merged.extend = '';
+      merged.graceUntil = next.graceUntil;
+    } else if (merged.extend.trim() !== '') {
       merged.graceUntil = toLocal(extended(now.billing, merged.extend)) || next.graceUntil;
     }
     setValues(merged);
@@ -207,8 +229,14 @@ export function StageForm({
     setTheirs((last) => [...last, ...changedFields(next, from)]);
     setOpened(now);
     setNewestHere(true);
-    refuse(issueKeys(NS, 'stale'));
+    refuse(issueKeys(NS, arrived ? 'arrived' : 'stale'));
   };
+
+  /** Whether exactly this was sent before without an answer and is stored by now. */
+  const alreadyStored = (now: Overrides, change: StageChange, why: string): boolean =>
+    unsure.current?.reason === why &&
+    JSON.stringify(unsure.current.change) === JSON.stringify(change) &&
+    isOurs(now, change, why);
 
   const saved = async () => {
     await client.invalidateQueries({ queryKey: ['tenants'] });
@@ -227,15 +255,14 @@ export function StageForm({
         return;
       }
       // No answer that says anything: the change may have arrived all the same.
+      unsure.current = { change, reason: why };
       const after = await readNow();
       if (!after) return refuse(issueKeys(NS, 'unchecked'));
       const written = after.billing.override;
       if ((written?.at ?? null) === (now.billing.override?.at ?? null)) {
         return refuse(issueKeys(NS, 'unknown'));
       }
-      const ours =
-        written?.by === me.data?.staffId && written?.reason === why && holds(after.billing, change);
-      if (!ours) return refuse(issueKeys(NS, 'unchecked'));
+      if (!isOurs(after, change, why)) return refuse(issueKeys(NS, 'unchecked'));
     }
     await saved();
   };
@@ -254,6 +281,9 @@ export function StageForm({
   const submit = () => {
     if (sending.current) return;
     const { change, codes } = readChange(values, opened.billing);
+    for (const field of ['graceUntil', 'shutUntil'] as const) {
+      if (dates.current[field]?.validity?.badInput) codes[field] = 'invalid_date';
+    }
     const why = reason.trim();
     if (why === '') codes.reason = 'required';
     else if (why.length > REASON_MAX) codes.reason = 'too_long';
@@ -270,7 +300,9 @@ export function StageForm({
         client.fetchQuery({ ...policiesQuery(), staleTime: 0 }).catch(() => null),
       ]);
       if (!now || !rules) return refuse(issueKeys(NS, 'unread'));
-      if (version(now.billing) !== version(opened.billing)) return stale(now);
+      if (version(now.billing) !== version(opened.billing)) {
+        return alreadyStored(now, change, why) ? saved() : stale(now);
+      }
       const of = (key: string) => rules.policies.find((p) => p.key === key);
       const before = of(now.billing.effectivePolicy);
       const after =
@@ -334,6 +366,9 @@ export function StageForm({
       {(control) => (
         <Input
           {...control}
+          ref={(el) => {
+            if (date) dates.current[field] = el;
+          }}
           type={date ? 'datetime-local' : 'text'}
           inputMode={date ? undefined : 'numeric'}
           autoComplete="off"
