@@ -218,8 +218,12 @@ type Bag = Readonly<Record<string, unknown>>;
 type Report = (path: string, code: string) => void;
 
 const isBag = (x: unknown): x is Bag => typeof x === 'object' && x !== null && !Array.isArray(x);
-const join = (path: string, key: PropertyKey) =>
-  path === '' ? String(key) : `${path}.${String(key)}`;
+/** The most characters of a member's name that a path repeats: thousands of faults may stand under one. */
+const STEP = 80;
+const join = (path: string, key: PropertyKey) => {
+  const step = String(key).slice(0, STEP);
+  return path === '' ? step : `${path}.${step}`;
+};
 const isPrototypeKey = (key: string) => key === 'prototype' || key in Object.prototype;
 /** Half of a surrogate pair standing alone. */
 const isBroken = (text: string) => /\p{Surrogate}/u.test(text);

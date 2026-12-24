@@ -284,6 +284,14 @@ describe('checkPostKind', () => {
     expect(listed({ guide: guide(22, 'a') })).toEqual([' too_long']);
     // Bytes, not characters.
     expect(listed({ guide: guide(11, 'é') })).toEqual([' too_long']);
+    const sized = (bytes: number) => {
+      const full = guide(21, 'a');
+      const rest = bytes - JSON.stringify({ ...good, guide: { ...full, sv: '' } }).length;
+      return { guide: { ...full, sv: 'a'.repeat(rest) } };
+    };
+    expect(JSON.stringify({ ...good, ...sized(32_768) })).toHaveLength(32_768);
+    expect(issues(sized(32_768))).toEqual([]);
+    expect(listed(sized(32_769))).toEqual([' too_long']);
   });
 
   it.each<[string, object]>([
@@ -355,6 +363,17 @@ describe('checkPostKind of hostile input', () => {
       path: '',
       code: 'too_long',
     });
+  });
+
+  it('repeats only the first 80 characters of a member name in its paths', () => {
+    // Whole, 60 KB of JSON (one long name over thousands of wrong values) kept the check busy for a minute.
+    const nested = JSON.parse(
+      `${'['.repeat(7)}${Array(5000).fill('[]').join(',')}${']'.repeat(7)}`,
+    );
+    const found = issues({ ['k'.repeat(50_000)]: nested });
+    expect(found).toContainEqual({ path: 'k'.repeat(80), code: 'form' });
+    expect(found.length).toBeGreaterThan(5000);
+    expect(Math.max(...found.map((i) => i.path.length))).toBeLessThan(120);
   });
 
   it('reads no getter', () => {

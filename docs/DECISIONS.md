@@ -8479,3 +8479,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TPO9S05: `news`, `tip`, `event` and `hours` may have AI pictures; `arrival`, `offer`, `review` and `team` may not.
 - TPO9S05: facts are checked against a list of names kept in `packages/posts/src/kinds.ts` (`src` imports no `@erp/` package) that a test compares with `packages/knowledge`.
 - TPO9S05: `checkPostKind` reads no getter and takes only what JSON can hold; half a surrogate pair and an ask named like a member of every object (`constructor`) are `form`; lengths are counted in code points, a text of blanks is empty, and a value far past every limit (40,000 values) is only `too_long`.
+- TPO9S05: a path of `checkPostKind` repeats at most 80 characters of a member's name (review): whole, one long name over thousands of wrong values, 60 KB of JSON, held the check for over a minute.
