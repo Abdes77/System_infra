@@ -75,7 +75,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "at most 350 kB gzip, p95 at most 150 ms, the shell at most 4 kB over main at the commit of main the branch holds, measured with pnpm bundle:report on that main alone (331.53 kB at 3dc414200, so at most 335.53 kB; measured again at every merge of main)",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, the shell at most 4 kB over main at the commit of main the branch holds, measured with pnpm bundle:report on that main alone (319.4 kB at ad16bedf9, so at most 323.4 kB; measured again at every merge of main)",
       "how": "pnpm kpi:k6; pnpm bundle:report",
       "step": "TUI17S20"
     },
@@ -1485,6 +1485,91 @@
       "skip_verify": true
     },
     {
+      "id": "TUI17S16a",
+      "title": "Main's new lint rule: one line of the lazily loaded data layer",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Main ad16bedf9 brought the rule noFloatingPromises; one line of later.ts (S02b) breaks it and that file is protected in S16.",
+      "depends_on": [
+        "TUI17S06",
+        "TUI17S10",
+        "TUI17S12",
+        "TUI17S14"
+      ],
+      "covers": [
+        "QU17.3"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox packages/runtime/test/meetings",
+          "timeout_s": 900
+        },
+        "test \"$(git diff --name-only a21ce5961 -- packages apps templates e2e tools | sort -u)\" = packages/runtime/src/data/live/later.ts || { echo \"more than later.ts changed\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "templates/crm/objects/roles.json",
+        "packages/blocks/src/blocks/detail",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/calendar",
+        "packages/runtime/src/data/inbox",
+        "packages/runtime/src/data/meetings",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "packages/runtime/src/data/live/attempts.ts",
+        "packages/runtime/test",
+        "biome.json",
+        "templates",
+        "packages/blocks/src"
+      ],
+      "review": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUI17S16",
       "title": "Book from the lead, and the template's pages Inbox, Conversation and Meetings",
       "milestone": "M2",
@@ -1496,7 +1581,8 @@
         "TUI17S06",
         "TUI17S10",
         "TUI17S12",
-        "TUI17S14"
+        "TUI17S14",
+        "TUI17S16a"
       ],
       "covers": [
         "QU17.16",
@@ -1761,7 +1847,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 900
         },
-        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, main at 3dc414200 331.53, at most 335.53');process.exit(typeof k==='number'&&k<=335.53?0:1)\"",
+        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, main at ad16bedf9 319.4, at most 323.4');process.exit(typeof k==='number'&&k<=323.4?0:1)\"",
         "! grep -rn not_built packages/runtime/src packages/blocks/src",
         "grep -q '^Plan changes needed:' autobuild/reports/TUI17S18.md",
         {
@@ -1845,7 +1931,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 900
         },
-        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, main at 3dc414200 331.53, at most 335.53');process.exit(typeof k==='number'&&k<=335.53?0:1)\"",
+        "node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('shell '+k+' kB, main at ad16bedf9 319.4, at most 323.4');process.exit(typeof k==='number'&&k<=323.4?0:1)\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600

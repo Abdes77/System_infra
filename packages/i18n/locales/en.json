@@ -3725,7 +3725,6 @@
     "book": {
       "button": "Book a meeting",
       "title": "Book a meeting",
-      "leadTitle": "Meeting with {{name}}",
       "day": "Day",
       "time": "Time",
       "nextFree": "Next free time",

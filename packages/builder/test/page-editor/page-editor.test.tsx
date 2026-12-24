@@ -482,23 +482,6 @@ describe('the block type chosen to add', () => {
     expect(pageNow(source).root.children?.at(-1)?.type).toBe('text');
   });
 
-  it('offers the blocks of the inbox and of the meetings on any page, with their features', async () => {
-    const offered = async (features: string[]) => {
-      const { host } = await open(memorySource(), ['core', 'builder', ...features]);
-      await selectPage(host, 'Dashboard');
-      const types = [...typeSelect(host).options].map((o) => o.value);
-      view?.unmount();
-      return types.filter((t) => ['inboxConversation', 'inboxLeads', 'meetings'].includes(t));
-    };
-    expect((await offered(['inbox.core', 'schedule.core'])).sort()).toEqual([
-      'inboxConversation',
-      'inboxLeads',
-      'meetings',
-    ]);
-    expect(await offered(['schedule.core'])).toEqual(['meetings']);
-    expect(await offered([])).toEqual([]);
-  });
-
   it('adds what the select shows while the chosen type is not offered, and keeps the choice', async () => {
     const added: string[] = [];
     const defs = registry.list();

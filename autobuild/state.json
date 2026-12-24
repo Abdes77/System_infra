@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TUI17S16",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "rescue",
+    "attempt": 2,
     "base": "cb4a934bf863197d5762706f814efa7a65a57626",
-    "issued": true,
-    "issued_at": "2026-12-24T09:49:24Z"
+    "issued": false,
+    "issued_at": "2026-12-24T12:54:08Z",
+    "idle": 0,
+    "rescue_reason": "blocked_report"
   },
   "steps": {
     "TUI17S01": {
@@ -159,7 +161,8 @@
     },
     "TUI17S16": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2,
+      "rescued": true
     },
     "TUI17S17a": {
       "status": "todo",
@@ -214,5 +217,13 @@
     "TUI17S21"
   ],
   "watchdog": "trig_01RkinAwSuApVnLDa3TqX1TD",
-  "runner_started_at": "2026-12-23T21:15:31Z"
+  "runner_started_at": "2026-12-23T21:15:31Z",
+  "last_failure": {
+    "id": "TUI17S16",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI17S16.md) says:\nThe check `node tools/verify.mjs --only lint` cannot pass within this step. Main ad16bedf9, merged between S15b and S16 (a21ce5961), brought the rule `noFloatingPromises` for all code, and it is broken in one line of `packages/runtime/src/data/live/later.ts` (from S02b). That file is protected for this step (`packages/runtime/src`), rightly: the step has nothing to change there. The guard put back the repair that was made together with the merge.\n\nWhat is needed: a small step before this one that owns that one file. The work of this step is ready and passed its own checks and the full verify (with that repair). Below is its report.\n\nSTATUS: DONE\n\n# TUI17S16: book from the lead, and the pages Inbox, Conversation and Meetings in the CRM template\n\nShell before: 341.51 kB\nShell after: 341.51 kB\n\n**Two \"Done when\" points are not proven by this run.** The full `pnpm verify` was not run, as ordered: the orchestrator runs it in the main tree. And `packages/i18n` has one red test in this worktree, \"has the namespaces\": the order of `inbox` and `meetings` after the local merge of main. The coordinator named it as the merge's and repaired elsewhere; it was left as it is.\n\n## What exists now\n\n",
+    "log": null,
+    "at": "2026-12-24T13:00:45Z"
+  }
 }

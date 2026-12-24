@@ -116,6 +116,9 @@ answer or take over, and book a meeting. A member with the grant `customize` set
     because delivery and unread are not in the feed.
   - While an outgoing message on screen is `staged`, `queued` or `sending`: every 3 s for at most 60 s.
   - A hidden tab reads nothing; coming back reads once. No read runs on a page without these blocks.
+  - The one exception to "only the newest page": while a file of a message on screen is `scanning`, the files of that
+    message are read again at most eight times with growing gaps over about ten minutes, with one timer per message and
+    not while the tab is hidden or the device offline, and no more once none is being checked.
 - **QU17.4 Refusals** become catalog texts in the client by their code, each with what to do next; an unknown code gives a
   plain general text. The server's English `message` is never shown. What the member typed is never lost by a
   refusal, a lost connection or a refresh of the data.
@@ -255,7 +258,7 @@ title as `h1`; the lead's name is an `h2` in the block; day separators are no he
 | --- | --- | --- | --- |
 | K1 | Isolation | 0 leaks, the new procedure covered | `pnpm kpi:k1 --gate` |
 | K2 | Permission matrix | 100 %, the new procedure in it | `pnpm kpi:k2 --gate` |
-| K6 | First load of the client, navigation | at most 350 kB gzip, p95 at most 150 ms; the blocks are lazy chunks, the track adds at most 4 kB gzip to the shell of main at the commit of main the branch holds, measured on that main alone (331.53 kB at 3dc414200, so at most 335.53 kB; measured again at every merge of main) | `pnpm bundle:report`, `pnpm kpi:k6` |
+| K6 | First load of the client, navigation | at most 350 kB gzip, p95 at most 150 ms; the blocks are lazy chunks, the track adds at most 4 kB gzip to the shell of main at the commit of main the branch holds, measured on that main alone (319.4 kB at ad16bedf9, so at most 323.4 kB; measured again at every merge of main) | `pnpm bundle:report`, `pnpm kpi:k6` |
 | KU17.1 | Reads of an open screen, nothing happening, a minute | list: 2 `leads.list` without the feed, 1 with it; conversation: 2 `leads.timeline` without, 1 with it; meetings: 2 and 1 `bookings.upcoming`; nothing else; 0 in a hidden tab; the same with 500 messages loaded | unit test with fake time over the data layer |
 | KU17.2 | One press, one message | 0 doubled in 200 sends with a lost answer | unit test over the data layer, and the server's own test of `commandId` |
 | KU17.3 | A long conversation | 500 messages loaded: typing in the reply box re-renders no message | render-count test |
