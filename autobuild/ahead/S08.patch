@@ -1025,10 +1025,10 @@ index c5f6f7886..f1e714a35 100644
            {mode === 'add' ? t('data.field.addSubmit') : t('data.field.save')}
 diff --git a/packages/builder/src/schema-editor/FormulaSection.tsx b/packages/builder/src/schema-editor/FormulaSection.tsx
 new file mode 100644
-index 000000000..d3ac45491
+index 000000000..b44c4ed58
 --- /dev/null
 +++ b/packages/builder/src/schema-editor/FormulaSection.tsx
-@@ -0,0 +1,511 @@
+@@ -0,0 +1,519 @@
 +// The formula settings of a field: computed value, default, show when and number pattern. They are
 +// drawn only for who has the formula tools; the form keeps them from being saved while a formula
 +// is unchecked or refused.
@@ -1167,6 +1167,10 @@ index 000000000..d3ac45491
 +  );
 +}
 +
++/** The thumb of `Switch` moves to the right only; from right to left it must move the other way. */
++const switchClass =
++  'rtl:[&>[data-slot=switch-thumb][data-state=checked]]:-translate-x-[calc(100%-2px)]';
++
 +function OnSwitch({
 +  label,
 +  checked,
@@ -1185,6 +1189,7 @@ index 000000000..d3ac45491
 +    <div className="flex items-center gap-2">
 +      <Switch
 +        id={id}
++        className={switchClass}
 +        checked={checked}
 +        disabled={disabled}
 +        aria-describedby={describedBy}
@@ -1303,6 +1308,7 @@ index 000000000..d3ac45491
 +                <Switch
 +                  ref={storedRef}
 +                  id={storedId}
++                  className={switchClass}
 +                  checked={stored}
 +                  aria-describedby={`${storedId}-hint`}
 +                  onCheckedChange={(on) => (on ? setAsking(true) : store(false))}
@@ -1323,6 +1329,8 @@ index 000000000..d3ac45491
 +        <DialogContent
 +          showCloseButton={false}
 +          data-slot="formula-store"
++          // `DialogContent` is centred for left to right only.
++          className="rtl:translate-x-[50%]"
 +          onCloseAutoFocus={(e) => {
 +            // No trigger element: the focus goes back to the switch that asked.
 +            e.preventDefault();
@@ -1730,7 +1738,7 @@ index e414b2a7a..4b3957a23 100644
                  targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
                  onCancel={() => setAdding(false)}
 diff --git a/packages/builder/src/schema-editor/model.ts b/packages/builder/src/schema-editor/model.ts
-index d67395ef4..c875170c6 100644
+index d67395ef4..f805fee40 100644
 --- a/packages/builder/src/schema-editor/model.ts
 +++ b/packages/builder/src/schema-editor/model.ts
 @@ -13,7 +13,7 @@ import {
@@ -1758,7 +1766,7 @@ index d67395ef4..c875170c6 100644
  }
  
  export type Issue =
-@@ -102,11 +111,48 @@ export function emptyDraft(type: FieldTypeKey = 'text'): FieldDraft {
+@@ -102,10 +111,48 @@ export function emptyDraft(type: FieldTypeKey = 'text'): FieldDraft {
    return { shortKey: '', type, name: { en: '' }, required: false, options: [], targetTypeId: '' };
  }
  
@@ -1801,17 +1809,16 @@ index d67395ef4..c875170c6 100644
 - * The body of a field from the draft; options and target only where the type has them. Every
 - * other member of `previous` (`unique`, `onDelete`, `autoNumber`, …) is kept as it was, and so is
 - * a `required: false` or an absent target the draft leaves as they were: a field opened and saved
-- * without a change is sent back exactly as it was read.
 + * The body of a field from the draft; options and target only where the type has them (a type this
 + * build does not know keeps what it had). The formula members and `autoNumber` are the draft's:
-+ * one the draft lacks is removed. A computed field loses what it cannot have, and a number pattern
-+ * replaces `prefix` and `digits`; without a date in it, it has no date field. Every other member of `previous` (`unique`, `onDelete`, …) is
-+ * kept as it was, and so is a `required: false` or an absent target the draft leaves as they were:
-+ * a field opened and saved without a change is sent back exactly as it was read.
++ * one the draft lacks is removed. A computed field loses what it cannot have, and a changed number
++ * pattern replaces `prefix` and `digits` and keeps its date field only with a date in it. Every
++ * other member of `previous` (`unique`, `onDelete`, …) is kept as it was, and so is a
++ * `required: false` or an absent target the draft leaves as they were: a field opened and saved
+  * without a change is sent back exactly as it was read.
   */
  export function fieldBody(
-   typeId: string,
-@@ -123,14 +169,38 @@ export function fieldBody(
+@@ -123,14 +170,38 @@ export function fieldBody(
    };
    if (draft.required) body.required = true;
    else if (previous?.required !== false) delete body.required;
@@ -1858,7 +1865,7 @@ index d67395ef4..c875170c6 100644
    return body;
  }
  
-@@ -143,6 +213,12 @@ export function draftOf(shortKey: string, body: FieldBody): FieldDraft {
+@@ -143,6 +214,12 @@ export function draftOf(shortKey: string, body: FieldBody): FieldDraft {
      required: body.required === true,
      options: body.options ?? [],
      targetTypeId: body.targetTypeId ?? '',
@@ -1871,7 +1878,7 @@ index d67395ef4..c875170c6 100644
    };
  }
  
-@@ -228,8 +304,10 @@ export function addFieldOps(
+@@ -228,8 +305,10 @@ export function addFieldOps(
        },
      },
    ];
@@ -2430,10 +2437,10 @@ index 000000000..3d93c9568
 +});
 diff --git a/packages/builder/test/schema-editor/formula-section.test.tsx b/packages/builder/test/schema-editor/formula-section.test.tsx
 new file mode 100644
-index 000000000..cfb5412f3
+index 000000000..ca8f87197
 --- /dev/null
 +++ b/packages/builder/test/schema-editor/formula-section.test.tsx
-@@ -0,0 +1,982 @@
+@@ -0,0 +1,984 @@
 +// The formula settings of the field form (QU05.23 to QU05.29 and .38): computed value, default,
 +// show when, number pattern and index. The API is the app's own oRPC client with only its link
 +// faked, and the draft is the memory source that applies the operations as the server does.
@@ -3385,6 +3392,8 @@ index 000000000..cfb5412f3
 +      const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
 +      expect(nameOf(dialog)).toBe(t('data.formula.stored.confirmTitle'));
 +      expect(dialog.contains(document.activeElement)).toBe(true);
++      // Without it the dialog stands outside the screen from right to left (seen in Chromium).
++      expect(dialog.className).toContain('rtl:translate-x-[50%]');
 +      expect(controls(dialog)).toEqual([
 +        `button ${t('data.formula.stored.cancel')}`,
 +        `button ${t('data.formula.stored.accept')}`,
