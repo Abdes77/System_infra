@@ -1,6 +1,11 @@
 // The limits of AI intake mapping at their edges, and calls that do not disturb each other (TIMPAS08,
 // Q40.61 to Q40.64): each limit one below, at and one above; two calls at once; what a call leaves
 // behind; the time of each part for the largest file. On a model that says what the test tells it.
+//
+// The 12 columns of 100,000 amounts are measured in CPU time of the process, the best of three, as
+// `decide/speed.test.ts` does, so that other work beside the suite does not decide the result. The
+// room is known: about 0.5 s of the 2 s on a container of 4 CPUs, so only a cost of about four
+// times today's turns it red there.
 import { getEventListeners } from 'node:events';
 import { withConn } from '@erp/db/testing';
 import {
@@ -671,6 +676,69 @@ describe('what an answer costs and says', () => {
     },
   );
 
+  /** What the merge says of `size`, a number or an amount with a currency column, `.` before `,`. */
+  const signsTaken = (cells: string[], codes?: string[], defaultCurrency?: string) => {
+    const type = codes === undefined ? 'number' : 'money';
+    const one =
+      codes === undefined
+        ? column('Zorg', cells)
+        : file(
+            'T',
+            ['Zorg', 'Blip'],
+            cells.map((cell, n) => [cell, codes[n % codes.length] ?? null]),
+          );
+    const item = into('Zorg', 'size', {
+      ...{ transform: type, decimal: '.', thousands: ',' },
+      currencyColumn: codes === undefined ? null : 'Blip',
+    });
+    const hints = defaultCurrency === undefined ? {} : { defaultCurrency };
+    const { taken, dropped } = mergeProposal(
+      planOf(object('T')),
+      unmatched(one),
+      answer(about('T', [item])),
+      [typeOf('thing', field('size', type))],
+      [one],
+      { asked: [askedAll(one)], dictionary, hints },
+    );
+    expect(dropped).toEqual([]);
+    return taken;
+  };
+  const CLEAN = [{ table: 'T', column: 'Zorg' }];
+  const MARKED = [{ table: 'T', column: 'Zorg', check: 'signs' }];
+
+  it.each([
+    ['the same amount twice', ['1.234', '1.234'], ['EUR'], undefined, MARKED],
+    ['one of them without a code', ['1.234', '1.234'], ['EUR', ''], undefined, MARKED],
+    ['two amounts of one code', ['1.5', '1.234'], ['EUR'], 'EUR', CLEAN],
+    ['the telling one without a code', ['1.234', '1.5'], ['EUR', ''], 'EUR', CLEAN],
+  ])('signs beside a currency column: %s', (_, cells, codes, usual, taken) => {
+    expect(signsTaken(cells, codes, usual)).toEqual(taken);
+  });
+
+  it.each([
+    ['alone', undefined],
+    ['beside a currency column', ['EUR']],
+  ])('limit: which of more than 10,000 different cells are read, %s', (_, codes) => {
+    /** 20,000 cells of two readings, but for the one that tells. */
+    const telling = (at: number) => {
+      const cells = Array.from(
+        { length: 20_000 },
+        (_, n) => `${1 + (n % 900)},${100 + Math.floor(n / 900)}`,
+      );
+      cells[at] = '1,234,567.5';
+      return signsTaken(cells, codes, 'EUR');
+    };
+    // Every second one is read, to the end of the column.
+    expect(telling(1)).toEqual(MARKED);
+    expect(telling(10_000)).toEqual(CLEAN);
+    // Cells without a sign read alike and count for nothing.
+    const whole = Array.from({ length: 10_001 }, (_, n) => String(n + 1));
+    expect(signsTaken(whole, codes, 'EUR')).toEqual(CLEAN);
+    // What was not read is counted: only the cell that is passed over is a number.
+    const words = Array.from({ length: 20_000 }, (_, n) => (n === 1 ? '1,234' : `v1.${n}.x`));
+    expect(signsTaken(words, codes, 'EUR')).toEqual(MARKED);
+  });
+
   it('limit: cells that were not read leave the signs and the order of dates open', () => {
     // Every second cell is read, and none of those is a number or a date.
     const cellsOf = (count: number, cell: string) =>
@@ -704,18 +772,20 @@ describe('what an answer costs and says', () => {
     );
     const options = { asked: [askedAll(one)], dictionary, hints: HINTS };
     const said = answer(about('T', items));
-    const started = performance.now();
-    const { taken } = mergeProposal(
-      planOf(object('T')),
-      unmatched(one),
-      said,
-      targets,
-      [one],
-      options,
-    );
-    expect(performance.now() - started).toBeLessThan(2000);
-    expect(taken).toEqual(names.map((name) => ({ table: 'T', column: name })));
-  });
+    const [plan, open] = [planOf(object('T')), unmatched(one)];
+    // The CPU time of the whole process, its helper threads too. The merge waits for nothing.
+    const runs = [1, 2, 3].map(() => {
+      const started = process.cpuUsage();
+      const { taken } = mergeProposal(plan, open, said, targets, [one], options);
+      const { user, system } = process.cpuUsage(started);
+      expect(taken).toEqual(names.map((name) => ({ table: 'T', column: name })));
+      return (user + system) / 1_000;
+    });
+    const best = Math.min(...runs);
+    const all = runs.map((ms) => `${Math.round(ms)} ms`).join(', ');
+    console.log(`12 columns of 100,000 amounts: CPU ${Math.round(best)} ms (of ${all})`);
+    expect(best).toBeLessThan(2000);
+  }, 30_000);
 
   /** The provider: the first model declines, the second fails in the way given. */
   const declinesThen = (second: () => Response) => {
