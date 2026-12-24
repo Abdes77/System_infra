@@ -26,21 +26,12 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "preset": "recommended"
-    }
-  },
-  "overrides": [
-    {
-      "includes": ["**/test/**", "**/tests/**", "**/e2e/**", "**/*.test.*", "**/*.spec.*"],
-      "linter": {
-        "rules": {
-          "nursery": {
-            "noFloatingPromises": "error"
-          }
-        }
+      "preset": "recommended",
+      "nursery": {
+        "noFloatingPromises": "error"
       }
     }
-  ],
+  },
   "css": {
     "parser": {
       "tailwindDirectives": true

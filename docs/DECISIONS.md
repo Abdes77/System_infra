@@ -8316,3 +8316,5 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, "8 to 41 minutes" wher
 For the chain session: 2026-12-23 track TSI0: design 5.4, "about one equal version in ten goes back wrongly" is 9.2 to 11.5 % with the design's traffic and 16.4 to 19.7 % with 60,000 units each in stages 3 and 4.
 
 For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 failing units "in up to 14 % with 2" is at most 0.7 % here; not reproduced, and on the safe side.
+
+- 2026-12-24, chain A, promises in product code: Biome's `noFloatingPromises` is on for all code, no longer for tests only. Its 12 places outside tests: one lost wait repaired (the client's e-mail domains page), one missing error handler added (`tools/db/replica.mjs`), ten never reject and carry `void` with the reason. Rejected: splitting `over` (`packages/server/src/limits/mode.ts`) into two functions, only because the rule reads its two forms as one.

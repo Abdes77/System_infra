@@ -293,10 +293,11 @@ The self-test starts the check once per fixture and passes `--no-build`, `--no-d
 `--dist=client-dist`: a check that builds or needs a database leaves that out for a fixture. Keep
 the start of a check cheap (`pnpm check:selftest` has 60 s for all).
 
-A promise in test code that is neither awaited nor returned is refused by `pnpm lint`
-(`noFloatingPromises` in the overrides of `biome.json`, held by
-`tools/checks/test/floating-promises.test.ts`): await `fc.assert(...)`, `expect(...).rejects` and a
-helper that returns them.
+A promise that is neither awaited nor returned is refused by `pnpm lint`, in product code and tests
+(`noFloatingPromises` in `biome.json`, held by `tools/checks/test/floating-promises.test.ts`). In a
+test await `fc.assert(...)`, `expect(...).rejects` and a helper that returns them. In product code
+await it; where not waiting is meant, write `void` and say beside it why no error is lost (the
+promise never rejects, or its handler stands there).
 It does not see the browser suite's own promises: `expect(page.locator('a')).toBeVisible()` or `page.goto('/')`
 without `await` in `e2e/` passes the lint and proves nothing. Await each; reviewers look for it.
 

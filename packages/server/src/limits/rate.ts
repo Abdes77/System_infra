@@ -278,7 +278,7 @@ export async function chargeRate(
       return { scope: step.scope, retryAfterSeconds: Math.max(1, result.resetSeconds) };
     }
     const usage = usageOf(request);
-    if (usage) over({ usage, tenantId: input.tenantId }, limit.key);
+    if (usage) void over({ usage, tenantId: input.tenantId }, limit.key);
     else void over({ tenantId: input.tenantId }, limit.key);
   }
   return null;
