@@ -17,7 +17,7 @@ The gate runs this step's checks in `autobuild/plan.json`, not the full `pnpm ve
 
 **Reviewer:** changed no code: run only the step's commands. Changed product code: run the full verify once more, which replaces the log. Its line then goes into `autobuild/reports/TUI05S11c.review.md`.
 
-**Speed:** independent commands side by side in one call; narrow test files while you build, one browser spec at a time; the full run once, at the end, in the background. The narrow commands: `pnpm test packages/server/test/procedures/workflows-draft-rights.test.ts packages/server/test/procedures/workflows.test.ts packages/server/test/procedures/formulas-draft-types.test.ts`. Browser and KPI runs go through `node autobuild/steps/tui05-checks.mjs heavy <command…>` (at most two heavy runs on
+**Speed:** independent commands side by side in one call; narrow test files while you build, one browser spec at a time; the full run once, at the end, in the background. The narrow commands: `pnpm test packages/server/test/workflows/check-draft-rights.test.ts packages/server/test/workflows/check-procedure.test.ts packages/server/test/workflows/publish-check-computed.test.ts packages/server/test/procedures/formulas-draft-types.test.ts packages/server/test/procedures/formulas.test.ts`. Browser and KPI runs go through `node autobuild/steps/tui05-checks.mjs heavy <command…>` (at most two heavy runs on
 this machine; `heavy --alone` for a KPI or a time you report). In a worktree, everything that starts a database, a server or a browser runs through `bash autobuild/steps/tui05-iso.sh tui05s11c <command…>` (what it writes is thrown away except `.tmp`; it has its own database cluster, so never call `pg_ctlcluster` inside it).
 
 **In every step:** git only to read, never `autobuild/ab.mjs`, no `playwright install`, no other agent. No limit raised, no test skipped, retried or loosened. Every `fc.assert(…)` is awaited or returned: with fast-check 5 it answers a promise, and without `await` or `return` the test cannot fail. Every gate looks (`tui05-checks.mjs asserts <step>` does it alone); the reviewer also runs `git grep -n -E '^\s*fc\.assert\(' -- '*.test.ts' '*.test.tsx'` and looks at each hit in a file of this step. Report `autobuild/reports/TUI05S11c.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`. Every
@@ -31,7 +31,7 @@ Whoever checks a workflow in the draft learns nothing about a field that is hidd
 
 - CLAUDE.md, docs/REQUIREMENTS.md section 12; autobuild/reports/TUI05S11b.review.md, sections "Second review" and "workflows.check" (the proven steps); docs/design/part-07.md 2.26
 - packages/server/src/procedures/formulas.ts (`draftPolicy`, `check`: the same way of asking), packages/server/src/procedures/workflows.ts (`check`, `visibleSchema`), packages/server/src/workflows/{caller-holder.ts,publish-check.ts}
-- packages/server/test/procedures/{workflows.test.ts,formulas-draft-types.test.ts}
+- packages/server/test/workflows/{check-procedure,publish-check-computed}.test.ts, packages/server/test/procedures/formulas-draft-types.test.ts
 
 ## Cause
 
@@ -40,12 +40,13 @@ Whoever checks a workflow in the draft learns nothing about a field that is hidd
 ## Owns
 
 - packages/server/src/procedures/workflows.ts: the `check` procedure and what it alone uses, nothing else of the file (the track TUI04 works beside us in it)
-- packages/server/test/procedures/workflows-draft-rights.test.ts (new)
+- packages/server/src/workflows/draft-policy.ts (new): `draftPolicy` and `keptBack`, moved there word for word out of packages/server/src/procedures/formulas.ts, because that file already imports from workflows.ts; formulas.ts imports it from there and exports it on, so its tests stay as they are
+- packages/server/test/workflows/check-draft-rights.test.ts (new)
 - docs/DECISIONS.md, one sentence in docs/ARCHITECTURE.md at `workflows.check`
 
 ## Interfaces
 
-- `check` judges the draft with `draftPolicy` of formulas.ts, called as `formulas.check` calls it (published version, `settled`, the feature `builder`). `draftPolicy` itself is not changed; no import cycle (move nothing; if a cycle appears, report BLOCKED).
+- `check` judges the draft with `draftPolicy` of formulas.ts, called as `formulas.check` calls it (published version, `settled`, the feature `builder`). `draftPolicy` itself is only moved, not changed; no import cycle.
 - Hiding more is the whole aim. Whether a record type that is only in the draft becomes visible to `workflows.check` too follows from `draftPolicy` and the feature `builder`: it is the same rule as in `formulas.check`; say so in the DECISIONS line and test both sides.
 - The answer for a hidden field is the one for a field that does not exist, byte for byte. Contract, output and error codes stay.
 - Staff, and a caller whose rights hide nothing, get today's answers.

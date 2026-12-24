@@ -4808,7 +4808,7 @@
    ],
    "checks": [
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/procedures/workflows-draft-rights.test.ts packages/server/test/procedures/workflows.test.ts packages/server/test/procedures/formulas-draft-types.test.ts",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/workflows/check-draft-rights.test.ts packages/server/test/workflows/check-procedure.test.ts packages/server/test/workflows/publish-check-computed.test.ts packages/server/test/procedures/formulas-draft-types.test.ts packages/server/test/procedures/formulas.test.ts",
      "timeout_s": 900
     },
     {
@@ -5016,7 +5016,6 @@
     "packages/blocks/src/blocks/tabs",
     "packages/blocks/src/blocks/form/Component.tsx",
     "packages/blocks/src/blocks/detail/Component.tsx",
-    "packages/server/src/workflows",
     "packages/server/src/procedures/builder.ts",
     "packages/server/src/procedures/records.ts",
     "packages/server/src/assistant",
@@ -5028,8 +5027,9 @@
     "packages/runtime/src",
     "packages/blocks/src",
     "packages/ui/src",
-    "packages/server/src/procedures/formulas.ts",
-    "packages/server/src/procedures/webhooks.ts"
+    "packages/server/src/procedures/webhooks.ts",
+    "packages/server/src/workflows/publish-check.ts",
+    "packages/server/src/workflows/caller-holder.ts"
    ],
    "review": {
     "model": "opus",
