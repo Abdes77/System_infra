@@ -41,6 +41,7 @@ export {
   viewObjectBodySchema,
   workflowObjectBodySchema,
 } from './format/index.ts';
+export { nodesOf } from './format/refs.ts';
 export {
   CONFIG_LIMIT_KEYS,
   type ConfigLimits,

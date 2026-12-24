@@ -1153,6 +1153,9 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
+     That was so when this was written. Since then the kind also covers `records_copy_dirty` (working
+     rows of the records switch) and the derived copies of record data `totals_rollup_rows` and
+     `totals_rollup_members` (track TS9B), which are built again from the restored records.
    When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
    hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
    table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
@@ -2481,3 +2484,47 @@ The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 an
 7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
    Read a file near the limits in a process of its own and write down time and peak.
 
+
+## Let a new block type use stored totals
+
+A block that asks for totals reads them through `useTotals` of `@erp/blocks` and works without this:
+its totals are then computed live, or come from a rollup that another block's shape already asked
+for. To have the plan job store totals for it, register its shape with `defineTotalsShapes(blockType,
+extract)` in `packages/server/src/totals/shapes.ts`, beside the calls for `figure` and `chart` (no
+other file imports that function today).
+
+- `extract(settings, type)` returns an array of shapes (`TotalsShape[]`), one for each question the
+  block asks: `{ typeId, dateField, dims, measures }`, or `{ typeId, unplannable: <reason> }`.
+  Settings come from published configuration: read them defensively and do not throw. A publish
+  never fails because of a block.
+- The settings must have a text `typeId`.
+- Never name a computed field (`storedTypeIn` reads it as unknown).
+- Add cases to `packages/server/test/totals/shapes.test.ts`.
+
+## Change record values without a version or a change-log row
+
+Stored totals follow the change log. Code that changes record values without a new version and a
+change-log row (a direct redaction, a bulk repair) must call `rebuildRollups` in the same change.
+Writes through the record store need nothing.
+
+1. In the `apply` of the `commitChange`, take `lockTotals(tx)`.
+2. Read `storedRollups(tx, { typeId })`.
+3. Call `rebuildRollups(tx, ids, reason, schema)` with the ids of the `building` and `live` ones only
+   (`isActive`). It takes rollup ids, not type ids. An id that is already off gets a new active rollup,
+   which would undo a staff "off". A `TotalsBusy` means that a rollup was switched off meanwhile: let
+   it out of `apply`, so that nothing is written, and make the whole change again.
+4. The old members still hold the old values until they are deleted. `totals.sync` does that soon
+   after. When the values must be gone at once (an erasure), call `purgeBatch(tx, rollupId)` for every
+   switched-off and failed rollup of the type until `more` is false, one batch per change.
+5. Import from `@erp/records/rollup-maintenance` and add your file, with a reason, to
+   `tools/checks/rollup-importers.json`. The check `rollup-importers` fails without it.
+
+`writeComputed` uses `switchOffRollupsOf` inside the record store instead; do not copy that outside it.
+
+## Test and measure stored totals
+
+- `pnpm test:rollups`: the suite of stored totals in both record layouts, the slow cases included.
+- `pnpm kpi:totals`: the readings TS9B-KT1 to TS9B-KT4 and the timing of the daily check on the volume
+  data set `erp_perf` (seed it first, as for `pnpm kpi:k3`; this command neither seeds nor migrates
+  it). Parts can run alone: `--answers`, `--build`, `--lag`, `--check`, `--exactness`. `--together`
+  builds three at once. `--gate` exits 1 on a missed target. `--clean` removes what it made.

@@ -91,7 +91,10 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | reading of `docs/acceptance/suites.json` of 22 December 2026, another track's suite (row added by TS9B) |
+| test:rollups | `pnpm test:rollups` | pass | 105.9 | track TS9B: stored totals in both record layouts |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
+| test:legacy | `pnpm test:legacy` | fail | 250 | track TS9B (TS9BS18): stopped at its limit of 250 s in `pnpm accept:run`; run to its end it exits 0 after 321 s and 306 s (finding TS9B-13-2) |
 | test:replica | `pnpm test:replica` | pass | 22.5 | the reporting copy on a real local hot standby, KR1 (track TS9A; reading of `docs/acceptance/suites.json` of 23 December 2026) |
 | records:slow | `ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts` | pass | 73.1 | KS3, the guard's timing and the index fill at volume (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | rehearse:split | `pnpm rehearse:split` | pass | 277.8 | KS1, the split of the records layout under load in the upgrade rehearsal (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
@@ -6197,3 +6200,103 @@ Deploy: nothing
 
 Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
 recorded run here, and none on `main` either.
+
+## Final build, track TS9B
+
+Track TS9B made the record store answer `totals` from stored totals, small rows kept up to date in
+the background, when that answer is provably the one computed over the records
+(`docs/ARCHITECTURE.md`, "Stored totals in the record store"). It adds three tenant tables, the jobs
+`totals.plan`, `totals.sync` and `totals.check`, the staff procedures `totalsRollups.*`, the result
+members `computedAt` and `advice`, and the feature `totals.rollups`, off and in no plan.
+
+**What people notice.** Nothing while the key is off. With it, a figure or chart over a large record
+type answers faster and can be up to two minutes behind. Until the mock-ups are built the screen does
+not say so. After a person's own save the figure is computed live and, on a very large type, can
+answer "too slow" for that moment, as it does today. Printed files, jobs and formulas always count
+live; the chat's totals tool can answer from stored totals. The preview of a print or e-mail template
+asks for no totals. A preview of the configuration can say why a total was computed live.
+
+Deploy: migration `tenant/3200_totals_rollups.sql` (additive: three tables, three functions and the
+aggregate `tenant.totals_sum`); no new variable; nothing runs until `totals.rollups` is on for a
+tenant, except one daily read per tenant.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TS9BS01 | Tables, exact arithmetic, feature key and result members | done |
+| TS9BS02 | Which definitions stored totals may have | done |
+| TS9BS03 | Applying records, building and deleting stored totals | done |
+| TS9BS04 | Upkeep from the change log, rebuild and the daily comparison | done |
+| TS9BS05 | Answering from stored rows | done |
+| TS9BS06 | The record store answers from stored totals | done |
+| TS9BS07 | Proof: every totals case and generated queries, stored against live | done |
+| TS9BS08 | The upkeep job and the daily check | done |
+| TS9BS09 | The plan job: which stored totals a tenant keeps | done |
+| TS9BS10 | The request path and the block hook | done |
+| TS9BS11 | Staff procedures | done |
+| TS9BS12 | Stored totals end with their records | done |
+| TS9BS13 | Isolation cases and the permission matrix of part 32 | done |
+| TS9BS14 | The measuring tool, and room for the new suite | done |
+| TS9BS15 | Measured at 2,000,000 records, and tuned | done |
+| TS9BS16 | Independent review of the whole track | done |
+| TS9BS17 | Acceptance: the readings | done |
+| TS9BS18 | Acceptance: the suites and the full verify | done |
+| TS9BS19 | Documents | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TS9BS18) | exit 0 in 1567.8 s: 1,516 test files passed and 26 skipped, 58,939 tests passed and 48 skipped, 0 failed (first run). It takes longer than the 1,000 s limit of the `verify` suite |
+| `pnpm test:rollups` | pass, 105.9 s |
+| `pnpm test:e2e` | pass, 2073.1 s, 190 passed (the track added no browser test) |
+| `pnpm test:legacy` | **over its limit** of 250 s in `pnpm accept:run`; run to its end exit 0 in 321 s and 306 s (TS9B-13-2) |
+| `pnpm check:selftest` | pass, 43 s of 60 s |
+
+| Measure | Target | Reading (TS9BS17 unless said) | Verdict |
+| --- | --- | --- | --- |
+| TS9B-KT1 answer time at 2,000,000 records | p95 at most 150 ms for each of 3 questions | worst p95 44.47 ms (count by month 26.23 ms, sum by status 10.63 ms, own records by month 44.47 ms) | met |
+| TS9B-KT2 exactness | 0 differences in at least 5,000 comparisons | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | met |
+| TS9B-KT3 save to inclusion | p95 at most 30 s | worst p95 16.185 s (300 saves; during a build; after a burst of 10,000) | met |
+| TS9B-KT4 build time | at most 1,200 s for each rollup | slowest 416.6 s (A 299.7 s, B 289.4 s, C 416.6 s); three at once 971.6 s (TS9BS15, no target) | met |
+| Daily check (no target) | no slice over 4 s | 26.6 s for 4 rollups, longest slice 2.8 s | no finding |
+| K1 isolation | 0 leaks | 0 leaks in 2,538 cases (TS9BS18) | met |
+| K2 permission matrix | 100 % | 13,948 of 13,948 (TS9BS18) | met |
+| K3, feature off | list p95 at most 300 ms, total at most 1,000 ms | list 42.9 ms, total 605.8 ms; against the start of the track, 3 rounds each, not worse (837.6 ms against 993.7 ms; runs of one tree differ by 100 ms or more, so no speed-up is claimed) | met |
+| K4 upgrade rehearsal | 0 failed, no job lost or run twice | 0 failed of 5,117 requests, 1,536 job events, 0 lost, 0 run twice (TS9BS18) | met |
+| K5 signup and provisioning | at most 60 s and 5 s | 7.04 s and 1.23 s; at the start of the track 6.11 s and 1.3 s | targets met; signup is 0.93 s slower than at the start, one run each, cause not looked for |
+| K6 navigation and shell | at most 150 ms and 350 kB | 64.9 ms, 319.8 kB; at the start 98.9 ms, 319.71 kB | met |
+| K7 fixtures | 100 % | 69 of 69 | met |
+
+**Reviews.** The review of tenant isolation and permissions of the whole track (TS9BS16) was done by
+an agent that did not see the work, on the stronger model that the rule of 22 December 2026 asks for
+(`autobuild/COORDINATION.md` on `main`, section 13), at high effort. The plan file names the model
+that was planned before that rule. It found no MUST. Its repairs were reviewed by a second agent,
+which repaired two of them.
+
+**Known limits.** The findings are in `autobuild/FINDINGS.md`.
+
+- TS9B-16-2: after the adoption or revert of a workspace that had no state row, a stored total can be
+  too low until the daily comparison reaches the records, or staff rebuild (`docs/RUNBOOK.md`).
+- TS9B-16-1: a long open write transaction in a database makes totals of its tenants live, never wrong.
+- TS9B-16-3: the average of a number can differ from the live one in the last digit after values with
+  13 or more decimals were changed or deleted.
+- TS9B-16-5: after a publish that changes what pages need, a tenant can keep more than 8 rollups per
+  type and 24 in all for up to 7 days.
+- TS9B-16-4 (a publish during a plan is planned at the next run), TS9B-16-6 (one rollup that fails in
+  every run holds back the others), TS9B-16-7 (a restore nobody follows with a raised epoch).
+- TS9B-13-1: the suite `kpi:k1` was over its 240 s limit in TS9BS13 and inside it in TS9BS18 (210.4 s).
+- TS9B-13-2: `test:legacy`, above.
+
+Licences: no new dependency and no copied file.
+
+Not verified:
+
+- Nothing ran on the hosted database (`docs/HUMAN_TODO.md`, TS9B-2).
+- `checkMembers` and `checkRows` on a rollup without statistics at 2,000,000 members, after the repair
+  of TS9BS16.
+- Three builds at once after that repair; many unneeded rollups at once.
+- The K5 signup difference above.
+- The slow oracle group by group in the old records layout; that the repaired unstable tests stay
+  stable; `memory-separate:` and `fresh-pending-live:` still wait on the shared horizon.
+- A filter value with a NUL character on a dimension; that a publish refuses a changed `column` of a
+  field (read, not run); the open page with stored totals in a browser.
+- The merge with the current `main`: the last full run is of the branch as it is, and K4 used an older
+  `main` as the release before.

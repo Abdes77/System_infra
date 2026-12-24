@@ -1088,6 +1088,29 @@ describe('audit.list: counts of records', () => {
     expect(await detailOf('audit.test.restored', auditor)).toEqual({ runId: 'r' });
   });
 
+  it('the upkeep of stored totals: its counts of records, for who reads all of every type', async () => {
+    const seen = async (action: string, member: Member) =>
+      (await walk({ action }, 10, member))[0]?.detail;
+    // As `changeTotals` of `jobs/totals-sync.ts` writes them, for `totals.sync` and `totals.check`.
+    const synced = { applied: 7, synced: 1 };
+    const built = { built: 1000, live: 1, disabled: 0 };
+    const deleted = { deleted: 12 };
+    const rows = Object.entries({ synced, built, deleted }).map(([name, detail]) => ({
+      table: 'tenant.audit_log_v2' as const,
+      action: `audit.test.totals.${name}`,
+      kind: 'totals',
+      object: ws.tenantId,
+      detail,
+    }));
+    await seedRows(rows);
+    for (const { action, detail } of rows) {
+      expect(await seen(action, ws.members.admin), action).toEqual(detail);
+    }
+    expect(await seen('audit.test.totals.synced', auditor)).toEqual({ synced: 1 });
+    expect(await seen('audit.test.totals.built', auditor)).toEqual({ live: 1, disabled: 0 });
+    expect(await seen('audit.test.totals.deleted', auditor)).toEqual({});
+  });
+
   it('the records the assistant found for another member, for who reads all of every type', async () => {
     const conversationId = newId();
     // As `auditOf` of `ai/conversations.ts` writes it, for both actions.

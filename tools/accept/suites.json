@@ -49,6 +49,12 @@
       "timeout": 250
     },
     {
+      "id": "test:rollups",
+      "command": "pnpm test:rollups",
+      "step": "TS9BS07",
+      "timeout": 175
+    },
+    {
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
@@ -515,25 +521,25 @@
       "id": "signin:takeover",
       "command": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts",
       "step": "T05S13",
-      "timeout": 75
+      "timeout": 35
     },
     {
       "id": "signin:routes",
       "command": "pnpm test packages/server/test/auth/signin-routes.test.ts",
       "step": "T05S03b",
-      "timeout": 75
+      "timeout": 30
     },
     {
       "id": "signin:existing-sessions",
       "command": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
       "step": "T05S04",
-      "timeout": 75
+      "timeout": 30
     },
     {
       "id": "signin:library-facts",
       "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
       "step": "T05S01",
-      "timeout": 75
+      "timeout": 30
     },
     {
       "id": "script-sandbox:compile",

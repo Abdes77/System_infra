@@ -748,5 +748,14 @@
     "seconds": 9.9,
     "at": "2026-12-22T00:59:07.820Z",
     "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
+  },
+  {
+    "id": "test:rollups",
+    "command": "pnpm test:rollups",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 105.9,
+    "at": "2026-12-24T03:15:12.614Z",
+    "tail": "\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.1 s (closed 0, deleted 3 stale test tenants)\nMATCH: 1791 plans, 42984 pairs, 0 differences\nMATCH coverage: 362 empty, 340 day and 44 hour plans with buckets (166 with days), 1016 with dimension sets, 10819 pairs selected, 2624 pairs in years below 100, 1038 on 9999-12-31, 481 unstorable date values dropped; advice {\"scope\":2546,\"filter\":1542,\"group\":82,\"measure\":39}\nTS9B-KT2: 5243 comparisons, 0 differences, 1297 live\nTS9B-KT2 coverage: 960 refused alike, 4385 not empty, 2692 of several groups, 1776 of several currencies; stored {\"union with all\":727,\"in\":1521,\"by dimension\":2128,\"avg of money\":1411,\"union on one field\":678,\"by period\":1602,\"avg of number\":1564,\"all\":899,\"range\":1571,\"sum of number\":1619,\"choice and hidden field\":677,\"not grouped\":1339,\"hidden field\":766,\"eq\":1660,\"sum of money\":1374,\"role variable\":740,\"own records\":756,\"range off a boundary\":32,\"any condition\":164}; live {\"choice and hidden field\":148,\"any condition\":444,\"by dimension\":484,\"avg of number\":448,\"hidden field\":95,\"range off a boundary\":144,\"eq\":263,\"avg of money\":340,\"union with all\":114,\"in\":258,\"sum of number\":425,\"not grouped\":313,\"by period\":467,\"union on two fields\":199,\"own records\":194,\"range\":251,\"union on one field\":180,\"sum of money\":300,\"role variable\":254,\"all\":113}\n\n Test Files  16 passed (16)\n      Tests  635 passed (635)\n   Start at  03:14:26\n   Duration  46.56s (tests 98%, import 1%, transform 1%)"
   }
 ]

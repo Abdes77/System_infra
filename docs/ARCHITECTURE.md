@@ -3526,6 +3526,8 @@ was read.
 | `job_retry` | `jobs.retry` |
 | `job_discard` | `jobs.discard` |
 | `storage_read` | `recordStorage.tenant` |
+| `totals_read` | `totalsRollups.tenant` |
+| `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
@@ -3805,7 +3807,7 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 
 Track T02B adds the migrations `0250_records_storage_state.sql` to `0254_record_counts.sql` and the online step `0250_records_split` (tenant by tenant, can be stopped and run again), rehearsed by `pnpm rehearse:split`; see section "Record storage and large lists (track T02B)", sub-sections 1 to 4, 7 and 11.
 
-Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK.md`, "Set up the standby"). PostgreSQL 16 logical replication copies each primary into a standby database, which stays fenced from the application roles until a switch. Migrations `3100` (platform) and `3101` (tenant) add the schema `standby` (`heartbeat`, `state`, `beat()`). With `STANDBY_URLS` set, `pnpm db:migrate` refuses and `pnpm standby:migrate` (also the CI job `migrate`) migrates every standby before its primary, because a change of structure is not replicated. The watcher (`standby:watch`) beats, keeps parts, publication and sequences in step and calls a heartbeat while the lag is small. `standby:switch` fences the old primary, opens the standby, points the hosting targets of `tools/standby/targets.json` at it (`tools/deploy/regions.mjs` sets the region of a checkout) and rebuilds disposable state. The change feed (`feed.ticks`, `tenant.change_log`) is not copied (`STANDBY_SKIP`); its epochs are, and `feed:reset` raises them after a switch. The job queue is not copied either (the `pgboss` schema, `jobs.due`, `jobs.workers`): `jobs:rebuild` makes it again after a switch. `pnpm rehearse:standby` runs all of it on two private clusters.
+Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK.md`, "Set up the standby"). PostgreSQL 16 logical replication copies each primary into a standby database, which stays fenced from the application roles until a switch. Migrations `3100` (platform) and `3101` (tenant) add the schema `standby` (`heartbeat`, `state`, `beat()`). With `STANDBY_URLS` set, `pnpm db:migrate` refuses and `pnpm standby:migrate` (also the CI job `migrate`) migrates every standby before its primary, because a change of structure is not replicated. The watcher (`standby:watch`) beats, keeps parts, publication and sequences in step and calls a heartbeat while the lag is small. `standby:switch` fences the old primary, opens the standby, points the hosting targets of `tools/standby/targets.json` at it (`tools/deploy/regions.mjs` sets the region of a checkout) and rebuilds disposable state. The change feed (`feed.ticks`, `tenant.change_log`) is not copied (`STANDBY_SKIP`); its epochs are, and `feed:reset` raises them after a switch. The three tables of stored totals (`tenant.totals_*`) are not copied either: they follow the change log, so a copy would answer without the last changes; after a switch every total is computed live until `totals.plan` makes them again. The job queue is not copied either (the `pgboss` schema, `jobs.due`, `jobs.workers`): `jobs:rebuild` makes it again after a switch. `pnpm rehearse:standby` runs all of it on two private clusters.
 
 ## 16. Commands
 
@@ -4616,6 +4618,10 @@ pg-boss's cached ready counts every supervise interval (`queueCacheIntervalSecon
 runner sends the same data with `n + 1` (after `afterSeconds`, when given) and completes the
 run; a continuation is not an attempt and records nothing until the last run. The handler
 keeps its own cursor in a durable row, so every run fits in 20 seconds.
+With `{ again: { loop: true } }` (track TS9B, `totals.sync`) the continuation gets the numbers 1
+and 2 in turn instead of `n + 1`: the queue holds one waiting or running job per key, so a job
+without an end is single per tenant, a second loop finds the other's key taken and ends, and a
+scheduled start (`n` 0) beside a living loop ends the same way.
 
 **Test seams.** `scratchQueue({ databaseId?, expireInSeconds?, retryDelay?, retryLimit? })` of
 `@erp/db/testing`: a private pg-boss schema `pgboss_t_<seconds>_<random>` in one tenant
@@ -10236,3 +10242,115 @@ How it is proven:
 Commands: `pnpm exec vitest run packages/automations tools/kpi/test/automations-kernel.test.ts`;
 `node tools/kpi/automations-kernel.mjs --gate-known` (`--gate` accepts no miss; `--plant all --gate` for the
 planted faults; `--record` writes the readings).
+
+## Stored totals in the record store (track TS9B)
+
+With the feature `totals.rollups` (off; in no plan) the record store answers `totals` from small rows
+in the tenant's own tables when that answer is provably the one the caller would get live. Else it
+computes live, as before. The pure code that decides is described in "Stored totals: the matcher
+(track TS9M)"; this section is what uses it. `kpi_rollup` of `docs/plan/DATA_MODEL.md` is built as
+the three tables below.
+
+### Tables (migration `tenant/3200_totals_rollups.sql`)
+
+All three start their primary key with `tenant_id` and are protected with `tenant_fn.protect`.
+
+| Table | Holds | On a tenant restore |
+| --- | --- | --- |
+| `tenant.totals_rollups` | one definition per row (type, date field, grain `day`, `hour` or `none`, at most 4 dimensions, at most 10 measured fields, `def_hash`), its `source` (`plan` or `staff`), `state` (`building`, `live`, `disabled`, `failed`), `reason`, feed epoch, cursor, `synced_at`, counts and the positions of the build and of the daily check. No record value | `keep` |
+| `tenant.totals_rollup_rows` | the totals: one row per bucket of time and combination of dimension values, with `n` and `v` = `{"<field id>": {"<currency, '' for a number>": [sum, count]}}` | `transient` |
+| `tenant.totals_rollup_members` | one row per counted record: version, bucket, dimension values and amounts it was last counted with, so that a change takes away exactly what was added | `transient` |
+
+The rows and the members are derived copies of record values. `transient` tables are neither restored
+nor exported. A record without a date lies in the bucket `-infinity`; a dimension without a value is
+JSON `null`.
+
+**The key.** Four text or URL dimensions do not fit an index entry. So `kh` is a generated column:
+`tenant.totals_key(k1, k2, k3, k4)`, the SHA-256 of the four values. The primary key of the rows is
+`(tenant_id, rollup_id, bucket, kh)`. Sums are kept with `tenant.totals_add` and `tenant.totals_sum`
+in `numeric`.
+
+**Computed fields are never in stored totals**, as dimension, date field or measure:
+`writeComputed` changes a stored value without a new version and without a change-log row. A plain
+field that gets a formula switches off, in that transaction, every active rollup that names it
+(`switchOffRollupsOf`, reason `config`).
+
+### When an answer comes from stored totals
+
+`createRecordStore` gets `rollups` only for a signed-in person's request (`fromRequest`,
+`packages/server/src/context.ts`) of a tenant with the feature. It reaches the public `store.totals`
+alone (`packages/records/src/store/rollup/store-totals.ts`). Saves, rules, formulas, jobs and printed
+files count live, and so does a store on a reporting handle (`readsCopy`: the CSV export builds
+one from the request's `storeDeps`), whose copy may be behind. `print.preview` and `print.emailPreview` read with the store of the request, but
+their registry holds the `print.*` blocks alone, which ask for no totals. In order:
+
+1. The refusals and the access rules are those of the live `totals`. The caller's own read rule and
+   the query's filter are reduced to sets and ranges. A rule with `via` is never reduced.
+2. The `building` and `live` rollups of the type are read in one statement with the epoch and the
+   horizon (`rollupsOf`). `matchRollup` picks one or gives the reason (`preparing`, `behind`, `scope`,
+   `filter`, `group`, `measure`, `none`). `thenBy` is computed live.
+3. **Freshness.** A rollup is used only when it is of the tenant's present feed epoch, its cursor is
+   not above the horizon, and its last completed pass (or its creation) is at most one hour old. With
+   a change pending for the type it is used only up to 120 seconds after its last completed pass, and
+   not at all with `fresh: true`, which the browser sends after a person's own save.
+4. `answerFromRollup` runs the statement of the live answer (`totalsSql`) over the stored rows,
+   guarded when the live one would be, and then checks that the rollup is still `live`.
+5. The result carries `computedAt`: every change committed up to that time is in it. It is the time
+   of the transaction when nothing is pending, else the time of the last completed pass. A live answer
+   has no `computedAt`. A stored answer never goes into the 60-second totals memory.
+
+In a preview a live answer says why stored totals did not give it (`advice.reason`), for a type that
+has rollups or has 40,000 records or more.
+
+### The three jobs
+
+Queue `bulk`. Every change is one `commitChange` under one advisory lock per tenant (`lockTotals`),
+reads the rollups again under it, and writes counts only to the audit row and the event.
+
+| Job | Feature, start | Does |
+| --- | --- | --- |
+| `totals.plan` (`packages/server/src/totals/plan-tenant.ts`) | `totals.rollups`; on `config.published` and daily | stores the definitions the published `figure` and `chart` blocks need over types with at least 40,000 live records, with the fields the roles' read rules use; at most 8 per type and 24 per tenant; a planned one no longer needed is switched off after 7 days (`unused`) |
+| `totals.sync` (`packages/server/src/jobs/totals-sync.ts`) | `totals.rollups`; every 60 seconds, then a loop | replaces rollups that cannot be trusted, applies the change log, builds (1,000 records a batch), deletes the data of switched-off rollups. At once while work is left, else after 15 seconds; an idle rollup gets a pass every 10 minutes |
+| `totals.check` (`packages/server/src/jobs/totals-check.ts`) | `core`; daily | compares every stored row with its members and the next 2,000 records per rollup with their members; a difference replaces the rollup (`mismatch`). Without the feature it switches the rollups off (`feature_off`) and deletes their data |
+
+A pass reads the horizon, the time and the epoch in one statement before the first row, applies every
+change-log row from the cursor on (also above the horizon), and only at its end moves the cursor to
+that horizon and sets `synced_at`. A member is replaced when its version differs from the record's.
+A rollup that saves too little (from 10,000 members, fewer than 4 members per row) ends `disabled`
+(`no_saving`). A value the database refuses ends it `failed` (`data`).
+
+### Rebuild
+
+A rollup is never switched on again. `rebuildRollups` switches it off and stores its definition as a
+new one with a new id.
+
+| Reason | When |
+| --- | --- |
+| `epoch` | the feed epoch was raised, or the cursor lies above the horizon (database restored) |
+| `horizon` | no completed pass for 12 days (the change log keeps 14) |
+| `config` | the type is gone, no longer allows the definition, or gives it another `def_hash` |
+| `mismatch` | the daily check, or applying a change, found rows that do not fit the members |
+| `restore` | a tenant restore, in the swap's own transaction |
+| `staff` | `totalsRollups.rebuild`, or `setEnabled` on a rollup that is off (the old row keeps its reason, or gets `rebuild`) |
+| `feature` | the plan brings staff rollups back when the feature returns |
+| `erasure` | reserved for the erasure of one person (track T12I); nothing uses it yet |
+
+### What ends the copies
+
+A changed or deleted record changes or removes its member at the next pass. A switched-off or failed
+rollup is emptied by `totals.sync`, or by `totals.check` for a tenant without the feature. The key
+off: ignored at once, deleted within a day. A removed field or type: `config`. A tenant restore:
+`restore`. Tenant deletion purges the three tables. An export leaves rows and members out.
+
+### Entry, check, staff
+
+- **`@erp/records/rollup-maintenance`** (`packages/records/src/store/rollup/index.ts`) reads records
+  without a policy and answers counts, never values. Only the files listed in
+  `tools/checks/rollup-importers.json` may import it (check `rollup-importers`, part of `pnpm check`).
+- **The workspace's own audit log** (`audit.list`, the export) shows the rows of the upkeep. Their
+  counts of records (`applied`, `built`, `deleted`) reach only a reader of all records of every type
+  (`COUNTS_OF_ALL`, `packages/server/src/procedures/audit.ts`).
+- **Staff procedures** (staff API, no screen yet): `totalsRollups.tenant` (`tenants.read`), `.create`,
+  `.rebuild`, `.setEnabled` (`totals.manage`, role `owner` only). No answer holds a record value.
+  Each opens the tenant through `staffTenantDb`, so the workspace's log says that staff looked at or
+  changed its stored totals (`staff_access.totals_read`, `staff_access.totals_write`).
