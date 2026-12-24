@@ -1,0 +1,12 @@
+{
+  "questions": {
+    "first_name": "First name",
+    "last_name": "Last name",
+    "email": "Email address",
+    "phone": "Phone number",
+    "postal_code": "Postal code",
+    "city": "City",
+    "message": "Message"
+  },
+  "thankYou": "Thank you. We will be in touch."
+}

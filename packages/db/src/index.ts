@@ -3,6 +3,7 @@
 
 export {
   bumpFeedEpoch,
+  configuredDatabaseIds,
   expireFeed,
   FEED_EPOCH_SQL,
   FEED_HORIZON_SQL,
@@ -11,7 +12,6 @@ export {
   type FeedRow,
   readChanges,
   readFeedHeads,
-  tenantDatabaseIds,
 } from './change-feed.ts';
 export {
   type ClaimResult,
@@ -25,6 +25,7 @@ export {
   completeCommand,
   sweepCommands,
 } from './command-log.ts';
+export { isDbUnavailable } from './connection-failure.ts';
 export * from './contract.ts';
 // The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
 // migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a).
@@ -36,6 +37,41 @@ export {
   datedPartsStatus,
 } from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
+export {
+  type ApplyGeneratedOptions,
+  type ApplyGeneratedResult,
+  applyGeneratedMigrations,
+  GeneratedApplyError,
+} from './generated/apply.ts';
+export {
+  COLUMN_KINDS,
+  type ColumnKind,
+  fieldColumn,
+  GENERATED_TABLE_PATTERN,
+  GeneratedPlanError,
+  type GeneratedPlanErrorCode,
+  generatedTableName,
+  parseTypeTablePlan,
+  planHash,
+  type TypeTablePlan,
+  typeTablePlanSchema,
+} from './generated/plan.ts';
+export {
+  type BaseColumn,
+  checkRenderedSql,
+  type GeneratedMigrationKind,
+  type RenderedMigration,
+  renderColumns,
+  renderCreate,
+  renderIndex,
+  renderParity,
+} from './generated/render.ts';
+export {
+  GeneratedReplayError,
+  type ReplayGeneratedOptions,
+  type ReplayGeneratedResult,
+  replayGeneratedMigrations,
+} from './generated/replay.ts';
 export {
   type IsolationDefect,
   type IsolationDefectCode,
@@ -50,11 +86,19 @@ export {
 export {
   AUDIT_LOG_SOURCE,
   AUDIT_TABLES,
+  type AuditCursor,
+  type AuditLogRow,
+  type AuditPage,
+  type AuditPageFilter,
   type AuditTable,
+  auditDateOf,
+  auditListQuery,
+  auditStaffNames,
   type DatedPartsReport,
   type DatedPartsTableReport,
   type DatedPartsWarning,
   datedPartsReport,
+  decodeAuditCursor,
   LOG_FLAG_CACHE_MS,
   type LogFlag,
   type LogSweepCounts,
@@ -68,12 +112,14 @@ export {
   type OutboxRowSet,
   type OutboxTable,
   outboxRow,
+  readAuditPage,
   resetLogFlagCache,
   SWEEP_JOBS_DONE_DAYS,
   SWEEP_OUTBOX_DAYS,
   settleOutboxRows,
   sweepOldLogs,
   updateOutboxRow,
+  uuid7Floor,
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';
 export {
@@ -83,11 +129,30 @@ export {
   noteHostChange,
   pingDb,
   platformApi,
+  staffChangeWaitMs,
 } from './platform-api.ts';
+// The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal
+// (tools import them from src/registry.ts by path), so `getTenantDb` stays the way to tenant data.
+export {
+  type ListDatabasesOptions,
+  listDatabases,
+  type TenantDatabaseIdsOptions,
+  tenantDatabaseIds,
+} from './registry.ts';
+export { type ReportingState, reportingState } from './reporting.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
 export { assertSafeDbRole } from './role-safety.ts';
+export {
+  credentialAad,
+  decodeBase64Strict,
+  loadSecretKeys,
+  openSecret,
+  parseKeyRing,
+  type RingKey,
+  sealSecret,
+} from './seal.ts';
 export {
   closeSnapshot,
   registerSnapshotHostSuffix,
@@ -120,7 +185,9 @@ export {
   tenantWorkInUse,
   tenantWorkSettingsOf,
 } from './tenant-work.ts';
+export { URL_CREDENTIALS } from './url-scrub.ts';
 export {
+  type AuditEntry,
   commitChange,
   type EventDoneOptions,
   failEvent,
@@ -128,6 +195,7 @@ export {
   recordEventDone,
   registerPreCommitCheck,
   settleEvents,
+  writeAuditEntry,
   writeEvent,
   writePointer,
 } from './write-path.ts';

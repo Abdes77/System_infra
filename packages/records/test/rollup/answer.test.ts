@@ -58,13 +58,14 @@ const eur = (amount: number) => ({ amount, currency: 'EUR' });
 const usd = (amount: number) => ({ amount, currency: 'USD' });
 const COUNT: Measure[] = [{ fn: 'count' }];
 
-/** The sample type with an organisation unit, a second amount and a second date. */
+/** The sample type with an organisation unit, a second amount, a second date and a legal entity. */
 function typeOf(storage: Storage): RecordTypeDef {
   const type = sampleType(storage);
   const more: [string, FieldDef['type']][] = [
     ['unit', 'orgUnit'],
     ['fee', 'money'],
     ['due', 'date'],
+    ['entity', 'legalEntity'],
   ];
   return {
     ...type,
@@ -205,6 +206,7 @@ describe.each(STORAGES)('answering from stored rows, %s storage', (storage) => {
       ['phone', '+31201234567', '+31207654321'],
       ['url', 'https://a.example/x?y=1', 'https://b.example/'],
       ['unit', A, B],
+      ['entity', A, B],
     ];
     let db: TenantDb;
     const records = [

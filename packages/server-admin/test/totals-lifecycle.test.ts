@@ -696,7 +696,10 @@ describe('a deleted tenant and its export', () => {
       const id = await live(w, DEFS.region);
       expect((await rowsWith(w.tenantId, 'exportmarker')).slice(1)).toEqual([1, 4]);
       const sink = new PassThrough();
-      const [archive] = await Promise.all([buffer(sink), exportTenant(w.tenantId, sink)]);
+      const [archive] = await Promise.all([
+        buffer(sink),
+        exportTenant(w.tenantId, sink, getTenantDb(w.tenantId, 'admin')),
+      ]);
       const entries = execFileSync('tar', ['-tz'], { input: archive, encoding: 'utf8' })
         .split('\n')
         .filter((name) => name.includes('totals_rollup'));

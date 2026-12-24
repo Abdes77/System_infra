@@ -21,7 +21,7 @@ import {
 } from '../contract.ts';
 import { parseExpr } from '../expr/schema.ts';
 import { compileExpr } from '../sql/compile.ts';
-import { FieldNotReadyError, readinessOf, withReadiness } from './computed.ts';
+import { accessIn, FieldNotReadyError, readinessOf, readsCopy, withReadiness } from './computed.ts';
 import {
   type ReadAccess,
   readAccess,
@@ -298,7 +298,9 @@ export async function totals(
   const capCounts =
     q.groupBy === undefined && q.exactCount !== true && measures.some((m) => m.fn === 'count');
   const compute = () => computeTotals(ctx, q, type, access, measures, capCounts);
-  if (!memory || options?.fresh === true) return compute();
+  // The memory holds totals of the database itself: a store on a reporting handle takes none from
+  // it and puts none in it.
+  if (!memory || options?.fresh === true || readsCopy(ctx)) return compute();
   const key = totalsKey(
     ctx.db.tenantId,
     type,
@@ -329,7 +331,7 @@ async function computeTotals(
     // Planner settings of the totals transaction, its parallel workers included.
     await readSettings(tx, { hashGroups: true });
     // The statements are built here, in the transaction that runs them.
-    const parts = totalsParts(ctx, q, type, access);
+    const parts = totalsParts(ctx, q, type, await accessIn(ctx, tx, type, access));
     const from = `${tableOf(type)} r where ${parts.where.join(' and ')}`;
     const base = `select ${parts.columns.join(', ')} from ${from}`;
     const run = async () => {

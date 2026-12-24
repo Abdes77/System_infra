@@ -1,12 +1,14 @@
-// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`, `computed`; write side: `create`, `update`, `remove`, `recompute`; `history` reads what the writes recorded.
+// The record store (docs/contracts/records.md §6). Read side: `list`, `get`, `getMany`, `labels`, `totals`, `computed`, `allows`; write side: `create`, `update`, `remove`, `recompute`; `history` reads what the writes recorded.
 // `deps.totals` (design part-06 2.6): the totals memory; `totals` reads it through its key, and a
 // write through the store forgets the tenant's entries.
 // `deps.rollups` and `deps.explainTotals` (design part-32, track TS9B) reach the public `totals`
 // alone. They are never members of the `StoreContext`: what a save, a rule or a formula reads
-// through it is computed over the records, that very save included.
+// through it is computed over the records, that very save included. Nor do they reach a store on a
+// reporting handle: a copy that is behind would call its stored totals complete up to now.
 import type { RecordStore, RecordStoreDeps, TotalsOptions, TotalsQuery } from '../contract.ts';
 import { effectivePolicy } from '../formula/classify.ts';
-import { type ComputedReader, readComputed, recomputeJobs } from './computed.ts';
+import { allows } from './actions.ts';
+import { type ComputedReader, readComputed, readsCopy, recomputeJobs } from './computed.ts';
 import { get, getMany } from './get.ts';
 import { history } from './history.ts';
 import { labels } from './labels.ts';
@@ -52,7 +54,7 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     labels: (typeId, ids) => labels(ctx, typeId, ids),
     getMany: reader.getMany,
     totals:
-      deps.rollups === true
+      deps.rollups === true && !readsCopy(ctx)
         ? (q, options) =>
             totalsWithRollups(ctx, q, options, deps.totals, deps.explainTotals === true)
         : liveTotals,
@@ -60,6 +62,7 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     update: (typeId, id, input) => forgetting(update(ctx, typeId, id, input)),
     remove: (typeId, id, input) => forgetting(remove(ctx, typeId, id, input)),
     history: (typeId, id, options) => history(ctx, typeId, id, options),
+    allows: (typeId, action, recordId) => allows(ctx, typeId, action, recordId),
     computed: (typeId, ids, fieldIds) => readComputed(ctx, reader, typeId, ids, fieldIds),
     // Only the ids this store may read are recomputed; the computation runs as the system.
     recompute: (typeId, ids) => recomputeJobs(ctx, typeId, ids),

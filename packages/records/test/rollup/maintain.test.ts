@@ -835,6 +835,9 @@ describe('the state of a rollup', () => {
 
   it('the lock is one per tenant, and `try` does not wait for it', async () => {
     const [one, two] = [await tenantDb(), await tenantDb()];
+    // The first write of a tenant adds its row to `hosting.tenants`; a second one beside it waits
+    // for that. So the row is there before one change runs inside another.
+    await inChange(one, async () => {});
     await inChange(one, async (tx) => {
       await lockTotals(tx);
       await lockTotals(tx, 'try');

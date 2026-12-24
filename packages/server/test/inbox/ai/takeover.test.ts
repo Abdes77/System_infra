@@ -151,7 +151,7 @@ interface Member {
 
 interface World {
   t: InboxTenant;
-  channel: StageChannel;
+  channel: StageChannel & { externalId: string };
   /** A member with the role `admin`: reads and updates every conversation, writes messages. */
   member: Member;
 }
@@ -508,6 +508,15 @@ describe('takeover: a member who answers holds the lead', () => {
 });
 
 describe("takeover: a reply from the provider's own app", () => {
+  /** The channel as the route hands it to `applySignals`. */
+  const signalChannel = (c: { id: string; externalId: string }) => ({
+    id: c.id,
+    kind: 'test' as const,
+    externalId: c.externalId,
+  });
+  /** The signals as `w`'s channel gets them: naming its account. */
+  const ofChannel = (w: World, signals: ChannelSignal[]): ChannelSignal[] =>
+    signals.map((s) => ({ ...s, externalAccountId: w.channel.externalId }));
   const humanReply = (customerId: string) =>
     parseTestWebhook({
       method: 'POST',
@@ -537,10 +546,18 @@ describe("takeover: a reply from the provider's own app", () => {
 
     // Another channel of the tenant: its identities only; nothing is held.
     const other = await addChannel(w.t, 'test');
-    expect(await applySignals(w.t.db, other.id, signals)).toEqual({ paused: 0, ignored: 1 });
+    const none = { applied: 0, ignored: 1, counted: 0, paused: 0 };
+    expect(await applySignals(w.t.db, signalChannel(other), signals)).toEqual(none);
+    const toOther = signals.map((s) => ({ ...s, externalAccountId: other.externalId }));
+    expect(await applySignals(w.t.db, signalChannel(other), toOther)).toEqual(none);
     expect((await threadOf(w.t, conversationId))?.paused_until).toBeNull();
 
-    expect(await applySignals(w.t.db, w.channel.id, signals)).toEqual({ paused: 1, ignored: 0 });
+    expect(await applySignals(w.t.db, signalChannel(w.channel), ofChannel(w, signals))).toEqual({
+      applied: 1,
+      ignored: 0,
+      counted: 0,
+      paused: 1,
+    });
     const thread = await threadOf(w.t, conversationId);
     expect(thread).toMatchObject({ reason: 'provider', by: null, handled: 1, seq: 1 });
     expect(Number(thread?.hours)).toBeGreaterThan(23.9);
@@ -554,11 +571,11 @@ describe("takeover: a reply from the provider's own app", () => {
     const w = await world({ settings: { ...OPEN, handoff: { providerInboxTakeover: false } } });
     const from = unique('visitor-');
     const conversationId = await inbound(w, testMessage({ from, text: 'Hello?' }));
-    expect(await applySignals(w.t.db, w.channel.id, humanReply(from))).toEqual({
-      paused: 0,
-      ignored: 1,
-    });
-    expect((await threadOf(w.t, conversationId))?.paused_until).toBeNull();
+    // The reply is still recorded on the thread (TINB2S06); it holds nothing.
+    expect(
+      await applySignals(w.t.db, signalChannel(w.channel), ofChannel(w, humanReply(from))),
+    ).toEqual({ applied: 1, ignored: 0, counted: 0, paused: 0 });
+    expect(await threadOf(w.t, conversationId)).toMatchObject({ paused_until: null, handled: 0 });
 
     await setAi(w.t, OPEN);
     const { messageId } = await memberSend(w, conversationId);
@@ -574,7 +591,12 @@ describe("takeover: a reply from the provider's own app", () => {
       externalMessageId: sent?.external_id as string,
       attribution: 'unverified',
     };
-    expect(await applySignals(w.t.db, w.channel.id, [echo])).toEqual({ paused: 0, ignored: 1 });
+    expect(await applySignals(w.t.db, signalChannel(w.channel), ofChannel(w, [echo]))).toEqual({
+      applied: 0,
+      ignored: 1,
+      counted: 0,
+      paused: 0,
+    });
     expect((await threadOf(w.t, conversationId))?.paused_until).toBeNull();
   });
 });
@@ -795,7 +817,7 @@ describe('KINB7: no AI message after a member took over', () => {
       outboundHooks.afterStep = null;
       sendHooks.beforeWithhold = null;
       sendHooks.afterWithhold = null;
-      fire();
+      void fire();
       const memberId = await (member as unknown as Promise<string>);
       expect(memberError).toBeNull();
       await sendAll(w.t, conversationId);

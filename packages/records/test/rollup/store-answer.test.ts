@@ -612,6 +612,87 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     });
   });
 
+  it('legal-entity: grouped, filtered and read by a legal entity from stored totals, also when the reader may not see the field', async () => {
+    const entity: FieldDef = { id: newId(), key: 'entity', type: 'legalEntity', required: true };
+    const own: RecordTypeDef = { ...type, fields: [...type.fields, entity] };
+    const [north, south] = [newId(), newId()].sort() as [string, string];
+    const records = owned().map((r, i) => ({
+      ...r,
+      values: { ...r.values, ...(i < 4 ? { entity: i === 0 ? north : south } : {}) },
+    }));
+    const db = await tenantDb();
+    await put(db, own, records);
+    await live(db, own, definition(own, { dims: [entity.id], measures: [f('money')] }));
+    const money: Query = { measures: [{ fn: 'count' }, { fn: 'sum', field: f('money') }] };
+    const byEntity = { ...money, groupBy: { field: entity.id } };
+    expect(lines(await served(db, own, byEntity))).toEqual([
+      [north, 1, [eur(10)]],
+      [south, 3, [eur(30)]],
+      [null, 1, [eur(50)]],
+    ]);
+    const filter = cond({ op: 'in', left: { field: entity.id }, right: [{ value: south }] });
+    expect(countOf(await served(db, own, { ...COUNT, filter }))).toBe(3);
+    // A rule on the entity, open and hidden: the same records, and the field itself is refused.
+    const read = when(eq(entity.id, south));
+    for (const hidden of [[], [entity.id]]) {
+      const deps = { policy: policyFor(own, { read, hidden }) };
+      expect(lines(await served(db, own, money, deps))).toEqual([[null, 3, [eur(30)]]]);
+    }
+    const store = storeOf(db, own, {
+      policy: policyFor(own, { read, hidden: [entity.id] }),
+      rollups: true,
+    });
+    for (const [path, q] of [
+      ['groupBy', byEntity],
+      ['filter', { ...COUNT, filter }],
+    ] as const) {
+      expect(await refusalOf(() => store.totals({ typeId: own.id, ...q }))).toMatchObject({
+        issues: [{ path, code: 'unknown_field' }],
+      });
+    }
+  });
+
+  it('tags-and-actions: tags and named actions change neither the definition nor who counts what', async () => {
+    const { db } = await world(type, owned());
+    const tagged: RecordTypeDef = {
+      ...type,
+      fields: type.fields.map((x) => ({ ...x, tags: ['financial'] })),
+    };
+    expect(wide(tagged).defHash).toBe(wide(type).defHash);
+    const read = when(eq(f('choice'), 'todo'));
+    const actions = { export: { allow: false }, approve: when(eq(f('choice'), 'done')) };
+    const policy = policyFor(tagged, { read, actions });
+    expect(lines(await served(db, tagged, SUM, { policy }))).toEqual([[null, 3, 11]]);
+  });
+
+  it('year-zero: a condition with a day no record can hold is refused as live, in a rule it admits nobody', async () => {
+    const { db } = await world(type, owned());
+    const zero = op('gte', f('date'), { value: '0000-02-29' });
+    const query = { typeId: type.id, ...COUNT, filter: cond(zero) };
+    const refused = await refusalOf(() => storeOf(db, type, { rollups: true }).totals(query));
+    expect(refused).toMatchObject({ issues: [{ path: 'filter', code: 'type_mismatch' }] });
+    expect(refused).toEqual(await refusalOf(() => storeOf(db, type).totals(query)));
+    const deps = readers(when(zero));
+    const count = { typeId: type.id, ...COUNT };
+    const closed = await refusalOf(() =>
+      storeOf(db, type, { ...deps, rollups: true }).totals(count),
+    );
+    expect(closed).toMatchObject({ name: 'ForbiddenError' });
+    expect(closed).toEqual(await refusalOf(() => storeOf(db, type, deps).totals(count)));
+  });
+
+  it('reporting-handle-live: a store on a reporting handle never reads stored totals, which its copy may hold behind the database', async () => {
+    const { db } = await world(type, owned());
+    await served(db, type, SUM);
+    const sent: string[] = [];
+    const copy: TenantDb = { ...recordingDb(db, sent), tenantId: db.tenantId, copy: 'reporting' };
+    const deps = { rollups: true, explainTotals: true };
+    const answer = await storeOf(copy, type, deps).totals({ typeId: type.id, ...SUM });
+    expect(answer).toEqual(await storeOf(db, type).totals({ typeId: type.id, ...SUM }));
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.filter((text) => text.includes('totals_rollup'))).toEqual([]);
+  });
+
   it('no-option: without `rollups` exactly the statements of today are sent, also with `explainTotals`', async () => {
     const { db } = await world(sampleType(storage), RECORDS());
     const { schema, policy, actor, now } = contextOf(db);

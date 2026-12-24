@@ -21,7 +21,7 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 2400,
-      "minPassed": 190
+      "minPassed": 191
     },
     {
       "id": "test:a11y",
@@ -52,7 +52,7 @@
       "id": "test:rollups",
       "command": "pnpm test:rollups",
       "step": "TS9BS07",
-      "timeout": 245
+      "timeout": 175
     },
     {
       "id": "check:selftest",
@@ -64,7 +64,7 @@
       "id": "rehearse:restore",
       "command": "pnpm rehearse:restore",
       "step": "S084",
-      "timeout": 120
+      "timeout": 70
     },
     {
       "id": "rehearse:recovery",
@@ -79,16 +79,28 @@
       "timeout": 30
     },
     {
+      "id": "staff-access-log",
+      "command": "pnpm test packages/server-admin/test/support packages/server/test/support packages/server-admin/test/tenant-access packages/server/test/procedures/audit.test.ts packages/server/test/procedures/audit-export.test.ts packages/server/test/isolation/audit-log.test.ts",
+      "step": "T12GS05",
+      "timeout": 40
+    },
+    {
       "id": "test:org-closure",
       "command": "pnpm test packages/permissions/test/org/units.test.ts",
       "step": "T12BS02",
-      "timeout": 60
+      "timeout": 25
     },
     {
       "id": "access-scopes",
       "command": "pnpm test packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts",
       "step": "T12CS07",
-      "timeout": 60
+      "timeout": 40
+    },
+    {
+      "id": "access-delegation",
+      "command": "pnpm test packages/permissions/test/tags.test.ts packages/permissions/test/actions.test.ts packages/permissions/test/delegation.test.ts packages/records/test/named-actions packages/server/test/procedures/members-delegation.test.ts packages/server/test/procedures/publish-delegation.test.ts packages/server/test/procedures/publish-delegation-rows.test.ts packages/server/test/procedures/access-explain.test.ts packages/server/test/procedures/access-t12d-flow.test.ts packages/permissions/test/harden-t12d.test.ts packages/server/test/permissions/harden-t12d.test.ts",
+      "step": "T12DS10",
+      "timeout": 110
     },
     {
       "id": "kpi:k1",
@@ -149,20 +161,20 @@
       "id": "kpi:billing",
       "command": "pnpm kpi:billing",
       "step": "T06BS12",
-      "timeout": 420
+      "timeout": 370
     },
     {
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
-      "timeout": 130,
+      "timeout": 100,
       "kpi": "KF1"
     },
     {
       "id": "kpi:rollout",
       "command": "pnpm kpi:rollout --gate",
       "step": "T11ES05b",
-      "timeout": 180,
+      "timeout": 60,
       "kpi": "KF3"
     },
     {
@@ -170,6 +182,12 @@
       "command": "pnpm kpi:device --gate",
       "step": "T13AS10",
       "timeout": 200
+    },
+    {
+      "id": "kpi:offline",
+      "command": "pnpm kpi:offline --gate",
+      "step": "T21CS14a",
+      "timeout": 120
     },
     {
       "id": "kpi:k1:selftest",
@@ -181,19 +199,25 @@
       "id": "pending:none",
       "command": "node tools/checks/pending.mjs --none",
       "step": "S002",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "frozen:reviewed",
       "command": "node tools/checks/frozen.mjs --reviewed",
       "step": "P00S02",
-      "timeout": 30
+      "timeout": 15
     },
     {
       "id": "e2e-gate:reviewed",
       "command": "node tools/checks/e2e-gate.mjs --reviewed",
       "step": "P00S07",
-      "timeout": 30
+      "timeout": 10
+    },
+    {
+      "id": "data-sources:safety",
+      "command": "pnpm test packages/server/test/import-schedules/once.test.ts packages/server/test/datasources/leak.test.ts packages/server/test/import-schedules/leak.test.ts",
+      "step": "T09FS10",
+      "timeout": 50
     },
     {
       "id": "egress:attacks",
@@ -205,25 +229,25 @@
       "id": "connectors:leak",
       "command": "pnpm test packages/server/test/connectors/leak.test.ts",
       "step": "T08AS16",
-      "timeout": 80
+      "timeout": 40
     },
     {
       "id": "findings:schema",
       "command": "node tools/checks/findings.mjs --schema",
       "step": "S087",
-      "timeout": 60
+      "timeout": 10
     },
     {
       "id": "findings:closed:S089",
       "command": "node tools/checks/findings.mjs --closed S089",
       "step": "S089",
-      "timeout": 60
+      "timeout": 10
     },
     {
       "id": "findings:closed:S090",
       "command": "node tools/checks/findings.mjs --closed S090",
       "step": "S090",
-      "timeout": 60
+      "timeout": 10
     },
     {
       "id": "live:email",
@@ -263,14 +287,14 @@
       "id": "S093:check",
       "command": "pnpm check",
       "step": "S093",
-      "timeout": 165,
+      "timeout": 180,
       "extras": true
     },
     {
       "id": "S094:test-packages/server-admin/test/audit-usage",
       "command": "pnpm test packages/server-admin/test/audit-usage",
       "step": "S094",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -284,14 +308,14 @@
       "id": "S094:check",
       "command": "pnpm check",
       "step": "S094",
-      "timeout": 165,
+      "timeout": 180,
       "extras": true
     },
     {
       "id": "S095:test-packages/server/test/csv",
       "command": "pnpm test packages/server/test/csv",
       "step": "S095",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -305,7 +329,7 @@
       "id": "S095:check",
       "command": "pnpm check",
       "step": "S095",
-      "timeout": 165,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -319,14 +343,14 @@
       "id": "S096:test-packages/blocks/test/chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "S096",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
       "id": "S096:check",
       "command": "pnpm check",
       "step": "S096",
-      "timeout": 165,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -341,7 +365,7 @@
       "id": "S097:test-packages/server/test/domains",
       "command": "pnpm test packages/server/test/domains",
       "step": "S097",
-      "timeout": 120,
+      "timeout": 65,
       "extras": true
     },
     {
@@ -363,21 +387,21 @@
       "id": "S097:test:contract-packages/db/test/contract/client-role.test.ts",
       "command": "pnpm test:contract packages/db/test/contract/client-role.test.ts",
       "step": "S097",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
       "id": "S097:check",
       "command": "pnpm check",
       "step": "S097",
-      "timeout": 165,
+      "timeout": 180,
       "extras": true
     },
     {
       "id": "S098:test-packages/blocks/test/print",
       "command": "pnpm test packages/blocks/test/print",
       "step": "S098",
-      "timeout": 120,
+      "timeout": 30,
       "extras": true
     },
     {
@@ -391,7 +415,7 @@
       "id": "S098:check",
       "command": "pnpm check",
       "step": "S098",
-      "timeout": 165,
+      "timeout": 180,
       "extras": true
     },
     {
@@ -442,20 +466,20 @@
       "id": "S099:check",
       "command": "pnpm check",
       "step": "S099",
-      "timeout": 165,
+      "timeout": 180,
       "extras": true
     },
     {
       "id": "findings:closed:T01AS01",
       "command": "node tools/checks/findings.mjs --closed T01AS01",
       "step": "T01AS01",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "findings:closed:T01AS04",
       "command": "node tools/checks/findings.mjs --closed T01AS04",
       "step": "T01AS04",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "billing-stage:matrix",
@@ -467,7 +491,7 @@
       "id": "workflow-format",
       "command": "pnpm test packages/workflow",
       "step": "T08BS07",
-      "timeout": 60
+      "timeout": 25
     },
     {
       "id": "rehearse:split",
@@ -479,7 +503,7 @@
       "id": "records:slow",
       "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
       "step": "T02BS14",
-      "timeout": 150
+      "timeout": 40
     },
     {
       "id": "workflow-permissions",
@@ -497,25 +521,25 @@
       "id": "signin:takeover",
       "command": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts",
       "step": "T05S13",
-      "timeout": 75
+      "timeout": 35
     },
     {
       "id": "signin:routes",
       "command": "pnpm test packages/server/test/auth/signin-routes.test.ts",
       "step": "T05S03b",
-      "timeout": 75
+      "timeout": 30
     },
     {
       "id": "signin:existing-sessions",
       "command": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
       "step": "T05S04",
-      "timeout": 75
+      "timeout": 30
     },
     {
       "id": "signin:library-facts",
       "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
       "step": "T05S01",
-      "timeout": 75
+      "timeout": 30
     },
     {
       "id": "script-sandbox:compile",
@@ -533,7 +557,7 @@
       "id": "views-resolve",
       "command": "pnpm test packages/config/test/views-resolve.test.ts",
       "step": "T09BS02",
-      "timeout": 30
+      "timeout": 15
     },
     {
       "id": "regions-messages",
@@ -570,18 +594,96 @@
       "id": "portal:containment",
       "command": "pnpm test packages/server/test/portal/containment.test.ts",
       "step": "T20AS10",
-      "timeout": 40
+      "timeout": 25
     },
     {
       "id": "portal:domains",
       "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
       "step": "T20ES03b",
-      "timeout": 40
+      "timeout": 25
     },
     {
       "id": "kpi:ai",
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
+      "timeout": 60
+    },
+    {
+      "id": "ai:conversations",
+      "command": "pnpm test packages/server/test/ai/conversations.test.ts",
+      "step": "T13DS04",
+      "timeout": 30
+    },
+    {
+      "id": "blocks:chat",
+      "command": "pnpm test packages/blocks/test/chat",
+      "step": "T13DS07",
+      "timeout": 30
+    },
+    {
+      "id": "test:replica",
+      "command": "pnpm test:replica",
+      "step": "TS9AS04",
+      "timeout": 120
+    },
+    {
+      "id": "registry",
+      "command": "pnpm test packages/db/test/registry tools/db/databases.test.ts packages/db/test/migrate/identity.test.ts",
+      "step": "TS6AS09",
+      "timeout": 60
+    },
+    {
+      "id": "hosting",
+      "command": "pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts",
+      "step": "TS6AS10",
+      "timeout": 60
+    },
+    {
+      "id": "standby",
+      "command": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test",
+      "step": "TS7AS11b",
+      "timeout": 150
+    },
+    {
+      "id": "rehearse:standby",
+      "command": "pnpm rehearse:standby --gate",
+      "step": "TS7AS10",
+      "timeout": 130
+    },
+    {
+      "id": "api-keys:safety",
+      "command": "pnpm test packages/server/test/api-keys/attacks.test.ts packages/server/test/api-keys/leak.test.ts",
+      "step": "T09AS15a",
+      "timeout": 50
+    },
+    {
+      "id": "api-keys:latency",
+      "command": "ERP_KC9=1 pnpm test packages/server/test/api-keys/latency.test.ts",
+      "step": "T09AS15a",
+      "timeout": 60
+    },
+    {
+      "id": "sso:takeover",
+      "command": "pnpm test packages/server/test/sso/sso-takeover.test.ts packages/server/test/sso/mix-up.test.ts",
+      "step": "T12ES10",
+      "timeout": 45
+    },
+    {
+      "id": "sso:library-facts",
+      "command": "pnpm test packages/server/test/sso/sso-library-facts.test.ts",
+      "step": "T12ES01",
+      "timeout": 30
+    },
+    {
+      "id": "scim:server",
+      "command": "pnpm test packages/server/test/scim",
+      "step": "T12ES13",
+      "timeout": 80
+    },
+    {
+      "id": "webhooks",
+      "command": "pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts",
+      "step": "T09ES06",
       "timeout": 120
     }
   ]

@@ -140,11 +140,21 @@ interface Pending {
   key: string;
 }
 
-/** The fields among `fieldIds` (stored computed fields) whose positive answer is not cached. */
+/**
+ * Whether the store reads through a reporting handle (`getTenantDb(..., { copy: 'reporting' })`).
+ * Its answers may come from a copy that is behind the database, so such a store neither uses nor
+ * fills what this process keeps about the database itself (`readyCache`, the totals memory).
+ */
+export const readsCopy = (ctx: Pick<StoreContext, 'db'>): boolean => ctx.db.copy !== undefined;
+
+/**
+ * The fields among `fieldIds` (stored computed fields) whose positive answer is not cached; all of
+ * them for a store on a reporting handle (`readsCopy`).
+ */
 function uncached(ctx: StoreContext, fieldIds: readonly string[]): Pending[] {
   if (fieldIds.length === 0) return [];
   const plans = plansOf(ctx.schema);
-  const known = readyCache.get(ctx.schema);
+  const known = readsCopy(ctx) ? undefined : readyCache.get(ctx.schema);
   const out: Pending[] = [];
   for (const fieldId of fieldIds) {
     const hash = formulaHash(plans, fieldId);
@@ -155,7 +165,10 @@ function uncached(ctx: StoreContext, fieldIds: readonly string[]): Pending[] {
   return out;
 }
 
-/** Reads the rows of `pending` once; caches the ready ones and answers the others. */
+/**
+ * Reads the rows of `pending` once; caches the ready ones (never what a reporting handle read) and
+ * answers the others.
+ */
 async function notReadyAmong(
   ctx: StoreContext,
   tx: TenantTx,
@@ -173,6 +186,7 @@ async function notReadyAmong(
   for (const p of pending) {
     const row = byField.get(p.fieldId);
     if (row !== undefined && row.formula_hash === p.hash && row.state === 'ready') {
+      if (readsCopy(ctx)) continue;
       if (known === undefined) {
         known = new Set();
         readyCache.set(ctx.schema, known);
@@ -220,10 +234,13 @@ export interface Readiness {
 /**
  * The readiness of a type's computed fields for one query, read once before the query is
  * resolved (the resolver is synchronous). A type without stored computed fields, or whose fields
- * are all cached as ready, costs no query.
+ * are all cached as ready, costs no query. For a store on a reporting handle `notReady` is empty
+ * here: two of its reads may run on the copy and on the database itself, so the states are read in
+ * the very transaction that uses the fields (`accessIn`).
  */
 export async function readinessOf(ctx: StoreContext, type: RecordTypeDef): Promise<Readiness> {
   const read = readFieldsOf(ctx.schema, type);
+  if (readsCopy(ctx)) return { read, notReady: new Set() };
   const pending = uncached(ctx, storedFieldsOf(ctx.schema, type));
   const notReady =
     pending.length === 0
@@ -249,6 +266,22 @@ export function withReadiness(access: ReadAccess, readiness: Readiness): ReadAcc
       return f;
     },
   };
+}
+
+/**
+ * The access a query's statements are built with inside their transaction `tx`: `access` as it is,
+ * except for a store on a reporting handle, whose fields' states are read here, where the rows are
+ * read (`readinessOf`).
+ */
+export async function accessIn(
+  ctx: StoreContext,
+  tx: TenantTx,
+  type: RecordTypeDef,
+  access: ReadAccess,
+): Promise<ReadAccess> {
+  if (!readsCopy(ctx)) return access;
+  const notReady = await notReadyOf(ctx, tx, storedFieldsOf(ctx.schema, type));
+  return withReadiness(access, { read: new Set(), notReady });
 }
 
 interface RawValues {

@@ -15,7 +15,7 @@
 // beside other tenants in `../isolation-jobs/totals.ts`.
 import './faults.ts';
 import { commitVersion } from '@erp/config/server';
-import { getTenantDb, type SqlRunner, type TenantDb } from '@erp/db';
+import { AUDIT_LOG_SOURCE, getTenantDb, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { runJob } from '@erp/jobs';
@@ -435,8 +435,19 @@ describe('the upkeep of one tenant', () => {
 
 // ---------- the staff procedures ----------
 
-/** The stored totals, audit rows and events of a tenant, as one hash per table. */
-const stateOf = (tenantId: string): Promise<unknown> =>
+/** The log row, and its event, that a staff request leaves in a tenant before it opens it (T12G). */
+const ACCESS = {
+  audit_log: "x.action like 'staff\\_access.%'",
+  audit_log_v2: "x.action like 'staff\\_access.%'",
+  outbox: "x.topic = 'staff_access.logged'",
+  outbox_v2: "x.topic = 'staff_access.logged'",
+} as Record<string, string>;
+
+/**
+ * The stored totals, audit rows and events of a tenant, as one hash per table; with `but` without
+ * the rows of `ACCESS`.
+ */
+const stateOf = (tenantId: string, but?: 'access'): Promise<unknown> =>
   inTenant('migrator', 'tenant', tenantId, async (c: SqlRunner) => {
     const tables = ['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2', ...TABLES.map(([t]) => t)];
     return c.query(
@@ -444,12 +455,23 @@ const stateOf = (tenantId: string): Promise<unknown> =>
         .map(
           (t) =>
             `select '${t}' as name, count(*)::int as n, md5(string_agg(x::text, '|' order by x::text)) as h
-               from tenant.${t} x where x.tenant_id = $1::uuid`,
+               from tenant.${t} x where x.tenant_id = $1::uuid
+                and not (${(but && ACCESS[t]) ?? 'false'})`,
         )
         .join(' union all '),
       [tenantId],
     );
   });
+
+/** The procedures of the staff requests in a tenant's own log, by the access they were let in with. */
+const accessesOf = (tenantId: string): Promise<{ action: string; procedure: string }[]> =>
+  inTenant('admin', 'tenant', tenantId, async (c: SqlRunner) =>
+    c.query(
+      `select x.action, x.detail->>'procedure' as procedure from ${AUDIT_LOG_SOURCE} x
+        where x.tenant_id = $1::uuid and ${ACCESS.audit_log} order by x.at, x.id`,
+      [tenantId],
+    ),
+  );
 
 describe('the staff procedures of stored totals', () => {
   it('staff-ids: with A’s tenant id and B’s rollup id the four procedures show, change and create nothing of B', async () => {
@@ -462,7 +484,8 @@ describe('the staff procedures of stored totals', () => {
       staff.call(`totalsRollups.${procedure}`, { tenantId: a.tenantId, ...input });
     const theirs = b.rollups.item;
     const before = await stateOf(b.tenantId);
-    const ofA = await stateOf(a.tenantId);
+    const ofA = await stateOf(a.tenantId, 'access');
+    const accessed = (await accessesOf(a.tenantId)).length;
 
     const listed = await call('tenant', { rollupId: theirs });
     expect(listed.status).toBe(200);
@@ -488,8 +511,15 @@ describe('the staff procedures of stored totals', () => {
       expect(res.status, `${procedure} ${JSON.stringify(input)}`).toBe(status);
       expect(JSON.stringify(res.data)).not.toContain(b.mark);
     }
-    // Refused is refused: nothing was written in A either.
-    expect(await stateOf(a.tenantId)).toEqual(ofA);
+    // Refused is refused: nothing was written in A either, but one log row per staff request.
+    expect(await stateOf(a.tenantId, 'access')).toEqual(ofA);
+    expect((await accessesOf(a.tenantId)).slice(accessed)).toEqual([
+      { action: 'staff_access.totals_read', procedure: 'totalsRollups.tenant' },
+      ...refused.map(([procedure]) => ({
+        action: 'staff_access.totals_write',
+        procedure: `totalsRollups.${procedure}`,
+      })),
+    ]);
 
     // One that A may have is A's alone, with B's rollup id beside it too.
     const made = await call('create', { ...none, typeId: typeIds.counted, rollupId: theirs });

@@ -5,7 +5,10 @@
 //    entry: when there is one, the swap committed before a stop, nothing is done again and the
 //    run goes on from that entry (a swap never runs twice);
 // 2. reads the greatest live configuration version (and the draft's revision);
-// 3. calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
+// 3. locks the tenant's rows of every table the manifest marks `lockBeforeSwap` (the rows other
+//    writers of the tenant serialize on), so such a writer either committed before any row is
+//    replaced, and is rewound with the rest, or waits until the swap has committed. Then it
+//    calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
 //    every `restore` and `guard` table that exists live are replaced by the staged rows, the
 //    staged `counter` rows are merged to the greater value of each named column, the stage is
 //    deleted. The record layout (design part-02 2.15) is checked around it, under the shared
@@ -351,6 +354,34 @@ async function setAsideIds(q: Query, run: RestoreRun, swappedAt: string): Promis
   return rows.map((r) => String(r.id));
 }
 
+// ---- the locks before the rows ----
+
+/**
+ * Locks, `for update`, the tenant's rows of every table of the manifest marked `lockBeforeSwap`
+ * that exists live, in name order; a marked table that does not exist live is skipped.
+ */
+async function lockBeforeSwap(
+  q: Query,
+  tenantId: string,
+  manifest: PhaseContext['manifest'],
+): Promise<void> {
+  const names = Object.keys(manifest).filter((name) => manifest[name]?.lockBeforeSwap === true);
+  if (names.length === 0) return;
+  const tables = await q(
+    `select quote_ident(c.relname) as ident
+       from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
+        and c.relname::text = any($1::text[])
+      order by c.relname`,
+    [names],
+  );
+  for (const { ident } of tables) {
+    await q(`select 1 from tenant.${String(ident)} where tenant_id = $1::uuid for update`, [
+      tenantId,
+    ]);
+  }
+}
+
 // ---- the change ----
 
 interface SwapOutcome {
@@ -391,6 +422,8 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
+      // The locks first: the deletes below do not see a row a writer commits after they began.
+      await lockBeforeSwap(q, tx.tenantId, ctx.manifest);
       const tables = await stagedTables(q, ctx.manifest);
       const replace = tables.filter((t) => ctx.manifest[t]?.restore !== 'counter');
       const merge: Record<string, string[]> = {};

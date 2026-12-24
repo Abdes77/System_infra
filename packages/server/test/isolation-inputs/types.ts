@@ -68,6 +68,16 @@ export interface TenantIds {
   unscannedFileId: string;
   /** A `clean` attachment of the owner created two days ago that no record holds: the sweep removes it. */
   staleFileId: string;
+  /**
+   * A `clean` file of kind `intake_file` of the owner, bytes stored, that no record holds (part 40).
+   * No swapped K1 input: `files.pending` lists kind `attachment` only, so a swap would prove nothing;
+   * its cases are in `isolation/kept-files.test.ts`.
+   */
+  keptFileId: string;
+  /** A `clean` upload of the owner that no record holds, handed to the assistant and read (`tenant.assistant_files`); its name and line carry the sentinel. */
+  assistantFileId: string;
+  /** The file id of a row of `tenant.assistant_files` past its expiry: `assistant.files.sweep` deletes it. */
+  expiredAssistantFileId: string;
   /** A row of `tenant.staff_access` (a support sign-in into the tenant), its staff name the sentinel. */
   staffAccessId: string;
   /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
@@ -77,10 +87,32 @@ export interface TenantIds {
    * (`defineFakeOAuthConnector`, host `oauth-probe.example.test`; `connections.oauth.*`).
    */
   oauthConnectionId: string;
+  /**
+   * A published data source of this tenant alone, for every member; it names the key of
+   * `connectionId` (`x_<subdomain>`), and its name and path carry the sentinel (`dataSources.rows`).
+   */
+  dataSourceId: string;
+  /**
+   * A paused scheduled import of the owner (`importSchedules.*`), over `connectionId` into
+   * `sharedTypeId`; its name carries the sentinel.
+   */
+  importScheduleId: string;
+  /** Read again before every call: the `version` of `importScheduleId`. */
+  importScheduleVersion: number;
   /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
   inboxChannelId: string;
   /** Read again before every call: the `version` of `inboxChannelId`. */
   inboxChannelVersion: number;
+  /** A WhatsApp channel of this tenant alone, made through its own connection (TINB2S10). */
+  inboxWaChannelId: string;
+  /** A `whatsapp_cloud` connection of this tenant whose number no channel uses yet. */
+  inboxWaSpareConnectionId: string;
+  /** The number (`phoneNumberId`) of `inboxWaSpareConnectionId`. */
+  inboxWaSpareNumber: string;
+  /** A widget channel of this tenant alone (its key and signing secret made by the server). */
+  inboxWidgetChannelId: string;
+  /** Read again before every call: the `version` of `inboxWidgetChannelId`. */
+  inboxWidgetChannelVersion: number;
   /** The lead record the ingest made for the customer of the tenant's first inbound message. */
   inboxLeadId: string;
   /** The conversation record of that message (the lead's, on the test channel). */
@@ -189,6 +221,10 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /** A `google_calendar` connection of this tenant alone, not signed in and not linked. */
+  scheduleCalendarConnectionId: string;
+  /** The id of a calendar of the tenant's Google account; it carries the sentinel. */
+  scheduleCalendarId: string;
   /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
   entityId: string;
   /** Read again before every call: the `version` of `entityId`. */
@@ -198,6 +234,35 @@ export interface TenantIds {
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */
   manualRateDay: string;
+  /**
+   * A stored chat conversation of the owner (T13DS03a): the owner asked through `ai.converse` when
+   * the world was built; its title (the question) carries the sentinel.
+   */
+  aiConversationId: string;
+  /** The message id of the owner's question in `aiConversationId` (a retry answers it again). */
+  aiMessageId: string;
+  /**
+   * A second stored conversation of the owner (T13DS03b), so `ai.conversationRemove` has one to
+   * name in each tenant without removing the one the other procedures use.
+   */
+  aiSpareConversationId: string;
+  /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
+  apiKeyId: string;
+  /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
+  ssoConnectionId: string;
+  /** A directory token of this tenant alone (`signin.scimToken*`), not revoked when the world is built. */
+  scimTokenId: string;
+  /** A directory group of this tenant alone (`signin.directory*`), without members or an entry in the map. */
+  directoryGroupId: string;
+  /**
+   * An active webhook endpoint of this tenant alone (T09ES04), acting as the owner's role; its
+   * name and address carry the sentinel, its secret is sealed.
+   */
+  webhookEndpointId: string;
+  /** A `failed` delivery of `webhookEndpointId` about `recordId`. */
+  webhookDeliveryId: string;
+  /** A second endpoint of the tenant, `paused`, with one `held` delivery about `recordId`. */
+  webhookPausedEndpointId: string;
 }
 export type IdKind = keyof TenantIds;
 

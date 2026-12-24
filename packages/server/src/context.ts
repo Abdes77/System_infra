@@ -33,7 +33,7 @@ import {
 } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { feedHeads } from './feed/heads.ts';
-import { noGrants, type RequestContext } from './middleware/context.ts';
+import { noGrants, type RequestContext, type StoreDeps } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
 export const PREVIEW_HEADER = 'x-config-preview';
@@ -207,6 +207,11 @@ export interface MemberAccess {
   schema: Access['schema'];
   policy: Access['policy'];
   store: RecordStore;
+  /**
+   * Every dependency `store` was built with but its `db`, so a read on another handle of the same
+   * tenant (the CSV export on the reporting copy) builds its store with exactly the same ones.
+   */
+  storeDeps: StoreDeps;
   /** The configuration version the access was resolved from; 0 for a tenant without one. */
   configVersion: number;
   /**
@@ -262,8 +267,7 @@ export async function accessFor(
   const storedTotals = input.fromRequest === true && features.includes(TOTALS_ROLLUPS_FEATURE);
   // The creator's primary unit when the attributes were read; absent otherwise, and the store
   // reads it itself, only for a create that needs it (`orgUnitDefault`).
-  const store = createRecordStore({
-    db,
+  const storeDeps: StoreDeps = {
     schema: access.schema,
     policy,
     actor,
@@ -284,13 +288,15 @@ export async function accessFor(
     // Stored totals answer for the rule of this very policy, a preview's too. `isPreview` was
     // decided on the published grants (`previewOptions`): only its author is told why not.
     ...(storedTotals ? { rollups: true, explainTotals: isPreview } : {}),
-  });
+  };
+  const store = createRecordStore({ ...storeDeps, db });
   return {
     config: access.config,
     ...(access.drawn ? { drawn: access.drawn } : {}),
     schema: access.schema,
     policy,
     store,
+    storeDeps,
     configVersion,
     grants,
     attributesHash: attributesHash(access.attributes),

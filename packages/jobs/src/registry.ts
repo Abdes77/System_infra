@@ -55,6 +55,7 @@ export const JOB_QUEUES: readonly QueueName[] = [
   'automation',
   'bulk',
   'pdf',
+  'webhooks',
   'staff',
 ];
 

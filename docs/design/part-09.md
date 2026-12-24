@@ -9,12 +9,12 @@ rights), 014 (step-up), 016 (jobs), 018 and 025 (the gate), 019 (metering). Requ
 
 | Track | Holds | Needs | Steps | Migrations | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T09D | API reference and versioning: the `publicApi` mark, the generated OpenAPI document, the 365-day check of the public procedures, the reference page | none | 6 | none | `autobuild/specs/T09D/SPEC.md` |
-| T09C | Email from the tenant's domain (F15): sending domains, senders, the message log, suppression, the fallback sender, delivery events, staff view | none | 15 | platform `0910`; tenant `0911` | `autobuild/specs/T09C/SPEC.md` |
-| T09A | API keys and the public API (F6): keys bound to a role, `/api/v1`, metering, the hourly use summary | T02A, T05, T06C, T08C, T09D | 13 | tenant `0900`; platform `0901` | `autobuild/specs/T09A/SPEC.md` |
-| T09E | Outgoing webhooks (F6): endpoints bound to a role, signed deliveries through the gate, retries, delivery log | T02A, T05, T06C, T08A, T08C | 11 | tenant `0930` | `autobuild/specs/T09E/SPEC.md` |
-| T09B | Saved views and the visual query builder (F8) | T04 | 9 | none | `autobuild/specs/T09B/SPEC.md` |
-| T09F | Outside data: connector data sources and scheduled imports (F8) | T02A, T04, T06C, T08A, T08B | 14 | tenant `0950` to `0952` | `autobuild/specs/T09F/SPEC.md` |
+| T09D | API reference and versioning: the `publicApi` mark, the generated OpenAPI document, the 365-day check of the public procedures, the reference page | none | 6 | none | `autobuild/archive/T09D/SPEC.md` |
+| T09C | Email from the tenant's domain (F15): sending domains, senders, the message log, suppression, the fallback sender, delivery events, staff view | none | 15 | platform `0910`; tenant `0911` | `autobuild/archive/T09C/SPEC.md` |
+| T09A | API keys and the public API (F6): keys bound to a role, `/api/v1`, metering, the hourly use summary | T02A, T05, T06C, T08C, T09D | 13 | tenant `0900`; platform `0901` | `autobuild/archive/T09A/SPEC.md` |
+| T09E | Outgoing webhooks (F6): endpoints bound to a role, signed deliveries through the gate, retries, delivery log | T02A, T05, T06C, T08A, T08C | 11 | tenant `0930` | `autobuild/archive/T09E/SPEC.md` |
+| T09B | Saved views and the visual query builder (F8) | T04 | 9 | none | `autobuild/archive/T09B/SPEC.md` |
+| T09F | Outside data: connector data sources and scheduled imports (F8) | T02A, T04, T06C, T08A, T08B | 14 | tenant `0950` to `0952` | `autobuild/archive/T09F/SPEC.md` |
 
 Requirement ids per track: T09D `Q9.1` to `Q9.9`, T09A `Q9.10` to `Q9.29`, T09E `Q9.30` to
 `Q9.44`, T09C `Q9.50` to `Q9.74`, T09B `Q9.80` to `Q9.89`, T09F `Q9.90` to `Q9.109`.
