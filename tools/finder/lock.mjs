@@ -1,6 +1,7 @@
 // One lock for everything that writes the catalogue's files or its rows: the import and the
 // clean-up. Whoever finds it taken ends; nobody waits. It is a session lock of PostgreSQL on one
 // connection, so it ends with that connection, also when the process is killed.
+import { setImmediate as nextTurn } from 'node:timers/promises';
 
 const LOCK_NAME = 'erp:finder';
 /** Hours may pass between two statements, and a hosted database closes a connection that is idle. */
@@ -63,10 +64,11 @@ export async function withFinderLock(sql, fn) {
 }
 
 /**
- * Asks, before each thing done outside the database, whether the lock is still held. It costs no
- * waiting: a question goes out with every call when none is on its way, and a call only waits when
- * the last question that was answered was put longer ago than `SILENCE_MS`: the network is silent,
- * or the process was asleep and an old answer says nothing. Throws `FinderLockLostError`.
+ * Asks, before each thing done outside the database, whether the lock is still held. It costs next
+ * to no waiting: a question goes out with every call when none is on its way, and a call only waits
+ * for an answer when the last question that was answered was put longer ago than `SILENCE_MS`: the
+ * network is silent, or the process was asleep and an old answer says nothing. A connection that is
+ * known here to be closed is told by the same call. Throws `FinderLockLostError`.
  * @param {import('postgres').ReservedSql} held
  * @returns {() => Promise<void>}
  */
@@ -89,6 +91,8 @@ export function lockWatch(held) {
   };
   return async () => {
     if (lost === null && asking === null) ask();
+    // On a closed connection the question fails at once, but only after this turn.
+    await nextTurn();
     // The distance, not the difference: the clock may have been set back.
     while (lost === null && Math.abs(Date.now() - answered) > SILENCE_MS) {
       if (asking === null) ask();

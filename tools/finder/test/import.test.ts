@@ -567,6 +567,69 @@ describe('two imports, and a lost lock', () => {
   );
 });
 
+describe('a file on its way when the lock is lost, which lands after another run is done', () => {
+  /** A run that is cut while it sends the first square of `seed` that `RELEASE` has as well. */
+  const lateFile = async (seed?: number) => {
+    const [sending, land] = [gate(), gate()];
+    const process = processOn(dir, admin);
+    let late = '';
+    const first = start({
+      open: seed === undefined ? open : openInvented(inventedRows({ places: ROWS, seed })),
+      store: {
+        ...process.store,
+        put: async (key: string, bytes: Uint8Array, hash: string) => {
+          const right = inUse.files[key.replace(RELEASE, IN_USE)];
+          if (late === '' && right !== undefined && /\/\d+-\d+-\d+\.json\.gz$/.test(key)) {
+            late = key;
+            sending.pass();
+            await land.passed;
+          }
+          await process.store.put(key, bytes, hash);
+        },
+      },
+    });
+    await sending.passed;
+    await cutLock(admin);
+    await lockIsFree(admin);
+    expect((await run()).state).toBe('ready');
+    const files = filesIn(dir, RELEASE);
+    const row = await rowOf(admin, RELEASE);
+    const sentBefore = process.uploads.length;
+    land.pass();
+    await expect(first.result).rejects.toThrow(FinderLockLostError);
+    // That one file, and nothing after it: neither another file nor the row.
+    expect(process.uploads.slice(sentBefore)).toEqual([late]);
+    expect(await rowOf(admin, RELEASE)).toEqual(row);
+    return { late, files };
+  };
+
+  it('is the same file when both runs pack alike', async () => {
+    const { files } = await lateFile();
+    expect(filesIn(dir, RELEASE)).toEqual(files);
+  });
+
+  it('is refused by the reader of the app when it is another one, never shown', async () => {
+    const { late, files } = await lateFile(7);
+    const now = filesIn(dir, RELEASE);
+    expect(now[late]).not.toBe(files[late]);
+    expect({ ...now, [late]: files[late] }).toEqual(files);
+    const reader = createCatalogueReader({
+      store: createLocalObjectStore(dir),
+      activeRelease: async () => RELEASE,
+    });
+    const country = late.split('/').at(-2) as string;
+    const place = { country, region: null, city: null, postalPrefix: null, radiusKm: null };
+    const readAll = async () => {
+      let cursor: string | null = null;
+      do {
+        const page = await reader.page({ categories: [], places: [place] }, 'salt', cursor);
+        cursor = page.next;
+      } while (cursor !== null);
+    };
+    await expect(readAll()).rejects.toThrow(`${late} is not the file of the index`);
+  });
+});
+
 describe('memory', () => {
   it('300,000 places go through a heap of 128 MB, one file at a time', async () => {
     const script = `

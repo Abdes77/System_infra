@@ -124,6 +124,16 @@ describe('lockWatch', () => {
     });
   });
 
+  it('says at the first call that a connection is closed when that is known already', async () => {
+    await withFinderLock(connection(), async (held) => {
+      const watch = lockWatch(held);
+      await watch();
+      await cutLock(admin);
+      await expect.poll(() => held.unsafe('select 1').then(String, () => 'closed')).toBe('closed');
+      await expect(watch()).rejects.toThrow(FinderLockLostError);
+    });
+  });
+
   it('waits for a new answer once the last one is old', async () => {
     const answers: (() => void)[] = [];
     const slow = {
