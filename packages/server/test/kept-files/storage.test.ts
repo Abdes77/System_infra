@@ -4,11 +4,11 @@ import { type Actor, getTenantDb, type TenantDb, type TestTenant } from '@erp/db
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { heldConn } from '../../../db/test/held-conn.ts';
 import { keepBytes, scanKept } from '../../src/kept-files/keep.ts';
 import { storageLeft } from '../../src/kept-files/storage.ts';
 import { quotaUsageCache } from '../../src/limits/quota.ts';
 import { UsageCounters } from '../../src/usage.ts';
-import { inTenant } from '../files/jobs-support.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 
 const KEY = 'storage.bytes';
@@ -20,20 +20,31 @@ let db: TenantDb;
 
 beforeAll(async () => {
   other = await createTestTenant();
-  await file({ size: 5000 }, other);
+  await files([{ size: 5000 }], other);
 }, 60_000);
-beforeEach(async () => {
+beforeEach(() => {
   useLocalStore();
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  tenant = await createTestTenant();
-  db = getTenantDb(tenant.tenantId);
 });
-afterEach(async () => {
+afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  await purgeTenant(tenant.tenantId);
 });
-afterAll(() => purgeTenant(other.tenantId));
+afterAll(async () => {
+  admin.close();
+  await purgeTenant(other.tenantId);
+});
+
+async function openWorkspace(): Promise<void> {
+  tenant = await createTestTenant();
+  db = getTenantDb(tenant.tenantId);
+}
+const dropWorkspace = () => purgeTenant(tenant.tenantId);
+/** Gives every case of the describe that calls it an empty workspace of its own. */
+function workspacePerCase(): void {
+  beforeEach(openWorkspace);
+  afterEach(dropWorkspace);
+}
 
 interface Spec {
   size: number;
@@ -42,25 +53,35 @@ interface Spec {
   deleted?: boolean;
 }
 
-/** Writes a file row of `size` bytes; default a clean attachment. */
-async function file(spec: Spec, t: TestTenant = tenant): Promise<void> {
-  await inTenant(
-    t,
-    `insert into tenant.file_objects
-       (tenant_id, id, kind, name, content_type, size, status, uploaded_by, deleted_at)
-     values ($1::uuid, $2::uuid, $3, 'file.txt', 'text/plain', $4, $5, $6::uuid,
-             case when $7 then now() end)`,
-    [
-      t.tenantId,
-      newId(),
-      spec.kind ?? 'attachment',
-      spec.size,
-      spec.status ?? 'clean',
-      newId(),
-      spec.deleted === true,
-    ],
-  );
+/** The one connection that writes the file rows of all cases. */
+const admin = heldConn('admin', 'tenant');
+
+/** Writes a file row of `size` bytes for each of `specs`; default a clean attachment. */
+async function files(specs: Spec[], t: TestTenant = tenant): Promise<void> {
+  await admin.run(async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+    for (const spec of specs) {
+      await c.query(
+        `insert into tenant.file_objects
+           (tenant_id, id, kind, name, content_type, size, status, uploaded_by, deleted_at)
+         values ($1::uuid, $2::uuid, $3, 'file.txt', 'text/plain', $4, $5, $6::uuid,
+                 case when $7 then now() end)`,
+        [
+          t.tenantId,
+          newId(),
+          spec.kind ?? 'attachment',
+          spec.size,
+          spec.status ?? 'clean',
+          newId(),
+          spec.deleted === true,
+        ],
+      );
+    }
+    await c.query('commit');
+  });
 }
+const file = (spec: Spec) => files([spec]);
 
 /** Asks for `add` bytes under `limits`; answers the refusal and what the request counted. */
 async function ask(add: number, limits: Record<string, number>) {
@@ -79,6 +100,8 @@ const observed = { answer: null, counted: [[`over.${KEY}`, 1]] };
 const usedNow = async () => (await ask(LIMIT + 1, enforce)).answer?.used;
 
 describe('storageLeft against the limit', () => {
+  workspacePerCase();
+
   it('without a limit there is room for anything, in both modes', async () => {
     await file({ size: 600 });
     for (const mode of [0, 1]) {
@@ -112,38 +135,11 @@ describe('storageLeft against the limit', () => {
 });
 
 describe('the sum', () => {
+  workspacePerCase();
+
   it('is 0 without a file', async () => {
     expect(await usedNow()).toBe(0);
     expect(await ask(LIMIT, enforce)).toEqual(room);
-  });
-
-  it.each<[string, Omit<Spec, 'size'>, boolean]>([
-    ['a kept file still uploading', { kind: 'intake_file', status: 'uploading' }, true],
-    ['a kept file being scanned', { kind: 'intake_file', status: 'scanning' }, true],
-    ['a clean kept file', { kind: 'intake_file' }, true],
-    [
-      'an infected kept file whose bytes are there',
-      { kind: 'intake_file', status: 'infected' },
-      true,
-    ],
-    ['a failed kept file', { kind: 'intake_file', status: 'failed' }, false],
-    ['a deleted kept file', { kind: 'intake_file', deleted: true }, false],
-    [
-      'a deleted uploading kept file',
-      { kind: 'intake_file', status: 'uploading', deleted: true },
-      false,
-    ],
-    ['a hand upload still uploading', { status: 'uploading' }, false],
-    ['a hand upload being scanned', { status: 'scanning' }, true],
-    ['an attachment', {}, true],
-    ['a failed attachment', { status: 'failed' }, false],
-    ['a deleted attachment', { deleted: true }, false],
-    ['a logo', { kind: 'logo' }, true],
-    ['a print output', { kind: 'print_output' }, true],
-  ])('%s', async (_name, spec, counts) => {
-    await file({ size: 7 });
-    await file({ size: 100, ...spec });
-    expect(await usedNow()).toBe(counts ? 107 : 7);
   });
 
   it('is read each time: two calls in one minute see the file kept between them', async () => {
@@ -169,9 +165,58 @@ describe('the sum', () => {
   });
 });
 
+// One workspace holds a file of each kind. The sizes are the powers of two, so the sum says of each
+// file whether it is in it, whatever the others do.
+describe('the files in the sum', () => {
+  const KINDS: [string, Omit<Spec, 'size'>, boolean][] = [
+    ['a kept file still uploading', { kind: 'intake_file', status: 'uploading' }, true],
+    ['a kept file being scanned', { kind: 'intake_file', status: 'scanning' }, true],
+    ['a clean kept file', { kind: 'intake_file' }, true],
+    [
+      'an infected kept file whose bytes are there',
+      { kind: 'intake_file', status: 'infected' },
+      true,
+    ],
+    ['a failed kept file', { kind: 'intake_file', status: 'failed' }, false],
+    ['a deleted kept file', { kind: 'intake_file', deleted: true }, false],
+    [
+      'a deleted uploading kept file',
+      { kind: 'intake_file', status: 'uploading', deleted: true },
+      false,
+    ],
+    ['a hand upload still uploading', { status: 'uploading' }, false],
+    ['a hand upload being scanned', { status: 'scanning' }, true],
+    ['an attachment', {}, true],
+    ['a failed attachment', { status: 'failed' }, false],
+    ['a deleted attachment', { deleted: true }, false],
+    ['a logo', { kind: 'logo' }, true],
+    ['a print output', { kind: 'print_output' }, true],
+  ];
+  const cases = KINDS.map(([name, spec, counts], i) => ({ name, spec, counts, size: 2 ** i }));
+
+  beforeAll(async () => {
+    await openWorkspace();
+    await files(cases.map(({ spec, size }) => ({ ...spec, size })));
+  });
+  afterAll(dropWorkspace);
+
+  it.each(cases)('$name', async ({ size, counts }) => {
+    const used = await usedNow();
+    expect(used).toBeTypeOf('number');
+    expect(Number(used) & size).toBe(counts ? size : 0);
+  });
+
+  it('are those and nothing else', async () => {
+    const counted = cases.filter(({ counts }) => counts);
+    expect(await usedNow()).toBe(counted.reduce((sum, { size }) => sum + size, 0));
+  });
+});
+
 it('throws when the limits are of another workspace than the database', async () => {
+  // Refused before anything is read, so the second workspace needs no rows.
+  const elsewhere = getTenantDb(newId());
   for (const limits of [enforce, {}]) {
-    await expect(storageLeft({ tenantId: other.tenantId, limits }, db, 1)).rejects.toThrow(
+    await expect(storageLeft({ tenantId: other.tenantId, limits }, elsewhere, 1)).rejects.toThrow(
       'two workspaces',
     );
   }
