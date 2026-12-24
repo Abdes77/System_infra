@@ -1,0 +1,103 @@
+{
+ "about": "The tracks of part 56, showroom, customer portal, marketplace and auctions between companies (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain A. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-56.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TSHO1",
+   "part": 56,
+   "name": "Units for sale on the company's website: they appear and leave by themselves, search and filters for visitors, a page per unit, and printed price signs whose code opens that page (B: 10.04, 20.01, 20.02, 20.03)",
+   "needs": [
+    "TLST5",
+    "TFIN1",
+    "TWS1",
+    "TWS7"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tsho1",
+   "priority": 6
+  },
+  {
+   "id": "TSHO2",
+   "part": 56,
+   "name": "The showroom embedded in a website built elsewhere, a set of complete designs with layouts for a unit, saved and compared units with alerts, and campaign pages with chosen units and an end date (B: 08.08, 19.02, 19.06, 19.07, 20.04)",
+   "needs": [
+    "TSHO1"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tsho2",
+   "priority": 6
+  },
+  {
+   "id": "TSHO3",
+   "part": 56,
+   "name": "Visitors offer their unit with photos and get a value, the website chat answers from the stock within retention rules, and figures per unit and per search (B: 20.06, 20.07, 20.08, 20.09, 22.02)",
+   "needs": [
+    "TSHO1",
+    "TBUY1",
+    "TBUY2",
+    "TWS8",
+    "TWS13",
+    "TWS17",
+    "TKNW2"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tsho3",
+   "priority": 6
+  },
+  {
+   "id": "TSHO4",
+   "part": 56,
+   "name": "Customers accept or decline the current version of an offer online and book a service with price, place and time that becomes a job, and partner companies request jobs on a page of their own (B: 21.03, 21.07, 21.08)",
+   "needs": [
+    "TSAL2",
+    "TWRK2",
+    "TWRK3",
+    "T20B",
+    "T20D",
+    "TWS2"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tsho4",
+   "priority": 6
+  },
+  {
+   "id": "TSHO5",
+   "part": 56,
+   "name": "Buying one unit online where the company allows it, with identity check and delivery by distance, an order held until approved or refunded, and a sale in one channel closing all others (B: 01.04, 22.01, 22.06, 22.07, 22.08, 23.08)",
+   "needs": [
+    "TSHO1",
+    "TSAL5",
+    "TFIN6",
+    "TLST6",
+    "TWS10"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tsho5",
+   "priority": 6
+  },
+  {
+   "id": "TSHO6",
+   "part": 56,
+   "name": "Listings of several companies shown to the public, a second opt-in per company on top of the one of TSHO7 and off by default: only agreed public fields leave a company, enquiries reach the seller only, private sellers get offers, and staff moderate (B: 23.01, 23.02, 23.03, 23.07)",
+   "needs": [
+    "TSHO7",
+    "TSHO5",
+    "TBUY1"
+   ],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tsho6",
+   "priority": 6
+  },
+  {
+   "id": "TSHO7",
+   "part": 56,
+   "name": "Trade and auctions between companies, off for every company until its own admin turns it on: the consent setting, the published copy of a listing and its withdrawal, wholesale stock and wanted lists, bidding with reserve and steps, and one settlement per auction (B: 23.04, 23.05, 23.06)",
+   "needs": [
+    "TSHO1",
+    "TSAL4"
+   ],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tsho7",
+   "priority": 6
+  }
+ ]
+}

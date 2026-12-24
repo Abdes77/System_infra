@@ -1,0 +1,118 @@
+// TS9AS04 review: the pure parts of `pnpm db:replica` / `pnpm test:replica` that need no standby.
+// Exit 3 is only for a refusal of the tool itself (runuser, pg_basebackup, pg_ctl start); the
+// tool's own errors are failures. The standby's configuration and URL follow the brief.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import {
+  APPLICATION_NAME,
+  NOT_RUNNING,
+  PORT,
+  RUNNING,
+  refusalOf,
+  standbyConf,
+  standbyUrl,
+} from './replica.mjs';
+
+const result = (over: Record<string, unknown>) => ({
+  code: 1,
+  signal: null,
+  stdout: '',
+  stderr: '',
+  error: null,
+  ...over,
+});
+
+describe('refusalOf: exit 3 only for a denial of the tool itself', () => {
+  it('is a refusal when the tool cannot be executed or is killed by the system call filter', () => {
+    const eacces = Object.assign(new Error('spawn runuser EACCES'), { code: 'EACCES' });
+    const eperm = Object.assign(new Error('spawn runuser EPERM'), { code: 'EPERM' });
+    expect(refusalOf('pg_basebackup', result({ code: null, error: eacces }))).toBe(
+      'pg_basebackup: spawn runuser EACCES',
+    );
+    expect(refusalOf('pg_basebackup', result({ code: null, error: eperm }))).toContain('EPERM');
+    expect(refusalOf('pg_ctl start', result({ code: null, signal: 'SIGSYS' }))).toBe(
+      'pg_ctl start: killed by SIGSYS',
+    );
+    const denied = 'runuser: cannot set groups: Operation not permitted';
+    expect(refusalOf('pg_basebackup', result({ stderr: `${denied}\n` }))).toBe(denied);
+  });
+
+  it("is no refusal for the tool's own errors, a missing program or a timeout", () => {
+    // pg_basebackup's own permission error on a folder is a configuration to repair.
+    const own =
+      'pg_basebackup: error: could not create directory "/x": Permission denied\nrunuser: exited';
+    expect(refusalOf('pg_basebackup', result({ stderr: own }))).toBeNull();
+    const enoent = Object.assign(new Error('spawn pg_ctl ENOENT'), { code: 'ENOENT' });
+    expect(refusalOf('pg_ctl start', result({ code: null, error: enoent }))).toBeNull();
+    expect(
+      refusalOf('pg_ctl start', result({ stderr: 'pg_ctl: server did not start in time' })),
+    ).toBeNull();
+    expect(refusalOf('pg_basebackup', result({ code: null, signal: 'SIGINT' }))).toBeNull();
+    expect(refusalOf('pg_basebackup', result({ code: 0 }))).toBeNull();
+  });
+});
+
+describe('the standby', () => {
+  it('prints exactly the two status lines of the brief', () => {
+    expect(PORT).toBe(5434);
+    expect(RUNNING).toBe('replica: running on port 5434 (in recovery)');
+    expect(NOT_RUNNING).toBe('replica: not running');
+  });
+
+  it('gets its own postgresql.conf: port 5434, hot standby, the cluster hba and ident files', () => {
+    const conf = standbyConf(
+      {
+        hba_file: '/etc/postgresql/16/main/pg_hba.conf',
+        ident_file: "/etc/postgresql/16/main/pg_ident's.conf",
+        max_connections: '200',
+        max_worker_processes: '8',
+        max_wal_senders: '10',
+        max_prepared_transactions: '0',
+        max_locks_per_transaction: '64',
+      },
+      '/repo/.tmp/replica',
+    );
+    const lines = conf.trim().split('\n');
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        'port = 5434',
+        "listen_addresses = 'localhost'",
+        "unix_socket_directories = '/repo/.tmp/replica'",
+        'hot_standby = on',
+        "hba_file = '/etc/postgresql/16/main/pg_hba.conf'",
+        "ident_file = '/etc/postgresql/16/main/pg_ident''s.conf'",
+        'max_connections = 200',
+        'max_locks_per_transaction = 64',
+        "log_directory = 'log'",
+      ]),
+    );
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), 'replica-test-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("builds its URL from .env.test's erp_client URL: port 5434, application_name erp_reporting", () => {
+    const env = join(dir, '.env.test');
+    writeFileSync(
+      env,
+      'PLATFORM_DATABASE_URL=postgres://erp_admin:a@localhost:5432/erp_test_platform\n' +
+        'CLIENT_TENANT_DATABASE_URL=postgres://erp_client:pw@localhost:5432/erp_test_tenant?sslmode=disable\n',
+    );
+    const url = new URL(standbyUrl(env));
+    expect(url.username).toBe('erp_client');
+    expect(url.hostname).toBe('localhost');
+    expect(url.port).toBe('5434');
+    expect(url.pathname).toBe('/erp_test_tenant');
+    expect(url.searchParams.get('sslmode')).toBe('disable');
+    expect(url.searchParams.get('application_name')).toBe(APPLICATION_NAME);
+    expect(APPLICATION_NAME).toBe('erp_reporting');
+  });
+
+  it('fails when .env.test has no erp_client URL', () => {
+    const env = join(dir, 'empty.env');
+    writeFileSync(env, 'OTHER=1\n');
+    expect(() => standbyUrl(env)).toThrow(/CLIENT_TENANT_DATABASE_URL/);
+  });
+});

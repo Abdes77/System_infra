@@ -208,3 +208,71 @@ Question put: way A, screens only for the new parts; or way B, every screen post
 "B but first ask me questions from most important to least until I say that is enough questions then go for it"
 
 My reading (mine): way B. Before anything about screens is written into the plan, he is asked questions about the screens, the most important first, in rounds, until he says it is enough; then the plan is corrected and posted without further asking.
+
+## Message 25 (verbatim) — two documents about dealership features
+With two attached PDFs: "Dealership-features.pdf" (27 pages) and "Dealership-build-report.pdf" (28 pages).
+
+"compare these 2 documents to determine which one will work best for creating the build plan for those of these features we don't already have. Features should work for all kind of companies that could use them, not just car companies, but modules should be customizable by selecting an industry so the words and fields adapt, a car becomes a boat etc
+go"
+
+My reading (mine): (1) compare the two documents and say which is the better base for a build plan; (2) the plan covers only the features the app does not already have; (3) every feature is built for any kind of company that could use it; (4) a module adapts to an industry chosen for the company: its words and its fields change (a car becomes a boat); (5) "go": do it without waiting. The screen questions of round 1 stay open.
+
+## Message 26 (verbatim) — answers on the dealership documents
+Told him: the build report is the better base (24 modules, 217 numbered requirements with a check each), the features document is kept for concrete values; of 208 distinct features 20 are built, 31 planned, 55 partly there, 102 missing; ten modules. Questions put: (1) marketplace and auctions between companies, where customers see and bid on each other's stock; (2) the report wants iPhone and Android apps, his rule is one installable web app; (3) the report wants Swedish at once, his rule is English first; (4) which industries first. Also said: settled by his existing rules unless he objects: the public API stays, the app keeps its own accounting, tax rates are never typed by hand.
+
+"yes, only for customers that agree on that, it can be turned on or off from settings
+2.Ignore that only pwa for now
+3.Continue with languages we had
+4.Don't worry about this now as long as we can create packs, we should be able from our app to create a signup link for a particular template with already everything configured"
+
+My reading (mine): (1) the marketplace and auctions between companies are wanted, only for companies that agree; each company turns it on or off in its settings; off means nothing of it is seen by anyone else. (2) No native apps; the installable web app only, for now. (3) Languages stay as decided: English at launch, more added from the staff console. (4) No list of first industries; what matters is that packs can be created, and that staff can create, from the admin app, a signup link for one template with everything already configured (my reading: the link carries the template, its industry pack and its offer, so a company that signs up through it starts with that app ready). He did not object to the three points settled by his existing rules.
+
+## Message 27 (verbatim)
+"Now give me the forecast of how much usage all of this is going to take."
+(Answered from `node autobuild/coord.mjs progress` of 23 December 2026: 1,966 steps left in what is on the board, about 6.0 weeks of one account; plus the first estimate for parts 48 to 57 and for the postponed screens, both marked as estimates.)
+
+## Message 28 (verbatim) — a module for posting on all channels
+"I want to also add a module that permits you to post on all of your channels, you can use AI to automatiquely generate posts for you by checking which kind of post you want it to be, and then you select which of your connected channels to post on for example facebook and linkedin"
+
+My reading (mine): a new module for a company's own (unpaid) posts on its social channels. The user ticks the kind of post wanted, the AI writes it, the user selects which connected channels it goes to (for example Facebook and LinkedIn), and it is posted on all of them. Not said and asked: whether the AI may also post by itself on a schedule; where pictures come from; whether comments on posts come back into the inbox; which channels first.
+
+## Message 29 (verbatim) — answers on the posting module
+Questions put: (1) can the AI also post by itself: A only when the user asks and approves each post, B the same plus an automatic mode ("three posts a week") under the rule for automations; (2) pictures and videos: A only the company's own, B the AI also makes new pictures; (3) do comments and replies on a post come back into the inbox and replies go back; (4) channels first: Facebook, Instagram, LinkedIn and Google Business Profile, then TikTok, X and YouTube; and whether a post can be planned ahead on a calendar.
+
+"1B
+2B
+3yes
+4 add linkedin too
+The post can be planned ahead on a calendar but not necessarly its an option"
+
+My reading (mine): the user can ask for a post and approve it, and there is also an automatic mode where the AI writes and publishes on the rhythm the company set; the AI may make new pictures as well as use the company's own; comments and replies come into the inbox and answers go back; LinkedIn is in the first group (it already was: Facebook, Instagram, LinkedIn, Google Business Profile); planning a post for a later time is possible but optional, posting at once is the simple way.
+
+
+## Message 30 (verbatim)
+"did you take into consideration the 2x current bonus usage"
+(Answer: no. The forecast used the measured unit of about 330 build steps per account per week, measured between 1 and 22 December; nothing in the repository says a doubled allowance is running or until when. Asked: until which date it runs and whether it covers all three accounts.)
+
+## Relayed by the coordinator on 23 December 2026 (not said in this conversation)
+Order 75 of the board, the owner's words in his coordinating conversation: "this is the new priority order: Missing screens / getting customers / AI / dealership and industries / money / the rest. if you think it is better not to interupt taks that are running let them finish first and only apply the new order to the parts of the build that are started not those already running, find the optimal way that doesn't create uncecessary friction". The coordinator also reported, from Anthropic's support page: the doubled allowance runs from 21 December 2026 19:00 UTC to 4 January 2027 00:00 UTC for all paid plans (usage counts half).
+What this conversation did with it: `priority` of every track set to the group (screens 1; parts 41, 45, 39, 58: 2; 46, 43, 44, 13: 3; 48 to 57: 4; 14 to 18: 5; the rest 6); COORDINATION.md section 12 rewritten; the postponed screens are being cut into a new part 59, to be posted when he says his screen questions are enough.
+
+
+## Message 31 (verbatim)
+"starts showing me the screens, so I confirm them."
+
+My reading (mine): instead of answering questions in words, he wants to see the missing screens drawn in his mock-up design and confirm or correct each. Start now, the most important first; where a screen had an open question (round 1), show the alternatives side by side.
+
+## Message 32 (verbatim) — the screens are confirmed
+Shown to him: a canvas "Vanyre missing screens" (https://claude.ai/artifact/EjyEpMS6K9nfapzbAcXVag) with seven screens in four rows of alternatives (1A/1B first screen after sign-in, 2A/2B where a screen built by the assistant appears, 3B a module not in the plan shown with a lock, 4A/4B how much a customer sees of an automation).
+
+"just confirm all the screens even the ones I didn't see and tell the coordinator it is ok to build the screens now so he can schedule them"
+
+My reading (mine): he confirms every screen, those not yet drawn included; the screens are built now, in his mock-up design, with no further asking; the coordinator schedules them. He did not choose between the alternatives, so each is settled by the planning conversation as a default, using what he said before (all seven drawn screens are built): the home page is the Today page (1B) with the Ask button, and the Assistant item of the menu opens the conversation (1A); a screen the assistant builds appears in the main area when asked from a page (2A) and as a card with "open full size" when asked inside the conversation (2B); a module not in the plan is shown with a lock (3B), and hidden or locked can be tested later; a customer sees one card per automation (4A), and the list of what the AI did with undo (4B) is the staff's view, because advertising is managed by staff only (REQUIREMENTS section 16). His earlier wish to be told from time to time how things will look stays: pictures of built screens are sent to him, without waiting for an answer.
+
+## Messages 33 to 36 (verbatim), 23 and 24 December 2026
+33, asked whether his two dealership documents, which had been pushed to this public repository, are sensitive: "not sensitive". (They were taken out of the branch all the same; the inventory stays.)
+34: "show me what is still building or in queue in the order it is going to build with for each part weekly usage on claude ultra on 3 accounts" (answered from `coord.mjs progress` of 24 December 14:11 UTC: 128 of 408 tracks in main, 3,103 steps left, 9.4 weeks of one account, 3.1 weeks on three accounts).
+35: "show in the table only part and weeks on 3 accounts(without the bonus), and add a high estimate" (high estimate = 300 steps per account and week and a quarter of the steps built twice: 4.3 weeks on three accounts).
+36: "this is the new order I want after the screens: the rest, money, AI, getting customers then industry modules"
+My reading of 36 (mine): the screens stay first; then everything that is in none of the named groups ("the rest": imports, scale, large customers, staff workspace, each user's own app, offers and plans, languages, portals, repairs); then money (invoicing, inventory, purchasing, accounting); then AI (assistant, tests, self-improving automations); then getting customers (advertising, websites, lead finding, posting); the industry modules last. Recorded as order 372 of the board.
+

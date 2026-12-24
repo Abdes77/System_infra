@@ -3,7 +3,7 @@
 // inside 2000::/3 and outside every special-purpose sub-range. For IPv4-mapped, NAT64 and 6to4
 // addresses the embedded IPv4 address is classified too, and a non-public embedded class wins.
 // Checked against the IANA IPv4 and IPv6 special-purpose address registries (step T08AS01).
-import { BlockList, isIPv4, isIPv6 } from 'node:net';
+import { BlockList, isIPv4, isIPv6, SocketAddress } from 'node:net';
 
 export type AddressClass =
   | 'public'
@@ -81,7 +81,7 @@ const globalUnicast = new BlockList();
 globalUnicast.addSubnet('2000::', 3, 'ipv6');
 
 /** The eight 16-bit groups of a valid IPv6 address (zone already removed). */
-function ipv6Groups(ip: string): number[] {
+export function ipv6Groups(ip: string): number[] {
   let text = ip;
   const lastColon = text.lastIndexOf(':');
   const last = text.slice(lastColon + 1);
@@ -96,6 +96,37 @@ function ipv6Groups(ip: string): number[] {
   const h = parse(head);
   const r = parse(rest);
   return [...h, ...new Array<number>(8 - h.length - r.length).fill(0), ...r];
+}
+
+/** `ipv4`, `ipv6` (a zone id included), or null for a text that is no address. */
+export function addressFamily(ip: string): Family | null {
+  if (isIPv4(ip)) return 'ipv4';
+  return isIPv6(ip) ? 'ipv6' : null;
+}
+
+/** The canonical text of an IPv6 address (lower case, shortened), or null; none with a zone id. */
+export function canonicalIPv6(ip: string): string | null {
+  // `node:net` accepts a zone id and `SocketAddress` drops it, so `%` is refused here.
+  if (ip.includes('%') || !isIPv6(ip)) return null;
+  return new SocketAddress({ address: ip, family: 'ipv6' }).address;
+}
+
+/**
+ * True when the address lies in one of the subnets of its own family (`BlockList` of `node:net`).
+ * A subnet of the other family never holds it: a `BlockList` alone reads IPv4 as mapped, so
+ * `::/0` would hold every IPv4 address. Each subnet is a valid address and prefix.
+ */
+export function inSubnets(
+  ip: string,
+  subnets: readonly (readonly [address: string, prefix: number])[],
+): boolean {
+  const family = addressFamily(ip);
+  if (family === null) return false;
+  const list = new BlockList();
+  for (const [address, prefix] of subnets) {
+    if (addressFamily(address) === family) list.addSubnet(address, prefix, family);
+  }
+  return list.check(ip, family);
 }
 
 const dotted = (hi: number, lo: number) => `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
