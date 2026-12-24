@@ -15,8 +15,6 @@ import type {
   SendMedia,
   SendPlan,
   WireAnswer,
-  WireError,
-  WireErrorClass,
   WireRequest,
   WireResponse,
   WireWait,
@@ -32,65 +30,8 @@ import {
   partSize,
   uploadHostOf,
 } from './form.ts';
-
-const value = <T>(x: T): WireAnswer<T> => ({ ok: true, value: x });
-const wrong = (kind: WireErrorClass, code: string, retryAfterMs: number | null = null) => ({
-  class: kind,
-  code,
-  retryAfterMs,
-});
-const UNCLEAR: { ok: false; error: WireError } = {
-  ok: false,
-  error: wrong('unclear', 'unreadable'),
-};
-
-/** The body as JSON, or null when it is none. */
-function read(r: WireResponse): unknown {
-  try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(r.body));
-  } catch {
-    return null;
-  }
-}
-const at = (x: unknown, key: string): unknown =>
-  typeof x === 'object' && x !== null && Object.hasOwn(x, key)
-    ? (x as Record<string, unknown>)[key]
-    : undefined;
-const word = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null);
-
-const CLASSES: Readonly<Record<number, WireErrorClass>> = {
-  400: 'refused',
-  401: 'sign_in',
-  403: 'refused',
-  404: 'not_found',
-  429: 'later',
-};
-/** A 4xx counts only with a code of the network in its body: a page of something between us says nothing. */
-function errorOf(r: WireResponse): WireError | null {
-  if (r.status >= 200 && r.status < 300) return null;
-  const code = word(at(read(r), 'refused'));
-  const kind = Object.hasOwn(CLASSES, r.status) ? CLASSES[r.status] : undefined;
-  if (kind === undefined || code === null || !/^[a-z][a-z0-9_]{0,39}$/.test(code)) {
-    return UNCLEAR.error;
-  }
-  const wait = /^[0-9]{1,6}$/.exec(r.headers['retry-after'] ?? '');
-  return wrong(kind, code, kind === 'later' && wait ? Number(wait[0]) * 1_000 : null);
-}
-/** The body of an answer with exactly this status, or the error. */
-function bodyOf(r: WireResponse, status: number): WireAnswer<unknown> {
-  const error = errorOf(r);
-  if (error) return { ok: false, error };
-  const body = r.status === status ? read(r) : null;
-  return body === null ? UNCLEAR : value(body);
-}
-
-const inTime = (x: unknown): string | null => {
-  try {
-    return instantOf(msOf(x as string));
-  } catch {
-    return null;
-  }
-};
+import { besideOf } from './wire-beside.ts';
+import { at, bodyOf, errorOf, get, inTime, read, send, UNCLEAR, value, word } from './wire-read.ts';
 
 /** What has to be done before the post can go out; null: nothing more. */
 type Step =
@@ -145,30 +86,10 @@ export function pretendedWire(network: Network): PostWire {
   const rules = rulesOf(network);
   const host = hostOf(network);
 
-  const get = (
-    path: string,
-    account: string | null,
-    more: Readonly<Record<string, string>> = {},
-  ): WireRequest => {
-    const query = new URLSearchParams({ ...(account === null ? {} : { account }), ...more });
-    return {
-      method: 'GET',
-      url: `https://${host}/${path}${query.size === 0 ? '' : `?${query}`}`,
-      headers: { authorization: 'Bearer {{secret:oauthAccessToken}}' },
-      secrets: ['oauthAccessToken'],
-    };
-  };
-  const send = (path: string, t: SendPlan, body?: unknown): WireRequest => {
-    const r: WireRequest = { ...get(path, t.account.externalId), method: 'POST' };
-    if (body === undefined) return r;
-    return {
-      ...r,
-      headers: { ...r.headers, 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      // A long text can weigh more than the 262 144 bytes a request may have unasked.
-      maxRequestBytes: 6_291_456,
-    };
-  };
+  const ask = (path: string, account: string | null, more?: Readonly<Record<string, string>>) =>
+    get(host, path, account, more);
+  const post = (path: string, t: SendPlan, body?: unknown) =>
+    send(host, path, t.account.externalId, body);
 
   const numbersOf = (m: SendMedia): FileNumbers => ({
     name: m.mediaId,
@@ -260,7 +181,8 @@ export function pretendedWire(network: Network): PostWire {
     network,
     hosts: [host],
     uploadHosts: [uploadHostOf(network)],
-    accounts: (page) => get('accounts', null, page === null ? {} : { page }),
+    ...besideOf(network, rules, host),
+    accounts: (page) => ask('accounts', null, page === null ? {} : { page }),
     readAccounts(r) {
       const said = bodyOf(r, 200);
       if (!said.ok) return said;
@@ -278,7 +200,7 @@ export function pretendedWire(network: Network): PostWire {
           parentExternalId: word(at(one, 'parent')),
           name: word(at(one, 'name')) ?? '',
           detail: null,
-          blocked: null,
+          blocked: word(at(one, 'blocked')),
           facts: { ...NO_ACCOUNT_FACTS, ...(facts as Partial<AccountFacts>) },
         });
       }
@@ -292,15 +214,15 @@ export function pretendedWire(network: Network): PostWire {
         case undefined:
           return null;
         case 'file':
-          return send('files', t, numbersOf(t.media[step.i] as SendMedia));
+          return post('files', t, numbersOf(t.media[step.i] as SendMedia));
         case 'part':
           return uploadOf(t, done, step);
         case 'file_ready':
-          return get(`files/${done.values[`file.${step.i}`]}/ready`, me);
+          return ask(`files/${done.values[`file.${step.i}`]}/ready`, me);
         case 'draft':
-          return send('drafts', t, postOf(t, done));
+          return post('drafts', t, postOf(t, done));
         case 'draft_ready':
-          return get(`drafts/${done.draftId}/ready`, me);
+          return ask(`drafts/${done.draftId}/ready`, me);
       }
     },
     readPrepare(r, t, done): WireAnswer<Prepared | WireWait> {
@@ -350,9 +272,9 @@ export function pretendedWire(network: Network): PostWire {
       }
       if (needsDraft(rules, form)) {
         if (done.draftId === null) throw new TypeError('no draft to publish');
-        return send(`drafts/${done.draftId}/publish`, t);
+        return post(`drafts/${done.draftId}/publish`, t);
       }
-      const r = send('posts', t, postOf(t, done));
+      const r = post('posts', t, postOf(t, done));
       if (rules.once[form] !== 'keyed') return r;
       return { ...r, headers: { ...r.headers, 'idempotency-key': key } };
     },
@@ -372,10 +294,10 @@ export function pretendedWire(network: Network): PostWire {
     look(t, done, step) {
       const me = t.account.externalId;
       const draft = draftOf(t, done);
-      if (draft !== null) return get(`drafts/${draft}`, me);
-      if (t.externalId !== null) return get(`posts/${encodeURIComponent(t.externalId)}`, me);
+      if (draft !== null) return ask(`drafts/${draft}`, me);
+      if (t.externalId !== null) return ask(`posts/${encodeURIComponent(t.externalId)}`, me);
       const since = instantOf(msOf(t.sentAt ?? t.now) - BACK);
-      return get('posts', me, step === null ? { since } : { since, before: step });
+      return ask('posts', me, step === null ? { since } : { since, before: step });
     },
     readLook(r, t, done): WireAnswer<LookAnswer> {
       const said = bodyOf(r, 200);
@@ -423,6 +345,11 @@ export function pretendedWire(network: Network): PostWire {
       if (all.size > 1) throw new TypeError('the request names two accounts');
       return [...all][0] ?? null;
     },
-    errorOf: (r) => errorOf(r),
+    // `sent` is handed in where nothing reads the answer: only the network's own word counts there.
+    errorOf(r, sent) {
+      const error = errorOf(r);
+      if (error !== null || sent === undefined) return error;
+      return r.status === 200 && at(read(r), 'success') === true ? null : UNCLEAR.error;
+    },
   };
 }

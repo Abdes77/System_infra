@@ -88,3 +88,16 @@ export function partSize(total: number, parts: PartRules | null): number | null 
   }
   return null;
 }
+
+/** The app's secret a pretended network signs its notices with, unless told another. */
+export const PRETENDED_SECRET = 'pretended-secret';
+export const SIGNATURE_HEADER = 'x-pretended-signature';
+/** A plain sum over secret, body and secret. Ours alone and no protection: no pattern for a real one. */
+export function signatureOf(body: Uint8Array, secret: string): string {
+  const key = new TextEncoder().encode(secret);
+  let sum = 0;
+  for (const part of [key, body, key]) {
+    for (const byte of part) sum = (Math.imul(sum, 31) + byte + 1) | 0;
+  }
+  return (sum >>> 0).toString(16).padStart(8, '0');
+}

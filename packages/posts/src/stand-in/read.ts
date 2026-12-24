@@ -18,7 +18,18 @@ export interface PartCall {
 }
 export type Ask =
   | { do: 'refuse'; code: string }
-  | { do: 'accounts' }
+  | { do: 'accounts'; from: number }
+  | { do: 'granted' }
+  | { do: 'facts' }
+  | { do: 'edit'; id: string; text: string }
+  | { do: 'remove'; id: string }
+  | { do: 'comments'; post: string; under: string | null; before: number | null }
+  | { do: 'comment'; id: string }
+  | { do: 'answer'; id: string; post: string; text: string }
+  | { do: 'hide'; id: string; hidden: boolean }
+  | { do: 'notices'; since: number; from: number }
+  | { do: 'names'; refs: readonly string[]; from: number }
+  | { do: 'figures'; ids: readonly string[] }
   | { do: 'file'; file: PostBody['files'][number] }
   | { do: 'file_ready'; id: string }
   | { do: 'draft'; post: PostBody }
@@ -80,6 +91,10 @@ const POST = exact({
   ids: listOf(words),
 });
 
+const EDIT = exact({ text: words });
+const ANSWER = exact({ post: words, text: words });
+const HIDE = exact({ hidden: flag });
+
 const refuse = (code: string): Ask => ({ do: 'refuse', code });
 const bytesOf = (text: string): number => new TextEncoder().encode(text).length;
 
@@ -129,8 +144,12 @@ export function opOf(r: WireRequest, network: Network): PretendedOp | null {
   }
   if (url.host !== hostOf(network)) return null;
   const [what, id, then] = pathOf(url);
-  if (what === 'accounts') return 'accounts';
+  if (what === 'accounts' || what === 'granted' || what === 'facts') return 'accounts';
+  if (what === 'comments' || what === 'notices' || what === 'names') return 'comments';
+  if (what === 'figures') return 'figures';
   if (what === 'files') return 'prepare';
+  if (what === 'posts' && r.method === 'DELETE') return 'remove';
+  if (what === 'posts' && then === 'edit') return 'edit';
   if (what === 'posts') return id === undefined && r.method === 'POST' ? 'publish' : 'look';
   if (what !== 'drafts') return null;
   if (then === 'publish') return 'publish';
@@ -162,15 +181,77 @@ function readList(url: URL): Ask {
   }
 }
 
+/** An offset or a number in an address; null: not there; NaN: something else. */
+function countIn(url: URL, key: string): number | null {
+  const text = url.searchParams.get(key);
+  if (text === null) return null;
+  return /^[0-9]{1,9}$/.test(text) ? Number(text) : Number.NaN;
+}
+
+function readComments(url: URL): Ask {
+  const post = url.searchParams.get('post');
+  const before = countIn(url, 'page');
+  if (post === null || Number.isNaN(before)) return refuse('page');
+  return { do: 'comments', post, under: url.searchParams.get('under'), before };
+}
+
+function readNotices(url: URL): Ask {
+  const from = countIn(url, 'page') ?? 0;
+  if (Number.isNaN(from)) return refuse('page');
+  try {
+    return { do: 'notices', since: msOf(url.searchParams.get('since') ?? ''), from };
+  } catch {
+    return refuse('since');
+  }
+}
+
+function readNames(url: URL): Ask {
+  const from = countIn(url, 'page') ?? 0;
+  const refs = json(url.searchParams.get('refs') ?? '');
+  const isList = listOf(words)(refs) && !Number.isNaN(from);
+  return isList ? { do: 'names', refs: refs as string[], from } : refuse('refs');
+}
+
 function readAsk(r: WireRequest, url: URL): Ask {
   const [what = '', id, then, ...more] = pathOf(url);
   const route = [r.method, what, id === undefined ? '' : ':', then ?? '', ...more].join(' ').trim();
   const isFit = (check: Check, x: unknown) => header(r, 'content-type') !== null && check(x);
   const told = r.method === 'POST' && r.body !== undefined ? json(r.body) : undefined;
-  if (r.method === 'GET' && r.body !== undefined) return refuse('body');
+  const isBodiless = r.method === 'GET' || r.method === 'DELETE';
+  if (isBodiless && r.body !== undefined) return refuse('body');
   switch (route) {
-    case 'GET accounts':
-      return { do: 'accounts' };
+    case 'GET accounts': {
+      const from = countIn(url, 'page') ?? 0;
+      return Number.isNaN(from) ? refuse('page') : { do: 'accounts', from };
+    }
+    case 'GET granted':
+      return { do: 'granted' };
+    case 'GET facts':
+      return { do: 'facts' };
+    case 'POST posts : edit':
+      return isFit(EDIT, told)
+        ? { do: 'edit', id: id ?? '', text: (told as { text: string }).text }
+        : refuse('body');
+    case 'DELETE posts :':
+      return { do: 'remove', id: id ?? '' };
+    case 'GET comments':
+      return readComments(url);
+    case 'GET comments :':
+      return { do: 'comment', id: id ?? '' };
+    case 'POST comments : answers':
+      return isFit(ANSWER, told)
+        ? { do: 'answer', id: id ?? '', ...(told as { post: string; text: string }) }
+        : refuse('body');
+    case 'POST comments : hide':
+      return isFit(HIDE, told)
+        ? { do: 'hide', id: id ?? '', hidden: (told as { hidden: boolean }).hidden }
+        : refuse('body');
+    case 'GET notices':
+      return readNotices(url);
+    case 'GET names':
+      return readNames(url);
+    case 'GET figures':
+      return { do: 'figures', ids: (url.searchParams.get('ids') ?? '').split(',') };
     case 'POST files':
       return isFit(FILE, told)
         ? { do: 'file', file: told as PostBody['files'][number] }
@@ -219,7 +300,8 @@ export function readCall(r: WireRequest, token: string | null, network: Network)
   const isSigned = sent === PLACEHOLDER || (token !== null && sent === `Bearer ${token}`);
   const ask = readAsk(r, url);
   const named = url.searchParams.getAll('account');
-  const isOne = ask.do === 'accounts' ? named.length === 0 : named.length === 1;
+  const isForAll = url.pathname === '/accounts' || url.pathname === '/granted';
+  const isOne = isForAll ? named.length === 0 : named.length === 1;
   const isSame = r.account === undefined || r.account === named[0];
   if (!isOne || !isSame) return none('account');
   return { account: named[0] ?? null, token: isSigned ? token : null, ask };

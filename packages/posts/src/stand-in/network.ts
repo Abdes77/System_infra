@@ -3,9 +3,20 @@
 // count up, so the same calls give the same bytes, and `save` / `load` carry it over a restart.
 import type { AccountFacts } from '../doc.ts';
 import { NO_ACCOUNT_FACTS } from '../limits.ts';
-import type { ChannelRules, PostForm } from '../rules.ts';
+import type { ChannelRules, FigureKey, PostForm } from '../rules.ts';
 import { instantOf, msOf } from '../time.ts';
-import type { SendMedia, WireRequest, WireResponse } from '../wire.ts';
+import type { CommentNotice, SendMedia, WireRequest, WireResponse } from '../wire.ts';
+import {
+  actOnComments,
+  type Figures,
+  figuresOf,
+  type KeptComment,
+  type Note,
+  no,
+  noticeOfComment,
+  type Said,
+  told,
+} from './beside.ts';
 import {
   type FileNumbers,
   filesWay,
@@ -15,6 +26,9 @@ import {
   lastPartPublishes,
   needsDraft,
   type PostBody,
+  PRETENDED_SECRET,
+  SIGNATURE_HEADER,
+  signatureOf,
   uploadHostOf,
 } from './form.ts';
 import { isPartRight, judgeFile, judgePost } from './judge.ts';
@@ -28,6 +42,10 @@ export interface PretendedAccount {
   token: string;
   /** What the network says of it. `postedToday` counts all the time on top of what is posted here. */
   facts: AccountFacts;
+  /** Why it cannot be used, as the list of accounts says it; default: it can. */
+  blocked?: string | null;
+  /** What the sign-in was allowed; default: publishing, comments and figures. */
+  granted?: readonly string[];
 }
 export interface PretendedOptions {
   /** Default: one, id 'page-1', token 'token-1', nothing blocked. */
@@ -41,6 +59,8 @@ export interface PretendedOptions {
    * Instagram refuses it is not confirmed (design part 58, 3.4).
    */
   secondPublish?: 'same' | 'refused' | 'doubles';
+  /** The app's secret the notices are signed with. */
+  secret?: string;
 }
 export type FaultKind =
   | 'lost_before' // no act, no answer
@@ -98,6 +118,27 @@ export interface PretendedNetwork {
   drafts(now: string, account?: string): readonly { id: string }[];
   /** The account's token is dead from now on; one signed in anew has another. */
   endSignIn(account: string): void;
+  /**
+   * Someone comments a public post; `under`: a comment of it that is answered. An author whose `ref` is the
+   * post's account wrote as the account. This and the three below throw a TypeError for what is not there,
+   * and at a network without comments.
+   */
+  comment(
+    post: string,
+    said: {
+      text: string;
+      author: { ref: string; name: string | null };
+      now: string;
+      under?: string;
+    },
+  ): CommentNotice;
+  editComment(comment: string, change: { text: string; now: string }): CommentNotice;
+  removeComment(comment: string, now: string): CommentNotice;
+  hideComment(comment: string, hidden: boolean, now: string): CommentNotice;
+  /** The notice as the webhook would bring it, signed with the app's secret. */
+  noticeOf(notice: CommentNotice): { headers: Record<string, string>; body: Uint8Array };
+  /** What the network counts for a post from now on. What was never set, it does not know. */
+  setFigures(post: string, values: Figures): void;
   /** Plain JSON; `load` puts it back into a network made with the same rules and options. */
   save(): unknown;
   load(state: unknown): void;
@@ -135,6 +176,7 @@ interface KeptPost {
   /** From when on it is public. */
   shown: number;
   edited: boolean;
+  removed: boolean;
 }
 interface Fault {
   kind: FaultKind;
@@ -155,16 +197,19 @@ interface State {
   late: { at: number; call: Call }[];
   faults: Fault[];
   ended: { account: string; token: string }[];
-}
-interface Said {
-  status: number;
-  body: unknown;
-  headers?: Record<string, string>;
+  comments: KeptComment[];
+  /** What happened to comments, for the networks that keep such a list. */
+  notes: Note[];
+  /** By id of a post. */
+  figures: Record<string, Figures>;
 }
 
 const DAY = 86_400_000;
 /** So many posts stand on one page of a list. */
 const PAGE = 3;
+/** So many accounts stand on one page. */
+const ACCOUNTS_PAGE = 2;
+const GRANTED = ['publish', 'comments', 'figures'];
 const DEFAULT_ACCOUNT: PretendedAccount = {
   externalId: 'page-1',
   parentExternalId: null,
@@ -174,8 +219,6 @@ const DEFAULT_ACCOUNT: PretendedAccount = {
 };
 
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
-const told = (status: number, body: unknown): Said => ({ status, body });
-const no = (status: number, code: string): Said => told(status, { refused: code });
 const later = (code: string, ms: number): Said => ({
   ...no(429, code),
   headers: { 'retry-after': `${Math.max(1, Math.ceil(ms / 1_000))}` },
@@ -196,6 +239,7 @@ class Pretended implements PretendedNetwork {
   readonly #listedAfter: number;
   readonly #works: number;
   readonly #second: 'same' | 'refused' | 'doubles';
+  readonly #secret: string;
   #state: State;
 
   constructor(rules: ChannelRules, options: PretendedOptions) {
@@ -204,6 +248,7 @@ class Pretended implements PretendedNetwork {
     this.#listedAfter = options.listedAfterMs ?? 0;
     this.#works = options.worksForMs ?? 0;
     this.#second = options.secondPublish ?? (rules.network === 'youtube' ? 'same' : 'doubles');
+    this.#secret = options.secret ?? PRETENDED_SECRET;
     this.#state = {
       format: 1,
       network: rules.network,
@@ -214,6 +259,9 @@ class Pretended implements PretendedNetwork {
       late: [],
       faults: [],
       ended: [],
+      comments: [],
+      notes: [],
+      figures: {},
     };
   }
 
@@ -267,7 +315,8 @@ class Pretended implements PretendedNetwork {
   standing(now: string, account?: string): readonly StandingPost[] {
     const at = msOf(now);
     return this.#at(at)
-      .posts.filter((one) => one.shown <= at && (account === undefined || one.account === account))
+      .posts.filter((one) => !one.removed && one.shown <= at)
+      .filter((one) => account === undefined || one.account === account)
       .map((one) => ({
         id: `post-${one.n}`,
         account: one.account,
@@ -300,6 +349,69 @@ class Pretended implements PretendedNetwork {
     this.#state.ended.push({ account, token: found.token });
   }
 
+  comment(post: string, said: Parameters<PretendedNetwork['comment']>[1]): CommentNotice {
+    const now = this.#commenting(said.now);
+    const found = this.#state.posts.find((one) => `post-${one.n}` === post && !one.removed);
+    if (found === undefined || found.shown > now) throw new TypeError(`no public post ${post}`);
+    const under = said.under === undefined ? null : this.#kept(said.under);
+    if (under !== null && under.post !== post) throw new TypeError(`no comment of ${post}`);
+    this.#state.count += 1;
+    const made: KeptComment = {
+      n: this.#state.count,
+      account: found.account,
+      post,
+      parent: said.under ?? null,
+      ref: said.author.ref,
+      name: said.author.name,
+      text: said.text,
+      at: now,
+      hidden: false,
+      removed: false,
+    };
+    this.#state.comments.push(made);
+    return noticeOfComment(this.#state, this.#rules, made, 'added', now);
+  }
+
+  editComment(comment: string, change: { text: string; now: string }): CommentNotice {
+    const now = this.#commenting(change.now);
+    const found = this.#kept(comment);
+    found.text = change.text;
+    return noticeOfComment(this.#state, this.#rules, found, 'edited', now);
+  }
+
+  removeComment(comment: string, now: string): CommentNotice {
+    const at = this.#commenting(now);
+    const found = this.#kept(comment);
+    found.removed = true;
+    return noticeOfComment(this.#state, this.#rules, found, 'removed', at);
+  }
+
+  hideComment(comment: string, hidden: boolean, now: string): CommentNotice {
+    const at = this.#commenting(now);
+    const found = this.#kept(comment);
+    found.hidden = hidden;
+    const change = hidden ? 'hidden' : 'shown';
+    return noticeOfComment(this.#state, this.#rules, found, change, at);
+  }
+
+  noticeOf(notice: CommentNotice): { headers: Record<string, string>; body: Uint8Array } {
+    const body = new TextEncoder().encode(JSON.stringify({ notices: [notice] }));
+    const signature = signatureOf(body, this.#secret);
+    return {
+      headers: { 'content-type': 'application/json', [SIGNATURE_HEADER]: signature },
+      body,
+    };
+  }
+
+  setFigures(post: string, values: Figures): void {
+    const isThere = this.#state.posts.some((one) => `post-${one.n}` === post && !one.removed);
+    const isKnown = Object.keys(values).every((key) =>
+      this.#rules.figures.includes(key as FigureKey),
+    );
+    if (!isThere || !isKnown) throw new TypeError(`no such figures for ${post}`);
+    this.#state.figures[post] = { ...this.#state.figures[post], ...values };
+  }
+
   save(): unknown {
     return copy(this.#state);
   }
@@ -310,6 +422,20 @@ class Pretended implements PretendedNetwork {
       throw new TypeError(`not a saved state of ${this.#rules.network}`);
     }
     this.#state = read as State;
+  }
+
+  /** The instant of something done to comments; what was due by then has happened. */
+  #commenting(now: string): number {
+    if (this.#rules.comments === 'none') throw new TypeError('the network has no comments');
+    const at = msOf(now);
+    this.#settle(this.#state, at);
+    return at;
+  }
+
+  #kept(id: string): KeptComment {
+    const found = this.#state.comments.find((one) => `comment-${one.n}` === id && !one.removed);
+    if (found === undefined) throw new TypeError(`no comment ${id}`);
+    return found;
   }
 
   /** The state as it is at `now`, for looking alone: what looks ahead changes nothing. */
@@ -359,7 +485,8 @@ class Pretended implements PretendedNetwork {
     const { ask } = call;
     if (ask.do === 'refuse') return no(400, ask.code);
     if (ask.do === 'part') return this.#part(state, ask, now);
-    if (ask.do === 'accounts') return this.#list(state, call.token);
+    if (ask.do === 'accounts') return this.#list(state, call.token, ask.from);
+    if (ask.do === 'granted') return this.#granted(state, call.token);
     const who = this.#signedIn(state, call);
     if ('status' in who) return who;
     const me = who.externalId;
@@ -382,13 +509,33 @@ class Pretended implements PretendedNetwork {
         const draft = state.drafts.find((one) => one.id === ask.id && one.account === me);
         return draft === undefined ? no(404, 'unknown_draft') : this.#look(state, draft, now);
       }
+      case 'facts':
+        return told(200, { facts: who.facts });
+      case 'edit':
+        return this.#edit(state, who, ask.id, ask.text);
+      case 'remove': {
+        if (this.#rules.remove !== 'api') return no(400, 'unknown_address');
+        const post = this.#postOf(state, me, ask.id);
+        if (post === undefined) return no(404, 'unknown_post');
+        post.removed = true;
+        return told(200, { success: true });
+      }
+      case 'comments':
+      case 'comment':
+      case 'answer':
+      case 'hide':
+      case 'notices':
+      case 'names':
+        return actOnComments(state, this.#rules, me, ask, now);
+      case 'figures':
+        return figuresOf(state, this.#rules, me, ask.ids);
       case 'one': {
-        const post = state.posts.find((one) => `post-${one.n}` === ask.id && one.account === me);
+        const post = this.#postOf(state, me, ask.id);
         return post === undefined ? no(404, 'unknown_post') : told(200, this.#told(post, now));
       }
       case 'list': {
         const all = state.posts
-          .filter((one) => one.account === me && one.at >= ask.since)
+          .filter((one) => !one.removed && one.account === me && one.at >= ask.since)
           .filter((one) => now >= one.at + this.#listedAfter)
           .filter((one) => ask.before === null || one.n < ask.before)
           .sort((a, b) => b.n - a.n);
@@ -399,20 +546,52 @@ class Pretended implements PretendedNetwork {
     }
   }
 
-  #list(state: State, token: string | null): Said {
-    const mine = this.#accounts.filter(
+  /** The accounts a sign-in reaches. */
+  #reached(state: State, token: string | null): PretendedAccount[] {
+    return this.#accounts.filter(
       (one) =>
         one.token === token &&
         !state.ended.some((end) => end.account === one.externalId && end.token === token),
     );
+  }
+
+  #list(state: State, token: string | null, from: number): Said {
+    const mine = this.#reached(state, token);
     if (mine.length === 0) return no(401, 'signed_out');
-    const accounts = mine.map(({ externalId: id, parentExternalId: parent, name, facts }) => ({
-      id,
-      parent,
-      name,
-      facts,
+    const to = from + ACCOUNTS_PAGE;
+    const accounts = mine.slice(from, to).map((one) => ({
+      id: one.externalId,
+      parent: one.parentExternalId,
+      name: one.name,
+      blocked: one.blocked ?? null,
+      facts: one.facts,
     }));
-    return told(200, { accounts, next: null });
+    return told(200, { accounts, next: to < mine.length ? `${to}` : null });
+  }
+
+  #granted(state: State, token: string | null): Said {
+    const mine = this.#reached(state, token);
+    if (mine.length === 0) return no(401, 'signed_out');
+    return told(200, { granted: [...new Set(mine.flatMap((one) => one.granted ?? GRANTED))] });
+  }
+
+  #postOf(state: State, account: string, id: string): KeptPost | undefined {
+    return state.posts.find(
+      (one) => `post-${one.n}` === id && one.account === account && !one.removed,
+    );
+  }
+
+  /** A changed text is judged like a new post. */
+  #edit(state: State, who: PretendedAccount, id: string, text: string): Said {
+    if (this.#rules.edit !== 'text') return no(400, 'unknown_address');
+    const post = this.#postOf(state, who.externalId, id);
+    if (post === undefined) return no(404, 'unknown_post');
+    const changed = { ...post.post, text };
+    const wrong = judgePost(changed, post.files, this.#rules, who.facts);
+    if (wrong !== null) return no(400, wrong);
+    post.post = changed;
+    post.edited = true;
+    return told(200, { success: true });
   }
 
   #file(state: State, who: PretendedAccount, file: FileNumbers, now: number): Said {
@@ -534,6 +713,7 @@ class Pretended implements PretendedNetwork {
 
   #look(state: State, draft: KeptDraft, now: number): Said {
     const post = state.posts.find((one) => one.draft === draft.id);
+    if (post?.removed) return no(404, 'unknown_post');
     if (post !== undefined) {
       const { id, url, state: seen } = this.#told(post, now);
       return told(200, seen === 'public' ? { state: seen, id, url } : { state: seen });
@@ -547,6 +727,7 @@ class Pretended implements PretendedNetwork {
     if (draft === undefined) return no(404, 'unknown_draft');
     if (lastPartPublishes(this.#rules.network)) return no(400, 'unknown_address');
     const post = state.posts.find((one) => one.draft === id);
+    if (post?.removed) return no(400, 'already_public');
     if (post !== undefined && this.#second === 'same') return this.#taken(post, now);
     if (post !== undefined && this.#second === 'refused') return no(400, 'already_public');
     return this.#makeOf(state, who, draft, now);
@@ -598,6 +779,7 @@ class Pretended implements PretendedNetwork {
       at: now,
       shown: now + takes,
       edited: false,
+      removed: false,
     };
     state.posts.push(made);
     return this.#taken(made, now);
