@@ -10324,8 +10324,9 @@ The connector is `packages/server/src/connectors/types/pipedrive.ts`; its calls 
 
 `SOURCE_LIMITS`: an answer 4,194,304 bytes; a page 1,000 rows, 500 columns; 500 fields; an object key 200 and a
 cursor or mark 65,536 characters each; a cell 100,000; a slice 15 s; `waitMs` of a page a day. In `run.ts`: an id
-500 characters; 6,000 pages without rows in a row and 500,000 in all; a week of vendor waits in one read. In the
-Pipedrive source: 64,000,000 characters of cells a page and 20,000 descriptions of fields in one answer.
+500 characters; 6,000 pages in a row with neither rows nor deleted ids (`emptyPages`); 500,000 pages without rows in
+all, those with deleted ids only among them (`emptyInAll`); a week of vendor waits in one read. In the Pipedrive
+source: 64,000,000 characters of cells a page and 20,000 descriptions of fields in one answer.
 
 ### Pipedrive
 
@@ -10361,6 +10362,10 @@ because no header shows that budget. It is proven against a made-up vendor only;
 - **TIMPVW** (connected platforms in the import): the job that calls `readSlice`; the check of the person's right
   at the start and in each slice; rows and state saved in one `commitChange`; staging by source id; a bound on an
   `onPage` that always fails and on the pages and cursors of `askSource`; places for deleted ids and for the vendor
-  account; the profiles; the procedures the screens call.
+  account; the profiles; the procedures the screens call. Two answers it must not believe too early. The ids in
+  `deleted` are final only when the read is `done`: an id that comes both in `deleted` and as a row in one run is a
+  row (Q40.340), and that row may come on a later page; nor does a read that has not reached `done` show that nobody
+  was removed. And a lookup's `not_found` means "gone" only from a source that has proved in the same run that the
+  account is alive (`account` answered); the runner proves neither.
 - **TIMPVH** (hosts and clients that belong to a customer): the gate rule for a host and a client per connection,
   and `ConnectorOperation.sources`, so that a workflow step can no longer call an `import_*` operation.

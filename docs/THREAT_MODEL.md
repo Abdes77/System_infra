@@ -1269,9 +1269,11 @@ becomes U+FFFD, and no next address is followed: a cursor is reduced to a value 
 query parameter. A saved state the runner cannot have written is not used. A vendor's text in a cell is untrusted
 wherever it is shown or given to a model later.
 
-**Reads that never end.** A cursor equal to the one just used is `bad_answer`; so are more than 6,000 pages without
-rows in a row or 500,000 in all. Cursors that take turns are not recognised as such: they end at the limits of an
-object, 250,000 rows or 524,288,000 bytes, or at those of empty pages. A vendor that goes on refusing is asked for
+**Reads that never end.** A cursor equal to the one just used is `bad_answer`; so are more than 6,000 pages in a row
+with neither rows nor deleted ids, or 500,000 pages without rows in all, those with deleted ids only among them.
+Cursors that take turns are not recognised as such: they end at the limits of an object, 250,000 rows or
+524,288,000 bytes, or at those of pages without rows; where the vendor repeats deletions, only at the 500,000 in
+all, since deleted ids are held against no limit of the object. A vendor that goes on refusing is asked for
 about 24 hours, and one read waits a week in all. No page starts that could end after 15 s of its slice; the time
 `onPage` takes to save it comes on top.
 

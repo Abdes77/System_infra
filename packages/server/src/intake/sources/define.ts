@@ -164,7 +164,7 @@ export interface SourcePage {
   ids: string[];
   /** One per row, ISO 8601 in UTC (`isoTime`). */
   changedAt: (string | null)[];
-  /** Ids the vendor says are gone. */
+  /** Ids the vendor says are gone. A page may hold these only; it then still counts in `emptyInAll`. */
   deleted?: string[];
   /** `null`: the last page. */
   cursor: string | null;
@@ -261,9 +261,12 @@ export interface ReadState {
   bytes: number;
   /** Cells cut at `cellChars`. */
   cutCells: number;
-  /** Pages without rows in a row. */
+  /** Pages in a row with neither rows nor deleted ids. */
   emptyPages: number;
-  /** Pages without rows in the whole read; not there before the first one. */
+  /**
+   * Pages without rows in the whole read, those with deleted ids only among them; not there before
+   * the first one.
+   */
   emptyInAll?: number;
   /** The refusals since the last page that worked (`nextWait`); `timeouts` counts those in a row. */
   refusals: { tries: number; firstRefusedAt: string; timeouts: number } | null;
