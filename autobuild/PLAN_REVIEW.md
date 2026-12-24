@@ -99,3 +99,11 @@ an independent review, and three other entries are taken from TUI09. Written int
 ## The text after a refused renewal (S14a's review)
 
 QU06.18 said "Renewed by itself." also when the vendor had refused; S15a says the reason and offers "Connect again" at once. Only the page changes.
+
+## S15b stopped: main is needed (24 December)
+
+S15b was built and its full verify passed, but three points could not hold in a branch without main. (1) The limit "shell at most 1 kB over main" was
+compared with a recorded reading (319.73) that the merge-base does not build to (321.27, built again); the step brought ours from 329.20 to 323.89. The
+limit is not loosened: it stands unchanged in the new step S15c, after the merge, and in S16. S15b itself is held to 324 kB. (2) The checkout was shallow; it is
+whole now. (3) The brief asked for a change in files its own `protect` list held; that server half moved to S15c with the entries of `screen-refs.ts`.
+S15c also judges the merge of main, which the track session makes between S15b and S15c (chain C, difference 1: a step needs something in main).
