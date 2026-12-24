@@ -1,0 +1,60 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The members of the page's sample of the search, and the `review` of its table: reasons stand there only with a rejection.",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "parentId": "140000001",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "metadata": {},
+      "elements": [
+        {
+          "id": "urn:li:sponsoredCreative:120000001",
+          "name": "Text 1 [ef56]",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaign": "urn:li:sponsoredCampaign:140000001",
+          "intendedStatus": "ACTIVE",
+          "isServing": false,
+          "review": {
+            "status": "APPROVED"
+          },
+          "servingHoldReasons": ["CAMPAIGN_STOPPED"],
+          "content": {
+            "reference": "urn:li:share:6778045555198214144"
+          }
+        }
+      ]
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "120000001",
+          "name": "Text 1 [ef56]",
+          "sharedBudgetId": null,
+          "finalUrl": null,
+          "parentId": "140000001",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "endDay": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

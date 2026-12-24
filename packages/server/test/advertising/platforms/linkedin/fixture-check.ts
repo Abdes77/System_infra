@@ -1,13 +1,14 @@
 // Q41.1504: a speaker is not kinder than the platform. One function for any speaker and any folder of
-// fixtures: `checkSpeaker` gives what is wrong as sentences, and nothing when all is right. The part
-// for `say` comes with TADL2S04b; TADL2S05 puts TADR's `speaker-check.ts` in this file's place.
+// fixtures: `checkSpeaker` gives what is wrong as sentences, and nothing when all is right. TADL2S05
+// puts TADR's `speaker-check.ts` in this file's place.
 //
 // What is heard is the fixture's own `input`, but for three lists. What must be heard instead is worked
 // out here, from the input: never with the wire's code or the speaker's, never from the request.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
-import type { WireContext, WireRequest } from '@erp/ads-wire-linkedin';
+import type { WireContext, WireOperation, WireRequest, WireResponse } from '@erp/ads-wire-linkedin';
+import type { Json } from '@erp/db';
 import type { Speaker } from './speaker-types.ts';
 
 type Members = Record<string, unknown>;
@@ -45,6 +46,31 @@ export interface Subject {
   sameRequest: Readonly<Record<string, string>>;
   /** Requests the platform refuses, each with what is wrong with it. */
   malformed: readonly { wrong: string; request: WireRequest }[];
+  /** Left out, only the part that hears is checked. */
+  answers?: Answers;
+}
+
+export type AnyOperation = WireOperation<unknown, unknown>;
+/** One value the platform gives, and the request it is given for. */
+export interface Given {
+  name: string;
+  operation: string;
+  ctx: WireContext;
+  input: Members;
+  value: unknown;
+  /** What the wire must read, where that is not the value itself. */
+  reads?: unknown;
+  /** The name `say` is asked under, of a pair in `sameRequest`. Absent: the one that was heard. */
+  under?: string;
+}
+export interface Answers {
+  say: Speaker['say'];
+  /** The real wire: every operation by its name. */
+  wire: ReadonlyMap<string, AnyOperation>;
+  given: readonly Given[];
+  errors: readonly { operation: string; code: string }[];
+  /** Members of a value that no answer carries: paths, held to the rules of `unheard`. */
+  lost: Readonly<Record<string, readonly string[]>>;
 }
 
 // ---------- the fixtures ----------
@@ -57,28 +83,58 @@ export interface BuildFixture {
   request: WireRequest;
 }
 
-/** Every `build*.json`. A JSON body becomes its text, `{ "$base64": … }` its bytes. */
-export function buildFixtures(folder: URL): BuildFixture[] {
-  const read = (path: string) => JSON.parse(readFileSync(new URL(path, folder), 'utf8'));
-  const base: WireContext = read('context.json');
+/** Every file of a kind, by operation and name. */
+function filesOf(folder: URL, kind: 'build' | 'answer' | 'error') {
   const operations = readdirSync(folder).filter((name) => name !== 'context.json');
   return operations.sort().flatMap((operation) => {
     const files = readdirSync(new URL(`${operation}/`, folder)).sort();
     return files
-      .filter((file) => file.startsWith('build') && file.endsWith('.json'))
+      .filter((file) => file.startsWith(kind) && file.endsWith('.json'))
       .map((file) => {
-        const { ctx, input, request } = read(`${operation}/${file}`);
-        const { body, ...rest } = request;
-        const sent = isObject(body) && typeof body.$base64 === 'string';
-        const bytes = sent ? new Uint8Array(Buffer.from(String(body.$base64), 'base64')) : null;
-        return {
-          operation,
-          name: `${operation}/${file}`,
-          ctx: { ...base, ...ctx },
-          input,
-          request: body === undefined ? rest : { ...rest, body: bytes ?? JSON.stringify(body) },
-        };
+        const name = `${operation}/${file}`;
+        return { operation, name, json: JSON.parse(readFileSync(new URL(name, folder), 'utf8')) };
       });
+  });
+}
+
+/** `{ "$base64": … }` as its bytes, null for anything else. */
+const bytesOf = (x: unknown) =>
+  isObject(x) && typeof x.$base64 === 'string'
+    ? new Uint8Array(Buffer.from(x.$base64, 'base64'))
+    : null;
+
+/** Every `build*.json`. A JSON body becomes its text, `{ "$base64": … }` its bytes. */
+export function buildFixtures(folder: URL): BuildFixture[] {
+  const base: WireContext = JSON.parse(readFileSync(new URL('context.json', folder), 'utf8'));
+  return filesOf(folder, 'build').map(({ operation, name, json: { ctx, input, request } }) => {
+    const { body, ...rest } = request;
+    const sent = bytesOf(body) ?? JSON.stringify(body);
+    return {
+      operation,
+      name,
+      ctx: { ...base, ...ctx },
+      input,
+      request: body === undefined ? rest : { ...rest, body: sent },
+    };
+  });
+}
+
+export interface AnswerFixture {
+  operation: string;
+  name: string;
+  /** `kind` of the input: the answers for a group, a LinkedIn campaign and an ad differ. */
+  of: unknown;
+  status: number;
+  headers: Readonly<Record<string, string>>;
+  body: Uint8Array;
+}
+
+/** Every `answer*.json` or `error*.json`. */
+export function answerFixtures(folder: URL, kind: 'answer' | 'error'): AnswerFixture[] {
+  return filesOf(folder, kind).map(({ operation, name, json: { input, response } }) => {
+    const { status, headers, body, bodyText } = response;
+    const text = bodyText ?? (body === undefined ? '' : JSON.stringify(body));
+    return { operation, name, of: input.kind, status, headers, body: Buffer.from(text) };
   });
 }
 
@@ -233,6 +289,15 @@ function decoded(text: string): string {
   }
 }
 
+/** The JSON of a text, or the text where it is none. */
+function jsonOr(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
 /** Every text and number of a value with its place; names of members are texts too. */
 function* leavesOf(x: unknown, place: string): Generator<[place: string, text: string]> {
   if (Array.isArray(x)) for (const [at, one] of x.entries()) yield* leavesOf(one, `${place}.${at}`);
@@ -247,17 +312,12 @@ function* leavesOf(x: unknown, place: string): Generator<[place: string, text: s
 /** The parts of the address, the headers and the body, each decoded and with its place. */
 function placesOf({ url, headers, body }: WireRequest): Map<string, string> {
   const [address = '', query = ''] = url.split('?', 2);
+  // The bytes of a picture stay one text.
   const text = body instanceof Uint8Array ? Buffer.from(body).toString('latin1') : body;
-  let json: unknown = text;
-  try {
-    json = JSON.parse(text ?? '');
-  } catch {
-    // The bytes of a picture stay one text.
-  }
   const parts = new Map([
     ...address.split('/').map((part, at): [string, string] => [`path.${at}`, decoded(part)]),
     ...leavesOf(headers, 'header'),
-    ...leavesOf(json, 'body'),
+    ...leavesOf(jsonOr(text ?? ''), 'body'),
   ]);
   for (const part of query.split('&')) {
     parts.set(`query.${part.split('=', 1)[0]}`, decoded(part.slice(part.indexOf('=') + 1)));
@@ -396,6 +456,225 @@ function* heardProblems(subject: Subject, fixture: BuildFixture) {
   }
 }
 
+// ---------- the form of an answer ----------
+
+/** What stands at each path: the types, and the names of each object there. */
+interface Form {
+  types: Map<string, Set<string>>;
+  names: Map<string, Set<string>[]>;
+}
+
+function typeOf(x: unknown): string {
+  if (x === null) return 'null';
+  if (Array.isArray(x)) return 'list';
+  if (typeof x !== 'string') return typeof x;
+  // An id with its URN, a bare one and an amount are other forms than a text for people.
+  return /^urn:[a-z]+:[A-Za-z]+/.exec(x)?.[0] ?? (/^\d+(\.\d+)?$/.test(x) ? 'digits' : 'text');
+}
+/** A name of digits is an id: LinkedIn keeps the entries of a batch by their ids. */
+const isId = (name: string) => /^\d+$/.test(name);
+
+function look(x: unknown, path: string, form: Form): Form {
+  form.types.set(path, (form.types.get(path) ?? new Set()).add(typeOf(x)));
+  if (Array.isArray(x)) for (const one of x) look(one, `${path}[]`, form);
+  else if (isObject(x)) {
+    const names = new Set(Object.keys(x).filter((name) => !isId(name)));
+    form.names.set(path, [...(form.names.get(path) ?? []), names]);
+    for (const [name, one] of Object.entries(x)) {
+      look(one, `${path}.${isId(name) ? '<id>' : name}`, form);
+    }
+  }
+  return form;
+}
+
+type Answer = Pick<WireResponse, 'status' | 'headers' | 'body'>;
+function formOf(answers: readonly Answer[]): Form {
+  const form: Form = { types: new Map(), names: new Map() };
+  for (const { headers, body } of answers) {
+    look(headers, 'headers', form);
+    look(jsonOr(Buffer.from(body).toString('utf8')), 'body', form);
+  }
+  return form;
+}
+
+/**
+ * What the answer has that none of the recorded ones has, and what it lacks that all of them have. The
+ * same status is asked for; every 5xx counts as one.
+ */
+export function formProblems(answer: Answer, recorded: readonly Answer[]): string[] {
+  const group = ({ status }: Answer) => (status >= 500 ? 500 : status);
+  const like = recorded.filter((one) => group(one) === group(answer));
+  if (like.length === 0) return [`the status ${answer.status} is in no fixture`];
+  const [known, own] = [formOf(like), formOf([answer])];
+  const problems = [...own.types].flatMap(([path, types]) =>
+    [...types]
+      .filter((type) => !known.types.get(path)?.has(type))
+      .map((type) => `${path} is ${type}, not ${[...(known.types.get(path) ?? ['there'])]}`),
+  );
+  for (const [path, objects] of own.names) {
+    const [first = new Set<string>(), ...others] = known.names.get(path) ?? [];
+    const always = [...first].filter((name) => others.every((names) => names.has(name)));
+    for (const names of objects) {
+      for (const name of always) if (!names.has(name)) problems.push(`${path} lacks ${name}`);
+    }
+  }
+  return [...new Set(problems)];
+}
+
+// ---------- what is said ----------
+
+/** A request of the wire heard, answered and read back. */
+interface Exchange {
+  given: Given;
+  problems: string[];
+  /** Absent when it did not come so far. */
+  answer?: WireResponse;
+  /** What the wire read, and what it must read; both with the lost members. */
+  read?: Members;
+  wanted?: Members;
+}
+
+const without = (value: unknown, paths: readonly string[]): unknown => {
+  const root = { value: structuredClone(value) };
+  for (const path of paths) {
+    for (const { owner, key } of spotsOf(root, `value.${path}`)) delete owner[key];
+  }
+  return root.value;
+};
+
+function exchange(
+  subject: Subject,
+  answers: Answers,
+  recorded: readonly AnswerFixture[],
+  given: Given,
+): Exchange {
+  const { operation, ctx, input, value } = given;
+  const name = `${operation}, ${given.name}`;
+  const failed = (...problems: string[]): Exchange => ({ given, problems });
+  const wire = answers.wire.get(operation);
+  if (!wire) return failed(`${operation} is no operation of the wire`);
+  let request: WireRequest;
+  try {
+    const bytes = bytesOf(input.bytes);
+    request = wire.build(ctx, bytes ? { ...input, bytes } : input);
+  } catch (error) {
+    return failed(`${name} is not built: ${String(error)}`);
+  }
+  const unlike = [...heardProblems(subject, { operation, name, ctx, input, request })];
+  if (unlike.length > 0) return failed(...unlike);
+  const heard = subject.speaker.hear(request, { asPage: null });
+  const under = given.under ?? heard.operation;
+  let answer: WireResponse;
+  try {
+    answer = answers.say({ ...heard, operation: under }, { ok: true, value: value as Json });
+  } catch (error) {
+    return failed(`${name} is not said: ${String(error)}`);
+  }
+  const { sameRequest } = subject;
+  const same = (one: string) => sameRequest[one] ?? one;
+  const ofIt = recorded.filter(
+    (one) => same(one.operation) === same(operation) && one.status === answer.status,
+  );
+  const ofKind = ofIt.filter((one) => one.of === input.kind);
+  const problems = formProblems(answer, ofKind.length > 0 ? ofKind : ofIt).map(
+    (problem) => `${name}: ${problem}`,
+  );
+  const read = wire.parse(ctx, input, answer);
+  if (!read.ok) return failed(...problems, `${name} is read as the error ${read.error.code}`);
+  const wanted = given.reads === undefined ? value : given.reads;
+  const lost = answers.lost[operation] ?? [];
+  const [has, needs] = [without(read.value, lost), without(wanted, lost)];
+  if (!isDeepStrictEqual(has, needs)) {
+    problems.push(`${name}: read ${JSON.stringify(has)}, given ${JSON.stringify(needs)}`);
+  }
+  return { given, problems, answer, read: { value: read.value }, wanted: { value: wanted } };
+}
+
+function* lostProblems(
+  { lost }: Answers,
+  exchanges: readonly Exchange[],
+  names: readonly string[],
+) {
+  for (const [operation, paths] of Object.entries(lost)) {
+    if (!names.includes(operation)) yield `lost: ${operation} is no operation`;
+    const done = exchanges.filter(({ given, answer }) => given.operation === operation && answer);
+    // As the requests of `unheard`: the value stands for the input, the answer for the request.
+    const said = done.map(({ given: { name, ctx, value }, answer }): BuildFixture => {
+      const { headers = {}, body } = answer ?? {};
+      const request = {
+        method: 'GET',
+        url: '',
+        headers,
+        secrets: [],
+        ...(body && { body }),
+      } as const;
+      return { operation, name, ctx, input: { value }, request };
+    });
+    for (const path of paths) {
+      const what = `lost: ${operation} ${path}`;
+      const at = `value.${path}`;
+      if (said.every(({ input }) => spotsOf(input, at).length === 0))
+        yield `${what} is in no value`;
+      for (const one of said) {
+        const places = sentAnyway(one, at, said);
+        if (places.length > 0) yield `${what} is said, ${one.name} at ${places.join(', ')}`;
+      }
+      const differs = done.some(
+        ({ read = {}, wanted = {} }) =>
+          !isDeepStrictEqual(valuesAt(read, at), valuesAt(wanted, at)),
+      );
+      if (!differs) yield `${what} is read as it was given`;
+    }
+  }
+}
+
+function* errorProblems(subject: Subject, { say, wire, errors }: Answers) {
+  const recorded = answerFixtures(subject.fixtures, 'error');
+  for (const { operation, name, ctx, input, request } of buildFixtures(subject.fixtures)) {
+    const codes = errors.filter((one) => one.operation === operation).map(({ code }) => code);
+    if (codes.length === 0) yield `${operation} has no error`;
+    const heard = subject.speaker.hear(request, { asPage: null });
+    for (const code of new Set(codes)) {
+      let answer: WireResponse;
+      try {
+        answer = say(heard, { ok: false, code });
+      } catch (error) {
+        yield `${name}: ${code} is not said: ${String(error)}`;
+        continue;
+      }
+      // One fixture must have all of it, not several together.
+      const unlike = recorded.map((one) => formProblems(answer, [one]));
+      if (!unlike.some((problems) => problems.length === 0)) {
+        const nearest = unlike.sort((a, b) => a.length - b.length)[0]?.join('; ');
+        yield `${name}: ${code} has the form of no error: ${nearest}`;
+      }
+      const read = wire.get(operation)?.parse(ctx, input, answer);
+      // That an object is not there is an answer where one is asked for.
+      if (read?.ok && read.value !== null) yield `${name}: ${code} is read as a success`;
+    }
+    try {
+      say(heard, { ok: false, code: 'NO_SUCH_CODE' });
+      yield `${name}: a code nobody knows is said`;
+    } catch {
+      // Refused, as it must be.
+    }
+  }
+}
+
+function* sayProblems(subject: Subject, answers: Answers): Generator<string> {
+  const recorded = answerFixtures(subject.fixtures, 'answer');
+  const exchanges = answers.given.map((given) => exchange(subject, answers, recorded, given));
+  for (const operation of subject.operations) {
+    if (!answers.given.some((one) => one.operation === operation))
+      yield `${operation} has no value`;
+  }
+  for (const { problems } of exchanges) yield* problems;
+  yield* lostProblems(answers, exchanges, subject.operations);
+  yield* errorProblems(subject, answers);
+}
+
+// ---------- all of it ----------
+
 function* hearProblems(subject: Subject): Generator<string> {
   const { operations, fixtures: folder, malformed, speaker } = subject;
   const fixtures = buildFixtures(folder);
@@ -420,5 +699,6 @@ function* hearProblems(subject: Subject): Generator<string> {
 
 /** What is wrong with the speaker or the lists, one sentence each. */
 export function checkSpeaker(subject: Subject): string[] {
-  return [...hearProblems(subject)];
+  const { answers } = subject;
+  return [...hearProblems(subject), ...(answers ? sayProblems(subject, answers) : [])];
 }

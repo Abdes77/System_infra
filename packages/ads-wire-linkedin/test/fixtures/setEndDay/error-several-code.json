@@ -1,0 +1,44 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: the status 200. The body is example 2 of the page with an error of its table that has no details: they \"may be absent in certain cases\".",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupIds": ["140000001", "140000002"],
+    "endDay": "2027-01-10"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "results": {},
+      "errors": {
+        "140000001": {
+          "message": "Delete is allowed only in draft state",
+          "status": 400,
+          "code": "DELETE_ALLOWED_ONLY_FOR_DRAFT_STATUS"
+        },
+        "140000002": {
+          "message": "Delete is allowed only in draft state",
+          "status": 400,
+          "code": "DELETE_ALLOWED_ONLY_FOR_DRAFT_STATUS"
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "DELETE_ALLOWED_ONLY_FOR_DRAFT_STATUS",
+      "message": "Delete is allowed only in draft state",
+      "retryAfterMs": null,
+      "field": "140000001",
+      "outcome": "unknown"
+    }
+  }
+}

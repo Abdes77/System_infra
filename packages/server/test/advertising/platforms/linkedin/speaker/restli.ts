@@ -1,5 +1,6 @@
-// How LinkedIn reads an address, a URN, an amount and a day. Written from LinkedIn's pages, never
-// with the wire's code: the same mistake in both would find nothing.
+// How LinkedIn reads an address, a URN, an amount and a day, and how it writes an answer. Written from
+// LinkedIn's pages, never with the wire's code: the same mistake in both would find nothing.
+import type { WireResponse } from '@erp/ads-wire-linkedin';
 import { currencyDigits, isCurrency } from '@erp/money';
 
 /** LinkedIn answers such a request with an error. */
@@ -166,6 +167,12 @@ export function idIn(x: unknown, kind: keyof typeof IDS, what: string): string {
   const id = typeof x === 'string' ? form.exec(x)?.[1] : undefined;
   return id ?? refuse(`${what} is no URN of the kind ${kind}`);
 }
+/** The URN of a bare id; an id of another form is refused. */
+export function urnOf(kind: keyof typeof IDS, id: unknown, what: string): string {
+  const text = `urn:${kind === 'llaPartnerConversion' ? 'lla' : 'li'}:${kind}:${String(id)}`;
+  idIn(text, kind, what);
+  return text;
+}
 /** The list without repeats. */
 export function noneTwice<T>(items: readonly T[], what: string): readonly T[] {
   return new Set(items).size === items.length ? items : unasked(`${what} names one twice`);
@@ -230,3 +237,27 @@ export function dayIn(x: unknown, what: string): string {
   // 30 February is refused, or read as a day of March.
   return !Number.isNaN(ms) && dayOf(ms) === text ? text : refuse(`${what} is no day`);
 }
+
+// ---------- answers ----------
+
+export const bareAnswer = (status: number, headers: Record<string, string> = {}): WireResponse => ({
+  status,
+  headers,
+  body: new Uint8Array(),
+});
+export const textAnswer = (
+  status: number,
+  text: string,
+  headers: Record<string, string>,
+): WireResponse => ({ status, headers, body: new TextEncoder().encode(text) });
+export const jsonAnswer = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+): WireResponse =>
+  textAnswer(status, JSON.stringify(body), { 'content-type': 'application/json', ...headers });
+
+/** TypeScript's library does not know it; Node 22 has it. */
+const { rawJSON } = JSON as unknown as { rawJSON(text: string): unknown };
+/** An id that LinkedIn writes as a number: digit by digit, also over the safe range. */
+export const longOf = (id: unknown, what: string): unknown => rawJSON(numberId(id, what));
