@@ -16,7 +16,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = resolve(join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
 process.chdir(root);
 const P = 'packages/intake-docs';
-const TIME_S = 100;
+// The time of the test files, in two sums (ruling of the chain session, 24 December 2026, 19:36 UTC;
+// docs/DECISIONS.md). Both suites run whole, here and in `pnpm verify`. A test file in neither list
+// fails; neither a list of the slow suite nor a sum changes without a new ruling.
+const SUITES = {
+  slow: { most: 50, files: ['damaged', 'hostile'] },
+  other: { most: 75, files: ['bodies', 'documents', 'doors', 'email', 'exact', 'fresh', 'harden', 'host', 'html', 'imports', 'jpeg', 'kind', 'limits', 'packages', 'parent', 'pdf-lines', 'pdf-runs', 'pdf-tables', 'pictures', 'places', 'process', 'score', 'selectors', 'shapes', 'text', 'three-pictures', 'word'] },
+};
 const [cmd, id = 'TIMPU1S13'] = process.argv.slice(2);
 const bad = [];
 let ok = 'ok';
@@ -225,17 +231,25 @@ if (cmd === 'guard') {
     if (!j.testResults.some((t) => t.name.endsWith(`/${P}/test/${f}.test.ts`) && t.status === 'passed' && t.assertionResults.length))
       bad.push(`no passing test file ${P}/test/${f}.test.ts`);
   // The default reporter's time of a file counts its hooks; the JSON report's does not.
-  const times = [...log.matchAll(/^\s*\S\s.*?packages\/intake-docs\/test\/\S+ \(.*?\)\s+([\d.]+)\s*(ms|s)\b/gm)];
-  const s = times.reduce((a, t) => a + (t[2] === 's' ? +t[1] * 1000 : +t[1]), 0) / 1000;
+  const times = [...log.matchAll(/^\s*\S\s.*?packages\/intake-docs\/test\/(\S+)\.test\.ts \(.*?\)\s+([\d.]+)\s*(ms|s)\b/gm)];
   if (times.length < j.testResults.length) bad.push(`the times of ${j.testResults.length - times.length} test files are not in ${LOG}`);
-  if (s > TIME_S) bad.push(`the test files take ${s.toFixed(1)} s together, hooks included; ${TIME_S} at most`);
+  const listed = Object.values(SUITES).flatMap((x) => x.files);
+  for (const t of j.testResults) {
+    const name = t.name.split(`/${P}/test/`)[1]?.replace(/\.test\.ts$/, '');
+    if (listed.filter((x) => x === name).length !== 1) bad.push(`${name ?? t.name} is not in exactly one list of SUITES`);
+  }
+  const sums = Object.entries(SUITES).map(([name, { most, files }]) => {
+    const s = times.filter((t) => files.includes(t[1])).reduce((a, t) => a + (t[3] === 's' ? +t[2] * 1000 : +t[2]), 0) / 1000;
+    if (s > most) bad.push(`the ${name} test files take ${s.toFixed(1)} s together, hooks included; ${most} at most`);
+    return `${name} ${s.toFixed(1)} s of ${most} s`;
+  });
   for (const k of upTo.flatMap((x) => x.lines ?? [])) {
     const m = LINES[k].rx.exec(log);
     if (!m) bad.push(`the tests do not print "${LINES[k].want}"`);
     else if (LINES[k].judge && !LINES[k].judge(m)) bad.push(`a target is missed: ${m[1]}`);
     else console.log(m[1]);
   }
-  ok = `Test time: ${s.toFixed(1)} s of ${TIME_S} s for ${times.length} files`;
+  ok = `Test time: ${sums.join(', ')} for ${times.length} files; tests: ${j.numTotalTests}`;
   const began = Date.now();
   const wall = spawnSync('sh', ['-c', `pnpm test ${P} --reporter=default > .tmp/timpu1-wall.log 2>&1`]);
   console.log(`Wall time: ${((Date.now() - began) / 1000).toFixed(1)} s with default workers (exit ${wall.status}); printed only`);
