@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:27:56Z",
   "runner": "01Mqro95zoatiakKpgN4z3La",
   "lean": true,
-  "current": {
-    "id": "TADAS00",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7a8cb0afc55e1720875511f95e75c4359c4ea8c6",
-    "issued": false,
-    "issued_at": "2026-12-24T03:04:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADAS02a": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "TADAS00": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:23:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADAS01": {
       "status": "todo",
@@ -251,5 +246,6 @@
   ],
   "watchdog": "trig_017q5XAqYUkb3amcrCUtqnQk",
   "runner_started_at": "2026-12-22T23:27:59Z",
-  "taken_over_at": "2026-12-23T18:20:27Z"
+  "taken_over_at": "2026-12-23T18:20:27Z",
+  "reason": "free half done: waits for TADK, TADS and TADW"
 }

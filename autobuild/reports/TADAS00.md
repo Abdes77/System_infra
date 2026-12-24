@@ -2,9 +2,9 @@ STATUS: DONE
 
 TADAS00, "[free] The free half together".
 
-Verify: exit 0 in 1268 s (1566 test files, 62377 tests)
+Verify: exit 0 in 1262 s (1566 test files, 62379 tests)
 
-The orchestrator ran `save TADAS00` on the final code, after rebuilding the local databases; no code changed after it. Every other command below was run by the builder, all of them on the code of that run except the readings marked "while building".
+The orchestrator ran `save TADAS00` twice, each time after rebuilding the local databases: after the build (exit 0 in 1268 s, 62377 tests), and again after the review, which changed `free-half.test.ts` and one sentence of `docs/ARCHITECTURE.md`. The line above is the second run; no code changed after it. Every other command below was run by the builder, all of them on the code of that run except the readings marked "while building".
 
 Size: 131 lines of code and word lists added in `packages/server/src/advertising/planner/`, 545 lines of tests (386 of them `free-half.test.ts`).
 

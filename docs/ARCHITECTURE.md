@@ -7849,8 +7849,9 @@ were read, and nothing while `knowledge.core` is off. All else is pure and works
   counts only when no other word leans on it and the sentence is not about work.
 - `place-names.ts`: the English name of a place. `pictures.ts`: is a file clean, and its ratio.
 
-The caller gives the business's own names. The city of the address is among them for `whatOf` and for
-texts of `services`, and nowhere else; `known`, for services and areas, is `smallWordsOf` over all facts.
+The caller gives the business's own names: those of the entity as they are written, and `brandsIn`,
+which alone leaves out a name of more than 40 characters and a second way to write one. The city of
+the address is among them for `whatOf` and for texts of `services`, and nowhere else; `known`, for services and areas, is `smallWordsOf` over all facts.
 
 **What waits.** The brief and its places (TADAS04d) need TADK, TADS and TADW. After it come what is
 missing (TADAS05), platforms and money (TADAS06 to 07c), the requests to the AI (TADAS08, 09b), causes

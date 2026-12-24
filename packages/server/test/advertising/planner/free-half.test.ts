@@ -104,7 +104,10 @@ interface Known extends Pick<BusinessKnowledge, 'facts' | 'pages'> {
 function answersOf({ facts, pages, entity, inboxTrade }: Known) {
   const { country, address } = entity;
   const { region = null, city = null, postalCode = null } = address;
-  const names = brandsIn(facts, [entity.name, entity.legalName]);
+  const own = [entity.name, entity.legalName];
+  const brands = brandsIn(facts, own);
+  // A brand has at most 40 characters and one way to write it; the business's own names have both.
+  const names = [...new Set([...own, ...brands])];
   // The city belongs to what is said of the services, and to nothing else.
   const withCity = city === null ? names : [...names, city];
   const known = smallWordsOf(facts.flatMap(({ title, content }) => [title, content]));
@@ -120,7 +123,7 @@ function answersOf({ facts, pages, entity, inboxTrade }: Known) {
       .filter(({ title, text }) => title !== '' || text !== '');
   return {
     language,
-    names,
+    brands,
     what: whatOf(facts, withCity),
     customers: customersOf(facts, language === 'es' ? 'es' : 'en'),
     trade: findTrade({ facts, inboxTrade }),
@@ -150,7 +153,7 @@ function expectAnswers(answers: Answers, facts: readonly BusinessFact[], one: Bu
   expect(answers.customers?.value ?? null).toBe(expected.customers);
   expect(answers.trade.kind).toBe(expected.kind);
   expect(answers.trade.restricted).toEqual(expected.restricted);
-  expect(answers.names.toSorted()).toEqual(expected.brands.toSorted());
+  expect(answers.brands.toSorted()).toEqual(expected.brands.toSorted());
   const offer = answers.offer && { factId: answers.offer.factIds[0], text: answers.offer.value };
   expect(offer).toEqual(expected.offer);
   const proven = answers.proven.map(({ value }) => value);
@@ -308,6 +311,31 @@ describe('two plumbers at once', () => {
   });
 });
 
+describe('a business with a name of its own that is no brand', () => {
+  it.each([
+    ['of more than 40 characters', 'Oswaldo Prieto Family Heating and Cooling of Tampa'],
+    ['written in another way', 'Dr. Osgood Dental'],
+  ])('%s: what it says of itself stays', async (_how, legalName) => {
+    const own = [
+      { id: newId(), category: 'services', content: `${legalName} helps you.` },
+      { id: newId(), category: 'differentiators', content: `${legalName}, 20 years in business.` },
+    ];
+    const { db } = await store({
+      entity: { name: 'Dr Osgood Dental', legalName, country: 'US', address: { city: 'Tampa' } },
+      website: 'https://own-name.example',
+      pages: [],
+      facts: own.map((fact) => ({ ...fact, title: 'About us', byPerson: true })),
+    });
+    const { answers } = await readAll(db, null);
+    expect(answers.brands).not.toContain(legalName);
+    expect(answers.what?.value).toBe(`About us. ${legalName} helps you.`);
+    expect(answers.services.map(({ text }) => text)).toEqual([`${legalName} helps you.`]);
+    expect(answers.proven.map(({ value }) => value)).toEqual([
+      `${legalName}, 20 years in business`,
+    ]);
+  });
+});
+
 describe('a tenant whose facts are full of names', () => {
   /** The rows of "Tightened", points 4 and 5, and what of each category has to stay. */
   const PLANTED: Record<string, readonly string[]> = {
@@ -370,7 +398,7 @@ describe('a tenant whose facts are full of names', () => {
       );
     }
     // What stands beside them is still there, so the readers did read.
-    expect(answers.names).toEqual([
+    expect(answers.brands).toEqual([
       ...['Garcia Plumbing', 'Garcia Plumbing LLC'],
       ...['Aquastead', 'Bellmore', 'Suncrest Thermal', 'John Deere'],
     ]);
