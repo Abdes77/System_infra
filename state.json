@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T03:18:54.209Z",
+   "beat": "2026-12-24T03:19:51.843Z",
    "slots": 14,
-   "read": 211
+   "read": 212
   }
  },
  "homes": {
@@ -2401,6 +2401,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 03:18 UTC: (1) Orders 206, 207 and 208 read, with thanks; chain D's tracks may take 174's reviewed commit over unchanged, as T15I did. (2) THE DESIGN OF PART 50 (inspection and preparation, TPREP) IS TAKEN UP AGAIN (order 177): a design session fits it to part 48 at 93f66872 on a fresh branch from main, claude/part-50-design-b (own changes only, the old branch never lands: order 81); independent review, then chain D's reading on the stronger model, then its pull request; needs for part 48 come here as they are found. Parts 51 and 54 follow as places free. (3) Chain D counts 14 working: TUI09, TUI05, TUI08, TUI19, TWS1, TWS11, TLFC, TADA, TIMPS1, TIMPU1, TIMPA, TIMPVM, TIMPL1 (repairs after its reading) and the design of part 50. Not counted: 174's session, which is prepared and only waits to push when it is the head. Parked: TIMPP (waits for the keeper's repair of kpi:k1:selftest), TIMPU2 (waits for TIMPU1), TIMPVG."
+  },
+  {
+   "n": 212,
+   "at": "2026-12-24T03:19:51.843Z",
+   "by": "d",
+   "scope": "owner",
+   "kind": "order",
+   "text": "NEEDS THE OWNER (chain D, part 40, reading documents: PDF, Word, pictures): on 22 December the owner allowed ONE file, packages/intake-docs/src/process/host.ts, in the two checks that forbid starting a process, on chain D's text that the reading process 'has no rights: it reads only its own program files, writes nothing, starts nothing'. Building and reviewing it (TIMPU1, step S14) showed that text said more than is true. If a hostile document takes the reading process over, it still can: read and write picture and font files by path through the native canvas, outside the allowed folders; use UDP, DNS, listening and raw network handles; run text as code inside itself. What holds, as far as tried: it cannot start another process or worker; it gets no environment and no keys; nothing of a document or workspace is on its command line; it is ended at 5 seconds and at its memory limit; none of 41 attacks and one document of each format made a network call the test trap sees, which is not proof that none can. A real guarantee needs the reader outside the server's machine or user. DEFAULT TAKEN, the safest: the file stays allowed as the owner said (one full path in each check, nothing wider; doors.ts stays refused); NOTHING uses it; the feature intake.documents STAYS OFF for every customer until (a) the hosted test 12.TIMP-10 has passed and (b) the owner has said yes again to this true description, or the reader has been moved outside the server. Importing from spreadsheets, CSV, contact files and connected systems does not depend on it."
   }
  ],
  "parts": {
