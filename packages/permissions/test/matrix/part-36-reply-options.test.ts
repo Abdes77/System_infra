@@ -3,7 +3,8 @@
 // whose window is open, a paused AI and one approved template. The read right on the conversation
 // decides whether there is an answer at all, the create right on messages `maySend` and the
 // templates, the read right on messages the window's end (it gives away when the customer last
-// wrote). The server's test helpers are imported by relative path.
+// wrote): a read right with a condition gets it only when the caller's own store returns the
+// customer's last message with its time. The server's test helpers are imported by relative path.
 import type { ConfigObject } from '@erp/config';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -35,7 +36,12 @@ import {
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;
 const DIRECTION = objectOf('field', 'direction', MESSAGE).id;
+const SENT_AT = objectOf('field', 'sent_at', MESSAGE).id;
 const read = { read: { allow: true } };
+const direction = (value: 'in' | 'out') => ({
+  v: 1,
+  root: { op: 'eq', left: { field: DIRECTION }, right: { value } },
+});
 
 const role = (n: number, key: string, rules: Record<string, unknown>) =>
   ({
@@ -68,18 +74,41 @@ const NO_CONVERSATION = role(4, 'x_reply_no_conversation', {
   [MESSAGE]: { ...read, create: { allow: true } },
 });
 
+/** Reads the customer's messages only. */
+const INBOUND = role(5, 'x_reply_inbound', {
+  [CONVERSATION]: read,
+  [MESSAGE]: { read: { allow: true, when: direction('in') } },
+});
+/** Reads the workspace's own messages only, and writes them: never what the customer wrote. */
+const OUTBOUND = role(6, 'x_reply_outbound', {
+  [CONVERSATION]: read,
+  [MESSAGE]: { read: { allow: true, when: direction('out') }, create: { allow: true } },
+});
+/** Reads every message, without the time it was sent. */
+const NO_TIME = role(7, 'x_reply_no_time', {
+  [CONVERSATION]: read,
+  [MESSAGE]: { ...read, fields: { [SENT_AT]: 'hidden' } },
+});
+/** Reads the customer's messages by a condition, and may not see the field the condition reads. */
+const NO_DIRECTION = role(8, 'x_reply_no_direction', {
+  [CONVERSATION]: read,
+  [MESSAGE]: { read: { allow: true, when: direction('in') }, fields: { [DIRECTION]: 'hidden' } },
+});
+
 // The mover's roles are read again at every call.
 const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
 let ws: Workspace;
 let conversationId = '';
+/** A second conversation, of another customer, left as the ingest wrote it. */
+let untouchedId = '';
 let closesAt = '';
 
-const call = (m: Member) =>
+const call = (m: Member, id: string = conversationId) =>
   answer<ReplyOptions & { code?: string }>(
-    app.as(m.session, ws.host).call('inbox.conversations.replyOptions', { id: conversationId }),
+    app.as(m.session, ws.host).call('inbox.conversations.replyOptions', { id }),
   );
-async function optionsOf(m: Member): Promise<ReplyOptions> {
-  const res = await call(m);
+async function optionsOf(m: Member, id: string = conversationId): Promise<ReplyOptions> {
+  const res = await call(m, id);
   expect(res.status, JSON.stringify(res.data)).toBe(200);
   return res.data;
 }
@@ -115,7 +144,16 @@ const expected = (rights: { send: boolean; readMessages: boolean }) => ({
 });
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [READER, WRITER, CONDITIONAL, NO_CONVERSATION]);
+  ws = await crmWorkspace('standard', [
+    READER,
+    WRITER,
+    CONDITIONAL,
+    NO_CONVERSATION,
+    INBOUND,
+    OUTBOUND,
+    NO_TIME,
+    NO_DIRECTION,
+  ]);
   await grantFeatures(ws.tenantId, ['inbox.core', 'inbox.whatsapp', 'inbox.ai.reply']);
   const bind = await answer(
     app.as(ws.members.admin.session, ws.host).call('inbox.settings.bind', undefined),
@@ -131,6 +169,10 @@ beforeAll(async () => {
   });
   await ingestStaged(jobContext(t, messageId));
   conversationId = (await messageRow(t, messageId))?.conversation_id as string;
+  const second = await stageInbound(t.db, channel, { ...testMessage(), channel: 'whatsapp' });
+  await ingestStaged(jobContext(t, second.messageId));
+  untouchedId = (await messageRow(t, second.messageId))?.conversation_id as string;
+  expect(untouchedId).not.toBe(conversationId);
   const wrote = new Date(Date.now() - 3_600_000);
   closesAt = new Date(wrote.getTime() + 24 * 3_600_000).toISOString();
   await inChange(t.db, async (tx) => {
@@ -169,6 +211,52 @@ describe('part 36 K2: inbox.conversations.replyOptions', () => {
     expect(await optionsOf(await moverAs(WRITER))).toEqual(
       expected({ send: true, readMessages: false }),
     );
+  });
+
+  it("a read right on messages with a condition learns the window's end only with the customer's last message", async () => {
+    // The window's end as a reader of every message gets it, on a thread the ingest wrote.
+    const whole = (await optionsOf(ws.members.admin, untouchedId)).window;
+    expect(whole).toEqual({ state: 'open', closesAt: expect.any(String) });
+    for (const id of [conversationId, untouchedId]) {
+      const end = id === conversationId ? closesAt : whole.closesAt;
+      // The customer's messages are theirs to read: the store returns the one the end is counted from.
+      expect((await optionsOf(await moverAs(INBOUND), id)).window, id).toEqual({
+        state: 'open',
+        closesAt: end,
+      });
+      // The condition leaves the customer's messages out: the state, not the end.
+      const outbound = await optionsOf(await moverAs(OUTBOUND), id);
+      expect(outbound.window, id).toEqual({ state: 'open', closesAt: null });
+      expect(outbound.maySend).toBe(true);
+      // The time of a message is hidden from the role: the end would give it away.
+      expect((await optionsOf(await moverAs(NO_TIME), id)).window, id).toEqual({
+        state: 'open',
+        closesAt: null,
+      });
+      // The store refuses the question over a field hidden from the role: no end, and no error.
+      expect((await optionsOf(await moverAs(NO_DIRECTION), id)).window, id).toEqual({
+        state: 'open',
+        closesAt: null,
+      });
+    }
+  });
+
+  it("a customer's message the caller reads that is older than the last one does not give the end", async () => {
+    // The customer wrote again, as far as the thread knows, after the message the store returns.
+    await inChange(ws.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_threads set last_inbound_at = now() + interval '1 minute'
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [tx.tenantId, untouchedId],
+      ),
+    );
+    expect((await optionsOf(ws.members.admin, untouchedId)).window.closesAt).toEqual(
+      expect.any(String),
+    );
+    expect((await optionsOf(await moverAs(INBOUND), untouchedId)).window).toEqual({
+      state: 'open',
+      closesAt: null,
+    });
   });
 
   it('a create right with a condition counts as maySend', async () => {

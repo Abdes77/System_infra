@@ -5,10 +5,12 @@
 // template's parameters the reading `checkTemplateParams` uses. It writes nothing.
 //
 // What the caller may not learn stays out: the window's end gives away when the customer last
-// wrote, so it is null for a caller without the read right on messages; templates are answered
-// only to a caller who may send, without the channel's id, Meta's id, category or refusal reason.
-import type { TenantReadTx } from '@erp/db';
-import type { AccessPolicy } from '@erp/records';
+// wrote, so it is answered only to a caller who may read that message (`readsLastInbound`: never
+// without the read right on messages, and under a condition only when their own store returns it);
+// templates are answered only to a caller who may send, without the channel's id, Meta's id,
+// category or refusal reason.
+import { ForbiddenError, type TenantReadTx, ValidationError } from '@erp/db';
+import type { RecordRow } from '@erp/records';
 import { type AiState, aiStateIn, type InboxCaller } from './ai/drafts.ts';
 import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
@@ -44,10 +46,52 @@ export type ReplyOptionsCaller = Pick<InboxCaller, 'db' | 'store' | 'policy'> & 
   features: readonly string[];
 };
 
-/** Whether `policy` lets its holder read records of `typeId` at all (a condition aside). */
-function mayReadAny(policy: AccessPolicy, typeId: string): boolean {
-  const rule = policy.types[typeId] ?? policy.all;
-  return rule?.read?.allow === true;
+/**
+ * Whether the caller can read when the customer last wrote (`at`, the thread's `last_inbound_at`),
+ * which the end of an open window gives away. Never without the read right on messages. With it
+ * and no condition: yes, unless the message's `sent_at` is hidden from them. Under a condition the
+ * caller's own store decides, as it decides every read: only when it returns a customer's message
+ * of the conversation sent at that time. A question the store refuses (a field of it is hidden
+ * from the caller) is a no.
+ */
+async function readsLastInbound(
+  caller: ReplyOptionsCaller,
+  b: InboxBindings,
+  conversationId: string,
+  at: Date | null,
+): Promise<boolean> {
+  const typeId = b.inbox_message.typeId;
+  const f = b.inbox_message.fields;
+  const rule = caller.policy.types[typeId] ?? caller.policy.all;
+  if (rule?.read?.allow !== true) return false;
+  if (rule.read.when === undefined && rule.read.via === undefined) {
+    return !(rule.hidden ?? []).includes(f.sent_at);
+  }
+  if (at === null) return false;
+  let rows: RecordRow[];
+  try {
+    const page = await caller.store.list({
+      typeId,
+      filter: {
+        v: 1,
+        root: {
+          op: 'and',
+          args: [
+            { op: 'eq', left: { field: f.conversation }, right: { value: conversationId } },
+            { op: 'eq', left: { field: f.direction }, right: { value: 'in' } },
+          ],
+        },
+      },
+      sort: [{ field: f.sent_at, dir: 'desc' }],
+      limit: 1,
+    });
+    rows = page.rows;
+  } catch (error) {
+    if (error instanceof ForbiddenError || error instanceof ValidationError) return false;
+    throw error;
+  }
+  const sentAt = rows[0]?.values[f.sent_at];
+  return typeof sentAt === 'string' && Date.parse(sentAt) >= at.getTime();
 }
 
 /** Whether the binding has the message fields a template send is recorded in. */
@@ -56,10 +100,9 @@ function templatesBound(b: InboxBindings): boolean {
   return Boolean(f.template_name && f.template_language && f.template_params);
 }
 
-/** The window for a member's free text now; its end only when `mayRead` messages. */
+/** The window for a member's free text now, with its end. */
 function windowOf(
   thread: NonNullable<Awaited<ReturnType<typeof readWindowThread>>>,
-  mayRead: boolean,
 ): ReplyOptions['window'] {
   if (!hasWindow(thread.kind)) return { state: 'none', closesAt: null };
   const verdict = windowVerdict({
@@ -70,7 +113,7 @@ function windowOf(
     message: 'text',
   });
   if (!verdict.ok) return { state: 'closed', closesAt: null };
-  return { state: 'open', closesAt: mayRead ? verdict.window.closesAt : null };
+  return { state: 'open', closesAt: verdict.window.closesAt };
 }
 
 /** A template with its parameters; null when its positions are not 1 to n: no send fits it. */
@@ -149,9 +192,16 @@ export async function replyOptions(
       templates: withTemplates && bound ? await channelTemplates(tx, conversation.id) : {},
     };
   });
+  const window = windowOf(thread);
+  // The end only to a caller who may read the message it is counted from.
+  const closesAt =
+    window.closesAt !== null &&
+    (await readsLastInbound(caller, b, conversation.id, thread.lastInboundAt))
+      ? window.closesAt
+      : null;
   return {
     maySend,
-    window: windowOf(thread, mayReadAny(policy, messageType)),
+    window: { state: window.state, closesAt },
     ai,
     ...none,
     ...templates,

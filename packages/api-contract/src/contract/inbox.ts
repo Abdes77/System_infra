@@ -173,7 +173,10 @@ export const inboxReplyOptionsSchema = z.object({
   window: z.object({
     /** For a member's free text now; `none` where the channel has no messaging window. */
     state: z.enum(['none', 'open', 'closed']),
-    /** The end of the open window (ISO, UTC); null for a caller who may not read messages. */
+    /**
+     * The end of the open window (ISO, UTC); null for a caller who may not read the customer's
+     * last message, which it is counted from.
+     */
     closesAt: z.string().nullable(),
   }),
   /** Null without the feature `inbox.ai.reply`, or without a thread. */
