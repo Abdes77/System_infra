@@ -1,4 +1,4 @@
-# TUI08: hand-over (24 December 2026, 08:35 UTC)
+# TUI08: hand-over (24 December 2026, 09:15 UTC)
 
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
@@ -13,18 +13,19 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
   root, build paused, then `ab.mjs replan`).
 
 ## What was run, what not
-- S06 to S09, S11, S14: reviewed early, component tests green; a full verify of them with main cc4631227 ran on 24 December
-  and found one real fault: `settings.module.list` (built in S04, `packages/server/src/procedures/settings.ts`) answers without
-  `tenantContext(context)`. Repair: call it first, as `get` does. The test is main's `packages/server/test/api-keys/access.test.ts`.
+- S06 to S09, S11, S14: reviewed early, component tests green. First full verify with main cc4631227: 84,719 passed, 3 failed. One was a
+  real fault, `settings.module.list` (S04) did not check its own context; repaired in the patch, reviewed (PASS), its tests green. The two
+  others are time limits (`inbox/ai/kpi`, `intake/decide/speed`: ruling in `notes.md`, S05). A second full verify runs since 09:01 UTC.
 - S12a, S12c: independent review with runs (1,206 tests green), three money faults repaired. OPEN: about 20 parts not yet taken
   out one by one to see a test go red (list in `notes.md`, S12c).
 - S13a: reviewed twice, 41 parts taken out. Written after it, NOT RUN: a plan in another currency is refused (STRIPE-DEC-6).
 - **NEVER RUN: S10, S12d (database part), S12's last part (one main button per state, `billing.status.portal`), S13b, S13c, S16.**
-  S12d, S13b, S13c have had NO independent review. Expect ordinary mistakes there.
+  S12d, S13b, S13c were read by independent reviewers (repairs in the patch), who still have to RUN the tests and take parts out.
 - Nothing was ever checked against the real Stripe: only against Stripe's written pages and the stand-in `tools/stripe-mock`.
 
 ## Next, in this order
-1. Repair `settings.module.list`, full verify green (only time limits may be red), close S05.
+1. Full verify green (only time limits may be red), close S05. The repair of `settings.module.list` lands with the merge of main,
+   as a named change (S05's guard forbids `packages/server/src` before).
 2. At the pause: merge main (real merge commit, rules in `notes.md`, MERGE), cherry-pick 6517794421 (dialog right to left) unless
    main has it, put S13b and S13c into the plan, measure first load (`autobuild/specs/TUI08/first-load.json`: main's plus 2 kB, never above 350).
 3. Run the joined tree: typecheck, lint, check, `packages/db`, billing, billing-stage, signup, isolation, fleet, stripe-mock, the

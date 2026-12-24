@@ -18,6 +18,12 @@ At the branch's merge of main: main's limit keys api.calls_month, api.keys_max, 
 MAIN now cc4631227: at the pause a real merge commit; fingerprint/world.ts main's whole; findings check; see chain 07:22.
 Orders 284-288 (08:08): at the pause after S05 cherry-pick 6517794421 unchanged (dialog right-to-left, from claude/final-build-tui01) unless main has it (PR 199); S10 needs it (extend dialog in ar-XB). Closing report: one line on MoneyControl (which page saves money, how it waits). stripe-decimals export line: keep one.
 
+## S05
+S05: early review fixed ten faults in /home/user/tui08-s05; 253 tests, typecheck, lint, plans.spec 2/2 on the second run (first: 30 s limit under load 9; long test 18.5 s).
+Open: setLimit/setFeature take no version (two staff on the same limit overwrite each other): name it as a deviation.
+RULING 09:02 intake/decide/speed.test.ts: if red in verify 3b and no other new red: 3 times alone, NOTHING else running (no agent); figures into report + DECISIONS; counts if >= 2 of 3 green and GitHub's run is green. Red 3 of 3: stop, tell chain. Do not touch file. (Chain's own machine: ~1245 ms.)
+settings.module.list: independent review PASS (09:0x), all other new procedures checked too; wording "like every other" -> "as get, set and reset do" when it lands (code comment + DECISIONS).
+
 ## S06
 S06 (offers): trials.offers.end answers the row's current version; an open form must keep the version of the values it started from (S02 review).
 S06 early review: five faults repaired in /home/user/tui08-s06, NOTHING RUN YET. After the shared verify: trials + page-data tests, apps/admin + i18n, typecheck, lint, check; the 4 new cases must fail without the repairs.
@@ -83,6 +89,8 @@ HUMAN_TODO: 1.TUI08-3 stands twice (S12c: address_taken steps; S13a: yearly plan
 CHAIN 04:47: 5982 accepted (free on origin/main 70fff32f and all branches, checked 24 Dec 04:50; check again before the commit). In DECISIONS the reason: a cancelled Stripe subscription is final, so a billing_duplicate closed by hand never opens as not_cancelled_yet, anew only after kept; test: a late event for the cancelled subscription after the hand-close leaves it closed and WRITES NOTHING ("closed by hand, the event again opens nothing" exists: check it also asserts nothing written). New reason reopens (workspace_closed -> other_customer): test exists. S13a: HUMAN_TODO line "checked against Stripe's pages only, not against a real call" stays until the hosted check. S04/S05/S11 reports: name the hook's default limit (vitest browser default).
 To review after a8d3437185a346aeb is done: merge its changes, rebuild nothing unless 5980/5981 changed; 5982 is applied by the first pnpm test.
 24 Dec 08:0x: S12d newest state = tui08-k (export in server-admin/src/index.ts removed; tui08-s12d is OLD, never land from it). NOT RUN there: typecheck, lint, server-admin/test/fleet, billing/events-again.
+FRESH REVIEW, reading round done 24 Dec 09:10 (reviewer a8b67432b1bb4e2e3, resume for runs; 15 removals listed in its hand-back): 5982 now compares subscriptionId too (serious: second payment of the same signup was silent after the first was closed by hand). Contract unchanged; tell TUI19: put "no name, e-mail or card number" beside the note.
+KNOWN LIMIT (default: keep, name in the report and to the chain; no new scope): billing_duplicate/_late `not_cancelled_yet` and billing_unprovisioned `failed` can stay open for good after staff cancelled by hand (events.ts secondInEvent returns `over` without settling the trace); acknowledge only. Two unprovisioned subscriptions of one signup share one alert, which names the latest.
 
 ## S12
 S12: early review fixed six faults in /home/user/tui08-s12 (430 tests, nonpayment.spec 3/3). NOT TO BE LANDED before the double-charge gap (createTenantCheckout / attachTenantCheckout) is decided by the chain session (asked 24 Dec, 02:10).
@@ -107,6 +115,7 @@ S13a second review done 24 Dec 07:35 (41 parts removed, all red). NOT run: apps/
 S13b/S13c: briefs in worktrees tui08-s13b, tui08-s13c; plan by scratchpad/add-s13bc.mjs (after add-s13a, build paused). Builders not started (two builders run: S10, S16).
 Chain 08:07: change of the seat-count test APPROVED on conditions (old set-up kept as new test); platform migrations 5980-5989 are TUI08's; Deploy line 5980 to 5983. Review of S13b judges that test change.
 S13b HEAD in tui08-s13b after ruling; tui08-s13c is based on the older e6bda12cf: merge after its builder ends. erp dbs must be rebuilt (5983 changed).
+READING ROUND 24 Dec 09:12 (reviewer ac7533cf8349241e4, resume for runs + 19 removals, listed in its hand-back): no high fault; repaired: movedOn in change.ts (cancellation between two previews). Seat-count test change judged RIGHT. Low, open, for the report: (a) after a stored 500 the next try says "updated in the meantime" once; (b) same change sent twice: one charge, two audit rows; (c) other event paths read Stripe with 80 s/2 retries instead of 10 s; (d) outdated comment in events-again.test.ts.
 
 ## S13
 S13 after its early review in /home/user/tui08-s13 (local commit), NOTHING RUN. CUSTOMER TREE = tui08-s13; S12b to be joined from tui08-s12b.
