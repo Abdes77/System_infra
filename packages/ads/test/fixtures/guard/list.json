@@ -2205,7 +2205,7 @@
   },
   {
     "name": "A budget under the lowest it may have now",
-    "why": "700 is under 1,000 and 800, and alone it costs 1,000 + 2,000 + 2,000 + 29 x 700 = 25,300, under 31,000: not raising, so allowed, though the present state is over the limit. A cut from 1,000 to 800 is in flight. State B: 1,000 read, the 2nd 2,000, then 2 x 1,000 + 31 x 1,000 = 33,000: 36,000; February 28,000; to 5 February 35,000 + 10,000, with 1,000 read 46,000.",
+    "why": "A cut from 1,000 to 800 is on its way, nobody knows since when. It may have worked early on the 2nd: then the month can cost 1,000 + 30 x 800 = 25,000. The cut to 700 starts it anew: 1,000 read, the 2nd 2,000, today 2,000 + 29 x 700 = 25,300, more than that. So it is not known to raise nothing and the caps judge it (Q41.120, stricter, TADKS18). State B: 1,000 read, the 2nd 2,000, then 2 x 1,000 + 31 x 1,000 = 33,000: 36,000, over 35,999; February 28,000; to 5 February 35,000 + 10,000, with 1,000 read 46,000.",
     "tags": ["in-flight", "never-raising"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -2315,8 +2315,8 @@
     "expected": [
       {
         "key": "bc89000da1fd5a40c07c02ddb47aee9fca4067984ed4605da52263580dedb0e1",
-        "verdict": "allowed",
-        "reasons": [],
+        "verdict": "refused",
+        "reasons": ["month_cap"],
         "worstCase": {
           "accountMinor": 36000,
           "accountNextMinor": 28000,

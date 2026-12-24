@@ -337,7 +337,9 @@ export function planChanges(input: {
     const holder = isOnGroup && budgetGroup?.status !== 'removed' ? budgetGroup : undefined;
     const liveEndDay = holder ? holder.endDay : live ? lastDay(live, liveGroups) : null;
     if (live) {
-      const fromMinor = (isOnGroup ? holder : live)?.dailyMinor ?? null;
+      const liveMinor = (isOnGroup ? holder : live)?.dailyMinor ?? null;
+      // an amount that is none is an unknown budget, and has no key
+      const fromMinor = Number.isFinite(liveMinor) ? liveMinor : null;
       const toMinor = campaign.dailyMinor;
       // Always the campaign's id, also where the ad group holds the budget (Q41.110).
       const objectId = live.id;

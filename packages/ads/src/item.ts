@@ -149,6 +149,9 @@ function rowOf(rows: DayRows, day: string, isInOrder: boolean): DayRows[number] 
   return undefined;
 }
 
+/** The longest a change can be on its way: every day of it gets a row, and 8,000 years of them take minutes. */
+const MOST_WAY_DAYS = 3660;
+
 /** The budget in force; 0 when the item is not active or its budget is not known. */
 function inForce(item: GuardItem): number {
   return item.status === 'active' ? (item.dailyMinor ?? 0) : 0;
@@ -158,7 +161,8 @@ function inForce(item: GuardItem): number {
  * The item after a change of its status, budget or end day, with every day and amount on which the
  * change can have worked; any other action returns it unchanged. A change to the budget or the end day it has
  * already never makes it cheaper. That the action is for this item is the caller's to know. The only writer of
- * `since`. Throws a `RangeError` for an instant, a zone or an amount that is none.
+ * `since`. Throws a `RangeError` for an instant, a zone or an amount that is none, and for a confirmation more
+ * than ten years after the change was sent.
  */
 export function itemAfter(
   item: GuardItem,
@@ -178,6 +182,9 @@ export function itemAfter(
   const first = localDayAt(instantOf(at.sentAt), at.timeZone);
   let last = localDayAt(confirmed + rule.effectMinutes * MINUTE_MS, at.timeZone);
   if (last < first) last = first;
+  if (daysBetween(first, last) > MOST_WAY_DAYS) {
+    throw new RangeError(`confirmed too long after it was sent: ${at.sentAt} to ${at.confirmedAt}`);
+  }
 
   let isInOrder = areInOrder(item.days);
   const rows = ownRows(item.days, isInOrder);

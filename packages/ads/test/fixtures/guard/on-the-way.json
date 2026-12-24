@@ -3499,7 +3499,7 @@
   },
   {
     "name": "On the way, Google: the cut hidden by an end day in flight raises nothing a minute earlier",
-    "why": "1,000 a day read to the 8th, and an end day of 12 February in flight, which counts a new start of the month: 8,000 + 2,000 + 2 x 1,000 + 31 x 1,000 = 43,000, over 42,000 with the cut and without it. Taken alone, 22:29 + 90 minutes is the 10th: 8,000 + 2,000 + 2 x 1,000 + 22 x 800 = 29,600 is less than the 30,400 before, so it raises nothing (Q41.120) and is allowed. Next month 30,400. Funds: 43,000 + 12 days of 2,000 = 67,000.",
+    "why": "1,000 a day read to the 8th, and an end day of 12 February on its way, which counts a new start of the month: 8,000 + 2,000 + 2 x 1,000 + 31 x 1,000 = 43,000, over 42,000 with the cut and without it. Taken alone, 22:29 + 90 minutes is the 10th: 8,000 + 2,000 + 2 x 1,000 + 22 x 800 = 29,600 is less than the 30,400 before. But since TADKS18 that is not enough while a new start is on its way: nobody knows how much of the count of 43,000 the platform still allows, so the cap judges the cut (Q41.120, stricter), a minute earlier too. Next month 30,400. Funds: 43,000 + 12 days of 2,000 = 67,000.",
     "tags": ["raise-budget-cost", "on-the-way"],
     "input": {
       "now": "2027-01-10T22:29:00Z",
@@ -3671,8 +3671,8 @@
     "expected": [
       {
         "key": "3db7048f8f30279ab0578a30aed162fd04cd2389f97a938bffa0792bb6cddc7b",
-        "verdict": "allowed",
-        "reasons": [],
+        "verdict": "refused",
+        "reasons": ["month_cap"],
         "worstCase": {
           "accountMinor": 43000,
           "accountNextMinor": 30400,

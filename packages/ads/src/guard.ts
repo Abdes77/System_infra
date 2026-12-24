@@ -5,7 +5,7 @@
 // `weigh` says what one more change does to that, `judge` goes through the rules, and `count` adds the
 // change when it is allowed. `spend.ts` works out what an item costs, `item.ts` what it is after a change
 // and `funds.ts` the sums; there is no second formula here.
-import { addDays, dayStart, isDay, localDayAt } from './calendar.ts';
+import { addDays, dayStart, firstDay, isDay, localDayAt, monthOf, weekStart } from './calendar.ts';
 import { CAPABILITIES } from './capabilities.ts';
 import type { Change, ChangeAction } from './change.ts';
 import { convertUp } from './convert.ts';
@@ -26,8 +26,10 @@ import {
   type AccountFigures,
   dearestNext,
   endDayStartsAnew,
+  hasPeriod,
   type ItemBook,
   type ItemCost,
+  isPlatform,
   isSoundChange,
   itemCost,
   lacking,
@@ -718,18 +720,71 @@ function stepOf(ledger: Ledger, change: Change, target: Target | null): Weighed[
   };
 }
 
+/** True when the platform may allow another amount for the rest of the item's week or month after the change. */
+function changesAllowance(action: ChangeAction, item: GuardItem, platform: AdsPlatform): boolean {
+  if (startsAnew(action, platform)) return true;
+  // a first end day: Meta allows a week more with one, LinkedIn has no limit of a week with one
+  const isPacedByWeek = CAPABILITIES[platform].spend.period.kind === 'week';
+  return action.kind === 'set_end_day' && item.endDay === null && isPacedByWeek;
+}
+
+/**
+ * True when what an item that may run can cost may be counted higher now than when its last raise was judged,
+ * though nobody raised it since. Then "not dearer than before" does not show that a change is harmless: a small
+ * cut can start a week or a month anew that was spent already, and the caps have to judge it (Q41.120, stricter,
+ * TADKS18). The count grows without a raise when
+ *
+ * - a change that starts the item's week or month anew is still on its way, nobody knows since when;
+ * - one was confirmed late, and can have worked before the day in `since`. `itemAfter` leaves that there: an
+ *   amount over the row of that day, or as high as the budget, or under it though the day before has the higher
+ *   row already; or a day that begins a week or a month, before which it can have worked in the last one;
+ * - the rows begin after the running week does (`from`), so that its limit is not known any more.
+ */
+function isInDoubt(
+  { inFlight }: GuardInput,
+  { account: { id, platform, from }, read }: Book,
+  item: GuardItem,
+): boolean {
+  const sent = inFlight.map(named).filter((change) => isOn(change, id, item.id));
+  const mayStart = sent.some(
+    ({ action }) => action.kind === 'set_status' && action.status === 'active',
+  );
+  if (item.status !== 'active' && !mayStart) return false;
+  // nothing starts anew where only the rule of a day holds
+  if (!hasPeriod(platform, item.endDay)) return false;
+  if (sent.some(({ action }) => changesAllowance(action, item, platform))) return true;
+  const { period } = CAPABILITIES[platform].spend;
+  const beginOf = (day: string) =>
+    period.kind === 'week' ? weekStart(day, period.startsOn) : firstDay(monthOf(day));
+  const begin = beginOf(addDays(read.days[0] as string, read.today));
+  if (begin < from) return true;
+  const { since } = item;
+  if (since === null || since.day < begin) return false;
+  if (since.day === beginOf(since.day)) return true;
+  const rowOn = (on: string) => item.days.find(({ day }) => day === on)?.maxMinor ?? 0;
+  const [row, rowBefore] = [rowOn(since.day), rowOn(addDays(since.day, -1))];
+  const { previousMaxMinor } = since;
+  return (
+    previousMaxMinor > row ||
+    previousMaxMinor === item.dailyMinor ||
+    (previousMaxMinor < row && rowBefore >= row)
+  );
+}
+
 /**
  * Which change is raising (Q41.120): a start of an item that is not costless; a budget over the lowest,
  * or an end day later than the earliest, that the item may have now; and either of the two when the item
  * costs more after it in some range, taken alone or with everything in flight and allowed. A create only
- * when it makes a campaign dearer that may be running already.
+ * when it makes a campaign dearer that may be running already. Stricter: a change that starts the week or
+ * month of an item anew, while nobody knows how much of the running one is left (`isInDoubt`).
  */
 function raises(
-  { input: { now }, books }: Ledger,
+  { input, books }: Ledger,
   { accountId, action }: Change,
   target: Target | null,
   step: Weighed['step'],
 ): boolean {
+  const { now } = input;
   const book = books.get(accountId);
   const isDearer = step !== null && costsMore(book?.figures.get(step.id) ?? NO_ITEM, step.figures);
   if (action.kind === 'create_campaign') return isDearer && step.figures !== MALFORMED;
@@ -750,6 +805,8 @@ function raises(
   if (isDearer) return true;
   const [item] = target.items;
   if (book === undefined || step === null || item === undefined) return false;
+  if (changesAllowance(action, item, book.account.platform) && isInDoubt(input, book, item))
+    return true;
   const { platform, timeZone } = book.account;
   const after = looksAfter(item, action, { now, platform, timeZone });
   const before = book.alone.get(step.id) ?? figuresOf(book, step.id, [item], []);
@@ -786,6 +843,7 @@ export function count(ledger: Ledger, { change, costs, step }: Weighed): void {
 
 /** One more budget edit would pass what the platform takes (Q41.117, 4). */
 function isOverEditRate({ now }: GuardInput, platform: AdsPlatform, target: Target): boolean {
+  if (!isPlatform(platform)) return false;
   const { maxBudgetEdits, perMinutes, gapSeconds } = CAPABILITIES[platform].edits;
   const at = msOf(now);
   let edited = 0;
@@ -877,6 +935,7 @@ function isBelowMinimum(
   target: Target,
 ): boolean {
   if (action.kind !== 'set_budget' && action.kind !== 'set_status') return false;
+  if (!isPlatform(platform)) return false;
   const minor = action.kind === 'set_budget' ? action.toMinor : lowestBudget(target);
   if (minor === null) return false;
   if (minor <= 0) return true;
@@ -974,10 +1033,20 @@ function isUnreadable(input: GuardInput): boolean {
   );
 }
 
-/** With the change counted, its item can still cost something this month, or nobody knows what. */
-function canCostNow({ step }: Weighed): boolean {
+/**
+ * With the change counted, its item can still cost something this month, or nobody knows what. Also when only the
+ * platform's own limit of the month keeps it from that: the watchdog, which does not count on this limit, cannot
+ * see the total of a month that others have left (stricter, TADKS18).
+ */
+function canCostNow(ledger: Ledger, accounts: readonly GuardAccount[], { step }: Weighed): boolean {
   const cost = step?.figures.ranges.this;
-  return cost === null || (cost !== undefined && cost.open > 0n);
+  if (cost === null || (cost !== undefined && cost.open > 0n)) return true;
+  const runs = ({ status, lifetimeLeftMinor, endDay }: GuardItem, today: string) =>
+    status === 'active' && lifetimeLeftMinor !== 0 && (endDay === null || endDay >= today);
+  return accounts.some((account) => {
+    const { today } = ageOf(ledger, account);
+    return today !== null && (step?.variants ?? []).some(({ item }) => runs(item, today));
+  });
 }
 
 /** Every reason of rule 6 that stands against a raising change, in the order of Q41.117. */
@@ -1000,8 +1069,9 @@ export function raisingReasons(
   const isAny = (holds: (account: GuardAccount) => boolean) => accounts.some(holds);
   const money = accounts.flatMap((account) => moneyReasons(input, account, costs, sums));
   // a month that others have left has no total to compare with (Q41.114), so nothing more is spent in it
-  if (sums.isLeft && input.total.limitMinor !== null && canCostNow(weighed))
+  if (sums.isLeft && input.total.limitMinor !== null && canCostNow(ledger, accounts, weighed)) {
     money.push('total_cap');
+  }
 
   const isUnknownBudget =
     change.action.kind === 'set_budget' && target?.items.some((item) => item.dailyMinor === null);

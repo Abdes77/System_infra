@@ -95,6 +95,11 @@ const META_EXTRA = 250;
  */
 const NO_WEEK_WITH_END_DAY: ReadonlySet<AdsPlatform> = new Set<AdsPlatform>(['linkedin']);
 
+/** False where only the rule of a single day holds for an item with this end day: nothing can start anew. */
+export function hasPeriod(platform: AdsPlatform, endDay: string | null): boolean {
+  return endDay === null || !NO_WEEK_WITH_END_DAY.has(platform);
+}
+
 /** Thousandths of the daily budget a whole week can cost when no change starts it anew. */
 function wholeWeek(platform: AdsPlatform, ends: boolean): number {
   return FULL_WEEK + (platform === 'meta' && ends ? META_EXTRA : 0);
@@ -342,6 +347,11 @@ function readFigures(rows: GuardAccount['spend']): Map<string, ReadRows> | null 
 
 // ---------- malformed items, changes and accounts (Q41.116) ----------
 
+/** False for a text the table has no rules for: such an account has no figures, so no raise fits in it. */
+export function isPlatform(platform: AdsPlatform): boolean {
+  return Object.hasOwn(CAPABILITIES, platform);
+}
+
 /** All of an item but its rows, which `readDays` looks at. */
 function isSoundItem(item: GuardItem): boolean {
   const { dailyMinor, lifetimeLeftMinor, endDay, since, edits } = item;
@@ -375,6 +385,7 @@ export function isSoundChange({ action }: SpendInput['inFlight'][number]): boole
 function isSoundAccount(input: SpendInput, account: GuardAccount): boolean {
   const { limitMinor, figuresReadAt, items } = account;
   return (
+    isPlatform(account.platform) &&
     isZone(account.timeZone) &&
     (limitMinor === null || isAmount(limitMinor)) &&
     isAmount(account.spentBeforeMinor, MOST_BEFORE) &&
@@ -997,6 +1008,47 @@ function leftOn({ lifetimeLeftMinor, read }: ItemBook, first: number, last: numb
   return 1000n * (readOn(read, first, last) + BigInt(lifetimeLeftMinor));
 }
 
+/**
+ * What the whole periods from `next` on cost that end by `until`, and the day after them, when what one costs
+ * (`costOf`, by its days) is known: all weeks, or all whole years of months. Else nothing is taken.
+ */
+function steadyAfter(
+  { days, months }: Frame,
+  next: number,
+  until: number,
+  costOf: (days: number) => number | undefined,
+): { cost: bigint; next: number } {
+  if (until < next + 6) return { cost: 0n, next };
+  if (months === null) {
+    const week = costOf(7);
+    if (week === undefined) return { cost: 0n, next };
+    const weeks = Math.floor((until - next + 1) / 7);
+    return { cost: BigInt(week) * BigInt(weeks), next: next + 7 * weeks };
+  }
+  const [m28, m29, m30, m31] = [costOf(28), costOf(29), costOf(30), costOf(31)];
+  if (m28 === undefined || m29 === undefined || m30 === undefined || m31 === undefined) {
+    return { cost: 0n, next };
+  }
+  const first = addDays(days[0] as string, next);
+  if (!first.endsWith('-01-01')) return { cost: 0n, next };
+  const [years, leapYears] = [
+    { days: 365, count: 0 },
+    { days: 366, count: 0 },
+  ];
+  let after = next;
+  for (let year = Number(first.slice(0, 4)); ; year += 1) {
+    const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const kind = isLeap ? leapYears : years;
+    if (after + kind.days - 1 > until) break;
+    kind.count += 1;
+    after += kind.days;
+  }
+  const others = 7n * BigInt(m31) + 4n * BigInt(m30);
+  const cost =
+    BigInt(years.count) * (others + BigInt(m28)) + BigInt(leapYears.count) * (others + BigInt(m29));
+  return { cost, next: after };
+}
+
 /** The open part of a range in one state, in thousandths (Q41.111, 3 to 6). */
 function openPart(book: AccountBook, item: ItemBook, state: State, range: SpendRange): bigint {
   const { rows, read, since } = item;
@@ -1034,7 +1086,19 @@ function openPart(book: AccountBook, item: ItemBook, state: State, range: SpendR
       (since === null || since.day < period.first || since.day > period.last);
     const isAhead = period.first > Math.max(book.today, book.worksBy);
     // nothing ran, or can run
-    if (isEmpty && (period.last < book.today || (isAhead && period.first > runEnd))) continue;
+    if (isEmpty && period.last < book.today) continue;
+    // the next row, figure or `since` can be thousands of years away: until then every period is like this one
+    const upcoming = isEmpty
+      ? Math.min(
+          rows.days[row] ?? Number.POSITIVE_INFINITY,
+          read.days[figure] ?? Number.POSITIVE_INFINITY,
+          since !== null && since.day > period.last ? since.day : Number.POSITIVE_INFINITY,
+        )
+      : period.first;
+    if (isEmpty && isAhead && period.first > runEnd) {
+      next = Math.max(next, periodAt(book, Math.min(upcoming, last)).first);
+      continue;
+    }
 
     const to = Math.min(last, period.last);
     const isAlike = isEmpty && isAhead && first === period.first && period.last <= runEnd;
@@ -1049,6 +1113,13 @@ function openPart(book: AccountBook, item: ItemBook, state: State, range: SpendR
         alike ??= new Map();
         alike.set(kind, ofPeriod);
       }
+    }
+    if (kind !== null) {
+      const steady = steadyAfter(book, next, Math.min(last, runEnd, upcoming - 1), (days) =>
+        alike?.get(2 * (days - 1) + (isEarlier ? 1 : 0)),
+      );
+      cost += steady.cost;
+      next = steady.next;
     }
     if (ofPeriod < EXACT_PART) part += ofPeriod;
     else cost += BigInt(ofPeriod);
