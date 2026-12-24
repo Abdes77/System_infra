@@ -41,6 +41,10 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'what all accounts at an advertising platform need together (migration 4123): takes no id, answers one number',
   ads_trades_put:
     'the list of trades of TikTok (migration 4123): takes no id, writes one staff setting, platform data of no tenant',
+  ads_watch_next:
+    'the closed account of an advertising platform to look at next (migration 4126): takes no id, answers an account that no tenant uses any more and never a tenant',
+  ads_watch_note:
+    'what the look at one closed account saw (migration 4126): takes the id of a slot, writes only a watched one, answers nothing',
 };
 
 export const functions: PlatformInputs = {
@@ -1307,6 +1311,47 @@ export const functions: PlatformInputs = {
     args: [
       { type: 'jsonb', value: () => [{ id: '1', name: 'K1', parentId: null }] },
       { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  // An account of the tenant is closed (migration 4126). It needs a tenant id and an account id of
+  // that same tenant: B's id in place of either reaches nothing. With both of B it closes B's
+  // account, as the server may for the tenant it serves (tenancy.md §3; threat model CF-8 (TADMS05c),
+  // and the case in client-functions.test.ts).
+  ads_slot_closed: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => `k1-slot-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  // Take no tenant id (ACROSS_TENANTS, migration 4126): each has its own case in
+  // platform-api.test.ts, run in a transaction that is rolled back.
+  ads_watch_next: {
+    args: [
+      { type: 'text', value: () => 'microsoft' },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  ads_watch_note: {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'timestamptz', value: () => later(0) },
+      { type: 'boolean', value: () => true },
+      { type: 'jsonb', value: () => ({ '2020-01-02': 500 }) },
+      { type: 'int', value: () => 0 },
+      { type: 'boolean', value: () => false },
+      { type: 'bigint', value: () => null },
+      { type: 'boolean', value: () => false },
+      { type: 'boolean', value: () => false },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
     ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the

@@ -158,6 +158,8 @@ describe('the platform functions, as erp_client', () => {
       'ads_look_end',
       'ads_need_sum',
       'ads_trades_put',
+      'ads_watch_next',
+      'ads_watch_note',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -696,6 +698,120 @@ describe('the platform functions, as erp_client', () => {
         ([, r]) => r.mine,
       );
       expect(mine.map(([key, r]) => [key, r.row.value])).toEqual([['tiktokTradeList', list]]);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_watch_next` (migration 4126) takes a platform and an instant and answers an
+  // account id that it was not given. In transactions that are rolled back: B's account is open and
+  // is never answered; closed, it is answered once, with no id of B but the account's own name; it
+  // writes the look's instants of slots that are watched and nothing else.
+  it('platform function ads_watch_next: in a rolled-back transaction, answers closed accounts only, never an open one or a tenant', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_watch_next');
+    expect(platformInputs.ads_watch_next?.args.some((a) => a.swap?.length)).toBe(false);
+    const now = new Date().toISOString();
+    const columns =
+      'cap_minor close_ok_at closed closed_at currency external_id missing_since parent_external_id slot_id time_zone watch_from';
+    const drain = async (c: SqlRunner) => {
+      const out: Record<string, unknown>[] = [];
+      for (;;) {
+        const rows = await c.query(
+          `select * from platform_api.ads_watch_next('google', $1::timestamptz)`,
+          [now],
+        );
+        expect(rows.length).toBeLessThanOrEqual(1);
+        if (!rows[0]) return out;
+        expect(Object.keys(rows[0]).sort().join(' ')).toBe(columns);
+        out.push(rows[0]);
+      }
+    };
+    const idOfB = `k1-slot-${w.b.ids.tenantId}`;
+    await rolledBack('client', async (c) => {
+      await c.query('select platform_api.ads_slot_free($1, $2::uuid, $3::timestamptz)', [
+        'google',
+        w.a.ids.tenantId,
+        now,
+      ]);
+      const was = await writesOf(c);
+      const rows = await drain(c);
+      expect(rows.map((r) => r.external_id)).toContain(`k1-slot-${w.a.ids.tenantId}`);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      expect(written(was, await writesOf(c))).toEqual(['platform.ads_slots update']);
+    });
+    await rolledBack('migrator', async (c) => {
+      await c.query('update platform.ads_slots set closed_at = $2 where external_id = $1', [
+        idOfB,
+        daysAgo(2),
+      ]);
+      const was = await rowsOf(c, 'ads_slots', 'id');
+      const rows = await drain(c);
+      const ofB = rows.filter((r) => r.external_id === idOfB);
+      expect(ofB).toHaveLength(1);
+      expect(leaksOf([{ ...ofB[0], external_id: null }], w.b, [])).toEqual([]);
+      const written = columnsWritten(was, await rowsOf(c, 'ads_slots', 'id'));
+      expect(written[String(ofB[0]?.slot_id)]).toEqual(['read_at', 'watch_due_at', 'watch_since']);
+      const answered = rows.map((r) => String(r.slot_id));
+      expect(Object.keys(written).filter((id) => !answered.includes(id))).toEqual([]);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_watch_note` (migration 4126) takes the id of a slot. In transactions that
+  // are rolled back: for an id no slot has and for B's open account it writes nothing; for B's closed
+  // account it writes what was seen of that slot and one staff task of B, which B's own list does not
+  // show; it never answers anything.
+  it('platform function ads_watch_note: in a rolled-back transaction, writes only a slot that is watched and answers nothing', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_watch_note');
+    expect(platformInputs.ads_watch_note?.args.some((a) => a.swap?.length)).toBe(false);
+    const now = new Date().toISOString();
+    const nothing = [{ ads_watch_note: '' }];
+    const note = (c: SqlRunner, slotId: unknown) =>
+      c.query(
+        `select * from platform_api.ads_watch_note($1::uuid, $2::timestamptz, true,
+           '{"2020-01-02": 500}', 0, true, null, false, false, null, null, null)`,
+        [slotId, now],
+      );
+    const idOfB = `k1-slot-${w.b.ids.tenantId}`;
+    const [slotOfB] = await withConn('migrator', 'platform', (c) =>
+      c.query('select id from platform.ads_slots where external_id = $1', [idOfB]),
+    );
+    const nobody = async (c: SqlRunner) => {
+      const was = await writesOf(c);
+      for (const id of [newId(), w.b.ids.tenantId, slotOfB?.id]) {
+        expect(await note(c, id)).toEqual(nothing);
+      }
+      expect(written(was, await writesOf(c))).toEqual([]);
+    };
+    await rolledBack('client', nobody);
+    await rolledBack('migrator', async (c) => {
+      await nobody(c);
+      await c.query('update platform.ads_slots set closed_at = $2 where id = $1::uuid', [
+        slotOfB?.id,
+        daysAgo(2),
+      ]);
+      const was = await rowsOf(c, 'ads_slots', 'id');
+      expect(await note(c, slotOfB?.id)).toEqual(nothing);
+      expect(columnsWritten(was, await rowsOf(c, 'ads_slots', 'id'))).toEqual({
+        [String(slotOfB?.id)]: [
+          'new_at',
+          'new_days',
+          'new_minor',
+          'read_ok_at',
+          'running',
+          'watch_due_at',
+        ],
+      });
+      // Written in a subtransaction of `ads_task_put`, so `mine` does not know it.
+      const tasks = Object.values(await rowsOf(c, 'ads_tasks', 'id')).filter(
+        (r) => r.row.subject === idOfB,
+      );
+      expect(tasks.map((r) => r.row)).toMatchObject([
+        { tenant_id: w.b.ids.tenantId, for: 'staff', code: 'close_by_hand', count: 1 },
+      ]);
+      const listed = await c.query('select * from platform_api.ads_tasks_of($1::uuid)', [
+        w.b.ids.tenantId,
+      ]);
+      expect(listed.map((r) => r.code)).toEqual(['k1_task']);
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });

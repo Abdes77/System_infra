@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import { type DbTarget, platformApi } from '@erp/db';
+import { type DbTarget, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -1024,6 +1024,100 @@ describe('tenant export and deletion', () => {
       await withConn('migrator', 'platform', (c) =>
         c.query('delete from platform.ads_tasks where subject = $1', [subject]),
       );
+    }
+  });
+
+  it('a deletion beside the look at the tenant’s closed account (TADMS05c): each waits for the other, none deadlocks, and the account goes on being watched without the tenant', async () => {
+    const now = new Date().toISOString();
+    const pid = async (c: SqlRunner) =>
+      Number((await c.query('select pg_backend_pid() as pid'))[0]?.pid);
+    /** Resolves when some connection waits for a lock that the connection `holder` holds. */
+    const waited = (holder: number) =>
+      withConn('migrator', 'platform', (c) =>
+        vi.waitFor(async () => {
+          const rows = await c.query(
+            'select 1 from pg_locks l where not l.granted and $1::int = any(pg_blocking_pids(l.pid))',
+            [holder],
+          );
+          expect(rows.length).toBeGreaterThan(0);
+        }, 4000),
+      );
+    const note = (c: SqlRunner, slotId: string, spent: number) =>
+      c.query(
+        `select platform_api.ads_watch_note($1::uuid, $2::timestamptz, true, $3::text::jsonb, 0,
+           true, null, false, false, null, null, null)`,
+        [slotId, now, JSON.stringify({ '2027-03-01': spent })],
+      );
+    const state = (slotId: string) =>
+      withConn('migrator', 'platform', async (c) => ({
+        slot: (
+          await c.query(
+            `select tenant_id, state, new_minor::int as spent, ended_at,
+                    exists (select 1 from platform.ads_slots_watched w where w.slot_id = s.id) as watched
+               from platform.ads_slots s where id = $1::uuid`,
+            [slotId],
+          )
+        )[0],
+        tasks: await c.query(
+          `select tenant_id, count from platform.ads_tasks
+            where subject = 'watch-' || $1 and code = 'close_by_hand'`,
+          [slotId],
+        ),
+      }));
+    const made: string[] = [];
+    const closedAccount = async () => {
+      const { tenantId } = await seedTenant({
+        subdomain: unique('xa'),
+        plan: 'standard',
+        users: [`${unique('a')}@example.test`],
+      });
+      const slotId = newId();
+      made.push(slotId);
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.ads_slots (id, platform, tenant_id, state, asked_at, seen_at, taken_at,
+             freed_at, closed_at, external_id)
+           values ($1::uuid, 'linkedin', $2::uuid, 'freed', $3::timestamptz, $3::timestamptz,
+             $3::timestamptz, $3::timestamptz, $3::timestamptz, 'watch-' || $1)`,
+          [slotId, tenantId, now],
+        ),
+      );
+      return { tenantId, slotId };
+    };
+    const after = { tenant_id: null, state: 'freed', ended_at: null, watched: true };
+    try {
+      // The note first: the deletion waits for the slot, then takes the task the note wrote.
+      const first = await closedAccount();
+      const deleting = await withConn('client', 'platform', async (c) => {
+        await c.query('begin');
+        await note(c, first.slotId, 100);
+        const running = deleteTenant(first.tenantId);
+        await waited(await pid(c));
+        await c.query('commit');
+        return { running };
+      });
+      await deleting.running;
+      expect(await state(first.slotId)).toEqual({ slot: { ...after, spent: 100 }, tasks: [] });
+
+      // The deletion first: the note waits, then writes its task for no tenant.
+      const second = await closedAccount();
+      let noting: Promise<unknown> = Promise.resolve();
+      await deleteTenant(second.tenantId, async (tx) => {
+        noting = withConn('client', 'platform', (c) => note(c, second.slotId, 100));
+        await waited(await pid(tx));
+      });
+      await noting;
+      expect(await state(second.slotId)).toEqual({
+        slot: { ...after, spent: 100 },
+        tasks: [{ tenant_id: null, count: 1 }],
+      });
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        for (const id of made) {
+          await c.query(`delete from platform.ads_tasks where subject = 'watch-' || $1`, [id]);
+          await c.query('delete from platform.ads_slots where id = $1::uuid', [id]);
+        }
+      });
     }
   });
 

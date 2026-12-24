@@ -231,6 +231,12 @@ const SURFACE: Record<string, Surface> = {
   ads_need_put: at('CF-8'),
   ads_need_sum: at('CF-8'),
   ads_trades_put: at('CF-8'),
+  // CF-8 too: the look at accounts no tenant uses any more of track TADM (migration 4126; pg_temp
+  // last), for a whole platform or by the id of a slot; an account is closed by the tenant id the
+  // server passes.
+  ads_watch_next: at('CF-8'),
+  ads_watch_note: at('CF-8'),
+  ads_slot_closed: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
@@ -411,11 +417,16 @@ async function handoffRow(opts: {
 describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
-    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3).
+    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), and the
+    // closed advertising accounts with their tenants (track TADM, migration 4126).
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
-    expect(notClient.sort()).toEqual(['branding_set', 'signup_create_staff']);
+    expect(notClient.sort()).toEqual([
+      'ads_closed_accounts',
+      'branding_set',
+      'signup_create_staff',
+    ]);
   });
 
   it('CF-1: every function of platform_api and platform is owned by erp_migrator with pg_temp last in its search_path, never overloaded, and builds no SQL', () => {
@@ -1221,6 +1232,41 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(noted).toMatchObject({ code: null, rows: [{ ads_look_note: '' }] });
       expect((await q('select 1 from platform.ads_invoice_lines')).code).toBe('42501');
       expect((await q('select need_minor from platform.ads_slots')).code).toBe('42501');
+    });
+  });
+
+  it('CF-8 admitted (TADMS05c): with B’s tenant id and its account id together the account is closed and handed out without B; never while it is open, and who had it is not told (rolled back)', async () => {
+    const now = new Date().toISOString();
+    const idOfB = `k1-slot-${w.b.ids.tenantId}`;
+    await rolledBack(async (q) => {
+      const close = (tenantId: string, externalId: string) =>
+        rowsOf(
+          q,
+          'ads_slot_closed',
+          ['text', 'uuid', 'text', 'timestamptz'],
+          ['google', tenantId, externalId, now],
+        ).then(([row]) => row?.ads_slot_closed);
+      const drain = async () => {
+        const out: Record<string, unknown>[] = [];
+        for (;;) {
+          const [row] = await rowsOf(q, 'ads_watch_next', ['text', 'timestamptz'], ['google', now]);
+          if (!row) return out;
+          out.push(row);
+        }
+      };
+      expect(await close(w.a.ids.tenantId, idOfB)).toBe(false);
+      expect(await close(w.b.ids.tenantId, `k1-slot-${w.a.ids.tenantId}`)).toBe(false);
+      expect((await drain()).map((r) => r.external_id)).not.toContain(idOfB);
+      expect(await close(w.b.ids.tenantId, idOfB)).toBe(true);
+      const [row, ...more] = await drain();
+      expect(more).toEqual([]);
+      expect(row).toMatchObject({ external_id: idOfB, closed: true });
+      // The world names the account after its tenant; nothing else in the answer does.
+      expect(JSON.stringify({ ...row, external_id: null })).not.toContain(w.b.ids.tenantId);
+      expect((await q('select 1 from platform.ads_slots_watched')).code).toBe('42501');
+    });
+    await rolledBack(async (q) => {
+      expect((await q('select * from platform_api.ads_closed_accounts()')).code).toBe('42501');
     });
   });
 

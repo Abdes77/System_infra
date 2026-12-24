@@ -178,6 +178,7 @@ export async function pingDb(
 }
 
 const iso = (d: Date): string => d.toISOString();
+const isoOrNull = (d: unknown): string | null => (d === null ? null : iso(d as Date));
 
 function toPlatformError(error: unknown): unknown {
   const e = error as { code?: unknown; message?: unknown };
@@ -970,6 +971,74 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         jsonText(list),
         now,
       ]);
+    },
+    async ads_watch_next(platform, now) {
+      const r = await first(
+        `select w.*, w.watch_from::text as from_day
+           from platform_api.ads_watch_next($1::text, $2::text::timestamptz) w`,
+        [platform, now],
+      );
+      if (!r) return null;
+      return {
+        slotId: r.slot_id as string,
+        externalId: r.external_id as string,
+        parentExternalId: r.parent_external_id as string | null,
+        currency: r.currency as string | null,
+        timeZone: r.time_zone as string | null,
+        watchFrom: r.from_day as string,
+        closed: r.closed as boolean,
+        closedAt: isoOrNull(r.closed_at),
+        closeOkAt: isoOrNull(r.close_ok_at),
+        missingSince: isoOrNull(r.missing_since),
+        capMinor: r.cap_minor === null ? null : Number(r.cap_minor),
+      };
+    },
+    async ads_watch_note(slotId, now, seen) {
+      await rows(
+        `select platform_api.ads_watch_note($1::uuid, $2::text::timestamptz, $3::bool,
+           $4::text::jsonb, $5::int4, $6::bool, $7::int8, $8::bool, $9::bool, $10::text, $11::text,
+           $12::text)`,
+        [
+          slotId,
+          now,
+          seen.ok,
+          seen.newDays === null ? null : jsonText(seen.newDays),
+          seen.running,
+          seen.usable,
+          seen.capMinor,
+          seen.closeOk,
+          seen.gone,
+          seen.parentExternalId,
+          seen.currency,
+          seen.timeZone,
+        ],
+      );
+    },
+    async ads_slot_closed(platform, tenantId, externalId, now) {
+      const r = await first(
+        `select platform_api.ads_slot_closed($1::text, $2::uuid, $3::text, $4::text::timestamptz)
+           as closed`,
+        [platform, tenantId, externalId, now],
+      );
+      return (r as Row).closed as boolean;
+    },
+    async ads_closed_accounts() {
+      const found = await rows('select * from platform_api.ads_closed_accounts()');
+      return found.map((r) => ({
+        slotId: r.slot_id as string,
+        platform: r.platform as string,
+        externalId: r.external_id as string,
+        tenantId: r.tenant_id as string | null,
+        currency: r.currency as string | null,
+        since: iso(r.since as Date),
+        readAt: isoOrNull(r.read_at),
+        readOkAt: isoOrNull(r.read_ok_at),
+        failedSince: isoOrNull(r.failed_since),
+        newMinor: Number(r.new_minor),
+        newAt: isoOrNull(r.new_at),
+        running: r.running as number | null,
+        capped: r.capped as boolean,
+      }));
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

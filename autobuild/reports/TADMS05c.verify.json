@@ -1,0 +1,24 @@
+{
+ "step": "TADMS05c",
+ "at": "2026-12-24T09:04:42.045Z",
+ "exit": 0,
+ "seconds": 1474,
+ "files": 1577,
+ "tests": 60250,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "1340491048dee921107efc8b3f42a078f2c490dfd67f4a6cf78aa010d96bfbfe",
+ "code": {
+  "packages/db/migrations/platform/4126_ads_closed_accounts.sql": "2e725331edc6f539a031939fce93e6ddd69444b05f25dc1755964a513b6231a3",
+  "packages/db/src/contract.ts": "0185355f89723ace52f38304a25579eed3990caf68c7238c01f68d53ce2c12f5",
+  "packages/db/src/platform-api.ts": "5fd01945f0a5af74f120713323715bc1025f3d1ac001de3450fe1ef69a291925",
+  "packages/db/test/ads-closed-accounts.test.ts": "4a178a171871e9e42600bc9b7bdbfb893a606dda6bace00a21174f895e399568",
+  "packages/db/test/client-role.extras.json": "211b27e200b853c4cfad5e8e4967f8d792969074d946e2a1776067df4df9553f",
+  "packages/server-admin/test/export-delete/ads-watch-races.test.ts": "896bfc7f5c322412965912b44ed80c8e226726391a69c598cacd90156bcc3909",
+  "packages/server-admin/test/export-delete/export-delete.test.ts": "fd79651e47d3fb3f677c2441c3f24c58d9b0e2019a546720f449a805f4d3a336",
+  "packages/server/test/isolation-inputs/definer-functions.ts": "25bee6f2b992436127504b4ebf5ec4832b4670277b86143cbf9e49d59c742055",
+  "packages/server/test/isolation-inputs/platform-api.ts": "1d728af871beacec1d8b78a7941c1d6492486b47dbfe0462ced5190d1b4732cf",
+  "packages/server/test/isolation/client-functions.test.ts": "56106867f065f72196508a3a3ea8b6a28167255eba04a04bb0c40c4d2db66511",
+  "packages/server/test/isolation/platform-api.test.ts": "08de77c90aff58ac1abd55bdad5f3d401e492682ed606e12d60cb81d5fbef627"
+ }
+}

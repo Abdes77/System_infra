@@ -717,6 +717,27 @@ export interface PlatformApi {
   ads_need_sum(platform: string): Promise<number>;
   /** Replaces TikTok's whole list of trades (setting `tiktokTradeList`), at most 256 KiB. */
   ads_trades_put(list: AdsTrade[], now: string): Promise<void>;
+  /**
+   * The account of this platform that no tenant's job looks after any more and that is due longest
+   * (track TADM, Q41.1202, Q41.1253), leased to the caller for an hour; null when none is due. It
+   * answers an account id the caller did not give, never a tenant and never an open account.
+   */
+  ads_watch_next(platform: string, now: string): Promise<AdsWatch | null>;
+  /** What the look at one account saw. Nothing happens for a slot that is not watched. */
+  ads_watch_note(slotId: string, now: string, seen: AdsWatchSeen): Promise<void>;
+  /**
+   * The account is closed, for a closing that wrote the tenant's row and stopped before the slot;
+   * the place stays used and loses its tenant. False, and nothing is written, when the tenant has no
+   * such account or it is closed already.
+   */
+  ads_slot_closed(
+    platform: string,
+    tenantId: string,
+    externalId: string,
+    now: string,
+  ): Promise<boolean>;
+  /** Every account that is watched, for the alerts of staff. erp_admin only. */
+  ads_closed_accounts(): Promise<AdsClosedAccount[]>;
 }
 
 /** What `ads_slot_take` answers. */
@@ -745,6 +766,67 @@ export interface AdsTrade {
   id: string;
   name: string;
   parentId: string | null;
+}
+
+/** The closed account to look at now (`ads_watch_next`). Instants are ISO text in UTC. */
+export interface AdsWatch {
+  slotId: string;
+  externalId: string;
+  parentExternalId: string | null;
+  currency: string | null;
+  timeZone: string | null;
+  /** The first day (`YYYY-MM-DD`, in the account's zone) on which nothing may be spent. */
+  watchFrom: string;
+  /** False: only billing closed the tenant, less than 30 days ago. */
+  closed: boolean;
+  closedAt: string | null;
+  closeOkAt: string | null;
+  missingSince: string | null;
+  capMinor: number | null;
+}
+/** What the look at one closed account saw (`ads_watch_note`). */
+export interface AdsWatchSeen {
+  /** Account, list and figures came whole; then `newDays` and `running` are required. */
+  ok: boolean;
+  /** Spent per day (`YYYY-MM-DD`) after closing, in minor units; null: no figures. */
+  newDays: Record<string, number> | null;
+  /** Campaigns still to stop; null: the list did not come whole. */
+  running: number | null;
+  /** Whether the platform says the account can be used; null: it did not say. */
+  usable: boolean | null;
+  /** The cap the platform took; null: nothing new. */
+  capMinor: number | null;
+  /** The platform accepted our closing now. */
+  closeOk: boolean;
+  /** The platform says there is no such account. */
+  gone: boolean;
+  /** Fill what the slot lacks, never what stands there. */
+  parentExternalId: string | null;
+  currency: string | null;
+  timeZone: string | null;
+}
+/** A watched account as staff's alerts read it (`ads_closed_accounts`). */
+export interface AdsClosedAccount {
+  slotId: string;
+  platform: string;
+  externalId: string;
+  /** Null: the tenant is deleted, was closed by force, or this was a second account. */
+  tenantId: string | null;
+  currency: string | null;
+  /** Closed since; what is spent on the days after it counts. */
+  since: string;
+  /** The last try and the last whole reading; null: none yet. */
+  readAt: string | null;
+  readOkAt: string | null;
+  /** Null: the last try was whole, or there was none. */
+  failedSince: string | null;
+  /** Spent after closing, minor units. 0: none seen, which says something only beside a fresh `readOkAt`. */
+  newMinor: number;
+  newAt: string | null;
+  /** Campaigns still to stop at the last whole list; null: never listed. */
+  running: number | null;
+  /** True only where a platform took a cap. */
+  capped: boolean;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */

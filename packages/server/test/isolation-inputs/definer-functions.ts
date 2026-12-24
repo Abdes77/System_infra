@@ -28,6 +28,8 @@ export const definers: DefinerInputs = {
       { type: 'jsonb', value: () => ({ colors: { primary: '#123456' } }) },
     ],
   },
+  // erp_admin only (track TADM, migration 4126): takes no argument and only reads.
+  'platform_api.ads_closed_accounts': { args: [] },
   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
   'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
   // The restore functions of part 38, erp_admin only, in every tenant database: a tenant with no
