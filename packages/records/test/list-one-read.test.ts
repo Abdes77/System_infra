@@ -26,7 +26,9 @@ const actor = { userId: newId(), staffId: null, requestId: 'test.list-one-read' 
 const PARENT = newId();
 const RARE = newId();
 
-const SETTINGS = ['hashjoin', 'mergejoin', 'material', 'memoize', 'hashagg', 'sort']
+// `seqscan`: a table of a few pages is read whole for each id, which is cheap there and says nothing
+// about a large one.
+const SETTINGS = ['hashjoin', 'mergejoin', 'material', 'memoize', 'hashagg', 'sort', 'seqscan']
   .map((s) => `set_config('enable_${s}', 'off', true)`)
   .join(', ');
 
