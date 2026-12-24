@@ -107,6 +107,7 @@ import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+import { catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -250,7 +251,7 @@ export interface World {
 /** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
 async function ensurePlan(): Promise<void> {
   const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
-  await withConn('migrator', 'platform', async (c) => {
+  await onHeld('platform', async (c) => {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
       [PLAN],
@@ -285,6 +286,17 @@ function workflowBody(shared: World['shared'], own: Record<string, string>, sent
     ],
   };
 }
+
+/** A record the portal user made, and that or the record they stand for: the tenant's portal role. */
+const OWN_NODE = { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } };
+const PORTAL_OWN = { v: 1, root: OWN_NODE };
+const PORTAL_REACH = {
+  v: 1,
+  root: {
+    op: 'or',
+    args: [{ op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } }, OWN_NODE],
+  },
+};
 
 /** The objects of a tenant's first configuration: the shared ones and its own. */
 function provisionDoc(shared: World['shared'], own: Record<string, string>, sentinel: string) {
@@ -430,6 +442,25 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         key: 'x_own_role',
         rev: 1,
         body: { name: en(`${sentinel} role`), grants: {}, rules: {} },
+      },
+      {
+        id: own.portalRoleId,
+        kind: 'role',
+        key: 'x_own_portal_role',
+        rev: 1,
+        body: {
+          name: en(`${sentinel} portal role`),
+          audience: 'portal',
+          grants: {},
+          rules: {
+            [shared.sharedTypeId]: {
+              read: { allow: true, when: PORTAL_REACH },
+              create: all,
+              update: { allow: true, when: PORTAL_REACH },
+              delete: { allow: true, when: PORTAL_OWN },
+            },
+          },
+        },
       },
       {
         id: own.pageId,
@@ -591,7 +622,7 @@ async function seedWorkflowRows(
     if (!factory) throw new Error(`world: no row factory of tenant.${table}`);
     const row = { ...factory(tenantId).row, ...values, tenant_id: tenantId };
     const { text, params } = insertSql(table, row as Parameters<typeof insertSql>[1]);
-    await asTableOwner(tenantId, text, params);
+    await asBuildOwner(tenantId, text, params);
   }
 }
 
@@ -671,13 +702,29 @@ export async function asTableOwner(
   sql: string,
   params: unknown[] = [],
 ): Promise<Record<string, unknown>[]> {
-  return onHeld('tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    const rows = await c.query(sql, params);
-    await c.query('commit');
-    return rows;
-  });
+  return withConn('migrator', 'tenant', (c) => ownerTransaction(c, tenantId, sql, params));
+}
+
+/**
+ * `asTableOwner` for the rows of the build, on the kept connection (`held`) instead of one of its
+ * own per row. Only the build uses it: a case that runs statements side by side needs its own
+ * connection, as the runs on the kept one take turns.
+ */
+const asBuildOwner = (tenantId: string, sql: string, params: unknown[] = []) =>
+  onHeld('tenant', (c) => ownerTransaction(c, tenantId, sql, params));
+
+/** One statement in a transaction of its own, for the tenant. */
+async function ownerTransaction(
+  c: SqlRunner,
+  tenantId: string,
+  sql: string,
+  params: unknown[],
+): Promise<Record<string, unknown>[]> {
+  await c.query('begin');
+  await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+  const rows = await c.query(sql, params);
+  await c.query('commit');
+  return rows;
 }
 
 /**
@@ -783,6 +830,7 @@ async function buildTenant(
     printPageId: newId(),
     printEmailPageId: newId(),
     reportPageId: newId(),
+    portalRoleId: newId(),
     dataSourceId: newId(),
   };
   await commitVersion(db, actor, {
@@ -852,7 +900,7 @@ async function buildTenant(
     throw new Error(`world: attaching the file answered ${attached.status}`);
   }
   // The scanner's verdict on it, as `files.scan` writes it: the file can be downloaded.
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `update tenant.file_objects set status = 'clean', scanned_at = now()
       where id = $1::uuid and status = 'scanning'`,
@@ -861,13 +909,13 @@ async function buildTenant(
   // Three attachments of the owner that no record holds.
   const uploadingFileId = await startUpload(app, owner, seeded.host, `${sentinel} unfinished`);
   const unscannedFileId = await startUpload(app, owner, seeded.host, `${sentinel} unscanned`);
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `update tenant.file_objects set status = 'scanning' where id = $1::uuid`,
     [unscannedFileId],
   );
   const staleFileId = await startUpload(app, owner, seeded.host, `${sentinel} stale`);
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `update tenant.file_objects
         set status = 'clean', scanned_at = now() - interval '2 days',
@@ -878,7 +926,7 @@ async function buildTenant(
   // A file kept for the owner by a job (part 40): clean, held by no record, bytes stored.
   const keptFileId = newId();
   const keptBytes = new TextEncoder().encode(`${sentinel} kept`);
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `insert into tenant.file_objects
        (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by,
@@ -1270,7 +1318,7 @@ async function buildTenant(
   ]);
   // An active portal user (T20AS14) whose name and address carry the sentinel, signed in on the
   // tenant's portal host through the sign-in routes (a code by email, then its check), as a
-  // person signs in: the portal session of isolation/portal.test.ts. The plan `isolation` has the
+  // person signs in; they hold the tenant's portal role and stand for its record: the portal session of isolation/portal.test.ts. The plan `isolation` has the
   // feature `portal` and the settings row above is enabled.
   const portalHost = portalHostFor(sentinel);
   const portalEmail = `portal.active.${sentinel}@example.test`;
@@ -1283,6 +1331,9 @@ async function buildTenant(
         email: portalEmail,
         name: `${sentinel} portal member`,
         status: 'invited',
+        role_ids: [own.portalRoleId],
+        record_type_id: shared.sharedTypeId,
+        record_id: recordId,
       },
     },
   ]);
@@ -1571,6 +1622,8 @@ async function buildTenant(
     portalUserVersion: 1,
     portalHost,
     portalActiveUserId,
+    portalRoleId: own.portalRoleId,
+    portalRecordId: recordId,
     apiKeyId,
     ...webhooks,
   };
@@ -1657,6 +1710,7 @@ async function buildTenant(
       ids.directoryGroupId,
       ids.portalUserId,
       ids.portalActiveUserId,
+      ids.portalRoleId,
       ids.apiKeyId,
       ids.webhookEndpointId,
       ids.webhookDeliveryId,
@@ -2171,7 +2225,7 @@ const uuidLiteral = (id: string): string => {
  * organization, members, invitations, subscriptions and sessions, and its platform rows. The
  * request counters (`usage_daily`) are left out: every request to B's host counts, refused or not.
  */
-export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const ofTenant = onHeld('tenant', async (c) => {
     await c.query('begin');
@@ -2298,10 +2352,19 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
   return out;
 }
 
-/** The entries of two fingerprints that differ. */
-export function changed(before: Record<string, string>, after: Record<string, string>): string[] {
-  return Object.keys({ ...before, ...after }).filter((k) => before[k] !== after[k]);
-}
+/**
+ * The fingerprint of a tenant (`readFingerprint`), checked against the catalog: it throws, naming
+ * the tables, when it does not hold one entry for every tenant table, or none of the platform rows
+ * (whole.ts).
+ */
+export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
+  whole(
+    () => readFingerprint(t),
+    () => onHeld('tenant', catalogTables),
+    // One entry of each schema the second statement of the reading covers.
+    ['auth.organization', 'platform.tenants'],
+  );
+export { changed, type Fingerprint, partOf } from './whole.ts';
 
 /**
  * What of tenant B an answer holds: B's sentinel anywhere, or an id of B alone other than those

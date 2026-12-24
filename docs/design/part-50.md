@@ -345,7 +345,7 @@ So it does not matter whether the job runs before or after a card was closed, or
 
 **Order of locks.** Part 50 calls part 48's writing functions only in its jobs, and there: the lock on our own row first where there is one (a transport order), then `lockUnits` with all units of the change, then the calls. No job holds a card's lock while it calls them (D22).
 
-**Asked of part 48** (small; the port absorbs each):
+**Asked of part 48** (small; the port absorbs each). **All four were accepted as worded on 24 December 2026** (`docs/design/part-48.md` section 18), so the column "Until then" is needed only where a function is not built yet when the step starts:
 
 | Id | Wanted wording | Used for | Until then |
 | --- | --- | --- | --- |

@@ -217,11 +217,28 @@ export async function measureK1({ exec, expected, log = console.error } = {}) {
   return k1Reading(summary, seen, expected ?? (await expectedCoverage()));
 }
 
+/**
+ * What the command prints of a recorded reading. The last line of a red one says so, and that the
+ * exit code does not when it is 0 (without `--gate`): a caller that reads only the end or only the
+ * exit code of a run with files that failed to load took it for a green one.
+ */
+export function readingLines({ entry, verdict, exitCode }) {
+  const lines = [`K1: ${entry.value} leaks (${entry.detail})`];
+  if (verdict !== 'pass') {
+    lines.push(
+      exitCode === 0
+        ? 'K1 IS RED. The exit code is 0 all the same and does not say so: `pnpm kpi:k1 --gate` exits 1.'
+        : `K1 IS RED (exit code ${exitCode}).`,
+    );
+  }
+  return lines;
+}
+
 if (isMain(import.meta.url)) {
   try {
-    const { entry, exitCode } = record('K1', await measureK1());
-    console.log(`K1: ${entry.value} leaks (${entry.detail})`);
-    process.exitCode = exitCode;
+    const r = record('K1', await measureK1());
+    for (const line of readingLines(r)) console.log(line);
+    process.exitCode = r.exitCode;
   } catch (e) {
     // No reading could be taken (no report, or too few cases): record that and fail.
     writeReading('K1', { value: null, pass: false, detail: String(e?.message ?? e) });
