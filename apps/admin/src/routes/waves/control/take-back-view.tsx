@@ -25,7 +25,9 @@ const FROM = ['all', 'wave', 'chosen'] as const;
 
 export function TakeBackView({ rollout, applied, onChoosing, onAsk }: TakeBackViewProps) {
   const { t } = useTranslation('admin');
-  const [from, setFrom] = useState<Whom['from']>('all');
+  // Nothing is chosen beforehand, also after a taking back: "everybody" is only sent when somebody
+  // said so, never because an earlier choice was gone.
+  const [from, setFrom] = useState<Whom['from'] | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const { list, more } = applied;
@@ -46,7 +48,7 @@ export function TakeBackView({ rollout, applied, onChoosing, onAsk }: TakeBackVi
         ? wave === null
           ? null
           : { from, wave }
-        : customers.length === 0
+        : from === null || customers.length === 0
           ? null
           : { from, customers };
   return (

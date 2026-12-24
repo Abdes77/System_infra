@@ -715,7 +715,9 @@ function server(count: number, refuses: (n: number) => boolean = () => false, wa
 
 const choice = (from: string) =>
   document.querySelector(`input[name="take-back-from"][value="${from}"]`) as HTMLInputElement;
-const askBack = async () => {
+/** Opens the question; without `from` the choice stands already. */
+const askBack = async (from?: 'all') => {
+  if (from) await click(choice(from));
   await click(button(document.body, tx('wavesRun.takeBack.ask')));
   await until(() => expect(names().length).toBeGreaterThan(0));
 };
@@ -752,7 +754,7 @@ describe('taking back', () => {
   it('takes back all 50 good ones behind 100 refused, in two calls, each refusal said once', async () => {
     const upgraded = server(150, (n) => n <= 100);
     const { staff } = await visit(upgraded.answers);
-    await askBack();
+    await askBack('all');
     expect(dialog().textContent).toContain(NAME);
     expect(dialog().textContent).toContain(tx('wavesRun.ask.takeBack.touches', { count: 150 }));
     expect(names()).toEqual(many(10).map((x) => x.name));
@@ -780,6 +782,32 @@ describe('taking back', () => {
       expect(one('[data-slot="wave-taken-back"]')).toBe(tx('wavesRun.takenBack', { count: 50 })),
     );
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('has nothing chosen beforehand, and does not turn a choice into everybody afterwards', async () => {
+    const upgraded = server(3);
+    const { staff } = await visit(upgraded.answers);
+    const ask = () => button(document.body, tx('wavesRun.takeBack.ask'));
+    const chosen = () => document.querySelector('input[name="take-back-from"]:checked');
+    expect(chosen()).toBeNull();
+    expect(ask().disabled).toBe(true);
+    await click(ask());
+    expect(dialogs()).toBe(0);
+    await click(choice('chosen'));
+    const box = () => document.querySelector('[data-slot="take-back"] [role="checkbox"]');
+    await until(() => expect(box()).not.toBeNull());
+    expect(ask().disabled).toBe(true);
+    await click(box() as HTMLElement);
+    await askBack();
+    await confirmBack();
+    await until(() => expect(one('[data-slot="taking-sums"]')).toBe(sums(1, 0)));
+    // The part comes back for the two others: the same button again must not mean all of them.
+    await until(() => expect(document.querySelector('[data-slot="take-back"]')).not.toBeNull());
+    expect(chosen()).toBeNull();
+    expect(ask().disabled).toBe(true);
+    await click(ask());
+    expect(dialogs()).toBe(0);
+    expect(idsOf(staff.inputs('rollouts.rollback'))).toEqual([[idOf(1)]]);
   });
 
   it('takes wave 0 back by the ids of its customers and never names the wave', async () => {
@@ -853,7 +881,7 @@ describe('taking back', () => {
         ? upgraded.rollback(input)
         : refusal('CONFLICT', { reason: 'rollout_busy' });
     };
-    await askBack();
+    await askBack('all');
     await confirmBack();
     let read = 0;
     // The call that was refused, and the same three times more.
@@ -883,7 +911,7 @@ describe('taking back', () => {
   ])('stops at %s, says so and reads the state again', async (_, error, end) => {
     const upgraded = server(3);
     const { staff } = await visit({ ...upgraded.answers, 'rollouts.rollback': error });
-    await askBack();
+    await askBack('all');
     const read = staff.count('rollouts.get');
     await confirmBack();
     await until(() =>
@@ -899,7 +927,7 @@ describe('taking back', () => {
     const { staff } = await visit(upgraded.answers);
     const slow = gate();
     staff.answers['rollouts.rollback'] = after(slow, upgraded.rollback);
-    await askBack();
+    await askBack('all');
     await confirmBack();
     await until(() => expect(staff.count('rollouts.rollback')).toBe(1));
     await page?.unmount();
@@ -911,7 +939,7 @@ describe('taking back', () => {
 
     const again = await visit(upgraded.answers);
     expect(one('[data-slot="take-back"]')).toContain(tx('wavesRun.takeBack.intro', { count: 50 }));
-    await askBack();
+    await askBack('all');
     await confirmBack();
     await until(() => expect(one('[data-slot="taking-sums"]')).toBe(sums(50, 0)));
     expect(again.staff.count('rollouts.rollback')).toBe(1);
@@ -927,7 +955,7 @@ describe('taking back', () => {
     const slow = gate();
     staff.answers['rollouts.rollback'] = after(slow, upgraded.rollback);
     expect(actionNames()).toHaveLength(2);
-    await askBack();
+    await askBack('all');
     await confirmBack();
     await until(() => expect(staff.count('rollouts.rollback')).toBe(1));
     expect(actionNames()).toEqual([]);
@@ -1064,7 +1092,7 @@ describe('the actions on the real client', () => {
 
   it('take back sends the ids and says how many', async () => {
     const { sent } = await open(server(2).answers);
-    await askBack();
+    await askBack('all');
     expect(sent('rollouts/rollback')).toEqual([]);
     await confirmBack();
     await until(() => expect(one('[data-slot="taking-sums"]')).toBe(sums(2, 0)));
