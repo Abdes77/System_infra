@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T00:30:20.454Z",
+   "beat": "2026-12-24T01:32:50.756Z",
    "slots": 15,
-   "read": 173
+   "read": 180
   }
  },
  "homes": {
@@ -687,15 +687,6 @@
    "chain": "d",
    "deploy": "nothing but code (no migration, variable, seed or feature key)",
    "at": "2026-12-23T19:24:25.308Z"
-  },
-  {
-   "pr": 183,
-   "what": "repair of red main: kimp10.test.ts, the file readers' measuring",
-   "branch": "claude/final-build-repairs-5-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-24T01:13:29.804Z",
-   "repair": true
   },
   {
    "pr": 171,
