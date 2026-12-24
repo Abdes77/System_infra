@@ -223,6 +223,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 184, TADH, chain c. Deploy: migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start
 8. Pull request 185, T13B, chain a. Deploy: migration tenant/1330_ai_proposals.sql (additive); no new variable, no new start-up check; ai.actions is off
 9. Pull request 180, T11F, chain a. Deploy: migrations platform/1130_lifecycle_ops.sql and tenant/1135_purge_batch.sql (additive, no online step); new variables, all optional at start: OPS_S3_BUCKET, OPS_S3_REGION, VANYRE_AWS_ACCESS_KEY_ID, VANYRE_AWS_SECRET_ACCESS_KEY, LIFECYCLE_TICKS, OPS_DIR, OPS_SIGNING_SECRET. CONDITION OF THE NEXT HOSTED RELEASE: OPS_S3_BUCKET exists, else staff exports stop with no_store and automatic deletions wait
+10. Pull request 186, repairs of main by cause, batch 4: wrong totals (order 161), a member's configuration, sign-in answers, first load, the growing test database, chain a. Deploy: nothing
 
 ## Who builds what
 

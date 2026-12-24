@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T03:11:15.052Z",
+   "beat": "2026-12-24T03:11:48.479Z",
    "slots": 26,
    "read": 207
   },
@@ -702,6 +702,14 @@
    "chain": "a",
    "deploy": "migrations platform/1130_lifecycle_ops.sql and tenant/1135_purge_batch.sql (additive, no online step); new variables, all optional at start: OPS_S3_BUCKET, OPS_S3_REGION, VANYRE_AWS_ACCESS_KEY_ID, VANYRE_AWS_SECRET_ACCESS_KEY, LIFECYCLE_TICKS, OPS_DIR, OPS_SIGNING_SECRET. CONDITION OF THE NEXT HOSTED RELEASE: OPS_S3_BUCKET exists, else staff exports stop with no_store and automatic deletions wait",
    "at": "2026-12-24T02:54:35.884Z"
+  },
+  {
+   "pr": 186,
+   "what": "repairs of main by cause, batch 4: wrong totals (order 161), a member's configuration, sign-in answers, first load, the growing test database",
+   "branch": "claude/final-build-repairs-4-a",
+   "chain": "a",
+   "deploy": "nothing",
+   "at": "2026-12-24T03:11:48.479Z"
   }
  ],
  "laneHeadSince": "2026-12-24T01:56:47.652Z",
