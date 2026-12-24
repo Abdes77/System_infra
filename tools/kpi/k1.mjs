@@ -236,9 +236,9 @@ export function readingLines({ entry, verdict, exitCode }) {
 
 if (isMain(import.meta.url)) {
   try {
-    const recorded = record('K1', await measureK1());
-    for (const line of readingLines(recorded)) console.log(line);
-    process.exitCode = recorded.exitCode;
+    const r = record('K1', await measureK1());
+    for (const line of readingLines(r)) console.log(line);
+    process.exitCode = r.exitCode;
   } catch (e) {
     // No reading could be taken (no report, or too few cases): record that and fail.
     writeReading('K1', { value: null, pass: false, detail: String(e?.message ?? e) });
