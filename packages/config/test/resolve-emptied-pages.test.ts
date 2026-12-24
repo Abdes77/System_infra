@@ -211,6 +211,11 @@ describe('a page that lost a block and keeps only layout goes', () => {
       const root = text(sign === '1' ? { en: sign } : sign, ofPay());
       stays(root, seen(root));
     }
+    // At any depth of the setting (docs/DECISIONS.md, TUI10S06b): a word below the language map
+    // keeps the page, blanks there do not.
+    const deep = text({ en: { more: ['Deep'] } }, ofOther());
+    stays(deep, seen(deep));
+    goes(text({ en: { more: [' ', { still: '\u200b' }] } }, ofOther()));
     const under = text(en('Below'));
     stays(blank(under, ofOther()), told(blankLike(under)));
   });

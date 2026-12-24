@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "01Mqro964NPh4aXQB4WMHza6",
   "lean": true,
-  "current": {
-    "id": "TUI10S06b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7cb2e82a24655d3f193f07018499422f92dc0725",
-    "issued": false,
-    "issued_at": "2026-12-24T18:37:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -140,8 +131,12 @@
       ]
     },
     "TUI10S06b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T21:42:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI10S06c": {
       "status": "todo",
@@ -176,5 +171,5 @@
   "watchdog": "trig_0183dkYsk29kaFk7BBiXffVp",
   "runner_started_at": "2026-12-23T22:11:06Z",
   "taken_over_at": "2026-12-24T12:58:09Z",
-  "reason": "gate of S06b, then briefs of S06c and S09"
+  "reason": "gate of S06b's review, K1, merge of main, briefs"
 }

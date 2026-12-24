@@ -321,6 +321,9 @@ describe('a report grouped by the company', () => {
     expect(JSON.stringify(blind.access.config)).not.toContain(EMPTIED);
     const emptied = pagesAsStored(blind.access.config).find((p) => p.id === EMPTIED);
     expect(emptied?.root.children).toHaveLength(1);
+    // No name was asked for on the way to any of the three refusals; only then the admin's file,
+    // which asks for them, and a new count for the page below.
+    expect(askedIds()).toEqual([]);
     expect(await htmlOf(admin, EMPTIED, { root: 'report' })).toContain('Acme Holding');
     vi.mocked(entityNames).mockClear();
     // The list beside the table stays, with the deals' names and without the company's column.
