@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 45 findings, 37 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
+- Security: 47 findings, 39 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -372,6 +372,8 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TAS3-1 | medium | Staff signed in as an administrator could switch the keeping of voice recordings on | closed by TAS3S08 (`packages/server/test/voice/harden-recordings.test.ts`) |
 | F-TAS3-2 | medium | A sound with a lying header, cancelled before the answer, cost one second of the day however long it was | closed by TAS3S08 (`packages/server/test/voice/harden-bill.test.ts`) |
 | F-TAS3-3 | medium | A WAV of 400 KB with 800 packed tags took about 300 MB of memory and two seconds | closed by TAS3S08 (`packages/server/test/voice/harden-sound.test.ts`) |
+| F-TAS3-4 | medium | A file of 90 KB that starts with 60 packed ID3 tags held about 150 MB of memory, whatever kind of sound followed them | closed by TAS3S08 (`packages/server/test/voice/harden-sound.test.ts`) |
+| F-TAS3-5 | medium | A WAV with a second format chunk counted as one second however long it played | closed by TAS3S08 (`packages/server/test/voice/harden-sound.test.ts`) |
 
 ## Skipped live checks
 

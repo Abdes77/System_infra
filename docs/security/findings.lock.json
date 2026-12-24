@@ -268,5 +268,17 @@
     "step": "TAS3S08",
     "severity": "medium",
     "fix": "Found in the review of TAS3S03a, measured and closed in TAS3S08. Each tag of a WAV has its own allowance for unpacking. The parser now passes over the tags of a WAV, and every file ends after 40,000 pieces read or 0.7 s of the parser's own work."
+  },
+  {
+    "id": "F-TAS3-4",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in the review of TAS3S08. The parser reads up to 200 ID3 tags at the start of a file of any kind (WebM, OGG, MP4, MP3, WAV) and unpacks each with an allowance of its own; the repair of F-TAS3-3 hid only the tags inside a WAV, and the case with 800 tags before an MP3 was refused by the kind detector before the parser read it. readSound now ends a file at the third ID3 tag it starts with (sound_kind), so at most two are unpacked."
+  },
+  {
+    "id": "F-TAS3-5",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in the review of TAS3S08. The length of a WAV was counted at the rate of the last format chunk the parser met, while a player takes the one before the sound: a second format after the sound (192 kHz, eight channels, 32 bits) made 1.4 MB of 8 kHz sound count as one second, also for a call cancelled before the answer, which F-TAS3-2 had closed for the other kinds. A WAV with a second format chunk is now refused (sound_kind) before anything is counted or sent."
   }
 ]

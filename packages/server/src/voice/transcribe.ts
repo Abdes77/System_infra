@@ -84,7 +84,7 @@ export async function transcribe(
 
   const [lang = voice.language] = (heard.locale ?? voice.locale).toLowerCase().split('-', 1);
   const { contentType } = sound;
-  const kept = await keepRecording(ctx, { audio, contentType, seconds, lang });
+  const kept = await keepRecording(ctx, { audio, contentType, seconds, lang }, { signal });
   return { text: heard.text, lang, seconds, kept };
 }
 

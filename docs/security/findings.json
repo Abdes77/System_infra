@@ -493,5 +493,27 @@
     "test": "packages/server/test/voice/harden-sound.test.ts: without hideTag the tags are unpacked and the case fails.",
     "step": "TAS3S08",
     "closedBy": "packages/server/test/voice/harden-sound.test.ts"
+  },
+  {
+    "id": "F-TAS3-4",
+    "title": "A file of 90 KB that starts with 60 packed ID3 tags held about 150 MB of memory, whatever kind of sound followed them",
+    "severity": "medium",
+    "boundary": "A member to the memory of the shared API process",
+    "where": "packages/server/src/voice/sound.ts (TurnBlob, MAX_TAGS)",
+    "fix": "Found in the review of TAS3S08. The parser reads up to 200 ID3 tags at the start of a file of any kind (WebM, OGG, MP4, MP3, WAV) and unpacks each with an allowance of its own; the repair of F-TAS3-3 hid only the tags inside a WAV, and the case with 800 tags before an MP3 was refused by the kind detector before the parser read it. readSound now ends a file at the third ID3 tag it starts with (sound_kind), so at most two are unpacked.",
+    "test": "packages/server/test/voice/harden-sound.test.ts: without the count of tags in TurnBlob all 60 tags are unpacked for each of the six recorded sounds and the cases fail.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-sound.test.ts"
+  },
+  {
+    "id": "F-TAS3-5",
+    "title": "A WAV with a second format chunk counted as one second however long it played",
+    "severity": "medium",
+    "boundary": "A member to the platform's bill at the speech provider",
+    "where": "packages/server/src/voice/sound.ts (TurnBlob, the second `fmt ` chunk)",
+    "fix": "Found in the review of TAS3S08. The length of a WAV was counted at the rate of the last format chunk the parser met, while a player takes the one before the sound: a second format after the sound (192 kHz, eight channels, 32 bits) made 1.4 MB of 8 kHz sound count as one second, also for a call cancelled before the answer, which F-TAS3-2 had closed for the other kinds. A WAV with a second format chunk is now refused (sound_kind) before anything is counted or sent.",
+    "test": "packages/server/test/voice/harden-sound.test.ts: without the count of format chunks in TurnBlob the WAV of 175 seconds is taken as one second and the case fails.",
+    "step": "TAS3S08",
+    "closedBy": "packages/server/test/voice/harden-sound.test.ts"
   }
 ]

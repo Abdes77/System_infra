@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T04:11:16Z",
   "runner": "01LiNex1x3CZtFyqE5GYmP5Q",
   "lean": true,
-  "current": {
-    "id": "TAS3S08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7bf7a30907a1eac507edd3aa97c1a510f122af89",
-    "issued": false,
-    "issued_at": "2026-12-24T04:49:01Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "3a873bfc60809c9bf6ebb0aefeb8530c7e0a1eef"
-  },
+  "current": null,
   "steps": {
     "TAS3S01": {
       "status": "done",
@@ -90,8 +80,15 @@
       "review": "applied"
     },
     "TAS3S08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts apps/client/test/voice-settings-harden.test.tsx; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts apps/client/test/voice-settings-harden.test.tsx && mkdir -p .tmp/tas3 && pnpm test apps/client/test/voice-settings.test.tsx apps/client/test/voice-settings-harden.test.tsx && pnpm test packages/server/test/voice --reporter=default --reporter=json --outputFile.json=.tmp/tas3/voice.json && node -e 'const r=require(\"./.tmp/tas3/voice.json\").testResults;const s=(Math.max(...r.map(x=>x.endTime))-Math.min(...r.map(x=>x.startTime)))/1000;console.log(\"voice tests \"+s.toFixed(1)+\" s\");if(!(s<=20)){console.error(\"more than 20 s\");process.exit(1)}'"
+      ],
+      "done_at": "2026-12-24T23:38:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS3S09": {
       "status": "todo",
@@ -124,8 +121,8 @@
     "TAS3S09",
     "TAS3S10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_014V3F2rNQp6eX88beDjW4cW",
   "runner_started_at": "2026-12-23T04:11:18Z",
   "taken_over_at": "2026-12-24T21:39:05Z",
-  "reason": "account pause until 29 December 2026 16:00 UTC (chain A, order 257); next: the review of TAS3S08"
+  "reason": "TAS3S08: models back to Opus after the review"
 }

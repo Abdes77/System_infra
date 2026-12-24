@@ -196,6 +196,8 @@ const COSTLY: [string, () => Uint8Array, string][] = [
     'sound_kind',
   ],
   [
+    // Refused before the parser reads it: over 200 tags, `file-type` names no kind. What the parser
+    // does with the tags it is given is in "60 packed tags" below.
     'MP3: 800 tags that unpack to 1.4 MB each',
     () => cat(times(800, packedTag(1_400_000)), fixture('beep.mp3')),
     'sound_kind',
@@ -236,6 +238,19 @@ async function measured<T>(work: () => Promise<T>) {
   }
   const { user } = process.threadCpuUsage(cpu);
   return { result: await running, ms: user / 1000, mb: most - before };
+}
+
+/** Counts how often something is unpacked from now on; the caller ends it with `vi.unstubAllGlobals()`. */
+function countUnpacking(): () => number {
+  let opened = 0;
+  class Counting extends DecompressionStream {
+    constructor(format: CompressionFormat) {
+      super(format);
+      opened += 1;
+    }
+  }
+  vi.stubGlobal('DecompressionStream', Counting);
+  return () => opened;
 }
 
 describe('files made to cost', () => {
@@ -285,6 +300,52 @@ describe('files made to cost', () => {
     }
   });
 
+  it('60 packed tags before a sound of any kind: the file ends at the third, at most two are unpacked (F-TAS3-4)', async () => {
+    const tag = packedTag(1_400_000);
+    const tags = times(60, tag);
+    expect(tags.length).toBeLessThan(100_000);
+    // With room between them, which the parser passes over.
+    const spaced = times(60, cat(tag, [0, 0, 0, 0]));
+    const files: [string, Uint8Array][] = [
+      ...FIXTURES.map((name): [string, Uint8Array] => [name, cat(tags, fixture(name))]),
+      ['beep.webm, spaced', cat(spaced, fixture('beep.webm'))],
+      ['beep.mp3, spaced', cat(spaced, fixture('beep.mp3'))],
+    ];
+    for (const [what, bytes] of files) {
+      const unpacked = countUnpacking();
+      try {
+        const { result, ms, mb } = await measured(() => outcome(bytes));
+        expect(result, what).toBe('sound_kind');
+        expect(unpacked(), what).toBeLessThanOrEqual(2);
+        expect(ms, what).toBeLessThan(MAX_WORK_MS);
+        expect(mb, what).toBeLessThan(60);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+  });
+
+  it('a file that starts with one tag or two is read as before, and its tags are unpacked', async () => {
+    const tag = packedTag(2000);
+    const unpacked = countUnpacking();
+    try {
+      expect(await outcome(cat(tag, tag, fixture('beep.webm')))).toBe('audio/webm 2');
+      expect(unpacked()).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    // The recorded MP3 has a tag of its own.
+    expect(await outcome(fixture('beep.mp3'))).toBe('audio/mpeg 2');
+    expect(await outcome(cat(tag, fixture('beep.mp3')))).toBe('audio/mpeg 2');
+    expect(await outcome(cat(tag, tag, fixture('beep.mp3')))).toBe('sound_kind');
+    for (const name of ['beep.ogg', 'beep.mp4', 'beep.wav'] as const) {
+      const alone = await outcome(fixture(name));
+      expect(alone).toMatch(/^audio\//);
+      expect(await outcome(cat(tag, tag, fixture(name))), name).toBe(alone);
+      expect(await outcome(cat(tag, tag, tag, fixture(name))), name).toBe('sound_kind');
+    }
+  });
+
   it('recordings read beside costly files are all taken', async () => {
     const recording = webm({ seconds: 60, blockBytes: 80 });
     const costly = pad(HEAD, MAX_SOUND_BYTES, [0xec, 0x80]);
@@ -331,6 +392,28 @@ describe('a length that lies', () => {
     expect(await outcome(wavOf({ format: 0x11, bits: 4, align: 256, fact: 100 }, 400_000))).toBe(
       'audio/wav 100',
     );
+  });
+
+  it('a WAV with a second format is refused: its bytes are counted at the rate of one, and a player may take the other (F-TAS3-5)', async () => {
+    // 8 bits, one channel, 8 kHz; and 32 bits, eight channels, 192 kHz.
+    const quiet = FMT;
+    const loud = chunk(
+      'fmt ',
+      cat(little(1 | (8 << 16)), little(192_000), little(6_144_000), little(32 | (32 << 16))),
+    );
+    const second = chunk('fact', cat(little(8000)));
+    const sound = chunk('data', new Uint8Array(1_400_000).fill(128));
+    // One format: 175 seconds, whatever `fact` says.
+    expect(await outcome(riff(quiet, second, sound))).toBe('sound_long');
+    expect(await outcome(riff(loud, second, sound))).toBe('audio/wav 1');
+    const two: [string, Uint8Array][] = [
+      ['after the sound', riff(quiet, second, sound, loud)],
+      ['before the sound', riff(quiet, loud, second, sound)],
+      ['the other way round', riff(loud, second, quiet, sound)],
+      ['the same twice', riff(quiet, quiet, DATA)],
+    ];
+    for (const [what, file] of two) expect(await outcome(file), what).toBe('sound_kind');
+    expect(await outcome(riff(quiet, DATA))).toBe('audio/wav 1');
   });
 
   it('a WAV that holds compressed sound cannot be measured', async () => {

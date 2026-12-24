@@ -1,7 +1,8 @@
 // Timing (TAS3S08): while the provider works, a call holds no place of the workspace's database work
 // (`tenantWorkInUse`) and so no transaction, twenty people at once included; a request that is given up
-// ends the provider's call, and the counters are right. That storing a sound holds none either is in
-// `recordings.test.ts`, whose store can hang.
+// ends the provider's call, and the counters are right, and it keeps no recording, also when it is
+// given up after the provider answered. That storing a sound holds none either is in
+// `recordings-late.test.ts`, whose store can hang.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +15,7 @@ import { overrideFeatures } from '../permissions/support.ts';
 import type { Workspace } from '../procedures/support.ts';
 import { forgetSeconds, type Refusal, sendVoice, storedSeconds, usageNotes } from './calls.ts';
 import { recordingsOf, setKeeping } from './recordings-support.ts';
+import { seam, throughSeam } from './store-seam.ts';
 import { base64, wav } from './support.ts';
 
 const PEOPLE = 20;
@@ -173,6 +175,55 @@ describe('a request that is given up', () => {
       expect(res.status).toBe(503);
       expect(await recordingsOf(ws.tenantId)).toHaveLength(before);
     } finally {
+      await setKeeping(ws.tenantId, false);
+    }
+  });
+
+  it('given up after the provider answered, while the sound is stored: never whole, never listed', async () => {
+    const m = people[3] as (typeof people)[number];
+    await setKeeping(ws.tenantId, true);
+    seam.reset();
+    throughSeam();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      // Live: the same call, not given up, is kept and listed.
+      const one = app();
+      const kept = await sendVoice<{ kept: boolean }>('transcribe', ws as Workspace, m, LISTEN, {
+        app: one,
+      });
+      expect(kept).toMatchObject({ status: 200, data: { kept: true } });
+      const own = async () =>
+        (await recordingsOf(ws.tenantId)).filter((r) => r.userId === m.userId).map((r) => r.status);
+      expect(await own()).toEqual(['clean']);
+      expect(errors.mock.calls).toEqual([]);
+
+      const cancel = new AbortController();
+      seam.onWrite = async (_input, real) => {
+        cancel.abort();
+        await real();
+      };
+      const res = await sendVoice<{ kept?: boolean }>('transcribe', ws as Workspace, m, LISTEN, {
+        app: one,
+        signal: cancel.signal,
+      });
+      // Nobody is told `kept`, and one line says why.
+      expect(res.data?.kept).not.toBe(true);
+      expect(errors.mock.calls).toEqual([
+        [JSON.stringify({ msg: 'voice.keep_failed', code: 'given_up' })],
+      ]);
+      // Its row stays half-stored for the sweep and is in nobody's list.
+      expect((await own()).sort()).toEqual(['clean', 'uploading']);
+      const list = await sendVoice<{ recordings: unknown[] }>(
+        'recordingList',
+        ws as Workspace,
+        m,
+        {},
+        { app: one },
+      );
+      expect(list.data.recordings).toHaveLength(1);
+    } finally {
+      errors.mockRestore();
+      seam.reset();
       await setKeeping(ws.tenantId, false);
     }
   });

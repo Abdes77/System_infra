@@ -45,7 +45,7 @@ export interface SpokenSound {
   lang: string;
 }
 
-type NotKeptCode = 'no_member' | 'no_store' | 'quota' | 'late' | 'gone';
+type NotKeptCode = 'no_member' | 'no_store' | 'quota' | 'late' | 'given_up' | 'gone';
 
 /** Why a sound was not kept: the code and nothing else. */
 class NotKept extends Error {
@@ -66,12 +66,13 @@ interface Limit {
 
 /**
  * Stores the sound when the workspace keeps recordings; true once it is whole and listed. It never
- * throws and ends within `limitMs`: a text heard is answered whatever becomes of its sound.
+ * throws and ends within `limitMs`: a text heard is answered whatever becomes of its sound. A call
+ * its caller gave up (`signal`) keeps nothing: nobody would be told `kept`.
  */
 export async function keepRecording(
   ctx: TenantContext,
   sound: SpokenSound,
-  limitMs = KEEP_LIMIT_MS,
+  { limitMs = KEEP_LIMIT_MS, signal }: { limitMs?: number; signal?: AbortSignal | undefined } = {},
 ): Promise<boolean> {
   const over = new AbortController();
   // The clock is asked too: in a process that stood still, work can go on before the timer rings.
@@ -79,6 +80,7 @@ export async function keepRecording(
   const limit: Limit = {
     signal: over.signal,
     check: () => {
+      if (signal?.aborted) throw new NotKept('given_up');
       if (over.signal.aborted || Date.now() >= endsAt) throw new NotKept('late');
     },
   };

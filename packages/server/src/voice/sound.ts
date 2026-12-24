@@ -6,12 +6,14 @@
 // A length a header claims can be a lie. Compressed sound with more bytes than its claimed seconds
 // can hold is refused here, and a WAV counts at least as long as its bytes play; the rest shows when
 // the provider measures the sound. A file with two sound tracks is refused: which one is heard is
-// the provider's choice, and only one of them was measured.
+// the provider's choice, and only one of them was measured. So is a WAV with two formats: which
+// one its bytes are played at is the player's choice.
 //
 // The parser works in memory without a pause, and some made-up files of the allowed size keep it
 // busy for several seconds. So it reads through `TurnBlob`, which lets the other requests of the
 // process run in between and ends the work after `MAX_READS` pieces (the same on every machine) or
-// `MAX_WORK_MS` of its own time.
+// `MAX_WORK_MS` of its own time. It also ends a file that starts with more than `MAX_TAGS` ID3 tags:
+// the parser unpacks each with an allowance of its own, whatever kind of sound follows them.
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { fileTypeFromBuffer } from 'file-type';
 import { type IFormat, parseBlob, TrackType } from 'music-metadata';
@@ -35,6 +37,14 @@ const MAX_WORK_MS = 700;
 const MIN_TURNS = 14;
 /** How long the parser works before the other requests get their turn. */
 const TURN_MS = 5;
+/**
+ * The ID3 tags a file may start with, before any kind of sound; an MP3 commonly has one. Each may
+ * unpack to `MAX_SOUND_BYTES`, and a file of 90 KB with 60 of them held 150 MB.
+ */
+const MAX_TAGS = 2;
+/** The bytes of the head of an ID3 tag and of a chunk of a WAV, each read as a piece of its own. */
+const TAG_HEAD_BYTES = 10;
+const CHUNK_HEAD_BYTES = 8;
 
 /** `sound_kind`: no sound we take. `sound_long`: too many bytes or seconds. `sound_empty`: nothing to hear. */
 export type SoundErrorCode = 'sound_kind' | 'sound_long' | 'sound_empty';
@@ -141,6 +151,8 @@ class TurnBlob extends Blob {
   readonly #wav: boolean;
   readonly #stop: AbortController;
   #reads = 0;
+  #tags = 0;
+  #formats = 0;
   #turns = 0;
   #worked = 0;
   #since = performance.now();
@@ -169,8 +181,27 @@ class TurnBlob extends Blob {
     this.#stop.signal.throwIfAborted();
     // A copy: `slice` of a Buffer, which base64 is read into, would give all of its memory.
     const read = new Uint8Array(this.#bytes.subarray(start, end));
+    if (this.#oneTooMany(read)) this.#stop.abort();
+    this.#stop.signal.throwIfAborted();
     if (this.#wav) hideTag(read);
     return read.buffer;
+  }
+
+  /**
+   * Whether this piece is a head the file has too many of: one more ID3 tag at its start than
+   * `MAX_TAGS`, or the second format of a WAV (the length is counted at the rate of one format, and a
+   * player may take the other).
+   */
+  #oneTooMany(head: Uint8Array): boolean {
+    if (head.length === TAG_HEAD_BYTES && named(head, 'ID3')) {
+      this.#tags += 1;
+      return this.#tags > MAX_TAGS;
+    }
+    if (this.#wav && head.length === CHUNK_HEAD_BYTES && named(head, 'fmt ')) {
+      this.#formats += 1;
+      return this.#formats > 1;
+    }
+    return false;
   }
 
   /** Only the time between two pauses counts: a busy server refuses nobody's sound. */
@@ -183,6 +214,10 @@ class TurnBlob extends Blob {
     this.#since = performance.now();
   }
 }
+
+/** Whether a piece begins with these letters. */
+const named = (head: Uint8Array, name: string): boolean =>
+  [...name].every((letter, i) => head[i] === letter.charCodeAt(0));
 
 /**
  * Gives the head of an ID3 chunk (eight bytes) another name, so the parser passes over the chunk. A
