@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
-  "current": {
-    "id": "T15DS10",
-    "phase": "review",
-    "attempt": 1,
-    "base": "20fa276b6b67eff52788416d0df3970948637f53",
-    "issued": false,
-    "issued_at": "2026-12-24T07:05:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15DS01": {
       "status": "done",
@@ -88,8 +79,12 @@
       "review": "applied"
     },
     "T15DS10": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:00:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15DS11": {
       "status": "todo",
@@ -126,5 +121,5 @@
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
   "runner_started_at": "2026-12-23T07:22:03Z",
-  "reason": "merge 3 (main) before T15DS11"
+  "reason": "merge 3 (main), then T15DS08b"
 }
