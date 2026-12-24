@@ -1619,7 +1619,8 @@
         "plan": "Plan",
         "billing": "Billing",
         "audit": "Audit",
-        "usage": "Usage"
+        "usage": "Usage",
+        "health": "Health"
       }
     },
     "overview": {
@@ -2488,6 +2489,58 @@
         "not_found": "This alert no longer exists.",
         "alert_resolved": "This alert was resolved in the meantime. The list shows the newest state.",
         "isolation_running": "An isolation check is already running. Its result comes into the list below by itself."
+      }
+    },
+    "healthTab": {
+      "period": "Period",
+      "days_one": "Last {{count}} day",
+      "days_other": "Last {{count}} days",
+      "loading": "Loading the health...",
+      "failed": "The health could not be loaded.",
+      "closed": "This customer is closed. What stands here is its last measurement; a closed customer is not measured again.",
+      "none": {
+        "title": "Not measured yet",
+        "text": "Customers are measured about every 15 minutes. The state, its reasons and the figures stand here after the first measurement."
+      },
+      "measuredAt": "Measured {{time}} UTC",
+      "lastActive": "Last active on {{day}}",
+      "neverActive": "No activity recorded",
+      "noReasons": "Nothing stands against it.",
+      "reasonsLabel": "Why",
+      "reason": {
+        "errors_high_one": "Many server errors: {{formatted}} in the last 7 days.",
+        "errors_high_other": "Many server errors: {{formatted}} in the last 7 days.",
+        "jobs_failing_one": "Background jobs fail: {{formatted}} open failed job.",
+        "jobs_failing_other": "Background jobs fail: {{formatted}} open failed jobs.",
+        "near_limit": "Close to a limit: {{metric}} is at {{value}} of {{limit}}.",
+        "inactive": "Not in use: there has been no activity for a long time.",
+        "unreadable": "The data of this customer could not be read at the last measurement."
+      },
+      "figures": "Figures of the last measurement",
+      "figure": {
+        "calls": "API calls, 7 days",
+        "errors": "Server errors, 7 days",
+        "emails": "Emails, 30 days",
+        "aiTokens": "AI tokens, 30 days",
+        "records": "Records",
+        "seats": "Seats",
+        "storage": "Storage",
+        "failedJobs": "Open failed jobs",
+        "configVersion": "Configuration version"
+      },
+      "notMeasured": "Not measured",
+      "jobs": {
+        "title": "Open failed jobs",
+        "loading": "Loading the failed jobs...",
+        "failed": "The failed jobs could not be loaded.",
+        "none": "No open failed jobs",
+        "noneText": "A job of this customer that fails for good stands here until it runs again or is discarded.",
+        "line_one": "Failed {{time}} UTC after {{count}} attempt",
+        "line_other": "Failed {{time}} UTC after {{count}} attempts",
+        "newest_one": "Only the newest {{count}} is shown.",
+        "newest_other": "Only the newest {{count}} are shown.",
+        "all": "All background jobs",
+        "who": "The failed jobs themselves are seen by staff with the permission “{{permission}}”."
       }
     }
   },

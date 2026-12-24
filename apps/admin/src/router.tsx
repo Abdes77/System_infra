@@ -1,5 +1,5 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
-// `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
+// `/tenants`, `/tenants/<id>?tab=&days=&run=`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
 // `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`,
 // and the pages of `views/care/routes.tsx` (`/alerts`).
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
@@ -28,6 +28,7 @@ import { templateQuery, templateVersionsQuery } from './routes/templates/queries
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
 import { careRoutes } from './views/care/routes';
+import { validateTenantSearch } from './views/care/tenant-tabs';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
@@ -111,6 +112,7 @@ const tenantsRoute = createRoute({
 const tenantRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/tenants/$tenantId',
+  validateSearch: validateTenantSearch,
   // The plan and billing tabs draw `overrides.get` and the plans; they load with the tenant.
   gcTime: 0,
   loader: ({ params }) =>

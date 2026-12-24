@@ -4,7 +4,8 @@
 //   vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
 //
 // then names its answers with `staffApi` and draws the page with `renderStaff`. A view alone needs
-// no API: `mount` draws it.
+// no API: `mount` draws it. `renderStaffOverFetch` draws a page on the real client instead, for
+// the proof that an action really sends its request.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { act } from 'react';
@@ -111,11 +112,11 @@ export const after =
  * The console at `address`: the real router with the app's own `queryClient`, each time loaded
  * afresh, so the cache and the router start empty. Call `staffApi` first.
  */
-export async function renderStaff(address: string) {
+export async function renderStaff(address: string, fetcher?: typeof fetch) {
   vi.resetModules();
   held.__APP_ENV__ = 'production';
   // The platform's design is read without the oRPC client; there is no server to ask.
-  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', fetcher ?? (async () => new Response(null, { status: 404 })));
   window.history.pushState({}, '', address);
   const { router } = await import('../src/router');
   const { emitUnauthenticated, queryClient } = await import('../src/api');
@@ -135,5 +136,53 @@ export async function renderStaff(address: string) {
       queryClient.clear();
       vi.unstubAllGlobals();
     },
+  };
+}
+
+/** One request that the real client sent: its method, the procedure's path and the input. */
+export type SentRequest = { method: string; path: string; input: unknown };
+
+/**
+ * The console at `address` on the REAL client of `src/api.ts`, with `fetch` faked under its link
+ * (board order 160: a client that is faked as a whole does not see that nothing was sent). A test
+ * file of this kind does not fake `@orpc/client`. `answers` and `permissions` as for `staffApi`;
+ * an answer that is an `Error` with a `code` is sent as that refusal. `requests` are the calls of
+ * the staff API as they were sent, in their order.
+ */
+export async function renderStaffOverFetch(
+  address: string,
+  answers: Answers = {},
+  permissions?: string[],
+) {
+  const staff = staffApi(answers, permissions);
+  const requests: SentRequest[] = [];
+  const fetcher = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const request = new Request(input, init);
+    const path = /\/api\/rpc\/(.+)$/.exec(new URL(request.url).pathname)?.[1];
+    if (!path) return new Response(null, { status: 404 });
+    const body = await request.text();
+    const sent = body === '' ? undefined : (JSON.parse(body) as { json?: unknown }).json;
+    requests.push({ method: request.method, path, input: sent });
+    const json = (value: unknown, status = 200) =>
+      new Response(JSON.stringify({ json: value }), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    try {
+      return json(await call(path.replaceAll('/', '.'), sent));
+    } catch (error) {
+      const { code, data } = error as { code?: unknown; data?: unknown };
+      if (typeof code !== 'string') throw error;
+      const status = code === 'UNAUTHENTICATED' ? 401 : code === 'FORBIDDEN' ? 403 : 409;
+      return json({ defined: true, code, status, message: code, data }, status);
+    }
+  };
+  const page = await renderStaff(address, fetcher as typeof fetch);
+  return {
+    ...page,
+    staff,
+    requests,
+    /** The requests of one procedure, `group/procedure`. */
+    sent: (path: string): SentRequest[] => requests.filter((r) => r.path === path),
   };
 }
