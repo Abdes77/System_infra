@@ -516,7 +516,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TS10B: chain a, since 2026-12-22T23:11Z
 - TS10S: chain a, since 2026-12-22T21:17Z
 - TS6B: chain a, since 2026-12-22T21:17Z
-- TS6C: chain a, since 2026-12-22T21:17Z
+- TS6C: chain e, since 2026-12-24T21:50Z
 - TS6D: chain a, since 2026-12-22T21:17Z
 - TS6E: chain a, since 2026-12-22T23:11Z
 - TS7B: chain a, since 2026-12-22T23:10Z
