@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:02:25Z",
   "runner": "01Mqro976GX6bw2K7HWqg7i7",
   "lean": true,
-  "current": {
-    "id": "TUI09S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "68df22623e9bf52f2984f1330c77dcd2a489605d",
-    "issued": false,
-    "issued_at": "2026-12-24T02:19:32Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI09S01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TUI09S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:48:05Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI09S05": {
       "status": "todo",
@@ -126,5 +121,6 @@
     "TUI09S19"
   ],
   "watchdog": "trig_01HJH9MDiamHTFXoEdTGRYHh",
-  "runner_started_at": "2026-12-23T21:02:29Z"
+  "runner_started_at": "2026-12-23T21:02:29Z",
+  "reason": "brief changes from the board, applied between two steps"
 }

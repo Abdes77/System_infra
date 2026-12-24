@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@erp/ui';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { Removal } from './useDelete.ts';
 
 /** Label fields whose stored value reads as a name; an id, a key or a day does not. */
@@ -23,6 +23,15 @@ function nameOf(type: ResolvedRecordType, row: RecordRow, lang: string): string 
   const value = field && NAMING.has(field.type) ? row.values[field.id] : undefined;
   if (typeof value === 'number' || (typeof value === 'string' && value)) return String(value);
   return pickText(type.name, lang);
+}
+
+function onConnection(changed: () => void): () => void {
+  window.addEventListener('online', changed);
+  window.addEventListener('offline', changed);
+  return () => {
+    window.removeEventListener('online', changed);
+    window.removeEventListener('offline', changed);
+  };
 }
 
 export function DeleteDialog({
@@ -36,6 +45,19 @@ export function DeleteDialog({
 }) {
   const { t, i18n } = useTranslation('records');
   const { held, deleting, refusal } = removal;
+  const online = useSyncExternalStore(
+    onConnection,
+    () => navigator.onLine,
+    () => true,
+  );
+  const content = useRef<HTMLDivElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  // The pressed button goes off, and the dialog holds the Tab key only while the focus is on
+  // something in it that takes focus.
+  useEffect(() => {
+    if (deleting) content.current?.focus();
+    else if (refusal) cancel.current?.focus();
+  }, [deleting, refusal]);
   if (!held) return null;
   // After these a second try with the same row cannot succeed.
   const final = refusal !== null && refusal !== 'offline' && refusal !== 'other';
@@ -50,6 +72,7 @@ export function DeleteDialog({
       }}
     >
       <DialogContent
+        ref={content}
         showCloseButton={false}
         data-slot="detail-delete-dialog"
         onCloseAutoFocus={(e) => {
@@ -68,8 +91,15 @@ export function DeleteDialog({
             {t(`detail.deleteRefused.${refusal}`)}
           </p>
         ) : null}
+        {/* The runtime waits with a write that lost its connection and sends it again by itself. */}
+        {deleting && !online ? (
+          <p role="status" data-slot="detail-delete-waiting" className="text-sm">
+            {t('detail.deleteWaiting')}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button
+            ref={cancel}
             type="button"
             variant="outline"
             data-slot="detail-delete-cancel"

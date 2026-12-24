@@ -567,6 +567,7 @@
       "deleteWarning": "This cannot be undone here.",
       "deleteCancel": "Cancel",
       "deleting": "Deleting…",
+      "deleteWaiting": "No connection. The record is deleted as soon as the connection is back.",
       "deleted": "Deleted.",
       "deleteRefused": {
         "referenced": "Other records still point at this one, so it cannot be deleted.",

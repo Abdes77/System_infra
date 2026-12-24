@@ -185,6 +185,8 @@ describe('detail block: delete', () => {
     expect(confirm()?.disabled).toBe(true);
     expect(confirm()?.textContent).toBe('Deleting…');
     expect(cancel()?.disabled).toBe(true);
+    // Both buttons are off: the focus is on the dialog, so Tab does not leave it.
+    expect(document.activeElement).toBe(dialog());
     expect(emit).not.toHaveBeenCalled();
 
     await act(async () => answer.done());
@@ -209,6 +211,7 @@ describe('detail block: delete', () => {
     await until(refusal);
     expect(refusal()).toBe('Other records still point at this one, so it cannot be deleted.');
     expect(confirm()?.disabled).toBe(true);
+    expect(document.activeElement).toBe(cancel());
     expect(block()?.textContent).toContain('Item 7');
     expect(emit).not.toHaveBeenCalled();
     expect(reread).not.toHaveBeenCalled();
@@ -257,6 +260,23 @@ describe('detail block: delete', () => {
     expect(block()?.textContent).toContain('Item 7');
     await click(confirm());
     await until(() => removes.length === 2);
+    await act(async () => answer.done());
+    await until(() => block()?.textContent === 'Deleted.');
+  });
+
+  it('says that the delete waits when the connection goes while it runs', async () => {
+    await show();
+    await start();
+    const waiting = () => q('[data-slot="detail-delete-waiting"]')?.textContent;
+    expect(waiting()).toBeUndefined();
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await act(async () => window.dispatchEvent(new Event('offline')));
+    expect(waiting()).toBe(
+      'No connection. The record is deleted as soon as the connection is back.',
+    );
+    online.mockReturnValue(true);
+    await act(async () => window.dispatchEvent(new Event('online')));
+    expect(waiting()).toBeUndefined();
     await act(async () => answer.done());
     await until(() => block()?.textContent === 'Deleted.');
   });
