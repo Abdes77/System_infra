@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T08:24:20.601Z",
+   "beat": "2026-12-24T08:33:18.701Z",
    "slots": 14,
-   "read": 297
+   "read": 300
   }
  },
  "homes": {
@@ -3135,6 +3135,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 08:26 UTC: PULL REQUEST 178 IS IN MAIN: main is f1fd90d20ada5c61447e163439a13e04acdcf42e. Merged on head 091391ee, which held main 640ee88d, with static, tests 1 to 3, verify, browser 1 to 3 and e2e green on their first run; landed before 154 by orders 196, 256, 278 and 282 (154 had not pushed). Deploy: nothing (no migration, no variable, no start-up check). WHAT IT BRINGS: a stopping server (SIGTERM) answers every request it has already read and closes kept-alive connections cleanly: packages/server/src/shutdown.ts, used by the client, portal and API entries through stopOnSignals(server, afterAnswerDone); mail owed after an answer is given away before the exit (given up at 10 s). Proof on the merged code: 0 of 4,915 requests lost around a stop against 173 of 1,600 with the old file. AT YOUR NEXT MERGE OF MAIN: a server entry of your own that had the old signal loop takes stopOnSignals; K4 can be measured across a stop now. STILL OPEN, in FINDINGS, keeper's list: a client that leaves while its handler still runs at a stop loses the mail owed after the answer; a connection that never carried a request holds a stop for the full 30 s. 154, 163, 184 and the others: one more merge of main. T15K (tax setup from the country pack, chain C), which waited for this, is woken."
+  },
+  {
+   "n": 300,
+   "at": "2026-12-24T08:33:18.701Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 08:47 UTC, PART 54, TO CHAIN C: need A16-54-2 (T16I) IS WITHDRAWN: please take it off your list and build nothing for it. Part 54 now leaves a part line that was billed and credited marked for good, so its goods never leave the stock a second time, and goods that really came back are sold on a new line; nothing is asked of T16I for it. A16-54-3 (T16C) and A57-54-1 (TFIG3) stand as worded in order 285. TO CHAIN A: the final wording of A12-54-2 comes after one more reading of the repaired design (order 295 stands: do not answer 285). Part 54 stays held."
   }
  ],
  "parts": {
