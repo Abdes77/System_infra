@@ -36,6 +36,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
 | `packages/experiment-rules` | the arithmetic of tests of everything: how far a version is ahead, the verdict, the limits on acts, which version acts and what a test does next (track TAB7, "Tests of everything" below) | pure (no app or package imports it yet) |
+| `packages/intake` | understanding tables: column kinds, header matching, the import plan, its transforms and the proposal by rules (track TIMPK, section 6j) | pure (browser and server; no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -57,6 +58,7 @@ ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 ledger        -> (none)
 purchasing    -> (none)
+intake        -> money             (track TIMPK, section 6j)
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -121,8 +123,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   imports it yet (tracks T15K and T15I are the first).
 - `packages/country-packs` imports only `@erp/money` and `@erp/tax`; `server`, `blocks`, `runtime` and
   `builder` may import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T14C); its
-  data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); no package
-  imports it yet (track T14K is the first).
+  data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); of these,
+  `server` imports it (track T14K).
 - `packages/ledger` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T18P); no package
   imports it yet (track T18L is the first).
@@ -134,6 +136,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/intake` imports only `@erp/money` of the workspace (not even `@erp/script-sdk`) and, outside it,
+  `zod`, `date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`; no
+  package may import it yet, only `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`
+  (track TIMPK); TIMPS adds `server`.
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
@@ -579,6 +585,8 @@ on `key where resolved_at is null` lets one open alert exist per key) and `platf
 the daily sweep). Migration `platform/1205_fleet_staff_permissions.sql` adds the staff permissions
 `fleet.read` and `alerts.manage` to the `owner` and `support` rows of `staff.roles` (idempotent,
 bumps `version`). Details in the section "The fleet tick, health and alerts (track T11D)" at the end.
+
+Track T11F (data lifecycle; section 13, "Data lifecycle") adds five platform tables (migration `1130_lifecycle_ops.sql`; nothing for `erp_client`, `select, insert, update` restated for `erp_admin`): `platform.tenant_operations` (one row per deletion or export of a tenant; at most one open row per tenant and kind), `platform.tenant_retention` (staff's `closed_keep_days`, at least 30, and `audit_keep_years`, at least 7; goes with its tenant), `platform.retained_archives` (one row per retained file; outlives the tenant), `platform.deletion_certificates` (one row per deleted tenant) and `platform.archive_runs` (one row per archived month part of one tenant database). The migration `1135_purge_batch.sql` adds two `SECURITY DEFINER` functions owned by `erp_migrator`, `execute` for `erp_admin` only (`docs/contracts/tenancy.md` §1.7, §2.5): `tenant_fn.purge_order()` lists the tables of schema `tenant` in an order that empties a table before the one it references, and `tenant_fn.purge_tenant_batch(tenant, table, limit)` deletes at most `limit` (1 to 10,000) rows of one tenant from one such table. `tenant_fn.purge_tenant` is unchanged.
 
 ### The registry of tenant databases and schema `hosting` (track TS6A)
 
@@ -1441,8 +1449,8 @@ need (starter chart of accounts, tax codes with dated rates, tax returns, invoic
 e-invoice formats, exports, fiscal-year, date, number and currency defaults). Packs are reviewed data that
 ship with the code and change by a commit with its tests, never from the database; the tax regimes they
 choose (`eu_vat`, `us_sales_tax`) are code in `@erp/tax`. There is no fallback pack: a country without a pack
-answers `no_pack`. The package is not used by the app yet and holds no real country (T14S adds Sweden and the
-EU layer, T14U the United States, T14K the tenant side). `packages/country-packs` (`@erp/country-packs`) is
+answers `no_pack`. The server uses the package (section "Country packs in a workspace (track T14K)" at the end);
+it holds Sweden with the EU layer (T14S) and the United States (T14U). `packages/country-packs` (`@erp/country-packs`) is
 pure and browser-safe (no clock, no random number, no I/O, no Node module), has `"sideEffects": false`, two
 entries (`exports` has `"."`, file `src/index.ts`, and `"./testing"`, file `src/testing.ts`) and the workspace
 dependencies `@erp/money` and `@erp/tax` only. What it answers is deeply frozen data. Money is whole minor
@@ -1547,7 +1555,7 @@ Files: `packs/eu/pack.json` and `tax.json` (the layer); `packs/se/pack.json`, `t
 pack in the `PACKS` line (deep-frozen); the registry then merges `eu` into `se`.
 
 - `eu` is a layer, not a country pack: `se` has `extends: ['eu']`, so `listPacks()` answers `['se']` and the layer's mentions and reports (`ec-sales-list`) come with it. Its `tax.json` is `{ regime, foreign }`: the foreign member states' dated rates, with rate classes `standard`, `reduced`, `reduced2` and `super_reduced`. It holds no codes of its own; `findTaxCode` synthesizes the one-stop-shop codes `OSS_<CC>_<ABBR>` from `foreign`.
-- Codes of `se`: sales `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O`; fourteen purchase codes such as `PEG25` (kind `eu_goods`), with the kinds `eu_goods`, `eu_services`, `non_eu_services`, `domestic_reverse_goods`, `domestic_reverse_services` and `import`. Each has one row from 2000-01-01. The temporary food VAT cut is a re-coding of products by part 15 and T14K, not a rate row.
+- Codes of `se`: sales `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O`; fourteen purchase codes such as `PEG25` (kind `eu_goods`), with the kinds `eu_goods`, `eu_services`, `non_eu_services`, `domestic_reverse_goods`, `domestic_reverse_services` and `import`. Each has one row from 2000-01-01. The temporary food VAT cut is a re-coding of products by part 15, not a rate row.
 - `se-bas`: 96 accounts for limited companies, roles, tax accounts, the OSS accounts (2619 output VAT, 3106 sales) and the class report lines. Names are ours; numbers and groups are BAS's.
 - `se-vat-return`: the 23 boxes of SKV 4700, `whole_units_toward_zero`, box 49 a formula. OSS figures are outside it; T18V leaves `OSS_*` out. `ec-sales-list` comes from the layer.
 - Mentions: the layer's `eu-reverse-charge`, `eu-intra-goods` and two more, then `se-f-skatt` and `se-reverse-charge`.
@@ -1834,6 +1842,72 @@ The tests (`pnpm test packages/ads-signals`):
   compared under happy-dom, under node and in two child processes with another time zone and locale.
 - `imports.test.ts`, `source.test.ts` and `surface.test.ts` guard the imports, the allowed operations and
   the exported names.
+
+## 6j. Understanding tables (track TIMPK)
+
+The design is `docs/design/part-40.md` (14.1 and 14.3). `packages/intake` (`@erp/intake`) takes the tables a
+file or a source holds and says what is in them and how they could become records. It is pure and browser-safe
+(no Node module, no clock, no randomness, no I/O), has `"sideEffects": false`, one entry (`src/index.ts`, 13
+values, `test/surface.test.ts`) and imports only `@erp/money` of the workspace; its packages are `zod`,
+`date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`. No app or
+package imports it yet, so nothing changes for people using the app. The data goes one way: columns (a
+`SourceTable`) -> profiles -> matches -> plan -> rows. The types are all in `src/types.ts`; a `Cell` is a text
+or `null`.
+
+- `assertTable(table)`: throws a `TypeError` naming the first broken rule of the table shape (column names not
+  empty and not repeated, every row as long as the columns, every cell a text or `null`); the message holds no
+  cell.
+- `detectColumns(table, { sampleRows })`: one `ColumnProfile` per column (kind, confidence, format, at most five
+  examples), judged on the cells alone, at most 1,000 filled cells spread evenly over the table unless
+  `sampleRows` says otherwise. The narrow kinds are tried first. Yes/no, addresses, telephone numbers, dates,
+  numbers and amounts need 95 % of the sample; one cell over 255 characters or with a line break makes a text
+  column `longText`. A decimal or group sign the cells leave open is left out. Day or month first is not left
+  out: `format.date` is then day first and `format.dateAlternatives` lists every order that fits, so a caller
+  that reads `date` alone reads a guess.
+- `loadDictionary(languages)`: the headers of the named languages by concept (`dictionaries/en.json`,
+  `sv.json`), frozen; a language without a file adds nothing.
+- `normalizeHeader(text)`: lower case, accents folded, every run of anything but letters and digits one space,
+  trimmed.
+- `matchHeaders(profiles, target, dictionary)`: which field each column fills and why: the key or a label
+  (score 1), a concept of the dictionary (0.9), a misspelling of a key or label (at least 0.85 alike, scored
+  0.8 x the likeness), and for a column without a header alone the one free `email`, `phone` or `url` field of
+  its kind (0.6). A field goes to one column; a tie, a field that is not writable and a header that nobody
+  knows leave it open.
+- `rankTypes(profiles, targets, dictionary)`: the types by the mean score of the columns with data, best first,
+  ties in the order given.
+- `planSchema`: the zod shape of an `IntakePlan` (version 1), strict at every depth, with its limits (50
+  objects, 200 fields, 2,000 map entries, 524,288 bytes of JSON). The `path` of its errors holds the keys of
+  option maps, which are texts of cells, so nobody logs it.
+- `planIssues(plan, { tables, targets })`: what is wrong with a plan against the tables and the workspace, each
+  `{ path, code, level }` in the order of the plan; two codes are warnings (`required_not_mapped`,
+  `column_not_used`). Its paths hold no cell.
+- `loadOrder(plan)`: the sources in levels so that every reference points to an earlier level; a reference of
+  an object to itself is filled later. Objects in a cycle, and those that point to them, are one last level
+  without that promise; `planIssues` reports the cycle as an error.
+- `applyPlan(object, columns, row, { defaultCountry, defaultCurrency })`: one row under one object of a plan:
+  the values, the issues and whether the row is skipped. It runs the fourteen transforms of
+  `src/transforms.ts` and never throws for a plan that passed `planSchema` and any row. What it prepares is
+  cached by the `object` and `columns` passed, so both are read as fixed; a changed plan is passed as a copy.
+- `proposePlan({ tables, targets, dictionary, hints, types })`: a valid plan and the `open` questions, without
+  the AI. A table gets a type when its best score is at least 0.45 (`MIN_SCORE`) and at least 0.05 above the
+  second (`MIN_MARGIN`, both in `src/propose.ts`), also with every key, label and concept counted alike and
+  without a bare `Name` column. `types` (table name to the `typeKey` of a target) gives a table its type, so
+  that a caller that knows it does not write the rules again; an unknown one is reported open as
+  `type_unknown` with `given`. A date whose order cannot be told is mapped day first and listed open as
+  `date_order`: the caller asks before it imports. References, choices, currencies, dates, new fields (only with
+  `allowNewFields`) and the size of the plan follow from there.
+- `tableSignature(table)`: the normalized column names, sorted, one a line.
+- `signatureHash(signature)`: its SHA-256 in hexadecimal, so that a file seen before is known again.
+
+What stays open on purpose: a column that could be two things, full names in one column (rules do not split
+them), a type that no score settles, and references without one target. A question costs a person less than a
+wrong value. The package holds no word of a template (M15): targets, their labels and their concepts come from
+the caller, and the dictionaries hold general words.
+
+Tests (`pnpm test packages/intake`): fixed cases per part, 61 fixture tables (a third of each group held out)
+and 21 fresh tables made without sight of the code, generated rows and tables that must never throw, and hostile
+inputs (`test/edge.test.ts`). KPIs: KIMP2a (column kinds), KIMP2b (mapping by rules) and KIMP9 (never throws),
+computed by `pnpm exec tsx tools/kpi/intake.ts`.
 
 ## 7. Permissions
 
@@ -2451,6 +2525,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `money` (feature `money.entities`, grant `customize`) | `entities.list`, `entities.create`, `entities.update`, `entities.setArchived`, `entities.setDefault` |
 | `money` (feature `money.currencies`) | `currencies.list`, `rates.table` (any member, read; design part 14, 4.3) |
 | `money` (feature `money.currencies`, grant `customize`) | `currencies.set`, `rates.list`, `rates.set`, `rates.remove` (`rates.list` reads, the others change; design part 14, 4.3) |
+| `money` (feature `money.packs`) | `packs.list`, `packs.status`, `packs.defaults` (any member, read; design part 14, P10) |
+| `money` (feature `money.packs`, grant `customize`) | `packs.apply` (change: applies the shipped version of the country's pack to a legal entity; design part 14, P10) |
 | `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again) |
 | `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
 | `signin` (grant `manageMembers`) | `networkGet`, `networkSet` (the tenant's network allow-list, `tenant.network_policy`, docs/design/part-12.md, Q12.68 to Q12.70; both check `signin.network` in the handler: without the key and without a kept list `NOT_FOUND`, a kept list is read and saved also while the key is off; `networkGet` gives `cidrs`, `version` (0 without a list), `active` and the `address` the server sees; `networkSet` takes `cidrs` and the `version` read, refuses a support session with `FORBIDDEN`, a sign-in older than 15 minutes with `SIGNIN_REQUIRED` `reason: 'fresh'`, a stale version with `CONFLICT`, and with `VALIDATION` `too_many_ranges` (more than 50), `invalid_cidr` or `would_lock_out`; one `commitChange`, audit `signin.network_set`, event `signin.network_changed`; an empty list deletes the row) |
@@ -3152,7 +3228,11 @@ one row in that tenant's own audit log: action `staff_access.<access>`, object t
 staff member (no user id), detail `{ procedure, staffName }` (the procedure's path and the staff
 member's display name, left out when there is none; never an email, record value or input). One row
 per request and tenant. It fails closed: when the row cannot be written the call throws and nothing
-was read.
+was read. While a deletion of the tenant is `running` it refuses with `CONFLICT` `deletion_running`
+(`deletionRunning`, one lookup on `tenant_operations_open_idx`): a row written after the deletion kept
+the log's tail would be purged unkept. It looks before it writes the row and again after the row
+committed, so a database is handed out only for a row that a deletion claimed later still finds.
+The runners open the tenant themselves (`getTenantDb`).
 
 | Access | Procedures |
 | --- | --- |
@@ -3211,6 +3291,36 @@ Track T12H takes the staff API's reach into tenant databases away.
   field; totals over all types are shown only to a reader of all of every type. The name of an
   uploaded file is shown to nobody. Without the grant `customize` a reader sees no values of module
   settings, and of legal entities and manual rates only what every member reads elsewhere.
+
+### Data lifecycle (track T11F)
+
+What one tenant's deletion, export, audit archive and retention are built of (code: `packages/server-admin/src/lifecycle/`). The deletion itself is described in "## Deleting a tenant as an operation (track T11F)" at the end of this file, the export above in this section (`tenants.export`, operation of kind `export`); neither is repeated here.
+
+**The operations.** `platform.tenant_operations` holds one row per deletion or export. States: `queued` (due from `not_before`), `running` (held by a lease of 60 s), `done`, `failed` (with `error_code`), `cancelled`. A runner keeps its position in `cursor` and its counts in `progress`; every write of a holder matches only its own lease, so a staff cancel or a lease taken over stops the holder at its next checkpoint. A slice that throws keeps its lease and is tried again after it ended, from the last checkpoint; after 5 attempts the operation ends `failed`. A runner's `cleanup` (partial files, uploads, branches) runs when an operation ends `failed` or `cancelled`, also when nobody saw it end. Only a `queued` operation, or a `running` export, can be cancelled. Runners and parts are explicit lists in `lifecycle/index.ts`.
+
+**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest; each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
+
+**Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
+
+**Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (empty today; `docs/HOWTO.md`, "Keep a table after deletion").
+
+**Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment). Platform and sign-in rows are always read live. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
+
+**The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...` and `exports/<tenant>/<operation>.tar.gz` exist. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
+
+**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied`. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. `pnpm rehearse:archive` rehearses it under load.
+
+**Automatic deletion.** Only a tenant in status `closed` is deleted by itself (non-payment never is): `closed_keep_days` (30) after `closed_at`. The hourly `autoDeletions` makes a `queued` operation 7 days before (never due sooner than 7 days after its notice) and mails the notice to the billing user once; without a billing user or a usable address the operation notes `no_billing_user` and goes on without a mail. A staff cancel holds until the tenant is closed again; `lifecycle.setRetention` lengthens the time. Without an ops store (production without `OPS_S3_BUCKET`) the part makes no operation and sends no notice and reports `skipped: 'no_store'`: the deletion could not keep the audit rows and would end `no_store`.
+
+**Staff procedures** (eleven; `adminContract`, each with the feature `admin.core`):
+
+| Procedures | Permission |
+| --- | --- |
+| `lifecycle.retention`, `operations`, `certificate`, `archiveRuns` | `tenants.read` |
+| `lifecycle.archives` | `audit.read` |
+| `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
+
+The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report) and `deletion_due` (info, an automatic deletion within 7 days).
 
 ## 14. Client platform
 
@@ -3447,6 +3557,8 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
 
 Track T02B adds the migrations `0250_records_storage_state.sql` to `0254_record_counts.sql` and the online step `0250_records_split` (tenant by tenant, can be stopped and run again), rehearsed by `pnpm rehearse:split`; see section "Record storage and large lists (track T02B)", sub-sections 1 to 4, 7 and 11.
 
+Track T11F adds the migrations `1130_lifecycle_ops.sql` (platform) and `1135_purge_batch.sql` (tenant databases), both additive with no online step, and the rehearsal `pnpm rehearse:archive`: it archives and drops one month of 1,000 tenants under load and checks that no request fails and no save waits long (`docs/KPI_LOG.md`, KPI `T11F-KL5`); `pnpm kpi:lifecycle` measures `T11F-KL3` (deletion beside a large tenant), `KL4` (export) and `KL5`, with `--only <id>` for one.
+
 Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK.md`, "Set up the standby"). PostgreSQL 16 logical replication copies each primary into a standby database, which stays fenced from the application roles until a switch. Migrations `3100` (platform) and `3101` (tenant) add the schema `standby` (`heartbeat`, `state`, `beat()`). With `STANDBY_URLS` set, `pnpm db:migrate` refuses and `pnpm standby:migrate` (also the CI job `migrate`) migrates every standby before its primary, because a change of structure is not replicated. The watcher (`standby:watch`) beats, keeps parts, publication and sequences in step and calls a heartbeat while the lag is small. `standby:switch` fences the old primary, opens the standby, points the hosting targets of `tools/standby/targets.json` at it (`tools/deploy/regions.mjs` sets the region of a checkout) and rebuilds disposable state. The change feed (`feed.ticks`, `tenant.change_log`) is not copied (`STANDBY_SKIP`); its epochs are, and `feed:reset` raises them after a switch. The job queue is not copied either (the `pgboss` schema, `jobs.due`, `jobs.workers`): `jobs:rebuild` makes it again after a switch. `pnpm rehearse:standby` runs all of it on two private clusters.
 
 ## 16. Commands
@@ -3536,15 +3648,22 @@ The browser suite runs in the Chromium that `tools/e2e/browser.mjs` chooses for
 `playwright.config.ts`: with `E2E_BROWSER` unset (or `preinstalled`) the pre-installed
 `/opt/pw-browsers/chromium` of the build machine, where nothing is installed; with
 `E2E_BROWSER=bundled` the Chromium that `pnpm exec playwright install --with-deps chromium`
-installed. The workflow `.github/workflows/ci.yml` has three jobs: `verify` (whole history,
-`pnpm db:setup`, `pnpm db:migrate`, `pnpm verify`, and on pull requests into `main`
-`node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`),
+installed. The workflow `.github/workflows/ci.yml` splits `pnpm verify` over machines, each with
+the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
+(`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
+`node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
+`tests`, a matrix of three shards (`node tools/verify.mjs --only test --shard <n>/3`; Vitest's own
+`--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
+that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
+`deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
 `migrate` (pushes to `main` only, when the migrator secret is set) and `e2e` (PostgreSQL 16,
 `E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per pull request, and one on `main`, at a time).
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
-starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` refuses
-a `push` trigger that is not limited to `main` alone (`docs/DECISIONS.md`, "Final build, track
-TCI").
+starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds
+every workflow file to its reviewed copy in `tools/checks/ci-workflow/`, byte for byte, and refuses
+any other; its tests hold the copies to a literal of every key (steps, actions and versions,
+conditions, environments) and to the rules that say why, the `push` trigger limited to `main`
+alone (`docs/DECISIONS.md`, "Final build, track TCI") among them.
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
 skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
 `testIgnore`, no retry or filter flag in a script, no axe scan that leaves something out. An
@@ -3552,7 +3671,7 @@ exception is an entry of `tools/e2e-gate-allow.json` (file, test, form, reason, 
 empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks at acceptance
 (suite `e2e-gate:reviewed`) and on pull requests into `main`.
 
-Since track T01A (T01AS14, design part 1 section 2.11) the workflow has a fourth job, `deploy`
+Since track T01A (T01AS14, design part 1 section 2.11) the workflow has the job `deploy`
 (pushes to `main` only): it needs `verify`, `e2e` and `migrate`, shares the concurrency group
 `release-<ref>` with `migrate` (no cancelling, so two pushes never interleave a migration and a
 deployment), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
@@ -3560,7 +3679,7 @@ commit to both Vercel projects with the Vercel command line (`vercel@68.9.0`: `p
 `deploy --prebuilt`). It skips itself while the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
 `VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` are missing. Vercel's own Git deployment of
 `main` is off (`git.deploymentEnabled.main` false in both `vercel.json` files); checks
-`ci-workflow` and `deploy-config` hold both rules. The job runs no online step.
+`ci-workflow` (with the tests of its copies) and `deploy-config` hold both rules. The job runs no online step.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
@@ -4803,6 +4922,53 @@ of every stored file as `file_objects/<id>` and the count as `objects` in `manif
 row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
 the store before the purge; `deleteTenant` run again succeeds.
 
+**Files kept for a job.** A job that brings in a file for a person keeps it in `tenant.file_objects`
+under the kind `intake_file`, a kind of its own: no procedure lists, serves or attaches it, so
+nobody can use it before it is judged (design: `docs/design/part-40-settings.md` 4.2; code:
+`packages/server/src/kept-files/`). Nothing calls these functions yet. Each names the workspace, the
+person and the kind in its changes, and what each promises is:
+
+- `keepBytes(db, actor, { fileId, name, bytes })` stores the bytes under the id the caller gives.
+  The type comes from the bytes and must be the one the name's extension stands for, the name is
+  cleaned, size and SHA-256 are stored, and it works on a copy of the bytes. It answers `ok` or
+  `file_type`, `file_size`, `empty`, `taken`; the same call twice leaves one file, and bytes that
+  were judged, or of another file, are never replaced.
+- `scanKept(db, actor, fileId)` answers `clean`, `infected`, `failed` or `pending`. It compares size
+  and hash of the stored object first and asks the scanner outside a transaction. `infected`, and
+  `failed` (stored bytes that differ, or no verdict 24 hours after the row was made), remove the
+  bytes and set `deleted_at`; such a file is never usable again.
+- `releaseForAttach(tx, fileIds, userId)` runs inside the caller's change and turns that person's
+  clean, unattached kept files into kind `attachment` with `created_at = now()`; it answers how
+  many. The ordinary save of a record then claims them.
+- `takeBack(db, actor, fileIds)` turns released files that no record claimed back into kept files.
+- `dropKept(db, actor, fileIds)` marks the rows deleted and then removes the bytes; repeating it is
+  harmless, and it never touches a released file.
+- `storageLeft(ctx, db, add)` asks `quotaRefusal` for `storage.bytes` with the real sum of
+  `file_objects`, unscanned kept files included, not the daily figure. It reserves nothing.
+- `fetchLink({ url, hosts, maxBytes, timeoutMs })` fetches from a fixed host through the gate for
+  outgoing calls: `https`, port 443, exact host, an optional path prefix compared after parsing, no
+  redirect, no user name, no IP number, no private address, limits on bytes and time, status 200
+  only. It takes and sends no header of the caller, and the address is in no answer, error, log
+  line or audit entry. It answers the bytes or `not_allowed`, `refused`, `too_large`, `timeout`,
+  `unreachable`.
+
+The order is row, then bytes, then status. The row comes first, so there are never bytes without a
+row that `dropKept` can remove them by; its size and hash are written by the insert only, so every
+later write of that id puts the same bytes there. The status moves to `scanning` only after the
+bytes are stored, so the scanner is asked about stored bytes, and a status only moves on.
+
+A released file and a person's own upload are both a clean `attachment`. `takeBack` tells them apart
+by their times: the release writes `created_at` after the scan (`created_at > scanned_at`), a hand
+upload is created before its scan, and the file of a print output has no `scanned_at`. The release
+asks `scanned_at < now()`, which keeps that sign true.
+
+`files.sweep` asks for `kind = 'attachment'` and does not clean this kind: the caller removes its
+own files with `dropKept`. A released file that no record claims is swept like any unattached
+attachment, 24 hours after its release. Tests: `packages/server/test/kept-files/` (one file per
+part and `cuts.test.ts`, which stops the five functions that write at every step) and the attack
+cases in `packages/server/test/isolation/kept-files.test.ts`, which also pins that no file imports
+`fetchLink`, `keepBytes` or `releaseForAttach`.
+
 ### 24.10 The jobs
 
 All are defined in `packages/server/src/jobs/` (`registerRecordJobs()`, `registerFileJobs()`, both
@@ -4861,6 +5027,8 @@ store; `FILES_SCAN` (`guardduty` or empty for the EICAR stand-in); `FILES_DIR` (
 the stand-in off). Each is explained in `.env.example`. The two live checks run with
 `pnpm test:live files` (`packages/server/test/live/files.live.test.ts`, skipped without the bucket
 variables).
+
+Track T11F adds: `OPS_S3_BUCKET` and `OPS_S3_REGION` (default `eu-central-1`) select the S3 bucket of retained data and exports, with the owner's AWS key `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY` (secret; empty uses the host's own credentials); `OPS_DIR` (default `.tmp/ops`) and `OPS_SIGNING_SECRET` serve the local stand-in; `LIFECYCLE_TICKS=off` stops a staff worker running the lifecycle tick. Exports from a branch read `NEON_API_KEY` (secret), `NEON_PROJECT_ID` (or `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database) and `NEON_API_URL` (empty: Neon's API). Each is explained in `.env.example`.
 
 ### 24.14 Online steps
 
@@ -8237,6 +8405,68 @@ also prints KAD14 (31 of 31 operations); test files named after the modules, `te
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
 
+## Country packs in a workspace (track T14K)
+
+The design is `docs/design/part-14.md`, P10 to P12; the package `@erp/country-packs` is section 6f. This section says what the code does. A company here is a legal entity. Its pack is the pack of its country; there is no separate choice and no fallback. The server code is `packages/server/src/packs/`.
+
+**Table** `tenant.country_pack_entities` (migration `1420_money_country_packs`): one row per legal entity, key `(tenant_id, legal_entity_id)`, protected with `tenant_fn.protect`. It holds `pack_id`, `pack_version`, `parts` (part name to the pack version the part was last applied at), `applied_at`, `applied_by` and `version` (the row's own, raised by every apply that writes). The app roles have no `DELETE` (`docs/contracts/tenancy.md` §1.4): an applied pack is never taken back. There is no foreign key to the entity; code checks it. Its restore kind is `restore`, as for the entities.
+
+**Registry** (`packs/registry.ts`). `packRegistry()` is the registry of the shipped packs, created on first use and the same for every tenant. `usePackRegistryForTests` replaces it in a test; `@erp/server` does not export it. Rates and all other pack data are read live from this registry. The table records only which version was applied.
+
+**Reads** (`packs/index.ts`). `entityPack(db, entityId)` answers `{ ok: true, pack, applied }`, where `applied` is null when nothing, or another pack, was applied; or `{ ok: false, reason }` with `unknown_entity`, `no_country` or `no_pack`. `appliedPacks(db)` answers every row of the tenant, archived companies too.
+
+**The gate.** `requirePack(ctx, entityId, area)` is the one check before a document or entry of a company. The second argument is the entity's id. It answers `{ entity, pack, applied }`, or throws `NOT_FOUND` for an unknown id, or `VALIDATION` at `legalEntityId`, in this order:
+
+| Code | When |
+| --- | --- |
+| `entity_country_missing` | the company has no country |
+| `no_country_pack` | no pack for its country |
+| `not_in_pack` | the pack lacks a section the area needs: `invoicing` needs `tax` and `invoice`, `accounting` needs `chart`, `purchasing` needs `tax` |
+| `pack_not_applied` | no row of this pack, or a registered part of the area is not in `parts` |
+
+An older applied version passes, so an update never stops invoicing. The gate checks no feature key. It does not refuse an archived company; that is the caller's rule. It hands out the entity as stored, so the `name` of a default company nobody named is empty. Call it before `commitChange`, not inside it: it reads on a connection of its own. Inside a transaction use `appliedPackIn(tx, entityId)` of `packs/applied.ts`.
+
+**Appliers.** A part of a pack is installed by an applier: `definePackApplier({ part, areas?, apply })`. `packAppliers()` lists them in the order they run. `packs/appliers.ts` is the one file that imports every applier module, and `packs/index.ts` imports it, so every process knows the same list. The list is empty today: part 15 adds `tax` (T15K), part 18 `chart` (T18L). `areas` names the areas that need the part.
+
+The contract of `apply(tx, ctx, entity, pack)`:
+
+- It writes only through `tx`, so a throw leaves nothing behind. This is a rule and not a run-time barrier. `packages/server/test/packs/hardening.test.ts` reads every file that registers an applier and refuses names such as `getTenantDb`, `commitChange`, `publishedSchema` and a statement that ends the transaction. It does not read the modules such a file calls.
+- `ctx` has the actor, the tenant's id and name, the limits and `appliedVersion` (the pack version this part was last applied at to this company, or null). It has no database handle. `actor`, `limits` and `entity` are copies.
+- It changes nothing when `ctx.appliedVersion` equals `pack.version`. It is called all the same.
+- It answers nothing, or the events of what it wrote. A record written here reaches the change feed only through its event.
+- It answers `'skipped'`, having written nothing, when it cannot install now. Its part stays as it was and the company stays `outdated`.
+- It takes the tenant's record types from `publishedSchemaIn(tx)` (`packs/schema.ts`), never from `publishedSchema`, which takes a second connection while the apply holds the entity lock.
+
+**Apply** (`applyPack`, `packs/apply.ts`) is one `commitChange`:
+
+1. Take the tenant's entity lock and lock the entity row.
+2. Refuse `entity_country_missing` or `no_country_pack`.
+3. Refuse `CONFLICT` (reason `version`) when `expectedVersion` is given and is not the row's `version` (0 without a row).
+4. A company that is up to date is answered as stored; nothing is written.
+5. At the first apply of a pack, refuse a `fiscalYearStartMonth` the pack does not allow (`not_in_pack`).
+6. Run every applier in order, then write the row. `packVersion` is the shipped one; each part that was not skipped gets it in `parts`.
+   Nothing is written (no row change, audit row or event) when the stored row already has the shipped version and every applier either skipped or had its part at that version. The stored row is answered.
+
+The audit row and the event are `money.pack.applied`. The audit row holds the pack, the old and new version and the parts. The event holds the entity's id, the pack and the version; the appliers' events follow it.
+
+**Status.** `ready`, `not_applied`, `outdated`, `no_pack` or `no_country`. A company is `outdated` when its `packVersion` is older than the pack's `version`, or when a registered part is missing from `parts` or has another version. Versions compare by day, then by the suffix as a number. A stored version newer than the shipped one (an older build during a rollout) is `ready`, and apply writes nothing: applying never removes anything and never goes back to an older version.
+The rule on parts holds only at the shipped version: a row with a newer stored version is `ready` even when a registered part is missing from it.
+
+**Procedures** (`money.packs.*`, feature `money.packs`, in no plan and off everywhere; a feature off answers `NOT_FOUND`).
+
+| Procedure | Grant | Effect |
+| --- | --- | --- |
+| `money.packs.list` | none | read: the shipped packs |
+| `money.packs.status` | none | read: one company (without an id the default one): `country`, `packId`, `status`, `applied`, `latestVersion` and `rowVersion`, the `expectedVersion` of an apply |
+| `money.packs.defaults` | none | read: what a company of a country starts from (currency, time zone, fiscal-year start, allowed months, locale) |
+| `money.packs.apply` | `customize` | change: apply the pack of the company's country |
+
+**Entity rules.** Once a company has a row, `money.entities.update` refuses another `country` (`locked`) and a `fiscalYearStartMonth` the pack of its country does not allow (`not_in_pack`). The rules hold whether `money.packs` is on or not.
+
+**Additions to design P10** (lines `T14KS02` to `T14KS05` of `docs/DECISIONS.md`): applier events, `areas`, `'skipped'`, `appliedVersion`, the version order, `rowVersion`, `appliedPacks`, `packs/appliers.ts`, `publishedSchemaIn` and the copies for appliers.
+
+**Screens are deferred.** No screen was built; row T14K of `autobuild/UI_DEFERRED.md` lists it.
+
 ## The TikTok wire (track TADT)
 
 `@erp/ads-wire-tiktok` (`packages/ads-wire-tiktok`) is a **wire**: the part that knows one advertising platform's
@@ -8792,6 +9022,51 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 
 **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
 
+## Set-up proposals of an import (track TIMPCB)
+
+From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen, and nothing calls it yet. `index.ts` is the entry other folders use; the shapes are in `types.ts`.
+
+### The path
+
+1. `parseTemplateHints(data)` checks what a template says about its record types. It is handed the parsed content of `templates/crm/intake/setup.json`: per type key the stage field with its won and lost option ids, the tag field and the owner's field. It answers `{ ok: true, hints }` or `{ ok: false, issues }`. The matching uses the stage and tag hints; no function here reads `owner`.
+2. `proposeSetup(wishes, live, hints, newId)` gives one item per wish (kind `type`, `field`, `options` or `look`) with the choice `create`, `map` or `leave`, an `objectId`, `optionIds` and notes. `live` is only what the person may see; no item or note tells of a hidden object.
+3. The person changes choices. `reviseSetup(items, wishes, live, hints, newId, chosen)` then matches all other items again. Items whose keys are in `chosen` keep `choice`, `mapTo` and `order`; keys, ids and labels stay. A chosen `map` of a field that has become impossible (its field or its owner is gone) is replaced. A wish that is left out takes no part.
+4. `setupOps(items, wishes, live, room?)` gives `{ batches, grants, features, problems }`. `live` is the whole published configuration, hidden objects included, so that new keys are free among all objects. It trusts the items' `objectId` and `optionIds`.
+
+Equal input gives an equal result: ids come only from `newId`, which the caller hands in.
+
+### Matching
+
+Names are compared by `nameKey`, which ignores case and accents of Latin letters and keeps the letters of every script; `labelKey` compares options. A wished type uses an existing type whose name or plural name matches, then one with a matching key, then an earlier new type of that name: many wishes may use one type. Fields are matched one to one within one source (one owner as the wish names it). The person's choices and the shared stage and tag fields come first, then these passes: same label and type; same label and a wider type (email or phone into text, text or web address into long text); same key and type; same key and a wider type; for a pipeline wish only, the key `pipeline` or `x_pipeline`. A match by key means the wished label against the key of the existing object, and counts only when neither that label nor, for an `x_` key, a label of the object has a letter a key drops. What is left is created, or uses a field this set-up creates for another source. A computed or numbered field takes no values. A wished type `other` or `orgUnit`, a reference without a target and a choice without options become `text` (`became_text`), as does a choice of more than 200 options (`too_many_options`). A field holds at most 200 options; no option is removed.
+
+### Stages, tags and pipelines
+
+All stage wishes of one record type share one field: the template's stage field, else that of the first wish with options. Tags wishes share the tag field in the same way. Options are matched by label first. In the template's stage field a won stage whose label no option has goes to the won option and such a lost one to the lost option, unless a stage wish has the same label as open, or one wish has it both as won and as lost: then all of them meet in one new option. `shared_stage` marks stages that met by label, unless all that met are won or all are lost. Several pipelines become a choice field with the key `x_pipeline`; with fewer than two options it is left out. New options are placed last (`order: 'last'`).
+
+### The operations
+
+The order is: the new record types; one update per role; the new fields; the label field of each new type (an update of the type after its fields); one update per published field that gets options; the look. A call gives at most one update per object, in batches of at most 200 operations and 1,000,000 bytes. The keys of new types and fields are `x_` and the slug of the label, made unique against all of `live`. What is already published gives no operation, so after a cut the same call with the same items gives the rest, and a complete result gives nothing.
+
+A role changes only when it has `customize`: it gets the allow-all rule for each new type it has no rule for. No other member of a role changes.
+
+`grants`: `config.publish`; `config.edit.data` for types and fields; `customize` for a new type or a role update that is left; `config.edit.pages` for the look. `features`: `builder`, and `builder.theme` for the look. Both are empty when nothing is left.
+
+`problems` names, per item, why it gave no operation: `unknown_item`, `unknown_type`, `parent_left`, `target_left`, `not_fitting`, `too_many_options`, `stale`, `id_taken`, `too_large`. `too_large` (more new entries than `room`, or one operation over the byte limit) gives no batch at all.
+
+### Left to TIMPC and the builder
+
+- TIMPC reads the wishes, the configuration and `setup.json`; nothing under `packages/server/src` loads from `templates/`. It stores the items and `chosen`.
+- It calls `reviseSetup` after each saved choice; when a chosen item comes back with another `choice` or `mapTo`, its key leaves `chosen`. It sets `order: 'first'` (and puts the key into `chosen`) when the person can read no record of the type. Without the builder it saves `map` without `order`.
+- It checks `grants` and `features` against the person, applies the batches and publishes. Publishing can still refuse a result, for example a formula that sums a type's records once that type gets a second reference.
+- After a cut it calls `setupOps` with the same stored items, without `reviseSetup` in between unless the `create` items are in `chosen`. On `stale` or `target_left` it calls `reviseSetup` once; `stale` can stay when the field is hidden from the person, and then needs another choice.
+- A person may map two wishes of one source to one field, and several stage or tags items can have one `mapTo`: the loading of rows must pick or join the values. A mapped stage item without options has no `optionIds`: match its values by label.
+- It should limit the number of wishes: many choice fields of one name without room cost quadratic time. Confirming some items unchanged can, rarely, alter the proposal of another.
+- The limit `config.objects` stays with the builder; a caller that knows the free number hands it in as `room`.
+
+### Proof
+
+`packages/server/test/intake-setup/type-ops.expected.json` ties `setupOps` to the builder's editor: `expected.test.ts` there and `packages/builder/test/schema-editor/intake-type-ops.test.ts` read it, and neither writes it. When one fails, a rule changed on one side: change `setupOps`, the editor's functions and the file so that both tests agree. KIMP40 (`generated.test.ts`, 200 seeded set-ups) requires no role change beyond the rule above, no doubled field and no operation on a second run.
+
 ## Deleting a tenant as an operation (track T11F)
 
-**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, no open restore run, no running export or it waits a minute, Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export.
+**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything read the tenant again and end `cancelled` `not_closed` when it was reopened), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export.

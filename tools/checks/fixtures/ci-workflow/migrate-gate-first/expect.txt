@@ -1,1 +1,1 @@
-job migrate runs "pnpm db:versions --gate" before "pnpm standby:migrate --all"
+.github/workflows/ci.yml differs from tools/checks/ci-workflow/ci.yml

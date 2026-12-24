@@ -6,7 +6,8 @@
 // and the staff audit row; tenant B unchanged; and the refusals: a reopened tenant (`not_closed`),
 // an open restore run (`restore_open`), a running export (wait), a running deletion
 // (`operation_open`), a queued automatic deletion taken over by staff, the cleanup of an
-// unfinished retained file, and the restore guard. Small tenants, a handful of tables, pages of 2
+// unfinished retained file, and the restore guard; a store that goes away and a tenant reopened
+// between two slices; the years of the retained files changed while it runs. Small tenants, a handful of tables, pages of 2
 // and batches of 3 (the runner's seams); every tenant table is proved in delete-all.slow.test.ts.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -25,6 +26,7 @@ import {
   LIFECYCLE_RESTORE_GUARD,
 } from '../../src/lifecycle/operations.ts';
 import { opsStore, retainedKey } from '../../src/lifecycle/ops-store.ts';
+import { correctExpiry, registerRetainedFile } from '../../src/lifecycle/retained.ts';
 import { openWriter } from '../../src/lifecycle/writer.ts';
 import { restoreGuards } from '../../src/restore/replay.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
@@ -411,6 +413,166 @@ describe('the deletion operation', () => {
     expect(await registered(s.tenantId)).toEqual([]);
   });
 
+  /** A runner that stops (a throw) the first time `at` comes next, after running `then`. */
+  const stoppingAt = (at: DeletePhase, then: () => Promise<void>) => {
+    let stopped = false;
+    return createDeleteRunner({
+      onlyTables: ['file_objects'],
+      async afterPhase(next) {
+        if (next !== at || stopped) return;
+        stopped = true;
+        await then();
+        throw new Error(`test stop before ${next}`);
+      },
+    });
+  };
+  const quietly = async <T>(run: () => Promise<T>): Promise<T> => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      return await run();
+    } finally {
+      vi.mocked(console.error).mockRestore();
+    }
+  };
+  const fileRowCount = async (tenantId: string) =>
+    (await rowCounts('tenant', tenantId, ['file_objects'])).file_objects;
+
+  it.each(['objects', 'purge'] as const)(
+    'removes no object and no row when the ops store is gone at phase %s',
+    async (phase) => {
+      const t = await newTenant('dln');
+      await storeFile(t.tenantId, 'bytes of N');
+      const op = await createOperation(t.tenantId, 'delete');
+      const runner = stoppingAt(phase, async () => {
+        vi.stubEnv('NODE_ENV', 'production');
+      });
+      const rowsBefore = await auditCounts(t.tenantId);
+      try {
+        expect((await quietly(() => runToEnd(op.id, { runner }))).state).toBe('failed');
+      } finally {
+        vi.stubEnv('NODE_ENV', 'test');
+      }
+      expect((await operationRow(op.id))?.error_code).toBe('no_store');
+      expect(await fileRowCount(t.tenantId)).toBe(1);
+      expect(await auditCounts(t.tenantId)).toEqual(rowsBefore);
+      // The objects go in phase `objects`, the rows in `purge`.
+      expect(existsSync(join(stores.objectsDir, 't', t.tenantId))).toBe(phase === 'objects');
+    },
+  );
+
+  it.each(['retain', 'objects'] as const)(
+    'stops as not_closed when the tenant is reopened before phase %s, its files and rows kept',
+    async (phase) => {
+      const t = await newTenant('dlq');
+      await storeFile(t.tenantId, 'bytes of Q');
+      const op = await createOperation(t.tenantId, 'delete');
+      const runner = stoppingAt(phase, () => setStatus(t.tenantId, 'active'));
+      const { state, runs } = await quietly(() => runToEnd(op.id, { runner }));
+      expect(state).toBe('cancelled');
+      expect(runs).toBe(2);
+      expect((await operationRow(op.id))?.error_code).toBe('not_closed');
+      expect(await platformCount('platform.tenants where id = $1::uuid', t.tenantId)).toBe(1);
+      expect(await fileRowCount(t.tenantId)).toBe(1);
+      expect(existsSync(join(stores.objectsDir, 't', t.tenantId))).toBe(true);
+    },
+  );
+
+  it('stops an automatic deletion whose tenant was reopened and closed again meanwhile', async () => {
+    const t = await newTenant('dlv');
+    await storeFile(t.tenantId, 'bytes of V');
+    const op = await createOperation(t.tenantId, 'delete', { reason: 'automatic' });
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenant_operations
+            set progress = '{"notice":"no_billing_user"}'::jsonb where id = $1::uuid`,
+        [op.id],
+      ),
+    );
+    const runner = stoppingAt('objects', async () => {
+      await setStatus(t.tenantId, 'active');
+      await setStatus(t.tenantId, 'closed');
+    });
+    expect((await quietly(() => runToEnd(op.id, { runner }))).state).toBe('cancelled');
+    expect((await operationRow(op.id))?.error_code).toBe('not_closed');
+    expect(existsSync(join(stores.objectsDir, 't', t.tenantId))).toBe(true);
+  });
+
+  it('keeps each file for the years staff set while the deletion ran', async () => {
+    const t = await newTenant('dly');
+    await plantAudit(t.tenantId, [
+      { table: 'audit_log_v2', id: newId(), at: '2025-03-05T10:00:00Z' },
+      { table: 'audit_log_v2', id: newId(), at: '2025-04-05T10:00:00Z' },
+    ]);
+    const op = await createOperation(t.tenantId, 'delete');
+    // After `check` fixed the years (7): the staff procedure finds no file of the deletion yet.
+    const runner = stoppingAt('retain', async () => {
+      const res = await app.call(
+        'lifecycle.setRetention',
+        { tenantId: t.tenantId, auditKeepYears: 12, reason: 'asked by the tenant' },
+        owner.cookie,
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    });
+    expect((await quietly(() => runToEnd(op.id, { runner }))).state).toBe('done');
+    const files = await registered(t.tenantId);
+    // The two months and the tail with the rows of now.
+    expect(files.length).toBeGreaterThanOrEqual(2);
+    expect(files.slice(0, 2).map((f) => f.expires_at)).toEqual([
+      '2037-04-01T00:00:00Z',
+      '2037-05-01T00:00:00Z',
+    ]);
+    for (const f of files) {
+      const end = new Date(f.period_to);
+      end.setUTCFullYear(end.getUTCFullYear() + 12);
+      expect(f.expires_at).toBe(end.toISOString().replace('.000Z', 'Z'));
+    }
+  });
+
+  it('waits for a change of the years that is in progress before it corrects a file', async () => {
+    const t = await newTenant('dlw');
+    const file = await registerRetainedFile(
+      t.tenantId,
+      {
+        key: retainedKey(t.tenantId, 'audit', `2025-03-deletion-${newId()}`),
+        kind: 'audit',
+        source: 'deletion',
+        periodFrom: '2025-03-01T00:00:00.000Z',
+        periodTo: '2025-04-01T00:00:00.000Z',
+        expiresAt: '2032-04-01T00:00:00.000Z',
+        rows: 1,
+        after: null,
+        writer: null,
+      },
+      { bytes: 1, sha256: 'a'.repeat(64) },
+    );
+    expect(file.expiresAt).toBe('2032-04-01T00:00:00.000Z');
+    // As `lifecycle.setRetention`: the tenant's row locked, the years changed, its files moved
+    // (this one was registered after that statement), not committed yet.
+    let waited = false;
+    let corrected: Promise<void> = Promise.resolve();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query('select 1 from platform.tenants where id = $1::uuid for update', [t.tenantId]);
+      await c.query(
+        `insert into platform.tenant_retention (tenant_id, audit_keep_years, reason, updated_by)
+         values ($1, 12, 'asked by the tenant', $2)`,
+        [t.tenantId, owner.staffId],
+      );
+      let ended = false;
+      corrected = correctExpiry(t.tenantId, file).then(() => {
+        ended = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      waited = !ended;
+      await c.query('commit');
+    });
+    await corrected;
+    expect(waited).toBe(true);
+    expect((await registered(t.tenantId)).map((f) => f.expires_at)).toEqual([
+      '2037-04-01T00:00:00Z',
+    ]);
+  });
+
   it('takes over a queued automatic deletion when staff delete, and runs it in the request', async () => {
     const auto = await createOperation(o.tenantId, 'delete', {
       notBefore: new Date(Date.now() + 7 * 86_400_000),
@@ -493,6 +655,14 @@ describe('the deletion operation', () => {
     );
     const pending = join(stores.opsDir, `${open.key}.pending`);
     expect(existsSync(pending)).toBe(true);
+    // Years staff set after the file was begun: the clean-up registers it for those.
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.tenant_retention (tenant_id, audit_keep_years, reason, updated_by)
+         values ($1, 9, 'asked by the tenant', $2)`,
+        [r.tenantId, owner.staffId],
+      ),
+    );
     const ended = await getOperation(op.id);
     if (!ended) throw new Error('no operation');
     const runner = createDeleteRunner();
@@ -502,6 +672,7 @@ describe('the deletion operation', () => {
     expect(await store.stat(open.key)).toBeNull();
     const kept = await registered(r.tenantId);
     expect(kept.map((f) => [f.object_key, Number(f.rows)])).toEqual([[finished.key, 1]]);
+    expect(kept[0]?.expires_at).toBe('2034-06-01T00:00:00Z');
     expect(RETAIN_LAG_MS).toBe(60_000);
   });
 });

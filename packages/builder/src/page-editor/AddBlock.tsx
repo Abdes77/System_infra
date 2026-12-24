@@ -3,13 +3,16 @@
 import type { AnyBlockDefinition } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Row, selectClass } from '../forms/parts.tsx';
 import { useBlockName } from './BlockTreeView.tsx';
 import type { Place } from './tree.ts';
 
 export interface AddBlockProps {
   defs: readonly AnyBlockDefinition[];
+  /** The type the user chose last ('' for none); one not on offer shows and adds the first type. */
+  type: string;
+  onType(type: string): void;
   /** The container the block goes into and its slots; none slots means the page must be wrapped. */
   target: { name: string; id: string; slots: readonly string[] };
   /** True when the target cannot hold blocks and no block can be put around it. */
@@ -18,18 +21,16 @@ export interface AddBlockProps {
   onAdd(def: AnyBlockDefinition, place: Place): void;
 }
 
-export function AddBlock({ defs, target, blocked, wraps, onAdd }: AddBlockProps) {
+export function AddBlock({ defs, type, onType, target, blocked, wraps, onAdd }: AddBlockProps) {
   const { t } = useTranslation('builder');
   const typeId = useId();
   const slotId = useId();
   const nameOf = useBlockName();
-  const [type, setType] = useState('');
   const [slot, setSlot] = useState('');
+  // Worked out at every render, never written back by an effect: an effect left over from the render
+  // before the types arrived would run after a quick choice and undo it.
   const chosen = defs.find((d) => d.type === type) ?? defs[0];
   const slotNow = target.slots.includes(slot) ? slot : (target.slots[0] ?? '');
-  useEffect(() => {
-    if (!defs.some((d) => d.type === type)) setType(defs[0]?.type ?? '');
-  }, [defs, type]);
 
   return (
     <div data-slot="add-block" className="flex flex-wrap items-end gap-2">
@@ -38,7 +39,7 @@ export function AddBlock({ defs, target, blocked, wraps, onAdd }: AddBlockProps)
           id={typeId}
           className={selectClass}
           value={chosen?.type ?? ''}
-          onChange={(e) => setType(e.target.value)}
+          onChange={(e) => onType(e.target.value)}
         >
           {defs.map((d) => (
             <option key={d.type} value={d.type}>

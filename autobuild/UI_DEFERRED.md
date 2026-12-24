@@ -203,7 +203,7 @@ Country packs re-cut (9 December 2026, autobuild/designs/recut-country-packs.md)
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | Track | Step | What the screen must do | API procedures |
-| T14K | (new) | Settings, Company: each company's pack (name, version, status), "Apply" with what it installs, the notice for a country without a pack; the company form pre-filled with the pack's currency, time zone and fiscal-year default | `money.packs.list`, `money.packs.status`, `money.packs.defaults`, `money.packs.apply` |
+| T14K | (new) | Settings, Company: each company's pack (name, version, status), "Apply" with what it installs, the notice for a country without a pack; the company form pre-filled with the pack's currency, time zone and fiscal-year default; once a pack is applied the country is fixed (`locked`) and only the pack's start months are allowed (`not_in_pack`) | `money.packs.list`, `money.packs.status`, `money.packs.defaults`, `money.packs.apply` |
 | T15U | (new) | Invoice page: the "waiting for sales tax" state with the next attempt; the jurisdiction breakdown of a posted US invoice; ship-to fields on invoice and company forms; tax class on the product form | records procedures, `invoicing.documents.calculate` (`quote`), `invoicing.documents.post` |
 | T15U | (new) | Settings, Tax: the company's Stripe account id and its status (Connect onboarding later) | `finance.taxProvider.get`, `finance.taxProvider.set` |
 | T15N | (new) | Per US company: states with sales, threshold, progress, registered or not; alerts to acknowledge | `finance.nexus.list`, `finance.nexus.acknowledge` |
@@ -359,3 +359,17 @@ The row of "Screens for later" in `autobuild/SPEC.md` of track TWEM (owner rule 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TWEM | the screen's own step | The widget on the customer's website: bubble, panel, start form (before `start`), messages with retry and discard of a failed one, input, upload (`uploadStart` and `fileId` are still missing in the client), greeting, built on `@erp/inbox-widget-client`; the route that serves the script (`dist/widget.js` of `pnpm build:widget`), with its embed snippet and a version in its address. First check of that step, because no real browser ran in TWEM: the built script on a second origin in a real browser (start, send, reply, expired token, `429`) | widget routes of TINB2 |
+
+### Part 47 (each user's own app), added by its design
+
+No editor is built before the mock-ups (`docs/design/part-47.md`, section 13). Until then a user changes their app by asking the assistant (TAS6). `@dnd-kit/sortable` 10 (MIT) fits the `@dnd-kit/core` the board already uses; every move must also work by keyboard.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TUP1 | the screen's own step | "Arrange" on the menu and on a page: move among neighbours, hide, show what is hidden, undo, back to the company's; what must stay is shown as fixed | `config.resolved` (`personal`), `personal.layout.change`, `.undo`, `.reset` |
+| TUP1 | the screen's own step | On a member's page, for an admin: put back this person's arrangement, without showing whether there is one | `personal.admin.reset` |
+| TUP2 | the screen's own step | "Add a field only I see": label, type, options, the plain line that the company's full export contains it; own fields: order, rename, remove, put back within 30 days; entering a value on a record | `personal.fields.*`, `personal.values.set` |
+| TUP6 | the screen's own step | Choosing own columns in a list | `personal.layout.change` |
+| TUP3 | the screen's own step | Own pages: build by hand from the eight blocks, rename, order, remove | `personal.pages.*` |
+| TUP4 | the screen's own step | (Only after C47-6 is answered.) "Show to…" with people, groups and teams, who sees it, take back; "shown to me", with "keep a copy" and the line that a copy stays when the page is taken back | `personal.pages.share`, `.unshare`, `.shares`, `personal.shared.*` |
+| TUP5 | the screen's own step | Staff: the stop for all with its reason. The tenant's own switches stand in the generic settings page; choosing `keepVisible` by pointing at a block belongs to the builder | `personalSwitch.get`, `.set`; `settings.module.set` |

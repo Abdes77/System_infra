@@ -405,6 +405,17 @@ describe('a tenant database reached only through sealed credentials (target mult
     expect(await rowsOf('b', neighbour.tenantId)).toEqual(before.neighbour);
   });
 
+  it('5d. the batch purge of a deletion (purgeOrder, purgeTenantBatch) as admin reaches b (T11F merged with TS6A)', async () => {
+    const order = await purgeOrder('b', env);
+    const before = await rowsOf('b');
+    const [table] = order.filter((name) => (before[`tenant.${name}`] ?? 0) > 0);
+    if (!table) throw new Error('the tenant of this file has no row on b');
+    expect(await purgeTenantBatch(tenantId(), table, 10_000, env)).toBe(before[`tenant.${table}`]);
+    expect(await purgeTenantBatch(tenantId(), table, 10_000, env)).toBe(0);
+    const { [`tenant.${table}`]: _gone, ...rest } = before;
+    expect(await rowsOf('b')).toEqual(rest);
+  });
+
   it('6. purgeTenantData as admin empties the rows of the tenant on b and leaves its hosting row', async () => {
     await purgeTenantData(tenantId(), env);
     const onB = await rowsOf('b');
@@ -452,6 +463,7 @@ describe('a tenant database reached only through sealed credentials (target mult
         expectSeal(await rejection(commitChange(tenantDbFor(tenantId(), role, bad), change('no'))));
       }
       expectSeal(await rejection(purgeTenantData(tenantId(), bad)));
+      expectSeal(await rejection(purgeOrder('b', bad)));
       expectSeal(await rejection(probeIsolation({ env: bad, databaseIds: ['b'] })));
       for (const error of errors) expectClean(error);
     }

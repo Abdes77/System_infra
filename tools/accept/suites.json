@@ -217,25 +217,25 @@
       "id": "connectors:leak",
       "command": "pnpm test packages/server/test/connectors/leak.test.ts",
       "step": "T08AS16",
-      "timeout": 80
+      "timeout": 50
     },
     {
       "id": "findings:schema",
       "command": "node tools/checks/findings.mjs --schema",
       "step": "S087",
-      "timeout": 60
+      "timeout": 20
     },
     {
       "id": "findings:closed:S089",
       "command": "node tools/checks/findings.mjs --closed S089",
       "step": "S089",
-      "timeout": 60
+      "timeout": 20
     },
     {
       "id": "findings:closed:S090",
       "command": "node tools/checks/findings.mjs --closed S090",
       "step": "S090",
-      "timeout": 60
+      "timeout": 20
     },
     {
       "id": "live:email",
@@ -261,7 +261,7 @@
       "id": "S093:test-packages/builder/test/puck",
       "command": "pnpm test packages/builder/test/puck",
       "step": "S093",
-      "timeout": 120,
+      "timeout": 40,
       "extras": true
     },
     {
@@ -282,7 +282,7 @@
       "id": "S094:test-packages/server-admin/test/audit-usage",
       "command": "pnpm test packages/server-admin/test/audit-usage",
       "step": "S094",
-      "timeout": 60,
+      "timeout": 40,
       "extras": true
     },
     {
@@ -303,7 +303,7 @@
       "id": "S095:test-packages/server/test/csv",
       "command": "pnpm test packages/server/test/csv",
       "step": "S095",
-      "timeout": 120,
+      "timeout": 50,
       "extras": true
     },
     {
@@ -331,7 +331,7 @@
       "id": "S096:test-packages/blocks/test/chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "S096",
-      "timeout": 60,
+      "timeout": 30,
       "extras": true
     },
     {
@@ -353,7 +353,7 @@
       "id": "S097:test-packages/server/test/domains",
       "command": "pnpm test packages/server/test/domains",
       "step": "S097",
-      "timeout": 65,
+      "timeout": 50,
       "extras": true
     },
     {
@@ -389,7 +389,7 @@
       "id": "S098:test-packages/blocks/test/print",
       "command": "pnpm test packages/blocks/test/print",
       "step": "S098",
-      "timeout": 60,
+      "timeout": 30,
       "extras": true
     },
     {
@@ -410,7 +410,7 @@
       "id": "S099:test-packages/server/test/search",
       "command": "pnpm test packages/server/test/search",
       "step": "S099",
-      "timeout": 120,
+      "timeout": 50,
       "extras": true
     },
     {
@@ -479,7 +479,7 @@
       "id": "workflow-format",
       "command": "pnpm test packages/workflow",
       "step": "T08BS07",
-      "timeout": 60
+      "timeout": 40
     },
     {
       "id": "rehearse:split",
@@ -509,25 +509,25 @@
       "id": "signin:takeover",
       "command": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts",
       "step": "T05S13",
-      "timeout": 75
+      "timeout": 40
     },
     {
       "id": "signin:routes",
       "command": "pnpm test packages/server/test/auth/signin-routes.test.ts",
       "step": "T05S03b",
-      "timeout": 75
+      "timeout": 30
     },
     {
       "id": "signin:existing-sessions",
       "command": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
       "step": "T05S04",
-      "timeout": 75
+      "timeout": 30
     },
     {
       "id": "signin:library-facts",
       "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
       "step": "T05S01",
-      "timeout": 75
+      "timeout": 30
     },
     {
       "id": "script-sandbox:compile",
@@ -594,7 +594,27 @@
       "id": "kpi:ai",
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
-      "timeout": 120
+      "timeout": 45
+    },
+    {
+      "id": "kpi:lifecycle:kl3",
+      "command": "pnpm kpi:lifecycle --only KL3 --gate",
+      "step": "T11FS15ba",
+      "kpi": "T11F-KL3",
+      "timeout": 60
+    },
+    {
+      "id": "kpi:lifecycle:kl4",
+      "command": "pnpm kpi:lifecycle --only KL4 --gate",
+      "step": "T11FS15ba",
+      "kpi": "T11F-KL4",
+      "timeout": 300
+    },
+    {
+      "id": "lifecycle:slow",
+      "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts",
+      "step": "T11FS15ba",
+      "timeout": 50
     },
     {
       "id": "ai:conversations",

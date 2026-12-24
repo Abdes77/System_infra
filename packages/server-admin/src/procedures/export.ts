@@ -10,8 +10,12 @@
 // archive holds and how it is written is the runner's (`../lifecycle/export.ts`). It keeps its
 // staff audit row, which names the operation.
 import { authDb } from '@erp/db';
-import { deletionRunning } from '../lifecycle/export.ts';
-import { createOperation, LifecycleError, type Operation } from '../lifecycle/operations.ts';
+import {
+  createOperation,
+  deletionRunning,
+  LifecycleError,
+  type Operation,
+} from '../lifecycle/operations.ts';
 import { runOperationInline } from '../lifecycle/tick.ts';
 import { staffTenantDb } from '../tenant-access.ts';
 import { impl } from './base.ts';

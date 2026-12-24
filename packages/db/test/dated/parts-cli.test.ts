@@ -147,10 +147,16 @@ describe('pnpm db:parts: the archive runs (T11FS09)', () => {
        values ($1::uuid, $2::uuid, 'delete', 'queued', now() + interval '10 years')`,
       [newId(), tenant],
     );
-    // The command without this file's database id leaves the runs alone.
+    // The command without this file's database id (which no registry row names either) leaves the
+    // runs alone and says so, one line per run.
     const others: string[] = [];
     await main([], { out: (l: string) => others.push(l), err: (l: string) => others.push(l) });
-    expect(others.filter((l) => l.includes(label))).toEqual([]);
+    expect(others.filter((l) => l.includes(label))).toEqual(
+      [part, waiting].map(
+        (name) =>
+          `database ${label}: archive ${name}: stays copied, not dropped: no migrator URL of this database here`,
+      ),
+    );
     expect(await runOf(part)).toMatchObject({ state: 'copied' });
 
     const first = await run([]);

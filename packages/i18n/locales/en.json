@@ -1645,18 +1645,24 @@
     },
     "export": {
       "open": "Export",
-      "failed": "The export failed."
+      "failed": "The export failed.",
+      "refused": {
+        "no_store": "The export was not made: the storage for export files is not set up. Ask the platform's owner to set it up, then export again."
+      }
     },
     "delete": {
       "open": "Delete",
       "title": "Delete {{name}}?",
-      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Nothing is cancelled at Stripe: cancel the subscription there.",
+      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Its Stripe subscriptions are cancelled first; when Stripe does not cancel one, nothing is deleted.",
       "closedFirst": "Close the tenant before it can be deleted.",
       "confirmLabel": "Type the subdomain {{subdomain}} to confirm",
       "cancel": "Cancel",
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
-      "failed": "The tenant was not deleted."
+      "failed": "The tenant was not deleted.",
+      "refused": {
+        "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again."
+      }
     },
     "members": {
       "none": "This tenant has no members.",

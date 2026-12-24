@@ -1,1 +1,1 @@
-has no "DATABASE_SECRET_KEYS" in its own "env:"
+.github/workflows/generated-migrations.yml differs from tools/checks/ci-workflow/generated-migrations.yml

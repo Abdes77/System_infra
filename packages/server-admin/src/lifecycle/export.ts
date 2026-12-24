@@ -43,6 +43,7 @@ import { exportSource } from './branch.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
   type ClaimedOperation,
+  deletionRunning,
   type LifecyclePartContext,
   type LifecyclePartReport,
   type LifecycleRunner,
@@ -286,16 +287,6 @@ async function tenantOf(tenantId: string): Promise<{ subdomain: string } | null>
     [tenantId],
   );
   return row ?? null;
-}
-
-/** Whether a deletion of the tenant is `running` (the export then fails `deletion_running`). */
-export async function deletionRunning(tenantId: string): Promise<boolean> {
-  const [row] = await authDb('admin').query(
-    `select 1 as one from platform.tenant_operations
-      where tenant_id = $1::uuid and kind = 'delete' and state = 'running' limit 1`,
-    [tenantId],
-  );
-  return row !== undefined;
 }
 
 /** The ops store key of an export operation. */

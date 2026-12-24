@@ -140,7 +140,7 @@ export const ARCHIVE_REFUSED_RULE: AlertRule = defineAlertRule({
 /** The databases the parts rules read: the restriction, else those in use. */
 async function partsDatabasesOf(ctx: AlertRuleContext): Promise<string[]> {
   const ids = ctx.databaseIds ?? (await servedDatabaseIds());
-  const configured = new Set(await datedPartsDatabaseIds());
+  const configured = new Set((await datedPartsDatabaseIds()).map((id) => id.toLowerCase()));
   return ids.filter((id) => fitsParamKind('databaseId', id) && configured.has(id.toLowerCase()));
 }
 

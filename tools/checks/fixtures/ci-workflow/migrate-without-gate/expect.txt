@@ -1,1 +1,1 @@
-job migrate does not run "pnpm db:versions --gate"
+.github/workflows/ci.yml differs from tools/checks/ci-workflow/ci.yml

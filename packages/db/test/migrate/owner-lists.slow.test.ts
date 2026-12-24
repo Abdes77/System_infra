@@ -555,6 +555,25 @@ describe('pnpm db:parts', () => {
     },
     RUN_MS,
   );
+
+  it(
+    'names the copied month of a database that went out of use, and leaves it (T11F merged with TS6BS09)',
+    async () => {
+      await add('off', 'disabled');
+      await copied('off', -18, {});
+      expect(await command(partsCommand)).toEqual({
+        code: 0,
+        out: [
+          'database main: nothing to do',
+          'database second: nothing to do',
+          `database off: archive ${partOf(-18)}: stays copied, not dropped: no migrator URL of this database here`,
+        ],
+        err: [],
+      });
+      expect(await stateOf('off', -18)).toEqual({ state: 'copied', free: true, cursor: {} });
+    },
+    RUN_MS,
+  );
 });
 
 describe('with --target multi, the key only in the variables of the caller', () => {

@@ -192,6 +192,11 @@ describe('the rules of the data lifecycle', () => {
     ];
     expect(conditions).toEqual(expected);
     for (const x of conditions) expectText(LIFECYCLE_FAILED_RULE, x.params);
+    // The code of a missing storage is explained in words, for an export and for a deletion.
+    for (const kind of ['export', 'delete']) {
+      const { body } = alertText('lifecycle_failed', { kind, tenantId: a, code: 'no_store' });
+      expect(body).toMatch(/no_store: .*storage .*is not set up/);
+    }
 
     // The engine reconciles an `operation` rule only without a restriction.
     const own = defineAlertRule({
