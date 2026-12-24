@@ -201,6 +201,7 @@
         "out_of_range": "The workspace has reached the limit of units.",
         "invalid_code": "That code is not valid. Use letters, digits, dot, dash or underscore, up to 40 characters.",
         "invalid_name": "The name must be 1 to 200 characters.",
+        "warehouse_in_use": "This warehouse has stock settings, so its kind cannot be changed.",
         "forbidden": "You are not allowed to do that.",
         "generic": "The unit was not saved. Try again."
       }

@@ -1,8 +1,8 @@
 // Warehouse settings (docs/design/part-16.md 4.3, 4.4): the list with units not set up, archived
 // and of other kinds; the settings posting reads and locks; every refusal of a save with its code
 // and path, writing nothing and telling nothing of another tenant; one audit row and one event per
-// save; and the locks: two first saves at once, a save beside a posting, an entity or a unit
-// archived meanwhile.
+// save; and the locks: two saves at once, a save beside a posting, beside a change that holds the
+// entity, an entity or a unit archived meanwhile, and a change of the unit's kind in either order.
 import {
   commitChange,
   getTenantDb,
@@ -16,6 +16,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import type { OrgUnit, OrgUnitInput } from '@erp/permissions';
 import { saveOrgUnit } from '@erp/permissions/server';
+import { lockEntityCurrency } from '@erp/records/entities';
 import { afterAll, describe, expect, it } from 'vitest';
 import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
@@ -222,7 +223,7 @@ describe('listWarehouses', () => {
 
 describe('warehouseSettings', () => {
   it('answers only units of kind warehouse with a row, from a handle and inside a change', async () => {
-    const { db, ctx, unit, main } = await fresh();
+    const { t, db, ctx, unit, main } = await fresh();
     const plain = await saveUnit(db);
     const moved = await saveUnit(db);
     const old = await saveUnit(db);
@@ -233,7 +234,13 @@ describe('warehouseSettings', () => {
         allowNegative: id === old.id,
       });
     }
-    await saveUnit(db, { ...moved, kind: 'branch' });
+    // `saveOrgUnit` refuses this since T16CS05b; a row from before it may still be there.
+    await admin(
+      t,
+      `update tenant.org_units set kind = 'branch' where id = $1::uuid`,
+      [moved.id],
+      true,
+    );
     await saveUnit(db, { ...old, archived: true });
     const other = await fresh();
     await saveWarehouse(other.ctx, {
@@ -299,14 +306,19 @@ describe('saveWarehouse', () => {
       },
     });
     expect(await trace(t)).toEqual({ rows: 1, audit: 1, events: 1 });
+    expect(await storedRow(t, unit.id)).toMatchObject({ version: 1, updated_by: actor.userId });
 
-    const changed = await saveWarehouse(ctx, {
-      orgUnitId: unit.id,
-      legalEntityId: second,
-      allowNegative: true,
-      address: 'Secret Street 5',
-      expectedVersion: 1,
-    });
+    const other = { ...actor, userId: newId() };
+    const changed = await saveWarehouse(
+      { ...ctx, actor: other },
+      {
+        orgUnitId: unit.id,
+        legalEntityId: second,
+        allowNegative: true,
+        address: 'Secret Street 5',
+        expectedVersion: 1,
+      },
+    );
     expect(changed).toEqual({
       ...first,
       legalEntityId: second,
@@ -315,6 +327,7 @@ describe('saveWarehouse', () => {
       version: 2,
     });
     const audit = await lastAudit(t);
+    expect(audit?.actor).toBe(other.userId);
     expect(audit?.detail).toEqual({
       changes: { legalEntityId: [main, second], allowNegative: [false, true] },
       addressChanged: true,
@@ -324,7 +337,7 @@ describe('saveWarehouse', () => {
       allow_negative: true,
       address: 'Secret Street 5',
       version: 2,
-      updated_by: actor.userId,
+      updated_by: other.userId,
       touched: true,
     });
     expect(await listWarehouses(ctx.db)).toEqual([changed]);
@@ -493,6 +506,22 @@ describe('saves beside other transactions', () => {
     expect(await trace(t)).toEqual({ rows: 1, audit: 1, events: 1 });
   });
 
+  it('lets one of two saves at once of a warehouse already set up succeed', async () => {
+    const { t, ctx, unit, main, second } = await fresh();
+    const input = { orgUnitId: unit.id, allowNegative: true };
+    await saveWarehouse(ctx, { ...input, legalEntityId: main });
+    const results = await Promise.allSettled([
+      saveWarehouse(ctx, { ...input, legalEntityId: main, address: 'A', expectedVersion: 1 }),
+      saveWarehouse(ctx, { ...input, legalEntityId: second, address: 'B', expectedVersion: 1 }),
+    ]);
+    const lost = results.filter((r) => r.status === 'rejected');
+    expect(lost.map((r) => r.reason)).toEqual([expect.any(WarehouseConflict)]);
+    const won = results.find((r) => r.status === 'fulfilled');
+    expect(won?.value.version).toBe(2);
+    expect(await listWarehouses(ctx.db)).toEqual([won?.value]);
+    expect(await trace(t)).toEqual({ rows: 1, audit: 2, events: 2 });
+  });
+
   it('answers the conflict when another first save, still open, commits before the insert', async () => {
     const { t, db, ctx, unit, main, second } = await fresh();
     // The other save has inserted but not committed: this one finds no row and waits on the key.
@@ -568,6 +597,46 @@ describe('saves beside other transactions', () => {
     expect(sizes).toEqual([1, 1]);
   });
 
+  it('does not deadlock with a change that updated the entity and then asks for the row', async () => {
+    const { t, db, ctx, unit, main } = await fresh();
+    const input = { orgUnitId: unit.id, legalEntityId: main, allowNegative: false };
+    await saveWarehouse(ctx, input);
+    let started: () => void = () => {};
+    const entityHeld = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let go: () => void = () => {};
+    const saveUnderWay = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    const posting = refusalOf(
+      inChange(db, async (tx) => {
+        await lockEntityCurrency(tx, main);
+        started();
+        await saveUnderWay;
+        const found = await warehouseSettings(tx, [unit.id], { lock: 'share' });
+        expect(found.get(unit.id)).toMatchObject({ allowNegative: true });
+      }),
+    ).finally(started);
+    await entityHeld;
+    // A third transaction holds the unit, so the save stops where it has the settings row and has
+    // not read the entity yet.
+    const held = await inChange(db, async (gate) => {
+      await gate.query(
+        `select 1 from tenant.org_units where tenant_id = $1::uuid and id = $2::uuid for update`,
+        [gate.tenantId, unit.id],
+      );
+      const save = refusalOf(
+        saveWarehouse(ctx, { ...input, allowNegative: true, expectedVersion: 1 }),
+      );
+      await waitForBlocked(t, await pidOf(gate));
+      return { save };
+    }).finally(go);
+    expect(await held.save).toBe('no error was thrown');
+    expect(await posting).toBe('no error was thrown');
+    expect(await storedRow(t, unit.id)).toMatchObject({ allow_negative: true, version: 2 });
+  });
+
   it('waits for an archive of the entity or the unit in flight and refuses it', async () => {
     const { t, db, ctx, unit, second } = await fresh();
     const cases = [
@@ -576,6 +645,15 @@ describe('saves beside other transactions', () => {
     ] as const;
     for (const [table, id, path, code] of cases) {
       const held = await inChange(db, async (tx) => {
+        // `setEntityArchived` takes the entity `for update` before it writes; `saveOrgUnit` only
+        // updates the unit.
+        if (table === 'legal_entities') {
+          await tx.query(
+            `select 1 from tenant.legal_entities
+              where tenant_id = $1::uuid and id = $2::uuid for update`,
+            [tx.tenantId, id],
+          );
+        }
         await tx.query(
           `update tenant.${table} set archived_at = now()
             where tenant_id = $1::uuid and id = $2::uuid`,
@@ -590,5 +668,71 @@ describe('saves beside other transactions', () => {
       expect(await held.save).toEqual([{ path, code }]);
     }
     expect(await trace(t)).toEqual({ rows: 0, audit: 0, events: 0 });
+  });
+
+  const inUse = [{ path: 'kind', code: 'warehouse_in_use' }];
+
+  it('refuses another kind to a unit whose first save was still open, and sees its row', async () => {
+    const { t, db, ctx, unit, main } = await fresh();
+    // The first save as `saveWarehouse` runs it: the unit `for share`, then the row, not committed.
+    const held = await inChange(db, async (tx) => {
+      await tx.query(
+        `select 1 from tenant.org_units where tenant_id = $1::uuid and id = $2::uuid for share`,
+        [tx.tenantId, unit.id],
+      );
+      const change = refusalOf(saveUnit(db, { ...unit, kind: 'branch' }));
+      await waitForBlocked(t, await pidOf(tx));
+      await tx.query(
+        `insert into tenant.inventory_warehouses (tenant_id, org_unit_id, legal_entity_id)
+         values ($1::uuid, $2::uuid, $3::uuid)`,
+        [tx.tenantId, unit.id, main],
+      );
+      return { change };
+    });
+    expect(await held.change).toEqual(inUse);
+    expect(await listWarehouses(ctx.db)).toEqual([
+      expect.objectContaining({ orgUnitId: unit.id, legalEntityId: main, version: 1 }),
+    ]);
+  });
+
+  it('refuses a first save that waited for a change of kind', async () => {
+    const { t, db, ctx, unit, main } = await fresh();
+    // The change of kind as `saveOrgUnit` runs it: the unit `for update`, the look, the update.
+    const held = await inChange(db, async (tx) => {
+      await tx.query(
+        `select 1 from tenant.org_units where tenant_id = $1::uuid and id = $2::uuid for update`,
+        [tx.tenantId, unit.id],
+      );
+      const save = refusalOf(
+        saveWarehouse(ctx, { orgUnitId: unit.id, legalEntityId: main, allowNegative: false }),
+      );
+      await waitForBlocked(t, await pidOf(tx));
+      await tx.query(
+        `update tenant.org_units set kind = 'branch' where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, unit.id],
+      );
+      return { save };
+    });
+    expect(await held.save).toEqual(notWarehouse);
+    expect(await trace(t)).toEqual({ rows: 0, audit: 0, events: 0 });
+  });
+
+  it('ends a first save beside a change of kind with one of them refused, never both done', async () => {
+    const { t, db, ctx, main } = await fresh();
+    for (let round = 0; round < 8; round += 1) {
+      const unit = await saveUnit(db);
+      const [save, change] = await Promise.all([
+        refusalOf(
+          saveWarehouse(ctx, { orgUnitId: unit.id, legalEntityId: main, allowNegative: false }),
+        ),
+        refusalOf(saveUnit(db, { ...unit, kind: 'branch' })),
+      ]);
+      const done = 'no error was thrown';
+      expect([
+        [done, inUse],
+        [notWarehouse, done],
+      ]).toContainEqual([save, change]);
+      expect((await storedRow(t, unit.id)) !== undefined).toBe(save === done);
+    }
   });
 });

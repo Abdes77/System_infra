@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:41:33Z",
   "runner": "01Mqro97PYaRb1cbhuSYupgT",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T16CS05b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6813499dd50481dad0a950a6b525f16a93780540",
+    "issued": false,
+    "issued_at": "2026-12-24T07:44:06Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T16CS02a": {
       "status": "done",
@@ -144,6 +153,10 @@
     "T16CS01b": {
       "status": "todo",
       "attempts": 0
+    },
+    "T16CS05b": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -182,6 +195,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T16CS04.md) says:\n# T16CS04: feature key inventory.core and the two warehouse procedures\n\nThe code of the step is complete and its own tests pass. One \"Done when\" item does not hold: the full `pnpm verify` exited 1 on one test in `packages/db`, which this step may not change (\"Blocker\").\n\nVerify: exit 1 (`.tmp/T16CS04-verify.log`, run once on the code as left: 1580 test files passed, 1 failed, 26 skipped; 62365 tests passed, 1 failed, 48 skipped; `pnpm test` is the last phase, typecheck, lint and check before it were ok). This step adds no skip.\n\n## Blocker\n\n`packages/db/test/inventory-tables.test.ts` > \"the stock tables (main) > serve the stock card in the order of the record store from its index\" (T16CS02a).\n\n- In the full verify: failed. Alone afterwards, twice: failed both times (36 of 37 tests pass). It passed in the full verify of T16CS05; `packages/db` and `packages/records` have no change in this step.\n- What is wrong: the test expects the planner to choose `rt_stock_entry_card_idx`, but that choice depends on the physical state of the shared database `erp_test`. The index has grown to 4 pages there while the table holds 2 rows, so the planner costs it at 12.27 and takes the 2-page `rt_stock",
     "log": null,
     "at": "2026-12-23T12:48:21Z"
-  },
-  "reason": "between steps: review rule into the briefs, second review of T16CS05"
+  }
 }

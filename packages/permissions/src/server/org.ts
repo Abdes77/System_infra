@@ -163,6 +163,26 @@ async function unitById(tx: SqlRunner, id: string): Promise<OrgUnit | null> {
   return rows[0] ? unitOf(rows[0]) : null;
 }
 
+/**
+ * Whether the unit is a warehouse that was set up (`tenant.inventory_warehouses`), which keeps its
+ * kind: its stock would drop out of every list of warehouses. The first save of the settings holds
+ * the unit `for share` until its row is committed, so the unit is locked `for update` first and the
+ * row is looked for in a statement of its own, which sees what that save committed.
+ */
+async function isSetUpWarehouse(tx: SqlRunner, id: string): Promise<boolean> {
+  const unit = [tx.tenantId, id];
+  await tx.query(
+    `select 1 from tenant.org_units where tenant_id = $1::uuid and id = $2::uuid for update`,
+    unit,
+  );
+  const rows = await tx.query(
+    `select 1 from tenant.inventory_warehouses
+      where tenant_id = $1::uuid and org_unit_id = $2::uuid`,
+    unit,
+  );
+  return rows.length > 0;
+}
+
 /** Every unit of the tenant, archived ones included, in creation order. */
 export async function listOrgUnits(db: TenantDb): Promise<OrgUnit[]> {
   const rows = await db.read((tx) =>
@@ -315,8 +335,8 @@ interface Saved {
 
 /**
  * Creates (no `id`) or updates (`id` and `version`) one unit. On an update, an omitted `code` or
- * `archived` keeps the stored value. Refusals are a `ValidationError`; a stale `version` is an
- * `OrgConflictError`.
+ * `archived` keeps the stored value. Refusals are a `ValidationError` (a warehouse that was set up
+ * keeps its kind: `warehouse_in_use`); a stale `version` is an `OrgConflictError`.
  */
 export async function saveOrgUnit(
   db: TenantDb,
@@ -348,6 +368,13 @@ export async function saveOrgUnit(
         before = await unitById(tx, id);
         if (before === null) refuse([{ path: 'id', code: 'unknown_org_unit' }]);
         else if (before.version !== input.version) throw new OrgConflictError();
+        else if (
+          before.kind === 'warehouse' &&
+          input.kind !== 'warehouse' &&
+          (await isSetUpWarehouse(tx, id))
+        ) {
+          issues.push({ path: 'kind', code: 'warehouse_in_use' });
+        }
       }
       const code = input.code === undefined ? (before?.code ?? null) : input.code;
       if (code !== null) {

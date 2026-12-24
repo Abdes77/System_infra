@@ -308,6 +308,67 @@ describe('org units and their closure', () => {
     expect(await trace()).toEqual(before);
   });
 
+  describe('the kind of a warehouse', () => {
+    /** The settings row of `unitId` in the tenant `t`, as `inventory.warehouses.set` leaves it. */
+    const setUp = (t: TestTenant, unitId: string) =>
+      inTenant(
+        'admin',
+        t.target,
+        t.tenantId,
+        (c) =>
+          c.query(
+            `insert into tenant.inventory_warehouses (tenant_id, org_unit_id, legal_entity_id)
+             values ($1::uuid, $2::uuid, $3::uuid)`,
+            [t.tenantId, unitId, newId()],
+          ),
+        true,
+      );
+
+    it('is kept once it is set up, beside the other issues; the rest still changes', async () => {
+      const unit = await create(dbA, { kind: 'warehouse', code: 'STOCK-1' });
+      const parent = await create(dbA);
+      const taken = await create(dbA, { code: 'STOCK-2' });
+      await setUp(a, unit.id);
+      const before = await trace();
+      for (const kind of ORG_UNIT_KINDS.filter((k) => k !== 'warehouse')) {
+        const refused = await errorOf(() => update(dbA, unit, { kind }));
+        expect(issuesIn(refused), kind).toEqual([{ path: 'kind', code: 'warehouse_in_use' }]);
+      }
+      const both = await errorOf(() =>
+        update(dbA, unit, { kind: 'branch', code: taken.code, parentId: unit.id }),
+      );
+      expect(issuesIn(both)).toEqual([
+        { path: 'kind', code: 'warehouse_in_use' },
+        { path: 'code', code: 'code_taken' },
+        { path: 'parentId', code: 'cycle' },
+      ]);
+      expect(await trace()).toEqual(before);
+
+      const over = {
+        name: { en: 'Renamed' },
+        code: 'STOCK-3',
+        parentId: parent.id,
+        archived: true,
+      };
+      const changed = await update(dbA, unit, over);
+      expect(changed).toEqual({ ...unit, ...over, version: 2 });
+      // Archived it keeps its kind too.
+      const still = await errorOf(() => update(dbA, changed, { kind: 'team', archived: false }));
+      expect(issuesIn(still)).toEqual([{ path: 'kind', code: 'warehouse_in_use' }]);
+    });
+
+    it('changes freely while it is not set up, whatever another tenant holds', async () => {
+      const unit = await create(dbA, { kind: 'warehouse' });
+      // Another warehouse of the tenant, and a row of tenant B that names this very id.
+      await setUp(a, (await create(dbA, { kind: 'warehouse' })).id);
+      await setUp(b, unit.id);
+      const branch = await update(dbA, unit, { kind: 'branch' });
+      expect(branch).toEqual({ ...unit, kind: 'branch', version: 2 });
+      const back = await update(dbA, branch, { kind: 'warehouse' });
+      expect(back).toMatchObject({ kind: 'warehouse', version: 3 });
+    });
+  });
+
   it('counts archived units against the limit, and creates below it', async () => {
     const before = await trace();
     const units = Number(before?.units);

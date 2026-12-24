@@ -23,7 +23,7 @@ let entityId: string;
 
 beforeAll(async () => {
   ws = await crmWorkspace();
-  await overrideFeatures(ws.tenantId, { 'inventory.core': true });
+  await overrideFeatures(ws.tenantId, { 'inventory.core': true, 'org.units': true });
   entityId = (await ensureDefaultEntity(ws.db, seedActor, { name: 'Stock Co' })).id;
 }, 180_000);
 
@@ -91,6 +91,31 @@ describe('inventory.warehouses', () => {
     expect(long.data.data).toEqual({ issues: [{ path: 'address', code: 'too_long' }] });
     const most = await set({ orgUnitId, address: 'x'.repeat(1000) });
     expect(most.status, JSON.stringify(most.data)).toBe(200);
+  });
+
+  it('set refuses a member it does not know, and writes nothing', async () => {
+    const orgUnitId = await unitOf('warehouse', 'STRICT');
+    // A misspelt `expectedVersion` must not pass as a first save.
+    const res = await set<Refusal>({ orgUnitId, expectedversion: 1 });
+    expect(res.status, JSON.stringify(res.data)).toBe(400);
+    expect(res.data.code).toBe('BAD_REQUEST');
+    expect((await list(ws.members.admin)).find((x) => x.orgUnitId === orgUnitId)?.version).toBe(
+      null,
+    );
+  });
+
+  it('org.unitSave refuses another kind for a warehouse that is set up', async () => {
+    const orgUnitId = await unitOf('warehouse', 'KIND');
+    expect((await set({ orgUnitId })).status).toBe(200);
+    const res = await call<Refusal>(ws.members.admin, 'org.unitSave', {
+      id: orgUnitId,
+      parentId: null,
+      kind: 'branch',
+      name: { en: 'North' },
+      version: 1,
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(422);
+    expect(res.data.data).toEqual({ issues: [{ path: 'kind', code: 'warehouse_in_use' }] });
   });
 
   it('set refuses a stale version with CONFLICT and the reason version', async () => {

@@ -59,6 +59,7 @@ const REFUSALS = new Set([
   'out_of_range',
   'invalid_code',
   'invalid_name',
+  'warehouse_in_use',
 ]);
 
 /** The key (under `shell:organisation.errors`, or `reloaded`) for what the API refused with. */

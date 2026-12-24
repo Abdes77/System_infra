@@ -4,7 +4,10 @@
 // listed as not set up (`version` null). A save is one `commitChange` on the caller's tenant
 // handle. It locks the settings row `for update` before it judges anything, and posting locks the
 // same row `for share` (`warehouseSettings`), so the entity of a warehouse never changes between
-// the checks of a posting and its writes. Lock order of a save: settings row, unit, entity.
+// the checks of a posting and its writes. Lock order of a save: settings row, unit, entity; the
+// entity only `for key share`, so a change that updated the entity first (`lockEntityCurrency`) and
+// then asks for the settings row does not deadlock with a save. A unit with a settings row keeps
+// its kind: `saveOrgUnit` refuses another one (`warehouse_in_use`).
 // Another tenant's unit or entity is refused exactly as one that does not exist.
 import {
   type Actor,
@@ -18,7 +21,7 @@ import {
 } from '@erp/db';
 import type { OrgUnit } from '@erp/permissions';
 import { listOrgUnits } from '@erp/permissions/server';
-import { entitiesIn } from '@erp/records/entities';
+import { lockEntitiesIn } from '@erp/records/entities';
 
 /** One org unit of kind `warehouse`; `version` and `legalEntityId` are null until it is set up. */
 export interface Warehouse {
@@ -185,14 +188,13 @@ async function lockedUnit(tx: SqlRunner, id: string): Promise<Unit | null> {
   return rows[0] ?? null;
 }
 
-/** The refusal code of the entity, or null; `for share` waits for an archive in flight. */
+/**
+ * The refusal code of the entity, or null. The lock waits for an archive in flight, which takes the
+ * row `for update`, and not for a change that only holds the entity by a plain update.
+ */
 async function entityIssue(tx: TenantWriteTx, id: string | null): Promise<string | null> {
   if (id === null) return 'unknown_entity';
-  await tx.query(
-    `select 1 from tenant.legal_entities where tenant_id = $1::uuid and id = $2::uuid for share`,
-    [tx.tenantId, id],
-  );
-  const entity = (await entitiesIn(tx, [id])).get(id);
+  const entity = (await lockEntitiesIn(tx, [id])).get(id);
   if (!entity) return 'unknown_entity';
   return entity.archivedAt === null ? null : 'archived_entity';
 }
