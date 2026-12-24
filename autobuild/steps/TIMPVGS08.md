@@ -9,19 +9,15 @@ under "Done when", none failed, skipped or todo, a type check, and the three pha
 The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
 `mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-contacts.test.ts"]}' > .tmp/google-ts-TIMPVGS08.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS08.json`
 
-This step's full run also covers TIMPVGS05a, TIMPVGS06 and TIMPVGS07, which had none that was green: google-connectors.test.ts, google-sheets-cells.test.ts, google-sheets.test.ts and connectors/call.test.ts must be in it, passed.
-Right before it write into your report: `uptime`, `free -m`, `df -h /`, the number of databases, the tenants in erp_test, and that nothing else runs. If the run is red only in files outside the track, run those files alone up to three
-times, write all of it down, end with STATUS: BLOCKED and start no second full run.
-When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
-40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS08.json` and
-write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
-whole suite, none failed, this step's tests in it. Raise no
-limit and change no other test for it. Stop what you started.
+**The code exists**, uncommitted in the working tree (`git status`): the first attempt finished it, 69 tests and the three phases passed. Its one full run (24 December, 3,640 s) was red in one test outside the track only (KINB9, 8.28 s
+against 8 s; alone 3 of 3), all test files of this track passed in it. Read the code against this brief as a critic, repair what is wrong, each with a test. The report is `git show HEAD:autobuild/reports/TIMPVGS08.md`: write it again and take
+over what holds, its figures and its red run too.
+**No full `pnpm verify` in this step** (order 159: one run for several steps): the run of TIMPVGS09 covers it, and its gate looks for the test files of both sources, of the cells, of the connectors and call.test.ts in it. Stop what you started.
 
 **Reviewer.** Try to break it: run the step's tests yourself, follow each call to everyone who can make it, and feed each rule an input it was not written for (a throwaway test,
 deleted after). Say in your report what you ran, read and tried. The full run is not repeated for that. After a change of yours: a change only under `intake/sources` (src or test):
 the step's tests and the three phases. A change to `connectors/types`, features.ts, the catalogs, contract.test.ts or
-registry.test.ts: also a new full run, with a new copy and a new line in the step's report.
+registry.test.ts: also all of packages/server/test/connectors and packages/server/test/intake/sources.
 
 ## Outcome
 
@@ -110,7 +106,7 @@ its `updateTime`. System groups are rows too; no call for fields. The same curso
   mark of another version, 400 and 410, a sync of two pages sends the sync token twice), `sizes` (a changes read after a full read that was lowered to 100 works; lowered in the middle of a read), `columns stay` (pages after a new group and
   after a new custom key, `addGroup` and `addCustomKey` of the fake, have the saved columns and lose nothing), `hostile answers` (next and sync that are addresses; an
   empty 204 and 304 on a first and on a later page)
-- the three phases pass; last, the full run of the gate note
+- the three phases pass; no full run (gate note)
 
 ## Out of scope
 

@@ -66,7 +66,8 @@
     },
     "TIMPVGS08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TIMPVGS09": {
       "status": "todo",
@@ -87,6 +88,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TIMPVGS08a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -99,10 +105,19 @@
     "TIMPVGS05a",
     "TIMPVGS07",
     "TIMPVGS08",
+    "TIMPVGS08a",
     "TIMPVGS09",
     "TIMPVGS10",
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z"
+  "runner_started_at": "2026-12-22T22:08:31Z",
+  "last_failure": {
+    "id": "TIMPVGS08",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPVGS08.md) says:\nTIMPVGS08 is built and its tests pass. The one full `pnpm verify` was red in one timing test outside the track, so there is no green full run and no `Verify:` line. No second full run was started (gate note).\n\n## Built\n\n- `packages/server/src/intake/sources/google_contacts.ts` (new): the source `google_contacts` (`contacts`, `contact_groups`), with cursor, mark, ids, columns and notices as in the brief.\n- `packages/server/src/intake/sources/index.ts`: its import line. `packages/server/test/intake/sources/registry.test.ts`: its one key.\n- `packages/server/test/intake/sources/google-contacts.test.ts` (new, 69 tests): `sourceCases` and the describes `registered`, `columns`, `main entry`, `birthdays`, `groups`, `changes`, `sizes`, `columns stay`, `hostile answers`.\n- `docs/DECISIONS.md`: four `- TIMPVGS08:` lines.\n- `Connector changes:` none. `Fake changes:` none.\n\n## Done when\n\n1. `sourceCases(googleContacts, googleContactsFake)` with all 38 `SOURCE_CASES` and 2 `EXTRA_CASES`, `fixedFields` on both objects: `pnpm exec vitest run packages/server/test/intake/sources/google-contacts.test.ts` gave `Tests 69 passed (69)`. In the full run the file was also 69/69.\n2. `.tmp/intake-sources/goo",
+    "log": null,
+    "at": "2026-12-24T14:52:48Z"
+  }
 }

@@ -9,6 +9,7 @@ under "Done when", none failed, skipped or todo, a type check, and the three pha
 The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
 `mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-harden.test.ts"]}' > .tmp/google-ts-TIMPVGS09.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS09.json`
 
+This step's full run also covers TIMPVGS05a, 06, 07, 08 and 08a, which had none that was green: google-connectors.test.ts, google-sheets-cells.test.ts, google-sheets.test.ts, google-contacts.test.ts and connectors/call.test.ts must be in it, passed.
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS09.json` and
 write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the

@@ -1,0 +1,1162 @@
+diff --git a/packages/server/src/intake/sources/google_contacts.ts b/packages/server/src/intake/sources/google_contacts.ts
+new file mode 100644
+index 000000000..12a03da1f
+--- /dev/null
++++ b/packages/server/src/intake/sources/google_contacts.ts
+@@ -0,0 +1,533 @@
++// The source `google_contacts` (autobuild/SPEC.md Q40.247 to Q40.251): a person's address book at
++// Google and its labels, as two tables of text cells. The connector (connectors/types/google.ts) makes
++// the calls through `ctx.call`; here is what a person of an answer is, and where a read goes on.
++//
++// Google demands that every other parameter is the same as in the first call, with a page token and
++// with a sync token. So the cursor holds the page token and the size of the first call, and the mark
++// that size and the sync token: `1.<size>.<token>`, the 1 being the version of the constant
++// parameters of `import_page`. Both hold Google's token and numbers only, never a text of the
++// customer's.
++//
++// For the caller of a read of changes: between a row and a `deleted` of one id the later one counts
++// (TIMPVM-F2); and a page with deletions only is no empty page for the runner (TIMPVM-F1), though it
++// counts among the 500,000 pages without rows of a whole read.
++//
++// Known limit: a page in the middle of a read that is `too_large` is asked again with a smaller size,
++// which Google may refuse (400, so `cursor_expired`); the caller then starts the object again.
++//
++// The lists of objects and fields are one call each and hold no pace. Google sends no header about
++// what is left, so no `waitMs`: the runner waits by itself after a 429.
++import type { Json } from '@erp/config';
++import { z } from 'zod';
++import { cellOf, choiceCell, cleanText, isoTime } from './cells.ts';
++import {
++  type CallOutcome,
++  defineIntakeSource,
++  type Outcome,
++  type Paged,
++  type PageQuery,
++  type ReadQuery,
++  SOURCE_LIMITS,
++  type SourceContext,
++  type SourceErrorCode,
++  type SourceField,
++  type SourceNotice,
++  type SourceObject,
++  type SourcePage,
++} from './define.ts';
++import type { Cell } from './table.ts';
++
++const PEOPLE = 'contacts';
++const GROUPS = 'contact_groups';
++/** The system group every person of the address book is in: it says nothing. */
++const ALL_GROUP = 'contactGroups/myContacts';
++/** The most groups Google gives in one answer; more are not offered as options. */
++const MAX_OPTIONS = 1_000;
++
++/** Sources of a person that are not the person's own entry in the address book. */
++const NOT_THE_BOOK = new Set([
++  'ACCOUNT',
++  'PROFILE',
++  'DOMAIN_PROFILE',
++  'OTHER_CONTACT',
++  'DOMAIN_CONTACT',
++  'SOURCE_TYPE_UNSPECIFIED',
++]);
++
++// ---------- answers and failures ----------
++
++type Failure = Extract<Outcome<never>, { ok: false }>;
++const failed = (code: SourceErrorCode): Failure => ({ ok: false, code });
++const good = <T>(value: T): Outcome<T> => ({ ok: true, value });
++
++type Obj = Record<string, Json>;
++
++/** An answer of another shape; the readers make it `bad_answer`. */
++const odd = (): never => {
++  throw new TypeError('odd answer');
++};
++
++const isObj = (value: Json | undefined): value is Obj =>
++  value !== null && typeof value === 'object' && !Array.isArray(value);
++
++/** A member that is an object, or none. */
++function objOf(value: Json | undefined): Obj {
++  if (value === undefined || value === null) return {};
++  return isObj(value) ? value : odd();
++}
++
++/** A member that is a list of objects, or none. */
++function listOf(value: Json | undefined): Obj[] {
++  if (value === undefined || value === null) return [];
++  return Array.isArray(value) && value.every(isObj) ? (value as Obj[]) : odd();
++}
++
++/** The rows of an answer; more than a page may hold are refused before one is looked at. */
++function rowsIn(value: Obj): Obj[] {
++  const rows = value.rows;
++  if (Array.isArray(rows) && rows.length > SOURCE_LIMITS.pageRows) return odd();
++  return listOf(rows);
++}
++
++function answerOrBad<T>(make: () => Outcome<T>): Outcome<T> {
++  try {
++    return make();
++  } catch {
++    // The vendor's text is neither kept nor logged.
++    return failed('bad_answer');
++  }
++}
++
++// ---------- cursors and marks ----------
++
++const TOKEN = /^[!-z|~]{1,16384}$/;
++const MAX_SIZE = 1_000;
++
++const cursorPlace = z.strictObject({
++  v: z.literal(1),
++  p: z.string().regex(TOKEN),
++  s: z.int().min(1).max(MAX_SIZE),
++});
++type Place = z.infer<typeof cursorPlace>;
++
++/** A cursor as it was written here; anything else is `cursor_expired`, without a request. */
++function placeIn(cursor: string): Outcome<Place> {
++  try {
++    const place = cursorPlace.safeParse(JSON.parse(cursor));
++    if (place.success) return good(place.data);
++  } catch {
++    // Not JSON, so not ours.
++  }
++  return failed('cursor_expired');
++}
++
++/** The token may hold dots, so only the first two split the mark. */
++const MARK = /^1\.([1-9]\d{0,3})\.(.*)$/s;
++
++function markIn(mark: string): Outcome<{ size: number; token: string }> {
++  const [, size = '', token = ''] = MARK.exec(mark) ?? [];
++  if (!TOKEN.test(token) || Number(size) > MAX_SIZE) return failed('cursor_expired');
++  return good({ size: Number(size), token });
++}
++
++/** A 400 or 410 to a call with a page or sync token says that the token is taken no longer. */
++const failureOf = (answer: Extract<CallOutcome, { ok: false }>, used: boolean): Failure =>
++  failed(used && (answer.status === 400 || answer.status === 410) ? 'cursor_expired' : answer.code);
++
++// ---------- entries of a person ----------
++
++const flag = (entry: Obj, name: string): boolean => objOf(entry.metadata)[name] === true;
++
++/** The main entry of a list: `primary`, else `sourcePrimary`, else the first with a value. */
++function mainOf(entries: readonly Obj[], hasValue: (entry: Obj) => boolean): Obj {
++  return (
++    entries.find((entry) => flag(entry, 'primary')) ??
++    entries.find((entry) => flag(entry, 'sourcePrimary')) ??
++    entries.find(hasValue) ??
++    {}
++  );
++}
++
++const has =
++  (...members: string[]) =>
++  (entry: Obj): boolean =>
++    members.some((member) => cellOf(entry[member]) !== null);
++
++/** All entries as JSON text, each with the members named that are there, in that order. */
++function listCell(entries: readonly Obj[], members: readonly string[], of = memberOf): Cell {
++  if (entries.length === 0) return null;
++  return cellOf(
++    entries.map((entry) => {
++      const kept: Obj = {};
++      for (const member of members) {
++        const value = of(entry, member);
++        if (value !== undefined && value !== null) kept[member] = value;
++      }
++      return kept;
++    }),
++  );
++}
++
++const memberOf = (entry: Obj, member: string): Json | undefined => entry[member];
++
++/**
++ * A date of Google as text: `YYYY-MM-DD` when it is whole and real, else `--MM-DD`, `YYYY-MM` or
++ * `YYYY`. A part left out, or 0, is not given; `partial` is `null` for any other date.
++ */
++function dateOf(value: Json | undefined): { whole: string | null; partial: string | null } {
++  const none = { whole: null, partial: null };
++  const date = objOf(value);
++  const part = (name: string, most: number): number | null => {
++    const n = date[name];
++    if (n === undefined || n === null || n === 0) return 0;
++    return typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= most ? n : null;
++  };
++  const year = part('year', 9999);
++  const month = part('month', 12);
++  const day = part('day', 31);
++  if (year === null || month === null || day === null) return none;
++  const yyyy = String(year).padStart(4, '0');
++  const mm = String(month).padStart(2, '0');
++  const dd = String(day).padStart(2, '0');
++  if (month > 0 && day > 0) {
++    // 2000 is a leap year: 29 February is a day of the year without one.
++    const real = isoTime(`${year > 0 ? yyyy : '2000'}-${mm}-${dd}`);
++    if (real === null) return none;
++    return year > 0 ? { whole: real, partial: null } : { whole: null, partial: `--${mm}-${dd}` };
++  }
++  if (year === 0 || day > 0) return none;
++  return { whole: null, partial: month > 0 ? `${yyyy}-${mm}` : yyyy };
++}
++
++const eventMember = (entry: Obj, member: string): Json | undefined => {
++  if (member !== 'date') return entry[member];
++  const { whole, partial } = dateOf(entry.date);
++  return whole ?? partial;
++};
++
++const ADDRESS_PARTS = [
++  'streetAddress',
++  'extendedAddress',
++  'poBox',
++  'postalCode',
++  'city',
++  'region',
++  'country',
++] as const;
++
++// ---------- the columns ----------
++
++type Type = SourceField['type'];
++/** Key, column and label of each, in this order. */
++const PEOPLE_COLUMNS: readonly (readonly [string, Type])[] = [
++  ['contact_source_id', 'text'],
++  ['resourceName', 'text'],
++  ['displayName', 'text'],
++  ['honorificPrefix', 'text'],
++  ['givenName', 'text'],
++  ['middleName', 'text'],
++  ['familyName', 'text'],
++  ['honorificSuffix', 'text'],
++  ['nickname', 'text'],
++  ['email', 'email'],
++  ['emailAddresses', 'other'],
++  ['phone', 'phone'],
++  ['phoneNumbers', 'other'],
++  ['organization', 'text'],
++  ['jobTitle', 'text'],
++  ['department', 'text'],
++  ['organizations', 'other'],
++  ['address', 'longText'],
++  ...ADDRESS_PARTS.map((part) => [part, 'text'] as const),
++  ['addresses', 'other'],
++  ['birthday', 'date'],
++  ['birthdayText', 'text'],
++  ['note', 'longText'],
++  ['url', 'url'],
++  ['urls', 'other'],
++  ['events', 'other'],
++  ['relations', 'other'],
++  ['userDefined', 'other'],
++  ['memberships', 'multiChoice'],
++  ['updateTime', 'dateTime'],
++];
++
++const GROUP_COLUMNS: readonly (readonly [string, Type])[] = [
++  ['resourceName', 'text'],
++  ['name', 'text'],
++  ['groupType', 'text'],
++  ['memberCount', 'number'],
++  ['updateTime', 'dateTime'],
++];
++
++const fieldsOf = (columns: readonly (readonly [string, Type])[]): SourceField[] =>
++  columns.map(([key, type]) => ({ key, column: key, label: key, custom: false, type }));
++
++/** The cells of a person by key, but for the memberships, which need the saved options. */
++function cellsOf(person: Obj): Map<string, Cell> {
++  const names = listOf(person.names);
++  const name = mainOf(names, has('displayName', 'givenName', 'familyName', 'unstructuredName'));
++  const emails = listOf(person.emailAddresses);
++  const phones = listOf(person.phoneNumbers);
++  const phone = mainOf(phones, has('canonicalForm', 'value'));
++  const organizations = listOf(person.organizations);
++  const organization = mainOf(organizations, has('name', 'title', 'department'));
++  const addresses = listOf(person.addresses);
++  const address = mainOf(addresses, has('formattedValue', ...ADDRESS_PARTS));
++  const birthdays = listOf(person.birthdays);
++  const birthday = mainOf(birthdays, (entry) => {
++    const { whole, partial } = dateOf(entry.date);
++    return (whole ?? partial ?? cellOf(entry.text)) !== null;
++  });
++  const { whole, partial } = dateOf(birthday.date);
++  const urls = listOf(person.urls);
++  const value = (entries: Obj[]): Cell => cellOf(mainOf(entries, has('value')).value);
++
++  return new Map<string, Cell>([
++    ['resourceName', cellOf(person.resourceName)],
++    ...[
++      'displayName',
++      'honorificPrefix',
++      'givenName',
++      'middleName',
++      'familyName',
++      'honorificSuffix',
++    ].map((part): [string, Cell] => [part, cellOf(name[part])]),
++    ['nickname', value(listOf(person.nicknames))],
++    ['email', value(emails)],
++    ['emailAddresses', listCell(emails, ['type', 'value'])],
++    ['phone', cellOf(phone.canonicalForm) ?? cellOf(phone.value)],
++    ['phoneNumbers', listCell(phones, ['type', 'value', 'canonicalForm'])],
++    ['organization', cellOf(organization.name)],
++    ['jobTitle', cellOf(organization.title)],
++    ['department', cellOf(organization.department)],
++    ['organizations', listCell(organizations, ['type', 'name', 'title', 'department', 'current'])],
++    ['address', cellOf(address.formattedValue)],
++    ...ADDRESS_PARTS.map((part): [string, Cell] => [part, cellOf(address[part])]),
++    ['addresses', listCell(addresses, ['type', 'formattedValue', ...ADDRESS_PARTS])],
++    ['birthday', whole],
++    ['birthdayText', whole === null ? (partial ?? cellOf(birthday.text)) : null],
++    ['note', value(listOf(person.biographies))],
++    ['url', value(urls)],
++    ['urls', listCell(urls, ['type', 'value'])],
++    ['events', listCell(listOf(person.events), ['type', 'date'], eventMember)],
++    ['relations', listCell(listOf(person.relations), ['type', 'person'])],
++    ['userDefined', listCell(listOf(person.userDefined), ['key', 'value'])],
++  ]);
++}
++
++/** The groups a person is in, but the one of everybody. */
++function groupsIn(person: Obj): string[] {
++  return listOf(person.memberships).flatMap((entry) => {
++    const group = cleanText(objOf(entry.contactGroupMembership).contactGroupResourceName as string);
++    return group === '' || group === ALL_GROUP ? [] : [group];
++  });
++}
++
++// ---------- the groups ----------
++
++/** A group without its resource name cannot be told apart, so the answer is bad. */
++function groupNameOf(group: Obj): string {
++  return cleanText(group.resourceName as string) || odd();
++}
++
++// ---------- the questions ----------
++
++async function account(
++  ctx: SourceContext,
++): Promise<Outcome<{ id: string | null; label: string | null }>> {
++  const answer = await ctx.call('import_account', {});
++  if (!answer.ok) {
++    // `people/me` may need another scope than the address book does.
++    return answer.status === 403 ? good({ id: null, label: null }) : failureOf(answer, false);
++  }
++  return good({ id: cellOf(answer.value.id), label: cellOf(answer.value.label) });
++}
++
++async function objects(ctx: SourceContext, q: PageQuery): Promise<Outcome<Paged<SourceObject>>> {
++  // The list is one page, so no cursor of it was ever given.
++  if (q.cursor !== null) return failed('cursor_expired');
++  const answer = await ctx.call('import_count', {});
++  if (!answer.ok) return failureOf(answer, false);
++  const items: SourceObject[] = [
++    {
++      key: PEOPLE,
++      label: 'Contacts',
++      idField: 'contact_source_id',
++      count: answer.value.count as number,
++      changes: 'mark',
++    },
++    { key: GROUPS, label: 'Labels', idField: 'resourceName', count: null, changes: 'full' },
++  ];
++  return good({ items, cursor: null });
++}
++
++async function fields(
++  ctx: SourceContext,
++  q: PageQuery & { object: string },
++): Promise<Outcome<Paged<SourceField>>> {
++  if (q.object !== PEOPLE && q.object !== GROUPS) return failed('not_found');
++  if (q.cursor !== null) return failed('cursor_expired');
++  if (q.object === GROUPS) return good({ items: fieldsOf(GROUP_COLUMNS), cursor: null });
++  const answer = await ctx.call('import_groups', { size: MAX_OPTIONS });
++  if (!answer.ok) return failureOf(answer, false);
++  return answerOrBad(() => {
++    const options = rowsIn(answer.value).flatMap((group) => {
++      const value = groupNameOf(group);
++      const label = cleanText(group.name as string).replaceAll('|', '/');
++      return value === ALL_GROUP || label === '' ? [] : [{ value, label }];
++    });
++    const items = fieldsOf(PEOPLE_COLUMNS).map((field) =>
++      field.key === 'memberships' ? { ...field, options, refersTo: GROUPS } : field,
++    );
++    const notices: SourceNotice[] =
++      answer.value.next === undefined
++        ? []
++        : [{ code: 'too_many_options', column: 'memberships', count: 1 }];
++    return good({ items, cursor: null, notices });
++  });
++}
++
++// ---------- the rows ----------
++
++interface Made {
++  /** The rows as cells by key, their ids and times. */
++  rows: Map<string, Cell>[];
++  ids: string[];
++  changedAt: (string | null)[];
++  deleted: string[];
++  notices: SourceNotice[];
++}
++
++/** The digits of `people/c<digits>` in hexadecimal are the id of the person's entry. */
++const NUMBERED = /^people\/c(\d{1,40})$/;
++
++function peopleIn(rows: readonly Obj[], saved: readonly SourceField[]): Made {
++  const made: Made = { rows: [], ids: [], changedAt: [], deleted: [], notices: [] };
++  const options = saved.find((field) => field.key === 'memberships')?.options;
++  let withoutId = 0;
++  let deletedWithoutId = 0;
++  const gone = new Set<string>();
++  for (const person of rows) {
++    const metadata = objOf(person.metadata);
++    const source = listOf(metadata.sources).find(
++      (entry) => typeof entry.type === 'string' && !NOT_THE_BOOK.has(entry.type),
++    );
++    const id = source === undefined ? null : cleanText(source.id as string) || odd();
++    if (metadata.deleted === true) {
++      const digits = NUMBERED.exec(cellOf(person.resourceName) ?? '')?.[1];
++      const known = id ?? (digits === undefined ? null : BigInt(digits).toString(16));
++      if (known === null) deletedWithoutId += 1;
++      else gone.add(known);
++      continue;
++    }
++    if (source === undefined || id === null) {
++      withoutId += 1;
++      continue;
++    }
++    const at = isoTime(source.updateTime);
++    const cells = cellsOf(person);
++    cells.set('contact_source_id', id);
++    cells.set('memberships', choiceCell(groupsIn(person), options));
++    cells.set('updateTime', at);
++    made.rows.push(cells);
++    made.ids.push(id);
++    made.changedAt.push(at);
++  }
++  // A person that is both on one page is there.
++  for (const id of made.ids) gone.delete(id);
++  made.deleted = [...gone];
++  if (withoutId > 0) made.notices.push({ code: 'row_without_id', count: withoutId });
++  if (deletedWithoutId > 0) {
++    made.notices.push({ code: 'deleted_without_id', count: deletedWithoutId });
++  }
++  return made;
++}
++
++function groupRowsIn(rows: readonly Obj[]): Made {
++  const made: Made = { rows: [], ids: [], changedAt: [], deleted: [], notices: [] };
++  for (const group of rows) {
++    const id = groupNameOf(group);
++    const at = isoTime(objOf(group.metadata).updateTime);
++    made.rows.push(
++      new Map<string, Cell>([
++        ['resourceName', id],
++        ['name', cellOf(group.name)],
++        ['groupType', cellOf(group.groupType)],
++        ['memberCount', cellOf(group.memberCount)],
++        ['updateTime', at],
++      ]),
++    );
++    made.ids.push(id);
++    made.changedAt.push(at);
++  }
++  return made;
++}
++
++async function read(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePage>> {
++  const people = q.object === PEOPLE;
++  if (!people && q.object !== GROUPS) return failed('not_found');
++  let syncToken: string | null = null;
++  let size = q.size;
++  if (people && q.since?.mark !== undefined) {
++    const mark = markIn(q.since.mark);
++    if (!mark.ok) return mark;
++    syncToken = mark.value.token;
++    if (q.cursor === null) size = Math.min(mark.value.size, q.size);
++  }
++  // The size of the first call, which the next cursor and the mark keep.
++  let first = size;
++  let pageToken: string | null = null;
++  if (q.cursor !== null) {
++    const place = placeIn(q.cursor);
++    if (!place.ok) return place;
++    pageToken = place.value.p;
++    first = place.value.s;
++    size = Math.min(first, q.size);
++  }
++
++  const answer = await ctx.call(people ? 'import_page' : 'import_groups', {
++    size,
++    ...(pageToken !== null && { page_token: pageToken }),
++    ...(syncToken !== null && { sync_token: syncToken }),
++  });
++  if (!answer.ok) return failureOf(answer, pageToken !== null || syncToken !== null);
++  const { value } = answer;
++  // As the end of a read, an empty answer in the middle would leave the rest out without a word.
++  if (value.empty === true && pageToken !== null) return failed('bad_answer');
++
++  return answerOrBad(() => {
++    const rows = rowsIn(value);
++    const made = people ? peopleIn(rows, q.fields) : groupRowsIn(rows);
++    const next = typeof value.next === 'string' ? value.next : null;
++    const sync = typeof value.sync === 'string' ? value.sync : null;
++    return good<SourcePage>({
++      table: {
++        name: q.object,
++        columns: q.fields.map((field) => field.column),
++        rows: made.rows.map((cells) => q.fields.map((field) => cells.get(field.key) ?? null)),
++      },
++      ids: made.ids,
++      changedAt: made.changedAt,
++      ...(made.deleted.length > 0 && { deleted: made.deleted }),
++      cursor: next === null ? null : JSON.stringify({ v: 1, p: next, s: first } satisfies Place),
++      ...(people && next === null && sync !== null && { mark: `1.${first}.${sync}` }),
++      ...(made.notices.length > 0 && { notices: made.notices }),
++    });
++  });
++}
++
++export const googleContacts = defineIntakeSource({
++  key: 'google_contacts',
++  feature: 'intake.google_contacts',
++  connectors: ['google_contacts'],
++  kind: 'address_book',
++  operations: ['import_page', 'import_groups', 'import_account', 'import_count'],
++  params: [],
++  // A page of many full people could pass 4 MiB, hence 200 and not more.
++  pace: { minIntervalMs: 700, pageSize: 200, maxCalls: 1, timeoutMs: 10_000 },
++  account,
++  objects,
++  fields,
++  read,
++});
+diff --git a/packages/server/src/intake/sources/index.ts b/packages/server/src/intake/sources/index.ts
+index e528a7740..14b8159df 100644
+--- a/packages/server/src/intake/sources/index.ts
++++ b/packages/server/src/intake/sources/index.ts
+@@ -5,6 +5,7 @@ import '../../connectors/types/index.ts';
+ // Sources, one import line per source: a track adds its own below this line.
+ import './pipedrive.ts';
+ import './google_sheets.ts';
++import './google_contacts.ts';
+ 
+ export { readAnswer } from './answer.ts';
+ export { cellOf, choiceCell, cleanText, isoTime, joinFields, uniqueColumns } from './cells.ts';
+diff --git a/packages/server/test/intake/sources/google-contacts.test.ts b/packages/server/test/intake/sources/google-contacts.test.ts
+new file mode 100644
+index 000000000..8fae9adde
+--- /dev/null
++++ b/packages/server/test/intake/sources/google-contacts.test.ts
+@@ -0,0 +1,593 @@
++// The source `google_contacts` against the made-up Google Contacts of fakes/google-contacts.ts: every
++// case of the kit (KIMP20 to KIMP22), then its own rules, also against answers this file writes.
++import type { Json, JsonObject } from '@erp/config';
++import type { RecordedRequest } from '@erp/egress/testing';
++import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  getIntakeSource,
++  type ReadQuery,
++  type SourceField,
++  type SourceNotice,
++} from '../../../src/intake/sources/index.ts';
++import { askSource } from '../../../src/intake/sources/run.ts';
++import { json } from './fakes/google.ts';
++import {
++  ACCOUNT,
++  googleContactsFake as fake,
++  type GoogleContactsWorld,
++  MY_CONTACTS,
++} from './fakes/google-contacts.ts';
++import { faults, prepareKit, type StartedSource, sourceCases, startSource } from './kit.ts';
++
++const found = getIntakeSource('google_contacts');
++if (found === undefined) throw new Error('the source google_contacts is not registered');
++const source = found;
++
++// A case reads thousands of rows through the gate, several seconds of work beside the other files.
++vi.setConfig({ testTimeout: 60_000 });
++
++sourceCases(source, fake);
++
++let s: StartedSource;
++beforeAll(prepareKit, 60_000);
++beforeEach(async () => {
++  s = await startSource(source, fake);
++});
++afterEach(() => s.close());
++
++// ---------- small ways to ask ----------
++
++const PEOPLE = 'contacts';
++const GROUPS = 'contact_groups';
++const world = (): GoogleContactsWorld => s.world as GoogleContactsWorld;
++const peopleObject = fake.objects[0] as (typeof fake.objects)[number];
++const COLUMNS = peopleObject.columns;
++const AT = '2025-01-01T00:00:00.000Z';
++
++const urlOf = (url: string) => new URL(url, 'https://test.invalid');
++const askedSince = (from: number) => s.handed.slice(from).map((h) => urlOf(h.url));
++
++/** Answers every page of people, or of groups, with what `answers` gives in turn; the last stays. */
++function give(path: string, ...answers: Json[]): void {
++  let n = 0;
++  s.fault = (req: RecordedRequest, real) => {
++    if (req.path !== path) return real();
++    const answer = answers[Math.min(n, answers.length - 1)] as Json;
++    n += 1;
++    return json(answer);
++  };
++}
++const CONNECTIONS = '/v1/people/me/connections';
++const GROUP_PATH = '/v1/contactGroups';
++
++const entry = (value: JsonObject, metadata: JsonObject = {}): JsonObject => ({
++  metadata,
++  ...value,
++});
++/** A person with one entry in the address book, `id`. */
++const person = (id: string, fields: JsonObject = {}): JsonObject => ({
++  resourceName: `people/c${id}`,
++  metadata: {
++    sources: [{ type: 'CONTACT', id, updateTime: '2025-02-02T02:02:02.123456Z' }],
++  },
++  ...fields,
++});
++
++const query = (fields: SourceField[], over: Partial<ReadQuery> = {}) => ({
++  object: PEOPLE,
++  fields,
++  ...over,
++});
++async function good(fields: SourceField[], over: Partial<ReadQuery> = {}) {
++  return (await s.goodPage(await s.open(), query(fields, over))).page;
++}
++const codeOf = async (fields: SourceField[], over: Partial<ReadQuery> = {}) => {
++  const result = await s.page(await s.open(), query(fields, over));
++  return result.ok ? 'ok' : result.code;
++};
++/** The rows of one page of these people, as objects by column. */
++async function rowsOf(fields: SourceField[], ...people: JsonObject[]) {
++  give(CONNECTIONS, { connections: people });
++  const page = await good(fields);
++  return page.table.rows.map((row) =>
++    Object.fromEntries(page.table.columns.map((c, i) => [c, row[i]])),
++  );
++}
++const ask = async (what: 'objects' | 'fields' | 'account', object?: string, cursor = null) =>
++  askSource(await s.open(), what, { cursor, params: {}, object } as never) as Promise<
++    | { ok: true; value: { items: never[]; notices?: SourceNotice[] } & JsonObject }
++    | { ok: false; code: string }
++  >;
++
++// ---------- its own rules ----------
++
++describe('registered', () => {
++  it('as an address book with its pace and the four operations', () => {
++    expect(source).toMatchObject({
++      feature: 'intake.google_contacts',
++      kind: 'address_book',
++      params: [],
++      connectors: ['google_contacts'],
++      operations: ['import_page', 'import_groups', 'import_account', 'import_count'],
++      pace: { minIntervalMs: 700, pageSize: 200, maxCalls: 1, timeoutMs: 10_000 },
++    });
++  });
++
++  it('names the account, and leaves it unnamed after a 403 only', async () => {
++    expect(await ask('account')).toEqual({ ok: true, value: ACCOUNT });
++    s.fault = faults.status(403);
++    expect(await ask('account')).toEqual({ ok: true, value: { id: null, label: null } });
++    s.fault = faults.status(404);
++    expect(await ask('account')).toEqual({ ok: false, code: 'not_found' });
++    s.fault = faults.empty(204);
++    expect(await ask('account')).toEqual({ ok: true, value: { id: null, label: null } });
++  });
++
++  it('lists two objects with one count', async () => {
++    const listed = await ask('objects');
++    expect(listed.ok && listed.value.items).toEqual([
++      {
++        key: PEOPLE,
++        label: 'Contacts',
++        idField: 'contact_source_id',
++        count: 1621,
++        changes: 'mark',
++      },
++      { key: GROUPS, label: 'Labels', idField: 'resourceName', count: null, changes: 'full' },
++    ]);
++  });
++
++  it('asks nothing for another object or for a cursor of a list', async () => {
++    const fields = await s.fields(GROUPS);
++    const from = s.handed.length;
++    expect(await ask('fields', 'deals_x')).toEqual({ ok: false, code: 'not_found' });
++    expect(await codeOf(fields, { object: 'other' })).toBe('not_found');
++    for (const what of ['objects', 'fields'] as const) {
++      expect(await ask(what, PEOPLE, 'x' as never)).toEqual({ ok: false, code: 'cursor_expired' });
++    }
++    expect(s.handed.length).toBe(from);
++  });
++});
++
++describe('columns', () => {
++  it('are fixed, with their types, and the memberships have the saved groups as options', async () => {
++    const from = s.handed.length;
++    const fields = await s.fields(PEOPLE);
++    expect(s.handed.length).toBe(from + 1);
++    expect(fields.map((f) => f.key)).toEqual(COLUMNS);
++    expect(fields.every((f) => f.column === f.key && f.label === f.key && !f.custom)).toBe(true);
++    const types = Object.fromEntries(fields.map((f) => [f.key, f.type]));
++    expect(types).toMatchObject({
++      contact_source_id: 'text',
++      email: 'email',
++      phone: 'phone',
++      address: 'longText',
++      streetAddress: 'text',
++      birthday: 'date',
++      birthdayText: 'text',
++      note: 'longText',
++      url: 'url',
++      urls: 'other',
++      memberships: 'multiChoice',
++      updateTime: 'dateTime',
++    });
++    expect(fields.find((f) => f.key === 'memberships')).toMatchObject({
++      refersTo: GROUPS,
++      options: [
++        { value: 'contactGroups/starred', label: 'starred' },
++        { value: 'contactGroups/3a1f09c2b7d4e001', label: 'Kunder' },
++        { value: 'contactGroups/3a1f09c2b7d4e002', label: 'VIP/Guld' },
++        { value: 'contactGroups/3a1f09c2b7d4e003', label: 'Leverantörer' },
++      ],
++    });
++  });
++
++  it('hold each person of the fake as written by hand, every other cell empty', async () => {
++    const d = await s.drive(PEOPLE);
++    expect(d.end.state).toBe('done');
++    const byHand = peopleObject.rows.slice(0, 19);
++    expect(byHand).toHaveLength(19);
++    for (const row of byHand) {
++      const read = d.rows.get(row.id);
++      expect(read?.changedAt).toBe(row.changedAt);
++      expect(Object.fromEntries(read?.cells ?? [])).toEqual({
++        ...Object.fromEntries(COLUMNS.map((c) => [c, null])),
++        ...row.cells,
++      });
++    }
++    expect(d.rows.size).toBe(1620);
++  });
++});
++
++describe('main entry', () => {
++  const at = (value: string, metadata: JsonObject = {}) => entry({ value }, metadata);
++
++  it('is the primary one, else the source primary one, else the first with a value', async () => {
++    const fields = await s.fields(PEOPLE);
++    const emails = (...list: JsonObject[]) => ({ emailAddresses: list });
++    const rows = await rowsOf(
++      fields,
++      person('1', emails(at('a'), at('b', { sourcePrimary: true }), at('c', { primary: true }))),
++      person('2', emails(at('a'), at('b', { sourcePrimary: true }))),
++      person('3', emails(entry({ type: 'x' }), at(''), at('c'), at('d'))),
++      person('4', emails(entry({ type: 'x' }))),
++      person('5', {
++        phoneNumbers: [entry({ canonicalForm: '+4670' }), entry({ value: '070' })],
++        names: [entry({ familyName: 'A' }), entry({ familyName: 'B' }, { primary: true })],
++        organizations: [entry({ type: 'work' }), entry({ title: 'Chef' })],
++        addresses: [entry({ type: 'home' }), entry({ city: 'Lund' })],
++      }),
++    );
++    expect(rows.map((r) => r.email)).toEqual(['c', 'b', 'c', null, null]);
++    expect(rows[3]?.emailAddresses).toBe('[{"type":"x"}]');
++    expect(rows[4]).toMatchObject({
++      phone: '+4670',
++      familyName: 'B',
++      jobTitle: 'Chef',
++      city: 'Lund',
++    });
++  });
++
++  it('takes the id from the first entry of the address book, whatever stands before it', async () => {
++    const fields = await s.fields(PEOPLE);
++    const others = [
++      'ACCOUNT',
++      'PROFILE',
++      'DOMAIN_PROFILE',
++      'OTHER_CONTACT',
++      'DOMAIN_CONTACT',
++      'SOURCE_TYPE_UNSPECIFIED',
++    ].map((type) => ({ type, id: type }));
++    const withSources = (sources: JsonObject[]) => ({
++      resourceName: 'people/1',
++      metadata: { sources },
++    });
++    give(CONNECTIONS, {
++      connections: [
++        withSources([...others, { type: 'CONTACT', id: 'ab' }]),
++        withSources(others),
++        withSources([{ id: 'no-type' }]),
++        { resourceName: 'people/2' },
++      ],
++    });
++    const page = await good(fields);
++    expect(page.ids).toEqual(['ab']);
++    expect(page.changedAt).toEqual([null]);
++    expect(page.notices).toEqual([{ code: 'row_without_id', count: 3 }]);
++  });
++
++  it('refuses an entry of the address book without an id', async () => {
++    const fields = await s.fields(PEOPLE);
++    for (const id of [undefined, null, '', '\u0000', 7]) {
++      give(CONNECTIONS, {
++        connections: [
++          { metadata: { sources: [{ type: 'CONTACT', ...(id !== undefined && { id }) }] } },
++        ],
++      });
++      expect(await codeOf(fields)).toBe('bad_answer');
++    }
++  });
++});
++
++describe('birthdays', () => {
++  it('are a date when whole and real, and text otherwise', async () => {
++    const fields = await s.fields(PEOPLE);
++    const cases: [JsonObject, string | null, string | null][] = [
++      [{ date: { year: 1980, month: 5, day: 17 } }, '1980-05-17', null],
++      [{ date: { year: 2024, month: 2, day: 29 }, text: 'x' }, '2024-02-29', null],
++      [{ date: { month: 2, day: 29 } }, null, '--02-29'],
++      [{ date: { year: 0, month: 3, day: 4 } }, null, '--03-04'],
++      [{ date: { year: 1985, month: 3 } }, null, '1985-03'],
++      [{ date: { year: 85 } }, null, '0085'],
++      [{ date: { year: 2023, month: 2, day: 29 }, text: 'skottdag' }, null, 'skottdag'],
++      [{ date: { year: 1990, month: 13, day: 1 }, text: 'x' }, null, 'x'],
++      [{ date: { year: 1990, day: 1 }, text: 'y' }, null, 'y'],
++      [{ date: { month: 4 } }, null, null],
++      [{ date: { year: '1990', month: 1, day: 1 } }, null, null],
++      [{ date: { year: 100_000, month: 1, day: 1 } }, null, null],
++      [{ text: 'midsommar' }, null, 'midsommar'],
++      [{}, null, null],
++    ];
++    const rows = await rowsOf(
++      fields,
++      ...cases.map(([value], i) => person(String(i + 1), { birthdays: [entry(value)] })),
++    );
++    expect(rows.map((r) => [r.birthday, r.birthdayText])).toEqual(cases.map(([, d, t]) => [d, t]));
++  });
++
++  it('write the date of an event the same way, or leave it out', async () => {
++    const fields = await s.fields(PEOPLE);
++    const [row] = await rowsOf(
++      fields,
++      person('1', {
++        events: [
++          entry({ type: 'a', date: { month: 6, day: 12 } }),
++          entry({ date: { year: 2000, month: 2, day: 30 }, type: 'b' }),
++        ],
++      }),
++    );
++    expect(row?.events).toBe('[{"type":"a","date":"--06-12"},{"type":"b"}]');
++  });
++});
++
++describe('groups', () => {
++  it('are rows, the system ones too, and their list of fields asks nothing', async () => {
++    const from = s.handed.length;
++    const fields = await s.fields(GROUPS);
++    expect(s.handed.length).toBe(from);
++    expect(fields.map((f) => [f.key, f.type])).toEqual([
++      ['resourceName', 'text'],
++      ['name', 'text'],
++      ['groupType', 'text'],
++      ['memberCount', 'number'],
++      ['updateTime', 'dateTime'],
++    ]);
++    const d = await s.drive(GROUPS, { fields, since: { at: AT, mark: 'nonsense' } });
++    expect(d.end.state).toBe('done');
++    expect([...d.rows.keys()]).toContain(MY_CONTACTS);
++    expect(d.rows.size).toBe(5);
++  });
++
++  it('say when there are more than one answer of options', async () => {
++    give(GROUP_PATH, { contactGroups: [{ resourceName: 'contactGroups/a' }], nextPageToken: 'n' });
++    const listed = await ask('fields', PEOPLE);
++    expect(listed.ok && listed.value.notices).toEqual([
++      { code: 'too_many_options', column: 'memberships', count: 1 },
++    ]);
++  });
++
++  it('refuse a group without a resource name, in the options and in the rows', async () => {
++    const fields = await s.fields(GROUPS);
++    const groups: JsonObject[] = [{ name: 'x' }, { resourceName: '' }, { resourceName: null }];
++    for (const group of groups) {
++      give(GROUP_PATH, { contactGroups: [group] });
++      expect(await ask('fields', PEOPLE)).toEqual({ ok: false, code: 'bad_answer' });
++      expect(await codeOf(fields, { object: GROUPS })).toBe('bad_answer');
++    }
++  });
++});
++
++describe('changes', () => {
++  it('reads from the mark, with a changed resource name and both ways of deletion', async () => {
++    const whole = await s.drive(PEOPLE);
++    const mark = whole.end.state === 'done' ? (whole.end.mark as string) : '';
++    expect(mark).toMatch(/^1\.200\./);
++    world().change(PEOPLE);
++    const from = s.handed.length;
++    const d = await s.drive(PEOPLE, { since: { at: AT, mark } });
++    expect([...d.rows.keys()].sort()).toEqual(peopleObject.mark?.rows.map((r) => r.id).sort());
++    expect(d.rows.get('4f2a9c0000000004')?.cells.get('resourceName')).toBe(
++      'people/117200000000000000004',
++    );
++    // 20 with its sources, 21 by its resource name only.
++    expect(d.deleted.sort()).toEqual(['4f2a9c0000000014', '4f2a9c0000000015']);
++    expect(askedSince(from).at(-1)?.searchParams.get('syncToken')).toBe(
++      mark.slice('1.200.'.length),
++    );
++  });
++
++  it('works with tokens that hold dots, quotes and the signs of an address', async () => {
++    world().strangeTokens();
++    const whole = await s.drive(PEOPLE);
++    const mark = whole.end.state === 'done' ? (whole.end.mark as string) : '';
++    expect(mark).toContain('"');
++    expect(whole.rows.size).toBe(1620);
++    world().change(PEOPLE);
++    const d = await s.drive(PEOPLE, { since: { at: AT, mark } });
++    expect(d.rows.size).toBe(3);
++  });
++
++  it('counts a deleted person once, lets a row of one page win and counts one without an id', async () => {
++    const fields = await s.fields(PEOPLE);
++    const gone = (resourceName: string, sources?: JsonObject[]) => ({
++      resourceName,
++      metadata: { deleted: true, ...(sources && { sources }) },
++    });
++    give(CONNECTIONS, {
++      connections: [
++        gone('people/c18446744073709551615'),
++        gone('people/c255'),
++        gone('people/x', [{ type: 'CONTACT', id: 'ff' }]),
++        gone('people/c10'),
++        person('a'),
++        gone('people/117'),
++        gone('people/c1x'),
++        gone(`people/c${'9'.repeat(100_000)}`),
++      ],
++    });
++    const page = await good(fields, { since: { at: AT, mark: '1.200.t' } });
++    expect(page.ids).toEqual(['a']);
++    expect(page.deleted).toEqual(['ffffffffffffffff', 'ff']);
++    expect(page.notices).toEqual([{ code: 'deleted_without_id', count: 3 }]);
++  });
++
++  it('refuses a mark of another version or form without a request', async () => {
++    const fields = await s.fields(PEOPLE);
++    const from = s.handed.length;
++    const marks = [
++      '2.200.t',
++      '1.0.t',
++      '1.1001.t',
++      '1.200.',
++      '1.200',
++      '1.x.t',
++      't',
++      '',
++      '1.200.a b',
++      '1.200.{{secret:oauthAccessToken}}',
++      `1.200.${'a'.repeat(16_385)}`,
++    ];
++    for (const mark of marks) {
++      expect(await codeOf(fields, { since: { at: AT, mark } })).toBe('cursor_expired');
++    }
++    expect(s.handed.length).toBe(from);
++  });
++
++  it('takes a 400 or 410 to a call with a token as an expired one, else as it is', async () => {
++    const fields = await s.fields(PEOPLE);
++    const cursor = JSON.stringify({ v: 1, p: 'p', s: 200 });
++    const since = { at: AT, mark: '1.200.t' };
++    for (const status of [400, 410]) {
++      s.fault = faults.status(status);
++      expect(await codeOf(fields, { cursor })).toBe('cursor_expired');
++      expect(await codeOf(fields, { since })).toBe('cursor_expired');
++      expect(await codeOf(fields)).toBe('refused');
++      expect(await codeOf(fields, { object: GROUPS, cursor })).toBe('cursor_expired');
++      expect(await codeOf(fields, { object: GROUPS })).toBe('refused');
++    }
++    s.fault = faults.status(429);
++    expect(await codeOf(fields, { cursor })).toBe('rate_limited');
++  });
++
++  it('sends the sync token with every page of a sync', async () => {
++    const fields = await s.fields(PEOPLE);
++    give(
++      CONNECTIONS,
++      { connections: [person('1')], nextPageToken: 'p2' },
++      { connections: [person('2')], nextSyncToken: 'new.token' },
++    );
++    const from = s.handed.length;
++    const d = await s.drive(PEOPLE, { fields, since: { at: AT, mark: '1.50.old.token' } });
++    const asked = askedSince(from).map((u) => [
++      u.searchParams.get('pageSize'),
++      u.searchParams.get('syncToken'),
++      u.searchParams.get('pageToken'),
++    ]);
++    expect(asked).toEqual([
++      ['50', 'old.token', null],
++      ['50', 'old.token', 'p2'],
++    ]);
++    expect(d.end.state === 'done' && d.end.mark).toBe('1.50.new.token');
++  });
++});
++
++describe('sizes', () => {
++  it('reads the changes after a full read that was lowered to 100', async () => {
++    const fields = await s.fields(PEOPLE);
++    s.fault = faults.tooLargeOver(fake, 100);
++    const whole = await s.drive(PEOPLE, { fields });
++    const mark = whole.end.state === 'done' ? (whole.end.mark as string) : '';
++    expect(mark).toMatch(/^1\.100\./);
++    expect(whole.rows.size).toBe(1620);
++    s.fault = null;
++    world().change(PEOPLE);
++    const from = s.handed.length;
++    const d = await s.drive(PEOPLE, { fields, since: { at: AT, mark } });
++    expect(d.end.state).toBe('done');
++    expect(d.rows.size).toBe(3);
++    expect(askedSince(from).at(-1)?.searchParams.get('pageSize')).toBe('100');
++  });
++
++  it('keeps the size of the first call, and a lower one in the middle starts anew', async () => {
++    const fields = await s.fields(PEOPLE);
++    const first = await good(fields, { size: 200 });
++    const from = s.handed.length;
++    const second = await good(fields, { cursor: first.cursor, size: 1000 });
++    expect(askedSince(from)[0]?.searchParams.get('pageSize')).toBe('200');
++    expect(JSON.parse(second.cursor as string).s).toBe(200);
++    expect(await codeOf(fields, { cursor: first.cursor, size: 100 })).toBe('cursor_expired');
++  });
++
++  it('takes no cursor that was not written here', async () => {
++    const fields = await s.fields(PEOPLE);
++    const from = s.handed.length;
++    for (const cursor of [
++      'x',
++      '{}',
++      '"p"',
++      '{"v":2,"p":"p","s":200}',
++      '{"v":1,"p":"p","s":0}',
++      '{"v":1,"p":"p","s":1001}',
++      '{"v":1,"p":"a b","s":200}',
++      '{"v":1,"p":"p","s":200,"x":1}',
++    ]) {
++      expect(await codeOf(fields, { cursor })).toBe('cursor_expired');
++    }
++    expect(s.handed.length).toBe(from);
++  });
++});
++
++describe('columns stay', () => {
++  it('after a new group and a new custom key, and lose nothing', async () => {
++    const fields = await s.fields(PEOPLE);
++    const d = await s.drive(PEOPLE, {
++      fields,
++      afterPage: ({ pages }) => {
++        if (pages !== 1) return;
++        world().addGroup();
++        world().addCustomKey();
++      },
++    });
++    expect(d.end.state).toBe('done');
++    expect(d.rows.size).toBe(1620);
++    for (const page of d.raw) expect(page.table.columns).toEqual(COLUMNS);
++    const later = d.rows.get((0x4f2a9c0000000000n + 500n).toString(16))?.cells;
++    expect(later?.get('memberships')).toBe(
++      'Kunder|VIP/Guld|starred|contactGroups/3a1f09c2b7d4e004',
++    );
++    expect(later?.get('userDefined')).toBe('[{"key":"Kundklubb","value":"Ja"}]');
++  });
++});
++
++describe('hostile answers', () => {
++  it('sends a next and a sync that are addresses as values only', async () => {
++    const fields = await s.fields(PEOPLE);
++    const next = 'https://evil.invalid/x?pageSize=1#y';
++    give(CONNECTIONS, { nextPageToken: next }, { nextSyncToken: next });
++    const from = s.handed.length;
++    const d = await s.drive(PEOPLE, { fields });
++    expect(d.end.state === 'done' && d.end.mark).toBe(`1.200.${next}`);
++    const [, second] = askedSince(from);
++    expect(second?.hostname).toBe('people.googleapis.com');
++    expect(second?.searchParams.getAll('pageSize')).toEqual(['200']);
++    expect(second?.searchParams.get('pageToken')).toBe(next);
++  });
++
++  for (const status of [204, 304]) {
++    it(`takes an empty ${status} as no rows at first and as bad later`, async () => {
++      const fields = await s.fields(PEOPLE);
++      s.fault = faults.empty(status);
++      const cursor = JSON.stringify({ v: 1, p: 'p', s: 200 });
++      for (const object of [PEOPLE, GROUPS]) {
++        const first = await good(fields, { object });
++        expect([first.ids, first.cursor, first.mark]).toEqual([[], null, undefined]);
++        expect(await codeOf(fields, { object, cursor })).toBe('bad_answer');
++      }
++      expect((await good(fields, { since: { at: AT, mark: '1.200.t' } })).ids).toEqual([]);
++    });
++  }
++
++  it('refuses answers of another shape, and too many rows before it looks at one', async () => {
++    const fields = await s.fields(PEOPLE);
++    const rows: Json[] = [
++      person('1', { names: 'x' }),
++      person('1', { emailAddresses: [1] }),
++      person('1', { birthdays: [{ date: 'x' }] }),
++      person('1', { memberships: {} }),
++      { metadata: { sources: {} } },
++      { metadata: [] },
++    ];
++    for (const row of rows) {
++      give(CONNECTIONS, { connections: [row] });
++      expect(await codeOf(fields)).toBe('bad_answer');
++    }
++    give(CONNECTIONS, { connections: Array.from({ length: 1001 }, () => ({})) });
++    expect(await codeOf(fields)).toBe('bad_answer');
++  });
++
++  it('keeps a text of the vendor as text', async () => {
++    const fields = await s.fields(PEOPLE);
++    const [row] = await rowsOf(
++      fields,
++      person('1', {
++        names: [entry({ givenName: 'a\u0000b\ud800', familyName: { x: 1 } })],
++        userDefined: [entry({ key: '__proto__', value: '=1+1' })],
++      }),
++    );
++    expect(row).toMatchObject({
++      givenName: 'ab\uFFFD',
++      familyName: '{"x":1}',
++      userDefined: '[{"key":"__proto__","value":"=1+1"}]',
++    });
++  });
++});
+diff --git a/packages/server/test/intake/sources/registry.test.ts b/packages/server/test/intake/sources/registry.test.ts
+index e25cdaab6..13b4c46f1 100644
+--- a/packages/server/test/intake/sources/registry.test.ts
++++ b/packages/server/test/intake/sources/registry.test.ts
+@@ -9,6 +9,7 @@ const KEYS = [
+   // one key per line: a track adds its own
+   'pipedrive',
+   'google_sheets',
++  'google_contacts',
+ ];
+ 
+ describe('registry', () => {
