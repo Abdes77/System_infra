@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TAB3",
-  "branch": "claude/final-build-tab3",
+  "branch": "claude/final-build-tab3-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
