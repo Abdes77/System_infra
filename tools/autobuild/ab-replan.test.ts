@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -368,6 +369,52 @@ describe('ab.mjs protected paths of a step', () => {
     expect(r.state().current?.issued ?? false).toBe(false);
   }, 120_000);
 
+  it('a path written as ./a or a//b is guarded like any other', () => {
+    for (const spelled of ['./frozen', 'frozen//a.txt']) {
+      const r = protectedStep([spelled]);
+      expect(r.issue()).toMatchObject({ action: 'build' });
+      writeFileSync(r.file('frozen/a.txt'), 'changed\n');
+      r.agent('S1');
+      expect(r.gate()).toMatchObject({ result: 'fail' });
+      expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('a\n');
+    }
+  }, 120_000);
+
+  it.each<[string, string, (r: ReturnType<typeof protectedStep>) => void]>([
+    [
+      'a symbolic link in place of the folder of a protected file',
+      'frozen/a.txt',
+      (r) => {
+        renameSync(r.file('frozen'), r.file('moved'));
+        symlinkSync('moved', r.file('frozen'));
+      },
+    ],
+    [
+      'a new empty repository in a protected folder',
+      'frozen',
+      (r) => {
+        r.git('init', '-q', 'frozen/new');
+        writeFileSync(r.file('frozen/new/x.txt'), 'x\n');
+      },
+    ],
+  ])(
+    '%s, which git cannot add, fails the step and does not end the gate',
+    (_what, protect, change) => {
+      const r = protectedStep([protect]);
+      r.issue();
+      change(r);
+      r.agent('S1');
+      const g = r.gate();
+      expect(g).toMatchObject({ result: 'fail', id: 'S1' });
+      expect(String(g.summary)).toContain('frozen');
+      // The run goes on with the next action.
+      expect(g.next).toMatchObject({ action: 'rescue' });
+      expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('a\n');
+      expect(existsSync(r.file('frozen/new'))).toBe(false);
+    },
+    120_000,
+  );
+
   it('a guard written by an older version of the script is compared with the commit', () => {
     const r = protectedStep(['frozen']);
     r.issue();
@@ -447,5 +494,66 @@ describe('ab.mjs protected paths in the review', () => {
     expect(g.review_changed_protected).toBeUndefined();
     expect(r.state().steps.S1.review_changed_protected).toBeUndefined();
     expect(readFileSync(r.report, 'utf8')).toBe('Corrected one file.\n');
+  }, 120_000);
+});
+
+// The default branch merged into the build's branch while a step is issued.
+describe('ab.mjs and a merge of the default branch during a step', () => {
+  const merged = (ref = 'refs/remotes/origin/main', older = false) => {
+    const r = protectedStep(['frozen']);
+    r.issue();
+    if (older) {
+      const guard = r.file('autobuild/logs/guard.json');
+      const { head: _head, ...g } = JSON.parse(readFileSync(guard, 'utf8'));
+      writeFileSync(guard, JSON.stringify({ ...g, protect: { paths: ['frozen'], hash: 'old' } }));
+    }
+    r.agent('S1');
+    r.git('stash', '-q', '-u');
+    r.git('checkout', '-q', '-b', 'other');
+    writeFileSync(r.file('frozen/a.txt'), 'from main\n');
+    rmSync(r.file('frozen/b.txt'));
+    const script = r.file('autobuild/ab.mjs');
+    writeFileSync(script, `${readFileSync(script, 'utf8')}// a newer version\n`);
+    r.git('commit', '-q', '-a', '-m', 'main moved');
+    r.git('checkout', '-q', 'main');
+    r.git('update-ref', ref, 'other');
+    expect(r.git('merge', '-q', '--no-ff', '--no-edit', 'other').status).toBe(0);
+    expect(r.git('stash', 'pop', '-q').status).toBe(0);
+    return r;
+  };
+
+  it.each([
+    ['this version', false],
+    ['an older version', true],
+  ])(
+    'with a guard of %s, what it brought is not the work of the agent and stays',
+    (_what, older) => {
+      const r = merged(undefined, older);
+      expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1', done: true });
+      expect(r.git('show', 'HEAD:frozen/a.txt').stdout).toBe('from main\n');
+      expect(existsSync(r.file('frozen/b.txt'))).toBe(false);
+      expect(r.git('show', 'HEAD:autobuild/ab.mjs').stdout).toContain('// a newer version');
+    },
+    120_000,
+  );
+
+  it('an edit on top of it is caught, and the file is put back as the merge brought it', () => {
+    const r = merged();
+    writeFileSync(r.file('frozen/a.txt'), 'changed\n');
+    const g = r.gate();
+    expect(g.result).toBe('fail');
+    expect(String(g.summary)).toContain('frozen/a.txt');
+    expect(String(g.summary)).not.toContain('frozen/b.txt');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('from main\n');
+    expect(existsSync(r.file('frozen/b.txt'))).toBe(false);
+  }, 120_000);
+
+  it('a merge of any other branch does not excuse the change', () => {
+    const r = merged('refs/heads/unrelated');
+    const g = r.gate();
+    expect(g.result).toBe('fail');
+    expect(String(g.summary)).toContain('frozen/a.txt, frozen/b.txt');
+    expect(readFileSync(r.file('frozen/a.txt'), 'utf8')).toBe('a\n');
+    expect(readFileSync(r.file('frozen/b.txt'), 'utf8')).toBe('b\n');
   }, 120_000);
 });

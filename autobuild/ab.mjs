@@ -186,6 +186,8 @@ function lastChange() {
   return newest ? Math.max(0, Math.round((Date.now() - newest) / 1000)) : null;
 }
 
+// './a' and 'a//b' name nothing for git, so a protected path is written the plain way first.
+const topSpec = (p) => `:(top)${path.posix.normalize(p)}`;
 // The committed tree with the working tree's version of the given paths over it, as a git tree:
 // what a step's protected paths look like now. Two of these compared name every file that was
 // changed, created or deleted under them. Path by path, because git refuses the whole list when
@@ -193,7 +195,10 @@ function lastChange() {
 // shows. Any other failure of git throws: a step must never run unguarded without a word.
 // `ignored`: also take in a path that an ignore rule names (git cannot commit it, but it was
 // listed as protected).
-function protectTree(paths, { ignored = true } = {}) {
+// `lost`: given by the gate, where a throw would end every later gate as well: a path git cannot
+// read any more (the agent put a symbolic link or a new repository in its way) counts as deleted,
+// so it shows as changed, and is added to this list.
+function protectTree(paths, { ignored = true, lost = null } = {}) {
   fs.mkdirSync(P.logs, { recursive: true });
   const idx = path.resolve(P.logs, 'protect.index');
   fs.rmSync(idx, { force: true });
@@ -206,11 +211,16 @@ function protectTree(paths, { ignored = true } = {}) {
   try {
     if (head()) must(run('read-tree', 'HEAD'), 'git read-tree HEAD');
     for (const p of paths) {
-      const spec = `:(top)${p}`;
+      const spec = topSpec(p);
       const r = run('add', '-A', '--', spec);
       if (r.status === 128 && /did not match any file/.test(r.stderr)) continue;
       if (r.status === 1 && /ignored by one of your/.test(r.stderr)) {
         must(ignored ? run('add', '-A', '-f', '--', spec) : run('add', '-u', '--', ':(top)'), `git add of the ignored path ${p}`);
+        continue;
+      }
+      if (r.status !== 0 && lost) {
+        lost.push(p);
+        must(run('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', spec), `git rm of ${p}`);
         continue;
       }
       must(r, `git add ${p}`);
@@ -218,9 +228,9 @@ function protectTree(paths, { ignored = true } = {}) {
     return must(run('write-tree'), 'git write-tree').stdout.trim();
   } finally { fs.rmSync(idx, { force: true }); }
 }
-// The files under the given paths that differ between two trees.
+// The files under the given paths (all files when none is given) that differ between two trees.
 function protectDiff(paths, before, after) {
-  const r = spawnSync('git', ['diff-tree', '-r', '-z', '--name-only', '--no-renames', before, after, '--', ...paths.map((p) => `:(top)${p}`)], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const r = spawnSync('git', ['diff-tree', '-r', '-z', '--name-only', '--no-renames', before, after, '--', ...paths.map(topSpec)], { encoding: 'utf8', maxBuffer: 1 << 26 });
   if (r.status !== 0) throw new Error(`protected paths: git diff-tree failed (${r.status ?? r.error}): ${tail(r.stderr || '', 400)}`);
   return r.stdout.split('\0').filter(Boolean);
 }
@@ -231,6 +241,26 @@ function protectRestore(files, tree) {
   const old = files.filter(had);
   for (const f of files) if (!old.includes(f)) { try { fs.rmSync(f, { force: true }); } catch { /* named by the caller */ } }
   for (const f of old) git('restore', `--source=${tree}`, '--worktree', '--', spec(f));
+}
+// What merges of the default branch brought in since the commit `base`, among the given files, as
+// file to tree: the tree holds what merging that branch into `base` gives by itself (a file that
+// merge leaves in conflict is not named). `same` are those that are so in the tree `after`: they
+// are not the agent's work, and putting them back would undo what is in the default branch.
+function fromMain(base, files, after) {
+  const brought = new Map();
+  if (!base || !files.length) return { brought, same: [] };
+  const mains = ['origin/HEAD', 'origin/main', 'origin/master'].filter((x) => git('rev-parse', '-q', '--verify', `${x}^{commit}`).status === 0);
+  const merges = git('rev-list', '--first-parent', '--merges', '--parents', `${base}..HEAD`).stdout.split('\n').filter(Boolean);
+  // Newest first, so a file is named with the newest merge that has it.
+  for (const p of merges.flatMap((l) => l.split(' ').slice(2))) {
+    if (!mains.some((m) => git('merge-base', '--is-ancestor', p, m).status === 0)) continue;
+    const r = git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', base, p);
+    if (r.status !== 0 && r.status !== 1) continue;
+    const [tree, ...conflicts] = r.stdout.split('\0');
+    for (const f of protectDiff([], base, tree)) if (files.includes(f) && !conflicts.includes(f) && !brought.has(f)) brought.set(f, tree);
+  }
+  const differs = new Map([...new Set(brought.values())].map((tree) => [tree, new Set(protectDiff([], after, tree))]));
+  return { brought, same: [...brought.keys()].filter((f) => !differs.get(brought.get(f)).has(f)) };
 }
 const some = (files, n = 20) => `${files.slice(0, n).join(', ')}${files.length > n ? ` and ${files.length - n} more` : ''}`;
 // Protected paths that match nothing in the repository now.
@@ -498,7 +528,7 @@ function setGuard(protect) {
   const files = {};
   for (const f of guardFiles()) files[f] = sha(read(f));
   const paths = Array.isArray(protect) && protect.length ? protect : null;
-  writeJSON(GUARD, { files, state: read(P.state), tree: treeHash(), protect: paths && isRepo() ? { paths, tree: protectTree(paths) } : null });
+  writeJSON(GUARD, { files, state: read(P.state), head: head(), tree: treeHash(), protect: paths && isRepo() ? { paths, tree: protectTree(paths) } : null });
 }
 // The guard is armed between "next issued an agent" and "gate judged it".
 function guardArmed() {
@@ -508,11 +538,24 @@ function guardArmed() {
     return !!(gs && gs.current && gs.current.issued && gs.current.phase !== 'rescue');
   } catch { return false; }
 }
-// Returns the list of protected files that changed, after restoring them.
+// The commit an older guard was armed at: what the review reads, or where the step began.
+function issuedAt(g) {
+  try { const c = JSON.parse(g.state).current; return (c.phase === 'review' ? c.built : c.base) || null; } catch { return null; }
+}
+// Returns the list of protected files that changed, after restoring them. What a merge of the
+// default branch changed is not the agent's work and stays.
 function checkGuard() {
   const g = readJSON(GUARD);
   if (!g || !g.files) return [];
-  const changed = Object.keys(g.files).filter((f) => sha(read(f)) !== g.files[f]);
+  let changed = Object.keys(g.files).filter((f) => sha(read(f)) !== g.files[f]);
+  // A guard written by an older version of this script holds no commit; the state in it does.
+  const base = g.head || issuedAt(g);
+  // This script and its rules also change when the default branch is merged while a step is issued.
+  const shared = changed.filter((f) => [P.self, P.orch, P.rules, ...Object.values(AGENTS)].includes(f));
+  if (shared.length && isRepo()) {
+    const { same } = fromMain(base, shared, protectTree(shared, { lost: [] }));
+    changed = changed.filter((f) => !same.includes(f));
+  }
   for (const f of changed) {
     if (f === P.state) writeFile(P.state, g.state);
     else if (isRepo()) git('checkout', 'HEAD', '--', f);
@@ -522,12 +565,21 @@ function checkGuard() {
     const { paths } = g.protect;
     // A guard written by an older version of this script holds no tree; the commit stands in.
     const before = g.protect.tree || 'HEAD';
-    const files = protectDiff(paths, before, protectTree(paths, { ignored: !!g.protect.tree }));
-    if (files.length) {
-      protectRestore(files, before);
-      const left = protectDiff(paths, before, protectTree(paths, { ignored: !!g.protect.tree }));
-      changed.push(`${some(files)} (protected for this step: make the code satisfy these files instead of changing them)`);
-      if (left.length) changed.push(`${some(left)} (protected as well, and could not be put back: undo that change yourself)`);
+    const compare = () => {
+      const lost = [];
+      const after = protectTree(paths, { ignored: !!g.protect.tree, lost });
+      const files = protectDiff(paths, before, after);
+      const { same, brought } = fromMain(base, files, after);
+      return { lost, brought, files: files.filter((f) => !same.includes(f)) };
+    };
+    const { lost, files, brought } = compare();
+    if (files.length || lost.length) {
+      if (lost.length) git('clean', '-ffdq', '--', ...lost.map(topSpec));
+      protectRestore(files.filter((f) => !brought.has(f)), before);
+      for (const [f, tree] of brought) if (files.includes(f)) protectRestore([f], tree);
+      const left = compare();
+      changed.push(`${some([...new Set([...lost, ...files])])} (protected for this step: make the code satisfy these files instead of changing them)`);
+      if (left.files.length || left.lost.length) changed.push(`${some([...new Set([...left.lost, ...left.files])])} (protected as well, and could not be put back: undo that change yourself)`);
     }
   }
   return changed;
@@ -688,7 +740,11 @@ function nextAction() {
     c.issued_at = now();
   }
   // Before the state says "issued": when git fails here, the step is not issued without a guard.
-  if (fresh) setGuard(c.phase === 'build' ? step.protect : null);
+  if (fresh) {
+    try { setGuard(c.phase === 'build' ? step.protect : null); } catch (e) {
+      die(`Step ${step.id} is not issued, because its protected paths cannot be guarded: ${e.message}`, { hint: `Correct the path in ${P.plan} (then "${ME} replan") or in the working tree, then run "${ME} next" again.` });
+    }
+  }
   saveState(s);
 
   const failure = s.last_failure && s.last_failure.id === step.id ? s.last_failure : null;
@@ -912,7 +968,12 @@ function block(plan, s, step, reason) {
 const PROTECTED_HEADING = '## Protected files changed in this review';
 function reviewedProtected(step, c) {
   if (!isRepo() || !Array.isArray(step.protect) || !step.protect.length) return [];
-  return protectDiff(step.protect, c.built || 'HEAD', protectTree(step.protect, { ignored: false }));
+  const built = c.built && git('cat-file', '-e', `${c.built}^{commit}`).status === 0 ? c.built : 'HEAD';
+  const lost = [];
+  const after = protectTree(step.protect, { ignored: false, lost });
+  const files = [...new Set([...lost, ...protectDiff(step.protect, built, after)])];
+  const { same } = fromMain(built, files, after);
+  return files.filter((f) => !same.includes(f));
 }
 
 function finalize(plan, s, step, review, strict = true) {

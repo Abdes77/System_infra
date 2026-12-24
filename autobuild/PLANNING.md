@@ -214,7 +214,8 @@ stronger model write those tests as a step of their own, and list their paths un
 in the step that implements against them. The gate fails the implementing step if it touched
 a protected path (changed, created or deleted a file under it), and puts the files back. A path
 that does not exist yet is guarded as absent; `validate` warns about it, since it is often a
-typing mistake. A `sonnet` or `haiku` builder that has to pass
+typing mistake. What a merge of the default branch changes under it while the step runs is not
+the builder's work and stays. A `sonnet` or `haiku` builder that has to pass
 tests it cannot edit needs no review. This is usually the cheapest safe setup for
 implementation work: it replaces a second agent with a command.
 
