@@ -72,7 +72,7 @@ describe('pnpm db:repair-5984', () => {
       'some-limits': 'string',
     });
     const first = command();
-    expect(first.out).toContain(`${db.name}: repaired 2 plan(s) and 1 offer(s)`);
+    expect(first.out).toContain(`localhost:5432/${db.name}: repaired 2 plan(s) and 1 offer(s)`);
     expect(first.out).toContain('plans: 0 string(s) left that hold an object, 1 other(s)');
     expect(first.out).toContain('offers: 0 string(s) left that hold an object, 0 other(s)');
     expect(first.out).not.toContain(secret);
@@ -124,6 +124,23 @@ describe('pnpm db:repair-5984', () => {
     expect((result as { retries: number }).retries).toBeGreaterThan(0);
   });
 
+  it('counts what is left in the database, not what it changed: a string that comes back is exit 1', async () => {
+    await oldPlan('returns', JSON.stringify({ en: 'x' }));
+    // In place of an old server that saves again in the moment between the repair and the count.
+    await run(`create function public.old_server() returns trigger language plpgsql as
+      $$ begin new.description := old.description; return new; end $$`);
+    await run(`create trigger old_server before update on platform.plans for each row
+      when (old.key = 'returns') execute function public.old_server()`);
+    const during = command();
+    await run('drop trigger old_server on platform.plans');
+    expect(during.out).toContain('plans: 1 string(s) left that hold an object');
+    expect(during.out).toContain('an old server still stores strings');
+    expect(during.status).toBe(1);
+    const after = command();
+    expect(after.out).toContain('plans: 0 string(s) left that hold an object');
+    expect(after.status).toBe(0);
+  }, 60_000);
+
   it('fails while a string that holds an object is left', () => {
     const none = { objects: 0, other: 3 };
     const one = { objects: 1, other: 0 };
@@ -152,7 +169,7 @@ describe('pnpm db:repair-5984', () => {
     await expect(repair5984(quiet)).rejects.toThrow('its file has changed since');
     await run('delete from meta.schema_migrations where name = $1', [name]);
     const early = command();
-    expect(early.out).toContain(`${name} is not applied to ${db.name}; nothing was done`);
+    expect(early.out).toContain(`/${db.name}; nothing was done`);
     expect(early.status).toBe(1);
     expect((await typeOf()).waiting).toBe('string');
     await run(
@@ -160,6 +177,48 @@ describe('pnpm db:repair-5984', () => {
       [name, row?.checksum],
     );
   }, 60_000);
+
+  it('never takes a database nobody named, nor one through a pooler, and prints no password', async () => {
+    // Without a variable `pnpm db:migrate` takes the local database; here that would say "nothing left".
+    await expect(repair5984({ env: {}, log: () => {} })).rejects.toThrow('no database is named');
+    await expect(
+      repair5984({ env: { MIGRATOR_TENANT_DATABASE_URL: 'postgres://u:pw@h/x' }, log: () => {} }),
+    ).rejects.toThrow('no database is named');
+    const url = String(db.env.MIGRATOR_PLATFORM_DATABASE_URL);
+    for (const wrong of [
+      'postgres://u:Hidden-pw@ep-x-pooler.example.test/neondb',
+      `${url}?pgbouncer=true`,
+      url.replace(/:[^:@/]+@/, ':Hidden-pw@'),
+      'postgres//u:Hidden-pw@h/x',
+    ]) {
+      const refused = await repair5984({
+        env: { ...db.env, MIGRATOR_PLATFORM_DATABASE_URL: wrong },
+        log: () => {},
+      }).then(
+        () => 'ran',
+        (e: Error) => e.message,
+      );
+      expect(refused).toMatch(/refusing to run|authentication failed|not a valid URL/);
+      expect(refused).not.toContain('Hidden-pw');
+    }
+  });
+
+  it('waits for a migration that is running', async () => {
+    const other = db.connect();
+    const key = `hashtextextended('erp:migrate:meta', 0)`;
+    const held = await other.reserve();
+    await held.unsafe(`select pg_advisory_lock(${key})`);
+    const lines: string[] = [];
+    let ended = false;
+    const running = repair5984({ env: db.env, log: (line) => lines.push(line) }).finally(() => {
+      ended = true;
+    });
+    await expect.poll(() => lines[0], { timeout: 10_000 }).toContain('a migration holds the lock');
+    expect(ended).toBe(false);
+    await held.unsafe(`select pg_advisory_unlock(${key})`);
+    held.release();
+    expect((await running).state).toBe('ran');
+  });
 
   it('takes a target and nothing else', () => {
     expect(repair5984Target([])).toBeUndefined();

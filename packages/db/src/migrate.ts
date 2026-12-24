@@ -413,7 +413,7 @@ async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): P
 }
 
 /** `<host>/<database name>` of a URL: never its user or password. */
-function whereIs(url: string): string {
+export function whereIs(url: string): string {
   const parsed = new URL(url);
   return `${parsed.host}/${databaseName(url)}`;
 }

@@ -5,25 +5,25 @@
 // again, so this is a command of its own. It has the file itself and no copy of its SQL, takes no
 // other file, and may run any number of times (docs/RUNBOOK.md, "Release migrations 5980 and 5981").
 // It connects as `pnpm db:migrate` does (erp_migrator, the direct URL of the platform database), on
-// the primary only: a standby gets the rows from there.
+// the primary only: a standby gets the rows from there. It says which host and database it wrote to.
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type postgres from 'postgres';
-import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+import { commandEnv, DbEnvError, type Env, loadDbEnv, targetFromArgs } from './env.ts';
 import {
   connect,
-  databaseName,
   defaultMigrationsDir,
   isTransient,
   MigrationChangedError,
   readMigrationFile,
+  whereIs,
   withTryLock,
 } from './migrate.ts';
 
 const FILE = '5984_trial_limits_repair.sql';
 
 export interface Repair5984Options {
-  /** Variables to read the URL from; default: the process environment, else target `dev`. */
+  /** Variables to read the URL from without a `target`; default: the process environment. */
   env?: Env;
   target?: string;
   /** `lock_timeout` of the transaction, in milliseconds. */
@@ -112,11 +112,24 @@ async function stringsLeft(
 }
 
 export async function repair5984(options: Repair5984Options = {}): Promise<Repair5984Result> {
-  const { platformUrl } = loadDbEnv('migrator', commandEnv(options.target, options.env));
+  const env = options.env ?? process.env;
+  // Unlike `pnpm db:migrate` it never falls back to the local database: a forgotten variable would
+  // end with "nothing is left" and exit 0, read as the answer of the hosted one.
+  if (
+    options.target === undefined &&
+    !env.MIGRATOR_PLATFORM_DATABASE_URL &&
+    !env.PLATFORM_DATABASE_URL
+  ) {
+    throw new DbEnvError(
+      'no database is named: set MIGRATOR_PLATFORM_DATABASE_URL, or give --target for a local one',
+    );
+  }
+  const { platformUrl } = loadDbEnv('migrator', commandEnv(options.target, env));
   const log = options.log ?? ((line) => console.log(line));
   const file = readMigrationFile(join(defaultMigrationsDir, 'platform', FILE), 'platform');
   const sql = connect(platformUrl);
-  const database = databaseName(platformUrl);
+  // With the host: databases of two hosts often have one name. Never the user or the password.
+  const database = whereIs(platformUrl);
   try {
     // The lock of `pnpm db:migrate`, so the two never run beside each other.
     return await withTryLock(

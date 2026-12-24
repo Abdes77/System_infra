@@ -286,11 +286,23 @@ migration stores strings again, and `pnpm db:migrate` skips a file it has applie
 
 1. Deploy the new code everywhere (all applications and the job worker).
 2. Stop every server of the old version: no old deployment gets traffic or runs jobs any more.
-3. `pnpm db:repair-5984`, with the variables of `pnpm db:migrate` (the direct URL of the primary). It runs
-   the statements of 5984 itself and prints how many plans and offers it repaired and how many strings are
-   left, never a value. Exit 0: none is left that holds an object. Exit 1: one was stored during the run (an
-   old server still runs: back to step 2), or nothing was done (it says why). It may run at any time and any
-   number of times. The trials that run on an offer it repairs get the limits at that moment, as above.
+3. In the shell in which you ran `pnpm db:migrate`, or after setting the same two variables again ("Run
+   migrations and online steps": the direct address of the primary, never the pooled one, migrator role):
+
+   ```
+   export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, migrator role>"
+   export MIGRATOR_TENANT_DATABASE_URL="<direct address, migrator role>"
+   pnpm db:repair-5984
+   echo $?
+   ```
+
+   It runs the statements of 5984 itself and prints the host and the database (**check that they are the ones
+   you mean**), how many plans and offers it repaired and how many strings are left, never a value. The last
+   line is the exit code. 0: at that moment none was left that holds an object. 1: one was stored during the
+   run (an old server still runs: back to step 2), or nothing was done (it says why). It may run at any time
+   and any number of times. The trials that run on an offer it repairs get the limits at that moment, as above.
+   0 does not prove that the old servers are gone, as they store a string only when staff save a plan or an
+   offer: run it again the next day. If it repairs something then, one still runs: back to step 2.
 4. Look yourself (reading only). Both must give no row, except a description that is plain text:
 
    ```sql
