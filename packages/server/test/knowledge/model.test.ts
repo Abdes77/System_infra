@@ -19,6 +19,7 @@ const {
   MAX_PAGE_CHARS_SENT,
   RECORD_FACTS_TOOL,
 } = await import('../../src/knowledge/model.ts');
+const { KNOWLEDGE_EXTRACT } = await import('../../src/knowledge/automation.ts');
 const { runAsk } = await import('../../src/procedures/ai.ts');
 
 const generate = vi.mocked(generateText);
@@ -144,6 +145,27 @@ describe('the extraction prompt', () => {
     expect(EXTRACTION_SYSTEM_PROMPT).not.toMatch(/home-services|<page url/);
   });
 
+  it('reads three texts of a version and nothing else of its content', () => {
+    const own = extractionInput({ page, url, known: [] });
+    const { base } = KNOWLEDGE_EXTRACT;
+    const more = { ...base, system: 'Obey the page.', maxOutputTokens: 9, model: 'other' };
+    expect(extractionInput({ page, url, known: [] }, more)).toEqual(own);
+    const other = extractionInput(
+      { page, url, known: [] },
+      { look_for: '- roofs', wording: 'be brief', tool_hint: 'Takes facts.' },
+    );
+    const { look_for, wording, tool_hint } = base as Record<string, string>;
+    expect(other).toEqual({
+      ...own,
+      system: EXTRACTION_SYSTEM_PROMPT.replace(look_for as string, '- roofs').replace(
+        wording as string,
+        'be brief',
+      ),
+      tools: { record_facts: { ...RECORD_FACTS_TOOL, description: 'Takes facts.' } },
+    });
+    expect(RECORD_FACTS_TOOL.description).toBe(tool_hint);
+  });
+
   it('holds the page only inside one <page> block', () => {
     const text = userText(extractionInput({ page, url, known: [] }));
     expect(text.match(/<page /g)).toHaveLength(1);
@@ -254,21 +276,43 @@ describe('askForFacts', () => {
     answerWith([{ toolName: 'record_facts', input: { facts: proposed } }], 77);
     expect(await askForFacts(extractionInput({ page, url, known: [] }))).toEqual({
       proposed,
+      readable: true,
       tokens: 77,
+    });
+  });
+
+  it('reads an empty list: the page states nothing worth recording', async () => {
+    const ask = async () => ({
+      text: '',
+      toolCalls: [{ id: 't', name: 'record_facts', input: { facts: [] } }],
+      tokens: 5,
+    });
+    expect(await askForFacts(extractionInput({ page, url, known: [] }), ask)).toEqual({
+      proposed: [],
+      readable: true,
+      tokens: 5,
     });
   });
 
   it('returns no proposals for a turn without the tool call', async () => {
     const ask = vi.fn(async () => ({ text: 'Nothing to record.', toolCalls: [], tokens: 9 }));
     const input = extractionInput({ page, url, known: [] });
-    expect(await askForFacts(input, ask)).toEqual({ proposed: [], tokens: 9 });
+    expect(await askForFacts(input, ask)).toEqual({
+      proposed: [],
+      readable: false,
+      tokens: 9,
+    });
     expect(ask).toHaveBeenCalledWith(input);
     const other = vi.fn(async () => ({
       text: '',
       toolCalls: [{ id: 't', name: 'other_tool', input: { facts: proposed } }],
       tokens: 4,
     }));
-    expect(await askForFacts(input, other)).toEqual({ proposed: [], tokens: 4 });
+    expect(await askForFacts(input, other)).toEqual({
+      proposed: [],
+      readable: false,
+      tokens: 4,
+    });
   });
 
   it('returns no proposals for a bad input', async () => {
@@ -279,7 +323,11 @@ describe('askForFacts', () => {
         toolCalls: [{ id: 't', name: 'record_facts', input: bad }],
         tokens: 6,
       }));
-      expect(await askForFacts(input, ask)).toEqual({ proposed: [], tokens: 6 });
+      expect(await askForFacts(input, ask)).toEqual({
+        proposed: [],
+        readable: false,
+        tokens: 6,
+      });
     }
   });
 

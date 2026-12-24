@@ -438,6 +438,10 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     expect(audits.map((a) => a.detail.created)).toEqual([2, 2, 1]);
     expect(audits[1]?.detail.dropped).toBe(5);
     expect(audits[2]?.detail.dropped).toBe(1);
+    // The version that proposed the facts: 0 or 1, as the shared platform knows the automation.
+    for (const { detail } of audits) {
+      expect(String(detail.automation)).toMatch(/^knowledge\.extract@[01]$/);
+    }
     expect(JSON.stringify(audits)).not.toContain('warranty');
     const changed = await asMigrator<{ n: number }>(
       t,

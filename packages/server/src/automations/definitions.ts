@@ -3,5 +3,6 @@
 // imported here, directly or by a file it imports: no database, no adapter, no job
 // (packages/server/test/automations/registry.test.ts walks the imports).
 import type { AutomationDef } from '@erp/automations';
+import { KNOWLEDGE_EXTRACT } from '../knowledge/automation.ts';
 
-export const AUTOMATION_DEFINITIONS: readonly AutomationDef[] = [];
+export const AUTOMATION_DEFINITIONS: readonly AutomationDef[] = [KNOWLEDGE_EXTRACT];

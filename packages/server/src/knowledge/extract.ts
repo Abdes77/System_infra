@@ -14,13 +14,17 @@
 //      next crawl reads it again; the source's `last_error_code` is the crawl's and is never set.
 //   3. On the last attempt the page is first marked `knowledge_extract_failed`, before the call,
 //      so a run cut off during the call still leaves the page marked; a success overwrites it.
-//   4. One `askForFacts` turn (`knowledge/model.ts`) on the tenant's route (`routeOf` of the
+//   4. The rest runs in `withVersion` (../automations): the version of the automation
+//      `knowledge.extract` for this page gives three texts of the request (`automation.ts`).
+//      One `askForFacts` turn (`knowledge/model.ts`) on the tenant's route (`routeOf` of the
 //      runtime's features: `eu` with `ai.route_eu`), bounded by the run's signal and by
 //      `CALL_LIMIT_MS`. One `ai_requests` and the turn's tokens as `ai_tokens` are written in a
 //      `finally`, whether the model answered, threw or timed out. A thrown error is thrown again:
 //      the queue retries.
-//   5. `storeWebsiteFacts` in one change through `ctx.commit` (refused once the run is cut off):
-//      the facts, the page's hash back and its `error_code` cleared.
+//   5. Every fact is asked about with the version's `mayAct` (`askLimits`); a refused one is left
+//      out. `storeWebsiteFacts` in one change through `ctx.commit` (refused once the run is cut
+//      off): the facts, the page's hash back, its `error_code` cleared, and the record of what the
+//      version did (`noted`).
 // Every write holds the page row first and is refused (`ExtractionSuperseded`) when a newer crawl
 // changed the page meanwhile. Audit rows and events carry ids, codes and counts, never the text of
 // a page or a fact.
@@ -49,9 +53,12 @@ import {
 import type { AskModelInput, ModelTurn } from '../adapters/model.ts';
 import { askModel } from '../adapters/model.ts';
 import { routeOf } from '../ai/route.ts';
+import { noted, withVersion } from '../automations/index.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../procedures/ai.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter, writeUsage } from '../usage.ts';
+import { KNOWLEDGE_EXTRACT } from './automation.ts';
+import { askLimits, placeOfFacts, registerKnowledgeExtract, unitOfPage } from './automation-run.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
 import {
   activeItemCount,
@@ -263,13 +270,15 @@ type KeyedRow = {
  * - a website fact of the same source and key that a person edited or archived is left alone;
  * - otherwise the source's fact of that key is updated in place (title, content, quote, page
  *   URL), or a new one is created within `MAX_ACTIVE_ITEMS` and `MAX_WEBSITE_FACTS`.
- * The event `knowledge.item.changed { id }` names each fact created or updated.
+ * The event `knowledge.item.changed { id }` names each fact created or updated. `automation` is the
+ * label of the version that proposed the facts, for the audit entry.
  */
 export function storeWebsiteFacts(
   ctx: JobContext,
   page: ChangedPage,
   pageUrl: string,
   verified: VerifiedFacts,
+  automation?: string,
 ): Change<{ counts: WebsiteFactCounts; changed: string[] }> {
   const dropped = Object.values(verified.dropped).reduce((sum, n) => sum + (n ?? 0), 0);
   return {
@@ -407,7 +416,11 @@ export function storeWebsiteFacts(
       );
       return { counts, changed };
     },
-    audit: ({ counts }) => ({ urlHash: page.urlHash, ...counts }),
+    audit: ({ counts }) => ({
+      urlHash: page.urlHash,
+      ...counts,
+      ...(automation === undefined ? {} : { automation }),
+    }),
     events: ({ changed }) => [
       ...changed.map((id) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id } })),
       pageEvent(page),
@@ -501,7 +514,10 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
   const row = await readPage(ctx.db, page);
   if (row === null) return;
   const pageUrl = page.url.length > 0 && page.url.length <= MAX_PAGE_URL ? page.url : row.url;
+  const place = placeOfFacts(ctx.tenantId, page.sourceId, pageUrl);
   const commit = commitOf(ctx);
+  // Again here for a caller that did not register the jobs: without it no page could be read.
+  registerKnowledgeExtract();
 
   try {
     const state = await (extractHooks.runtime ?? sharedRuntime).get(ctx.tenantId);
@@ -519,33 +535,42 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
     }
     if (ctx.lastAttempt) await commit(markPage(ctx, page, EXTRACT_FAILED));
 
-    const counters = new UsageCounters();
-    counters.add('ai_requests', 1);
-    let answer: FactsAnswer;
-    try {
-      answer = await bounded(
-        askForFacts(
-          extractionInput({
-            page: { title: page.title, description: page.description, text: page.text },
-            url: pageUrl,
-            known,
-            signal: ctx.signal,
-            // The tenant's route: a tenant with `ai.route_eu` is read only on the eu route.
-            route: routeOf(state.features),
-          }),
-          extractHooks.ask ?? askModel,
-        ),
-        ctx.signal,
-        CALL_LIMIT_MS,
-      );
-      if (answer.tokens > 0) counters.add('ai_tokens', answer.tokens);
-    } finally {
-      await writeUsage(extractHooks.usage ?? defaultUsageWriter, ctx.tenantId, counters);
-    }
+    const unit = unitOfPage(page.sourceId, pageUrl);
+    const run = { tenantId: ctx.tenantId, key: KNOWLEDGE_EXTRACT.key, unit, signal: ctx.signal };
+    await withVersion(run, async (v) => {
+      const counters = new UsageCounters();
+      counters.add('ai_requests', 1);
+      let answer: FactsAnswer;
+      try {
+        answer = await bounded(
+          askForFacts(
+            extractionInput(
+              {
+                page: { title: page.title, description: page.description, text: page.text },
+                url: pageUrl,
+                known,
+                signal: ctx.signal,
+                // The tenant's route: a tenant with `ai.route_eu` is read only on the eu route.
+                route: routeOf(state.features),
+              },
+              v.content,
+            ),
+            extractHooks.ask ?? askModel,
+          ),
+          ctx.signal,
+          CALL_LIMIT_MS,
+        );
+        if (answer.tokens > 0) counters.add('ai_tokens', answer.tokens);
+      } finally {
+        await writeUsage(extractHooks.usage ?? defaultUsageWriter, ctx.tenantId, counters);
+      }
 
-    const verified = verifyFacts(answer.proposed, page);
-    if (ctx.signal.aborted) throw new Error('knowledge.extract: run cut off');
-    await ctx.commit(storeWebsiteFacts(ctx, page, pageUrl, verified));
+      const verified = verifyFacts(answer.proposed, page);
+      if (ctx.signal.aborted) throw new Error('knowledge.extract: run cut off');
+      const samePage = placeOfFacts(ctx.db.tenantId, page.sourceId, pageUrl) === place;
+      const { facts, outcome } = await askLimits(v, answer, verified, samePage);
+      await ctx.commit(noted(storeWebsiteFacts(ctx, page, pageUrl, facts, v.label), v, outcome));
+    });
   } catch (error) {
     if (gone(error)) return;
     throw error;
