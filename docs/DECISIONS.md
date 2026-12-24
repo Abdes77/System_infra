@@ -6453,3 +6453,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T15IS05b: `buyerVatValid` has a third argument `deps` (adapter and clock) that goes on to `checkVatNumber` and `storedVatCheck`, and a draft names the seller as requester too, so that a draft and its posting go by the same stored checks.
 - T15IS05b: `checkVatNumber` and `storedVatCheck` refuse an archived company. The draft of one is still calculated, from any stored check of the number in the workspace; it cannot be posted (`archived`), so no posting can differ from it.
 - CONTRACT 2026-12-24 | file: `docs/contracts/tenancy.md` | sha256: 9e5e5e45db9551614d6091f7a919a4c4fa8ab0d78db93e5fe45d160b2a594223 | merge of: 595c22691cbd46ab662ba6cc65c90199a27b21906e6b61337acb48212cb0e965, 9cc7425947bf3b577b6cec3d550d6dbb48239ea2c59bdbe7ba664a36dd961db9
+- T15I merge2a: origin/claude/final-build-t15d 3b1fec3e1 merged; T15DS01, T15DS02.
