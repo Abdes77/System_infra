@@ -7,10 +7,12 @@
 // (`plan_offer_exists`), a code that is taken `CONFLICT` (`code_taken`). `uses` belongs to the
 // signup and is never written here. An edit with `expectedVersion` (../row-version.ts) is compared
 // under the offer row's lock: `CONFLICT` with reason `stale` when somebody changed the offer since
-// it was read; without it the edit overwrites.
+// it was read; without it the edit overwrites. No save leaves an offer without a guard against abuse
+// of a trial: a limit of `TRIAL_DEFAULTS` that is absent is stored with its default, because in a
+// trial an absent limit is the plan's own value (`applyTrial`), often none at all.
 import type { Overrides, TrialOffer } from '@erp/api-contract-admin';
-import { FEATURES } from '@erp/config';
-import { authDb, platformApi, type SqlRunner } from '@erp/db';
+import { FEATURES, TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
+import { authDb, platformApi, type SqlRunner, storedMap } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { offerVersion } from '../row-version.ts';
 import { impl } from './base.ts';
@@ -57,6 +59,12 @@ const OFFER_SELECT = `
 
 const iso = (value: Date | null): string | null => (value === null ? null : value.toISOString());
 
+/** The limits as a trial takes them (`applyTrial`): of a value that is no map, the guards too. */
+const limitsOf = (row: OfferRow): Record<string, number> => {
+  const { map, sound } = storedMap<number>(row.limits, 'trial_offers.limits', row.id);
+  return sound && map ? map : withTrialGuards(map ?? {});
+};
+
 const toOffer = (row: OfferRow): TrialOffer => {
   const offer = {
     id: row.id,
@@ -67,10 +75,7 @@ const toOffer = (row: OfferRow): TrialOffer => {
     days: row.days,
     cardRequired: row.card_required,
     featuresOff: row.features_off,
-    limits: (typeof row.limits === 'string' ? JSON.parse(row.limits) : row.limits) as Record<
-      string,
-      number
-    >,
+    limits: limitsOf(row),
     maxUses: row.max_uses,
     uses: Number(row.uses),
     validUntil: iso(row.valid_until),
@@ -160,8 +165,6 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
     refuse(errors, offerIssues(input));
     const code = input.scope === 'campaign' ? (input.code as string).trim().toLowerCase() : null;
     const email = input.scope === 'prospect' ? (input.email as string).trim().toLowerCase() : null;
-    const featuresOff =
-      input.featuresOff === undefined ? undefined : [...new Set(input.featuresOff)].sort();
     const validUntil =
       typeof input.validUntil === 'string' ? new Date(input.validUntil).toISOString() : null;
 
@@ -215,6 +218,12 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
         if (taken) conflict(errors, 'code_taken');
       }
 
+      // Left out: an edit keeps the stored ones. `[]` is a decision of staff; a missing guard is not.
+      const given = input.featuresOff ?? existing?.featuresOff ?? TRIAL_DEFAULTS.featuresOff;
+      const featuresOff = [...new Set(given)].sort();
+      // Sent as text: the driver encodes a `jsonb` parameter once more, and a trial reads nothing of
+      // limits that are stored as one JSON string (how a save before TUI08S06's repair left them).
+      const limits = JSON.stringify(withTrialGuards(input.limits ?? existing?.limits ?? {}));
       const offerId = input.id ?? newId();
       if (input.id === undefined) {
         const columns = [
@@ -225,15 +234,13 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
           ['email', email, 'text'],
           ['days', input.days, 'int'],
           ['card_required', input.cardRequired, 'boolean'],
+          ['features_off', featuresOff, 'text[]'],
+          ['limits', limits, 'text::jsonb'],
           ['max_uses', input.maxUses ?? null, 'int'],
           ['valid_until', validUntil, 'timestamptz'],
           ['status', status, 'text'],
           ['created_by', context.staff.staffId, 'uuid'],
         ] as [string, unknown, string][];
-        if (featuresOff !== undefined) columns.push(['features_off', featuresOff, 'text[]']);
-        if (input.limits !== undefined) {
-          columns.push(['limits', JSON.stringify(input.limits), 'jsonb']);
-        }
         await tx.query(
           `insert into platform.trial_offers (${columns.map((c) => c[0]).join(', ')})
            values (${columns.map((c, i) => `$${i + 1}::${c[2]}`).join(', ')})`,
@@ -244,8 +251,7 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
           `update platform.trial_offers
               set code = $2::text, plan_key = $3, email = $4::text, days = $5::int,
                   card_required = $6::boolean,
-                  features_off = coalesce($7::text[], features_off),
-                  limits = coalesce($8::jsonb, limits),
+                  features_off = $7::text[], limits = $8::text::jsonb,
                   max_uses = $9::int, valid_until = $10::timestamptz, status = $11
             where id = $1::uuid`,
           [
@@ -255,17 +261,22 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
             email,
             input.days,
             input.cardRequired,
-            featuresOff ?? null,
-            input.limits === undefined ? null : JSON.stringify(input.limits),
+            featuresOff,
+            limits,
             input.maxUses ?? null,
             validUntil,
             status,
           ],
         );
       }
-      await context.audit.record(tx, { target: `trial_offer:${offerId}` });
       // Read before the commit, so the answered version is that of this save, never of a later one.
-      return (await readOffer(offerId, tx)) as TrialOffer;
+      const saved = (await readOffer(offerId, tx)) as TrialOffer;
+      // The input in the audit row says neither the values of `limits` nor what was filled in.
+      await context.audit.record(tx, {
+        target: `trial_offer:${offerId}`,
+        detail: { stored: { featuresOff: saved.featuresOff, limits: saved.limits } },
+      });
+      return saved;
     });
   },
 );

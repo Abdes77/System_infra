@@ -10,7 +10,7 @@
 // with its own short caches, so a change reaches it within their time.
 import type { Plan } from '@erp/api-contract-admin';
 import { FEATURES, type FeatureInfo } from '@erp/config';
-import { authDb, type SqlRunner } from '@erp/db';
+import { authDb, type SqlRunner, storedMap } from '@erp/db';
 import { storableText } from '../audit.ts';
 import { type PlanForm, planVersion } from '../row-version.ts';
 import type { AdminContext } from './base.ts';
@@ -61,6 +61,7 @@ const json = <T>(value: unknown, fallback: T): T => {
 
 /** The columns `plans.save` writes, on which the version of a plan rests. */
 type PlanFormRow = {
+  key: string;
   name: string;
   description: unknown;
   status: 'active' | 'retired';
@@ -71,7 +72,6 @@ type PlanFormRow = {
   billing_policy: string | null;
 };
 type PlanRow = PlanFormRow & {
-  key: string;
   limits: unknown;
   features: string[] | null;
   tenant_count: number;
@@ -87,7 +87,7 @@ const PLAN_SELECT = `
 
 const toPlanForm = (row: PlanFormRow): PlanForm => ({
   name: row.name,
-  description: json<Record<string, string>>(row.description, {}),
+  description: storedMap<string>(row.description, 'plans.description', row.key).map ?? {},
   status: row.status,
   public: row.public,
   sort: row.sort,
@@ -207,7 +207,7 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
     // so the count below sees it. It also waits for another save of the plan and then reads what
     // that save wrote, so of two saves with one `expectedVersion` the second is stale.
     const [current] = await tx.query<PlanFormRow>(
-      `select name, description, status, public, sort, seat_min, seat_max, billing_policy
+      `select key, name, description, status, public, sort, seat_min, seat_max, billing_policy
          from platform.plans where key = $1 for update`,
       [input.key],
     );
@@ -229,7 +229,7 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
     const [written] = await tx.query(
       `insert into platform.plans
               (key, name, description, public, sort, seat_min, seat_max, billing_policy, status)
-       values ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9)
+       values ($1, $2, $3::text::jsonb, $4, $5, $6, $7, $8, $9)
        on conflict (key) ${
          creating
            ? 'do nothing'
@@ -243,6 +243,7 @@ export const plansSave = impl.plans.save.handler(async ({ input, context, errors
       [
         input.key,
         cleanName(input.name),
+        // Sent as text: the driver would encode a `jsonb` parameter once more.
         JSON.stringify(description),
         input.public,
         input.sort,

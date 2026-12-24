@@ -3,7 +3,7 @@
 // saved or ended the offer in between (`stale`) nothing is overwritten, what was typed stays, every
 // other field gets the newest value, and a typed field that they changed too shows theirs.
 import type { TrialOffer, TrialOfferSaveInput } from '@erp/api-contract-admin';
-import { FEATURES } from '@erp/config';
+import { FEATURES, TRIAL_DEFAULTS } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button, Checkbox, Input } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -326,6 +326,7 @@ export function OfferForm({
         value={values.limits}
         newest={newestOf('limits')}
         errorOf={(key) => errorOf(limitField(key))}
+        saves={!readOnly}
         onChange={(next) => set('limits', next)}
       />
       {text('maxUses', t('trialsPage.maxUsesHelp'), { numeric: true })}
@@ -415,16 +416,23 @@ function FeaturesOff({
   );
 }
 
-/** The limits during the trial: each with its value and "Remove", and one more to add. */
+/**
+ * The limits during the trial: each with its value and "Remove", and one more to add. A guard of
+ * the server (`TRIAL_DEFAULTS`) that is not in the list, removed or never there, is stored with its
+ * default at a save: the list says so, at the control that has the focus after "Remove".
+ */
 function TrialLimits({
   value,
   newest,
   errorOf,
+  saves,
   onChange,
 }: {
   value: Record<string, string>;
   newest: string | undefined;
   errorOf: (key: string) => string | undefined;
+  /** False where nothing can be saved. */
+  saves: boolean;
   onChange: (value: Record<string, string>) => void;
 }) {
   const { t, i18n } = useTranslation('admin');
@@ -434,6 +442,10 @@ function TrialLimits({
   const [focus, setFocus] = useState<string | null>(null);
   const box = useRef<HTMLFieldSetElement>(null);
   const free = KNOWN_LIMIT_KEYS.filter((key) => !Object.hasOwn(value, key));
+  const filled = Object.entries(TRIAL_DEFAULTS.limits)
+    .filter(([key]) => !Object.hasOwn(value, key))
+    .map(([key, amount]) => `${limitName(t, key)}: ${number.format(amount)}`)
+    .join(', ');
   const choice = free.includes(chosen) ? chosen : (free[0] ?? '');
   useEffect(() => {
     if (focus === null) return;
@@ -486,7 +498,11 @@ function TrialLimits({
       {choice === '' ? null : (
         <div className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
-            <Field id="offer-newLimit" label={t('trialsPage.newLimit')}>
+            <Field
+              id="offer-newLimit"
+              label={t('trialsPage.newLimit')}
+              help={saves && filled ? t('trialsPage.guardsFilled', { limits: filled }) : undefined}
+            >
               {(control) => (
                 <select
                   {...control}

@@ -2,6 +2,7 @@
 // hold, how an offer becomes them and how they become the input of `trials.offers.save`) and the
 // signup link of a campaign.
 import type { TrialOffer, TrialOfferSaveInput } from '@erp/api-contract-admin';
+import { TRIAL_DEFAULTS } from '@erp/config';
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import { api } from '../../api';
 import { wholeNumber } from '../plans/queries';
@@ -107,21 +108,7 @@ export function localInput(iso: string | null): string {
   return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-/**
- * What a new offer holds back until staff change it, against abuse of a free trial (part-06.md 2.15):
- * the defaults of the columns `features_off` and `limits` (0640_billing_plans.sql; a test compares
- * them). The server fills them in for a field that is left out, but the form sends every field.
- */
-export const TRIAL_DEFAULTS: Pick<TrialOffer, 'featuresOff' | 'limits'> = {
-  featuresOff: ['domains.custom'],
-  limits: {
-    'email.external': 0,
-    'ai.tokens_month': 200_000,
-    'storage.bytes': 1_073_741_824,
-    'rate.key': 60,
-  },
-};
-
+/** The values of an offer; a new one starts with what the server holds back by default in a trial. */
 export const valuesOf = (offer: TrialOffer | null): OfferValues => ({
   scope: offer?.scope ?? 'campaign',
   code: offer?.code ?? '',

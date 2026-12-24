@@ -54,6 +54,7 @@ import type {
 import { PlatformApiError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
+import { storedMap } from './stored-map.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_SUBDOMAIN',
@@ -439,7 +440,8 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         (r): PublicPlan => ({
           key: r.key as string,
           name: r.name as string,
-          description: r.description as Record<string, string>,
+          description:
+            storedMap<string>(r.description, 'plans.description', r.key as string).map ?? {},
           seatMin: r.seat_min as number,
           seatMax: r.seat_max as number | null,
           sort: r.sort as number,

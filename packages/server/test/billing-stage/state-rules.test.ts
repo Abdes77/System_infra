@@ -3,7 +3,7 @@
 // procedures, computed from the contract's metas.
 import { contract, contractToJson, type ProcedureMeta, procedure } from '@erp/api-contract';
 import type { BillingState } from '@erp/db';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   applyReadOnly,
   applyTrial,
@@ -39,6 +39,32 @@ describe('applyTrial', () => {
     for (const state of ['active', 'past_due', 'restricted', 'shut', 'closed'] as const) {
       expect(applyTrial(base, trial({ state }))).toEqual(base);
     }
+  });
+
+  it('takes stored limits that are no map for a fault, never for no limits: the guards hold', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const guards = {
+      'email.external': 0,
+      'ai.tokens_month': 200_000,
+      'storage.bytes': 1_073_741_824,
+      'rate.key': 60,
+    };
+    const limitsWith = (stored: unknown) =>
+      applyTrial(base, trial({ trialLimits: stored as Record<string, number> })).limits;
+    // As the staff API stored them before migration 5984: what staff set is over the guards.
+    expect(limitsWith('{"email.external":25,"records.count":7}')).toEqual({
+      ...base.limits,
+      ...guards,
+      'email.external': 25,
+      'records.count': 7,
+    });
+    const damaged = ['', 'text', '[1]', [1], 7];
+    for (const stored of damaged) {
+      expect(limitsWith(stored)).toEqual({ ...base.limits, ...guards });
+    }
+    expect(log).toHaveBeenCalledTimes(1 + damaged.length);
+    expect(log).toHaveBeenCalledWith('platform.not_a_map {"column":"trial_offers.limits"}');
+    log.mockRestore();
   });
 
   it('does not change its input', () => {

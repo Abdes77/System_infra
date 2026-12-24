@@ -2935,6 +2935,7 @@
       "addLimit": "Add limit",
       "remove": "Remove",
       "removeLimit": "Remove the limit {{name}}",
+      "guardsFilled": "A trial always has these limits. They are not in the list, so saving sets the default: {{limits}}.",
       "maxUsesHelp": "Leave empty for no limit.",
       "validUntilHelp": "In your time zone ({{zone}}). Leave empty for no end date.",
       "issue": {

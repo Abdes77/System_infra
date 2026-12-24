@@ -10,6 +10,7 @@ import {
   type TrialOfferSaveInput,
   trialOfferSaveInputSchema,
 } from '@erp/api-contract-admin';
+import { TRIAL_DEFAULTS, withTrialGuards } from '@erp/config';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -24,7 +25,6 @@ import {
   offerState,
   offersQuery,
   signupLink,
-  TRIAL_DEFAULTS,
   validateTrialsSearch,
 } from '../src/routes/trials/queries';
 import {
@@ -228,6 +228,7 @@ beforeEach(() => {
     const next = offer({
       ...(current ?? { uses: 0, createdAt: '2026-12-04T00:00:00.000Z' }),
       ...(values as Partial<TrialOffer>),
+      limits: withTrialGuards(values.limits ?? current?.limits ?? {}),
       id: id ?? 'o9',
       version: `${current?.version ?? 'v'}+`,
     });
@@ -505,6 +506,59 @@ describe('a new offer', () => {
     expect(lastSaved().limits).toEqual(rest);
   });
 
+  it('says that a guard that is not in the list is set to its default by a save', async () => {
+    const told = (...keys: string[]) =>
+      tx('trialsPage.guardsFilled', {
+        limits: keys
+          .map((key) => {
+            const amount = new Intl.NumberFormat('en').format(TRIAL_DEFAULTS.limits[key] ?? -1);
+            return `${tx(`limitNames.${key.replaceAll('.', '_')}`)}: ${amount}`;
+          })
+          .join(', '),
+      });
+    const toAdd = () => field(dialog(), label('newLimit'));
+    const help = () => {
+      const id = toAdd().getAttribute('aria-describedby');
+      return id ? dialog().querySelector(`[id="${id}"]`)?.textContent : undefined;
+    };
+    const remove = (key: string) =>
+      click(button(dialog(), tx('trialsPage.removeLimit', { name: tx(`limitNames.${key}`) })));
+    await draw();
+    await openNew();
+    expect(help()).toBeUndefined();
+    await remove('ai_tokens_month');
+    // The focus is on the control that carries it, so a screen reader says it at once.
+    expect(document.activeElement).toBe(toAdd());
+    expect(help()).toBe(told('ai.tokens_month'));
+    await remove('email_external');
+    expect(help()).toBe(told('email.external', 'ai.tokens_month'));
+    await choose(toAdd(), 'email.external');
+    await click(button(dialog(), label('addLimit')));
+    await type(field(dialog(), tx('limitNames.email_external')), '20');
+    expect(help()).toBe(told('ai.tokens_month'));
+    await type(field(dialog(), named('code')), 'open');
+    await choose(planSelect(), 'pro');
+    await type(field(dialog(), named('days')), '7');
+    await save();
+    // What was said is what the offer has when it is opened again.
+    await openOffer('open');
+    expect(field(dialog(), tx('limitNames.ai_tokens_month')).value).toBe('200000');
+    expect(field(dialog(), tx('limitNames.email_external')).value).toBe('20');
+    expect(help()).toBeUndefined();
+  });
+
+  it('an old offer without the guards says so where it can be saved, and only there', async () => {
+    const start = tx('trialsPage.guardsFilled', { limits: '' }).slice(0, 30);
+    await draw();
+    await openOffer('spring-24');
+    expect(dialog().textContent).toContain(start);
+    await page.unmount();
+    fake.permissions = ['tenants.read'];
+    await draw();
+    await click(button(page.host, tx('trialsPage.viewName', { who: 'spring-24' })));
+    expect(dialog().textContent).not.toContain(start);
+  });
+
   it('says at a limit what 0 does where 0 does not block, as the page of a plan does', async () => {
     await draw();
     await openOffer('spring-24');
@@ -552,21 +606,27 @@ describe('a new offer', () => {
     expect(rowIds()).toEqual(['o9', 'o1']);
   });
 
-  it('days 0 and 91 are refused at the field, 1 and 90 are taken', async () => {
+  const saveDays = async (days: string) => {
+    await openNew();
+    await type(field(dialog(), named('code')), `days-${days}`);
+    await choose(planSelect(), 'pro');
+    await type(field(dialog(), named('days')), days);
+    await save();
+  };
+
+  it('days 1 and 90 are taken', async () => {
     await draw();
-    for (const [days, ok] of [
-      ['0', false],
-      ['91', false],
-      ['1', true],
-      ['90', true],
-    ] as const) {
-      await openNew();
-      await type(field(dialog(), named('code')), `days-${days}`);
-      await choose(planSelect(), 'pro');
-      await type(field(dialog(), named('days')), days);
-      await save();
-      expect(dialogs(), days).toBe(ok ? 0 : 1);
-      if (ok) continue;
+    for (const days of ['1', '90']) {
+      await saveDays(days);
+      expect(dialogs(), days).toBe(0);
+    }
+  });
+
+  it('days 0 and 91 are refused at the field', async () => {
+    await draw();
+    for (const days of ['0', '91']) {
+      await saveDays(days);
+      expect(dialogs(), days).toBe(1);
       const control = field(dialog(), named('days'));
       expect(refusalAt(control)).toBe(tx('trialsPage.issue.days.out_of_range'));
       expect(document.activeElement).toBe(control);
@@ -958,7 +1018,14 @@ describe('a second try after a refusal', () => {
 });
 
 describe('without a pointer', () => {
-  it('makes an offer and is back at the button; ends one', async () => {
+  /** The new offer is saved, its drawer closed, and the focus back at the button that opened it. */
+  const madeFrom = (opener: HTMLElement) => {
+    expect(lastSaved()).toMatchObject({ code: 'keys', planKey: 'pro', days: 7 });
+    expect(dialogs()).toBe(0);
+    expect(document.activeElement).toBe(opener);
+  };
+
+  it('makes an offer and is back at the button', async () => {
     await draw();
     const opener = button(page.host, label('create'));
     await tabTo(opener);
@@ -970,12 +1037,44 @@ describe('without a pointer', () => {
     await choose(planSelect(), 'pro');
     await tabTo(field(dialog(), named('days')));
     await type(field(dialog(), named('days')), '7');
+    await press('Enter');
+    madeFrom(opener);
+  });
+
+  // The way from the days to "Save" is long: Tab stops at every feature. So the features are walked
+  // in quarters, each from where the one before it ended, and the rest in the case after them.
+  it.each([1, 2, 3, 4])('reaches the fields behind the features, quarter %i', async (quarter) => {
+    await draw();
+    await openNew();
+    const boxes = dialog().querySelectorAll<HTMLElement>(
+      '[data-field="offer-featuresOff"] [role="checkbox"]',
+    );
+    expect(boxes.length).toBeGreaterThan(4);
+    const stop = (at: number) => {
+      if (at === 0) return field(dialog(), named('days'));
+      if (at === 4) return field(dialog(), named('maxUses'));
+      return boxes[Math.floor((boxes.length * at) / 4)] as HTMLElement;
+    };
+    stop(quarter - 1).focus();
+    await tabTo(stop(quarter));
+  });
+
+  it('reaches "Save" from there, and saves with it', async () => {
+    await draw();
+    const opener = button(page.host, label('create'));
+    await openNew();
+    await type(field(dialog(), named('code')), 'keys');
+    await choose(planSelect(), 'pro');
+    await type(field(dialog(), named('days')), '7');
+    field(dialog(), named('maxUses')).focus();
     await tabTo(button(dialog(), 'Save'));
     await press('Enter');
-    expect(lastSaved()).toMatchObject({ code: 'keys', planKey: 'pro', days: 7 });
-    expect(dialogs()).toBe(0);
-    expect(document.activeElement).toBe(opener);
+    madeFrom(opener);
+  });
 
+  it('ends an offer; Escape in the question goes back to its button', async () => {
+    stored = [offer({ id: 'o9', code: 'keys' })];
+    await draw();
     const end = button(page.host, tx('trialsPage.endName', { who: 'keys' }));
     await tabTo(end);
     await press('Enter');

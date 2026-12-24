@@ -160,6 +160,7 @@ export {
   snapshotPlatformDb,
   snapshotTenantDb,
 } from './snapshot.ts';
+export { type StoredMap, storedMap } from './stored-map.ts';
 export {
   currentTenantStorage,
   getTenantDb,
