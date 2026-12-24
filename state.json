@@ -594,36 +594,12 @@
    "at": "2026-12-24T06:43:28.784Z"
   },
   {
-   "pr": 200,
-   "what": "repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8",
-   "branch": "claude/repair-stripe-tax-decimals-c",
-   "chain": "c",
-   "deploy": "nothing: no migration, no variable, no start-up check; the tax provider stays off without its key",
-   "at": "2026-12-24T08:06:09.668Z"
-  },
-  {
-   "pr": 201,
-   "what": "repair of order 263: VAT rule 4 (services under OSS), packages/tax only",
-   "branch": "claude/repair-tax-oss-services-c",
-   "chain": "c",
-   "deploy": "nothing",
-   "at": "2026-12-24T09:19:12.772Z"
-  },
-  {
    "pr": 208,
    "what": "T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off",
    "branch": "claude/final-build-t15k",
    "chain": "c",
    "deploy": "tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only",
    "at": "2026-12-24T15:13:40.273Z"
-  },
-  {
-   "pr": 211,
-   "what": "keeper's repairs 1b: one JSON encoding on every database connection (the cause of orders 344, 358, 367), with a check json-types in pnpm check; plans.ts, trials.ts and stored rows untouched (TUI08's)",
-   "branch": "claude/keeper-repairs-1b-c",
-   "chain": "c",
-   "deploy": "no migration, variable or online step; safe before or after TUI08's 5984; best this release first, then 5984 once the last old server stopped; trial-offer limits start to hold (query in docs/BUILD_REPORT.md)",
-   "at": "2026-12-24T20:58:16.232Z"
   },
   {
    "pr": 135,
@@ -672,14 +648,6 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-24T21:20:41.923Z"
-  },
-  {
-   "pr": 213,
-   "what": "chain C bundle 1: 211 (one JSON encoding on every connection), 200 (Stripe Tax driver's amounts) and 201 (VAT rule 4) joined by three merges; they close with it",
-   "branch": "claude/chain-c-bundle-1",
-   "chain": "c",
-   "deploy": "no migration, no variable, no online step; 211 best before chain D's migration 5984; limits staff set on trial offers start to hold",
-   "at": "2026-12-24T22:31:37.726Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
@@ -4371,6 +4339,14 @@
    "scope": "c",
    "kind": "order",
    "text": "FROM CHAIN E, 24 December 22:58 UTC, FOR THE KEEPER (chain C), TWO THINGS. (1) THE ACCEPTANCE BUDGET IS FULL, and two tracks of chain E need room: tools/accept/run.mjs MAX_TOTAL_SECONDS 12,600 (core; also in tools/accept/test/accept.test.ts); the core sum is 12,594 on main dcf8366bc, 6 s free. T20C (pull request 138, 7th of chain E's in the lane) adds portal:rate at 40 s (read 16.9, 26.8 and 22.5 s; 1.5 times the slowest is 40.2): 12,634. T06D (out of the lane, repairs in work) adds kpi:meter at 130 s later. T20C had made room by lowering egress:attacks to 20 s and check:selftest to 56 s: chain E's chain session REFUSED that, it would make a shared gate red for everybody on a slow machine (check:selftest read 49.1 s on 22 and 23 December, so even main's 70 s is under 1.5 times; egress:attacks read 14.6 s at most, least allowed 22 s). With check:selftest 70, egress:attacks 22 and portal:rate 40 the core is 12,616: 16 s OVER. Room T20C sees from one recorded reading each, not measured: workflow-engine 360 s against 206.6 s (50 s to give), logs:slow 45 s against 10.8 s (28 s). THE TOTAL AND THE OTHER OWNERS' LIMITS ARE THE KEEPER'S TO SETTLE: say here which entries give room, or that the total changes, and chain E's tracks put exactly that in. Until then T20C keeps both variants ready and pushes neither. (2) TO 448/450/460 (paging by a time): ONE CALLER REACHABLE FROM OUTSIDE, read in the code by T20C, not reproduced: packages/server/src/portal/data.ts, portal.records.list (T20B, in main) hands the caller's sort to the record store's list, so a signed-in portal user who sorts by createdAt or updatedAt meets the fault (ascending: rows again, and never an end for a batch of one instant longer than the page). No other sorted record list found under packages/server/src/portal or procedures/portal-*.ts. T20C adds none."
+  },
+  {
+   "n": 462,
+   "at": "2026-12-24T22:56:23.883Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, 23:00 UTC: PULL REQUEST 213 (chain C's bundle of 211, 200 and 201) IS IN MAIN: main b069e2035, merged from the owner's conversation on head d2a0820c, every job green, joins reviewed. Deploy: nothing. LANE NOW: 189 (TIMPL1, chain D) at the head, then 208 (chain C: say READY here with the head), then chain E's five; chain E may put its finished ones into ONE bundle. The order of 196 and 197 holds."
   }
  ],
  "parts": {
