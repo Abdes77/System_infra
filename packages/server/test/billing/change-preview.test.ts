@@ -1,7 +1,8 @@
 // What a change of plan or seats costs now and next (TUI08S13a), through `billing.preview` and
 // `billing.change` against the stand-in of tools/stripe-mock, whose rules for a price with another
 // interval are those of Stripe's pages (cited there and in src/billing/stripe.ts). Every workspace
-// here pays 15.00 EUR a month for each of 2 seats, and half of its period is over.
+// here pays 15.00 EUR a month for each of 2 seats, and half of its period is over. Its price is the
+// one of `plans.month`: only a public plan can be asked for, and `standard` is not public here.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ChangePreviewError,
@@ -48,6 +49,7 @@ let rig: BillingRig;
 /** The workspace of the previews; what changes something makes its own. */
 let shared: Workspace;
 const plans = {
+  month: '',
   dear: '',
   cheap: '',
   dearYear: '',
@@ -90,7 +92,7 @@ function arrange(
   subscriptionId: string,
   {
     mode = 'flexible',
-    plan = 'standard',
+    plan = plans.month,
     status = 'active',
   }: { mode?: 'classic' | 'flexible'; plan?: string; status?: string } = {},
 ): { start: number; end: number } {
@@ -148,7 +150,8 @@ beforeAll(async () => {
   await ensureStandardPlan();
   plans.dear = await priced('cpdear', { unit_amount: 3000 });
   plans.cheap = await priced('cpcheap', { unit_amount: 1000 });
-  // `standard` is 180.00 a year: the one costs more a year, the other less.
+  plans.month = await priced('cpmonth', { unit_amount: 1500 });
+  // `month` is 180.00 a year: the one costs more a year, the other less.
   plans.dearYear = await priced('cpdearyear', { unit_amount: 24_000, interval: 'year' });
   plans.cheapYear = await priced('cpcheapyear', { unit_amount: 12_000, interval: 'year' });
   plans.dollar = await priced('cpdollar', { unit_amount: 3000, currency: 'usd' });
@@ -216,7 +219,7 @@ describe('month to year', () => {
 describe('year to month', () => {
   it('a new period starts now: the unused half year is a credit, not a charge', async () => {
     const period = arrange(shared.subscriptionId, { mode: 'classic', plan: plans.cheapYear });
-    const said = await ask(shared, 'standard');
+    const said = await ask(shared, plans.month);
     const credit = rest(24_000, said.prorationDate, period) - 3000;
     expect(said.dueNow).toEqual(eur(0));
     expect(said.credit).toEqual(eur(credit));
@@ -228,13 +231,13 @@ describe('year to month', () => {
   });
 
   it.each([
-    { from: 'cheapYear', to: 'standard', year: 24_000, price: 3000 },
+    { from: 'cheapYear', to: 'month', year: 24_000, price: 3000 },
     { from: 'dearYear', to: 'cheap', year: 48_000, price: 2000 },
   ] as const)(
     'the billing date stays (flexible billing mode): a credit, the next month at its date ($from to $to)',
     async ({ from, to, year, price }) => {
       const period = arrange(shared.subscriptionId, { plan: plans[from] });
-      const said = await ask(shared, to === 'standard' ? to : plans[to]);
+      const said = await ask(shared, plans[to]);
       const at = said.prorationDate;
       const start = period.start + Math.floor((at - period.start) / MONTH) * MONTH;
       const month = { start, end: start + MONTH };
@@ -250,7 +253,7 @@ describe('year to month', () => {
 describe('the same interval', () => {
   it('more seats: the difference for the rest of the period now, the whole price next', async () => {
     const period = arrange(shared.subscriptionId);
-    const said = await ask(shared, 'standard', 5);
+    const said = await ask(shared, plans.month, 5);
     const at = said.prorationDate;
     expect(said.dueNow).toEqual(eur(rest(7500, at, period) - rest(3000, at, period)));
     expect(said).not.toHaveProperty('credit');
@@ -262,7 +265,7 @@ describe('the same interval', () => {
     const ws = await workspace();
     const period = arrange(ws.subscriptionId);
     rig.mock.state.subscriptions.get(ws.subscriptionId).items.data[0].quantity = 5;
-    const said = await ask(ws, 'standard', 3);
+    const said = await ask(ws, plans.month, 3);
     const at = said.prorationDate;
     const credit = rest(7500, at, period) - rest(4500, at, period);
     expect(said.dueNow).toEqual(eur(0));
@@ -507,9 +510,9 @@ describe('billing.change with the amount the customer saw', () => {
     const asked = vi.spyOn(invoices, 'createPreview');
     const sent = vi.spyOn(subscriptions, 'update');
     for (const [from, to, seats, behavior] of [
-      ['standard', plans.dear, 2, 'always_invoice'],
-      ['standard', plans.cheap, 2, 'create_prorations'],
-      ['standard', plans.cheapYear, 3, 'always_invoice'],
+      [plans.month, plans.dear, 2, 'always_invoice'],
+      [plans.month, plans.cheap, 2, 'create_prorations'],
+      [plans.month, plans.cheapYear, 3, 'always_invoice'],
       [plans.dearYear, plans.cheap, 2, 'always_invoice'],
     ] as const) {
       arrange(ws.subscriptionId, { plan: from });
