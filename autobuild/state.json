@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01Mqro987WDV1boznWRSLJqE",
   "lean": true,
-  "current": {
-    "id": "TADSS10a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "eec887225c2035af90fa43f73ee256cee08b15f9",
-    "issued": false,
-    "issued_at": "2026-12-23T23:58:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -112,8 +103,12 @@
       "review": "applied"
     },
     "TADSS10a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:34:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADSS22a": {
       "status": "todo",
@@ -408,5 +403,6 @@
   ],
   "watchdog": "trig_01SDM9dfLEcbbfLVprYqQQKM",
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-23T18:31:10Z"
+  "taken_over_at": "2026-12-23T18:31:10Z",
+  "reason": "notes go into later briefs"
 }
