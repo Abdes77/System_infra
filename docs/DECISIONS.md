@@ -9702,3 +9702,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI01S05: the user's name in the header is cut off at 160 px (256 px from 1024 px on), so that with "Ask" beside it a long name never widens the page.
 - TUI01S05: the chat's messages are a list inside the live log and no longer the log itself: axe `listitem` (serious) refuses list entries in an `ol` with another role.
 - TUI01S05, review: in the open Ask panel only the chat scrolls, so the title and the close button stay on the screen (on a phone the panel fills it and there is no Escape key), and a new message is brought into sight from its start.
+- TUI01 holds the keeper's repair of KINB9 from 66ed8d51b, test code only; it comes to main with the keeper's repairs 2.
