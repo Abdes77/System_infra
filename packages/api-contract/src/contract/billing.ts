@@ -71,7 +71,25 @@ export const BILLING_CHECKOUT_REFUSALS = [
 ] as const;
 export type BillingCheckoutRefusal = (typeof BILLING_CHECKOUT_REFUSALS)[number];
 
-/** An amount in minor units with its currency (lower case, as Stripe writes it). */
+/**
+ * The codes of a refused `billing.preview` or `billing.change` (`VALIDATION`,
+ * `data.issues[0].code`). A client shows a general text for a code it does not know; codes are only
+ * ever added.
+ */
+export const BILLING_CHANGE_REFUSALS = [
+  'no_subscription',
+  'plan_not_available',
+  'seats_out_of_range',
+  'no_price',
+  'invalid_proration_date',
+  /** What the change costs cannot be said now: no amount is shown and nothing was changed. */
+  'preview_unavailable',
+  /** Another amount than `dueNow` would be charged now: nothing was changed, preview again. */
+  'amount_changed',
+] as const;
+export type BillingChangeRefusal = (typeof BILLING_CHANGE_REFUSALS)[number];
+
+/** An amount in the minor units of `@erp/money` with its currency (lower case, as Stripe writes it). */
 export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
 
 /** A public, active plan with its per-seat price; `price` is null when the plan has no Stripe price. */
@@ -105,9 +123,20 @@ export const billingPlansSchema = z.object({
 });
 
 export const billingPreviewSchema = z.object({
-  /** What the change invoices at once (an increase); 0 for a decrease. */
+  /**
+   * What the change invoices at once, the credit for unused time taken off, without tax that is not
+   * in the price; 0 when nothing is invoiced now, never below 0. `billing.change` takes it back.
+   */
   dueNow: moneySchema,
-  /** The next regular invoice, a decrease's credit taken off; `at` is its date (ISO). */
+  /**
+   * What the customer gets back at the change, above 0: it is not paid out but used by the next
+   * invoices. Left out when there is none.
+   */
+  credit: moneySchema.optional(),
+  /**
+   * The next invoice after the change, as much of `credit` as it can use already taken off; `at` is
+   * its date (ISO). Nothing of `dueNow` is in it.
+   */
   next: moneySchema.extend({ at: z.string() }),
   /** The second (Unix time) the amounts were prorated for; `billing.change` takes it back. */
   prorationDate: z.number().int(),
@@ -137,7 +166,10 @@ export const billing = {
     .output(billingPreviewSchema),
   /**
    * Changes the plan and seats of the workspace's own subscription (the server finds it; a body
-   * naming another field is refused). Only for the billing user.
+   * naming another field is refused). Only for the billing user. With `dueNow`, the amount of the
+   * preview the customer agreed to, nothing is changed when Stripe would charge another amount now
+   * (`amount_changed`); without it the change is made whatever it costs. Refusals: `SEAT_LIMIT`, or
+   * `VALIDATION` with a code of `BILLING_CHANGE_REFUSALS`.
    */
   change: procedure({ ...selfService, effect: 'spend' })
     .input(
@@ -145,6 +177,7 @@ export const billing = {
         planKey: planKeySchema,
         seats: seatCountSchema,
         prorationDate: z.number().int().positive(),
+        dueNow: moneySchema.optional(),
       }),
     )
     .output(z.object({ planKey: z.string(), seats: z.number().int() })),

@@ -36,6 +36,7 @@ export {
   type TenantCheckoutRefusal,
   TRIAL_DAYS_MAX,
 } from './checkout.ts';
+export { fromStripe, STRIPE_DIGITS, StripeCurrencyError, toStripe } from './currency.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
 export {
   billingChanges,
@@ -70,6 +71,7 @@ export { customerOfTenant, subscriptionSeats } from './store.ts';
 export {
   type CancelOutcome,
   type ChangePreview,
+  ChangePreviewError,
   type ChangePreviewInput,
   cancelSubscription,
   createStripeClient,

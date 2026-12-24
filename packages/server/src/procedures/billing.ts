@@ -24,6 +24,7 @@ import {
   TenantCheckoutError,
   type TenantCheckoutRefusal,
 } from '../billing/index.ts';
+import { fromStripe, StripeCurrencyError } from '../billing/currency.ts';
 import { planName } from '../billing/plan-names.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -39,7 +40,10 @@ export function billingUserOnly(t: TenantContext, forbidden: () => Error): void 
 
 const INTERVALS = ['month', 'year'] as const;
 
-/** The price of a plan as `billing.plans` gives it; null without a monthly or yearly price. */
+/**
+ * The price of a plan as `billing.plans` gives it, in the minor units of `@erp/money`; null
+ * without a monthly or yearly price, or in a currency of which the amount cannot be said.
+ */
 function priceView(
   price: Awaited<ReturnType<typeof priceObjectOf>>,
 ): { unitAmount: number; currency: string; interval: 'month' | 'year' } | null {
@@ -48,7 +52,14 @@ function priceView(
     return null;
   }
   const interval = INTERVALS.find((i) => i === recurring.interval);
-  return interval ? { unitAmount: price.unit_amount, currency: price.currency, interval } : null;
+  if (!interval) return null;
+  try {
+    const unitAmount = fromStripe(price.unit_amount, price.currency, 'up');
+    return { unitAmount, currency: price.currency, interval };
+  } catch (error) {
+    if (error instanceof StripeCurrencyError) return null;
+    throw error;
+  }
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -162,6 +173,7 @@ export const billing = {
       const preview = await previewPlanChange(change, undefined);
       return {
         dueNow: preview.dueNow,
+        ...(preview.credit ? { credit: preview.credit } : {}),
         next: {
           amount: preview.next.amount,
           currency: preview.next.currency,
@@ -189,6 +201,8 @@ export const billing = {
         t.runtime.planKey,
         change,
         input.prorationDate,
+        {},
+        input.dueNow,
       );
       // Stripe has changed the subscription: the audit row records who did it (no card data).
       await commitChange(t.db, {

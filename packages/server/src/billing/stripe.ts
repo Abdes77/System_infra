@@ -5,6 +5,7 @@
 // (production, preview, staging, ...) a missing key makes every call fail and every webhook is
 // refused, because the stand-in's webhook secret is public.
 import Stripe from 'stripe';
+import { fromStripe } from './currency.ts';
 import type { BillingDeps } from './types.ts';
 
 /** Where `tools/stripe-mock` listens by default (`pnpm dev:stack` starts it there). */
@@ -128,72 +129,153 @@ export interface ChangePreviewInput {
   itemId: string;
   priceId: string;
   quantity: number;
+  /** What the change will send (`SubscriptionChange`); default `always_invoice`. */
+  prorationBehavior?: ProrationBehavior;
+  /**
+   * The end (seconds) of the current period, when the change keeps that period. Left out when the
+   * new price has another interval: a new period may then start at the change.
+   */
+  periodEnd?: number;
+  /** The subscription is in a trial: Stripe may then answer that nothing is invoiced now. */
+  trialing?: boolean;
   /** Default: now. The answer carries it, so the change is prorated for the same second. */
   prorationDate?: number;
 }
 
-/** An amount in minor units with its currency (lower case, as Stripe writes it). */
+/** An amount in the minor units of `@erp/money` with its currency (lower case, as Stripe writes it). */
 export interface Money {
   amount: number;
   currency: string;
 }
 
 export interface ChangePreview {
-  /** What the change invoices at once: the net proration of an increase, else 0. */
+  /** What Stripe invoices at the change, its credits taken off; never below 0. */
   dueNow: Money;
-  /** The next regular invoice (at `at`, seconds), with the credit of a decrease taken off. */
+  /** What the credits are more than the charges at the change; left out when they are not. */
+  credit?: Money;
+  /** The next invoice after that (at `at`, seconds), `credit` taken off; never below 0. */
   next: Money & { at: number };
   prorationDate: number;
 }
 
-const isProration = (line: Stripe.InvoiceLineItem): boolean =>
-  Boolean(
-    line.parent?.subscription_item_details?.proration ||
-      line.parent?.invoice_item_details?.proration,
-  );
+/** Stripe answered a preview from which no amount can be read. */
+export class ChangePreviewError extends Error {
+  constructor(what: string) {
+    super(`billing: the preview of a change ${what}`);
+    this.name = 'ChangePreviewError';
+  }
+}
+
+/** A new period may start this many seconds after our clock and still be the change's own. */
+const CLOCK_SLACK_SECONDS = 300;
+/** The most lines a preview is read to. */
+const PREVIEW_LINES_MAX = 1000;
+
+/** What a line comes to without tax: Stripe gives its discounts beside the amount. */
+const net = (line: Stripe.InvoiceLineItem): number =>
+  (line.discount_amounts ?? []).reduce((left, discount) => left - discount.amount, line.amount);
+
+const sum = (lines: Stripe.InvoiceLineItem[]): number =>
+  lines.reduce((total, line) => total + net(line), 0);
+
+const startOf = (lines: Stripe.InvoiceLineItem[]): number =>
+  Math.min(...lines.map((line) => line.period.start));
+
+/** A line for a whole period of the subscription, not a proration and not a separate item. */
+const isPeriodLine = (line: Stripe.InvoiceLineItem): boolean =>
+  line.parent?.subscription_item_details?.proration === false;
 
 /**
- * What a change would cost (`POST /v1/invoices/create_preview`), asked with
- * `create_prorations` so one preview holds both parts: the proration lines and the next period.
- * A positive net proration is due now (the change then uses `always_invoice`); a negative one is
- * a credit on the next invoice. Amounts exclude tax, as the plans' prices do.
+ * What a change costs (`POST /v1/invoices/create_preview`), asked with the behaviour and the second
+ * the change itself will have. What a line is for is read from the start of its period, not from
+ * the word "proration":
+ * - A price with another interval starts a new period at the change and Stripe invoices it at once,
+ *   whatever the behaviour, on a line that is no proration (docs.stripe.com/api/subscriptions/update:
+ *   "In these cases, we apply a credit for the unused time on the previous price, immediately charge
+ *   the customer using the new price, and reset the billing date"). A subscription in flexible
+ *   billing mode keeps its billing date (docs.stripe.com/billing/subscriptions/billing-mode/compare)
+ *   and has only prorations then. Both are read from Stripe's lines; the mode is not asked for.
+ * - `always_invoice` invoices at once; `create_prorations` without a new period leaves everything
+ *   on the next invoice, and nothing is due now.
+ * When the invoice of the change says nothing of the next one, a second preview gives all that is
+ * to come, and what is due now is taken off it, so no charge is said twice. A negative invoice is a
+ * credit of the customer, which the next invoice uses. Amounts exclude tax that is not in the
+ * price. Throws `ChangePreviewError` when Stripe's answer holds no amount to say.
  */
 export async function previewChange(
   input: ChangePreviewInput,
   deps: Pick<BillingDeps, 'stripe'> = {},
 ): Promise<ChangePreview> {
   const stripe = deps.stripe ?? stripeClient();
-  const prorationDate = input.prorationDate ?? Math.floor(Date.now() / 1000);
+  const seconds = Math.floor(Date.now() / 1000);
+  const prorationDate = input.prorationDate ?? seconds;
+  const behavior = input.prorationBehavior ?? 'always_invoice';
+  const nextFrom = input.periodEnd ?? Math.max(prorationDate, seconds) + CLOCK_SLACK_SECONDS;
+  const isNext = (line: Stripe.InvoiceLineItem) => line.period.start >= nextFrom;
+
+  const asked = await askPreview(stripe, input, behavior, prorationDate);
+  if (asked.lines.length === 0 && !(input.trialing && behavior === 'always_invoice')) {
+    throw new ChangePreviewError('has no lines');
+  }
+  const { currency } = asked.invoice;
+  const atChange = asked.lines.filter((line) => !isNext(line));
+  const later = asked.lines.filter(isNext);
+  const newPeriod = atChange.find((line) => isPeriodLine(line) && line.amount > 0);
+  const atOnce = behavior === 'always_invoice' || newPeriod !== undefined;
+  const balance = sum(atChange);
+  const dueNow = atOnce ? Math.max(0, balance) : 0;
+  const credit = Math.max(0, -balance);
+
+  let next: number;
+  let at: number;
+  if (!atOnce) {
+    next = sum(asked.lines);
+    at = later.length > 0 ? startOf(later) : asked.invoice.period_end;
+  } else if (later.length > 0) {
+    next = sum(later) - credit;
+    at = startOf(later);
+  } else if (newPeriod) {
+    next = newPeriod.amount - credit;
+    at = newPeriod.period.end;
+  } else {
+    const all = await askPreview(stripe, input, 'create_prorations', prorationDate);
+    const coming = all.lines.filter(isNext);
+    if (coming.length === 0) throw new ChangePreviewError('says nothing of the next invoice');
+    next = sum(all.lines) - dueNow;
+    at = startOf(coming);
+  }
+
+  const back = fromStripe(credit, currency, 'down');
+  return {
+    dueNow: { amount: fromStripe(dueNow, currency, 'up'), currency },
+    ...(back > 0 ? { credit: { amount: back, currency } } : {}),
+    next: { amount: fromStripe(Math.max(0, next), currency, 'up'), currency, at },
+    prorationDate,
+  };
+}
+
+/** One preview with all its lines (the invoice itself carries only the first of them). */
+async function askPreview(
+  stripe: Stripe,
+  input: ChangePreviewInput,
+  behavior: ProrationBehavior,
+  prorationDate: number,
+): Promise<{ invoice: Stripe.Invoice; lines: Stripe.InvoiceLineItem[] }> {
   const invoice = await stripe.invoices.createPreview({
     customer: input.customerId,
     subscription: input.subscriptionId,
     subscription_details: {
       items: [{ id: input.itemId, price: input.priceId, quantity: input.quantity }],
-      proration_behavior: 'create_prorations',
+      proration_behavior: behavior,
       proration_date: prorationDate,
     },
   });
-  let proration = 0;
-  let regular = 0;
-  let at: number | null = null;
-  for (const line of invoice.lines.data) {
-    if (isProration(line)) proration += line.amount;
-    else {
-      regular += line.amount;
-      at = at === null ? line.period.start : Math.min(at, line.period.start);
-    }
-  }
-  const currency = invoice.currency;
-  const increase = proration > 0;
-  return {
-    dueNow: { amount: increase ? proration : 0, currency },
-    next: {
-      amount: Math.max(0, increase ? regular : regular + proration),
-      currency,
-      at: at ?? invoice.next_payment_attempt ?? invoice.period_end,
-    },
-    prorationDate,
-  };
+  if (!invoice.lines.has_more) return { invoice, lines: invoice.lines.data };
+  const lines = await stripe.invoices
+    .listLineItems(invoice.id, { limit: 100 })
+    .autoPagingToArray({ limit: PREVIEW_LINES_MAX });
+  if (lines.length >= PREVIEW_LINES_MAX) throw new ChangePreviewError('has too many lines');
+  return { invoice, lines };
 }
 
 /** What a cancellation came to: Stripe's answers for a cancelled or unknown subscription are not errors here. */

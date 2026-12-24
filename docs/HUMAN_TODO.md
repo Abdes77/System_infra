@@ -559,6 +559,16 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - (from T11C) `pnpm test:live stripe` now also makes a balance transaction in test mode
      (`packages/server-admin/test/live/stripe.live.test.ts`): a credit on a test customer, as the
      service credits make it.
+   - (from TUI08S13a) **Claude, not the owner: verify against Stripe's test mode** what the preview
+     of a plan change rests on; the build had no key and used Stripe's pages. With
+     `STRIPE_SECRET_KEY` (`sk_test_...`), on a subscription bought through our Checkout: (1) its
+     `billing_mode`; (2) for month to a dearer year, month to a cheaper year, and year to month: that
+     `POST /v1/invoices/create_preview` and `POST /v1/subscriptions/:id` with the same
+     `proration_behavior` and `proration_date` give the same total, and whether an invoice is made at
+     once; (3) the same for more seats, and for a change in a trial; (4) that
+     `GET /v1/invoices/:id/lines` answers for a preview. If a month to a cheaper year is not invoiced
+     at once (flexible billing mode), the customer uses the year before paying for it: decide then to
+     send `always_invoice` for every change of the interval.
 9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. Claude Code can
    check it locally: start a server with `SENTRY_DSN=<dsn>` and make a route throw, as described
    in the S039 report.
