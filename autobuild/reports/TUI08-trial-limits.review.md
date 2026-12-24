@@ -48,10 +48,44 @@ Nothing in the file stands against running it at any time: it finds only strings
 
 ## Open, not changed
 
-- A stored JSON `null` as limits counts as "no offer" and is not logged. Only SQL by hand can write it.
 - The log line of a trial has no offer id; opening Trials logs it.
 - "makes an offer and is back at the button" took 4.6 to 4.8 s of its 5 s at load 20.
 - `autobuild/reports/TUI08S06.md` names the keyboard case by its old title.
-- Database `erp_rev_t6` is still there and can be dropped.
 
 No frozen contract file changed.
+
+# Second part: `pnpm db:repair-5984` (commit 31421e5e4)
+
+The command does what it should; two things in it, one test and the runbook were improved.
+
+## Found
+
+| Severity | What | Done |
+|---|---|---|
+| Medium | With no variable and no `--target` it took the local `erp_dev`. With a forgotten variable it could say "nothing left", exit 0, about the wrong database. | It refuses before it connects, with a test and a DECISIONS line. |
+| Medium | It printed the database name only; two hosted databases often have the same one. | It prints host, port and database (`whereIs` of `migrate.ts`, now exported), never user or password. |
+| Medium | No test noticed when the count of strings left was always 0, and the exit code rests on it. | Case with a trigger that puts the string back during the run: exit 1, then 0 without it. |
+| Low | Exit 0 is true for that moment only. Beside a loop of old saves it came out in several runs. | The runbook says so: run it again the next day; if it repairs something then, an old server still runs. |
+| Low | Runbook step 3 named no variables. | It has the lines to type, where the exit code is, and "check that host and database are the ones you mean". |
+
+## Tried on `erp_rev_t6`
+
+- Rows of the old statements after 5984: first run 2 plans and 1 offer repaired, second run 0 and 0, both exit 0.
+- Beside saves in a loop (the locks of `plans.save` and `trials.offers.save`): two rounds of four runs, 1,356 and 1,723 saves, no error on either side. Beside old saves: 1,688 and 2,442, no error; exit 1 whenever a string was left at the count.
+- Exit 1 and nothing written: `--target prod`, `--target` without a name, `--target=`, `-- --target dev`, a file name, `--extra=...`, a pooler host, `pgbouncer=true`, a wrong password, a broken URL, the client role. No value and no password was printed.
+- It can run no other file: the name is fixed and every other argument is refused. The checksum comes from the function `db:migrate` uses (`readMigrationFile`), so "the applied file differs" means the same in both. The pooled address is refused by the same check.
+- Checks taken out one by one, each red: standby role, not applied, checksum, no database named, lock timeout, retry, the lock of migrations (new test), arguments, exit code (its rule and its use), the count, the host. Two stay green and are harmless: a replica in recovery (PostgreSQL refuses the write itself; not tried on a real one) and a missing record table (the next query fails, exit 1).
+- The change in `allowance.ts` (a JSON `null` as limits is logged and gives the guards) is right; it closes a point that stood under "Open".
+
+The order in the runbook is right: new code everywhere, stop the old servers, run, look.
+
+## Run
+
+- `repair-5984.test.ts`: 8 passed. `packages/db/test/migrate`, `billing-stage` and `network/check`: 241 of 242 passed; `online.test.ts` "loads the step files" ran into 5 s under load and passed twice alone.
+- `verify.mjs --only check`, `typecheck`, `lint`: exit 0. Not run: the full `pnpm verify`.
+
+## Open, not changed
+
+- Started by hand through a path with a symbolic link (not through `pnpm`), the file does nothing and exits 0. The start line is the same as that of `migrate.ts`; through `pnpm`, as the runbook says, it works from such a folder too.
+
+The review's database is dropped.
