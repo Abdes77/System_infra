@@ -27,6 +27,8 @@ test('data in: companies, currencies, imports and data sources, in both directio
 }) => {
   const page = await adminOfGallery(browser);
   const run = unique('datain').replace('-', '_');
+  // Without a space to break at: it must not make a page wider than the window.
+  const name = `Exchangeratesofthenorthernregionandallofitsneighbours_${run}`;
   const connectionId = randomUUID();
   const scheduleId = randomUUID();
   const day = new Date().toISOString().slice(0, 10);
@@ -49,7 +51,7 @@ test('data in: companies, currencies, imports and data sources, in both directio
         await ok(page, 'connections.create', {
           id: connectionId,
           key: run,
-          name: run,
+          name,
           connector: 'http',
           settings: { baseUrl: `https://api.example.com/${run}`, auth: 'none' },
         });
@@ -61,7 +63,7 @@ test('data in: companies, currencies, imports and data sources, in both directio
         const note = types.find((t) => t.key === 'note');
         await ok(page, 'importSchedules.create', {
           id: scheduleId,
-          name: run,
+          name,
           connectionId,
           operation: 'request',
           input: { method: 'GET', path: '/notes' },
@@ -86,7 +88,7 @@ test('data in: companies, currencies, imports and data sources, in both directio
                 kind: 'data_source',
                 key: `x_${run}`,
                 body: {
-                  name: { en: run },
+                  name: { en: name },
                   kind: 'connector',
                   connectionKey: run,
                   operation: 'request',
@@ -106,7 +108,7 @@ test('data in: companies, currencies, imports and data sources, in both directio
     const pages = [
       { path: '/settings/legal-entities', row: `[data-entity="${company.code}"]` },
       { path: '/settings/currencies', row: `[data-row^="spot:${second}:"]` },
-      { path: '/settings/imports', row: '[data-slot="schedule"]' },
+      { path: '/settings/imports', row: `[data-slot="schedule"]:has-text("${name}")` },
       { path: '/builder', row: `[data-source-key="x_${run}"]` },
     ];
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -122,10 +124,14 @@ test('data in: companies, currencies, imports and data sources, in both directio
       for (const { path, row } of pages) {
         await page.evaluate((to) => window.history.pushState(null, '', to), path);
         if (path === '/builder') {
-          const name = round === 'en' ? 'Data sources' : MIRRORED.builder.sections.dataSources;
-          await page.getByRole('button', { name, exact: true }).click();
+          const section = round === 'en' ? 'Data sources' : MIRRORED.builder.sections.dataSources;
+          await page.getByRole('button', { name: section, exact: true }).click();
         }
         await expect(page.locator(row).first()).toBeVisible();
+        const wider = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect.soft(wider, `${path} (${round}): wider than the window`).toBeLessThanOrEqual(0);
         await scanState(page, `${path} (${round})`);
       }
     }

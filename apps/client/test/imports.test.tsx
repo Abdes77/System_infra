@@ -669,7 +669,7 @@ describe('the actions', () => {
     await click(button(words.delete, details()));
     expect(dialog()?.textContent).toContain('Records already imported stay.');
     expect(dialog()?.querySelector('[data-slot="dialog-title"]')?.className).toContain(
-      'leading-snug',
+      'leading-snug wrap-anywhere',
     );
     expect(made('importSchedules.remove')).toEqual([]);
     await click(button(words.delete, dialog()));

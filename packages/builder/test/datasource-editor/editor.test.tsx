@@ -503,7 +503,7 @@ describe('delete and restore', () => {
     const named = list?.getAttribute('aria-labelledby') as string;
     expect(document.getElementById(named)?.textContent).toContain('1');
     expect(dialog()?.querySelector('[data-slot="dialog-title"]')?.className).toContain(
-      'leading-snug',
+      'leading-snug wrap-anywhere',
     );
   });
 

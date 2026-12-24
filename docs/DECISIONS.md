@@ -7975,3 +7975,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S15a: a dialog title that may hold a long name gets `leading-snug` in the screen (the `@erp/ui` part keeps `leading-none`, which is not the track's).
 - TUI06S15a: the Connections page gets `contain: inline-size`, because the frozen shell lets a wide table widen the window in the longer test language.
 - TUI06S15a: the four `ar-XB` pictures are companies and pack dialog and opened import at 390 px and currencies at 1280 px: a card page, a dialog, a list with a table inside and a wide table page.
+- TUI06S15a review: a name of a company, import or connection breaks with `wrap-anywhere` (`overflow-wrap: anywhere`), not `break-words`, in the list, the notice and the dialog title: only that lets a grid, a table cell or a button get narrower than one long word.

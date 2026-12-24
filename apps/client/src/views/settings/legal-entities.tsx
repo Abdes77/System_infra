@@ -232,7 +232,7 @@ export function EntitiesPage() {
                   className="flex flex-col gap-1.5 rounded-xl border bg-card px-4 py-3.5 text-card-foreground"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="min-w-0 text-base font-bold break-words">{e.name}</span>
+                    <span className="min-w-0 text-base font-bold wrap-anywhere">{e.name}</span>
                     <span className="flex gap-1">{badges(e)}</span>
                   </div>
                   <p className="text-[13px] text-muted-foreground">
@@ -268,7 +268,10 @@ export function EntitiesPage() {
                 <TableBody>
                   {shown.map((e) => (
                     <TableRow key={e.id} data-entity={e.code}>
-                      <th scope="row" className="px-3 py-2 text-start align-middle">
+                      <th
+                        scope="row"
+                        className="min-w-40 px-3 py-2 text-start align-middle wrap-anywhere"
+                      >
                         <span className="flex flex-wrap items-center gap-2 text-sm font-bold">
                           {e.name}
                           {badges(e)}
@@ -293,7 +296,7 @@ export function EntitiesPage() {
       </PageFrame>
 
       {notice?.kind === 'done' ? (
-        <p ref={noticeBox} role="status" tabIndex={-1} className="mt-4 text-sm">
+        <p ref={noticeBox} role="status" tabIndex={-1} className="mt-4 text-sm wrap-anywhere">
           {notice.text}
         </p>
       ) : null}
@@ -346,7 +349,7 @@ export function EntitiesPage() {
       <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
         <DialogContent closeLabel={t('common:close')} className="bg-card" {...archiveFocus}>
           <DialogHeader className="px-6 sm:ps-0">
-            <DialogTitle className="leading-snug break-words">
+            <DialogTitle className="leading-snug wrap-anywhere">
               {t('entities.archiveTitle', { name: archiving?.name })}
             </DialogTitle>
             <DialogDescription>{t('entities.archiveText')}</DialogDescription>

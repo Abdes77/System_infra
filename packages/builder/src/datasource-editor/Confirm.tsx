@@ -57,7 +57,7 @@ export function Confirm({
         }}
       >
         <DialogHeader className="px-6 sm:ps-0">
-          <DialogTitle className="leading-snug break-words">{title}</DialogTitle>
+          <DialogTitle className="leading-snug wrap-anywhere">{title}</DialogTitle>
           <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
         {children}

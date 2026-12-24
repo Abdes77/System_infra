@@ -615,7 +615,7 @@ export function DataSourceEditor() {
                 aria-labelledby={usedOnId}
                 // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling list needs the focus.
                 tabIndex={0}
-                className="m-0 max-h-60 overflow-y-auto ps-6 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="m-0 max-h-60 overflow-y-auto ps-6 wrap-anywhere outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 {using.map((p) => (
                   <li key={p.id}>{text(p.body.title, i18n.language) || p.key}</li>

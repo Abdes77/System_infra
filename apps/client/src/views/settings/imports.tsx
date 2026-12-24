@@ -318,7 +318,7 @@ export function ImportsPage() {
         ) : null}
       </PageFrame>
 
-      <div ref={noticeBox} tabIndex={-1} className="mt-4 max-w-[936px] outline-none">
+      <div ref={noticeBox} tabIndex={-1} className="mt-4 max-w-[936px] outline-none wrap-anywhere">
         {notice?.kind === 'done' ? (
           <p role="status" className="text-sm">
             {notice.text}
@@ -366,7 +366,7 @@ export function ImportsPage() {
           }}
         >
           <DialogHeader className="px-6 sm:ps-0">
-            <DialogTitle className="leading-snug break-words">
+            <DialogTitle className="leading-snug wrap-anywhere">
               {t(`ask.${asking?.action ?? 'remove'}.title`, { name: target?.name ?? asking?.name })}
             </DialogTitle>
             <DialogDescription>{t(`ask.${asking?.action ?? 'remove'}.text`)}</DialogDescription>

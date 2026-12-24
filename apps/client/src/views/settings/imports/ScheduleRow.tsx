@@ -172,7 +172,7 @@ export function ScheduleRow(p: ScheduleRowProps) {
   const name = (
     <button
       type="button"
-      className="rounded-sm text-start font-bold break-words underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="rounded-sm text-start font-bold wrap-anywhere underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
       aria-expanded={open}
       aria-controls={open ? details : undefined}
       onClick={p.onToggle}
@@ -185,7 +185,7 @@ export function ScheduleRow(p: ScheduleRowProps) {
     return (
       <li
         data-slot="schedule"
-        className="flex flex-col gap-1.5 rounded-xl border bg-card px-4 py-3.5 text-card-foreground"
+        className="flex flex-col gap-1.5 rounded-xl border bg-card px-4 py-3.5 wrap-anywhere text-card-foreground"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="min-w-0 text-base">{name}</span>
@@ -202,10 +202,10 @@ export function ScheduleRow(p: ScheduleRowProps) {
   return (
     <>
       <TableRow data-slot="schedule">
-        <th scope="row" className="max-w-48 px-3 py-2 text-start align-middle text-sm">
+        <th scope="row" className="max-w-48 min-w-32 px-3 py-2 text-start align-middle text-sm">
           {name}
         </th>
-        <TableCell className="px-3 whitespace-normal">{p.from}</TableCell>
+        <TableCell className="min-w-32 px-3 whitespace-normal wrap-anywhere">{p.from}</TableCell>
         <TableCell className="px-3 whitespace-normal">{into}</TableCell>
         <TableCell className="px-3 whitespace-normal">{when}</TableCell>
         <TableCell className="px-3 whitespace-normal">{next}</TableCell>
