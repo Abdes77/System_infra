@@ -12,7 +12,7 @@ import { inTenant } from '../../../db/test/contract/support.ts';
 import { newEntity, OK, postOutcome } from '../../../db/test/documents/support.ts';
 import type { FieldDef, RecordTypeDef, SchemaView } from '../../src/contract.ts';
 import { createRecordStore } from '../../src/index.ts';
-import { systemPolicy } from '../../src/system.ts';
+import { type SystemCtx, systemPolicy } from '../../src/system.ts';
 
 export interface InvoiceTypeIds {
   company: string;
@@ -193,7 +193,8 @@ export type Sent = Record<string, unknown>;
 export const byId = (type: RecordTypeDef, values: Sent): never =>
   Object.fromEntries(Object.entries(values).map(([k, v]) => [fieldOf(type, k).id, v])) as never;
 
-const actor = { userId: newId(), staffId: null, requestId: 'test.documents' };
+/** Who writes in `documentWorld` and in `asSystem`. */
+export const actor = { userId: newId(), staffId: null, requestId: 'test.documents' };
 /** The date of the invoices of `documentWorld`. */
 export const ISSUED = '2026-03-15';
 
@@ -345,3 +346,20 @@ export async function untilBlockedBy(w: DocumentWorld, pid: number): Promise<voi
   }
   throw new Error('nothing ever waited for the holder');
 }
+
+/** One change of `w` whose `apply` is `fn`, with what a system write (store/documents.ts) takes. */
+export const asSystem = <T>(
+  w: DocumentWorld,
+  fn: (c: SystemCtx) => Promise<T>,
+  over: Partial<SystemCtx> = {},
+): Promise<T> =>
+  commitChange(w.db, {
+    actor,
+    action: 'test.system',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => fn({ tx, schema: w.schema, actor, ...over }),
+    audit: () => ({}),
+    events: () => [{ topic: 'test.system', payload: {} }],
+  });
