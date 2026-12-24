@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-24T23:15:43.922Z",
+   "beat": "2026-12-24T23:15:47.280Z",
    "slots": 27,
    "read": 466
   }
@@ -324,8 +324,8 @@
   "TAS8": {
    "chain": "f",
    "at": "2026-12-24T23:10:21.210Z",
-   "branch": "claude/final-build-tas8-f",
-   "from": "a"
+   "session": "session_016RdqYjSRo2FkdS5eJXyPPu",
+   "branch": "claude/final-build-tas8-f"
   },
   "T15D": {
    "chain": "c",
