@@ -1,6 +1,8 @@
 // The process under test of db-limits.test.ts: `setDbLimits` works once per process, so each
 // scenario runs in one of its own (`node --import tsx db-limits.child.ts <scenario> <config>`). It
 // answers one line of JSON; the test beside it counts the connections in `pg_stat_activity` meanwhile.
+import type { AsyncLocalStorage } from 'node:async_hooks';
+import { type AddressInfo, createServer } from 'node:net';
 import { connectionPlaces, dbLimits, type Places } from '../src/db-limits.ts';
 import {
   authDb,
@@ -253,6 +255,25 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     };
   },
 
+  /** A database that takes the connection and never answers: the others must not wait for it. */
+  async hung() {
+    const server = createServer(() => {});
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const { port } = server.address() as AddressInfo;
+    const id = 'LC';
+    process.env[`CLIENT_TENANT_DATABASE_URL_${id}`] = `postgres://nobody@127.0.0.1:${port}/none`;
+    setDbLimits({ tenantConnections: 3, statementMs: 1000 });
+    // Longer than a connection may take to open, much shorter than the driver's own 30 s.
+    setTenantWorkWaitMs(10_000);
+    await read(ids[0], (tx) => tx.query('select 1'));
+    const stuck = [1, 2].map(() => outcomeOf(() => read(ids[2], (tx) => tx.query('select 1'))));
+    await sleep(200);
+    const other = await outcomeOf(() => read(ids[0], (tx) => tx.query('select 1')));
+    return { stuck: await Promise.all(stuck), other };
+  },
+
   /** Statements that end just when their cancel leaves; none may hit the statement after it. */
   async cancels() {
     setDbLimits({ platformConnections: 1, statementMs: 100 });
@@ -381,7 +402,35 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await sleep(700);
     const back = await outcomeOf(async () => (await next.take().taken).release());
     await Promise.all([slow.end(5), next.end(5)]);
-    return { most, refusedAt: [...new Set(refusedAt)].sort(), other, late, openThen, back, open };
+
+    // Work that starts its successor from inside, each once the one before has ended.
+    const { holders } = (globalThis as Record<symbol, unknown>)[Symbol.for('erp.db.limits')] as {
+      holders: AsyncLocalStorage<{ parent?: unknown }>;
+    };
+    const again = pool(10);
+    let chain = 0;
+    const link = async (left: number): Promise<void> => {
+      const place = await again.take().taken;
+      const following = place.run(async () => {
+        await sleep(1);
+        if (left > 0) return link(left - 1);
+        for (let at = holders.getStore(); at; at = at.parent as typeof at) chain += 1;
+      });
+      place.release();
+      await following;
+    };
+    await link(20);
+    await again.end(5);
+    return {
+      most,
+      refusedAt: [...new Set(refusedAt)].sort(),
+      other,
+      late,
+      openThen,
+      back,
+      chain,
+      open,
+    };
   },
 
   /** The wait, the order, and that every way a transaction can end gives its connection back. */

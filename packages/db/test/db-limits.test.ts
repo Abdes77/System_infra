@@ -267,6 +267,25 @@ describe('setDbLimits', () => {
   );
 
   it(
+    'a tenant database that does not answer gives its connections back within the limit',
+    async () => {
+      const { answer } = await scenario('hung');
+      const gone = expect.objectContaining({
+        ok: false,
+        code: 'CONNECT_TIMEOUT',
+        unavailable: true,
+      });
+      expect(answer).toMatchObject({ stuck: [gone, gone], other: { ok: true } });
+      for (const { ms } of answer.stuck as unknown as { ms: number }[]) {
+        expect(ms).toBeGreaterThan(900);
+        expect(ms).toBeLessThan(5000);
+      }
+      expect((answer.other as { ms: number }).ms).toBeLessThan(5000);
+    },
+    CASE_MS,
+  );
+
+  it(
     'a cancel that comes late never reaches the next statement of the connection',
     async () => {
       const { answer } = await scenario('cancels');
@@ -306,6 +325,8 @@ describe('setDbLimits', () => {
         late: { ok: false, code: 'TENANT_BUSY' },
         openThen: 3,
         back: { ok: true },
+        // Those that ended are not kept by what they started.
+        chain: 1,
         open: 0,
       });
       // Refused are only those inside an inner one, never an outer or an inner one.

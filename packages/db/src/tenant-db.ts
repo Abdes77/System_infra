@@ -211,7 +211,11 @@ function databaseKeyOf(url: string): string {
 }
 
 /** A pool of the driver of at most `max` connections; idle ones close themselves. */
-function driverPool(url: string, max: number, extra: { eager_types?: true } = {}): Sql {
+function driverPool(
+  url: string,
+  max: number,
+  extra: { eager_types?: true; connect_timeout?: number } = {},
+): Sql {
   return postgres(url, {
     max,
     idle_timeout: 20,
@@ -230,9 +234,17 @@ function driverPool(url: string, max: number, extra: { eager_types?: true } = {}
  * driver's pool this package uses. It holds no connection itself; each transaction, reservation and
  * statement takes one of the connections all databases share (`connectionPlaces`) and gives it
  * back. What a transaction's function starts is known as opened inside it.
+ *
+ * With `statementMs` a connection has that long to open, not the driver's 30 s: whoever waits for a
+ * database that does not answer holds a connection all the other databases need.
  */
 function sharingPool(url: string, size: number): Sql {
-  const places = connectionPlaces(size, () => driverPool(url, 1, ONLY_ITS_CONNECTIONS));
+  const statementMs = dbLimits()?.statementMs;
+  const own =
+    statementMs === undefined
+      ? ONLY_ITS_CONNECTIONS
+      : { ...ONLY_ITS_CONNECTIONS, connect_timeout: statementMs / 1000 };
+  const places = connectionPlaces(size, () => driverPool(url, 1, own));
   type InTransaction = (tx: postgres.TransactionSql) => unknown;
   const reserve = () => {
     const { taken, withdraw } = places.take();

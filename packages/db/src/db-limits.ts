@@ -253,10 +253,20 @@ async function closedBy(closing: Promise<void>, until: number): Promise<boolean>
   }
 }
 
-/** How many of those around the caller have a slot now. */
-function holdersAround(state: Shared): number {
+/**
+ * The nearest of those around the caller that has a slot now. Those that gave theirs back are left
+ * out, so work that starts its own successor again and again keeps no chain of them.
+ */
+function holderAround(state: Shared): Holder | undefined {
+  let at = state.holders?.getStore();
+  while (at && !at.holding) at = at.parent;
+  return at;
+}
+
+/** How many have a slot now, from `holder` outwards. */
+function countHolding(holder: Holder | undefined): number {
   let count = 0;
-  for (let at = state.holders?.getStore(); at; at = at.parent) if (at.holding) count += 1;
+  for (let at = holder; at; at = at.parent) if (at.holding) count += 1;
   return count;
 }
 
@@ -306,8 +316,8 @@ export function connectionPlaces<C extends Closable>(size: number, open: () => C
         });
         return { taken: Promise.reject(error), withdraw: ignore };
       }
-      const parent = holders.getStore();
-      const around = holdersAround(state);
+      const parent = holderAround(state);
+      const around = countHolding(parent);
       const line = around > 0 ? state.inner : state.outer;
       const waitMs = tenantWorkWaitMs();
       const until = performance.now() + waitMs;
