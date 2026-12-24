@@ -1,7 +1,8 @@
-// The queries of `/upgrades/waves`: the upgrades in waves (`rollouts.list`), and what its form asks
-// about customers (`tenants.list`). Templates and plans have their queries elsewhere.
-import type { RolloutEntry } from '@erp/api-contract-admin';
-import { infiniteQueryOptions } from '@tanstack/react-query';
+// The queries of `/upgrades/waves` and of one upgrade's page: the upgrades in waves
+// (`rollouts.list`), one of them and its customers (`rollouts.get`, `rollouts.targets`), and what
+// the form asks about customers (`tenants.list`). Templates and plans have their queries elsewhere.
+import type { RolloutEntry, RolloutTargetEntry } from '@erp/api-contract-admin';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { api } from '../../api';
 
 export const ROLLOUTS_KEY = ['rollouts'];
@@ -21,6 +22,40 @@ export const rolloutsQuery = (state: RolloutEntry['state'] | null) =>
         limit: WAVES_PAGE,
       }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+
+/** While the server plans, its page reads again this often (not in a hidden window). */
+export const PLANNING_POLL_MS = 5_000;
+export const TARGETS_PAGE = 50;
+
+export const waveQuery = (rolloutId: string) =>
+  queryOptions({
+    queryKey: [...ROLLOUTS_KEY, 'one', rolloutId],
+    queryFn: () => api.rollouts.get({ rolloutId }),
+    refetchInterval: (query) => (query.state.data?.state === 'planning' ? PLANNING_POLL_MS : false),
+  });
+
+export const waveTargetsKey = (rolloutId: string) => [...ROLLOUTS_KEY, 'targets', rolloutId];
+
+/** The customers of one upgrade by state and wave; `planning` reads them again as the page does. */
+export const waveTargetsQuery = (
+  rolloutId: string,
+  filter: { state?: RolloutTargetEntry['state']; wave?: number },
+  planning = false,
+) =>
+  infiniteQueryOptions({
+    queryKey: [...waveTargetsKey(rolloutId), filter.state ?? null, filter.wave ?? null],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      api.rollouts.targets({
+        rolloutId,
+        ...(filter.state ? { state: filter.state } : {}),
+        ...(filter.wave === undefined ? {} : { wave: filter.wave }),
+        ...(pageParam ? { cursor: pageParam } : {}),
+        limit: TARGETS_PAGE,
+      }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    refetchInterval: planning ? PLANNING_POLL_MS : false,
   });
 
 /** The open upgrade in waves of a template; null when none is found. */

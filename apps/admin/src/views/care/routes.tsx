@@ -55,6 +55,39 @@ export function validateWavesSearch(raw: Record<string, unknown>): WavesSearch {
   return out;
 }
 
+/** The states of one customer in an upgrade in waves, as the server names them. */
+export const TARGET_STATES = [
+  'pending',
+  'planned',
+  'blocked',
+  'skipped',
+  'applying',
+  'applied',
+  'failed',
+  'rolled_back',
+] as const;
+
+/** The largest wave the server's column holds. */
+const MAX_WAVE = 2_147_483_647;
+
+/** The filters of `/upgrades/waves/$rolloutId`; wave 0 is the staff's own workspace. */
+export type WaveSearch = {
+  state?: (typeof TARGET_STATES)[number];
+  wave?: number;
+};
+
+export function validateWaveSearch(raw: Record<string, unknown>): WaveSearch {
+  const out: WaveSearch = {};
+  const state = TARGET_STATES.find((known) => known === raw.state);
+  if (state) out.state = state;
+  // `Number('')` and `Number(null)` are 0, the staff's own workspace: only digits count.
+  const wave = typeof raw.wave === 'string' && /^\d+$/.test(raw.wave) ? Number(raw.wave) : raw.wave;
+  if (typeof wave === 'number' && Number.isInteger(wave) && wave >= 0 && wave <= MAX_WAVE) {
+    out.wave = wave;
+  }
+  return out;
+}
+
 export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
   [
     createRoute({
@@ -68,5 +101,11 @@ export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
       path: '/upgrades/waves',
       validateSearch: validateWavesSearch,
       component: lazyRouteComponent(() => import('../../routes/waves/page'), 'WavesPage'),
+    }),
+    createRoute({
+      getParentRoute: () => authRoute,
+      path: '/upgrades/waves/$rolloutId',
+      validateSearch: validateWaveSearch,
+      component: lazyRouteComponent(() => import('../../routes/waves/wave/page'), 'WavePage'),
     }),
   ] as const;
