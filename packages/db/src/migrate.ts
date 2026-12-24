@@ -37,6 +37,7 @@ import {
   TARGET_PROBLEMS,
 } from './migrate-targets.ts';
 import { DatabasesError } from './registry-write.ts';
+import { scrubUrlText } from './url-scrub.ts';
 
 export type MigrationKind = 'platform' | 'tenant';
 
@@ -974,7 +975,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       process.exit(1);
     }
   } catch (e) {
-    console.error(`migrate: ${(e as Error).message}`);
+    // `unknown target "…"` repeats what was typed, and that can be a URL.
+    console.error(`migrate: ${scrubUrlText((e as Error).message, [])}`);
     process.exit(1);
   }
 }
