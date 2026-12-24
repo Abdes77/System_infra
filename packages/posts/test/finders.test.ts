@@ -35,6 +35,7 @@ describe('rule 1: an address with http(s)', () => {
     ['a full stop after it', 'https://example.com/a.', ['https://example.com/a']],
     ['a question mark after it', 'https://example.com?', ['https://example.com']],
     ['a bracket ends it', 'https://example.com/a(b)', ['https://example.com/a']],
+    ['a last label that is none', 'https://example.com.nosuch/a', ['https://example.com']],
     ['CJK ends it', 'https://example.com/a日', ['https://example.com/a']],
   ])('finds %s', (_name, text, want) => {
     expect(certain(text)).toEqual(want ?? ['https://example.com/a?b=1&c=%20#d']);
@@ -85,6 +86,10 @@ describe('rule 2: an address without http(s)', () => {
     ['any case of the last label', 'Example.COM', 'Example.COM'],
     ['after CJK', '日本example.com', 'example.com'],
     ['a short word that is a last label', 'is.it', 'is.it'],
+    ['a sentence without a blank', 'ours.example.com.Then we', 'ours.example.com'],
+    ['the longest known host', 'example.com.se.nosuch.x1', 'example.com.se'],
+    // X counts 23 for it; no blank stands between it and the `@` in the path before.
+    ['behind a certain one', 'https://a.example.com/a@Ⅷb.example.com', 'b.example.com'],
     ['before a mail host like path', 'example.com/@ours', 'example.com/@ours'],
   ])('finds %s', (_name, text, want) => {
     expect(doubtful(text)).toEqual([want]);
@@ -113,6 +118,8 @@ describe('rule 4: a hashtag', () => {
     ['after a bracket or a dot', '(#a).#b', ['#a', '#b']],
     ['after another #', '##boats', ['#boats']],
     ['digits with one letter', '#1st', ['#1st']],
+    ['after a number that is no digit', '½#boats Ⅷ＃sea', ['#boats', '＃sea']],
+    ['up to a number that is no digit', '#m²', ['#m']],
     ['a full stop after it', '#boats.', ['#boats']],
   ])('finds %s', (_name, text, want) => {
     expect(tags(text)).toEqual(want);

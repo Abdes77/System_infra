@@ -120,7 +120,7 @@ const THOUSANDS = '[1-9][0-9]{0,2}(?:[ \\u00a0][0-9]{3}){1,5}';
  * digits of a number, and not where two digits or more go on behind it (`12 070 123 45 67`).
  */
 const AMOUNT = new RegExp(
-  `(?<![0-9+(]|[0-9)][ \\u00a0./()-]{1,2})${THOUSANDS}(?:\\.[0-9]{1,2})?` +
+  `(?<![0-9+(]|[0-9][ \\u00a0./()-]{1,2})${THOUSANDS}(?:\\.[0-9]{1,2})?` +
     `(?:-(?:${THOUSANDS}|[1-9][0-9]{3}))?` +
     '(?![0-9]|[./-][0-9]|[ \\u00a0](?:[1-9][0-9]|000))',
   'g',
@@ -165,6 +165,8 @@ function runFrom(text: string, from: number, first: number, masked: Uint8Array):
   let start = from;
   let at = first;
   let before = 0;
+  /** Digits of the last number that began with `+` or `0`. */
+  let own = 0;
   let between = '';
   while (true) {
     let to = at;
@@ -176,13 +178,15 @@ function runFrom(text: string, from: number, first: number, masked: Uint8Array):
     const opens = spaced && text[at] === '0' && !text.startsWith('000', at);
     groups.push({ from: start, to, before, digits, opens, splits });
     before += digits;
+    if (groups.length === 1 || opens) own = /[+0]/.test(text.slice(start, at + 1)) ? digits : 0;
+    else if (own > 0) own += digits;
     let next = to;
     while (next < to + 2 && SEPARATORS.includes(text[next] ?? 'x') && masked[next] === 0) {
       next += 1;
     }
     if (next === to || !isDigit(text[next]) || masked[next] !== 0) return groups;
     between = text.slice(to, next);
-    if (before >= WHOLE && ENDS_WHOLE.has(between)) return groups;
+    if (own >= WHOLE && ENDS_WHOLE.has(between)) return groups;
     start = text[next - 1] === '(' ? next - 1 : next;
     at = next;
   }
@@ -202,9 +206,9 @@ function opensThreeThreeFour(text: string, groups: readonly Group[], s: number):
   const { from } = groups[s] as Group;
   const before = groups[s - 1] as Group;
   const second = groups[s + 1] as Group;
-  const behind = text[from - 1] as string;
+  const isCountry = before.digits === 1 && text[before.to - 1] === '1';
   return (
-    (SPACES.includes(behind) || behind === '/' || text.slice(before.from, before.to) === '1') &&
+    (/[ \u00a0/]/.test(text.slice(before.to, from)) || isCountry) &&
     (text[from] === '(' || !SPACES.includes(text[second.to] as string))
   );
 }
@@ -212,6 +216,7 @@ function opensThreeThreeFour(text: string, groups: readonly Group[], s: number):
 /** Whether the groups from `s` up to and without `t` are a number; `next`: one ends right before it. */
 function isNumber(
   text: string,
+  masked: Uint8Array,
   groups: readonly Group[],
   s: number,
   t: number,
@@ -220,8 +225,9 @@ function isNumber(
   const first = groups[s] as Group;
   const last = groups[t - 1] as Group;
   const digits = last.before + last.digits - first.before;
-  if (LETTER_OR_DIGIT.test(signBefore(text, first.from))) return false;
   const head = text.slice(first.from, first.from + 2);
+  // `Tel(08) 123 456 78`, `Tel+46 8 123 456 78`: a sign of the number itself stands between.
+  if (/^[^(+]/.test(head) && LETTER_OR_DIGIT.test(signBefore(text, first.from))) return false;
   const joined = text[first.from - 1];
   if (
     !next &&
@@ -229,6 +235,8 @@ function isNumber(
     // `1-555-123-4567`
     !(s > 0 && isThreeThreeFour(groups, s)) &&
     joined !== undefined &&
+    // The last `/` of an address belongs to that one.
+    masked[first.from - 1] === 0 &&
     JOINS_NUMBER.includes(joined) &&
     LETTER_OR_DIGIT.test(signBefore(text, first.from - 1))
   ) {
@@ -240,29 +248,25 @@ function isNumber(
 }
 
 /** The phone numbers of one run; two that stand side by side are told apart at a `0`. */
-function numbersOf(text: string, groups: readonly Group[], found: Found[]): void {
+function numbersOf(
+  text: string,
+  masked: Uint8Array,
+  groups: readonly Group[],
+  found: Found[],
+): void {
   let end = groups.length;
   const last = groups[end - 1] as Group;
-  // `… 45 678 5pcs`: the last digits belong to the word behind them.
-  if (end > 1 && LETTER_OR_DIGIT.test(signAt(text, last.to))) {
-    if (SPACES.includes(text[(groups[end - 2] as Group).to] ?? 'x')) end -= 1;
-  }
+  // `… 45 678 5pcs`, `… 45 678-5pcs`: the last digits belong to the word behind them.
+  if (end > 1 && LETTER_OR_DIGIT.test(signAt(text, last.to))) end -= 1;
   const digitsTo = (s: number, t: number) =>
     (groups[t - 1] as Group).before + (groups[t - 1] as Group).digits - (groups[s] as Group).before;
   let s = 0;
   let next = false;
   while (s < end) {
     let t = end;
-    const behind = groups[s + 3];
     if (!/^\(?[+0]/.test(text.slice((groups[s] as Group).from, (groups[s] as Group).to))) {
-      // Three, three and four: what follows behind a space or a `/` is not a part of it.
-      if (
-        behind !== undefined &&
-        isThreeThreeFour(groups, s) &&
-        /[ \u00a0/]/.test(text.slice((groups[s + 2] as Group).to, behind.from))
-      ) {
-        t = s + 3;
-      }
+      // Three, three and four: what follows behind a sign is not a part of it.
+      if (isThreeThreeFour(groups, s)) t = s + 3;
     } else if (digitsTo(s, end) > 15) {
       // The next place a number may begin, so that this one has 6 to 15 digits.
       let k = s + 1;
@@ -272,9 +276,11 @@ function numbersOf(text: string, groups: readonly Group[], found: Found[]): void
         !((groups[k] as Group).splits && digitsTo(s, k) >= 6)
       )
         k += 1;
-      if (k < end && digitsTo(s, k) <= 15) t = k;
+      // None: what goes on behind it (`+46 8 123 456 78 114 55 Stockholm`) hides no number.
+      if (digitsTo(s, k) > 15) k -= 1;
+      if (k > s) t = k;
     }
-    if (isNumber(text, groups, s, t, next)) {
+    if (isNumber(text, masked, groups, s, t, next)) {
       found.push({ from: (groups[s] as Group).from, to: (groups[t - 1] as Group).to });
       s = t;
       next = true;
@@ -305,7 +311,7 @@ export function phonesIn(text: string): Found[] {
       continue;
     }
     const groups = runFrom(text, at, first, masked);
-    numbersOf(text, groups, found);
+    numbersOf(text, masked, groups, found);
     at = (groups[groups.length - 1] as Group).to;
   }
   return found;

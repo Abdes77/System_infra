@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T01:27:07Z",
   "runner": "01LiNewyZLQ2whiQ3T9KxtBe",
   "lean": true,
   "current": {
     "id": "TPO9S09",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "e9ef40055c47a37c5c5a59030f6f0c68304c2b20",
     "issued": false,
-    "issued_at": "2026-12-24T07:30:15Z"
+    "issued_at": "2026-12-24T21:37:26Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TPO9S01": {
@@ -134,8 +136,7 @@
     "TPO9S09",
     "TPO9S10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01X4oSV7RT4CcMtBkDWbVpqW",
   "runner_started_at": "2026-12-24T01:27:10Z",
-  "reason": "chain A pauses until 29 December 2026 16:00 UTC (owner's 80 % rule)",
   "taken_over_at": "2026-12-24T21:37:23Z"
 }
