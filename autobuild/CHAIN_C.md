@@ -1211,5 +1211,32 @@ check-in it created itself).
   now, twelve: T15D, T15I, T15K, TADK, TADY, TADM (parks after its merge review), TUI06,
   TUI17, TUI18, TUI01, keeper's repairs 1 and 2. Next places: TUI02, the design session,
   T16C and T18L back.
+- 24 December 2026, 15:30 UTC: **the owner's order 372 changes the order of the groups
+  after the screens: the rest (parts 0 to 12, 19 to 21, 30 to 38, 40, 42, 47), money (14 to
+  18), AI (46, 43, 44, 13), getting customers (41, 45, 39, 58), industries (48 to 57).**
+  Nothing running is stopped; a free place goes: TUI02 (when TUI01 part A is ready), chain
+  A's nearly finished group 2 tracks (order 323's list), then T16C, T18L, T15N, T15U, then
+  the advertising tracks (TADS, TADI, TADC), the design session last. Repairs of main stay
+  first. **T15K is ready: pull request 208** (head a2f89e5ea on main f1fd90d2; the chain
+  session's ready checks pass; K1 not met on time only, 253 s of 240; the gate of T15KS09b
+  was not changed; lane place 9; session archived, wake word "at the head, merge main";
+  its merge needs a new CONTRACT line for tenancy.md §1.4). **Still not merged for want of
+  the account owner's yes: 184 (green on e4ed12e78, needs main again), 200, 201, 208.**
+  Started: the keeper's repairs 3 (`claude/keeper-repairs-3-c`, session
+  `session_01Mqro97Yb3qDSyFKuHDSpXs`: the restore; design KR3 in DECISIONS there, agreed by
+  part 54 in order 369; lock order: run lock, part 54's advisory lock, records lock,
+  lockBeforeSwap) and the keeper's repairs 1b (`claude/keeper-repairs-1b-c` from main
+  0255113b2, session `session_01Mqro989n8H7mRAydZz6uLT`: one JSON encoding for every
+  connection; the map is `autobuild/reports/keeper-repairs-1.json-casts.md` on repairs 1).
+  Repairs 2 also hold: report.mjs red on main (352), TUI17's builder form patch,
+  audit-export-limits race (366), the lifecycle and export-delete cases near 5 s and the
+  growing test database (381), KINB9 measured (378). Its baseline on main: K1 353 to 387 s
+  of 240, K2 114 to 130 s of 100, selftest 739 s of 300; the workers idle 47 % waiting for
+  one statement at a time. For the next keeper's batch: trials.extend and deleteTenant lock
+  in opposite orders (TADM-F33); currency digits asked of Intl (375); the CSV import's
+  empty cell (349) and three inbox server faults (356) if TINB4 has no holder by Saturday.
+  TADM parked at 19 of 64 (d9d58bdca), archived. T15D's batch write is reviewed (6694df5e0;
+  the key is `service_place`): given to T15I; T16C and T18L get it when woken. TUI01 takes
+  the style build that does not read packages/builder as a step of its own.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
