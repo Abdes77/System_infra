@@ -632,6 +632,27 @@ describe('applyPack', () => {
     expect(await packEvents(f.t)).toHaveLength(1);
   });
 
+  it('judges a new fiscal year start by the pack and by the fiscal counters, and applies beside a counter', async () => {
+    const f = await fresh();
+    const id = await entity(f, 'XA', { fiscalYearStartMonth: 4 });
+    await admin(
+      f.t,
+      `insert into tenant.record_counter_scopes (tenant_id, field_id, scope, type_id, next_value)
+       values ($1::uuid, $2::uuid, $3, $4::uuid, 2)`,
+      [f.t.tenantId, newId(), `FY2026|${id}`, newId()],
+      true,
+    );
+    await applyPack(f.ctx, { legalEntityId: id });
+    const month = (fiscalYearStartMonth: number) =>
+      refusalOf(() =>
+        updateEntity(f.ctx, { id, expectedVersion: 1, patch: { fiscalYearStartMonth } }),
+      );
+    const path = 'fiscalYearStartMonth';
+    // A month the pack allows is still locked by the counter; for another one both rules speak.
+    expect(await month(1)).toEqual(at('locked', path));
+    expect(await month(2)).toEqual([...at('locked', path), ...at('not_in_pack', path)]);
+  });
+
   it('holds the fiscal year to the pack at the first apply only', async () => {
     const f = await fresh();
     const id = await entity(f, 'XA', { fiscalYearStartMonth: 2 });

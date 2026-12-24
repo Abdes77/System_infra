@@ -10,11 +10,21 @@
 // The key goes only in the `Authorization` header, only to the host of `apiUrl`; redirects are
 // refused. Errors carry a code and the HTTP status at most: never the key, a URL or a body.
 // The ref holds project, branch and endpoint ids only, never a host or a URL.
-import { registerSnapshotHostSuffix, type SnapshotOverride } from '@erp/db';
+//
+// Exports (docs/design/part-11.md 2.13; T11FS08) use the same source with `branchPrefix`
+// `erp-export-`: their `open`, `close` and `sweep` touch `erp-export-*` branches only, an `open`
+// without `at` makes the branch from the head, and an `open` with `readyWithinMs` keeps a branch
+// that is not ready within that time and throws `RestoreSourceNotReadyError` (with the ids made
+// so far), so the next slice waits again. A loopback `http` API (a local stand-in,
+// `tools/neon-mock`) outside production may answer an endpoint host equal to the host of the
+// configured admin database URL (the snapshot host rule's own configured host); any other host
+// that is not Neon's is refused.
+import { registerSnapshotHostSuffix, type SnapshotOverride, snapshotPlatformDb } from '@erp/db';
 import {
   PLATFORM_DATABASE,
   type RestoreSource,
   RestoreSourceError,
+  RestoreSourceNotReadyError,
   type RestoreSourceRef,
 } from './source.ts';
 
@@ -26,6 +36,30 @@ export const NEON_HOST_SUFFIX = '.neon.tech';
 
 /** The name prefix of every branch a restore makes; `sweep` deletes nothing else. */
 export const NEON_BRANCH_PREFIX = 'erp-restore-';
+
+/** What a `branchPrefix` may be: lower-case letters, digits and `-`, ending with `-`. */
+const BRANCH_PREFIX = /^[a-z][a-z0-9-]{0,30}-$/;
+
+/** Whether the process runs in production: a loopback stand-in host is then refused. */
+const inProduction = (): boolean =>
+  ['NODE_ENV', 'APP_ENV', 'VERCEL_ENV'].some(
+    (name) => (process.env[name] ?? '').trim().toLowerCase() === 'production',
+  );
+
+/**
+ * Whether `host` is the host of the configured admin database URL, by the snapshot host rule of
+ * `@erp/db` (which composes the URL; no URL is read here). Only asked for a host that is not
+ * Neon's, behind a loopback stand-in outside production; no connection is made.
+ */
+function configuredAdminHost(host: string): boolean {
+  try {
+    snapshotPlatformDb({ host });
+    return true;
+  } catch {
+    // A refused host (`SnapshotError`) or no configured URL: not the configured host.
+    return false;
+  }
+}
 
 /** How long a branch lives at most when Neon accepts an expiry (design 2.3). */
 const EXPIRY_MS = 24 * 60 * 60 * 1000;
@@ -58,6 +92,11 @@ export interface NeonSourceOptions {
   /** Injected for tests. */
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * The name prefix of the branches this source makes, closes and sweeps (default
+   * `erp-restore-`; an export's is `erp-export-`).
+   */
+  branchPrefix?: string;
 }
 
 interface NeonBranch {
@@ -107,14 +146,18 @@ function asEndpoint(x: unknown, what: string): NeonEndpoint {
   return x as unknown as NeonEndpoint;
 }
 
-/** The endpoint's host when it is a Neon endpoint host; otherwise the answer is refused. */
-function neonHost(endpoint: NeonEndpoint, what: string): string {
+/**
+ * The endpoint's host when it is a Neon endpoint host, or, behind a loopback stand-in
+ * (`standIn`) outside production, the host of the configured admin database URL; otherwise the
+ * answer is refused.
+ */
+function neonHost(endpoint: NeonEndpoint, what: string, standIn = false): string {
   const host = typeof endpoint.host === 'string' ? endpoint.host.toLowerCase() : '';
-  if (
-    !HOST_NAME.test(host) ||
-    !host.endsWith(NEON_HOST_SUFFIX) ||
-    host === NEON_HOST_SUFFIX.slice(1)
-  ) {
+  const neon =
+    HOST_NAME.test(host) && host.endsWith(NEON_HOST_SUFFIX) && host !== NEON_HOST_SUFFIX.slice(1);
+  const local =
+    !neon && standIn && HOST_NAME.test(host) && !inProduction() && configuredAdminHost(host);
+  if (!neon && !local) {
     throw new RestoreSourceError(
       'source_failed',
       `Neon ${what}: the endpoint host is not a Neon host`,
@@ -122,6 +165,10 @@ function neonHost(endpoint: NeonEndpoint, what: string): string {
   }
   return host;
 }
+
+/** Whether the checked API base is a loopback `http` stand-in. */
+const isStandIn = (base: URL): boolean =>
+  base.protocol === 'http:' && (base.hostname === 'localhost' || base.hostname === '127.0.0.1');
 
 /** The checked API base: https (http only on the loopback host, a local stand-in), no credentials. */
 function apiBase(apiUrl: string): URL {
@@ -142,8 +189,18 @@ function apiBase(apiUrl: string): URL {
   return u;
 }
 
+/** The Neon source: a restore source that can also remove a run's branches without their ref. */
+export interface NeonSource extends RestoreSource {
+  /**
+   * Deletes the branches an `open` of this run made, found by their name in every project of
+   * `projectIds`: for a caller whose `open` never answered (its process ended, or the call that
+   * made the branch timed out), so that no ref names them. None found is done.
+   */
+  closeRun(runId: string): Promise<void>;
+}
+
 /** A source over Neon branches. Creating it registers Neon's endpoint host suffix. */
-export function neonSource(options: NeonSourceOptions): RestoreSource {
+export function neonSource(options: NeonSourceOptions): NeonSource {
   const apiKey = options.apiKey.trim();
   if (!apiKey) throw unavailable('NEON_API_KEY is not set');
   const base = apiBase(options.apiUrl?.trim() || NEON_API_URL);
@@ -154,6 +211,11 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
   const now = options.now ?? (() => new Date());
   const sleep =
     options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const prefix = options.branchPrefix ?? NEON_BRANCH_PREFIX;
+  if (!BRANCH_PREFIX.test(prefix)) throw unavailable('the branch prefix is not a name prefix');
+  const standIn = isStandIn(base);
+  const hostOf = (endpoint: NeonEndpoint, what: string): string =>
+    neonHost(endpoint, what, standIn);
   registerSnapshotHostSuffix(NEON_HOST_SUFFIX);
 
   const projectOf = (databaseId: string): string => {
@@ -220,7 +282,7 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
 
   const p = (projectId: string): string => `projects/${encodeURIComponent(projectId)}`;
 
-  /** The branches of a project whose name starts with `erp-restore-` (every page). */
+  /** The branches of a project whose name starts with the source's prefix (every page). */
   async function restoreBranches(projectId: string, search: string): Promise<NeonBranch[]> {
     const out: NeonBranch[] = [];
     let cursor: string | undefined;
@@ -232,7 +294,7 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
       if (!list) throw new RestoreSourceError('source_failed', 'Neon list branches: no branches');
       for (const b of list) {
         const branch = asBranch(b, 'list branches');
-        if (branch.name.startsWith(NEON_BRANCH_PREFIX)) out.push(branch);
+        if (branch.name.startsWith(prefix)) out.push(branch);
       }
       const next =
         isObject(json) && isObject(json.pagination) && typeof json.pagination.next === 'string'
@@ -257,7 +319,7 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
   async function branchOf(
     projectId: string,
     name: string,
-    at: Date,
+    at: Date | undefined,
   ): Promise<{ branch: NeonBranch; endpoint: NeonEndpoint; created: boolean }> {
     const existing = (await restoreBranches(projectId, name)).find((b) => b.name === name);
     if (existing) {
@@ -288,7 +350,8 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
         {
           branch: {
             name,
-            parent_timestamp: at.toISOString(),
+            // Without a moment the branch is made from the head of the parent.
+            ...(at ? { parent_timestamp: at.toISOString() } : {}),
             ...(withExpiry
               ? {
                   expires_at: new Date(now().getTime() + EXPIRY_MS)
@@ -319,13 +382,18 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
     return { branch, endpoint, created: true };
   }
 
-  /** Waits until the branch is ready and its endpoint is past `init`; bounded. */
+  /**
+   * Waits until the branch is ready and its endpoint is past `init`; bounded by `withinMs` when
+   * given (then `notReady()` is thrown when it passes), else by `readyTimeoutMs`.
+   */
   async function waitReady(
     projectId: string,
     branchId: string,
     endpointId: string,
+    withinMs: number | undefined,
+    notReady: () => Error,
   ): Promise<string> {
-    const deadline = now().getTime() + readyTimeoutMs;
+    const deadline = now().getTime() + (withinMs ?? readyTimeoutMs);
     for (;;) {
       const { json } = await call(
         'GET',
@@ -337,8 +405,9 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
       const ready =
         branch.current_state === 'ready' &&
         (endpoint.current_state === 'active' || endpoint.current_state === 'idle');
-      if (ready) return neonHost(endpoint, 'get endpoint');
+      if (ready) return hostOf(endpoint, 'get endpoint');
       if (now().getTime() >= deadline) {
+        if (withinMs !== undefined) throw notReady();
         throw new RestoreSourceError(
           'source_failed',
           `Neon branch not ready within ${Math.round(readyTimeoutMs / 1000)} s`,
@@ -406,18 +475,23 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
       return earliest;
     },
 
-    async open({ runId, at, databaseIds }) {
+    async open({ runId, at, databaseIds, readyWithinMs }) {
       if (typeof runId !== 'string' || !RUN_ID.test(runId))
         throw unavailable('the run id is not a UUID');
-      if (!(at instanceof Date) || Number.isNaN(at.getTime()))
+      if (at !== undefined && (!(at instanceof Date) || Number.isNaN(at.getTime())))
         throw unavailable('no restore moment');
+      if (
+        readyWithinMs !== undefined &&
+        (typeof readyWithinMs !== 'number' || !Number.isFinite(readyWithinMs) || readyWithinMs < 0)
+      )
+        throw unavailable('the wait for a ready branch is not a duration');
       const ids = [PLATFORM_DATABASE, ...databaseIds.filter((d) => d !== PLATFORM_DATABASE)];
       const projectByDatabase = new Map<string, string>();
       for (const id of ids) {
         if (!DATABASE_ID.test(id)) throw unavailable('a database id is not a database id');
         projectByDatabase.set(id, projectOf(id));
       }
-      const name = `${NEON_BRANCH_PREFIX}${runId.toLowerCase()}`;
+      const name = `${prefix}${runId.toLowerCase()}`;
       const made: [string, string][] = [];
       const hosts = new Map<string, { host: string; endpointId: string }>();
       const refIds: Record<string, string> = {};
@@ -427,10 +501,24 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
           if (created) made.push([projectId, branch.id]);
           refIds[`branch:${projectId}`] = branch.id;
           refIds[`endpoint:${projectId}`] = endpoint.id;
-          const host = await waitReady(projectId, branch.id, endpoint.id);
+          const host = await waitReady(
+            projectId,
+            branch.id,
+            endpoint.id,
+            readyWithinMs,
+            () =>
+              new RestoreSourceNotReadyError({
+                kind: 'neon',
+                runId,
+                databases: {},
+                ids: { ...refIds },
+              }),
+          );
           hosts.set(projectId, { host, endpointId: endpoint.id });
         }
       } catch (error) {
+        // A branch not ready within the caller's limit is kept: its ref names it.
+        if (error instanceof RestoreSourceNotReadyError) throw error;
         // A half-made snapshot leaves no branch behind.
         for (const [projectId, branchId] of made) {
           await deleteBranch(projectId, branchId).catch(() => undefined);
@@ -453,7 +541,7 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
       for (const [projectId, endpointId] of endpoints) {
         hostByEndpoint.set(
           endpointId,
-          neonHost(await getEndpoint(projectId, endpointId), 'get endpoint'),
+          hostOf(await getEndpoint(projectId, endpointId), 'get endpoint'),
         );
       }
       const overrides: Record<string, SnapshotOverride> = {};
@@ -478,13 +566,31 @@ export function neonSource(options: NeonSourceOptions): RestoreSource {
       if (firstError) throw firstError;
     },
 
+    async closeRun(runId) {
+      if (typeof runId !== 'string' || !RUN_ID.test(runId))
+        throw unavailable('the run id is not a UUID');
+      const name = `${prefix}${runId.toLowerCase()}`;
+      let firstError: unknown = null;
+      for (const projectId of allProjects()) {
+        try {
+          for (const branch of await restoreBranches(projectId, name)) {
+            if (branch.name !== name || branch.default || branch.protected) continue;
+            await deleteBranch(projectId, branch.id);
+          }
+        } catch (error) {
+          firstError ??= error;
+        }
+      }
+      if (firstError) throw firstError;
+    },
+
     async sweep(olderThan) {
       // An invalid moment compares false with every date: refused, or every branch would go.
       if (!(olderThan instanceof Date) || Number.isNaN(olderThan.getTime()))
         throw unavailable('no sweep moment');
       let removed = 0;
       for (const projectId of allProjects()) {
-        for (const branch of await restoreBranches(projectId, NEON_BRANCH_PREFIX)) {
+        for (const branch of await restoreBranches(projectId, prefix)) {
           const created = branch.created_at ? new Date(branch.created_at) : null;
           if (!created || Number.isNaN(created.getTime()) || created >= olderThan) continue;
           if (branch.default || branch.protected) continue;

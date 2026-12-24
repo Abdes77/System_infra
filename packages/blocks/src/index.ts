@@ -16,6 +16,7 @@ export * from './contract.ts';
 export * from './fields/index.ts';
 export * from './hooks.ts';
 export * from './registry.ts';
+export { ShowOnlyContext } from './show-only.ts';
 export { registerStandardBlocks } from './standard.ts';
 export { TABLE_HEAD_CLASS } from './tableHead.ts';
 export * from './timeline-merge.ts';

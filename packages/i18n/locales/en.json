@@ -2,22 +2,13 @@
   "common": {
     "language": "Language",
     "save": "Save",
-    "saving": "Saving…",
     "cancel": "Cancel",
     "delete": "Delete",
     "loading": "Loading…",
-    "loadFailed": "This could not be loaded.",
-    "tryAgain": "Try again",
     "greeting": "Hello, {{name}}",
     "items_one": "{{count}} item",
     "items_other": "{{count}} items",
     "close": "Close",
-    "leave": {
-      "title": "Leave without saving?",
-      "text": "What you typed is lost.",
-      "keep": "Keep editing",
-      "leave": "Leave without saving"
-    },
     "sidebarTitle": "Sidebar",
     "sidebarDescription": "Displays the mobile sidebar.",
     "breadcrumb": "Breadcrumb",
@@ -32,7 +23,16 @@
         "vanyre": "Vanyre"
       }
     },
-    "brand": "Vanyre"
+    "brand": "Vanyre",
+    "saving": "Saving…",
+    "loadFailed": "This could not be loaded.",
+    "tryAgain": "Try again",
+    "leave": {
+      "title": "Leave without saving?",
+      "text": "What you typed is lost.",
+      "keep": "Keep editing",
+      "leave": "Leave without saving"
+    }
   },
   "auth": {
     "signIn": "Sign in",
@@ -388,7 +388,9 @@
       "out_of_range": "This value is out of range.",
       "unknown_option": "Choose one of the listed options.",
       "unknown_org_unit": "Choose a unit of this organization.",
-      "archived_org_unit": "This unit is archived. Choose an active unit."
+      "archived_org_unit": "This unit is archived. Choose an active unit.",
+      "unknown_entity": "Choose a company of this organization.",
+      "archived_entity": "This company is archived. Choose an active company."
     },
     "list": {
       "loadMore": "Load more",
@@ -449,14 +451,12 @@
         "notEmpty": "is not empty"
       },
       "csv": {
-        "errorsLabel": "Rows with problems",
         "export": "Export",
         "import": "Import",
         "file": "CSV file",
         "mode": "Import as",
         "modeCreate": "New records",
         "modeUpsert": "Update or create by id",
-        "modeUpsertHelp": "An empty cell clears the stored value. A column that is left out changes nothing.",
         "close": "Close",
         "working": "Importing…",
         "dryRun": "Check of {{name}}: nothing is saved yet.",
@@ -478,6 +478,8 @@
           "unknown_option": "Choose one of the listed options.",
           "unknown_org_unit": "Choose a unit of this organization.",
           "archived_org_unit": "This unit is archived. Choose an active unit.",
+          "unknown_entity": "Choose a company of this organization.",
+          "archived_entity": "This company is archived. Choose an active company.",
           "unknown_field": "This column is not known.",
           "unknown_column": "This column is not known.",
           "duplicate_column": "This column is listed twice.",
@@ -499,6 +501,8 @@
           "key_reused": "This row was already sent with other values.",
           "other": "This row could not be saved."
         },
+        "errorsLabel": "Rows with problems",
+        "modeUpsertHelp": "An empty cell clears the stored value. A column that is left out changes nothing.",
         "help": "Columns are matched by field key.",
         "checking": "Checking the file…",
         "notice": "This column is calculated and was left out: {{field}}",
@@ -641,6 +645,9 @@
         "variable": "Variable"
       }
     },
+    "screen": {
+      "part": "Part {{number}}"
+    },
     "button": {
       "settings": {
         "label": "Label",
@@ -672,6 +679,32 @@
       "history": {
         "closed": "This conversation ended because your access changed. Start a new one.",
         "full": "This conversation is full. Start a new one."
+      },
+      "proposal": {
+        "create": "Create {{type}}",
+        "update": "Update {{type}}",
+        "workflow": "Start {{name}}",
+        "confirm": "Confirm",
+        "dismiss": "Dismiss",
+        "current": "Current value",
+        "proposed": "Proposed value",
+        "state": {
+          "proposed": "Waiting for you to confirm.",
+          "confirmed": "Confirmed.",
+          "dismissed": "Dismissed. Nothing was changed.",
+          "failed": "Failed.",
+          "expired": "Expired. Ask again."
+        },
+        "error": {
+          "conflict": "The record changed in the meantime. Ask again.",
+          "forbidden": "You may not make this change, or what it is about no longer exists.",
+          "invalid": "This change is not valid, so it was not made. Ask again.",
+          "limit": "A limit of this workspace is reached, so this cannot be done now.",
+          "expired": "This proposal expired. Ask again.",
+          "notOpen": "This proposal can no longer be confirmed or dismissed.",
+          "withheld": "This answer uses records you may no longer read. Ask again.",
+          "failed": "This did not work. Try again."
+        }
       },
       "settings": {
         "title": "Title",
@@ -1001,16 +1034,6 @@
       "none": "None",
       "choose": "Choose…",
       "unknownOption": "{{id}} (not found)",
-      "dataSource": {
-        "none": "There are no data sources yet.",
-        "choose": "Choose a data source first.",
-        "noParams": "This source has no parameters.",
-        "noValue": "No value",
-        "missing": "This parameter needs a value. The table shows nothing without it.",
-        "unused": "{{name}}: no longer used",
-        "remove": "Remove {{name}}",
-        "allColumns": "When none is chosen, all are shown."
-      },
       "unsupported": "This setting has no editor yet. Edit it as JSON.",
       "languageText": "Text in {{lang}}",
       "addLanguage": "Add a language",
@@ -1030,10 +1053,10 @@
         "text": "Text",
         "number": "Number",
         "boolean": "Yes or no",
-        "date": "Date",
         "money": "Money",
         "amount": "Amount in minor units",
-        "currency": "Currency"
+        "currency": "Currency",
+        "date": "Date"
       },
       "action": {
         "do": "Action",
@@ -1076,6 +1099,16 @@
         "edit": "Edit",
         "asc": "Ascending",
         "desc": "Descending"
+      },
+      "dataSource": {
+        "none": "There are no data sources yet.",
+        "choose": "Choose a data source first.",
+        "noParams": "This source has no parameters.",
+        "noValue": "No value",
+        "missing": "This parameter needs a value. The table shows nothing without it.",
+        "unused": "{{name}}: no longer used",
+        "remove": "Remove {{name}}",
+        "allColumns": "When none is chosen, all are shown."
       }
     },
     "title": "Builder",
@@ -1094,10 +1127,10 @@
       "pages": "Pages",
       "navigation": "Navigation",
       "data": "Data",
-      "dataSources": "Data sources",
       "roles": "Roles",
       "versions": "Versions",
-      "theme": "Theme"
+      "theme": "Theme",
+      "dataSources": "Data sources"
     },
     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
     "previewLoading": "Loading the preview…",
@@ -1261,7 +1294,8 @@
         "url": "Web address",
         "multiReference": "References to several records",
         "attachment": "Files",
-        "orgUnit": "Org unit"
+        "orgUnit": "Org unit",
+        "legalEntity": "Legal entity"
       },
       "type_": {
         "name": "Name",
@@ -1734,18 +1768,24 @@
     },
     "export": {
       "open": "Export",
-      "failed": "The export failed."
+      "failed": "The export failed.",
+      "refused": {
+        "no_store": "The export was not made: the storage for export files is not set up. Ask the platform's owner to set it up, then export again."
+      }
     },
     "delete": {
       "open": "Delete",
       "title": "Delete {{name}}?",
-      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Nothing is cancelled at Stripe: cancel the subscription there.",
+      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Its Stripe subscriptions are cancelled first; when Stripe does not cancel one, nothing is deleted.",
       "closedFirst": "Close the tenant before it can be deleted.",
       "confirmLabel": "Type the subdomain {{subdomain}} to confirm",
       "cancel": "Cancel",
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
-      "failed": "The tenant was not deleted."
+      "failed": "The tenant was not deleted.",
+      "refused": {
+        "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again."
+      }
     },
     "members": {
       "none": "This tenant has no members.",
@@ -2183,9 +2223,37 @@
         "label": "Manage alerts",
         "description": "Acknowledge alerts and run the isolation check now."
       },
+      "experiments.read": {
+        "label": "View tests",
+        "description": "See the tests with real visitors, companies or cases. The first look at a tenant's own tests each day is recorded, and its administrators are told."
+      },
+      "experiments.manage": {
+        "label": "Manage tests",
+        "description": "Create, start, grow and stop tests, and switch testing off for all, for one kind or for one tenant."
+      },
+      "experiments.limits": {
+        "label": "Set limits for tests",
+        "description": "Set what tests may do and how far they may go."
+      },
       "staff.manage": {
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."
+      },
+      "advertising.read": {
+        "label": "Read advertising",
+        "description": "See manager accounts, advertising funds and fees."
+      },
+      "advertising.manage": {
+        "label": "Manage advertising",
+        "description": "Change how advertising and lead finding run."
+      },
+      "totals.manage": {
+        "label": "Manage pre-computed totals",
+        "description": "Add, rebuild and switch on or off the pre-computed totals of a tenant."
+      },
+      "advertising.money": {
+        "label": "Manage advertising money",
+        "description": "Set manager credentials, fees and refunds."
       }
     },
     "usersPage": {
@@ -2544,6 +2612,136 @@
         }
       }
     },
+    "google_calendar": {
+      "name": "Google Calendar",
+      "operations": {
+        "list_calendars": {
+          "label": "List calendars"
+        },
+        "free_busy": {
+          "label": "Read busy times"
+        },
+        "create_event": {
+          "label": "Add the event of a booking"
+        },
+        "get_event": {
+          "label": "Read the state of an event"
+        },
+        "delete_event": {
+          "label": "Delete an event"
+        },
+        "fields": {
+          "calendarId": "Calendar",
+          "timeMin": "From",
+          "timeMax": "Until",
+          "pageToken": "Page",
+          "nextPageToken": "Next page",
+          "bookingId": "Booking",
+          "title": "Title",
+          "description": "Description",
+          "location": "Place",
+          "start": "Start",
+          "end": "End",
+          "timeZone": "Time zone",
+          "eventId": "Event",
+          "status": "State"
+        }
+      }
+    },
+    "microsoft_calendar": {
+      "name": "Microsoft Outlook Calendar",
+      "operations": {
+        "list_calendars": {
+          "label": "List calendars"
+        },
+        "free_busy": {
+          "label": "Read busy times"
+        },
+        "create_event": {
+          "label": "Add the event of a booking"
+        },
+        "get_event": {
+          "label": "Read the state of an event"
+        },
+        "delete_event": {
+          "label": "Delete an event"
+        },
+        "fields": {
+          "calendarId": "Calendar",
+          "timeMin": "From",
+          "timeMax": "Until",
+          "pageToken": "Page",
+          "nextPageToken": "Next page",
+          "bookingId": "Booking",
+          "title": "Title",
+          "description": "Description",
+          "location": "Place",
+          "start": "Start",
+          "end": "End",
+          "timeZone": "Time zone",
+          "eventId": "Event",
+          "status": "State"
+        }
+      }
+    },
+    "pipedrive": {
+      "name": "Pipedrive",
+      "secrets": {
+        "token": "Personal API token"
+      },
+      "operations": {
+        "import_page": {
+          "label": "Read a page of a list"
+        },
+        "import_page_v1": {
+          "label": "Read a page of leads or notes"
+        },
+        "import_fields": {
+          "label": "Read the fields of a list"
+        },
+        "import_pipelines": {
+          "label": "Read pipelines or stages"
+        },
+        "import_users": {
+          "label": "Read the users"
+        },
+        "import_files": {
+          "label": "Read the list of files"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "list": "List",
+          "object": "Fields of",
+          "limit": "Rows per page",
+          "start": "First row",
+          "cursor": "Next page mark",
+          "updated_since": "Changed since",
+          "deal_ids": "Deal ids",
+          "pipeline_id": "Pipeline id"
+        }
+      }
+    },
+    "google_ads": {
+      "name": "Google Ads"
+    },
+    "meta_ads": {
+      "name": "Meta Ads"
+    },
+    "microsoft_ads": {
+      "name": "Microsoft Advertising",
+      "secondFactor": "Microsoft asks you for a second sign-in factor when you connect. You give it on Microsoft's page."
+    },
+    "tiktok_ads": {
+      "name": "TikTok Ads"
+    },
+    "linkedin_ads": {
+      "name": "LinkedIn Ads"
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",
@@ -2625,6 +2823,27 @@
     "saved": "{{name}} was saved.",
     "added": "{{name}} was added.",
     "removed": "{{name}} was removed.",
+    "errors": {
+      "generic": "Something went wrong. Try again.",
+      "forbidden": "You may not manage connections.",
+      "notFound": "This connection no longer exists.",
+      "conflict": "The connection was changed by someone else. The list was reloaded; try again.",
+      "required": "This is required.",
+      "invalid": "This value is not valid.",
+      "invalid_json": "This is not valid JSON.",
+      "invalid_setting": "This setting is not valid.",
+      "unknown_connector": "This connector does not exist.",
+      "connector_off": "This connector is not available for this workspace.",
+      "key_taken": "Another connection already uses this key.",
+      "host": "This host is not allowed ({{detail}}).",
+      "unknown_secret": "This connector has no such secret.",
+      "secret_too_long": "This secret is too long (at most 4,096 characters).",
+      "secret_invalid": "This secret is not valid for the connector.",
+      "secrets_unavailable": "Secrets cannot be stored right now. Ask your administrator.",
+      "secrets_required": "The host or the way of signing in changed: enter every secret again or clear it.",
+      "rate_limited": "Too many tests of this connection in the last hour. Try again later.",
+      "invalid_cursor": "The list of calls changed. Reopen it."
+    },
     "oauth": {
       "connect": "Connect with {{vendor}}",
       "again": "Connect again",
@@ -2679,27 +2898,6 @@
         "oauth_error": "The sign-in could not be finished. Connect again.",
         "oauth_access_denied": "You did not allow the access"
       }
-    },
-    "errors": {
-      "generic": "Something went wrong. Try again.",
-      "forbidden": "You may not manage connections.",
-      "notFound": "This connection no longer exists.",
-      "conflict": "The connection was changed by someone else. The list was reloaded; try again.",
-      "required": "This is required.",
-      "invalid": "This value is not valid.",
-      "invalid_json": "This is not valid JSON.",
-      "invalid_setting": "This setting is not valid.",
-      "unknown_connector": "This connector does not exist.",
-      "connector_off": "This connector is not available for this workspace.",
-      "key_taken": "Another connection already uses this key.",
-      "host": "This host is not allowed ({{detail}}).",
-      "unknown_secret": "This connector has no such secret.",
-      "secret_too_long": "This secret is too long (at most 4,096 characters).",
-      "secret_invalid": "This secret is not valid for the connector.",
-      "secrets_unavailable": "Secrets cannot be stored right now. Ask your administrator.",
-      "secrets_required": "The host or the way of signing in changed: enter every secret again or clear it.",
-      "rate_limited": "Too many tests of this connection in the last hour. Try again later.",
-      "invalid_cursor": "The list of calls changed. Reopen it."
     }
   },
   "calendar": {
@@ -2764,7 +2962,8 @@
       "relation_too_deep": "The name follows more than two relations, which is not allowed.",
       "not_allowed_here": "This field, variable, function or WHERE condition cannot be used in this place.",
       "money_needs_round": "A money result must be rounded with ROUND, ROUNDUP or ROUNDDOWN.",
-      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records."
+      "where_not_filterable": "The WHERE condition is too complex to run as a filter on the related records.",
+      "invalid_setting": "This formula cannot be used with these settings."
     },
     "error": {
       "div_zero": "The formula divides by zero.",
@@ -2837,6 +3036,41 @@
       "VALUE": "Returns the number that a text writes.",
       "WEEKDAY": "Returns the day of the week of a date, 1 for Monday to 7 for Sunday.",
       "YEAR": "Returns the year of a date."
+    },
+    "editor": {
+      "hint": "Type a field or a function. Press Ctrl+Space for suggestions.",
+      "suggestions": "Suggestions",
+      "count_one": "{{count}} suggestion",
+      "count_other": "{{count}} suggestions",
+      "kind": {
+        "field": "Field",
+        "system": "System field",
+        "relation": "Related record",
+        "reverse": "Related records",
+        "variable": "Variable",
+        "function": "Function",
+        "option": "Option"
+      },
+      "checking": "Checking…",
+      "correct": "Correct. Result: {{type}}",
+      "place": "Line {{line}}, character {{column}}",
+      "goTo": "Go to the error",
+      "checkFailed": "The formula could not be checked.",
+      "retry": "Check again",
+      "otherIssue": "The formula is not accepted here.",
+      "type": {
+        "text": "Text",
+        "number": "Number",
+        "money": "Money",
+        "boolean": "Yes or no",
+        "date": "Date",
+        "dateTime": "Date and time",
+        "duration": "Duration",
+        "user": "User",
+        "record": "Record",
+        "choice": "Option",
+        "list": "List"
+      }
     }
   },
   "email": {
@@ -3298,10 +3532,10 @@
       "ai": {
         "tokens_month": "This workspace has used its AI allowance for this month."
       },
+      "other": "This workspace has reached a usage limit.",
       "datasources": {
         "calls_month": "This month's calls to outside systems are used up. Try again next month, or ask your administrator for a higher limit."
-      },
-      "other": "This workspace has reached a usage limit."
+      }
     }
   },
   "offlineQueue": {
@@ -3316,7 +3550,23 @@
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
   },
+  "offline": {
+    "errors": {
+      "unavailable": "Not available offline"
+    },
+    "signOut": {
+      "question_one": "{{count}} change is not sent yet; signing out deletes it. Sign out?",
+      "question_other": "{{count}} changes are not sent yet; signing out deletes them. Sign out?"
+    }
+  },
+  "assistantFiles": {
+    "error": {
+      "picture_not_openable": "This picture cannot be opened here. Send it as JPEG.",
+      "file_size": "This file is empty or larger than 25 MB."
+    }
+  },
   "money": {
+    "unknownEntity": "Unknown company",
     "converted": "≈ {{amount}}",
     "rateFrom": "rate from {{day}}",
     "convertedSpoken": "about {{amount}}",

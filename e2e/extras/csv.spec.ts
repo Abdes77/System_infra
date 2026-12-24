@@ -1,18 +1,17 @@
 // CSV export and import from the list toolbar (step S095), on the deal list of acme (which has
-// `records.csv` by override) and of globex put on a plan with only `core` and `builder` for the
-// one test that needs a workspace without the feature (the seeded plan has CSV). The file is what the user's own
-// permissions allow: the viewer's export has no amount; the sales import is checked first (a dry
-// run writes nothing) and written only after the confirmation. Names come from `unique()`, and
-// the test removes the deals it made so the seeded counts hold for other tests. The long import
-// (a job, TUI06S08) writes notes of `gallery`: no other test counts them, and it removes them.
+// `records.csv` by override) and of basic, whose seeded plan has no CSV, for the one test that
+// needs a workspace without the feature. The file is what the user's own permissions allow: the
+// viewer's export has no amount; the sales import is checked first (a dry run writes nothing) and
+// written only after the confirmation. Names come from `unique()`, and the test removes the deals
+// it made so the seeded counts hold for other tests. The long import (a job, TUI06S08) writes notes
+// of `gallery`: no other test counts them, and it removes them.
 import { expect, type Page, test } from '@playwright/test';
 import { removeRecordsStarting } from '../db';
 import { call, signIn, tenantHost, unique } from '../helpers';
 import { adminOfGallery, scanState } from '../journey';
-import { withPlan } from '../plan';
 
 const ACME = tenantHost('acme');
-const GLOBEX = tenantHost('globex');
+const BASIC = tenantHost('basic');
 const GALLERY = tenantHost('gallery');
 
 type Config = {
@@ -66,6 +65,12 @@ async function readDownload(page: Page, click: () => Promise<void>): Promise<str
   for await (const chunk of stream) chunks.push(chunk as Buffer);
   expect(download.suggestedFilename()).toBe('deal.csv');
   return Buffer.concat(chunks).toString('utf8');
+}
+
+/** The workspace `basic` has exactly the features of its plan, as `me.get` lists them. */
+async function expectBasicPlan(page: Page): Promise<void> {
+  const me = (await call(page, BASIC, 'me.get')).data as { features: string[] };
+  expect([...me.features].sort()).toEqual(['builder', 'core', 'org.units']);
 }
 
 test('export gives the file of the user own permissions and neutralises a formula', async ({
@@ -162,15 +167,16 @@ test('a workspace without the feature has no CSV entries and the API says not fo
   page,
 }) => {
   test.setTimeout(150_000);
-  const { typeId, pageId } = await setup(page, 'admin@globex.test', GLOBEX);
-  await withPlan(page, GLOBEX, ['core', 'builder'], async () => {
-    await page.goto(`http://${GLOBEX}/p/${pageId}`);
-    await expect(page.locator('[data-slot="list-block"]').first()).toBeVisible();
-    await expect(page.locator('[data-slot="csv-export"]')).toHaveCount(0);
-    await expect(page.locator('[data-slot="csv-import-open"]')).toHaveCount(0);
-    const refused = await call(page, GLOBEX, 'records.exportCsv', { typeId });
-    expect(refused.status).toBe(404);
-  });
+  const { typeId, pageId } = await setup(page, 'admin@basic.test', BASIC);
+  await expectBasicPlan(page);
+  await page.goto(`http://${BASIC}/p/${pageId}`);
+  await expect(page.locator('[data-slot="list-block"]').first()).toBeVisible();
+  await expect(page.locator('[data-slot="csv-export"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="csv-import-open"]')).toHaveCount(0);
+  const refused = await call(page, BASIC, 'records.exportCsv', { typeId });
+  expect(refused.status).toBe(404);
+  // Nothing moved the workspace while the test ran.
+  await expectBasicPlan(page);
 });
 
 test('a file of 1,000 rows is imported as a job, with its progress to the end', async ({

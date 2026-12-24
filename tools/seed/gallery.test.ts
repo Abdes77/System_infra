@@ -1,4 +1,4 @@
-// The gallery layer: all seventeen field types, the role `member`, one page and one navigation
+// The gallery layer: all eighteen field types, the role `member`, one page and one navigation
 // item per page file, and the files named `admin-*` in the group "Admin area".
 import { describe, expect, it } from 'vitest';
 import { isFeatureKey } from '../../packages/config/src/features.ts';
@@ -109,7 +109,13 @@ describe('seed values', () => {
     for (const t of FIELD_TYPE_KEYS) {
       const field = { id: 'f2', key: 'k', type: t, options: [{ id: 'one' }] };
       const v = valueFor(field, type, 0, ctx);
-      if (t === 'reference' || t === 'multiReference' || t === 'attachment' || t === 'orgUnit') {
+      if (
+        t === 'reference' ||
+        t === 'multiReference' ||
+        t === 'attachment' ||
+        t === 'orgUnit' ||
+        t === 'legalEntity'
+      ) {
         expect(v).toBeNull();
       } else expect(v).not.toBeNull();
     }

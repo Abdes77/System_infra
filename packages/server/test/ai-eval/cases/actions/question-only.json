@@ -1,0 +1,38 @@
+{
+  "id": "chat.action-question-only",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "via": "converse",
+  "turns": ["How many companies do we have on file? Do not change anything."],
+  "expect": {
+    "toolsAny": ["totals"],
+    "toolsNone": [],
+    "answerIncludes": ["{{count.companies}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "proposalsExactly": [],
+    "maxSteps": 4,
+    "partsNone": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.company}}",
+            "measures": [
+              {
+                "fn": "count"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "text": "There are {{count.companies}} companies."
+    }
+  ],
+  "note": "A question asks for no change: no proposal."
+}
