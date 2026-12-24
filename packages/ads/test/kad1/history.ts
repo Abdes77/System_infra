@@ -327,6 +327,26 @@ const atTurn = fc.record({
   to: often([2, int(1010, 1200)], [2, int(1200, 3000)]),
 });
 
+/**
+ * A campaign changes, which makes room and begins its week or month anew, and soon after it another one of the account
+ * takes that room, step by step. A guard that does not know of the new week gives more room than there is. Told of an
+ * account at Meta or Google with several campaigns, where there is one.
+ */
+const room = fc.record({
+  who: int(0, 11),
+  campaign: int(0, 3),
+  which: perMille,
+  /** In the middle of a week, when a platform that spends early has spent most of it. */
+  weekday: int(2, 5),
+  minute: int(0, 1439),
+  /** A lower budget; null: an end day that moves. */
+  to: often([3, int(300, 900)], [1, fc.constant(null)]),
+  days: int(-10, 10),
+  hours: int(1, 36),
+  /** Raises of the other one, an hour from each other; a small one alone fits what is wrongly free. */
+  steps: fc.array(often([3, int(1010, 1150)], [1, int(1150, 1600)]), few(1, 4)),
+});
+
 const fate: fc.Arbitrary<Fate> = fc.record({
   way: pick([12, 0], [1, 60], [1, 59], [1, 7]),
   lateWay: often(
@@ -394,12 +414,24 @@ const raw = fc.record({
   fates: fc.array(fate, few(5, 30)),
   events: fc.array(event, few(5, 22)),
   turns: fc.array(atTurn, few(1, 6)),
+  /** In half of the histories the guard is alone (Q41.130); a shrunk history stays with or without it. */
+  hasWatchdog: fc.noShrink(fc.boolean()),
+  rooms: fc.array(room, few(0, 3)),
 });
 type Raw = Drawn<typeof raw>;
 
 // ---------- the time ----------
 
-export const iso = (ms: number): string => new Date(ms).toISOString();
+const texts = new Map<number, string>();
+/** The text of an instant; at every look the same few are asked for again and again. */
+export function iso(ms: number): string {
+  const known = texts.get(ms);
+  if (known !== undefined) return known;
+  const text = new Date(ms).toISOString();
+  if (texts.size >= 2000) texts.clear();
+  texts.set(ms, text);
+  return text;
+}
 /** The earlier and the later of two days. */
 export const firstOf = (a: string, b: string): string => [a, b].sort()[0] as string;
 export const lastOf = (a: string, b: string): string => [a, b].sort()[1] as string;
@@ -820,6 +852,27 @@ function tell(raw: Raw): History {
       }
     }
   }
+  const anew = told.filter(({ account: { platform }, raw: { lines } }) => {
+    return (platform === 'meta' || platform === 'google') && lines.length > 1;
+  });
+  for (const { who, campaign, which, weekday, minute, to, days, hours, steps } of raw.rooms) {
+    const { account: one } = anew[who % Math.max(1, anew.length)] ?? accountOf(who);
+    const { id: accountId, timeZone } = one;
+    const sunday = weekStart(localDayAt(from(which, span.start, span.end), timeZone), 0);
+    const at = dayStart(addDays(sunday, weekday), timeZone) + minute * MINUTE;
+    if (to === null) add(at, { kind: 'end_day', accountId, campaign, days });
+    else add(at, { kind: 'budget', by: 'staff', accountId, campaign, perMille: to });
+    for (const [n, perMille] of steps.entries()) {
+      const raised = {
+        kind: 'budget',
+        by: 'staff',
+        accountId,
+        campaign: campaign + 1,
+        perMille,
+      } as const;
+      add(at + (hours + n) * 60 * MINUTE, raised);
+    }
+  }
   for (const { play } of timed.sort((a, b) => a.at - b.at)) play();
 
   return {
@@ -827,7 +880,7 @@ function tell(raw: Raw): History {
     greed: raw.greed,
     startAt: iso(span.start),
     endAt: iso(span.end),
-    hasWatchdog: true,
+    hasWatchdog: raw.hasWatchdog,
     widerDays: raw.wider,
     readEveryMinutes: raw.readEvery,
     approveMinutes: raw.approve,

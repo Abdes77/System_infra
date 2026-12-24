@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01Mqro967D3xQYnPr4p7B3BF",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADKS17",
+    "phase": "review",
+    "attempt": 2,
+    "base": "6500d5b3b41aff07cade7e9a18a3ea53a8d80495",
+    "issued": false,
+    "issued_at": "2026-12-24T04:38:21Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -156,7 +165,7 @@
     },
     "TADKS17": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TADKS17B": {
       "status": "todo",
@@ -252,5 +261,13 @@
   ],
   "watchdog": "trig_01UixXaknxwn2khy4S7T5KU1",
   "runner_started_at": "2026-12-22T00:43:19Z",
-  "taken_over_at": "2026-12-23T16:20:37Z"
+  "taken_over_at": "2026-12-23T16:20:37Z",
+  "last_failure": {
+    "id": "TADKS17",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/tadk-checks.mjs report TADKS17 'Rule 14:' 'Settled details:' 'Verify time:' 'Planted faults:' 'Shares:' 'Violations found:' 'Plan changes needed:'\" exited with code 1 (twice in a row). Last output:\ntadk report: autobuild/reports/TADKS17.md lacks a line \"Plan changes needed: ...\"",
+    "log": "autobuild/logs/TADKS17.build.1.log",
+    "at": "2026-12-24T04:38:09Z"
+  }
 }

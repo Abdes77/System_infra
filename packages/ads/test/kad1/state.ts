@@ -344,23 +344,21 @@ export class Inputs {
     };
   }
 
-  /** Per currency the higher rate of the months the accounts stand in and of the month after (Q41.129, 2). */
+  /**
+   * Per currency the highest rate of the month the first of the accounts stands in and of all that come after it. A
+   * campaign of a person runs on for months after the last raise, and each month counts with its own rate
+   * (Q41.129, 2); with those of this and the next month alone the third one passed the total (TADKS17).
+   */
   private rates(joined: readonly Account[], now: number): Record<string, string> {
-    const months = new Set<string>();
-    for (const { timeZone } of joined) {
-      const month = monthOf(localDayAt(now, timeZone));
-      months.add(month).add(nextMonth(month));
-    }
+    const first = joined.map((account) => monthAt(account, now)).sort()[0] ?? '';
     const rates: Record<string, string> = {};
     for (const [currency, byMonth] of Object.entries(this.history.rates)) {
       const isMissing = joined.some((one) => one.currency === currency && one.noRateUntil > now);
       if (isMissing) continue;
-      for (const month of months) {
-        const rate = byMonth[month];
+      for (const [month, rate] of Object.entries(byMonth)) {
         const known = rates[currency];
-        if (rate !== undefined && (known === undefined || Number(rate) > Number(known))) {
-          rates[currency] = rate;
-        }
+        if (month < first || (known !== undefined && Number(rate) <= Number(known))) continue;
+        rates[currency] = rate;
       }
     }
     return rates;

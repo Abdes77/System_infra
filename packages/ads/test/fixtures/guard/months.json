@@ -4814,7 +4814,7 @@
   },
   {
     "name": "Month end, the new account runs since the 1st of February",
-    "why": "A row of `days` for 1 February says nothing of January, so its total is known: 10,100 as before. February: Amsterdam up to its end day 10 x 2 x 100 = 2,000, New York 76,000: 78,000.",
+    "why": "A row of `days` for 1 February says nothing of January, so its total is known: 10,100 as before. February: Amsterdam up to its end day 10 x 2 x 100 = 2,000, New York 76,000: 78,000. March counts for a change in January too: Amsterdam 30.4 x 100 = 3,040, New York 76,000: 79,040, the higher.",
     "tags": ["two-months-never-spent"],
     "input": {
       "now": "2027-01-31T23:30:00Z",
@@ -5200,7 +5200,7 @@
           "accountMinor": 10100,
           "accountNextMinor": 76000,
           "totalMinor": 10100,
-          "totalNextMinor": 78000,
+          "totalNextMinor": 79040,
           "fundsNeededMinor": null
         }
       }

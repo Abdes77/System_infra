@@ -1,6 +1,6 @@
 // The stand-in of the server (Q41.127): it plays a history around the simulated platform as design 4.4 to 4.7 say,
 // with the real kernel. Claim (the guard, with everything under way; from here the money counts), send, record,
-// doubt, read back. Its own duties stand in docs/DECISIONS.md (TADKS07, 09, 13A, 13C, 14, 15B, 15C, 16).
+// doubt, read back. Its own duties stand in docs/DECISIONS.md (TADKS07, 09, 13A, 13C, 14, 15B, 15C, 16, 17).
 //
 // Two things are kept apart. The *world* is what happens whether our side lives or not: the history, what is
 // under way in the network, the clock, the platform. The *server* is `Db`, which a crash leaves as it was last
@@ -58,6 +58,8 @@ const MOST_ATTEMPTS = 5;
 /** Refusals after which a start waits for something to change. */
 const MOST_REFUSALS = 3;
 const MOVE_BELOW_DAYS = 21;
+/** More at one instant than any server does: it goes round in a circle. */
+const MOST_AT_ONCE = 10_000;
 
 // ---------- what the checks of TADKS17 are given ----------
 
@@ -719,7 +721,7 @@ export function playHistory(history: History, options: PlayOptions = {}): Played
   const senderOf = (rowId: number, n: number) => `${rowId} ${n}`;
 
   function send(row: Row, now: number): void {
-    const { action, accountId } = row.change;
+    const { accountId } = row.change;
     const { timeZone, platform: at } = accountOf(accountId);
     const fate = history.fates[requests % history.fates.length] as Fate;
     requests += 1;
@@ -811,7 +813,9 @@ export function playHistory(history: History, options: PlayOptions = {}): Played
     } else {
       row.state = 'unknown';
       count(tally, 'doubt:no_answer');
-      put(now + readAfter * SECOND, { kind: 'look', rowId });
+      // a pause is sent without end, but after five times not more often than a list can change
+      const wait = row.sent < MOST_ATTEMPTS ? readAfter * SECOND : LIST_LAG;
+      put(now + wait, { kind: 'look', rowId });
     }
     passes('after_recording', now);
   }
@@ -821,7 +825,9 @@ export function playHistory(history: History, options: PlayOptions = {}): Played
     row.attempts = row.attempts.filter((one) => one.n !== n);
     if (row.attempts.length > 0) {
       row.state = 'unknown';
-      put(now, { kind: 'look', rowId: row.id });
+      // the attempt before it may be why it was refused (what is removed is not removed twice), and a list may
+      // not show that one yet: with a look at once it would be sent and refused without end
+      put(now + LIST_LAG, { kind: 'look', rowId: row.id });
       return;
     }
     changed(row.change.accountId, now);
@@ -860,6 +866,7 @@ export function playHistory(history: History, options: PlayOptions = {}): Played
       if (isLower && item.guard.status !== 'active') item.notBefore = item.guard.since?.day ?? null;
       if (action.kind === 'set_status') {
         const { kind } = change.basis;
+        if (row.isStart && change.reason.code === 'resume') count(tally, 'resume:worked');
         if (row.isPause) {
           item.pausedBy =
             kind === 'safety' || kind === 'policy' || kind === 'staff' ? kind : 'plan';
@@ -1865,8 +1872,11 @@ export function playHistory(history: History, options: PlayOptions = {}): Played
     put(at, { kind: 'read' }, true);
   }
 
+  let atOnce = { at: startAt, tasks: 0 };
   for (let next = agenda.take(); next !== undefined; next = agenda.take()) {
     const { at: now, life: of, task } = next;
+    atOnce = { at: now, tasks: now === atOnce.at ? atOnce.tasks + 1 : 1 };
+    if (atOnce.tasks > MOST_AT_ONCE) throw new Error(`the stand-in stands still at ${iso(now)}`);
     if (task.kind === 'midnight') {
       moment(now, 'midnight');
       const zone = accountOf(task.accountIds[0] as string).timeZone;

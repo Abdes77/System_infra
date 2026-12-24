@@ -126,14 +126,21 @@ export function referenceTotals(input: SpendInput, costs: Figures): ReferenceTot
   return { monthOf, totals, isLeft };
 }
 
-/** The totals an account is judged by: that of its month and that of its next one. */
+/**
+ * The totals an account is judged by: that of its month and that of its next one. In the older of two months the
+ * one after the later month counts as well, the higher of both, because no later month may be dearer than what was
+ * judged (Q41.119; stricter than the text of Q41.114, TADKS17).
+ */
 export function totalsOf(
   { monthOf, totals }: ReferenceTotals,
   accountId: string,
 ): { month: number | null; next: number | null } {
   const month = monthOf.get(accountId);
   if (month === undefined) return { month: null, next: null };
-  return { month: totals.get(month) ?? null, next: totals.get(monthAfter(month)) ?? null };
+  const next = totals.get(monthAfter(month)) ?? null;
+  const third = totals.get(monthAfter(monthAfter(month)));
+  const isHigher = third !== undefined && next !== null && (third === null || third > next);
+  return { month: totals.get(month) ?? null, next: isHigher ? third : next };
 }
 
 // ---------- next month as the dearest there can be (Q41.119) ----------

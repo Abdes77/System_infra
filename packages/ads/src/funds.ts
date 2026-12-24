@@ -177,7 +177,10 @@ export function monthTurn(
 
 /** The totals that an account is judged by. */
 export interface Totals {
-  /** The total of the month the account is in, and of the one after it; null when it is not known. */
+  /**
+   * The total of the month the account is in, and of the one after it; null when it is not known. For an account
+   * that is still in the older of two months `next` is the higher of the two months after it.
+   */
   month: number | null;
   next: number | null;
   /** `month` is not known because accounts that spent in it have left it. */
@@ -188,10 +191,20 @@ export interface Totals {
   isTooLarge: boolean;
 }
 
+/** The higher of two totals, one that is not known being the highest. */
+function dearer(a: MonthTotal, b: MonthTotal): MonthTotal {
+  if (a.minor === null || b.minor === null) return a.minor === null ? a : b;
+  return b.minor > a.minor ? b : a;
+}
+
 /**
  * The totals of an account's own month and of its next one, by calendar month (Q41.114). While the
  * accounts stand in two months, the later one is the present month of those that are in it and the next
  * month of the others, and the older one has only the accounts still in it.
+ *
+ * The accounts that are in the later month can cost more in the one after it: a person's campaign 28 budgets in
+ * February and 31 in March. No later month may be dearer than what was judged (Q41.119), so a change in the older
+ * month is judged by that one too (stricter, TADKS17).
  */
 export function totalsFor(
   input: Total & Pick<GuardInput, 'accounts'>,
@@ -210,7 +223,7 @@ export function totalsFor(
       month = isOlderKnown
         ? monthTotal(input, costs, (id) => (left.has(id) ? null : 'minor'))
         : null;
-      next = later;
+      next = dearer(later, following);
     }
   }
   return {

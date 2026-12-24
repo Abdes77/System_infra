@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { SimPlatform } from '../../src/simulate/index.ts';
-import { playsTwenty } from './generated.ts';
 import type { CrashPoint, Fate, History, HistoryAccount, HistoryEvent } from './history.ts';
 import { playHistory } from './pipeline.ts';
 import {
@@ -858,5 +857,3 @@ describe('what TADKS17 is given', () => {
     expect(playHistory({ ...busy(), hasWatchdog: false }).tally['watchdog:looks']).toBeUndefined();
   });
 });
-
-playsTwenty(1, 2, 3, 4, 5);

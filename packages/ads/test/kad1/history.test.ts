@@ -1,7 +1,6 @@
 // @vitest-environment node
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { playsTwenty } from './generated.ts';
 import { type History, history } from './history.ts';
 import { playHistory } from './pipeline.ts';
 
@@ -51,6 +50,12 @@ describe('the histories', () => {
     expect(lines.every((line) => line.isGoogle || line.budget.of === 'largest')).toBe(true);
   });
 
+  it('have no watchdog in 40 to 60 % (Q41.130)', async () => {
+    const without = (await draw(MANY)).filter((one) => !one.hasWatchdog).length;
+    expect(without).toBeGreaterThan(0.4 * MANY);
+    expect(without).toBeLessThan(0.6 * MANY);
+  });
+
   it('give the same bytes when they are played again, also from their text', async () => {
     for (const one of await draw(2, 7)) {
       const again = JSON.parse(JSON.stringify(one)) as History;
@@ -58,5 +63,3 @@ describe('the histories', () => {
     }
   });
 });
-
-playsTwenty(6, 7, 8, 9, 10);

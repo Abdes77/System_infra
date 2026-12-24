@@ -135,6 +135,76 @@ describe('guardChanges at a month end', () => {
   );
 });
 
+describe('the month after the later one', () => {
+  // 31 January, 23:00 UTC: Amsterdam is in February, where a person's campaign costs 28 x 400 = 11,200, and
+  // 31 x 400 = 12,400 in March; the other account is in January still, and its campaign ends on 10 February
+  const at = '2027-01-31T23:00:00Z';
+  const account = (id: string, change: Partial<GuardAccount>, one: Partial<GuardItem>) => ({
+    id,
+    platform: 'microsoft' as const,
+    origin: 'connected' as const,
+    currency: 'USD',
+    timeZone: 'UTC',
+    mode: 'automatic' as const,
+    stopped: false,
+    limitMinor: 1_000_000,
+    figuresReadAt: at,
+    from: '2027-01-01',
+    spend: [],
+    spentBeforeMinor: 0,
+    items: [
+      {
+        id: `${id}-c`,
+        ours: true,
+        status: 'paused' as const,
+        dailyMinor: 200,
+        lifetimeLeftMinor: null,
+        endDay: '2027-02-10',
+        days: [],
+        since: null,
+        edits: [],
+        ...one,
+      },
+    ],
+    ...change,
+  });
+  const ask = (limitMinor: number) => {
+    const input: GuardInput = {
+      now: at,
+      stopped: false,
+      total: { limitMinor, currency: 'USD', rates: {} },
+      funds: null,
+      accounts: [
+        account('utc', {}, {}),
+        account(
+          'ams',
+          { timeZone: 'Europe/Amsterdam', from: '2027-02-01', spentBeforeMinor: 5000 },
+          { ours: false, status: 'active', dailyMinor: 400, endDay: null },
+        ),
+      ],
+      inFlight: [],
+      changes: [
+        {
+          key: 'k',
+          accountId: 'utc',
+          platform: 'microsoft',
+          action: { kind: 'set_budget', objectId: 'utc-c', fromMinor: 200, toMinor: 300 },
+          basis: { kind: 'runner', day: '2027-01-31' },
+          reason: { code: 'test', figures: {} },
+        },
+      ],
+      approved: [],
+    };
+    return is.guardChanges(input);
+  };
+
+  it('is judged too for an account that is in the older one: no later month is dearer (Q41.119)', () => {
+    // 11,200 in February would fit
+    expect(ask(12_399)).toMatchObject([{ verdict: 'refused', reasons: ['next_total_cap'] }]);
+    expect(ask(12_400)).toMatchObject([{ verdict: 'allowed', reasons: [] }]);
+  });
+});
+
 describe('what raises nothing at a month end', () => {
   it.each([21, 22, 23])('is allowed, with every basis: 200 inputs, seed %i', async (seed) => {
     let without = 0;

@@ -192,6 +192,11 @@ Besides your rules:
   the line `Checks: exit 0`. Only in TADKS01, TADKS17B and TADKS18, or when you changed a file elsewhere
   (documents apart), run the full verify as above and write `Verify: exit 0`. If you changed nothing,
   write `No changes needed.` at the start of a line.
+- **Run and try to break** (rule for every review since 24 December 2026). Run the step's own tests. Plant at least one
+  fault of your own in the code the step wrote or mended, see a kept test fail, and take the fault out again (compare
+  `git diff` before and after). A fault no kept test sees is a finding: write the test. Follow each new or changed function
+  and type to **all** its callers and readers, in `src`, `src/simulate` and `test`.
+- End the report with two lists: `Ran:` (each command with its result, the planted faults among them) and `Read:` (the files).
 - **Where the brief says "Fable owed"**: this review would have run on Fable; it runs on Opus at high
   (`autobuild/CHAIN.md`, "Fable reviews wait for the owner"). Add one line at the end of
   `autobuild/FABLE_OWED.md` (the one file under `autobuild/` beside your report that you may change):
