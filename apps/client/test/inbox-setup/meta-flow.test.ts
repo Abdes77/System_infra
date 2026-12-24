@@ -27,12 +27,17 @@ function world() {
     calls.push({ name, input });
     const failure = fail[name]?.shift();
     if (failure && !failure.after) return Promise.reject(failure.error);
-    const result = work();
-    return failure ? Promise.reject(failure.error) : Promise.resolve(result);
+    try {
+      const result = work();
+      return failure ? Promise.reject(failure.error) : Promise.resolve(result);
+    } catch (error) {
+      return Promise.reject(error);
+    }
   };
   const api: MetaCalls = {
     create: (input) =>
       run('create', input, () => {
+        if (connections.has(input.id)) throw coded('CONFLICT');
         connections.set(input.id, { id: input.id, name: input.name, version: 1 });
         return { version: 1 };
       }),
@@ -160,16 +165,67 @@ describe('meta flow', () => {
     expect(w.connections.size).toBe(0);
   });
 
-  it('waits for a call on its way before it gives up, and then makes nothing', async () => {
+  it('waits for the first call on its way before it gives up, and then adds no channel', async () => {
     const w = world();
-    w.fail.channel = [{ error: coded('VALIDATION', 'inbox_account_unproven') }];
-    const sending = w.flow.submit('whatsapp', values()).catch(() => 'refused');
+    const sending = w.flow.submit('whatsapp', values());
     const cancelled = w.flow.cancel();
     const late = w.flow.submit('whatsapp', values());
-    await expect(sending).resolves.toBe('refused');
+    await sending;
     await expect(cancelled).resolves.toEqual({ left: null });
     await late;
-    expect(w.names()).toEqual(['create', 'channel', 'remove']);
+    expect(w.names()).toEqual(['create', 'remove']);
+    expect(w.connections.size).toBe(0);
+    expect(w.channels).toHaveLength(0);
+  });
+
+  // A call that ran into the gateway's time limit: the client names it by its HTTP status.
+  it.each(['GATEWAY_TIMEOUT', 'BAD_GATEWAY', 'SERVICE_UNAVAILABLE', 'INTERNAL_SERVER_ERROR'])(
+    'takes %s for a lost answer: no second connection, and none removed under its channel',
+    async (code) => {
+      const first = world();
+      first.fail.create = [{ error: coded(code), after: true }];
+      await first.flow.submit('whatsapp', values());
+      expect(first.names()).toEqual(['create', 'list', 'channel']);
+      expect(first.connections.size).toBe(1);
+      const second = world();
+      second.fail.channel = [{ error: coded(code), after: true }];
+      await second.flow.submit('whatsapp', values());
+      await second.flow.cancel();
+      expect(second.names()).toEqual(['create', 'channel', 'channels']);
+    },
+  );
+
+  it('takes any other answer of 500 and above for a lost one', async () => {
+    const w = world();
+    const error = Object.assign(coded('MALFORMED_ORPC_ERROR_RESPONSE'), { status: 524 });
+    w.fail.create = [{ error, after: true }];
+    await w.flow.submit('whatsapp', values());
+    expect(w.names()).toEqual(['create', 'list', 'channel']);
+  });
+
+  it('makes no second connection when the lost first call is done after the list was read', async () => {
+    const w = world();
+    w.fail.create = [{ error: coded() }];
+    await expect(w.flow.submit('whatsapp', values())).rejects.toThrow();
+    w.connections.set('id-1', { id: 'id-1', name: 'Shop', version: 1 });
+    await w.flow.submit('whatsapp', values({ phoneNumberId: '999' }));
+    expect(w.names()).toEqual(['create', 'list', 'create', 'list', 'update', 'channel']);
+    expect(w.inputs('create').map((c) => c.id)).toEqual(['id-1', 'id-1']);
+    expect(w.inputs('update')[0]).toMatchObject({
+      settings: { phoneNumberId: '999', businessAccountId: '222' },
+    });
+    expect(w.connections.size).toBe(1);
+  });
+
+  it('finds the channel of a lost second call on the next try, and adds no other', async () => {
+    const w = world();
+    w.fail.channel = [{ error: coded(), after: true }];
+    w.fail.channels = [{ error: coded() }];
+    await expect(w.flow.submit('whatsapp', values())).rejects.toThrow();
+    await w.flow.submit('whatsapp', values());
+    await w.flow.cancel();
+    expect(w.names()).toEqual(['create', 'channel', 'channels', 'channels']);
+    expect(w.channels).toHaveLength(1);
   });
 
   it('names the connection that is left when the removal is refused', async () => {

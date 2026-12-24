@@ -9642,3 +9642,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S06: a lost answer of `inbox.channels.create` is checked against `channels.list`; when that fails too, a cancel reads the channels again before it removes the connection.
 - TUI18S06: for a chosen connection the form asks no token ("New token" changes it) and sends settings only for Instagram (both ids); "New token" is offered only with `connectors.core`.
 - TUI18S06: a reading of templates that fell due while the page was hidden is done when it is shown again; a failed last reading says its error, not "nothing changed".
+- TUI18S06 (review): an answer of 500 and above, also the gateway's own (`GATEWAY_TIMEOUT`, `BAD_GATEWAY`), is a lost answer in the Meta flow: the list is read before anything is made again or removed. A lost first call that the list does not show is tried again under the same id.
+- TUI18S06 (review): when Instagram is added to a chosen connection, an id that one of its channels stands for is shown and cannot be changed: the whole settings are sent, and another id would cut that channel off.
+- TUI18S06 (review): "Cancel" while the first call is on its way adds no channel; a chosen connection that is gone or switched off falls back to "A new connection".

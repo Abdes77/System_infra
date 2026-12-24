@@ -94,6 +94,13 @@ interface Row {
   version: number;
 }
 
+interface NewChannel {
+  kind: MetaKind;
+  name: string;
+  externalId: string;
+  connectionId: string;
+}
+
 export interface MetaCalls {
   create(input: {
     id: string;
@@ -115,12 +122,7 @@ export interface MetaCalls {
   channels(): Promise<{
     items: { kind: string; externalId: string; connectionId: string | null }[];
   }>;
-  addChannel(input: {
-    kind: MetaKind;
-    name: string;
-    externalId: string;
-    connectionId: string;
-  }): Promise<unknown>;
+  addChannel(input: NewChannel): Promise<unknown>;
 }
 
 export interface Held {
@@ -139,10 +141,26 @@ const issueCodes = (error: unknown): unknown[] =>
     (i) => i.code,
   );
 
+/**
+ * Codes that do not say whether the change was done. The gateway's own answers (a call that ran
+ * into its time limit) are among them: the client gives those the name of their HTTP status.
+ */
+const UNSURE: ReadonlySet<unknown> = new Set([
+  'CONFLICT',
+  'TIMEOUT',
+  'INTERNAL_SERVER_ERROR',
+  'BAD_GATEWAY',
+  'SERVICE_UNAVAILABLE',
+  'GATEWAY_TIMEOUT',
+]);
+
 /** Whether the change may have happened although an error came back. */
 const unsure = (error: unknown): boolean => {
   const code = codeOf(error);
-  return typeof code !== 'string' || code === 'INTERNAL_SERVER_ERROR' || code === 'CONFLICT';
+  const status = (error as { status?: unknown } | null)?.status;
+  return (
+    typeof code !== 'string' || UNSURE.has(code) || (typeof status === 'number' && status >= 500)
+  );
 };
 
 /** A connection's key: made from the kind and a random end, never asked for. */
@@ -154,15 +172,25 @@ export function newKey(kind: MetaKind): string {
 export function metaFlow(calls: MetaCalls, newId: () => string) {
   let held: Held | null = null;
   let done = false;
-  /** A channel may name the connection: its answer was lost and the list could not be read. */
-  let maybeUsed = false;
+  /** The channel whose answer was lost while the list could not be read: it may exist. */
+  let maybe: NewChannel | null = null;
+  /** The id of a lost first call the list did not show: tried again, so a late one is no second. */
+  let tried: string | null = null;
   let running: Promise<unknown> = Promise.resolve();
   let cancelling: Promise<{ left: string | null }> | null = null;
 
   const find = async (id: string) => (await calls.connections()).items.find((c) => c.id === id);
+  const isThere = async (channel: NewChannel) =>
+    (await calls.channels()).items.some(
+      (c) =>
+        c.connectionId === channel.connectionId &&
+        c.kind === channel.kind &&
+        c.externalId === channel.externalId,
+    );
 
   async function make(kind: MetaKind, values: MetaValues): Promise<Held> {
-    const id = newId();
+    const again = tried !== null;
+    const id = tried ?? newId();
     const name = values.name.trim();
     const create = () =>
       calls.create({
@@ -189,9 +217,27 @@ export function metaFlow(calls: MetaCalls, newId: () => string) {
         held = { id, name, version: null, made: true };
         throw error;
       }
-      if (!found) throw error;
-      return { id, name: found.name, version: found.version, made: true };
+      if (!found) {
+        tried = id;
+        throw error;
+      }
+      const there = { id, name: found.name, version: found.version, made: true };
+      if (!again) return there;
+      // The lost call before this one may be what made it: then it holds what was typed then.
+      held = there;
+      await change(there, all(kind, values));
+      return held;
     }
+  }
+
+  /** What an update of the connection made here sends: the token only when it was typed. */
+  function all(kind: MetaKind, values: MetaValues) {
+    const token = values.token.trim();
+    return {
+      name: values.name.trim(),
+      settings: settingsFor(kind, values),
+      ...(token === '' ? {} : { secrets: { [TOKEN_OF[kind]]: token } }),
+    };
   }
 
   async function change(
@@ -217,7 +263,14 @@ export function metaFlow(calls: MetaCalls, newId: () => string) {
     // A chosen connection that was tried and then left for a new one is not this form's to change.
     if (!existing && held?.made === false) held = null;
     check(kind, values, !existing && held === null);
-    const name = values.name.trim();
+    if (maybe !== null) {
+      // The channel of the try before may be there: adding it again would be refused as taken.
+      if (await isThere(maybe)) {
+        done = true;
+        return;
+      }
+      maybe = null;
+    }
     if (existing) {
       const row = held?.id === values.chosen ? held : chosen;
       if (!row || row.version === null) {
@@ -231,22 +284,18 @@ export function metaFlow(calls: MetaCalls, newId: () => string) {
     } else {
       if (held !== null && held.version === null) {
         const found = await find(held.id);
+        if (!found) tried = held.id;
         held = found ? { ...held, version: found.version } : null;
         if (held === null) check(kind, values, true);
       }
       if (held === null) held = await make(kind, values);
-      else {
-        const token = values.token.trim();
-        await change(held as Held & { version: number }, {
-          name,
-          settings: settingsFor(kind, values),
-          ...(token === '' ? {} : { secrets: { [TOKEN_OF[kind]]: token } }),
-        });
-      }
+      else await change(held as Held & { version: number }, all(kind, values));
     }
-    const channel = {
+    // Cancelled meanwhile: no channel is added, and the connection made is removed.
+    if (cancelling) return;
+    const channel: NewChannel = {
       kind,
-      name,
+      name: values.name.trim(),
       externalId: values[ACCOUNT_OF[kind]].trim(),
       connectionId: (held as Held).id,
     };
@@ -254,19 +303,14 @@ export function metaFlow(calls: MetaCalls, newId: () => string) {
       await calls.addChannel(channel);
     } catch (error) {
       if (!unsure(error)) throw error;
+      let there: boolean;
       try {
-        const { items } = await calls.channels();
-        const there = items.some(
-          (c) =>
-            c.connectionId === channel.connectionId &&
-            c.kind === kind &&
-            c.externalId === channel.externalId,
-        );
-        if (!there) throw error;
-      } catch (reading) {
-        if (reading !== error) maybeUsed = true;
+        there = await isThere(channel);
+      } catch {
+        maybe = channel;
         throw error;
       }
+      if (!there) throw error;
     }
     done = true;
   }
@@ -276,7 +320,7 @@ export function metaFlow(calls: MetaCalls, newId: () => string) {
     if (done || !held?.made) return { left: null };
     const { id, name } = held;
     try {
-      if (maybeUsed && (await calls.channels()).items.some((c) => c.connectionId === id)) {
+      if (maybe !== null && (await calls.channels()).items.some((c) => c.connectionId === id)) {
         return { left: null };
       }
       await calls.remove({ id });

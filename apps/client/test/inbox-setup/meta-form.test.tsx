@@ -241,6 +241,53 @@ describe('the three forms', () => {
     expect(written()).toEqual(['inbox.channels.create']);
   });
 
+  it('keeps the ids the channels of a chosen connection stand for', async () => {
+    connections = [connection()];
+    channels = [
+      channel({ kind: 'messenger', externalId: '333' }),
+      channel({ id: 'c2', kind: 'instagram', externalId: '444' }),
+    ];
+    await open();
+    await openAdd('instagram');
+    await choose('con-1');
+    for (const [name, id] of [
+      ['pageId', '333'],
+      ['instagramAccountId', '444'],
+    ] as const) {
+      expect(field(name).readOnly).toBe(true);
+      expect(field(name).value).toBe(id);
+      expect(saidAt(name)).toBe(meta.idInUse);
+    }
+    // A new connection takes any id.
+    await choose('');
+    expect(field('pageId').readOnly).toBe(false);
+  });
+
+  it('goes back to a new connection when the chosen one is gone, and says why', async () => {
+    connections = [connection()];
+    fake.answers['inbox.channels.create'] = () => {
+      connections = [];
+      throw invalid({ path: 'connectionId', code: 'inbox_connection_invalid' });
+    };
+    await open();
+    await openAdd('messenger');
+    await choose('con-1');
+    await fill({ name: 'Page', pageId: '333' });
+    await add();
+    expect(below()).toContain(words.errors.inbox_connection_invalid);
+    expect(fieldsShown()).toEqual(['name', 'pageId', 'instagramAccountId', 'token']);
+    expect(field('pageId').value).toBe('333');
+    fake.answers['inbox.channels.create'] = () => channel();
+    await fill({ token: TOKEN });
+    await add();
+    expect(written()).toEqual([
+      'inbox.channels.create',
+      'connections.create',
+      'inbox.channels.create',
+    ]);
+    expect(drawer()).toBeNull();
+  });
+
   it('keeps what was typed when the list of connections fails, and reads it again', async () => {
     fake.answers['connections.list'] = () => {
       throw refusal('SERVICE_UNAVAILABLE');

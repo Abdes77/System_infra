@@ -79,13 +79,28 @@ function AddMeta({
     (c) => c.connector === 'meta_messaging' && c.status === 'active',
   );
 
+  const held = flow.held();
+  const made = held?.made === true;
+  // Judged by the list as it is now: a connection removed or switched off meanwhile is not chosen.
+  const chosen = !made && offered.some((c) => c.id === values.chosen);
+  // Adding Instagram sends the chosen connection's whole settings. An id one of its channels
+  // stands for stays as it is: another one would cut that channel off.
+  const inUse: Partial<ReturnType<typeof prefill>> =
+    chosen && kind === 'instagram' ? prefill(channels.data?.items ?? [], values.chosen) : {};
+  const typed: MetaValues = {
+    ...values,
+    chosen: chosen ? values.chosen : '',
+    pageId: inUse.pageId ?? values.pageId,
+    instagramAccountId: inUse.instagramAccountId ?? values.instagramAccountId,
+  };
+
   const saving = useSend({
     ...SECRET_MUTATION,
-    mutationFn: (typed: MetaValues) =>
+    mutationFn: (sent: MetaValues) =>
       flow.submit(
         kind,
-        typed,
-        connections.data?.items.find((c) => c.id === typed.chosen),
+        sent,
+        connections.data?.items.find((c) => c.id === sent.chosen),
       ),
     onSettled: () => refreshConnected(runtime),
   });
@@ -107,9 +122,6 @@ function AddMeta({
     };
   }, [flow]);
 
-  const held = flow.held();
-  const made = held?.made === true;
-  const chosen = !made && values.chosen !== '';
   const refusals = saving.error ? refusalsOf(saving.error) : [];
   const shown = new Set(['name', `secrets.${TOKEN_OF[kind]}`]);
   if (chosen) shown.add('connectionId');
@@ -137,12 +149,13 @@ function AddMeta({
       paths.push(['connectionId', 'meta.business']);
       shown.add('connectionId');
     }
+    const kept = (name === 'pageId' || name === 'instagramAccountId') && inUse[name] !== undefined;
     return (
       <Field
         key={name}
         label={t(`meta.${name}`)}
         required={required}
-        help={required ? undefined : t('meta.optionalInstagram')}
+        help={kept ? t('meta.idInUse') : required ? undefined : t('meta.optionalInstagram')}
         refusal={at(...paths)}
       >
         {(control: FieldControl) => (
@@ -153,9 +166,9 @@ function AddMeta({
             inputMode="numeric"
             autoComplete="off"
             spellCheck={false}
-            readOnly={readOnly}
+            readOnly={readOnly || kept}
             className={INPUT}
-            value={values[name]}
+            value={typed[name]}
             onChange={(event) => set(name)(event.target.value)}
           />
         )}
@@ -175,7 +188,7 @@ function AddMeta({
       shown={shown}
       returnFocus={returnFocus}
       onClose={close}
-      onSubmit={() => saving.send(values, onClose)}
+      onSubmit={() => saving.send(typed, onClose)}
     >
       {made && saving.error ? (
         <Alert data-slot="connection-kept">
@@ -215,7 +228,7 @@ function AddMeta({
                   {...control}
                   data-field="chosen"
                   className={SELECT}
-                  value={values.chosen}
+                  value={typed.chosen}
                   aria-disabled={readOnly || undefined}
                   onChange={(event) => {
                     if (readOnly) return;

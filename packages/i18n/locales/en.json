@@ -3738,6 +3738,7 @@
       "businessAccountId": "WhatsApp Business account id",
       "pageId": "Facebook Page id",
       "instagramAccountId": "Instagram account id",
+      "idInUse": "A channel of this connection uses this id, so it cannot be changed here.",
       "optionalInstagram": "Only if an Instagram account is linked to this Page.",
       "accessToken": "Access token",
       "pageAccessToken": "Page access token",
