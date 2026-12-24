@@ -1495,19 +1495,22 @@ describe('a winner that waits', () => {
 });
 
 describe('the figures', () => {
-  it('are none until the report is there, and nobody replaces them outside a software test', async () => {
+  /** What the report says while no result is stored. */
+  const NOTHING_YET = { state: 'too_early', winner: null, drop: [], leads: {}, leadsDiffer: false };
+
+  it('are those of the stored totals, and nobody replaces them outside a software test', async () => {
     const one = await running(t, await stand(t));
-    expect(await tenantVerdictOfTest(dbOf(), one.id)).toEqual(WINS);
+    expect(await tenantVerdictOfTest(dbOf(), one.id, new Date())).toEqual(WINS);
     vi.stubEnv('VITEST', '');
     vi.stubEnv('NODE_ENV', 'production');
     // What was put in their place before does not count either.
-    expect(await tenantVerdictOfTest(dbOf(), one.id)).toBeNull();
+    expect(await tenantVerdictOfTest(dbOf(), one.id, new Date())).toEqual(NOTHING_YET);
     const back = setTenantVerdictsForTests(async () => ({ ...WINS, winner: 'c' }));
-    expect(await tenantVerdictOfTest(dbOf(), one.id)).toBeNull();
+    expect(await tenantVerdictOfTest(dbOf(), one.id, new Date())).toEqual(NOTHING_YET);
     vi.unstubAllEnvs();
-    expect(await tenantVerdictOfTest(dbOf(), one.id)).toEqual(WINS);
+    expect(await tenantVerdictOfTest(dbOf(), one.id, new Date())).toEqual(WINS);
     back();
-    expect(await tenantVerdictOfTest(dbOf(), one.id)).toEqual(WINS);
+    expect(await tenantVerdictOfTest(dbOf(), one.id, new Date())).toEqual(WINS);
   });
 });
 

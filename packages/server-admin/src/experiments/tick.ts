@@ -7,6 +7,7 @@ import { FLEET_STOP_MARGIN_MS, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 import { type CursorDbOption, releaseLease, takeLease } from '../fleet/cursors.ts';
 import type { FleetPart, FleetPartReport } from '../fleet/tick.ts';
 import { closingStep } from './close.ts';
+import { dueUnitsStep, verdictsStep } from './figures.ts';
 import { mendIndexStep } from './steps/mend-index.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
 import { recheckStep } from './steps/recheck.ts';
@@ -36,15 +37,31 @@ export interface PlatformTickStep {
 }
 
 /**
- * The steps in the order they run: `returns`, the returns that are wanted; `closing`; `recheck`, the
- * open tests of a kind whose list of limits is a newer one; `watch`, the next move of each open test and
- * then the confirmation that somebody watches; due units, then verdicts (TAB2); old units; the upkeep of
- * tenants without the feature; the index rows of every tenant put right. That one stays last: it reads
- * them all and takes what is left of the budget, and no return and no confirmation may wait for it.
+ * What the figures leave above the margin, because a kind that never answers takes all it may: `verdicts` to
+ * `recheck` and `watch`, `due-units` to those and to `verdicts`.
+ */
+const FOR_THE_WATCH_MS = 2_000;
+const FOR_VERDICTS_TOO_MS = FOR_THE_WATCH_MS + 1_000;
+
+/** The step with so much less of the budget: the steps after it have that at least. */
+const leaving = (ms: number, step: PlatformTickStep): PlatformTickStep => ({
+  name: step.name,
+  run: (ctx) => step.run({ ...ctx, left: () => ctx.left() - ms }),
+});
+
+/**
+ * The steps in the order they run: `returns`, the returns that are wanted; `closing`; the results of due
+ * units, then the verdicts, so that the watch decides on the newest figures and on split counts that are
+ * kept; `recheck`, the open tests of a kind whose list of limits is a newer one; `watch`, the next move of
+ * each open test and then the confirmation that somebody watches; old units; the upkeep of tenants without
+ * the feature; the index rows of every tenant put right. That one stays last: it reads them all and takes
+ * what is left of the budget, and no return and no confirmation may wait for it.
  */
 export const PLATFORM_TICK_STEPS: readonly PlatformTickStep[] = [
   returnsStep,
   closingStep,
+  leaving(FOR_VERDICTS_TOO_MS, dueUnitsStep),
+  leaving(FOR_THE_WATCH_MS, verdictsStep),
   recheckStep,
   watchStep,
   purgeUnitsStep,

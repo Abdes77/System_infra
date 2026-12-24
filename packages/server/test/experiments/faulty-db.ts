@@ -23,6 +23,8 @@ type Work<T> = (tx: SqlRunner) => Promise<T>;
 export const dbFaults: {
   /** `apply` of every change dies before its second write statement. */
   killing: boolean;
+  /** Is asked before every change, and may throw what the database would. */
+  commit: ((action: string) => void) | null;
   /** Puts another change in the place of every one: a process that dies after a write of its choice. */
   change: (<T>(change: Change<T>) => Change<T>) | null;
   /** Makes every transaction of `authDb`, with the real one as `run`. */
@@ -43,6 +45,7 @@ export const dbFaults: {
   asked: string[] | null;
 } = {
   killing: false,
+  commit: null,
   change: null,
   move: null,
   dead: false,
@@ -101,7 +104,8 @@ export function faultyDb(real: typeof import('@erp/db')): typeof import('@erp/db
         },
       };
     },
-    commitChange: <T>(db: TenantDb, given: Change<T>) => {
+    commitChange: async <T>(db: TenantDb, given: Change<T>) => {
+      dbFaults.commit?.(given.action);
       const change = dbFaults.change?.(given) ?? given;
       return real.commitChange(
         db,

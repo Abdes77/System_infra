@@ -24,6 +24,7 @@ import {
   stopMove,
   versionWithoutTest,
 } from './moves.ts';
+import type { Reading, TestReport } from './reading.ts';
 import { isOpen, type TestRow } from './row.ts';
 
 /**
@@ -423,18 +424,50 @@ export function endOfTest(
   };
 }
 
-/** Asks for the newest whole verdict of an open test, over `conn`; null: there is none. */
-type VerdictReader<Conn> = (conn: Conn, testId: string) => Promise<Verdict | null>;
+/** The verdict in a report, or null when the test is not open: its figures decide nothing any more. */
+export function verdictOfReport(report: TestReport): Verdict | null {
+  if (!isOpen(report.state)) return null;
+  const { verdict: state, winner, drop, leads, leadsDiffer } = report;
+  return { state, winner, drop, leads, leadsDiffer };
+}
 
-/** The figures one home decides by, from `real`; a software test may put others in their place. */
-export function verdictSource<Conn>(real: VerdictReader<Conn>): {
+/** Asks for the whole verdict of an open test as of `now`, over `conn`; null: there is none. */
+type VerdictReader<Conn> = (conn: Conn, testId: string, now: Date) => Promise<Verdict | null>;
+
+/**
+ * The figures one home decides by, from its `report`, which reads over the connection it is given; a
+ * software test may put others in their place. A report that cannot be read or worked out is thrown: then
+ * nobody decides anything on it.
+ */
+export function verdictSource<Conn>(
+  report: (conn: Conn, testId: string, now: Date) => Promise<TestReport>,
+): {
   of: VerdictReader<Conn>;
+  /**
+   * The same for the watch. What may move the test is worked out once more by `keep`, which writes it
+   * down, the split counts too: the report of the ended test must tell why it ended. Outside a
+   * transaction only.
+   */
+  kept(
+    conn: Conn,
+    testId: string,
+    now: Date,
+    keep: () => Promise<{ reading: Reading | null }>,
+  ): Promise<Verdict | null>;
   /** Test seam: does nothing outside a software test. Answers the undo. */
   replace(next: VerdictReader<Conn>): () => void;
 } {
+  const real: VerdictReader<Conn> = async (...asked) => verdictOfReport(await report(...asked));
   let reader = real;
+  const inUse = () => (inSoftwareTest() ? reader : real);
   return {
-    of: (conn, testId) => (inSoftwareTest() ? reader : real)(conn, testId),
+    of: (...asked) => inUse()(...asked),
+    async kept(conn, testId, now, keep) {
+      const verdict = await inUse()(conn, testId, now);
+      const isQuiet = verdict?.state === 'too_early' && verdict.drop.length === 0;
+      if (verdict === null || isQuiet || inUse() !== real) return verdict;
+      return (await keep()).reading?.verdict ?? null;
+    },
     replace(next) {
       if (!inSoftwareTest()) return () => {};
       const before = reader;

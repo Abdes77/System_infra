@@ -5,7 +5,7 @@
 // a compare-and-set on `rev`, one event, and for the AI and the watch one audit row (a staff
 // procedure writes its own); a kind leaves one when it changes what is in use. Whatever throws after
 // the first write must end the transaction.
-import { platformApiIn, type SqlRunner } from '@erp/db';
+import { authDb, platformApiIn, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Outcome, Stage, TestInput } from '@erp/experiments';
 import {
@@ -24,9 +24,11 @@ import {
   type MoveEvent,
   mustBeAbout,
   replaceMove,
+  type StoredForecast,
   sharesMove,
   sharesQuestion,
   stageGate,
+  startForecast,
   startGate,
   startMove,
   startQuestion,
@@ -38,6 +40,7 @@ import {
 import { staffAudit } from '../audit.ts';
 import { AUTO_AUDIT } from '../credits/audit.ts';
 import { endOfUse, standingApply } from './applies.ts';
+import { baselineOf } from './baseline.ts';
 import { policyIn, readerOn } from './policy.ts';
 
 const SCOPE = 'platform';
@@ -65,7 +68,12 @@ const PROCEDURES: Readonly<Record<MoveEvent['event'], string>> = {
   on: 'experiments.on',
 };
 
-async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow | null> {
+/** One test, or null; `lock` is `for update` or `for share`, held until the transaction ends. */
+export async function findPlatformTest(
+  conn: SqlRunner,
+  testId: string,
+  lock = '',
+): Promise<TestRow | null> {
   if (!isTestId(testId)) return null;
   const [row] = await conn.query(
     `select ${TEST_COLUMNS} from platform.experiments where id = $1::uuid ${lock}`,
@@ -76,7 +84,7 @@ async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow
 
 /** The test with its row locked until the caller's transaction ends. For this folder only. */
 export async function locked(tx: SqlRunner, testId: string): Promise<TestRow> {
-  const row = await find(tx, testId, 'for update');
+  const row = await findPlatformTest(tx, testId, 'for update');
   if (!row) throw new ExperimentError('not_found');
   return row;
 }
@@ -92,7 +100,7 @@ interface Locked {
  * draft may have become one about something else in between.
  */
 async function lockedWhole(tx: SqlRunner, testId: string): Promise<Locked> {
-  const seen = await find(tx, testId);
+  const seen = await findPlatformTest(tx, testId);
   if (!seen) throw new ExperimentError('not_found');
   await lockSubject(tx, seen);
   return { seen, row: await locked(tx, testId) };
@@ -258,12 +266,35 @@ export async function replacePlatformDraft(
 }
 
 /**
+ * The forecast for `startPlatformTest`, worked out before its transaction: that one holds locks and a
+ * connection, and may not wait for a second one. The start has the same `rev`, so the same goals and
+ * shares, or it is refused. Null when the figures cannot be read, which is reported, and for a draft that
+ * cannot start: why it cannot is said by the start.
+ */
+export async function forecastAhead(
+  testId: string,
+  confirm: Confirm | undefined,
+  now: Date,
+): Promise<StoredForecast | null> {
+  const draft = await findPlatformTest(authDb('admin'), testId);
+  if (!draft) return null;
+  try {
+    startQuestion(draft, SCOPE, confirm);
+  } catch (error) {
+    if (error instanceof ExperimentError) return null;
+    throw error;
+  }
+  return startForecast(draft, now, (goal) => baselineOf(draft.kind, draft.subject, { now, goal }));
+}
+
+/**
  * Starts a draft. `confirm.rev` is the rev the caller saw and is needed for every start: without it
  * `invalid` (path `rev`), another one `changed_since`. A kind that confirms amounts answers
  * `limits_missing` until a staff member sends exactly the `codes` it named; that refusal and
  * `changed_since` hold `{ codes, rev, amounts }` in `detail`. The subject is locked before the row, so
  * that nothing of it is put into use or taken back while the gate looks at it. After a refusal the
- * caller's transaction can go on.
+ * caller's transaction can go on. `forecast`: what `forecastAhead` answered before the transaction for
+ * the same `confirm`; left out, the test has none.
  */
 export async function startPlatformTest(
   tx: SqlRunner,
@@ -271,6 +302,7 @@ export async function startPlatformTest(
   by: By,
   confirm?: Confirm,
   now: Date = new Date(),
+  forecast: StoredForecast | null = null,
 ): Promise<void> {
   const { row, seen } = await lockedWhole(tx, testId);
   const run = { ...gateRun(tx, row.kind, by), ...(confirm ? { confirm } : {}) };
@@ -285,7 +317,7 @@ export async function startPlatformTest(
   const move = startMove(row, question, answer, by, now);
   if ((await openTestIdOf(tx, row)) !== null) throw new ExperimentError('subject_busy');
   try {
-    await update(tx, row, move);
+    await update(tx, row, { ...move, set: { ...move.set, forecast: forecast && { ...forecast } } });
   } catch (error) {
     // The index has the last word, for a transaction whose snapshot is older than the other start.
     if ((error as { code?: unknown } | null)?.code !== '23505') throw error;
@@ -364,5 +396,5 @@ export async function movePlatformTest(
 
 /** One test, or null. */
 export async function readPlatformTest(conn: SqlRunner, testId: string): Promise<TestRow | null> {
-  return find(conn, testId);
+  return findPlatformTest(conn, testId);
 }

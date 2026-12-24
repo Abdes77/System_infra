@@ -1,12 +1,18 @@
 // Tests of a tenant written straight to the tables, for the software tests of the two ticks: a test
 // that ended a month ago, thousands of units, an index row that is behind.
-import type { TestTenant } from '@erp/db';
+import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { pollUntil, withConn } from '@erp/db/testing';
-import { columnsOf, type TestRow } from '@erp/server/experiments';
+import type { Json, Stage, VersionKey } from '@erp/experiments';
+import { columnsOf, readTenantTest, type TestRow } from '@erp/server/experiments';
+import type {
+  PlannedUnit,
+  TotalRow,
+} from '../../../server-admin/test/experiments/figure-stories/home.ts';
 import { platformRow } from './platform-tests.ts';
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 type Where = Pick<TestTenant, 'tenantId' | 'target'>;
 
 /** The time `days` before `now`. */
@@ -76,6 +82,142 @@ export const plantUnits = (t: Where, testId: string, n = 1) =>
      select $1::uuid, $2::uuid, 'visitor:' || i, 'a', 1, 5000, now() from generate_series(1, $3::int) i`,
     [t.tenantId, testId, n],
   );
+
+/** What the rows of these units hold in either home: each waits for the first goal of its test. */
+export function plannedRows(
+  { goals, stages }: Pick<TestRow, 'goals' | 'stages'>,
+  units: readonly PlannedUnit[],
+) {
+  const first = Math.min(...goals.map((goal) => goal.afterHours)) * HOUR;
+  return units.map(({ unit, seenAt, version, stage, counted = true }) => ({
+    unit,
+    version,
+    stage,
+    share: stages.find((s) => s.no === stage)?.shares[version] ?? 0,
+    counted,
+    seen_at: seenAt,
+    due_at: new Date(Date.parse(seenAt) + first).toISOString(),
+  }));
+}
+
+/** Stores units of a tenant's test that all wait for their first goal, also those that do not count. */
+export async function plantPlanned(
+  t: Where,
+  testId: string,
+  units: readonly PlannedUnit[],
+): Promise<void> {
+  const test = await readTenantTest(getTenantDb(t.tenantId), testId);
+  await asTenantOwner(
+    t,
+    `insert into tenant.experiment_units
+       (tenant_id, test_id, unit, version, stage, share, counted, seen_at, due_at)
+     select $1::uuid, $2::uuid, r.unit, r.version, r.stage, r.share, r.counted, r.seen_at, r.due_at
+       from jsonb_to_recordset($3::text::jsonb) as r(
+         unit text, version text, stage int, share int, counted boolean,
+         seen_at timestamptz, due_at timestamptz)`,
+    [t.tenantId, testId, JSON.stringify(plannedRows(test as TestRow, units))],
+  );
+}
+
+/** The totals of a tenant's test, in the order of their key. */
+export const tenantTotals = (t: Where, testId: string): Promise<TotalRow[]> =>
+  asTenantOwner<TotalRow & Record<string, unknown>>(
+    t,
+    `select goal, stage, version, source, n::float8 as n, sum::float8 as sum,
+            squares::float8 as squares, hits::float8 as hits
+       from tenant.experiment_totals where tenant_id = $1::uuid and test_id = $2::uuid
+      order by goal, stage, version, source`,
+    [t.tenantId, testId],
+  );
+
+/** Writes other values into the row of a tenant's test, past the moves. */
+export async function changeTenantTest(
+  t: Where,
+  testId: string,
+  over: Partial<TestRow>,
+): Promise<void> {
+  const { names, marks, params } = columnsOf(over, 2);
+  await asTenantOwner(
+    t,
+    `update tenant.experiments set ${names.map((name, i) => `${name} = ${marks[i]}`).join(', ')}
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [t.tenantId, testId, ...params],
+  );
+}
+
+/**
+ * What a drop changes in the row of a test, as track TAB3 will write it (design part 43, 5.6): the version, and a
+ * stage in which its share is at `a`.
+ */
+export function droppedRow(test: TestRow, key: VersionKey, now: Date): Partial<TestRow> {
+  const at = now.toISOString();
+  const last = test.stages.at(-1) as Stage;
+  const { a = 0, [key]: share = 0 } = last.shares;
+  return {
+    versions: test.versions.map((version) =>
+      version.key === key ? { ...version, droppedAt: at, dropCode: 'worse:0' } : version,
+    ),
+    stages: [
+      ...test.stages,
+      { no: last.no + 1, from: at, shares: { ...last.shares, a: a + share, [key]: 0 } },
+    ],
+    rev: test.rev + 1,
+  };
+}
+
+/** An id above every one `newId` makes, as a process whose clock is far ahead would make it. */
+export const idFromAhead = (): string => `ffffffff-ffff${newId().slice(13)}`;
+
+/** An event of a test as the software tests read it. */
+export type StoredEvent = { event: string; detail: Json; origin: string; at: string };
+
+/** The events of a tenant's test but the planted `created`, the oldest first. */
+export const tenantEvents = async (t: Where, testId: string): Promise<StoredEvent[]> =>
+  (
+    await asTenantOwner<Omit<StoredEvent, 'at'> & { at: Date }>(
+      t,
+      `select event, detail, origin, at from tenant.experiment_events
+        where tenant_id = $1::uuid and test_id = $2::uuid and event <> 'created' order by at, id`,
+      [t.tenantId, testId],
+    )
+  ).map((row) => ({ ...row, at: row.at.toISOString() }));
+
+/** How far a unit of a tenant's test is; null: there is no such row. */
+export async function tenantUnit(
+  t: Where,
+  testId: string,
+  unit: string,
+): Promise<{ goalsDone: number; dueAt: string | null } | null> {
+  const [row] = await asTenantOwner<{ done: number; due: Date | null }>(
+    t,
+    `select goals_done as done, due_at as due from tenant.experiment_units
+      where tenant_id = $1::uuid and test_id = $2::uuid and unit = $3`,
+    [t.tenantId, testId, unit],
+  );
+  return row ? { goalsDone: row.done, dueAt: row.due?.toISOString() ?? null } : null;
+}
+
+/** The audit rows, outbox entries and events a test left; of a planted one no event but `created`. */
+export async function traces(t: Where, id: string) {
+  const ask = (text: string) =>
+    asTenantOwner<Record<string, unknown>>(t, text, [t.tenantId, id.toLowerCase()]);
+  return {
+    audits: await ask(
+      `select a.action, a.object_kind, a.actor_user_id, a.actor_staff_id, a.detail
+         from ${AUDIT_LOG_SOURCE} a
+        where a.tenant_id = $1::uuid and a.object_id = $2 order by a.id`,
+    ),
+    outbox: await ask(
+      `select o.topic, o.payload from ${OUTBOX_SOURCE} o
+        where o.tenant_id = $1::uuid and o.payload->>'testId' = $2 order by o.id`,
+    ),
+    events: await ask(
+      `select e.event, e.detail from tenant.experiment_events e
+        where e.tenant_id = $1::uuid and e.test_id = $2::uuid and e.event <> 'created'`,
+    ),
+  };
+}
+export const NO_TRACE = { audits: [], outbox: [], events: [] };
 
 /** How many units each test of the tenant has, for those that have one. */
 export async function unitCounts(t: Where): Promise<Record<string, number>> {

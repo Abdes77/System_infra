@@ -41,7 +41,7 @@ import {
   record,
   stopPlatformTest,
 } from './store.ts';
-import { verdictOfTest } from './verdict.ts';
+import { keptVerdictOf } from './verdict.ts';
 import { answerOf } from './walk.ts';
 
 const WATCH: By = { origin: 'watch' };
@@ -147,7 +147,7 @@ export async function bringBack(
 }
 
 const MOVES: WatchMoves = {
-  verdict: ({ id }) => answerOf(verdictOfTest(authDb('admin'), id)),
+  verdict: ({ id }, now) => answerOf(keptVerdictOf(id, now)),
   note: (test, event, detail, now) =>
     move(async (tx) => {
       const row = await locked(tx, test.id);

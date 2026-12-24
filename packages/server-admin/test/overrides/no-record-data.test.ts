@@ -306,6 +306,8 @@ describe('no record data in a staff answer', () => {
       'experiments.list': { tenantId },
       'experiments.get': { testId: newId(), tenantId },
       'experiments.events': { testId: newId(), tenantId },
+      'experiments.report': { testId: newId(), tenantId },
+      'experiments.forecast': { testId: newId(), tenantId },
       'experiments.create': {
         kind: 'sentinel.none',
         subject: 'sentinel test',
@@ -419,7 +421,7 @@ describe('no record data in a staff answer', () => {
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
     // Of the tests the tenant's list succeeded; every write was refused.
     expect(succeeded).toContain('experiments.list');
-    for (const name of ['get', 'events', 'start', 'setShares', 'stop']) {
+    for (const name of ['get', 'events', 'report', 'forecast', 'start', 'setShares', 'stop']) {
       expect(refusal(`experiments.${name}`), name).toMatchObject({ status: 404 });
     }
     expect(refusal('experiments.create')).toMatchObject({

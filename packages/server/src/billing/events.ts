@@ -1,6 +1,10 @@
 // onBillingEvent(event): what a verified Stripe event changes (docs/ARCHITECTURE.md section 12).
 // Each event id is processed once (`platform_api.billing_event_once`); a repeated delivery
-// returns at once. The events and the platform functions they call:
+// returns at once. Only what a company paid is stored before that mark (`REVENUE_EVENTS`,
+// revenue.ts), at every delivery: its rows are written once anyway, and a process killed in between
+// loses nothing, because Stripe sends the event again. A failure there is reported and never keeps
+// the event from its work; the daily reading stores what is missing.
+// The events and the platform functions they call:
 //   checkout.session.completed      signup_mark_paid, then the `onPaid(signupId)` hook (which
 //                                   provisions), then the subscription is kept for the tenant;
 //                                   nothing while its payment_status is `unpaid` (a delayed
@@ -10,7 +14,9 @@
 //                                   subscription for that existing tenant
 //   checkout.session.async_payment_succeeded   the same, once that delayed payment arrived
 //   invoice.payment_failed          billing_set_past_due(tenant, when the event happened)
-//   invoice.paid                    billing_set_past_due(tenant, null)
+//   invoice.paid                    revenue_put, billing_set_past_due(tenant, null)
+//   charge.refunded, refund.created, refund.updated, refund.failed,
+//   charge.dispute.funds_withdrawn, charge.dispute.funds_reinstated   revenue_put, nothing else
 //   customer.subscription.updated   the subscription's status and seat quantity (the seat limit),
 //                                   and the tenant's plan: the price's lookup key, when a plan
 //                                   with that key exists (tenant_set_plan; design 2.16)
@@ -18,9 +24,14 @@
 // The plan lives only in `platform.tenants.plan_key`: the `plan` of `auth.subscription` is written
 // once, when the row is made, and never followed.
 import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
+import { reportableError, settleReports, throttledReport } from '@erp/jobs';
 import type Stripe from 'stripe';
+import { afterAnswer } from '../auth/after-answer.ts';
+import { reportError } from '../middleware/report.ts';
+import { codeOf } from './advance-job.ts';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
+import { idOf, REVENUE_EVENTS, revenueOfEvent, subscriptionOfInvoice } from './revenue.ts';
 import {
   attachSubscription,
   customerOfTenant,
@@ -39,16 +50,13 @@ export const HANDLED_EVENTS: ReadonlySet<string> = new Set([
   'checkout.session.completed',
   'checkout.session.async_payment_succeeded',
   'invoice.payment_failed',
-  'invoice.paid',
   'customer.subscription.updated',
   'customer.subscription.deleted',
+  ...REVENUE_EVENTS,
 ]);
 
 /** The plan of a subscription made by a Checkout session of a signup without a stored plan. */
 const DEFAULT_PLAN = 'standard';
-
-const idOf = (value: string | { id: string } | null | undefined): string | null =>
-  typeof value === 'string' ? value : (value?.id ?? null);
 
 const dateOf = (seconds: number | null | undefined): Date | null =>
   typeof seconds === 'number' ? new Date(seconds * 1000) : null;
@@ -263,9 +271,8 @@ function invoiceRefs(invoice: Stripe.Invoice): {
   customerId: string | null;
 } {
   const details = invoice.parent?.subscription_details;
-  const legacy = (invoice as { subscription?: string | { id: string } | null }).subscription;
   return {
-    subscriptionId: idOf(details?.subscription ?? legacy),
+    subscriptionId: subscriptionOfInvoice(invoice),
     signupId: signupOf(details?.metadata),
     customerId: idOf(invoice.customer),
   };
@@ -305,6 +312,30 @@ async function subscriptionChanged(
   if (tenantId) await keepSubscription(api, deps, tenantId, sub);
 }
 
+/** Stores what the event says a company paid or got back. Never throws and never waits long. */
+async function keepRevenue(
+  api: PlatformApi,
+  deps: BillingDeps,
+  event: Stripe.Event,
+): Promise<void> {
+  if (!REVENUE_EVENTS.includes(event.type)) return;
+  try {
+    const stripe = deps.stripe ?? stripeClient();
+    await revenueOfEvent({ stripe, platform: api, ...(deps.db ? { db: deps.db } : {}) }, event);
+  } catch (error) {
+    const code = codeOf(error);
+    const what = `billing: the revenue of ${event.type} was not stored (${code})`;
+    console.error(what);
+    throttledReport(
+      deps.report ?? reportError,
+      `billing:revenue:${event.type}:${code}`,
+      reportableError(error, what),
+      { requestId: 'billing:revenue' },
+    );
+    afterAnswer('the report of a billing failure', () => settleReports());
+  }
+}
+
 /**
  * Applies one verified Stripe event. Returns false when nothing was done: an event of another
  * kind, or an id that was processed before.
@@ -315,6 +346,7 @@ export async function onBillingEvent(
 ): Promise<boolean> {
   if (!HANDLED_EVENTS.has(event.type)) return false;
   const api = deps.platform ?? platformApi();
+  await keepRevenue(api, deps, event);
   if (!(await api.billing_event_once(event.id))) return false;
   switch (event.type) {
     case 'checkout.session.completed':

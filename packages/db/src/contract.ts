@@ -358,6 +358,23 @@ export interface PlatformApi {
   billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
+  /**
+   * Stores what companies paid (`platform.revenue_entries`, migration 4312): at most 500 rows, each
+   * written once and never changed. The database finds the company and the person of a row itself.
+   * `added`: the rows that are new. `unknown`: rows of a subscription no company has; nothing is
+   * written for them. `INVALID_BATCH` refuses all.
+   */
+  revenue_put(rows: readonly RevenueRowInput[]): Promise<{ added: number; unknown: number }>;
+  /**
+   * `erp_admin` only. The entries of these persons and of these companies, each once, the oldest
+   * payment first; at most 500 ids of each (`INVALID_BATCH`).
+   */
+  revenue_of(userIds: readonly string[], tenantIds: readonly string[]): Promise<RevenueEntry[]>;
+  /**
+   * `erp_admin` only. When these persons made a workspace, those of deleted companies that paid
+   * included; at most 500 ids (`INVALID_BATCH`).
+   */
+  revenue_workspaces_of(userIds: readonly string[]): Promise<RevenueWorkspace[]>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
@@ -869,6 +886,51 @@ export interface EmailTenantInfo {
   pausedReason: EmailPauseReason | null;
   /** When staff last resumed the tenant's external mail; null when never. */
   resumedAt: Date | null;
+}
+
+/** What a row of `revenue_put` stands for; the last four take money back or return it. */
+export type RevenueSource = 'invoice' | 'refund' | 'refund_failed' | 'dispute' | 'dispute_won';
+
+/** One paid invoice line, or the part of a refund or dispute that falls on it (`revenue_put`). */
+export interface RevenueRowInput {
+  source: RevenueSource;
+  /** The id of the Stripe invoice (then the same as `invoice`), refund or dispute. */
+  sourceId: string;
+  /** The id of the invoice line. */
+  line: string;
+  /** The Stripe invoice the row belongs to. */
+  invoice: string;
+  /** The Stripe subscription of that invoice. */
+  subscription: string;
+  /** Signed, in minor units, without tax; a whole number other than 0. */
+  amountMinor: number;
+  /** Three capital letters. */
+  currency: string;
+  /** ISO times with their zone, as `periodFrom` and `periodTo`. */
+  paidAt: string;
+  periodFrom: string;
+  periodTo: string;
+}
+
+/** One stored row of `platform.revenue_entries` (`revenue_of`); times are ISO in UTC. */
+export interface RevenueEntry {
+  source: RevenueSource;
+  /** Null once the company is deleted. */
+  tenantId: string | null;
+  userId: string | null;
+  /** When the company's oldest signup was made. */
+  signedUpAt: string | null;
+  amountMinor: number;
+  currency: string;
+  paidAt: string;
+  periodFrom: string;
+  periodTo: string;
+}
+
+/** A workspace a person made (`revenue_workspaces_of`); the time is ISO in UTC. */
+export interface RevenueWorkspace {
+  userId: string;
+  signedUpAt: string;
 }
 
 /** One reference rate to store: 1 base currency = `rate` `currency` on `day`. */

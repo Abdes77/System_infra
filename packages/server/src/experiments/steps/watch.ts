@@ -6,6 +6,7 @@
 import type { VersionKey } from '@erp/experiments';
 import { DeadlineError } from '../../deadline.ts';
 import { testKind } from '../kinds.ts';
+import { isFigureRefused, refusedReading } from '../stored-figures.ts';
 import type { TenantTickStep } from '../tenant-tick.ts';
 import {
   commitIn,
@@ -74,8 +75,7 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
       const failures: unknown[] = [];
       const lookedAt: { id: string; limitsRev: number }[] = [];
       let left: readonly Listed[] = [];
-      // `tickTenantTest` of design 7.3: once track TAB2 is here, its figures of a test are made in this
-      // loop, before the look that decides by them.
+      // The step `figures` ran before: results that were due are in the totals, and the verdict is kept.
       for (const [i, test] of listed.entries()) {
         if (signal.aborted) {
           left = listed.slice(i);
@@ -96,6 +96,11 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
             }
           }
         } catch (error) {
+          // The run does not fail, because another try would hear the same. Nobody confirms the test.
+          if (isFigureRefused(error)) {
+            refusedReading(error);
+            continue;
+          }
           failures.push(error);
           if (error instanceof DeadlineError) {
             const silent = Promise.reject(error);

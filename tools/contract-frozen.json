@@ -21,7 +21,7 @@
     "packages/config/test/contract/upgrade.test.ts": "a120b3ef4c5165207dfdc332afa9393c2f4f33db0542494fd926184cccfe83d8",
     "packages/db/test/contract/client-role.allow.json": "9ceaeed2596855207aded358a984ef4b21a72cdd700f30a88a4c2ed71da09b42",
     "packages/db/test/contract/client-role.test.ts": "64de7a91410483acb3d8c8b10b97c9a9344fec0bafa0aeecc708915fd315f611",
-    "packages/db/test/contract/platform-api.test.ts": "820f2678b76974b15d69796c82a91605758d2f27485a89a62623ecf1deecea3f",
+    "packages/db/test/contract/platform-api.test.ts": "06bbfb49dd56e2a75287d04fda878c1b2c07c79774567185b7cc852b932d0a5b",
     "packages/db/test/contract/resolve-tenant.test.ts": "d032cce33332d851a3b5c0e195bb716ea49acb4213e9d9572e209f2f242588d3",
     "packages/db/test/contract/rls-catalog.test.ts": "86b12611116699ef902ff85f4369528c467e3a5d17994a10c2f4a6c35d889b11",
     "packages/db/test/contract/sql-isolation.test.ts": "db34b8c541969fc759fbb540a50df17c161d9e958e7c955c13fb97015b29a907",

@@ -39,7 +39,7 @@ import {
   stopTenantTest,
   testObject,
 } from './tenant-store.ts';
-import { tenantVerdictOfTest } from './tenant-verdict.ts';
+import { keptTenantVerdictOf } from './tenant-verdict.ts';
 import {
   BY_FIGURES,
   CHANGED_MEANWHILE,
@@ -217,7 +217,8 @@ function movesOf({ db, actor, commit }: Changes): WatchMoves {
   const { tenantId } = db;
   const by = 'watch';
   return {
-    verdict: ({ id }) => withinDeadline(tenantVerdictOfTest(db, id), ANSWER_MS),
+    verdict: ({ id }, now) =>
+      withinDeadline(keptTenantVerdictOf({ db, actor, commit }, id, now), ANSWER_MS),
     async note(test, event, detail, now) {
       const decide: Parameters<typeof commitMove>[4] = async (tx) => {
         const row = await locked(tx, tenantId, test.id);
@@ -369,8 +370,9 @@ export async function watchTenantTest(
   actor: Actor,
   testId: string,
   now: Date,
+  commit: Commit = (change) => commitChange(db, change),
 ): Promise<Move['do']> {
   mustBeSystem(actor);
   const policy = (kind: string) => tenantPolicyNow(kind, db.tenantId);
-  return (await lookAtTenantTest({ db, actor, policy }, testId, now)).did;
+  return (await lookAtTenantTest({ db, actor, commit, policy }, testId, now)).did;
 }

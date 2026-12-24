@@ -122,7 +122,7 @@ export async function applyTenantVersion(
         by,
         read,
         policy: () => policyNow(kind.key, by),
-        verdict: (id) => tenantVerdictOfTest(read.db, id),
+        verdict: (id) => tenantVerdictOfTest(read.db, id, now),
       });
       if (allowed.repeated !== null) throw new NothingToWrite({ applyId: allowed.repeated });
       return {

@@ -182,8 +182,8 @@ export function noteAfter(
  * `rev` of `test`, by the watch, and an apply by the AI.
  */
 export interface WatchMoves {
-  /** The newest figures, in a time that this home can wait. */
-  verdict(test: TestRow): Promise<Verdict | null>;
+  /** The figures as of `now`, in a time that this home can wait. */
+  verdict(test: TestRow, now: Date): Promise<Verdict | null>;
   /** Writes what `noteAfter` answers. */
   note(test: TestRow, event: Note, detail: MoveEvent['detail'], now: Date): Promise<unknown>;
   drop(test: TestRow, out: { version: VersionKey; code: string }, now: Date): Promise<unknown>;
@@ -274,7 +274,7 @@ export async function lookAtTest(
     const changed = switchNoteOf(watched.events, off);
     if (changed !== null) await home.note(test, changed, {}, now);
     // A return that is wanted hangs on no figure, so none may hold it up.
-    const verdict = test.returnWanted === null ? await home.verdict(test) : null;
+    const verdict = test.returnWanted === null ? await home.verdict(test, now) : null;
     const next = nextMove(
       moveInputOf({
         ...{ test, verdict, mode, limits, off, applied: watched.apply, now },

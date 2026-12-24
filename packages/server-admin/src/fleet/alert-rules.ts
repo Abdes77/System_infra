@@ -7,6 +7,10 @@
 //   isolation_defect  critical, database  300 s   the newest isolation check names a defect
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
 //
+// and one of track TAB2 (`../experiments/figures.ts`):
+//
+//   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
+//
 // The rules read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
 // `erp_dispatch`), the heartbeats (`liveWorker`) and the grouped count of open failures
@@ -20,6 +24,7 @@
 import { authDb } from '@erp/db';
 import { dispatchConfigured, type Queue, type WorkerKind } from '@erp/db/queue';
 import { pendingCreditMonths } from '../credits/run.ts';
+import { figuresMissingRule } from '../experiments/figures.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
 import {
   type AlertCondition,
@@ -271,13 +276,14 @@ export const CREDITS_PENDING_RULE: AlertRule = defineAlertRule({
   },
 });
 
-/** The rules of this track, in the order the part evaluates them. */
+/** The rules of the `rules` part, in the order the part evaluates them. */
 export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   TENANT_BAD_RULE,
   WORKER_DOWN_RULE,
   JOBS_FAILING_RULE,
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
+  figuresMissingRule,
 ]);
 
 /** Seams of the `rules` part (contract section 3); the product passes none. */

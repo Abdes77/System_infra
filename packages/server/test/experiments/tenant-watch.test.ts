@@ -25,20 +25,29 @@ import type { JobContext } from '@erp/jobs';
 import {
   type By,
   forgetOpenTests,
+  keepTenantVerdict,
+  putTenantTotals,
   readTenantTest,
   setTenantShares,
   stopTenantTest,
   type TestRow,
   tenantArmFor,
+  tenantReportOf,
+  tickTenantTest,
   watchTenantTest,
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { crowd } from '../../../server-admin/test/experiments/figure-stories/home.ts';
 import { removeTestKindForTests } from '../../src/experiments/kinds.ts';
 import { policySeamForTests } from '../../src/experiments/policy.ts';
 import { recheckStep } from '../../src/experiments/steps/recheck.ts';
 import { returnsStep } from '../../src/experiments/steps/returns.ts';
 import { watchStep } from '../../src/experiments/steps/watch.ts';
-import { type TenantTickStep, tenantTick } from '../../src/experiments/tenant-tick.ts';
+import {
+  TENANT_TICK_STEPS,
+  type TenantTickStep,
+  tenantTick,
+} from '../../src/experiments/tenant-tick.ts';
 import { setTenantVerdictsForTests } from '../../src/experiments/tenant-verdict.ts';
 import { commitIn, lookAtTenantTest, tenantPolicyNow } from '../../src/experiments/tenant-watch.ts';
 import { dbFaults } from './faulty-db.ts';
@@ -49,11 +58,13 @@ import {
   deleteIndexRows,
   endedAt,
   indexOf,
+  plantPlanned,
   plantTest,
   waitsFor,
   writtenFor,
 } from './planted-tests.ts';
 import { forgetPricedKinds, saveList, touchesOf } from './priced-kinds.ts';
+import { chose, type Handed } from './report-as-verdict.ts';
 import {
   AI,
   actsAs,
@@ -68,6 +79,15 @@ import {
   thing,
   WINS,
 } from './tenant-things.ts';
+import {
+  B_ANNOYS,
+  B_WINS,
+  B_WORSE_SINCE,
+  fiveDays,
+  HALF_HANDED_IN,
+  IMPOSSIBLE,
+  NOBODY_WINS,
+} from './watched-figures.ts';
 
 vi.mock('@erp/db', async (importOriginal) => {
   const { faultyDb } = await import('./faulty-db.ts');
@@ -94,12 +114,14 @@ async function newTenant(): Promise<TestTenant> {
 /** The tenant of a case: the job looks at every open test, so each case has its own. */
 let t: TestTenant;
 let undoVerdicts = () => {};
-beforeAll(() => {
+/** The cases say what the figures are; those of "the stored figures" put them into the tables instead. */
+const sayVerdicts = () => {
   undoVerdicts = setTenantVerdictsForTests(async (_db, id) => {
     const verdict = verdicts.get(id) ?? null;
     return typeof verdict === 'function' ? verdict() : verdict;
   });
-});
+};
+beforeAll(sayVerdicts);
 beforeEach(async () => {
   t = await newTenant();
 });
@@ -1151,5 +1173,237 @@ describe('a new list stops the old version while the winner is watched', () => {
     await tick({ now: new Date(Date.now() + 14 * DAY + MINUTE) });
     expect(await one.row()).toMatchObject({ state: 'ended', outcome: 'applied' });
     expect(await one.inUse()).toBe('new');
+  });
+});
+
+describe('the stored figures', () => {
+  beforeAll(() => undoVerdicts());
+  afterAll(sayVerdicts);
+
+  /** The kind hands in all its totals, as they are now. */
+  const hand = (one: Case, seq: number, rows: readonly Handed[]) =>
+    putTenantTotals(dbOf(), SYSTEM, { testId: one.id, source: 'kind', seq, rows });
+  /** Rows that no kind can hand in, past the check of `putTenantTotals`. */
+  async function plant(one: Case, rows: readonly Handed[]): Promise<void> {
+    for (const { goal, stage, version, n, sum, squares, hits } of rows) {
+      await asTenantOwner(
+        t,
+        `insert into tenant.experiment_totals
+           (tenant_id, test_id, goal, stage, version, source, n, sum, squares, hits)
+         values ($1::uuid, $2::uuid, $3, $4, $5, 'planted', $6, $7, $8, $9)`,
+        [t.tenantId, one.id, goal, stage, version, n, sum, squares, hits],
+      );
+    }
+  }
+  const kept = async (one: Case) =>
+    (await eventsOf(one)).filter(({ event }) => event === 'verdict').map(({ detail }) => detail);
+
+  it('find a winner, which the AI puts into use, and send it back when it gets worse', async () => {
+    const one = await running(await stand(t), fiveDays());
+    await hand(one, 1, B_WINS);
+    const before = await all();
+    expect((await tick()).errors).toEqual([]);
+    expect(await one.row()).toMatchObject({ state: 'watching', winner: 'b' });
+    expect(await one.inUse()).toBe('new');
+    // What was decided on is kept, before the move, each as a change of its own.
+    expect(await written(before)).toEqual(both('verdict', 'applied'));
+    expect(await kept(one)).toMatchObject([{ state: 'winner', winner: 'b', leadsDiffer: false }]);
+
+    // From here on only what came since then counts, and that is nothing yet.
+    const confirmed = new Date();
+    await tick({ now: confirmed });
+    expect(await one.row()).toMatchObject({
+      state: 'watching',
+      watchedUntil: confirmedAt(confirmed),
+    });
+    await hand(one, 2, [...B_WINS, ...B_WORSE_SINCE]);
+    expect((await tick()).errors).toEqual([]);
+    expect(await one.row()).toMatchObject({
+      ...{ state: 'ended', outcome: 'returned', outcomeCode: 'worse:0' },
+    });
+    expect(await one.inUse()).toBe('old');
+  });
+
+  it('find a winner, which waits in the mode that leaves it to staff', async () => {
+    const kind = await stand(t);
+    await mode(kind.key, 'staff_first');
+    const one = await running(kind, fiveDays());
+    await hand(one, 1, B_WINS);
+    await tick();
+    await tick();
+    expect(await one.row()).toMatchObject({ state: 'waits', winner: 'b' });
+    expect(await one.inUse()).toBe('old');
+    expect(await names(one)).toEqual(['verdict', 'waits']);
+  });
+
+  it('drop a version by a guard, and the others go on', async () => {
+    const one = await running(await stand(t), fiveDays());
+    await hand(one, 1, B_ANNOYS);
+    await tick();
+    const after = await one.row();
+    expect(after.versions.map((v) => v.dropCode)).toEqual([null, 'worse:1', null]);
+    expect(after.stages.at(-1)?.shares).toEqual({ a: 7000, b: 0, c: 3000 });
+    const now = new Date();
+    await tick({ now });
+    expect(await one.row()).toMatchObject({ state: 'running', watchedUntil: confirmedAt(now) });
+  });
+
+  it('decide as they are now: a verdict that was kept before changes nothing', async () => {
+    const one = await running(await stand(t), fiveDays());
+    const keep = () => keepTenantVerdict(dbOf(), commitChange, SYSTEM, one.id, new Date());
+    await hand(one, 1, B_WINS);
+    await keep();
+    expect(await kept(one)).toMatchObject([{ state: 'winner', winner: 'b' }]);
+    await hand(one, 2, NOBODY_WINS);
+    const { rev } = await one.row();
+    await tick();
+    expect(await one.row()).toMatchObject({ state: 'running', rev });
+    expect(await one.inUse()).toBe('old');
+
+    // In use, the same: a worse figure that is no longer so sends nothing back.
+    await hand(one, 3, B_WINS);
+    await tick();
+    await hand(one, 4, [...B_WINS, ...B_WORSE_SINCE]);
+    await keep();
+    expect((await kept(one)).at(-1)).toMatchObject({ drop: [{ key: 'b', goal: 0 }] });
+    await hand(one, 5, B_WINS);
+    await tick();
+    expect(await one.row()).toMatchObject({ state: 'watching', winner: 'b' });
+    expect(await one.inUse()).toBe('new');
+  });
+
+  it('that change between the look and the apply put nothing into use', async () => {
+    const one = await running(await stand(t), fiveDays());
+    await hand(one, 1, B_WINS);
+    let isLate = true;
+    dbFaults.change = (change) => {
+      if (change.action !== 'experiments.applied') return change;
+      return {
+        ...change,
+        validate: async (tx) => {
+          if (isLate) {
+            isLate = false;
+            await hand(one, 2, NOBODY_WINS);
+          }
+          await change.validate(tx);
+        },
+      };
+    };
+    expect((await tick()).errors).toEqual([]);
+    expect(isLate).toBe(false);
+    expect(await one.row()).toMatchObject({ state: 'running', winner: null, rev: 2 });
+    expect(await one.inUse()).toBe('old');
+  });
+
+  it.each<[string, Partial<TestRow>, readonly Handed[]]>([
+    ['is missing', {}, []],
+    ['lacks a version', {}, B_WINS.filter(({ version }) => version !== 'a')],
+    ['is half handed in', HALF_HANDED_IN.test, HALF_HANDED_IN.rows],
+  ])('decide nothing while the report %s', async (_, over, rows) => {
+    const one = await running(await stand(t), fiveDays(over));
+    await plant(one, rows);
+    const now = new Date();
+    await tick({ now });
+    expect(await one.row()).toMatchObject({
+      ...{ state: 'running', rev: 2, watchedUntil: confirmedAt(now) },
+    });
+    await expect(one.use(AI)).rejects.toMatchObject({ code: 'no_winner' });
+    expect(await one.inUse()).toBe('old');
+  });
+
+  it('never name a version that was dropped since, however far it is ahead', async () => {
+    const kind = await stand(t);
+    const one = await running(kind, fiveDays());
+    await hand(one, 1, B_WINS);
+    await dropB(one);
+    const { rev, versions } = await one.row();
+    expect(versions[1]?.dropCode).toBe('price_floor');
+    await tick();
+    expect(await one.row()).toMatchObject({ state: 'running', rev });
+    expect(await one.inUse()).toBe('old');
+  });
+
+  it('that the rules refuse move nothing, before and after an apply, and nobody confirms', async () => {
+    const kind = await stand(t);
+    const bad = await running(kind, fiveDays());
+    await plant(bad, [chose('a', 200, 40), IMPOSSIBLE(1)]);
+    const won = await running(kind, fiveDays());
+    await hand(won, 1, B_WINS);
+    // Another try would hear the same, so the run does not fail for it.
+    expect((await tick()).errors).toEqual([]);
+    expect(await won.row()).toMatchObject({ state: 'watching', winner: 'b' });
+    await plant(won, [chose('a', 200, 100, 2), IMPOSSIBLE(2)]);
+    const before = [await bad.row(), await won.row()];
+    expect((await tick()).errors).toEqual([]);
+    // The confirmation too is as it was: after 3 hours everybody gets the old version.
+    expect([await bad.row(), await won.row()]).toEqual(before);
+    expect([await bad.inUse(), await won.inUse()]).toEqual(['old', 'new']);
+    await expect(bad.use(AI)).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it('put no winner into use whose split broke since the last verdict, and tell why it ended', async () => {
+    const stages = [{ no: 1, from: ago(5 * DAY), shares: { a: 5000, b: 5000, c: 0 } }];
+    const one = await running(await stand(t), fiveDays({ stages }));
+    await hand(one, 1, B_WINS.slice(0, 2));
+    // 240 to 160 of 400 that half of all should get: no run has counted them yet.
+    await plantPlanned(t, one.id, crowd('aaabb', 80, { from: new Date(Date.now() - DAY) }));
+    const report = () => tenantReportOf(dbOf(), one.id, new Date());
+    expect(await report()).toMatchObject({ verdict: 'winner', winner: 'b' });
+    await expect(one.use(AI)).rejects.toMatchObject({ code: 'no_winner' });
+    await tick();
+    expect(await one.row()).toMatchObject({ state: 'ended', outcome: 'broken' });
+    expect(await one.inUse()).toBe('old');
+    expect((await names(one)).filter((name) => name === 'split_counts')).toHaveLength(2);
+    expect(await report()).toMatchObject({ outcome: 'broken', verdict: 'broken' });
+  });
+
+  it('are read over the transaction of the apply: eight at once all end', async () => {
+    const kind = await stand(t);
+    const eight = await Promise.all(Array.from({ length: 8 }, () => running(kind, fiveDays())));
+    for (const one of eight) await hand(one, 1, B_WINS);
+    await Promise.all(eight.map((one) => one.use(AI)));
+    for (const one of eight) expect(await one.inUse()).toBe('new');
+  });
+
+  it('that a run measures itself decide in the same run', async () => {
+    const [goal] = fiveDays().goals as TestRow['goals'];
+    const units = crowd('ab', 200, { from: new Date(Date.now() - 3 * DAY), step: 0 });
+    // 40 of 200 of `a` and 100 of 200 of `b` chose.
+    const chosen = new Set([
+      ...units.filter(({ version }) => version === 'a').slice(0, 40),
+      ...units.filter(({ version }) => version === 'b').slice(0, 100),
+    ]);
+    const values = new Map(units.map((unit) => [unit.unit, chosen.has(unit) ? 1 : 0]));
+    const kind = await stand(t, {
+      measure: async (_read, _goal, list) =>
+        new Map(list.map(({ unit }) => [unit, values.get(unit) ?? null])),
+    });
+    const stages = [{ no: 1, from: ago(5 * DAY), shares: { a: 5000, b: 5000, c: 0 } }];
+    const one = await running(kind, fiveDays({ stages, goals: goal ? [goal] : [] }));
+    await plantPlanned(t, one.id, units);
+    expect((await tick({ steps: TENANT_TICK_STEPS })).errors).toEqual([]);
+    expect(await one.row()).toMatchObject({ state: 'watching', winner: 'b' });
+    expect(await one.inUse()).toBe('new');
+  });
+
+  it('that a kind handed in just before move the test in `tickTenantTest`, but not one that watches itself', async () => {
+    const one = await running(await stand(t), fiveDays());
+    const own = await running(
+      await stand(t, { watchedBy: 'kind' }),
+      fiveDays({ watchedBy: 'kind' }),
+    );
+    for (const test of [one, own]) await hand(test, 1, B_WINS);
+    const now = (test: Case, actor = SYSTEM) => tickTenantTest(dbOf(), actor, test.id, new Date());
+    // Asked by a staff member it would be a move of his.
+    expect(await now(one, actsAs(STAFF)[0])).toMatchObject({ state: 'running', winner: 'b' });
+    expect(await now(one)).toMatchObject({ state: 'watching' });
+    expect(await one.inUse()).toBe('new');
+    expect(await now(own)).toMatchObject({ state: 'running', winner: 'b' });
+    expect(await own.inUse()).toBe('old');
+    // While the platform is away nobody moves it, and the report is there all the same.
+    const later = await running(await stand(t), fiveDays());
+    await hand(later, 1, B_WINS);
+    dbFaults.unreadable = 'fails';
+    expect(await now(later)).toMatchObject({ state: 'running', verdict: 'winner' });
   });
 });

@@ -73,7 +73,7 @@ export async function applyVersion(
     by,
     read: readerOn(tx),
     policy: (lock) => policyIn(tx, kind.key, lock),
-    verdict: (id) => verdictOfTest(tx, id),
+    verdict: (id) => verdictOfTest(tx, id, now),
   });
   if (allowed.repeated !== null) return { applyId: allowed.repeated };
 

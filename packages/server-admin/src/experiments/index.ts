@@ -7,7 +7,10 @@ export {
   undoApply,
   waitForStaff,
 } from './apply.ts';
+export { baselineOf } from './baseline.ts';
 export { closeTenantTests } from './close.ts';
+export { dueUnitsStep, figuresMissingRule, verdictsStep } from './figures.ts';
+export { dueTests, measurePlatformSlice } from './measure.ts';
 export {
   type KindPolicyRow,
   type LimitHistoryRow,
@@ -17,9 +20,17 @@ export {
   saveLimits,
   setMode,
 } from './policy.ts';
+export {
+  figuresOf,
+  keepVerdict,
+  openForVerdict,
+  reportAndFigures,
+  reportOf,
+} from './report.ts';
 export { noteStaffRead } from './staff-read.ts';
 export {
   createPlatformTest,
+  forecastAhead,
   readPlatformTest,
   replacePlatformDraft,
   setPlatformShares,
@@ -27,5 +38,6 @@ export {
   stopPlatformTest,
 } from './store.ts';
 export { experimentsPart, PLATFORM_TICK_STEPS, type PlatformTickStep } from './tick.ts';
+export { putPlatformTotals } from './totals.ts';
 export { verdictOfTest } from './verdict.ts';
 export { watchPlatformTest } from './watch.ts';

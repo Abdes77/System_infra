@@ -32,9 +32,22 @@
 //   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
 //   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
 // Invoices and credit balance (the service credits of T11C):
-//   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
-//        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
+//   GET  /v1/invoices?customer=&subscription=&status=&created[gte]=&created[lt]=&limit=&starting_after=
+//        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer`, and an unknown
+//        `subscription` that no invoice names, answers 404
 //        `resource_missing`. Every invoice is kept, those of "Pay" and renewals too.
+// Reading revenue (TAB2). Lists take `limit` (10, at most 100), `starting_after` and answer
+// `has_more`; an unknown id answers 404 `resource_missing` (in a filter too, when nothing matches):
+//   GET  /v1/invoices/:id   the invoice with its first ten lines and `has_more`
+//   GET  /v1/invoices/:id/lines                        all lines, in the invoice's order
+//   GET  /v1/invoice_payments?invoice=&payment[type]=&payment[payment_intent]=&status=
+//   GET  /v1/charges/:id
+//   GET  /v1/refunds?charge=&payment_intent=&created[...]=      GET /v1/refunds/:id
+//   GET  /v1/disputes?charge=&created[...]=                     GET /v1/disputes/:id
+//   GET  /v1/events?types[]=&type=&created[...]=       newest first, the whole events, also those
+//        nobody received
+//   Every paid invoice the stand-in makes, when more than 0 was paid, gets a payment intent, a
+//   charge and an `invoice_payment`.
 //   POST /v1/customers/:id/balance_transactions (amount, currency, description, metadata[...])
 //   GET  /v1/customers/:id/balance_transactions?limit=&starting_after=   newest first
 //        moves `customer.balance` (negative = credit); the first sets `customer.currency`, another
@@ -54,7 +67,19 @@
 //        customer.subscription.updated; answers `{ subscription, invoice }`
 //   POST /mock/prices {lookup_key, unit_amount, currency?='eur', interval?='month'}   adds a
 //        price (the stand-in starts with the `standard` price only); answers the price
-//   GET  /mock/events                                  the events sent so far
+//   GET  /mock/events                                  the events sent so far (id, type, status)
+//   POST /mock/objects {invoices?, lines?, invoice_payments?, charges?, refunds?, disputes?,
+//        events?}   plants whole Stripe objects as given (by id; again replaces); `lines` is a list
+//        of line items that name their `invoice`, or an object of such lists by invoice id;
+//        answers how many of each were planted
+//   POST /mock/refunds {invoice, amount?=all left, status?='succeeded', notify?}   a refund of the
+//        invoice's charge; marks the charge; `charge.refunded`; answers the refund
+//   POST /mock/refunds/:id {status, notify?}   `refund.updated`, for `failed` also `refund.failed`
+//   POST /mock/disputes {invoice, amount?, outcome: 'withdrawn'|'reinstated', notify?}
+//        'withdrawn' opens a dispute (amount: default all left) with a balance transaction below 0,
+//        `charge.dispute.funds_withdrawn`; 'reinstated' gives the funds of the invoice's withdrawn
+//        dispute back (above 0, status `won`), `charge.dispute.funds_reinstated`; answers the dispute
+//   With `notify: false` the event is kept for GET /v1/events and not sent.
 //   POST /mock/invoices {customer, currency, amount_excluding_tax, tax?, status?='paid',
 //                        created?=now, period_days?=30}   plants one invoice, answers it
 //
@@ -93,6 +118,11 @@ export const FIXTURE_TYPES = [
   'customer.subscription.deleted',
   'invoice.paid',
   'invoice.payment_failed',
+  'charge.refunded',
+  'refund.updated',
+  'refund.failed',
+  'charge.dispute.funds_withdrawn',
+  'charge.dispute.funds_reinstated',
 ];
 
 /** The recorded event of a type, as stored in ./fixtures. */
@@ -202,8 +232,16 @@ export async function startStripeMock(options = {}) {
     idempotency: new Map(),
     /** Proration lines waiting for the next invoice, by subscription id (`create_prorations`). */
     pending: new Map(),
-    /** Every event sent: `{ id, type, status }` (status: the webhook's HTTP answer or null). */
+    /** Planted lines by id (POST /mock/objects); made invoices keep theirs on the invoice. */
+    lines: new Map(),
+    invoicePayments: new Map(),
+    charges: new Map(),
+    refunds: new Map(),
+    disputes: new Map(),
+    /** Every event sent: `{ id, type, status, event }` (status: the webhook's HTTP answer or null). */
     events: [],
+    /** Every event Stripe would list, by id: those sent, those not sent and those planted. */
+    eventLog: new Map(),
   };
   const standard = clone(fixture('customer.subscription.created').data.object.items.data[0].price);
   state.prices.set(standard.id, standard);
@@ -237,9 +275,16 @@ export async function startStripeMock(options = {}) {
     });
   }
 
+  /** Builds one event and keeps it, as Stripe keeps also events nobody received. */
+  function keepEvent(type, object, previous) {
+    const event = buildEvent(type, object, previous);
+    state.eventLog.set(event.id, event);
+    return event;
+  }
+
   /** Builds, signs and delivers one event; resolves once the webhook answered. */
   async function send(type, object, previous) {
-    const event = buildEvent(type, object, previous);
+    const event = keepEvent(type, object, previous);
     const payload = JSON.stringify(event);
     const headers = {
       'content-type': 'application/json; charset=utf-8',
@@ -247,9 +292,91 @@ export async function startStripeMock(options = {}) {
       'user-agent': 'Stripe/1.0 (+https://stripe.com/docs/webhooks)',
     };
     const { status } = await post(payload, headers);
-    state.events.push({ id: event.id, type, status });
+    state.events.push({ id: event.id, type, status, event });
     log(`stripe-mock: ${type} ${event.id} -> ${status ?? 'not delivered'}`);
     return { event, status };
+  }
+
+  /** Sends the event, or with `notify: false` only keeps it. */
+  async function emit(type, object, notify) {
+    if (notify === false) keepEvent(type, object);
+    else await send(type, object);
+  }
+
+  /** What Stripe writes on an invoice's way to `paid`. */
+  const transitions = (finalizedAt, paidAt) => ({
+    finalized_at: finalizedAt,
+    marked_uncollectible_at: null,
+    paid_at: paidAt,
+    voided_at: null,
+  });
+
+  /** A paid invoice with money paid gets its payment intent, charge and invoice payment. */
+  function settle(invoice) {
+    const amount = invoice.amount_paid;
+    if (invoice.status !== 'paid' || !(amount > 0)) return;
+    const at = invoice.status_transitions.paid_at;
+    const intent = mockId('pi');
+    const charge = {
+      id: mockId('ch'),
+      object: 'charge',
+      amount,
+      amount_captured: amount,
+      amount_refunded: 0,
+      application: null,
+      application_fee: null,
+      application_fee_amount: null,
+      balance_transaction: mockId('txn'),
+      billing_details: { address: null, email: null, name: null, phone: null, tax_id: null },
+      calculated_statement_descriptor: null,
+      captured: true,
+      created: at,
+      currency: invoice.currency,
+      customer: invoice.customer,
+      description: null,
+      disputed: false,
+      failure_balance_transaction: null,
+      failure_code: null,
+      failure_message: null,
+      fraud_details: null,
+      livemode: false,
+      metadata: {},
+      on_behalf_of: null,
+      outcome: null,
+      paid: true,
+      payment_intent: intent,
+      payment_method: null,
+      payment_method_details: null,
+      receipt_email: null,
+      receipt_number: null,
+      receipt_url: null,
+      refunded: false,
+      review: null,
+      shipping: null,
+      source: null,
+      source_transfer: null,
+      statement_descriptor: null,
+      statement_descriptor_suffix: null,
+      status: 'succeeded',
+      transfer_data: null,
+      transfer_group: null,
+    };
+    const payment = {
+      id: mockId('inpay'),
+      object: 'invoice_payment',
+      amount_paid: amount,
+      amount_requested: amount,
+      created: at,
+      currency: invoice.currency,
+      invoice: invoice.id,
+      is_default: true,
+      livemode: false,
+      payment: { type: 'payment_intent', payment_intent: intent },
+      status: 'paid',
+      status_transitions: { canceled_at: null, paid_at: at },
+    };
+    state.charges.set(charge.id, charge);
+    state.invoicePayments.set(payment.id, payment);
   }
 
   function subscriptionOf(id) {
@@ -279,6 +406,7 @@ export async function startStripeMock(options = {}) {
       period_start: item.current_period_start,
       period_end: item.current_period_start,
     });
+    invoice.status_transitions = transitions(invoice.created, paid ? invoice.created : null);
     invoice.parent.subscription_details = { metadata: clone(sub.metadata), subscription: sub.id };
     const line = invoice.lines.data[0];
     Object.assign(line, {
@@ -456,6 +584,9 @@ export async function startStripeMock(options = {}) {
       period_end: at,
       next_payment_attempt: preview ? at : null,
     });
+    invoice.status_transitions = preview
+      ? transitions(null, null)
+      : transitions(invoice.created, invoice.created);
     invoice.parent.subscription_details = { metadata: clone(sub.metadata), subscription: sub.id };
     invoice.lines = {
       object: 'list',
@@ -469,6 +600,7 @@ export async function startStripeMock(options = {}) {
       // A credit balance pays a positive total first, as Stripe applies it at finalization.
       if (total < 0) creditCustomer(sub.customer, total, invoice);
       else useBalance(invoice);
+      settle(invoice);
     }
     return invoice;
   }
@@ -623,6 +755,7 @@ export async function startStripeMock(options = {}) {
     invoice.billing_reason = 'subscription_cycle';
     addPending(sub, invoice);
     useBalance(invoice);
+    settle(invoice);
     sub.status = failed ? 'past_due' : 'active';
     await send(failed ? 'invoice.payment_failed' : 'invoice.paid', invoice);
     await send('customer.subscription.updated', sub, previous);
@@ -722,8 +855,11 @@ export async function startStripeMock(options = {}) {
     return customer;
   }
 
-  /** Stripe's list paging: newest first (equal times: the later made first), `limit`, `starting_after`. */
-  function listPage(items, params, url, label) {
+  /**
+   * Stripe's list paging: newest first (equal times: the later made first), `limit`,
+   * `starting_after`. `ordered` items (invoice lines, which have no time) keep their order.
+   */
+  function listPage(items, params, url, label, ordered = false) {
     let limit = 10;
     if (params.limit !== undefined) {
       limit = Number(params.limit);
@@ -731,9 +867,8 @@ export async function startStripeMock(options = {}) {
         throw badRequest('Invalid limit: it must be an integer between 1 and 100.', 'limit');
       }
     }
-    const sorted = items
-      .map((item, i) => ({ item, i }))
-      .sort((a, b) => b.item.created - a.item.created || b.i - a.i);
+    const sorted = items.map((item, i) => ({ item, i }));
+    if (!ordered) sorted.sort((a, b) => b.item.created - a.item.created || b.i - a.i);
     let start = 0;
     if (params.starting_after !== undefined) {
       const at = sorted.findIndex((e) => e.item.id === params.starting_after);
@@ -744,21 +879,301 @@ export async function startStripeMock(options = {}) {
     return { object: 'list', data, has_more: start + limit < sorted.length, url };
   }
 
-  function listInvoices(params) {
-    if (params.customer !== undefined) customerOf(params.customer);
+  /** The `created[gte|gt|lte|lt]` filter of a list. */
+  function createdWithin(params) {
     const created = params.created ?? {};
     const bound = (name) => (created[name] === undefined ? null : Number(created[name]));
     const [gte, gt, lte, lt] = ['gte', 'gt', 'lte', 'lt'].map(bound);
+    return (item) =>
+      (gte === null || item.created >= gte) &&
+      (gt === null || item.created > gt) &&
+      (lte === null || item.created <= lte) &&
+      (lt === null || item.created < lt);
+  }
+
+  function listInvoices(params) {
+    if (params.customer !== undefined) customerOf(params.customer);
+    const within = createdWithin(params);
     const items = [...state.invoices.values()].filter(
       (inv) =>
         (params.customer === undefined || inv.customer === params.customer) &&
+        (params.subscription === undefined ||
+          inv.parent?.subscription_details?.subscription === params.subscription) &&
         (params.status === undefined || inv.status === params.status) &&
-        (gte === null || inv.created >= gte) &&
-        (gt === null || inv.created > gt) &&
-        (lte === null || inv.created <= lte) &&
-        (lt === null || inv.created < lt),
+        within(inv),
     );
-    return listPage(items, params, '/v1/invoices', 'invoice');
+    const named = [['subscription', state.subscriptions]];
+    const page = listBy(items, params, '/v1/invoices', 'invoice', named);
+    return { ...page, data: page.data.map(invoiceView) };
+  }
+
+  // ---- Reading revenue: invoice lines, payments, charges, refunds, disputes, events (TAB2) ----
+
+  /** An invoice object as Stripe answers it: with its first ten lines only. */
+  function invoiceView(invoice) {
+    const lines = invoice.lines;
+    if (!(lines?.data.length > 10)) return invoice;
+    return { ...invoice, lines: { ...lines, data: lines.data.slice(0, 10), has_more: true } };
+  }
+
+  function objectOf(map, id, label) {
+    const found = map.get(id);
+    if (!found) throw missing(`No such ${label}: '${id}'`, 'id');
+    return found;
+  }
+
+  /** The invoice's own lines, then the planted ones; a planted line replaces one of its id. */
+  function listLines(invoiceId, params) {
+    const invoice = objectOf(state.invoices, invoiceId, 'invoice');
+    const byId = new Map((invoice.lines?.data ?? []).map((line) => [line.id, line]));
+    for (const line of state.lines.values()) {
+      if (line.invoice === invoiceId) byId.set(line.id, line);
+    }
+    const url = `/v1/invoices/${invoiceId}/lines`;
+    return listPage([...byId.values()], params, url, 'line item', true);
+  }
+
+  /** A list filtered by an object's id: an id that neither exists nor matches is refused. */
+  function listBy(items, params, url, label, named) {
+    if (items.length === 0) {
+      for (const [name, map] of named) {
+        if (params[name] !== undefined) objectOf(map, params[name], name);
+      }
+    }
+    return listPage(items, params, url, label);
+  }
+
+  function listInvoicePayments(params) {
+    const { type, payment_intent: intent } = params.payment ?? {};
+    const items = [...state.invoicePayments.values()].filter(
+      (p) =>
+        (params.invoice === undefined || p.invoice === params.invoice) &&
+        (params.status === undefined || p.status === params.status) &&
+        (type === undefined || p.payment.type === type) &&
+        (intent === undefined || p.payment.payment_intent === intent),
+    );
+    const named = [['invoice', state.invoices]];
+    return listBy(items, params, '/v1/invoice_payments', 'invoice payment', named);
+  }
+
+  function listRefunds(params) {
+    const within = createdWithin(params);
+    const items = [...state.refunds.values()].filter(
+      (r) =>
+        (params.charge === undefined || r.charge === params.charge) &&
+        (params.payment_intent === undefined || r.payment_intent === params.payment_intent) &&
+        within(r),
+    );
+    return listBy(items, params, '/v1/refunds', 'refund', [['charge', state.charges]]);
+  }
+
+  function listDisputes(params) {
+    const within = createdWithin(params);
+    const items = [...state.disputes.values()].filter(
+      (d) => (params.charge === undefined || d.charge === params.charge) && within(d),
+    );
+    return listBy(items, params, '/v1/disputes', 'dispute', [['charge', state.charges]]);
+  }
+
+  function listEvents(params) {
+    const within = createdWithin(params);
+    const items = [...state.eventLog.values()].filter(
+      (e) =>
+        (params.types === undefined || params.types.includes(e.type)) &&
+        (params.type === undefined || e.type === params.type) &&
+        within(e),
+    );
+    return listPage(items, params, '/v1/events', 'event');
+  }
+
+  /** POST /mock/objects: whole objects, kept as given. */
+  function plantObjects(input) {
+    const maps = {
+      invoices: state.invoices,
+      lines: state.lines,
+      invoice_payments: state.invoicePayments,
+      charges: state.charges,
+      refunds: state.refunds,
+      disputes: state.disputes,
+      events: state.eventLog,
+    };
+    // Everything is checked before anything is planted.
+    const planted = Object.entries(input).map(([kind, given]) => {
+      if (!Object.hasOwn(maps, kind)) throw badRequest(`Unknown kind of object: ${kind}`, kind);
+      const list =
+        kind === 'lines' && !Array.isArray(given)
+          ? Object.entries(given).flatMap(([invoice, lines]) =>
+              lines.map((line) => ({ ...line, invoice })),
+            )
+          : given;
+      if (!Array.isArray(list) || list.some((o) => typeof o?.id !== 'string')) {
+        throw badRequest(`${kind} must be a list of objects with an id.`, kind);
+      }
+      return [kind, list];
+    });
+    for (const [kind, list] of planted) for (const o of list) maps[kind].set(o.id, o);
+    return Object.fromEntries(planted.map(([kind, list]) => [kind, list.length]));
+  }
+
+  /** The charge that paid the invoice. */
+  function chargeFor(invoiceId) {
+    objectOf(state.invoices, invoiceId, 'invoice');
+    for (const p of state.invoicePayments.values()) {
+      if (p.invoice !== invoiceId || p.status !== 'paid') continue;
+      const charge =
+        p.payment.type === 'charge'
+          ? state.charges.get(p.payment.charge)
+          : [...state.charges.values()].find(
+              (c) => c.payment_intent && c.payment_intent === p.payment.payment_intent,
+            );
+      if (charge) return charge;
+    }
+    throw badRequest(`The invoice '${invoiceId}' has no charge.`, 'invoice');
+  }
+
+  /** `input.amount`, else `fallback`: a whole number from 1 to `most`. */
+  function amountOf(input, fallback, most) {
+    const amount = input.amount ?? fallback;
+    if (!Number.isInteger(amount) || amount < 1 || amount > most) {
+      throw badRequest(`amount must be an integer from 1 to ${most}.`, 'amount');
+    }
+    return amount;
+  }
+
+  const REFUND_STATUSES = ['pending', 'requires_action', 'succeeded', 'failed', 'canceled'];
+  /** What a refund in this status counts in `charge.amount_refunded`. */
+  const refunded = (refund) => (['failed', 'canceled'].includes(refund.status) ? 0 : refund.amount);
+
+  function markRefunded(charge, change) {
+    charge.amount_refunded += change;
+    charge.refunded = charge.amount_refunded >= charge.amount;
+  }
+
+  function refundStatus(status) {
+    if (!REFUND_STATUSES.includes(status)) throw badRequest(`Invalid status: ${status}`, 'status');
+    return status;
+  }
+
+  async function makeRefund(input) {
+    const charge = chargeFor(input.invoice);
+    const status = refundStatus(input.status ?? 'succeeded');
+    const left = charge.amount - charge.amount_refunded;
+    const refund = {
+      id: mockId('re'),
+      object: 'refund',
+      amount: amountOf(input, left, left),
+      application: null,
+      balance_transaction: status === 'succeeded' ? mockId('txn') : null,
+      charge: charge.id,
+      created: now(),
+      currency: charge.currency,
+      customer: charge.customer,
+      customer_account: null,
+      metadata: {},
+      payment_intent: charge.payment_intent,
+      payment_method: null,
+      reason: 'requested_by_customer',
+      receipt_number: null,
+      source_transfer_reversal: null,
+      status,
+      transfer_reversal: null,
+    };
+    state.refunds.set(refund.id, refund);
+    markRefunded(charge, refunded(refund));
+    await emit('charge.refunded', charge, input.notify);
+    return refund;
+  }
+
+  async function changeRefund(id, input) {
+    const refund = objectOf(state.refunds, id, 'refund');
+    const status = refundStatus(input.status);
+    const before = refunded(refund);
+    refund.status = status;
+    const charge = state.charges.get(refund.charge);
+    if (charge) markRefunded(charge, refunded(refund) - before);
+    await emit('refund.updated', refund, input.notify);
+    if (status === 'failed') await emit('refund.failed', refund, input.notify);
+    return refund;
+  }
+
+  /** The balance transaction of a dispute: below 0 the funds are taken, above 0 given back. */
+  function disputeMove(dispute, amount) {
+    const at = now();
+    return {
+      id: mockId('txn'),
+      object: 'balance_transaction',
+      amount,
+      available_on: at,
+      balance_type: 'payments',
+      created: at,
+      currency: dispute.currency,
+      description: null,
+      exchange_rate: null,
+      fee: 0,
+      fee_details: [],
+      net: amount,
+      reporting_category: amount < 0 ? 'dispute' : 'dispute_reversal',
+      source: dispute.id,
+      status: 'available',
+      type: 'adjustment',
+    };
+  }
+
+  function openDispute(charge, amount) {
+    const dispute = {
+      id: mockId('du'),
+      object: 'dispute',
+      amount,
+      balance_transactions: [],
+      charge: charge.id,
+      created: now(),
+      currency: charge.currency,
+      enhanced_eligibility_types: [],
+      evidence: clone(fixture('charge.dispute.funds_withdrawn').data.object.evidence),
+      evidence_details: {
+        due_by: null,
+        enhanced_eligibility: {},
+        has_evidence: false,
+        past_due: false,
+        submission_count: 0,
+        submission_method: 'not_submitted',
+      },
+      intended_submission_method: null,
+      is_charge_refundable: false,
+      livemode: false,
+      metadata: {},
+      payment_intent: charge.payment_intent,
+      reason: 'general',
+      status: 'needs_response',
+    };
+    dispute.balance_transactions.push(disputeMove(dispute, -amount));
+    state.disputes.set(dispute.id, dispute);
+    charge.disputed = true;
+    return dispute;
+  }
+
+  async function makeDispute(input) {
+    const charge = chargeFor(input.invoice);
+    if (input.outcome === 'withdrawn') {
+      const left = charge.amount - charge.amount_refunded;
+      const dispute = openDispute(charge, amountOf(input, left, charge.amount));
+      await emit('charge.dispute.funds_withdrawn', dispute, input.notify);
+      return dispute;
+    }
+    if (input.outcome !== 'reinstated') {
+      throw badRequest('outcome must be "withdrawn" or "reinstated"', 'outcome');
+    }
+    const open = [...state.disputes.values()].findLast(
+      (d) =>
+        d.charge === charge.id &&
+        d.balance_transactions.some((t) => t.amount < 0) &&
+        !d.balance_transactions.some((t) => t.amount > 0),
+    );
+    if (!open) throw badRequest('No dispute of this invoice has funds withdrawn.', 'invoice');
+    open.balance_transactions.push(disputeMove(open, amountOf(input, open.amount, open.amount)));
+    open.status = 'won';
+    await emit('charge.dispute.funds_reinstated', open, input.notify);
+    return open;
   }
 
   /** GET /v1/subscriptions: Stripe leaves `canceled` ones out unless `status` names them or is `all`. */
@@ -880,7 +1295,9 @@ export async function startStripeMock(options = {}) {
       parent: null,
       lines: { object: 'list', data: [line], has_more: false, url: `/v1/invoices/${id}/lines` },
     });
+    invoice.status_transitions = transitions(created, paid ? created : null);
     state.invoices.set(id, invoice);
+    settle(invoice);
     return invoice;
   }
 
@@ -952,6 +1369,7 @@ export async function startStripeMock(options = {}) {
     state.subscriptions.set(subId, sub);
     // A trial's first invoice is zero; Stripe charges at the trial's end.
     const invoice = invoiceFor(sub, 'invoice.paid', trialDays ? 0 : undefined);
+    settle(invoice);
     Object.assign(session, {
       status: 'complete',
       // Stripe's answer for a session whose payment is delayed to the trial's end.
@@ -988,6 +1406,7 @@ export async function startStripeMock(options = {}) {
     const invoice = invoiceFor(sub, failed ? 'invoice.payment_failed' : 'invoice.paid');
     addPending(sub, invoice);
     useBalance(invoice);
+    settle(invoice);
     const status = failed ? 'past_due' : 'active';
     const previous = sub.status === status ? null : { status: sub.status };
     sub.status = status;
@@ -1207,6 +1626,22 @@ export async function startStripeMock(options = {}) {
     if (req.method === 'GET' && path === '/v1/invoices') {
       return json(res, 200, listInvoices(params));
     }
+    m = req.method === 'GET' ? path.match(/^\/v1\/invoices\/([^/]+)(\/lines)?$/) : null;
+    if (m) {
+      if (m[2]) return json(res, 200, listLines(m[1], params));
+      return json(res, 200, invoiceView(objectOf(state.invoices, m[1], 'invoice')));
+    }
+    if (req.method === 'GET') {
+      const lists = {
+        '/v1/invoice_payments': listInvoicePayments,
+        '/v1/refunds': listRefunds,
+        '/v1/disputes': listDisputes,
+        '/v1/events': listEvents,
+      };
+      if (Object.hasOwn(lists, path)) return json(res, 200, lists[path](params));
+      m = path.match(/^\/v1\/(charges|refunds|disputes)\/([^/]+)$/);
+      if (m) return json(res, 200, objectOf(state[m[1]], m[2], m[1].slice(0, -1)));
+    }
     m = path.match(/^\/v1\/customers\/([^/]+)\/balance_transactions$/);
     if (m && req.method === 'POST') {
       const answer = idempotent(req, params, path, () => createBalanceTransaction(m[1], params));
@@ -1345,7 +1780,18 @@ export async function startStripeMock(options = {}) {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       return json(res, 200, plantInvoice(body ? JSON.parse(body) : {}));
     }
-    if (req.method === 'GET' && path === '/mock/events') return json(res, 200, state.events);
+    m = path.match(/^\/mock\/(objects|refunds|disputes)(?:\/([^/]+))?$/);
+    if (m && (!m[2] || m[1] === 'refunds')) {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      const input = body ? JSON.parse(body) : {};
+      if (m[1] === 'objects') return json(res, 200, plantObjects(input));
+      if (m[1] === 'disputes') return json(res, 200, await makeDispute(input));
+      return json(res, 200, m[2] ? await changeRefund(m[2], input) : await makeRefund(input));
+    }
+    if (req.method === 'GET' && path === '/mock/events') {
+      const sent = state.events.map(({ id, type, status }) => ({ id, type, status }));
+      return json(res, 200, sent);
+    }
     if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true });
     return html(res, 404, page('Not found', '<h1>Not found</h1>'));
   }

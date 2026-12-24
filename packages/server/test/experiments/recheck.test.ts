@@ -145,7 +145,8 @@ describe('beside the other steps', () => {
   it('drops the version also when the platform takes no index row, and leaves codes only', async () => {
     const kind = pricedKind('tenant');
     const limitsRev = await saveList(kind, { price_floor: 500 });
-    const id = await plantTest(t, { kind, limitsRev, versions: priced({}, CHEAP) });
+    // The third version stays: without a challenger the figures of the same run would end the test.
+    const id = await plantTest(t, { kind, limitsRev, versions: priced({}, CHEAP, {}) });
     await saveList(kind, { price_floor: 800 });
     dbFaults.indexPut = async () => {
       throw new Error('the platform is away');
@@ -166,6 +167,12 @@ describe('beside the other steps', () => {
       [t.tenantId],
     );
     expect(audits).toEqual([
+      // The step `figures` runs before.
+      {
+        action: 'experiments.verdict',
+        object_id: id,
+        detail: { state: 'too_early', winner: null },
+      },
       {
         action: 'experiments.recheck',
         object_id: id,

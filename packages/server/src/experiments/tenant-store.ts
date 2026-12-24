@@ -19,6 +19,7 @@ import {
 import { newId } from '@erp/db/id';
 import type { Json, Outcome, Stage, TestInput } from '@erp/experiments';
 import { endOfTest } from './apply-fns.ts';
+import type { StoredForecast } from './baseline.ts';
 import { type By, byOfActor, type SystemOrigin } from './by.ts';
 import { ExperimentError } from './errors.ts';
 import { type Confirm, type GateRun, stageGate, startGate } from './gates.ts';
@@ -37,7 +38,9 @@ import {
 } from './moves.ts';
 import { policyOf, tenantOff } from './policy.ts';
 import { columnsOf, isTestId, TEST_COLUMNS, type TestRow, testRowOf } from './row.ts';
+import { startForecast } from './start-forecast.ts';
 import { endOfUse, standingApply } from './tenant-applies.ts';
+import { tenantBaselineOf } from './tenant-baseline.ts';
 
 const SCOPE = 'tenant';
 
@@ -67,7 +70,8 @@ export function mustBeAllowed(actor: Actor): void {
 
 const isTaken = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === '23505';
 
-async function find(
+/** One test, or null; `lock` is `for update` or `for share`, held until the transaction ends. */
+export async function findTenantTest(
   conn: SqlRunner,
   tenantId: string,
   testId: string,
@@ -84,7 +88,7 @@ async function find(
 
 /** The test with its row locked until the change ends. For this folder only. */
 export async function locked(tx: SqlRunner, tenantId: string, testId: string): Promise<TestRow> {
-  const row = await find(tx, tenantId, testId, 'for update');
+  const row = await findTenantTest(tx, tenantId, testId, 'for update');
   if (!row) throw new ExperimentError('not_found');
   return row;
 }
@@ -98,7 +102,7 @@ export async function lockedForUse(
   tenantId: string,
   testId: string,
 ): Promise<TestRow> {
-  const seen = await find(tx, tenantId, testId);
+  const seen = await findTenantTest(tx, tenantId, testId);
   if (!seen) throw new ExperimentError('not_found');
   await lockSubject(tx, seen, tenantId);
   const row = await locked(tx, tenantId, testId);
@@ -389,6 +393,32 @@ export async function replaceTenantDraft(
 }
 
 /**
+ * The forecast of a start, read before its change: the change then waits for no other connection and
+ * its time limit is not used up. The change starts a row of the same `rev`, so of the same goals and
+ * shares. For a draft that cannot start nothing is read; why it cannot is said under the lock.
+ */
+async function forecastAhead(
+  db: TenantDb,
+  actor: Actor,
+  testId: string,
+  confirm: Confirm | undefined,
+  now: Date,
+): Promise<StoredForecast | null> {
+  mustBeAllowed(actor);
+  const draft = await readTenantTest(db, testId);
+  if (!draft) return null;
+  try {
+    startQuestion(draft, SCOPE, confirm);
+  } catch (error) {
+    if (error instanceof ExperimentError) return null;
+    throw error;
+  }
+  return startForecast(draft, now, (goal) =>
+    tenantBaselineOf(db, draft.kind, draft.subject, { now, goal }),
+  );
+}
+
+/**
  * Starts a draft. `opts.rev` is the rev the caller saw and is needed for every start: without it
  * `invalid` (path `rev`), another one `changed_since`. The subject is locked before the row, so that
  * nothing of it is put into use or taken back while the gate looks at it.
@@ -404,13 +434,15 @@ export async function startTenantTest(
   const by = byOfActor(actor, opts.by);
   // No kind of a tenant confirms amounts.
   const confirm: Confirm | undefined = rev === undefined ? undefined : { codes: [], rev };
+  const forecast = await forecastAhead(db, actor, testId, confirm, now);
   await commitMove(db, actor, 'start', testObject(testId), async (tx) => {
     const row = await lockedForUse(tx, tenantId, testId);
     const question = startQuestion(row, SCOPE, confirm);
     const run = { ...gateRun(tx, tenantId, row.kind, by), ...(confirm ? { confirm } : {}) };
     const answer = await startGate(question, run);
     const move = startMove(row, question, answer, by, now);
-    return { before: row, write: () => ({ moves: [move] }) };
+    const set = { ...move.set, forecast: forecast && { ...forecast } };
+    return { before: row, write: () => ({ moves: [{ ...move, set }] }) };
   });
 }
 
@@ -504,5 +536,5 @@ export async function stopTenantTest(
 
 /** One test, or null. */
 export function readTenantTest(db: TenantDb, testId: string): Promise<TestRow | null> {
-  return db.read((tx) => find(tx, db.tenantId, testId));
+  return db.read((tx) => findTenantTest(tx, db.tenantId, testId));
 }

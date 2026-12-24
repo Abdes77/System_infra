@@ -20,6 +20,7 @@ import type { By } from './by.ts';
 import { ExperimentError } from './errors.ts';
 import type { Confirm, GateAnswer, GateTest } from './gates.ts';
 import { type TestKind, testKind } from './kinds.ts';
+import { badGoalKeys } from './reading.ts';
 import { isOpen, type TestRow } from './row.ts';
 
 type Issue = { path: string; code: string };
@@ -307,6 +308,15 @@ export function replaceMove(
   };
 }
 
+/** Refuses goals whose key leaves no room for the names of their further totals. */
+function mustBeMeasurable(goals: readonly Goal[]): void {
+  const bad = new Set(badGoalKeys(goals));
+  const issues = goals.flatMap(({ key }, i) =>
+    bad.has(key) ? [{ path: `goals[${i}].key`, code: 'format' }] : [],
+  );
+  if (issues.length > 0) throw invalid(...issues);
+}
+
 /** Before the gate: may this draft start, for a caller who saw `confirm.rev`? The gate's question. */
 export function startQuestion(row: TestRow, scope: Scope, confirm: Confirm | undefined): GateTest {
   if (typeof confirm?.rev !== 'number') throw invalid({ path: 'rev', code: 'required' });
@@ -314,6 +324,7 @@ export function startQuestion(row: TestRow, scope: Scope, confirm: Confirm | und
   if (row.rev !== confirm.rev) throw new ExperimentError('changed_since');
   // The kind may be another one than when the draft was written.
   const { delivery, watchedBy } = checkedKind(scope, inputOf(row, newestStage(row).shares));
+  mustBeMeasurable(row.goals);
   return { ...gateTestOf(row, scope), delivery, watchedBy };
 }
 

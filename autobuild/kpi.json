@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2590 cases, 0 failed; tenant tables covered 99 of 99; tenant procedures covered 225 of 225; tenant jobs covered 50 of 50"
+    "detail": "2628 cases, 0 failed; tenant tables covered 100 of 100; tenant procedures covered 225 of 225; tenant jobs covered 50 of 50"
   },
   "K2": {
     "value": 100,
@@ -157,16 +157,16 @@
     "detail": "19 of 19 quality cases pass; at least 10 required"
   },
   "KB1": {
-    "value": 30.82,
+    "value": 30.41,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.8 s, customer.subscription.updated -> features 30.82 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.39 s, customer.subscription.updated -> features 30.41 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
     "target": "100% of the stage matrix, states, staff matrix and billing-role cases",
     "pass": true,
-    "detail": "497 of 497 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 342/342, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 497/497"
+    "detail": "473 of 473 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 318/318, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 473/473"
   },
   "KB3": {
     "value": {
@@ -180,7 +180,7 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 31533 (4 sent, 4 open), 31587 (12 sent, 4 open), 31636 (12 sent, 8 open), 31683 (20 sent, 4 open), 31730 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.21 s (signup.start, code, signup.verify, hand-off), provisioning 0.14 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 14993 (8 sent, 4 open), 15175 (4 sent, 4 open), 15258 (4 sent, 4 open), 15371 (4 sent, 4 open), 15408 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.09 s (signup.start, code, signup.verify, hand-off), provisioning 0.07 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
   "KF3": {
     "value": 0,
@@ -194,6 +194,12 @@
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
   },
+  "KTB10": {
+    "value": 0,
+    "target": "stored revenue and counted value equal the generated ones to the minor unit in 1,000 histories",
+    "pass": true,
+    "detail": "0 of 1000 histories (seeds 1 to 1000) differ; 75487 rows (webhook 62591, daily reading 12347, before a deletion 549) and 3804 values compared; 200 deliveries cut off; one history p50 531 ms, p95 1155 ms; whole run 61 s"
+  },
   "KTB5": {
     "value": 14.49,
     "target": "wrong winner and wrongly worse each <= 3.5 % in every row of equal versions; dropped by any of four goals <= 3.75 % (guard goals of which one is \"more is better\"); half again as good found >= 95 %; sound split called broken <= 0.5 %; lead shown within 2 % of the true lead; largest tenth pays 40 % less (limit of the method, not a pass of it): winner <= 16.0, 8.3, 6.2 % and apply <= 8.9, 2.8, 2.6 % at sigma 1, 1.5, 2; under 300 s",
@@ -204,19 +210,25 @@
     "value": 0,
     "target": "0 of 100,000 histories break a rule; every event, why and do occurs; under 60 s",
     "pass": true,
-    "detail": "0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,884, off 26,296, returning 13,893, not_taking_part 112,476, paused 138,048, dropped 18,907, refused 24,631, drawn 176,924, none_allowed 25,681; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 16.3 s"
+    "detail": "0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,884, off 26,296, returning 13,893, not_taking_part 112,476, paused 138,048, dropped 18,907, refused 24,631, drawn 176,924, none_allowed 25,681; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 19.4 s"
   },
   "KTB1": {
     "value": 0,
     "target": "0 of 1,000,000 units change; at most 5 of 1,000 tests fail a chi-square at 0.001 (random shares, >= 5,000 units each)",
     "pass": true,
-    "detail": "0 of 1,000,000 units of 200 tests changed (324,862, 346,648, 328,490 drawn in the three stages; 344,755 would get another version if drawn anew), 0 of 10,000 asked through the database; 0 of 1,000 splits fail at 0.001 (at least 5,004 units each)"
+    "detail": "0 of 1,000,000 units of 200 tests changed (325,574, 355,272, 319,154 drawn in the three stages; 357,814 would get another version if drawn anew), 0 of 10,000 asked through the database; 1 of 1,000 splits fail at 0.001 (at least 5,004 units each)"
   },
   "KTB2": {
     "value": 0,
     "target": "0 lost, 0 doubled, 0 with two versions in 1,000 histories of two processes at once, >= 200 of them with a kill inside a call",
     "pass": true,
-    "detail": "0 lost, 0 doubled, 0 with two versions in 1,000 histories (0 broken); 39,982 acknowledged units compared, 82,894 answers, 24,793 units asked by both processes at the same moment, 3,791 visitors became persons, 1,982 new stages; 379 kills, one inside a call in 300 histories (4 units stored without an answer)"
+    "detail": "0 lost, 0 doubled, 0 with two versions in 1,000 histories (0 broken); 40,061 acknowledged units compared, 83,138 answers, 24,675 units asked by both processes at the same moment, 3,625 visitors became persons, 1,995 new stages; 383 kills, one inside a call in 300 histories (2 units stored without an answer)"
+  },
+  "KTB2-results": {
+    "value": 0,
+    "target": "0 results counted twice or lost in 1,000 histories with killed ticks and two at once",
+    "pass": true,
+    "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 256,769 results of 107,759 units compared, 25,676 of them never came and 39,234 came after they were asked for in vain; 67,127 slices ended, 58,279 of them had read a unit that a slice of the other process held at the same time, 30,318 moved fewer units than they had read, 910 were refused by the kind; 27,625 verdicts, 3,000 totals handed in; 365 kills, one inside a slice in 300 histories (91 while it read, 31 while it asked the kind, 178 while it wrote), 78 results stored by slices whose end nobody heard"
   },
   "KTB3": {
     "value": 0.9725,

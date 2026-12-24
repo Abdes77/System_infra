@@ -92,6 +92,7 @@ describe('the job', () => {
     resetJobs();
     expect(TENANT_TICK_STEPS.map(({ name }) => name)).toEqual([
       'returns',
+      'figures',
       'recheck',
       'watch',
       'resend-index',

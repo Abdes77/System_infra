@@ -20,26 +20,19 @@ import './faults.ts';
 import {
   type Actor,
   commitChange,
-  type DbTarget,
   getTenantDb,
   platformApi,
-  setDbRole,
   type TenantDb,
   writeEvent,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import {
-  createTestTenant,
-  purgeTenant,
-  SCRATCH_QUEUE_PREFIX,
-  withConn,
-  withTempObjects,
-} from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn, withTempObjects } from '@erp/db/testing';
 import type { TestInput } from '@erp/experiments';
 import { settleReports } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import {
   createTenantTest,
+  defineTestKind,
   EXPERIMENTS_TENANT_TICK_JOB,
   noteTenantUnits,
   openTenantTests,
@@ -54,9 +47,15 @@ import {
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mendIndexRows } from '../../../server-admin/src/experiments/steps/mend-index.ts';
-import { experimentsPart } from '../../../server-admin/src/experiments/tick.ts';
+import { purgeUnitsStep } from '../../../server-admin/src/experiments/steps/purge-units.ts';
+import {
+  experimentsPart,
+  PLATFORM_TICK_STEPS,
+  type PlatformTickStep,
+} from '../../../server-admin/src/experiments/tick.ts';
 import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { testInput, version } from '../../../server-admin/test/experiments/stories/input.ts';
+import { removeTestKindForTests } from '../../src/experiments/kinds.ts';
 import { openSeamForTests } from '../../src/experiments/open.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { testApp } from '../../src/testing.ts';
@@ -77,7 +76,16 @@ import {
   platformUnits,
   storedPlatformTest,
 } from '../experiments/platform-tests.ts';
-import { standIns, standInUses, useStandInKinds } from '../experiments/stand-in-kinds.ts';
+import { standIns, standInUses } from '../experiments/stand-in-kinds.ts';
+import {
+  attemptIn,
+  DENIED,
+  inStaffProcess,
+  logged,
+  placesOf,
+  refusal,
+  statementsOn,
+} from './experiment-tools.ts';
 import {
   asTableOwner,
   changed,
@@ -85,7 +93,6 @@ import {
   fingerprint,
   leaksOf,
   type Tenant,
-  tenantTables,
   type World,
 } from './world.ts';
 
@@ -102,20 +109,34 @@ vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
 
 type Json = Record<string, unknown>;
 const RUN = newId().replaceAll('-', '').slice(-12);
-const KIND = standIns().tenant.key;
+/**
+ * erp_test is shared, and the steps of the platform look past `tenantIds`: they judge every open test whose kind
+ * this process knows. So the kind of the platform tests is this file's own, and that of the other files is not
+ * defined here; a tick would leave its events on their tests.
+ */
+const KINDS = {
+  tenant: standIns().tenant,
+  platform: { ...standIns().platform, key: `k1.platform.r${RUN}` },
+};
+const KIND = KINDS.tenant.key;
+const platformTest = () => storedPlatformTest({ kind: KINDS.platform.key });
+/** `purge-units` knows no kinds: it runs as of 1970, or it would take the units another file is about to count. */
+const STEPS = PLATFORM_TICK_STEPS.map(
+  (step): PlatformTickStep =>
+    step === purgeUnitsStep
+      ? { ...step, run: (ctx) => step.run({ ...ctx, now: new Date(0) }) }
+      : step,
+);
 /** The highest `rev` the column can hold. */
 const TOP = 2_147_483_647;
 const SYSTEM: Actor = { userId: null, staffId: null, requestId: 'k1-experiments' };
 const STAFF: Actor = { userId: null, staffId: newId(), requestId: 'k1-experiments' };
 const STOPPED = { outcome: 'stopped', code: 'by_hand' } as const;
 const SHARES = { a: 8000, b: 2000 };
-/** The codes of a refused right, of a refused change and of a relation or function that is not there. */
-const DENIED = '42501';
+/** The code of a refused change. */
 const KEPT = '23001';
-const GONE = '42P01';
 
 let w: World;
-let undoKinds: () => void;
 /** The first running test of each; B's id is one of `w.b.ownIds`. */
 const open = { a: '', b: '' };
 /** Tenants made here, beside the world's. */
@@ -165,31 +186,6 @@ const noted = (db: TenantDb, testId: string, units: readonly string[]) =>
     events: ({ added }) => [{ topic: 'k1.note_units', payload: { added } }],
   });
 
-/** Everything an error says: its own fields too (`detail`, `hint`, `where` of the database). */
-function wordsOf(error: unknown): string {
-  const e = error as Error;
-  const own = Object.fromEntries(Object.getOwnPropertyNames(e).map((k) => [k, (e as never)[k]]));
-  delete own.stack;
-  // The statement and its parameters are the caller's own.
-  delete own.query;
-  delete own.parameters;
-  delete own.args;
-  return JSON.stringify({ name: e.name, ...own });
-}
-interface Refusal {
-  code: string;
-  message: string;
-  words: string;
-}
-/** The refusal `call` ends with; fails when it is answered. */
-async function refusal(call: Promise<unknown>): Promise<Refusal> {
-  const [result] = await Promise.allSettled([call]);
-  if (result.status === 'fulfilled') {
-    throw new Error(`the attack was answered: ${JSON.stringify(result.value)}`);
-  }
-  const { code, message } = result.reason as { code?: string; message?: string };
-  return { code: String(code), message: String(message), words: wordsOf(result.reason) };
-}
 /** Runs `attack` and expects that nothing of tenant B changed. */
 async function untouched<T>(attack: () => Promise<T>, of: Tenant = w.b): Promise<T> {
   const before = await fingerprint(of);
@@ -208,15 +204,6 @@ const rawPut = (tenant: string | null, test: string | null, rev: number | null) 
     ),
   );
 
-/** Runs `fn` as the staff process does. */
-async function inStaffProcess<T>(fn: () => Promise<T>): Promise<T> {
-  setDbRole('admin');
-  try {
-    return await fn();
-  } finally {
-    setDbRole('client');
-  }
-}
 const staffOf = (roleKey: string) =>
   adminTestApp({
     session: { staffId: newId(), roleKey, secondFactor: true },
@@ -231,7 +218,7 @@ const cursors = `k1exp_${RUN}`;
 const tick = (tenantIds: readonly string[]) => {
   ticks += 1;
   return inStaffProcess(() =>
-    experimentsPart().run({
+    experimentsPart({ steps: STEPS }).run({
       now: new Date(),
       left: () => 60_000,
       cursorPrefix: `${cursors}_${ticks}`,
@@ -257,30 +244,12 @@ const setFeature = (tenantId: string, on: boolean) =>
     ),
   );
 
-/** What the console got while `fn` ran. */
-async function logged(fn: () => Promise<void>): Promise<string> {
-  const lines: string[] = [];
-  const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
-    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
-      lines.push(
-        args.map((x) => (x instanceof Error ? wordsOf(x) + x.stack : String(x))).join(' '),
-      );
-    }),
-  );
-  try {
-    await fn();
-  } finally {
-    for (const spy of spies) spy.mockRestore();
-  }
-  return lines.join('\n');
-}
-
 // ---------- the world ----------
 
 beforeAll(async () => {
   resetJobs();
   registerServerJobs();
-  undoKinds = useStandInKinds();
+  for (const kind of Object.values(KINDS)) defineTestKind(kind);
   w = await createWorld(testApp());
   for (const [key, t] of [
     ['a', w.a],
@@ -297,7 +266,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 afterAll(async () => {
-  undoKinds?.();
+  for (const { key } of Object.values(KINDS)) removeTestKindForTests(key);
   await closeJobsHarness();
   await deletePlatformTests();
   const ids = [w?.a.ids.tenantId, w?.b.ids.tenantId, ...extra].filter(Boolean) as string[];
@@ -513,7 +482,7 @@ describe('attack 3, the units of a platform test', () => {
   };
 
   it('TAB1 attack 3: with the unit of another person the stored version is answered, six fields and no id, and nothing changes', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const [victim, attacker] = [person(), person()];
     await note(id, { ...victim, version: 'a' });
     const before = await platformUnits(id);
@@ -528,7 +497,7 @@ describe('attack 3, the units of a platform test', () => {
   // has a row, and its version, stage, share, `counted` and time. Never whose it is, no list of
   // units and nothing of a unit the caller does not name in full.
   it('TAB1 attack 3: a caller can ask whether a unit has a row without leaving one, and only with its whole name', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const victim = person();
     await note(id, { ...victim, version: 'a' });
     const before = await platformUnits(id);
@@ -549,7 +518,7 @@ describe('attack 3, the units of a platform test', () => {
     }
     expect((await refusal(probe(`user:${newId()}`, victim.unit))).message).toBe('USER_REQUIRED');
     // The same unit in a test it is not in, and a test that is none.
-    const { id: other } = await storedPlatformTest();
+    const { id: other } = await platformTest();
     expect((await refusal(note(other, { unit: victim.unit, share: 0 }))).message).toBe(
       'INVALID_DRAW',
     );
@@ -559,7 +528,7 @@ describe('attack 3, the units of a platform test', () => {
   });
 
   it('TAB1 attack 3: the row of a visitor who has a person, and the row of a person, cannot be taken over', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const [victim, attacker, named] = [person(), person(), person()];
     const [taken, marked] = [`visitor:${newId()}`, `visitor:${newId()}`];
     await note(id, { unit: taken, version: 'a' });
@@ -584,7 +553,7 @@ describe('attack 3, the units of a platform test', () => {
 
   // Trusted: a visitor nobody has taken yet goes to the first caller that names it whole.
   it('TAB1 attack 3: a visitor without a person goes to the first who names it, once', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const [first, second] = [person(), person()];
     const visitor = `visitor:${newId()}`;
     await note(id, { unit: visitor, version: 'a' });
@@ -782,58 +751,6 @@ describe('attack 5, the job of a tenant and the tick of the fleet', () => {
 });
 
 describe('attack 6, a mark in A', () => {
-  /** The tables outside schema `tenant` that hold `mark`, and those of B inside it. */
-  async function placesOf(mark: string): Promise<{ found: string[]; looked: string[] }> {
-    const found: string[] = [];
-    const looked: string[] = [];
-    for (const target of ['platform', 'tenant'] as const) {
-      const tables = await withConn('migrator', target, (c) =>
-        c.query<{ name: string }>(
-          `select format('%I.%I', n.nspname, c.relname) as name
-             from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where c.relkind in ('r', 'p') and not c.relispartition
-              and n.nspname not like 'pg\\_%' and n.nspname not in ('information_schema', 'tenant')
-            order by 1`,
-        ),
-      );
-      // The queue's schemas belong to the dispatcher.
-      let rest = tables.map(({ name }) => name);
-      for (const role of ['migrator', 'dispatch'] as const) {
-        if (role === 'dispatch' && target === 'platform') break;
-        const refused: string[] = [];
-        await withConn(role, target, async (c) => {
-          for (const name of rest) {
-            try {
-              const [row] = await c.query<{ n: number }>(
-                `select count(*)::int as n from ${name} x where x::text ilike $1`,
-                [`%${mark}%`],
-              );
-              looked.push(name);
-              if (row?.n) found.push(name);
-            } catch (error) {
-              const { code } = error as { code?: string };
-              // The scratch queue of another test file, dropped since the tables were listed.
-              if (code === GONE && name.startsWith(SCRATCH_QUEUE_PREFIX)) continue;
-              if (code !== DENIED) throw error;
-              refused.push(name);
-            }
-          }
-        });
-        rest = refused;
-      }
-      if (target === 'tenant') expect(rest, 'tables nobody could read').toEqual([]);
-    }
-    for (const table of await tenantTables()) {
-      const rows = await asTableOwner(
-        w.b.ids.tenantId,
-        `select 1 from tenant."${table}" x where x::text ilike $1 limit 1`,
-        [`%${mark}%`],
-      );
-      if (rows.length > 0) found.push(`tenant.${table} of B`);
-    }
-    return { found, looked };
-  }
-
   it('TAB1 attack 6: what A writes into its tests is in no platform table, queue row, failure, staff audit, log line or answer for B', async () => {
     const mark = `mark${RUN}`;
     const { a, b } = w;
@@ -935,9 +852,10 @@ describe('attack 6, a mark in A', () => {
       [`%${mark}%`],
     );
     expect(own).toEqual([{ tests: 1, units: 1, events: 1 }]);
-    expect(reports.length, 'the index row that failed was reported').toBeGreaterThan(0);
+    // Named, because the tick also reports the kinds of the tests of other files, which it does not know.
+    expect(reports.join('\n'), 'the index row that failed was reported').toContain('index row');
 
-    const { found, looked } = await placesOf(mark);
+    const { found, looked } = await placesOf(mark, w.b);
     expect(looked).toEqual(
       expect.arrayContaining([
         'platform.experiment_index',
@@ -1026,24 +944,7 @@ describe('attack 7, the kept lists', () => {
 });
 
 describe('attack 8, the tables', () => {
-  /** The SQLSTATE of one statement as `role`, with A's tenant set, or how many rows it answered. */
-  const attempt = (
-    role: 'client' | 'admin' | 'migrator',
-    target: DbTarget,
-    text: string,
-    params: unknown[] = [],
-  ): Promise<string | number> =>
-    withConn(role, target, async (c) => {
-      await c.query('begin');
-      try {
-        await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
-        return (await c.query(text, params)).length;
-      } catch (error) {
-        return String((error as { code?: string }).code ?? error);
-      } finally {
-        await c.query('rollback');
-      }
-    });
+  const attempt: ReturnType<typeof attemptIn> = (...args) => attemptIn(w.a.ids.tenantId)(...args);
   const tablesOf = async (schema: 'platform' | 'tenant') =>
     (
       await withConn('migrator', schema, (c) =>
@@ -1068,25 +969,14 @@ describe('attack 8, the tables', () => {
       ),
     );
     for (const { table, first } of tables) {
-      for (const text of [
-        `select ${first} from ${table}`,
-        `select count(*) from ${table}`,
-        `select 1 from ${table} for update`,
-        `insert into ${table} default values`,
-        `update ${table} set ${first} = ${first}`,
-        `delete from ${table}`,
-        `truncate ${table}`,
-        `merge into ${table} t using (values (1)) v(i) on false when not matched then insert default values`,
-        `copy ${table} to stdout`,
-        `create trigger k1 before insert on ${table} for each row execute function pg_catalog.suppress_redundant_updates_trigger()`,
-      ]) {
+      for (const text of statementsOn(table, first)) {
         expect(await attempt('client', 'platform', text), text).toBe(DENIED);
       }
     }
   });
 
   it('TAB1 attack 8: neither app role changes or deletes an event, not even one of its own', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     for (const [target, roles] of [
       ['tenant', ['client', 'admin']],
       ['platform', ['admin']],
@@ -1113,7 +1003,7 @@ describe('attack 8, the tables', () => {
   });
 
   it('TAB1 attack 8: after the start no role changes the id, the kind, the subject, the goals or the content', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const sets = [
       `id = gen_random_uuid()`,
       `kind = 'another.kind'`,
@@ -1157,11 +1047,12 @@ describe('attack 8, the tables', () => {
     }
   });
 
-  it('TAB1 attack 8: with A’s tenant set neither app role reads, changes or adds a row of B in the four tables', async () => {
+  it('TAB1 attack 8: with A’s tenant set neither app role reads, changes or adds a row of B in the five tables', async () => {
     const b = w.b.ids.tenantId;
     const tables = await tablesOf('tenant');
-    expect(tables).toHaveLength(4);
-    // What a test put into use (track TAB3): nothing applies yet, so each tenant gets a row here.
+    // `experiment_totals` came with TAB2 (migration 4311), `experiment_applies` with TAB3 (4322).
+    expect(tables).toHaveLength(5);
+    // Nothing applies and nothing is measured here, so each tenant gets a row of both.
     for (const [t, test] of [
       [w.a, open.a],
       [w.b, open.b],
@@ -1172,6 +1063,13 @@ describe('attack 8, the tables', () => {
            (tenant_id, id, test_id, kind, subject, version, before, after, by, reason)
          values ($1::uuid, $2::uuid, $3::uuid, $4, 'subject', 'b', '{}', '{}', 'kind', 'won')`,
         [t.ids.tenantId, newId(), test, KIND],
+      );
+      await asTableOwner(
+        t.ids.tenantId,
+        `insert into tenant.experiment_totals
+           (tenant_id, test_id, goal, stage, version, source, n, sum, squares, hits)
+         values ($1::uuid, $2::uuid, 'k1', 1, 'a', 'k1', 1, 1, 1, 1)`,
+        [t.ids.tenantId, test],
       );
     }
     for (const role of ['client', 'admin'] as const) {
@@ -1209,7 +1107,7 @@ describe('attack 10, the callers of the functions', () => {
   ];
 
   it('TAB1 attack 10: temporary tables, types and functions of the caller’s own are not used by a definer function', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const user = newId();
     await platformApi('client').experiment_unit_note(id, `user:${user}`, null, 'a', 1, 5000, user);
     const units = await platformUnits(id);

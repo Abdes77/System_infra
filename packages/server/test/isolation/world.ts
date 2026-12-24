@@ -801,6 +801,15 @@ async function buildTenant(
       'select id::text from auth.member where organization_id = $1::uuid and user_id = $2::uuid',
       [seeded.tenantId, user(email('member'))],
     );
+    // What the company paid (TAB2S02a): one invoice line, its invoice named after the tenant id.
+    await c.query(
+      `insert into platform.revenue_entries
+         (source, source_id, line, tenant_id, user_id, signed_up_at, amount_minor, currency,
+          paid_at, period_from, period_to)
+       values ('invoice', $1, 'k1-line', $2::uuid, $3::uuid, now(), 4900, 'EUR', now(), now(),
+               now() + interval '30 days')`,
+      [`k1-in-${seeded.tenantId}`, seeded.tenantId, user(ownerEmail)],
+    );
     // Tenant mail's platform rows (T09CS01), derived from ids the registry knows: a verified
     // sending domain named after the subdomain and a noted send of the tenant's own record.
     await c.query(
@@ -1784,6 +1793,10 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.signups': [
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
+    ],
+    'platform.revenue_entries': [
+      'x::text',
+      'platform.revenue_entries x where x.tenant_id = $1::uuid',
     ],
     'platform.handoffs': ['x::text', 'platform.handoffs x where x.tenant_id = $1::uuid'],
     'platform.email_domains': ['x::text', 'platform.email_domains x where x.tenant_id = $1::uuid'],
