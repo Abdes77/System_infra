@@ -1,6 +1,6 @@
 # T15IS14: the roles on invoices, and who may post and pay
 
-Built on my T15IS01b; local commit `COMMIT` in `t15i-side-02a`, never pushed.
+Built on my T15IS01b; local commit `57e0928c8` in `t15i-side-02a`, never pushed.
 
 **Files here:** `t15i-side-T15IS14.patch` (after the T15IS01b patch; `git apply --3way --index`), `side-T15IS14.lines` (for `docs/DECISIONS.md`). If `t15i-side-T15IS01b-admin-read.patch` is in the tree, take it back first (`git apply -R`). I ran this chain of patches in a scratch clone: the result is my commit, byte for byte.
 
@@ -31,7 +31,17 @@ Built on my T15IS01b; local commit `COMMIT` in `t15i-side-02a`, never pushed.
 
 ## Checks
 
-RESULTS
+| Check | Result |
+| --- | --- |
+| `pnpm typecheck`, `lint`, `check` | exit 0 each, before the last changes to tests; lint again afterwards: exit 0 |
+| `pnpm seed:templates`, twice | published, then unchanged |
+| `crm-template`, `crm-template-reach`, `packages/config`, `permissions/test/matrix`, `audit.test.ts` | 14,220 passed, 2 failed: two wrong expectations of my new tests (an unread record is "not found", permissions.md 4.3; an absent `export` is there as `read`). Corrected |
+| `crm-template` and `config/test/integration` after that, twice | 33 passed, both times |
+| `procedures`, `inbox`, `packages/builder`, `tools/seed` | 2242 passed |
+| `print`, `workflows`, `billing`, `signup`, `schedule`, `limits`, `record-jobs`, `permissions`, `packs`, `invoicing`, `ai`, `knowledge` | 1889 passed, 2 failed: `builder-grants.test.ts`, because my base lacks your repair of it in T15IS01a. With it: passes |
+| `packages/server-admin` | 1280 passed, 1 file failed: `crm-upgrade.test.ts`, over 200 operations in one call. Repaired in the T15IS01b patch; passes |
+| `isolation`, `isolation-jobs` | 2917 passed |
+| the other folders of `packages/server/test` (not `request-path`, `ai-eval`, `custom-domains-safety`, `handoff`, `tenant-domain`) | 3560 passed, 1 failed: `finance/hardening.test.ts`, the open point of merge 2b |
 
 `crm-template.test.ts` proves, for the four roles and a member without one: the exact rules; `allows` for read, create, update, delete, `post`, `pay` and an unknown key on each of the four types, on a draft and a posted invoice; real writes on both, with the posted invoice unchanged; no money for a viewer in `get`, `list` and `totals`; `finance` on every other type refused; `covers([admin], finance)` ok, and `sales` and `viewer` may not hand out `finance`.
 

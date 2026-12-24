@@ -2,7 +2,7 @@
 
 - **Ref:** `89ce83e248ec3295b484818a91d06fa699f2b7e9` of `origin/claude/final-build-t15d`, "T15DS06: Store writes on typed document tables" (head at 21:05 UTC, 23 December). It holds main `7e4746361`, T12D, T14F, T14N and T15DS01 to T15DS06. "T15DS06: review" was not there yet.
 - **This is a rehearsal, not merge 2b.** T15DS07 to T15DS09 are missing, so `checks needs` of the later steps cannot pass on this commit. Repeat it when T15DS09 is reviewed.
-- **Local commits** in the worktree `t15i-side-02a`, never pushed: `864ec137c` (merge, on `1a8ba4818`: T15IS02b as a local base) and `f08df150e` (one test, below).
+- **Local commits** in the worktree `t15i-side-02a`, never pushed: `864ec137c` (merge, on `1a8ba4818`: T15IS02b as a local base) and `f06fb8771` (two tests, below).
 
 ## Commands to repeat it
 
@@ -35,6 +35,7 @@ node tools/checks/frozen.mjs --reviewed
 | `config/src/features.ts`, `contract.test.ts`, `field-options.test.ts` | order `money.packs`, `finance.tax`, `finance.periods`, `invoicing.core` (last) |
 | `db/src/schema/tenant.ts`, `client-role.extras.json`, `tenant-rows.ts`, `tenant-tables.test.ts` | whole table blocks and rows of both; counts from the merged manifest: 58 restore, 45 keep (43 without the feed), 2 counter, 3 transient, 8 guard |
 | `server/package.json`, `testing.ts`, `billing/support.ts`, `billing-stage/matrix.test.ts`, `pnpm-lock.yaml` | union; `pnpm install` left the lock file as it was |
+| `server/test/permissions/builder-grants.test.ts` | **a 32nd conflict you will have and my tree had not:** your T15IS01a gave this test `records.formulas`, T09F gives it `datasources.core`. `resolve.py` now keeps both; I ran the script once more with your version of the file (the head `da11c553f`): it resolves, and nothing else differs |
 
 **Silent faults git makes, with no conflict:** it writes `finance,` twice in `api-contract/src/contract/index.ts` and `server/src/procedures/index.ts`. `resolve.py` removes the second.
 
@@ -42,7 +43,7 @@ node tools/checks/frozen.mjs --reviewed
 
 ## Two tests of T15K that meet T15D's code (no conflict shows them)
 
-1. **`finance/procedures.test.ts` "is exactly the nine procedures".** T15D adds `finance.periods.list`, `.lock`, `.reopen`. Repaired in `f08df150e`: the three are pinned too, with their own feature, grant and effect; the nine stay as they were.
+1. **`finance/procedures.test.ts` "is exactly the nine procedures".** T15D adds `finance.periods.list`, `.lock`, `.reopen`. Repaired in `f06fb8771` (`merge2b/procedures-test.patch`): the three are pinned too, with their own feature, grant and effect; the nine stay as they were.
 2. **OPEN: `finance/hardening.test.ts` "no module of src/finance keeps anything between two calls".** T15D's `periods.ts` line 25 has a list made at load (`PERIOD_AREAS`). I changed neither the test (it would be weaker) nor T15D's code (not mine). Full `pnpm verify` is red on the merge until T15D takes a two-line change: `merge2b/periods-areas.patch` makes the list inside a function. Tried in a clone: with it `hardening` and `periods` pass (86 tests).
 
 ## Checks on this commit
@@ -60,7 +61,11 @@ node tools/checks/frozen.mjs --reviewed
 | server: `isolation`, `isolation-jobs` | 2906 passed, 10 skipped; `tenant-restore` and one job failed because template0 of cluster 5434 was SQL_ASCII, so a restored copy counted bytes. I made it UTF8 as on 5432; both pass |
 | `tools/checks`, `tools/contract`, `packages/server-admin` | 1621 passed, 31 skipped; three `restore` files failed for the same reason. `server-admin/test/restore` again after that: 127 passed |
 
-Not run: full `pnpm verify`, K1, K2, K4, K6, browser suites; every server test folder not named here.
+With T15IS01b and T15IS14 on top I later ran nearly every other folder of `packages/server/test` too (`side-T15IS14.handback.md`): only `hardening` fails.
+
+That nothing reached port 5432: `inet_server_port()` through the repository's own driver answers 5434. Once I sent two read-only statements to 5432 with `psql`; nothing was written.
+
+Not run: full `pnpm verify`, K1, K2, K4, K6, browser suites.
 
 ## The three facts of merge 2b on this commit
 

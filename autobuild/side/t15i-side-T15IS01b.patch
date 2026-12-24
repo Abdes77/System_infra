@@ -91,6 +91,73 @@ index adf4361b8..bdc63a486 100644
      expect(
        doc.objects
          .filter((o) => o.kind === 'role')
+diff --git a/packages/server-admin/test/crm-upgrade.test.ts b/packages/server-admin/test/crm-upgrade.test.ts
+index 0b92fee91..53995bae5 100644
+--- a/packages/server-admin/test/crm-upgrade.test.ts
++++ b/packages/server-admin/test/crm-upgrade.test.ts
+@@ -8,7 +8,13 @@
+ // template, and the tenant's own field and page change are kept. The template is the test's own,
+ // made from the `templates/crm` folder, so the shared `crm` template other files seed is untouched.
+ import { join } from 'node:path';
+-import { type ConfigDoc, type ConfigObject, parseConfigDoc, stackIssues } from '@erp/config';
++import {
++  type ConfigDoc,
++  type ConfigObject,
++  DRAFT_OPS_MAX,
++  parseConfigDoc,
++  stackIssues,
++} from '@erp/config';
+ import {
+   applyDraftOps,
+   commitVersion,
+@@ -106,6 +112,23 @@ async function ok<T>(res: Promise<{ status: number; data: unknown }>, label: str
+   return r.data as T;
+ }
+ const call = (name: string, input: unknown) => app.call(name, input, owner.cookie);
++/**
++ * Applies the operations to the draft of the template in calls of at most `DRAFT_OPS_MAX`, as the
++ * builder does; answers the draft's revision, which each call raises by one.
++ */
++async function applyAll(
++  rev: number,
++  ops: ReturnType<typeof opsBetween>,
++  label: string,
++): Promise<number> {
++  let draftRev = rev;
++  for (let at = 0; at < ops.length; at += DRAFT_OPS_MAX) {
++    const some = ops.slice(at, at + DRAFT_OPS_MAX);
++    await ok(call('templates.draftApply', { templateId, draftRev, ops: some }), label);
++    draftRev += 1;
++  }
++  return draftRev;
++}
+ const upgradeInput = () => ({ tenantIds: [tenantId], target: { templateId, version: 2 } });
+ 
+ beforeAll(async () => {
+@@ -118,10 +141,7 @@ beforeAll(async () => {
+   templateId = made.id;
+   // Version 1: the CRM as it was before this track.
+   const empty = { schemaVersion: after.schemaVersion, objects: [] };
+-  await ok(
+-    call('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) }),
+-    'draftApply v1',
+-  );
++  const rev = await applyAll(0, opsBetween(empty, before), 'draftApply v1');
+   expect(await ok(call('templates.publish', { templateId }), 'publish v1')).toMatchObject({
+     version: 1,
+   });
+@@ -156,10 +176,7 @@ beforeAll(async () => {
+   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
+ 
+   // Version 2: the CRM folder as it is now; the procedures bump each changed object's `rev`.
+-  await ok(
+-    call('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) }),
+-    'draftApply v2',
+-  );
++  await applyAll(rev, opsBetween(before, after), 'draftApply v2');
+   expect(await ok(call('templates.publish', { templateId }), 'publish v2')).toMatchObject({
+     version: 2,
+   });
 diff --git a/packages/server/test/crm-template.test.ts b/packages/server/test/crm-template.test.ts
 index 2c77ff78b..e00772d98 100644
 --- a/packages/server/test/crm-template.test.ts

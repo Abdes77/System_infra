@@ -1,0 +1,22 @@
+diff --git a/packages/server/src/finance/periods.ts b/packages/server/src/finance/periods.ts
+index c9227cea7..fc7a012cb 100644
+--- a/packages/server/src/finance/periods.ts
++++ b/packages/server/src/finance/periods.ts
+@@ -22,7 +22,7 @@ import {
+ import { fiscalYearOf, localDay } from '@erp/money';
+ 
+ /** The areas every workspace can lock; `all` closes every area. Later parts may name more. */
+-export const PERIOD_AREAS = ['sales', 'purchases', 'inventory', 'ledger', 'all'] as const;
++export const periodAreas = () => ['sales', 'purchases', 'inventory', 'ledger', 'all'] as const;
+ 
+ /** One stored lock: days up to and including `lockedThrough` are closed. */
+ export type PeriodLock = {
+@@ -148,7 +148,7 @@ export async function periodLocks(db: TenantDb, entityId?: string): Promise<Peri
+ 
+ /** The areas a lock may name: the known ones, then any other the given locks hold. */
+ export function areasOf(locks: readonly PeriodLock[]): string[] {
+-  return [...new Set([...PERIOD_AREAS, ...locks.map((lock) => lock.area).sort()])];
++  return [...new Set([...periodAreas(), ...locks.map((lock) => lock.area).sort()])];
+ }
+ 
+ /**
