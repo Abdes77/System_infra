@@ -39,10 +39,16 @@ export interface OnlineResult {
 export const defaultStepsDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'online');
 const stepFile = /^(\d{4}_[a-z0-9_]+)\.ts$/;
 
-/** Reads the step files of a folder in file order. */
-export async function loadSteps(dir: string = defaultStepsDir): Promise<OnlineStep[]> {
+/**
+ * Reads the step files of a folder in file order; with `only`, the file of that step alone (each
+ * file loads all it imports anew, so one step costs a tenth of all of them).
+ */
+export async function loadSteps(
+  dir: string = defaultStepsDir,
+  only?: string,
+): Promise<OnlineStep[]> {
   const names = readdirSync(dir)
-    .filter((n) => n.endsWith('.ts'))
+    .filter((n) => n.endsWith('.ts') && (only === undefined || n === `${only}.ts`))
     .sort();
   const steps: OnlineStep[] = [];
   for (const name of names) {
