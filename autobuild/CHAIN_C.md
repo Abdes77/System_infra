@@ -1132,5 +1132,21 @@ check-in it created itself).
   main), a keeper's repair session (the database image from a mirror in ci.yml, the
   reports and feed.expire test races, a server-side refusal of a currency the workspace
   does not use: orders 290, 291, 298, 283).
+- 24 December 2026, 09:25 UTC: **chain C is keeper of main** since chain A's pause (order
+  293). The keeper's line for the owner, 24 December: main is a4e2d0ac (154) and green; two
+  repairs of chain C wait in the lane (200 Stripe Tax decimals, **201 the VAT rule for
+  services**, opened today after chain C's ready checks on 26a3e26ae: holds f1fd90d2,
+  nothing deleted, no migration, typecheck, lint, check, both --reviewed, packages/tax
+  7,316 of 7,316); four tests are red by chance in loaded runs and go into one keeper's
+  repair session (orders 291, 298, 303, 307; plus storage-default.test.ts's afterAll, seen
+  by T15N); a possible leak between two people of one workspace in one browser is owned by
+  the keeper (order 305); the keeper answered part 54's two requests to the restore (order
+  313: the lock line yes; the version jump only after a test shows whether a restore lets a
+  record's version come back). 200's one re-run cleared its two reds and met a third that
+  is not its own (the backup test); no second re-run, it gets a new run at the head.
+  **TADH is woken to prepare 184** (163 gives way until about 11:00, order 308): it merges
+  main locally and pushes only on "push" with the main to hold, after chain A's 199. The
+  tax repair's session parks; wake: "at the head, merge main". T15N's session is archived
+  (3be6ab77f). Need A16-54-2 is withdrawn (order 300): nothing for T16I.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
