@@ -16,7 +16,7 @@ other designs. A step whose brief names `TAB2-money.md` or `TAB2-figures.md` (bo
   function that decides by time.
 - Migrations: 4310 to 4319 only, additive, never edited after they were applied anywhere but here. They depend on
   nothing of a higher number and name no table of 4300 to 4309 (the tables of a test name each other by id only,
-  without a foreign key).
+  without a foreign key). One exception: 4313 of TAB2S11b puts an index on `platform.experiment_units`.
 - Staff-only code only in `blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`. New feature keys
   start off. Built-in text comes from a catalog. No screen, no browser test; a wish for a screen is a line
   `Screen:` in your report (what it must do, which procedures it calls).

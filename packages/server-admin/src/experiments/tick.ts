@@ -8,6 +8,7 @@ import { type CursorDbOption, releaseLease, takeLease } from '../fleet/cursors.t
 import type { FleetPart, FleetPartReport } from '../fleet/tick.ts';
 import { closingStep } from './close.ts';
 import { dueUnitsStep, verdictsStep } from './figures.ts';
+import { leaving, leftOf } from './pace.ts';
 import { mendIndexStep } from './steps/mend-index.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
 import { recheckStep } from './steps/recheck.ts';
@@ -44,9 +45,9 @@ const FOR_THE_WATCH_MS = 2_000;
 const FOR_VERDICTS_TOO_MS = FOR_THE_WATCH_MS + 1_000;
 
 /** The step with so much less of the budget: the steps after it have that at least. */
-const leaving = (ms: number, step: PlatformTickStep): PlatformTickStep => ({
+const stepLeaving = (ms: number, step: PlatformTickStep): PlatformTickStep => ({
   name: step.name,
-  run: (ctx) => step.run({ ...ctx, left: () => ctx.left() - ms }),
+  run: (ctx) => step.run(leaving(ctx, ms)),
 });
 
 /**
@@ -55,13 +56,14 @@ const leaving = (ms: number, step: PlatformTickStep): PlatformTickStep => ({
  * kept; `recheck`, the open tests of a kind whose list of limits is a newer one; `watch`, the next move of
  * each open test and then the confirmation that somebody watches; old units; the upkeep of tenants without
  * the feature; the index rows of every tenant put right. That one stays last: it reads them all and takes
- * what is left of the budget, and no return and no confirmation may wait for it.
+ * what is left of the budget, and no return and no confirmation may wait for it. How they share the 2 seconds
+ * a tick may take says pace.ts.
  */
 export const PLATFORM_TICK_STEPS: readonly PlatformTickStep[] = [
   returnsStep,
   closingStep,
-  leaving(FOR_VERDICTS_TOO_MS, dueUnitsStep),
-  leaving(FOR_THE_WATCH_MS, verdictsStep),
+  stepLeaving(FOR_VERDICTS_TOO_MS, dueUnitsStep),
+  stepLeaving(FOR_THE_WATCH_MS, verdictsStep),
   recheckStep,
   watchStep,
   purgeUnitsStep,
@@ -90,7 +92,8 @@ export function experimentsPart(
       let units = 0;
       try {
         for (const step of steps) {
-          if (ctx.left() < FLEET_STOP_MARGIN_MS) {
+          // The first of these questions begins the time of the tick (pace.ts).
+          if (leftOf(ctx) < FLEET_STOP_MARGIN_MS) {
             detail.stopped = STOPPED_FOR_BUDGET;
             break;
           }

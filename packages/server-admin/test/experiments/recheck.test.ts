@@ -23,6 +23,7 @@ import {
   touchOfC,
 } from '../../../server/test/experiments/recheck-cases.ts';
 import { readPlatformTest, stopPlatformTest } from '../../src/experiments/index.ts';
+import { leftOf, TICK_MS } from '../../src/experiments/pace.ts';
 import { recheckStep } from '../../src/experiments/steps/recheck.ts';
 import { experimentsPart } from '../../src/experiments/tick.ts';
 import { FLEET_STOP_MARGIN_MS, runFleetTick } from '../../src/fleet/tick.ts';
@@ -222,6 +223,60 @@ describe('its cost', () => {
     const left = () => (times-- > 0 ? PLENTY : FLEET_STOP_MARGIN_MS - 1);
     expect(await run([kind], { left })).toEqual({ units: 1, stopped: 'budget' });
     expect(await run([kind])).toEqual({ units: 2 });
+  });
+
+  it('has its share in a full tick, and tests that fail keep neither others nor other kinds from it', async () => {
+    let ms = 0;
+    const seen: string[] = [];
+    /** A test takes 10 ms; the first `broken` of a kind fail in every tick. */
+    const planted = async (broken: number) => {
+      const kind: string = pricedKind('platform', {
+        facts: async (_read, { ref, content }) => {
+          if (ref !== 'ref-0') return content as Record<string, number>;
+          ms += 10;
+          const { no } = content as { no: number };
+          seen.push(`${kind}:${no}`);
+          if (no < broken) throw new Error('nobody knows');
+          return content as Record<string, number>;
+        },
+      });
+      const limitsRev = await saveList(kind, { price_floor: 500 });
+      const ids = Array.from({ length: 10 }, () => newId()).sort();
+      for (const [no, id] of ids.entries()) {
+        const [a, b] = priced({}, {});
+        if (!a || !b) throw new Error('two versions');
+        const content = { price: 1_000, discount: 0, no };
+        await storedPlatformTest({ id, kind, limitsRev, versions: [{ ...a, content }, b] });
+      }
+      await saveList(kind, { price_floor: 800 });
+      return { kind, ids };
+    };
+    const both = [await planted(8), await planted(8)];
+    const cursorPrefix = `${PREFIX}_${newId().slice(-6)}`;
+    const fullTick = () => {
+      const from = ms;
+      const ctx = {
+        ...{ now: new Date(), cursorPrefix, kinds: both.map(({ kind }) => kind) },
+        left: () => 20_000 - (ms - from),
+      };
+      leftOf(ctx);
+      ms += TICK_MS;
+      return recheckStep.run(ctx);
+    };
+    // The first test and then five more: 50 ms.
+    expect(await fullTick()).toEqual({ units: 0, stopped: 'budget' });
+    expect(new Set(seen.map((name) => name.split(':')[0])).size).toBe(1);
+    expect(seen).toHaveLength(6);
+    // The other kind has its turn, though the first is not done.
+    expect(await fullTick()).toEqual({ units: 0, stopped: 'budget' });
+    expect(new Set(seen.map((name) => name.split(':')[0])).size).toBe(2);
+    expect(seen).toHaveLength(12);
+    expect(await fullTick()).toMatchObject({ units: 2 });
+    expect(await fullTick()).toMatchObject({ units: 2 });
+    for (const { ids } of both) {
+      const revs = await Promise.all(ids.map(async (id) => (await read(id)).limitsRev));
+      expect(revs).toEqual([...Array(8).fill(1), 2, 2]);
+    }
   });
 });
 

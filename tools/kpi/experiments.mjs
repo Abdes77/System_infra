@@ -22,6 +22,11 @@
 //    tests of tenants, 200 of the platform and 10,000,000 units. The value is the larger p95 in ms of
 //    5,000 calls with the kept list of open tests and 5,000 that read it anew. `--units <n>` measures
 //    a smaller set, when the machine cannot hold the full one, and records nothing.
+//  - KTB4 --part tick (reading KTB4-tick), the ticks at the same size, with units that fall due as if a
+//    day brought a million: 60 ticks of the fleet part `experiments`, one after the other, the clock moved
+//    30 seconds each, every one timed (the value is the longest); then one hourly round of the job of
+//    the tenants, run by two client workers and timed by the queue's own rows. The kinds are stand-ins whose
+//    answers cost nothing; what the reading of revenue costs on top is measured beside it.
 //  - KTB10, what companies paid is right to the minor unit: tools/kpi/revenue.mjs with its own database
 //    and deadline. `--histories <n>` hands the number on, and then nothing is recorded.
 //
@@ -34,9 +39,9 @@
 // machine runs two processes stay its own. Readings go to autobuild/kpi.json and docs/KPI_LOG.md
 // (step from `KTB_STEP`), those of KTB3 and KTB4 with their sizes and counts to
 // docs/acceptance/experiments.json too. One that broke or was cut off at the deadline (1,000 s for
-// KTB1 and KTB2 together, 1,500 s for KTB3, 5,000 s for KTB4; `KTB_DEADLINE_S` can only shorten it)
-// is `value: null, pass: false`. Exit: 1 when a measurement broke or the database was not dropped;
-// with `--gate` also 1 when a target is missed; else 0.
+// KTB1 and KTB2 together, 1,500 s for KTB3, 5,000 s for KTB4, 5,400 s for its part `tick`;
+// `KTB_DEADLINE_S` can only shorten it) is `value: null, pass: false`. Exit: 1 when a measurement broke
+// or the database was not dropped; with `--gate` also 1 when a target is missed; else 0.
 //
 // `--fault overwrite|early-ack` (KTB2 only) plants a fault that KTB2 must find in 200 histories:
 // exit 0 when it was found, 1 when not; no reading is recorded. `--fault two-transactions|no-comparison`
@@ -58,10 +63,10 @@ import {
 import { basename, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
-import { setImmediate as nextTurn } from 'node:timers/promises';
+import { setImmediate as nextTurn, setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs as parseOptions } from 'node:util';
 import postgres from 'postgres';
-import { psql } from '../db/lib.mjs';
+import { literal, psql } from '../db/lib.mjs';
 import { logRow } from './k3.mjs';
 import { isMain, kpiVerdict, record, repoRoot } from './lib.mjs';
 import { brokenReading, exitCodeOf, limitsEnv, p95, percentile } from './limits.mjs';
@@ -113,6 +118,17 @@ export const KTB4_SIZE = {
 };
 export const KTB4_CALLS = { cachedCalls: 5000, freshCalls: 5000, tenantCalls: 1000 };
 export const KTB4_MAX_MS = 10;
+/** What a run of the part `tick` must hold at least at the full size, or it says nothing. */
+export const TICK_COUNTS = { platformTicks: 60, verdictPasses: 5, dueUnits: 10_000 };
+export const TICK_MAX = { platformMs: 2000, tenantP95Ms: 1000, roundMinutes: 15 };
+const TICK_WORKERS = 2;
+const TICK_EVERY_S = 30;
+const TICK_PERSONS = 500;
+const HOUR_S = 3600;
+const DAY_S = 24 * HOUR_S;
+/** Units are due 14 days after they were seen; those of the ticks fall due over 10 days. */
+const DUE_AFTER_S = 14 * DAY_S;
+const DUE_OVER_S = 10 * DAY_S;
 /** Of 5,000 calls: visitors who become persons. */
 const TAKEOVERS = 200;
 const ASK_AT_ONCE = 8;
@@ -125,9 +141,9 @@ const AT_ONCE = 4;
 const SPARE_CHILDREN = 3;
 
 /**
- * One entry per KPI: its target, the names `--part` takes (`later`: those a later track adds), what
- * measures it, the run it belongs to (those of one run share a database and a deadline) and the step
- * a reading is written under without `KTB_STEP`. `apart`: a run with a database, a deadline and seeds
+ * One entry per KPI: its target, the names `--part` takes, what measures it, the run it belongs to
+ * (those of one run share a database and a deadline) and the step a reading is written under without
+ * `KTB_STEP`. `apart`: a run with a database, a deadline and seeds
  * of its own, which it stops and drops itself.
  */
 export const KPIS = {
@@ -158,8 +174,7 @@ export const KPIS = {
   KTB4: {
     target:
       'ask: p95 at most 10 ms with 5,000 tenants, 10,000 tenant tests, 200 open platform tests and 10,000,000 units, with the kept list and with a fresh one',
-    parts: ['ask'],
-    later: { tick: 'TAB2' },
+    parts: ['ask', 'tick'],
     measure: measureKtb4,
     run: 'ask',
     step: 'TAB1S12',
@@ -175,7 +190,7 @@ export const KPIS = {
   },
 };
 /** The seconds each run may take, from the making of its database on. */
-export const DEADLINES_S = { kept: 1000, pages: 1500, ask: 5000 };
+export const DEADLINES_S = { kept: 1000, pages: 1500, ask: 5000, tick: 5400 };
 
 /** The deadline of a run in seconds. `KTB_DEADLINE_S` can only shorten it. */
 export const deadlineOf = (run, asked) => Math.min(DEADLINES_S[run], Number(asked) || Infinity);
@@ -188,6 +203,13 @@ export const PART_KPIS = {
     run: 'kept',
     step: 'TAB2S10c',
     measure: measureResults,
+  },
+  'KTB4-tick': {
+    target:
+      'platform tick at most 2 s; tenant tick p95 at most 1 s; one hourly round of all tenants at most 15 min with two workers',
+    run: 'tick',
+    step: 'TAB2S11',
+    measure: measureKtb4Ticks,
   },
 };
 const rowOf = (id) => KPIS[id] ?? PART_KPIS[id];
@@ -216,11 +238,6 @@ export function parseArgs(argv = process.argv.slice(2)) {
   const unknown = asked.filter((id) => !all.includes(id));
   if (unknown.length > 0) throw new Error(`--only takes ${all.join(', ')}; got "${only}"`);
   const kpis = all.filter((id) => asked.includes(id));
-  const later = kpis.length === 1 && KPIS[kpis[0]].later?.[part];
-  if (later) {
-    const why = `the part "${part}" of ${kpis[0]} belongs to track ${later} and is not built yet`;
-    throw Object.assign(new Error(why), { exitCode: 1 });
-  }
   if (part !== null && !(kpis.length === 1 && KPIS[kpis[0]].parts.includes(part))) {
     throw new Error(`${kpis.join(' and ')} has no part "${part}"`);
   }
@@ -406,6 +423,133 @@ export function ktb4Reading(
       `list alone p95 ${inMs(p95(lists.fresh))}; a tenant's tests ${of(tenant)}; ` +
       `${n(size.tenants)} tenants, ${n(size.tenantTests)} tenant tests, ${size.platformTests} open ` +
       `platform tests, ${n(size.units)} units (${seed}); ${plan}`,
+  };
+}
+
+/** The longest time of each step among these ticks. */
+function longestSteps(ticks) {
+  const longest = {};
+  for (const { steps } of ticks) {
+    for (const [name, { ms }] of Object.entries(steps)) {
+      longest[name] = Math.max(longest[name] ?? 0, ms);
+    }
+  }
+  return longest;
+}
+const stepsText = (steps) =>
+  Object.entries(steps)
+    .map(([name, ms]) => `${name} ${Math.round(ms)}`)
+    .join(', ');
+
+/**
+ * How the passes of verdicts went over the ticks. `looks`: where the cursor of the step stood after each tick
+ * (null: nowhere yet); `tests`: the ids of the open tests. A pass looks at the tests in the order of their ids up
+ * to its position, and at all that are left when it is done. `lengths`: the ticks from the first to the last of
+ * each pass that came to its end; `gap`: the most ticks from one look at a test to the next one at the same test.
+ */
+export function passesOf(looks, tests) {
+  const ids = [...tests].sort();
+  const seen = new Map();
+  const lengths = [];
+  let gap = 0;
+  let from = 0;
+  let was = null;
+  for (const [tick, at] of looks.entries()) {
+    const goesOn = at?.start === was?.start;
+    if (!at || (goesOn && was.done)) continue;
+    if (!goesOn) from = tick;
+    const after = goesOn ? was.after : null;
+    for (const id of ids) {
+      if (after !== null && id <= after) continue;
+      if (!at.done && (at.after === null || id > at.after)) break;
+      gap = Math.max(gap, tick - (seen.get(id) ?? tick));
+      seen.set(id, tick);
+    }
+    if (at.done) lengths.push(tick - from + 1);
+    was = at;
+  }
+  return { lengths, gap };
+}
+
+/**
+ * KTB4-tick. The value is the longest of all timed ticks of the platform. `platform` and `tenant`: what the
+ * tables of each home say `before` and `after`. Every unit a tick says it moved on must stand as settled
+ * and be in the totals exactly once, and the round must have settled what was due and judged every test:
+ * else something else was timed.
+ */
+export function ktb4TickReading(
+  { size, ticks, passes, looks, tests, platform, tenant, round, revenue, seed, count },
+  wanted = KTB4_SIZE,
+) {
+  const moved = ticks.reduce((sum, { steps }) => sum + (steps['due-units']?.units ?? 0), 0);
+  const settled = platform.after.settled - platform.before.settled;
+  const counted = platform.after.counted - platform.before.counted;
+  if (settled !== moved || counted !== moved) {
+    throw new Error(
+      `KTB4: the ticks say ${n(moved)} units, ${n(settled)} are settled and ${n(counted)} counted`,
+    );
+  }
+  const ofTenants = tenant.after.settled - tenant.before.settled;
+  const countedThere = tenant.after.counted - tenant.before.counted;
+  if (tenant.after.due > 0 || ofTenants !== tenant.before.due || countedThere !== ofTenants) {
+    throw new Error(
+      `KTB4: of ${n(tenant.before.due)} due units of the tenants ${n(ofTenants)} are settled and ${n(countedThere)} counted`,
+    );
+  }
+  const times = ticks.map(({ ms }) => ms);
+  const counts = {
+    platformTicks: ticks.length,
+    verdictPasses: passes,
+    dueUnits: settled,
+    tenantTicks: round.tenants,
+    platformMaxMs: upTo(Math.max(...times), 2),
+    tenantP95Ms: upTo(p95(round.ms), 2),
+    roundMinutes: upTo(round.minutes, 2),
+    workers: round.workers,
+  };
+  mustReach(
+    'KTB4',
+    { ...size, ...counts, judged: platform.after.judged, 'judged of tenants': tenant.after.judged },
+    {
+      ...wanted,
+      ...TICK_COUNTS,
+      // A smaller set has as many less due.
+      dueUnits: Math.floor((TICK_COUNTS.dueUnits * wanted.units) / KTB4_SIZE.units),
+      tenantTicks: wanted.tenants,
+      judged: wanted.platformTests,
+      'judged of tenants': wanted.tenantTests,
+    },
+  );
+  const value = counts.platformMaxMs;
+  const of = (ms) => `p50 ${inMs(percentile(ms, 0.5))}, p95 ${inMs(p95(ms))}`;
+  const at = times.indexOf(Math.max(...times));
+  const others = times.filter((_, i) => i !== at);
+  const stopped = ticks.filter((tick) => tick.stopped).length;
+  const { lengths, gap } = passesOf(looks, tests);
+  const { platformMs, tenantP95Ms, roundMinutes } = TICK_MAX;
+  return {
+    value,
+    pass:
+      value <= platformMs &&
+      counts.tenantP95Ms <= tenantP95Ms &&
+      counts.roundMinutes <= roundMinutes &&
+      counts.workers === TICK_WORKERS,
+    size,
+    counts,
+    detail:
+      `tick, in ms: the longest of ${ticks.length} platform ticks 30 s apart is tick ${at + 1} ` +
+      `(${stepsText(longestSteps([ticks[at]]))}); all of them ${of(times)}, the second longest ` +
+      `${inMs(Math.max(...others))}; ` +
+      `longest of each step in ms: ${stepsText(longestSteps(ticks))}; ticks their budget stopped: ` +
+      `${stopped}; ${n(settled)} units settled and in the totals once, ${n(platform.after.due)} left due; ` +
+      `${passes} passes of verdicts, the first over ${lengths[0]} ticks, the longest over ` +
+      `${Math.max(...lengths)}, at most ${gap * TICK_EVERY_S} s between two looks at the same test; ` +
+      `${count}; a tenant's tick ${of(round.ms)}, longest ${inMs(Math.max(...round.ms))}, ` +
+      `${n(round.ms.length)} runs for ${n(round.tenants)} tenants, ${n(ofTenants)} units settled; the ` +
+      `round ${counts.roundMinutes} min with ${round.workers} workers; ${n(size.tenants)} tenants, ` +
+      `${n(size.tenantTests)} tenant tests, ${size.platformTests} open platform tests, ${n(size.units)} ` +
+      `units (${seed}); the kinds are stand-ins whose answers cost nothing: a real reading of revenue ` +
+      `takes ${inMs(revenue.ms)} for ${revenue.persons} persons on top`,
   };
 }
 
@@ -966,10 +1110,11 @@ function freeDisk() {
 
 /**
  * Writes `units` units, as many for each test, in slices of at most 500,000 rows and one transaction
- * each. Half are visitors, half persons. Answers about 20,000 of them, chosen while they are
- * written, so that the timed calls ask for rows nobody has read again to find them.
+ * each. Half are visitors, half persons, all seen in the `over` seconds after `seenFrom` and due 14
+ * days later. Answers about 20,000 of them, chosen while they are written, so that the timed calls
+ * ask for rows nobody has read again to find them.
  */
-async function seedUnits(sql, tests, units) {
+async function seedUnits(sql, tests, units, { seenFrom, over }) {
   const from = performance.now();
   const each = units / tests.length;
   const slice = Math.max(1, Math.floor(SLICE / each));
@@ -988,7 +1133,8 @@ async function seedUnits(sql, tests, units) {
                  case when u.first then 'a' else 'b' end, 1, 5000,
                  case when u.person then u.id end, u.seen_at, u.seen_at + interval '336 hours'
             from (select t.id as test_id, gen_random_uuid() as id, random() < 0.5 as person,
-                         random() < 0.5 as first, now() - random() * interval '1 hour' as seen_at
+                         random() < 0.5 as first,
+                         ${seenFrom}::timestamptz + random() * ${over}::float8 * interval '1 second' as seen_at
                     from unnest(${tests.slice(i, i + slice)}::uuid[]) t(id)
                    cross join generate_series(1, ${each}::int)) u
           returning test_id, unit, version
@@ -1021,18 +1167,45 @@ function countSet() {
   };
 }
 
-/** How the database looks a unit up. */
-async function planOf(sql, { testId, unit }) {
-  const [row] = await sql`
-    explain (analyze, buffers, format json)
-    select version, stage from platform.experiment_units
-     where test_id = ${testId} and unit = ${unit}`;
+/** How the database read the units, by the answer of an `explain (analyze, buffers, format json)`. */
+function scanOf([row]) {
   const [{ Plan: plan, 'Execution Time': ms }] = row['QUERY PLAN'];
+  let scan = plan;
+  while (scan.Plans) scan = scan.Plans[0];
   const pages = plan['Shared Hit Blocks'] + plan['Shared Read Blocks'];
-  return `one unit is found by ${plan['Node Type']} on ${plan['Index Name'] ?? 'no index'}, ${pages} pages, ${ms} ms`;
+  const by = `${scan['Node Type']} on ${scan['Index Name'] ?? 'no index'}`;
+  return { by, pages, ms, fetches: scan['Heap Fetches'] };
 }
 
-async function measureKtb4({ seed, units }) {
+/** How the database looks a unit up. */
+async function planOf(sql, { testId, unit }) {
+  const { by, pages, ms } = scanOf(
+    await sql`
+      explain (analyze, buffers, format json)
+      select version, stage from platform.experiment_units
+       where test_id = ${testId} and unit = ${unit}`,
+  );
+  return `one unit is found by ${by}, ${pages} pages, ${ms} ms`;
+}
+
+/** How the database counts the units of a test as a verdict needs them, and how many rows it read in the table. */
+async function countPlanOf(sql, testId) {
+  const { by, pages, ms, fetches } = scanOf(
+    await sql`
+      explain (analyze, buffers, format json)
+      select stage, goals_done, count(*), count(due_at), min(seen_at), max(seen_at)
+        from platform.experiment_units
+       where test_id = ${testId} and counted group by stage, goals_done`,
+  );
+  return `${by} (${n(pages)} pages, ${n(fetches ?? 0)} heap fetches, ${ms} ms)`;
+}
+
+/**
+ * Seeds the set of KTB4 and counts it in the database, then hands it to `work`: nothing is timed on a set
+ * that is too small. A reading of null when the disk has no room for it. `start`: the moment the ticks
+ * begin at, for a set they work on; without it the units were all seen in the last hour.
+ */
+async function onSeededSet({ units, start }, work) {
   const wanted = { ...KTB4_SIZE, units: units ?? KTB4_SIZE.units };
   const refused = noRoom(freeDisk(), wanted.units);
   if (refused) return { value: null, pass: false, detail: refused };
@@ -1041,19 +1214,31 @@ async function measureKtb4({ seed, units }) {
     tenants: wanted.tenants,
     perTenant: wanted.tenantTests / wanted.tenants,
     platformTests: wanted.platformTests,
+    ...(start ? { start: start.toISOString() } : {}),
   });
-  psql('analyze tenant.experiments', { db: DATABASE });
+  psql('analyze tenant.experiments, tenant.experiment_units', { db: DATABASE });
   log(`KTB4: ${n(tenants.length)} tenants and ${n(tests.length)} platform tests stand`);
+  const before = (at, seconds) => new Date(at - seconds * 1000);
+  const seen = start
+    ? { seenFrom: before(start, DUE_AFTER_S), over: DUE_OVER_S }
+    : { seenFrom: before(Date.now(), HOUR_S), over: HOUR_S };
   const sql = postgres(env.MIGRATOR_PLATFORM_DATABASE_URL, { max: 1, onnotice: () => {} });
   try {
-    const { known, seconds } = await seedUnits(sql, tests, wanted.units);
+    const { known, seconds } = await seedUnits(sql, tests, wanted.units, seen);
     const size = countSet();
     const [{ bytes }] = await sql`
       select pg_total_relation_size('platform.experiment_units')::float8 as bytes`;
     const seeded = `${(bytes / 1024 ** 3).toFixed(2)} GB with indexes, written in ${Math.round(seconds)} s`;
     log(`KTB4: ${n(size.units)} units, ${seeded}, ${freeDisk().toFixed(1)} GB of disk free`);
-    // Nothing is timed on a smaller set.
     mustReach('KTB4', size, wanted);
+    return await work({ sql, wanted, tests, tenants, known, size, seeded });
+  } finally {
+    await sql.end({ timeout: 1 }).catch(() => {});
+  }
+}
+
+async function measureKtb4({ seed, units }) {
+  return onSeededSet({ units }, async ({ sql, wanted, tests, tenants, known, size, seeded }) => {
     const { cachedCalls, freshCalls, tenantCalls } = KTB4_CALLS;
     const times = await new Child().get('ask', {
       seed,
@@ -1067,9 +1252,105 @@ async function measureKtb4({ seed, units }) {
       atOnce: ASK_AT_ONCE,
     });
     return ktb4Reading({ size, ...times, seed: seeded, plan: await planOf(sql, known[0]) }, wanted);
-  } finally {
-    await sql.end({ timeout: 1 }).catch(() => {});
+  });
+}
+
+/**
+ * What the tables of a home say, as the database's superuser, who sees the rows of every tenant: units
+ * that were settled, units in the totals, units due at `now` and tests with a verdict.
+ */
+function figuresIn(schema, now) {
+  const text = `select jsonb_build_object(
+    'settled', (select count(*) from ${schema}.experiment_units where goals_done > 0),
+    'due', (select count(*) from ${schema}.experiment_units
+             where counted and due_at <= ${literal(now.toISOString())}::timestamptz),
+    'counted', (select coalesce(sum(n), 0) from ${schema}.experiment_totals),
+    'judged', (select count(distinct test_id) from ${schema}.experiment_events where event = 'verdict'))`;
+  return JSON.parse(psql(text, { db: DATABASE }));
+}
+
+/**
+ * One hourly round of the tenants' job by `TICK_WORKERS` client workers: from the claim of the schedule to
+ * the end of its last run, and each run from its fetch to its end, all by the rows and the clock of the
+ * queue. A run that failed or was tried again breaks the measurement: its first time is gone.
+ */
+async function tenantRound(sql, tenants) {
+  const workers = Array.from({ length: TICK_WORKERS }, () => new Child());
+  const [{ schedule }] = await Promise.all(workers.map((worker) => worker.get('work')));
+  for (let looks = 1; ; looks += 1) {
+    const [now] = await sql`
+      select count(distinct data ->> 'tenantId') filter (where state = 'completed')::int as tenants,
+             count(*) filter (where state in ('created', 'retry', 'active'))::int as open,
+             count(*) filter (where state in ('failed', 'cancelled') or retry_count > 0)::int as failed
+        from pgboss.job where name = 'automation' and data ->> 'job' = ${schedule}`;
+    if (now.failed > 0) throw new Error(`KTB4: ${now.failed} runs of the tenants' job failed`);
+    if (now.tenants >= tenants && now.open === 0) break;
+    if (looks % 15 === 0) log(`KTB4: the job ran for ${n(now.tenants)} of ${n(tenants)} tenants`);
+    await sleep(2000);
   }
+  const [round] = await sql`
+    select count(distinct j.data ->> 'tenantId')::int as tenants,
+           array_agg(extract(epoch from j.completed_on - j.started_on)::float8 * 1000) as ms,
+           extract(epoch from max(j.completed_on)
+             - (s.next_run_at - make_interval(secs => s.every_seconds)))::float8 / 60 as minutes,
+           (select count(*)::int from jobs.workers) as workers
+      from pgboss.job j join jobs.schedules s on s.name = j.data ->> 'job'
+     where j.name = 'automation' and s.name = ${schedule}
+     group by s.next_run_at, s.every_seconds`;
+  return round;
+}
+
+async function measureKtb4Ticks({ units }) {
+  const start = new Date();
+  return onSeededSet({ units, start }, async ({ sql, wanted, tests, size, seeded }) => {
+    // The rows of the seed are minutes old, those of a real set are not: the daemon that vacuums by itself has
+    // been there, or comes in the middle of the ticks, as it likes. So it is done once here, and never between
+    // two ticks.
+    const counted = [`right after the seed by ${await countPlanOf(sql, tests[0])}`];
+    const from = performance.now();
+    await sql`vacuum (analyze) platform.experiment_units`;
+    const vacuumed = `${((performance.now() - from) / 1000).toFixed(1)} s`;
+    counted.push(`after the vacuum by ${await countPlanOf(sql, tests[0])}`);
+    log(
+      `KTB4: the units of one test are counted ${counted.join(', ')}; the vacuum took ${vacuumed}`,
+    );
+    const tenant = { before: figuresIn('tenant', start) };
+    const platform = { before: figuresIn('platform', start) };
+    const child = new Child();
+    const count = TICK_COUNTS.platformTicks;
+    const { ticks, passes, looks } = await child.get('ticks', {
+      start: start.toISOString(),
+      count,
+    });
+    counted.push(`after the ticks by ${await countPlanOf(sql, tests[0])}`);
+    platform.after = figuresIn('platform', new Date(start.getTime() + count * 30_000));
+    const revenue = await child.get('revenue', {
+      persons: TICK_PERSONS,
+      companies: wanted.tenants,
+    });
+    await child.kill();
+    log(`KTB4: ${count} platform ticks measured, the round of the tenants begins`);
+    const round = await tenantRound(sql, wanted.tenants);
+    tenant.after = figuresIn('tenant', start);
+    return ktb4TickReading(
+      {
+        size,
+        ticks,
+        passes,
+        looks,
+        tests,
+        platform,
+        tenant,
+        round,
+        revenue,
+        seed: seeded,
+        count:
+          `one vacuum (analyze) of the units by the harness between the seed and the ticks (${vacuumed}), ` +
+          `none between ticks; the units of one test are counted ${counted.join(', ')}`,
+      },
+      wanted,
+    );
+  });
 }
 
 async function measureKtb1({ seed }) {
@@ -1510,7 +1791,7 @@ async function measureResults({ seed, fault }) {
 // ---------------------------------------------------------------------------------------------
 // The run.
 
-/** Where the readings of KTB3 and KTB4 stand with their sizes and counts; the gate reads it. */
+/** Where the readings of KTB3, KTB4 and KTB4-tick stand with their sizes and counts; the gate reads it. */
 export const RECORD_FILE = ['docs', 'acceptance', 'experiments.json'];
 
 /** Puts one reading into the record and keeps the others. */
@@ -1583,7 +1864,7 @@ async function main() {
     args = parseArgs();
   } catch (error) {
     console.error(`kpi:experiments: ${error.message}`);
-    process.exit(error.exitCode ?? 2);
+    process.exit(2);
   }
   const { part, fault, units, histories, gate } = args;
   // A part without a reading of its own is the reading of its KPI.

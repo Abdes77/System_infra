@@ -43,10 +43,12 @@ import {
   stopPlatformTest,
   watchPlatformTest,
 } from '../../src/experiments/index.ts';
+import { leftOf, TICK_MS } from '../../src/experiments/pace.ts';
 import { recheckStep } from '../../src/experiments/steps/recheck.ts';
 import { returnsStep } from '../../src/experiments/steps/returns.ts';
 import { watchStep } from '../../src/experiments/steps/watch.ts';
 import { setVerdictsForTests } from '../../src/experiments/verdict.ts';
+import { NO_ANSWER } from '../../src/experiments/walk.ts';
 import { FLEET_STOP_MARGIN_MS } from '../../src/fleet/budget.ts';
 import { type Call, forgetThings, putThing, swapFns, thingsOf } from './apply-kinds.ts';
 import { crowd } from './figure-stories/home.ts';
@@ -1193,6 +1195,98 @@ describe('200 open tests', () => {
     const second = new Date(first.getTime() + 1);
     expect(await watchStep.run({ ...ctx, now: second, left })).toMatchObject({ units: 150 });
     expect([await confirmed(kind, first), await confirmed(kind, second)]).toEqual([50, 150]);
+  });
+
+  describe('in a tick that other steps filled', () => {
+    const LOOK_MS = 10;
+    let ms = 0;
+    let prefix = '';
+    beforeEach(() => {
+      ms = 0;
+      prefix = `tab3s09a_${newId().slice(-12)}`;
+    });
+    afterAll(() =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(`delete from platform.job_cursors where name like 'tab3s09a%'`),
+      ),
+    );
+    /** The watch alone, after steps that took all the time that work which can wait has. */
+    const fullTick = (of: readonly Stand[], now: Date) => {
+      const from = ms;
+      const ctx = {
+        ...{ now, cursorPrefix: prefix, kinds: of.map(({ key }) => key) },
+        left: () => 20_000 - (ms - from),
+      };
+      leftOf(ctx);
+      ms += TICK_MS;
+      return watchStep.run(ctx);
+    };
+    const later = (tick: number) => new Date(Date.now() + tick * 30_000);
+    /** `n` tests, in the order of their ids; a look at one takes `LOOK_MS` and then does `then`. */
+    const planted = async (
+      kind: Stand,
+      n: number,
+      then: (i: number) => Promise<Verdict> = async () => QUIET,
+    ) => {
+      const all: One[] = [];
+      for (let i = 0; i < n; i += 1) all.push(await running(kind));
+      all.sort((x, y) => (x.id < y.id ? -1 : 1));
+      for (const [i, { id }] of all.entries()) {
+        verdicts.set(id, () => {
+          ms += LOOK_MS;
+          return then(i);
+        });
+      }
+      return all;
+    };
+    const untilOf = (all: readonly One[]) =>
+      Promise.all(all.map(async (one) => (await one.row()).watchedUntil));
+
+    it('it has its share, confirms whom it looked at alone, and goes on behind them', async () => {
+      const kind = await stand();
+      const all = await planted(kind, 50);
+      const old = await untilOf(all);
+      const at = [later(0), later(1), later(2)] as const;
+      expect(await fullTick([kind], at[0])).toEqual({ units: 20, stopped: 'budget' });
+      // Nobody looked at the others, so nobody says so.
+      const first = all.map((_, i) => (i < 20 ? confirmedAt(at[0]) : old[i]));
+      expect(await untilOf(all)).toEqual(first);
+      expect(await fullTick([kind], at[1])).toEqual({ units: 20, stopped: 'budget' });
+      expect(await fullTick([kind], at[2])).toEqual({ units: 20, stopped: 'budget' });
+      const last = all.map((_, i) => confirmedAt(at[i < 10 || i >= 40 ? 2 : i < 20 ? 0 : 1]));
+      expect(await untilOf(all)).toEqual(last);
+    }, 30_000);
+
+    it('tests that fail in every tick keep no other from its confirmation', async () => {
+      const kind = await stand();
+      const fails = async (i: number) => {
+        if (i < 25) throw new Error('no figures');
+        return QUIET;
+      };
+      const all = await planted(kind, 35, fails);
+      const old = await untilOf(all);
+      expect(await fullTick([kind], later(0))).toEqual({ units: 0, stopped: 'budget' });
+      const second = later(1);
+      expect(await fullTick([kind], second)).toEqual({ units: 10, stopped: 'budget' });
+      expect(await untilOf(all)).toEqual(
+        all.map((_, i) => (i < 25 ? old[i] : confirmedAt(second))),
+      );
+    }, 30_000);
+
+    it('a kind that never answers takes its wait, and not the share of the others', async () => {
+      const [silent, fine] = [await stand(), await stand()];
+      const never = async () => {
+        ms += 5_000;
+        throw Object.assign(new Error('no answer'), { code: NO_ANSWER });
+      };
+      const dead = await planted(silent, 3, never);
+      const alive = await planted(fine, 25);
+      const old = await untilOf(dead);
+      const now = later(0);
+      expect(await fullTick([silent, fine], now)).toEqual({ units: 20, stopped: 'budget' });
+      expect(await untilOf(dead)).toEqual(old);
+      expect((await untilOf(alive)).filter((until) => until === confirmedAt(now))).toHaveLength(20);
+    }, 30_000);
   });
 
   it('a budget that ends between two returns leaves the second to the next tick', async () => {

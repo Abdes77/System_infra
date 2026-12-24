@@ -4,6 +4,7 @@
 import { authDb } from '@erp/db';
 import { hasMovedOn, testKind } from '@erp/server/experiments';
 import { FLEET_STOP_MARGIN_MS, STOPPED_FOR_BUDGET } from '../../fleet/budget.ts';
+import { leftOf } from '../pace.ts';
 import type { PlatformTickStep } from '../tick.ts';
 import { kindsOf, reportFailure, reportUnknownKinds } from '../walk.ts';
 import { bringBack } from '../watch.ts';
@@ -31,7 +32,7 @@ export const returnsStep: PlatformTickStep = {
     reportUnknownKinds('returns', wanted);
     let units = 0;
     for (const { id, code, applyId } of wanted.filter(({ kind }) => testKind(kind))) {
-      if (ctx.left() < FLEET_STOP_MARGIN_MS) return { units, stopped: STOPPED_FOR_BUDGET };
+      if (leftOf(ctx) < FLEET_STOP_MARGIN_MS) return { units, stopped: STOPPED_FOR_BUDGET };
       try {
         await bringBack(id, applyId, code, ctx.now);
         units += 1;

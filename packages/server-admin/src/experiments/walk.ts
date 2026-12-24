@@ -1,20 +1,29 @@
 // The walk over the tenants that lost the feature `experiments.core`, or are closed or gone, for the
 // steps `closing` and `upkeep` of the tick (tick.ts); for `mend-index` over those that have it too.
 // Which tenants have a test says the index on the platform side; what the tests are, only the tenant
-// itself. No statement names both.
+// itself. No statement names both. A page also says who has the feature, so that those are passed by
+// without a question each; whoever is visited is asked for again right before.
 import { authDb, platformApi } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { ExperimentError, testKind } from '@erp/server/experiments';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 import { duePass, type PageState, readCursor, updateCursor } from '../fleet/cursors.ts';
+import { leftOf, paced } from './pace.ts';
 import type { PlatformTickStep } from './tick.ts';
 
 type StepContext = Parameters<PlatformTickStep['run']>[0];
 
 const FEATURE = 'experiments.core';
-/** Tenants a page holds. */
+/** Tenants a page holds, when each of them is visited. */
 const PAGE_SIZE = 100;
+/** Tenants a page holds that also says who has the feature: most of them are only passed by. */
+const LOOK_SIZE = 500;
+/** So many tenants are visited at most before the position is written. */
+const SAVE_EVERY = 100;
+const DAY_SECONDS = 86_400;
+/** What a walk of a day has in each tick, however full it is. */
+const DAILY_LEAST_MS = 50;
 /** A tenant's database that gave no answer after this long does not answer. */
 const ANSWER_MS = 5_000;
 
@@ -48,6 +57,21 @@ export async function answerOf<T>(read: Promise<T>): Promise<T> {
   }
 }
 
+/** By cursor: the databases that did not answer in the pass that begins at `start`. */
+const silences = new Map<string, { start: string; databases: Set<string> }>();
+
+/**
+ * Kept from tick to tick, in the process only: a pass of many ticks would else wait for the same database
+ * in each of them. Whoever is passed by because of it is visited in the next pass.
+ */
+function silentIn(cursor: string, start: string): Set<string> {
+  const kept = silences.get(cursor);
+  if (kept?.start === start) return kept.databases;
+  const databases = new Set<string>();
+  silences.set(cursor, { start, databases });
+  return databases;
+}
+
 /** Reports a failure by a code and `where`, which names ids only; answers the code. */
 export function reportFailure(error: unknown, step: string, where = ''): string {
   const code = fleetErrorCode(error);
@@ -70,20 +94,32 @@ export function reportUnknownKinds(step: string, tests: readonly { kind: string 
   }
 }
 
+interface PageRow {
+  id: string;
+  /** The tenant has the feature and is not closed, by the function that decides it everywhere. */
+  has: boolean;
+}
+
+/** The next tenants with an index row. With `look` also who has the feature; else nobody is said to. */
 async function pageAfter(
   after: string | null,
   openOnly: boolean,
   only: readonly string[] | undefined,
-): Promise<string[]> {
-  const rows = await authDb('admin').query<{ id: string }>(
-    `select distinct i.tenant_id::text as id, i.tenant_id from platform.experiment_index i
-      where ($1::uuid is null or i.tenant_id > $1::uuid)
-        and ($2::boolean is false or i.state <> 'ended')
-        and ($3::uuid[] is null or i.tenant_id = any($3::uuid[]))
-      order by i.tenant_id limit $4`,
-    [after, openOnly, only ? [...only] : null, PAGE_SIZE],
+  look: boolean,
+): Promise<PageRow[]> {
+  return authDb('admin').query<{ id: string; has: boolean }>(
+    `select p.tenant_id::text as id,
+            $5::text is not null and exists (
+              select 1 from platform_api.tenant_runtime(p.tenant_id) r
+               where r.status <> 'closed' and r.features ? $5::text) as has
+       from (select distinct i.tenant_id from platform.experiment_index i
+              where ($1::uuid is null or i.tenant_id > $1::uuid)
+                and ($2::boolean is false or i.state <> 'ended')
+                and ($3::uuid[] is null or i.tenant_id = any($3::uuid[]))
+              order by i.tenant_id limit $4) p
+      order by p.tenant_id`,
+    [after, openOnly, only ? [...only] : null, look ? LOOK_SIZE : PAGE_SIZE, look ? FEATURE : null],
   );
-  return rows.map((row) => row.id);
 }
 
 export interface Walk {
@@ -100,10 +136,14 @@ export interface Walk {
 
 /**
  * One tick of the walk. The caller holds the lease of the part, so the position is written after the
- * work: when the budget ends the next tick goes on with the first tenant that was not done, and a
- * process that is killed leaves its page to be walked again, which does no harm. A tenant that fails
- * is reported and passed by until the next pass, and so are the others of a database that does not
- * answer: waiting for each would use up the budget of every step.
+ * work: when the time ends the next tick goes on with the first tenant that was not done, and a
+ * process that is killed leaves at most `SAVE_EVERY` visits to be made again, which does no harm. A
+ * tenant that fails is reported and passed by until the next pass, and so are the others of a database
+ * that does not answer: waiting for each would use up the budget of every step.
+ *
+ * What a page says of the feature only passes a tenant by; it never leads to a visit without the
+ * answer of `tenant_runtime` right before. A walk of a day can wait and goes on at a later tick; a
+ * shorter one closes the tests of who lost the feature, and goes on until the budget ends.
  */
 export async function walkTenants(
   ctx: StepContext,
@@ -115,13 +155,13 @@ export async function walkTenants(
   let { after } = pass;
   const save = (done: boolean) =>
     updateCursor<PageState>(cursor, () => ({ start: pass.start, after, done }));
-  const enough = () => ctx.left() >= FLEET_STOP_MARGIN_MS;
-  const silent = new Set<string>();
+  const inBudget = () => leftOf(ctx) >= FLEET_STOP_MARGIN_MS;
+  const goesOn = everySeconds >= DAY_SECONDS ? paced(ctx, DAILY_LEAST_MS) : inBudget;
+  const silent = silentIn(cursor, pass.start);
   let units = 0;
 
   /** False when the budget ended before the tenant was done. */
   const done = async (tenantId: string): Promise<boolean> => {
-    if (!enough()) return false;
     const runtime = await platformApi('admin').tenant_runtime(tenantId);
     const has = runtime?.status !== 'closed' && runtime?.features.includes(FEATURE);
     if (has && !withFeature) return true;
@@ -137,18 +177,28 @@ export async function walkTenants(
     }
   };
 
-  while (enough()) {
-    const page = await pageAfter(after, openOnly, ctx.tenantIds);
+  // The first page asks the budget alone: a walk whose share began before it could spend all of it on
+  // the page and visit nobody, tick after tick.
+  for (let more = inBudget(); more; more = goesOn()) {
+    const page = await pageAfter(after, openOnly, ctx.tenantIds, !withFeature);
     if (page.length === 0) {
       await save(true);
       return { units };
     }
-    for (const tenantId of page) {
-      if (!(await done(tenantId))) {
-        await save(false);
-        return { units, stopped: STOPPED_FOR_BUDGET };
+    let unsaved = 0;
+    for (const { id, has } of page) {
+      if (!has) {
+        if (unsaved === SAVE_EVERY) {
+          await save(false);
+          unsaved = 0;
+        }
+        if (!goesOn() || !(await done(id))) {
+          await save(false);
+          return { units, stopped: STOPPED_FOR_BUDGET };
+        }
+        unsaved += 1;
       }
-      after = tenantId;
+      after = id;
     }
     await save(false);
   }

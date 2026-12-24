@@ -56,3 +56,36 @@ For the independent review TAB3S14. One line per file: what a conflict or the co
 - While its figures are refused by the rules, a test is not moved for a `most` limit either; after 60 minutes (3 hours in a tenant) everybody gets version `a`. A wanted return works all the same.
 - The staff report (`experiments.report`) still learns of a broken split only once it is kept: by the next verdict (a day later at most), or by the watch, which sees it within a tick and keeps it before it ends the test.
 - TAB2 gave the hourly job `withOwnCommits`, so TAB3S09b's own `commitIn` in the steps `returns` and `watch` is now needed only because it also refuses a change whose run is cut off while it is under way.
+
+## TAB2S11b
+
+The merge of af7090a31 (TAB2S11b, the platform tick within 2 s). For TAB3S14b: one line per file, what a conflict or the shares changed, and which cases prove it.
+
+- packages/server-admin/src/experiments/walk.ts: the conflict was the place of `reportUnknownKinds` (TAB3) beside `PageRow` (TAB2); both stay, and the rest is TAB2's file as reviewed. TAB3's rules hold: a failing tenant is passed by, one that hangs is left after 5 s, the seams `kinds` and `tenantIds`. Cases: walk.test.ts and tick.test.ts, unchanged.
+- packages/server-admin/src/experiments/pace.ts: new `leaving` (less of the budget, but the time of the tick) and `goingOnAfter` (the turn of the tests). Without `leaving` the copy of `ctx` that tick.ts made for `due-units` and `verdicts` began a tick of its own, and the verdicts went on for 1.4 s after any due units. Cases: "a step that leaves some of the budget to others has the time of the tick, not one of its own", "goes on behind the last one, and with the first after the last of all", "as steps of the product they share one time, with what they leave to the watch" (pace.test.ts).
+- packages/server-admin/src/experiments/tick.ts: takes `leaving` from pace.ts; the time of the tick begins before its first step. The order is unchanged, `mend-index` last. Case: the list of names in tick.test.ts.
+- packages/server-admin/src/experiments/steps/returns.ts: asks the budget alone; its time counts into the tick.
+- packages/server-admin/src/experiments/steps/recheck.ts: 50 ms after its first test, a cursor `experiments.recheck`; the kinds take turns, and in each kind the tests. Case: "has its share in a full tick, and tests that fail keep neither others nor other kinds from it" (recheck.test.ts).
+- packages/server-admin/src/experiments/steps/watch.ts: 200 ms, a cursor `experiments.watch`; the order is by id behind the last test looked at, no longer by `watched_until`; after a kind that did not answer the share begins anew. The confirmation is unchanged and names only tests that were looked at. Cases, in the group "in a tick that other steps filled" (watch.test.ts): "it has its share, confirms whom it looked at alone, and goes on behind them", "tests that fail in every tick keep no other from its confirmation", "a kind that never answers takes its wait, and not the share of the others".
+- tools/kpi/experiments-child.ts: TAB2's `defineMeasured` without `passGatesForTests`, which this branch took away. tools/kpi/test/experiments.test.ts: the comment at the top alone.
+- Migration 4313 makes one index and names no function, so it replaces nothing of 4323 and 4329 needs no line.
+
+Both cursors are read in the step's own list statement, so the cases that count statements pass as they were. With the four changes of the product taken out by hand (the time in `leaving`, the turn in `watch` and in `recheck`, the new share after a kind that did not answer) seven cases fail; the files were put back.
+
+### KTB4-tick on the merged code: missed
+
+One reading at the full size, exit 1, 416.4 s, alone on the machine: the longest of 60 ticks took 2,457 ms, target 2,000. p50 1,474 ms, p95 1,863 ms. A tenant's tick p95 344 ms and the round of 2.32 minutes meet their targets.
+
+| Tick | Time | Steps in ms |
+| --- | --- | --- |
+| 29 | 2,457 ms | due-units 438, watch 970, mend-index 1,042, the others 5 |
+| 54 | 2,037 ms | due-units 912, verdicts 491, watch 571 (23 tests), mend-index 56, the others 5 |
+| 1, the third longest | 1,903 ms | returns 3, closing 190, due-units 612, verdicts 621, recheck 65, watch 252, purge-units 1, upkeep 80, mend-index 55 |
+
+- The longest of each step: returns 4, closing 194, due-units 912, verdicts 1,019, recheck 65, watch 996, purge-units 2, upkeep 80, mend-index 1,042.
+- Tick 29: the watch had filled the tick to 1.4 s, and then `mend-index`, whose share is 50 ms, took a second. A share is asked between two pieces of work, so one of them was slow. Which one, and why, is not known.
+- Tick 54: verdicts and watch found the tick young or had their share, and the watch ended 371 ms after its 200 ms, so again a single look or the confirmation was slow. The cause is not known either.
+- The watch goes on until the tick is 1.4 s old, so all 60 ticks ended with work left ("budget"), and nearly every tick is full; TAB2 had 26. A slow piece of work that fell into a quiet tick before now comes on top of 1.4 s. A repair could let the watch stop earlier in a tick once it has looked at a tenth of the tests; that was not tried.
+- The first pass of verdicts took 13 ticks (TAB2: 8; its brief allowed 10), at most 390 s between two looks at a test. In ticks 1 to 12 the watch looked at 11 to 20 tests each, so its first round over all 200 took about 12 ticks, 6 minutes: more than the 5 minutes of design 5.6, far less than the 60 of the confirmation.
+
+Left undone: the repair of the miss, which point 2 of TAB3-session.md asks for before S14a when the three steps cause it. In tick 29 they have a part in it (the full tick), in tick 54 the watch itself.

@@ -1,7 +1,8 @@
 // The step `watch` (design part 43, 5.6 and 7.6): the next move of each open test of the platform that
 // the engine watches, and then the confirmation that somebody watches it. Without one the guard gives
-// every unit the old version, so a watch that stops working brings it back within 60 minutes.
-import { authDb, type SqlRunner } from '@erp/db';
+// every unit the old version, so a watch that stops working brings it back within 60 minutes. A tick that
+// is full looks at some of the tests only, and the next one goes on behind them.
+import { authDb, type Row, type SqlRunner } from '@erp/db';
 import {
   type Policy,
   TEST_COLUMNS,
@@ -9,10 +10,18 @@ import {
   testRowOf,
   watchedUntil,
 } from '@erp/server/experiments';
-import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from '../../fleet/budget.ts';
+import { STOPPED_FOR_BUDGET } from '../../fleet/budget.ts';
+import { readCursorObject, updateCursor } from '../../fleet/cursors.ts';
+import { goingOnAfter, paced } from '../pace.ts';
 import type { PlatformTickStep } from '../tick.ts';
 import { kindsOf, NO_ANSWER, reportFailure, reportUnknownKinds } from '../walk.ts';
 import { lookAt, policyNow, readWatched } from '../watch.ts';
+
+/**
+ * What the looks have in each tick, however full it is. A look takes about 10 ms at 50,000 units, so 200 open
+ * tests are looked at within 10 ticks of 30 seconds: design 5.6 gives a move 5 minutes, the guard an hour.
+ */
+const WATCH_LEAST_MS = 200;
 
 /**
  * Confirms the tests that were looked at, in one statement, which asks each row whether the steps before
@@ -48,25 +57,38 @@ export const watchStep: PlatformTickStep = {
     const kinds = kindsOf(ctx);
     if (kinds?.length === 0) return { units: 0 };
     const db = authDb('admin');
-    const rows = await db.query(
-      `select ${TEST_COLUMNS} from platform.experiments
+    const cursor = `${ctx.cursorPrefix}.experiments.watch`;
+    const rows = await db.query<Row & { cursor: string | null }>(
+      `select ${TEST_COLUMNS},
+              (select c.cursor from platform.job_cursors c where c.name = $2) as cursor
+         from platform.experiments
         where state in ('running', 'waits', 'watching') and watched_by = 'engine'
           and ($1::text[] is null or kind = any($1::text[]))
-        order by watched_until nulls first, id`,
-      [kinds],
+        order by id`,
+      [kinds, cursor],
     );
-    const open = rows.map(testRowOf);
+    // Not the one first that was confirmed longest ago: tests that fail are never confirmed, and would take
+    // the time of the others in every tick.
+    const open = goingOnAfter(rows.map(testRowOf), readCursorObject(rows[0]?.cursor)?.after);
     reportUnknownKinds('watch', open);
     const tests = open.filter(({ kind }) => testKind(kind));
     if (tests.length === 0) return { units: 0 };
     const watchedOf = await readWatched(db, tests);
 
+    let goesOn = paced(ctx, WATCH_LEAST_MS);
+    const report = (error: unknown, where: string): string => {
+      const code = reportFailure(error, 'watch', where);
+      // It waited for seconds. The other tests get their share all the same: a kind that never answers would else
+      // leave them unconfirmed.
+      if (code === NO_ANSWER) goesOn = paced(ctx, WATCH_LEAST_MS);
+      return code;
+    };
     /** By kind; null: its mode and limits cannot be read, or its figures do not come. */
     const policies = new Map<string, Policy | null>();
     const policyFor = async (kind: string): Promise<Policy | null> => {
       if (!policies.has(kind)) {
         const policy = await policyNow(kind).catch((error: unknown) => {
-          reportFailure(error, 'watch', ` for the kind ${kind}`);
+          report(error, ` for the kind ${kind}`);
           return null;
         });
         policies.set(kind, policy);
@@ -76,11 +98,13 @@ export const watchStep: PlatformTickStep = {
     const lookedAt: string[] = [];
     let units = 0;
     let isShort = false;
+    let after: string | null = null;
     for (const test of tests) {
-      if (ctx.left() < FLEET_STOP_MARGIN_MS) {
+      if (!goesOn()) {
         isShort = true;
         break;
       }
+      after = test.id;
       const kind = testKind(test.kind);
       const policy = await policyFor(test.kind);
       if (!kind || !policy) continue;
@@ -90,12 +114,14 @@ export const watchStep: PlatformTickStep = {
         // Another process moved it: the next tick looks at what it is now, and confirms that.
         if (!isLost) lookedAt.push(test.id);
       } catch (error) {
-        reportFailure(error, 'watch', ` for the test ${test.id}`);
+        const code = report(error, ` for the test ${test.id}`);
         // Waiting for each test of this kind would use up the time of the others.
-        if (fleetErrorCode(error) === NO_ANSWER) policies.set(test.kind, null);
+        if (code === NO_ANSWER) policies.set(test.kind, null);
       }
     }
     await confirm(db, lookedAt, ctx.now);
-    return isShort ? { units, stopped: STOPPED_FOR_BUDGET } : { units };
+    if (!isShort) return { units };
+    if (after !== null) await updateCursor(cursor, () => ({ after }));
+    return { units, stopped: STOPPED_FOR_BUDGET };
   },
 };
