@@ -266,3 +266,66 @@ export function splitMark(text: string): { amount: string; mark: string | null }
   }
   return { amount: text, mark: null };
 }
+
+// ---- the currency a header names
+
+/**
+ * ISO codes that are words or short forms of English and Swedish too: `Price all`, `Top price`,
+ * `Svc amount` say nothing of leks, pa'anga or colones, and nobody can tell from the header alone.
+ * Codes that are in daily use as such (`SEK`, `NOK`, `CAD`) or only a name (`RON`) are left out.
+ */
+const WORD_CODES: ReadonlySet<string> = new Set(
+  'ALL BAM COP CUP DOP GEL JOD MAD MOP MUR NIO PEN RUB SOS SVC TOP TRY VED'.split(' '),
+);
+/** Where `priceEUR` and `EURPrice` go on with another word. */
+const HUMPS = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu;
+/** What sets a code apart on both sides, `(all)` or `price_all`; a space or a dash does not. */
+const APART_BEFORE = /(?:^|[_\p{Ps}])$/u;
+const APART_AFTER = /^(?:$|[_\p{Pe}])/u;
+
+/**
+ * The currency a header names, as `Price EUR`, `price_eur` or `Amount (USD)` do; `undefined` when it
+ * names none, `null` when it names one that nobody can be sure of: two of them, a code that may be a
+ * word, or a sign that does not mean `usual`, the workspace's own currency, where it has several
+ * meanings. The server has the same reader (`headerCurrency` of `intake/ai-map-request.ts`), for this
+ * one is not exported: `ai-map-header-currency.test.ts` there holds the two together.
+ */
+export function headerCurrency(
+  header: string,
+  usual: string | undefined,
+): string | null | undefined {
+  const text = header.trim().normalize('NFC').replace(HUMPS, ' ');
+  const isCapitals = !/[^\P{L}\p{Lu}]/u.test(text);
+  const codes = new Set<string>();
+  /** What each sign can mean; letters before it say more: `US$` is no Canadian dollar. */
+  const signs: { meanings: readonly string[]; letters: string }[] = [];
+  for (const { 0: word, index } of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+    const code = word.normalize('NFKC').toUpperCase();
+    if (code === 'KR') signs.push({ meanings: currenciesOf('kr'), letters: '' });
+    if (!isCurrency(code)) continue;
+    const end = index + word.length;
+    const isApart =
+      word.length < text.length &&
+      APART_BEFORE.test(text.slice(Math.max(0, index - 1), index)) &&
+      APART_AFTER.test(text.slice(end, end + 1));
+    const isWord = WORD_CODES.has(code) && !isApart && (isCapitals || word !== code);
+    if (isWord) return null;
+    codes.add(code);
+  }
+  for (const { 0: sign, index } of text.matchAll(/\p{Sc}/gu)) {
+    const before = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u.exec(
+      text.slice(Math.max(0, index - 3), index),
+    );
+    signs.push({ meanings: currenciesOf(sign.normalize('NFKC')), letters: before?.[0] ?? '' });
+  }
+  if (codes.size > 1) return null;
+  const [code] = codes;
+  if (signs.length === 0) return code;
+  const plain = signs.find(({ meanings }) => meanings.length === 1)?.meanings[0];
+  const meant = code ?? plain ?? usual;
+  const isMeant = signs.every(
+    ({ meanings, letters }) =>
+      meant !== undefined && meanings.includes(meant) && meant.startsWith(letters),
+  );
+  return isMeant ? meant : null;
+}

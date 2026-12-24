@@ -35,8 +35,12 @@ import { z } from 'zod';
 import {
   type AskedTable,
   askableColumns,
+  canMean,
+  headerCurrency,
   MAX_VALUE_CHARS,
   type MapTable,
+  readHeader,
+  signMeans,
 } from './ai-map-request.ts';
 import { columnsOf, cut, entryOf, firstBy } from './ai-map-util.ts';
 
@@ -596,36 +600,14 @@ function provenSigns(
   return isSame || chosenReads > swappedReads ? 'proven' : 'open';
 }
 
-/** Whether an amount with this mark can be in the currency, as `applyPlan` reads it. */
-function canMean(mark: string, code: string): boolean {
-  const object: PlanObject = {
-    source: 'mark',
-    target: { typeKey: 'mark' },
-    match: { by: 'link' },
-    fields: [
-      {
-        to: { fieldKey: 'amount' },
-        from: { column: 'amount' },
-        transform: { kind: 'money', decimal: '.', currency: { fixed: code } },
-        onError: 'skip_value',
-      },
-    ],
-  };
-  return applyPlan(object, ['amount'], [`1 ${mark}`]).values.amount !== undefined;
-}
-
-/** A code in capitals, `Price EUR` or `priceEUR`; in small letters only set apart: `price_eur`, `(eur)`. */
-const HEADER_CODE = /(?<![\p{Lu}\p{N}])[A-Z]{3}(?![\p{L}\p{N}])|(?<=^|[_([])[a-z]{3}(?=$|[_)\]])/gu;
-const HEADER_SIGN = /\p{Sc}|(?<![\p{L}\p{N}])kr(?![\p{L}\p{N}])/giu;
-
-/** Whether the header names a currency, by its code or sign, and not this one: `Price (EUR)`. */
+/**
+ * Whether the header names a currency, by its code or sign, and not this one: `Price (EUR)`. A code
+ * that may be a word denies nothing here: whoever names a currency has read the header.
+ */
 function headerDenies(header: string, code: string): boolean {
-  if (header.length > MAX_LABEL) return false;
-  const words = header.match(HEADER_CODE) ?? [];
-  const codes = words.map((word) => word.toUpperCase()).filter(isCurrency);
-  if (codes.length > 0) return !codes.includes(code);
-  const signs = header.match(HEADER_SIGN) ?? [];
-  return signs.length > 0 && !signs.some((sign) => canMean(sign.toLowerCase(), code));
+  const { codes, signs } = readHeader(header);
+  if (codes.size > 0) return !codes.has(code);
+  return signs.length > 0 && !signs.some((sign) => signMeans(sign, code));
 }
 
 /** Where the currency of the amounts comes from: the answer, the cells or the caller's default. */
@@ -637,8 +619,19 @@ function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
     const codes = codesOf(one);
     return one !== column && codes.length > 0 && codes.every(isCurrency);
   };
+  const { defaultCurrency } = hints;
+  const usual =
+    defaultCurrency !== undefined && isCurrency(defaultCurrency) ? defaultCurrency : undefined;
+  // `applyPlan` reads an amount without a code in the workspace's currency.
+  const isUsualDenied = usual !== undefined && headerDenies(column.name, usual);
+  const lacksCode = (one: Column) =>
+    source.table.rows.some(
+      (row) => textAt(row, one.position) === '' && /\d/.test(textAt(row, column.position)),
+    );
   // Beside `Amount (SEK)` a column of `USD` says the currency of another amount.
-  const isDenied = (one: Column) => codesOf(one).some((code) => headerDenies(column.name, code));
+  const isDenied = (one: Column) =>
+    codesOf(one).some((code) => headerDenies(column.name, code)) ||
+    (isUsualDenied && lacksCode(one));
   if (item.currencyColumn !== null) {
     const named = source.columns.get(item.currencyColumn);
     if (named === undefined) return 'unknown_column';
@@ -656,13 +649,17 @@ function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
     if (headerDenies(column.name, item.currency)) return 'bad_currency';
     return { fixed: item.currency };
   }
+  // From here on nobody chose: what the rules leave open for its header stays open.
+  const said = headerCurrency(column.name, usual);
+  if (said === null) return 'missing_part';
   if (only !== undefined && coded.length === 1) {
     return isDenied(only) ? 'bad_currency' : { column: only.name };
   }
-  if (mark !== undefined && isCurrency(mark)) return { fixed: mark };
-  const usual = hints.defaultCurrency;
-  if (named.length > 0 || usual === undefined || !isCurrency(usual)) return 'missing_part';
-  if (headerDenies(column.name, usual)) return 'missing_part';
+  if (mark !== undefined && isCurrency(mark)) {
+    return said === undefined || said === mark ? { fixed: mark } : 'bad_currency';
+  }
+  if (named.length > 0 || usual === undefined) return 'missing_part';
+  if (said !== undefined && said !== usual) return 'missing_part';
   // Amounts with several marks and no common one have no currency that is right for all.
   if (mark === undefined && column.profile?.kind === 'money') return 'missing_part';
   return mark === undefined || canMean(mark, usual) ? { fixed: usual } : 'missing_part';

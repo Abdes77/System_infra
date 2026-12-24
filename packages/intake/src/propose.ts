@@ -16,7 +16,7 @@ import {
   type TargetIndexes,
 } from './headers.ts';
 import { jsonBytes, LIMITS, THOUSANDS } from './plan.ts';
-import { currenciesOf, readDecimal, splitMark } from './shapes.ts';
+import { currenciesOf, headerCurrency, readDecimal, splitMark } from './shapes.ts';
 import type { SourceTable } from './table.ts';
 import { findOption } from './transforms.ts';
 import type {
@@ -110,12 +110,17 @@ interface Proposed {
   placed: { column: Column; field: PlanField }[];
 }
 
+/** The text of a cell, trimmed. */
+function textAt(row: SourceTable['rows'][number] | undefined, position: number): string {
+  const cell = row?.[position];
+  // What is no text is empty, as for `detectColumns`: a table nobody checked throws nowhere.
+  return typeof cell === 'string' ? cell.trim() : '';
+}
+
 /** The texts of a column in the order of the rows, trimmed, blank ones left out. */
 function* textsOf({ rows }: SourceTable, position: number): Iterable<string> {
   for (const row of rows) {
-    const cell = row?.[position];
-    // What is no text is empty, as for `detectColumns`: a table nobody checked throws nowhere.
-    const text = typeof cell === 'string' ? cell.trim() : '';
+    const text = textAt(row, position);
     if (text !== '') yield text;
   }
 }
@@ -278,10 +283,10 @@ function multiChoiceTransform(
 
 // ---- O2 and O3: the other transforms
 
+type Signs = Pick<OfKind<'number'>, 'decimal' | 'thousands'>;
+
 /** The signs of the numbers; none when the cells leave the decimal sign open. */
-function numberSigns(
-  format: ColumnProfile['format'],
-): Pick<OfKind<'number'>, 'decimal' | 'thousands'> | null {
+function numberSigns(format: ColumnProfile['format']): Signs | null {
   const { decimal, thousands } = format ?? {};
   if (decimal !== '.' && decimal !== ',') return null;
   if (thousands === undefined) return { decimal };
@@ -293,11 +298,7 @@ function numberSigns(
  * decimal point: a later `1.234` may then be 1234, unless more cells prove the point than the dot
  * between groups. It is what `detectColumns` asks of the cells it looks at.
  */
-function signsHold(
-  { decimal, thousands }: Pick<OfKind<'number'>, 'decimal' | 'thousands'>,
-  table: SourceTable,
-  position: number,
-): boolean {
+function signsHold({ decimal, thousands }: Signs, table: SourceTable, position: number): boolean {
   if (decimal !== '.' || thousands !== undefined) return true;
   let points = 0;
   let groups = 0;
@@ -335,21 +336,59 @@ interface Context {
 
 /** The column that holds the currency of a table's amounts, if any. */
 interface TableCurrency {
-  column: string | undefined;
+  column: Column | undefined;
   /** The table says currencies in a way nobody can use: the default would overrule them. */
   isUnclear: boolean;
+  /** Every ISO code of the columns that say a currency, also of those that cannot be used. */
+  codes: ReadonlySet<string>;
 }
 
+type MoneyCurrency = OfKind<'money'>['currency'];
+
+/** O3: the currency column, the mark of the cells, the header, the workspace's currency. */
 function currencyOf(
-  { kind, format }: ColumnProfile,
-  { currency, hints }: Context,
-): OfKind<'money'>['currency'] | null {
-  if (currency.column !== undefined) return { column: currency.column };
+  position: number,
+  profile: ColumnProfile,
+  signs: Signs,
+  context: Context,
+): MoneyCurrency | null {
+  const { currency, hints } = context;
+  const { kind, name, format } = profile;
+  const named = headerCurrency(name, hints.currency);
+  if (named === null) return null;
+  if (named !== undefined && isHeaderDenied(named, position, signs, context)) return null;
+  if (currency.column !== undefined) return { column: currency.column.name };
   const mark = format?.currency;
   if (mark !== undefined && isCurrency(mark)) return { fixed: mark };
-  if (currency.isUnclear || hints.currency === undefined) return null;
+  if (currency.isUnclear) return null;
+  if (named !== undefined) return { fixed: named };
+  if (hints.currency === undefined) return null;
   if (mark === undefined) return kind === 'money' ? null : { fixed: hints.currency }; // mixed marks
   return currenciesOf(mark).includes(hints.currency) ? { fixed: hints.currency } : null;
+}
+
+/**
+ * Whether the table says another currency than the header of its amounts: a code of a currency
+ * column, a mark of any cell, or an amount without a code, which `applyPlan` reads in the
+ * workspace's currency. Which of them is right is for a person to say.
+ */
+function isHeaderDenied(
+  named: string,
+  position: number,
+  signs: Signs,
+  { table, cells, hints, currency: { column, codes } }: Context,
+): boolean {
+  for (const code of codes) if (code !== named) return true;
+  for (const text of cells(position).values) {
+    const { mark } = splitMark(text);
+    if (mark !== null && !currenciesOf(mark).includes(named)) return true;
+  }
+  if (column === undefined || named === hints.currency) return false;
+  return table.rows.some(
+    (row) =>
+      textAt(row, column.position) === '' &&
+      readDecimal(splitMark(textAt(row, position)).amount, signs) !== null,
+  );
 }
 
 /** The transform that fills a field of this type from the column; null when something is missing. */
@@ -380,7 +419,7 @@ function transformFor(
     }
     case 'money': {
       const signs = numberSigns(format);
-      const currency = signs && currencyOf(profile, context);
+      const currency = signs && currencyOf(position, profile, signs, context);
       if (signs === null || currency === null) return null;
       return signsHold(signs, table, position) ? { kind: 'money', ...signs, currency } : null;
     }
@@ -414,10 +453,12 @@ function tableCurrency(columns: readonly Column[], cells: Context['cells']): Tab
     const codes = [...cells(position).values];
     return codes.length > 0 && codes.every((code) => isCurrency(code.toUpperCase()));
   });
+  const texts = named.flatMap(({ position }) => [...cells(position).values]);
+  const codes = new Set(texts.map((text) => text.toUpperCase()).filter(isCurrency));
   const [only] = coded;
   return only !== undefined && coded.length === 1
-    ? { column: only.name, isUnclear: false }
-    : { column: undefined, isUnclear: named.length > 0 };
+    ? { column: only, isUnclear: false, codes }
+    : { column: undefined, isUnclear: named.length > 0, codes };
 }
 
 // ---- one table: what each column could fill

@@ -941,6 +941,12 @@ could not settle, for the AI and the person: `{ kind: 'type_unknown', table }`,
 `{ kind: 'reference_unresolved', table, column }`. The plan it returns always passes
 `planSchema`, and `planIssues` finds no error in it.
 
+The currency of an amount is that of the currency column, else of the marks in the cells, else the
+one its header names (`Price EUR`, `price_eur`, `Amount (USD)`, `Price (€)`), else the workspace's.
+Where the header and the table disagree, or nobody can be sure what the header names (two
+currencies, a code that is a word as in `Price all`, a `$` that cannot mean the workspace's
+currency), the column is `column_unmatched` and no amount is read on a guess.
+
 **Fingerprints.** `tableSignature(table)` (the normalized column names, sorted, joined by a line
 break) and `signatureHash(signature)` (SHA-256 in hexadecimal, through `@noble/hashes`, which is
 installed), for TIMPP's profiles and TIMPL's learned ones.

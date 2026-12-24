@@ -9,6 +9,7 @@
 //   long as the rules read the same kinds and settle the same columns: that much is sent.
 // - It is pure: the same input gives the same text, and no input is changed.
 import {
+  applyPlan,
   type ColumnKind,
   type ColumnProfile,
   type Dictionary,
@@ -22,6 +23,7 @@ import {
   type TargetField,
   type TargetType,
 } from '@erp/intake';
+import { isCurrency } from '@erp/money';
 import { columnsOf, cut, entryOf } from './ai-map-util.ts';
 
 /** The most characters of both messages together. */
@@ -232,12 +234,132 @@ function readersOf(object: PlanObject | undefined): Map<string, Reader[]> {
 const isSameList = (a: readonly string[], b: readonly string[] | undefined) =>
   a.length === b?.length && a.every((text, n) => text === b[n]);
 
+// ---- the currency a header names
+
+/** The currency of an amount with this mark in a workspace of this currency, as `applyPlan` reads it. */
+function currencyOfMark(mark: string, usual: string | undefined): string | undefined {
+  const object: PlanObject = {
+    source: 'mark',
+    target: { typeKey: 'mark' },
+    match: { by: 'link' },
+    fields: [
+      {
+        to: { fieldKey: 'amount' },
+        from: { column: 'amount' },
+        // No cell says the code: the mark does by itself, or the workspace's currency settles it.
+        transform: { kind: 'money', decimal: '.', currency: { column: 'code' } },
+        onError: 'skip_value',
+      },
+    ],
+  };
+  const options = usual === undefined ? {} : { defaultCurrency: usual };
+  const { amount } = applyPlan(object, ['amount', 'code'], [`1 ${mark}`, null], options).values;
+  return typeof amount === 'object' && 'currency' in amount ? amount.currency : undefined;
+}
+
+/** Whether an amount with this mark can be in the currency. */
+export const canMean = (mark: string, code: string): boolean => currencyOfMark(mark, code) === code;
+
+/** A sign of a header, and the capitals right before it: `US$` is no Canadian dollar. */
+interface HeaderSign {
+  sign: string;
+  letters: string;
+}
+export const signMeans = ({ sign, letters }: HeaderSign, code: string): boolean =>
+  code.startsWith(letters) && canMean(sign, code);
+
+/**
+ * What a header says of a currency. It is the reading of `headerCurrency` in `shapes.ts` of
+ * `@erp/intake`, which that package does not export: the list of words, the pattern of the humps and
+ * every rule here are the same there, and `ai-map-header-currency.test.ts` holds the two together.
+ */
+interface HeaderReading {
+  /** ISO codes that are no words, or are set apart as codes. */
+  codes: ReadonlySet<string>;
+  /** A code that may be a word: `Price all`, `PRICE ALL`. */
+  hasWordCode: boolean;
+  /** Each sign once. */
+  signs: readonly HeaderSign[];
+}
+
+const WORD_CODES: ReadonlySet<string> = new Set(
+  'ALL BAM COP CUP DOP GEL JOD MAD MOP MUR NIO PEN RUB SOS SVC TOP TRY VED'.split(' '),
+);
+const HUMPS = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu;
+const APART_BEFORE = /(?:^|[_\p{Ps}])$/u;
+const APART_AFTER = /^(?:$|[_\p{Pe}])/u;
+
+export function readHeader(header: string): HeaderReading {
+  const text = header.trim().normalize('NFC').replace(HUMPS, ' ');
+  const isCapitals = !/[^\P{L}\p{Lu}]/u.test(text);
+  const codes = new Set<string>();
+  const signs = new Map<string, HeaderSign>();
+  let hasWordCode = false;
+  for (const { 0: word, index } of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+    const code = word.normalize('NFKC').toUpperCase();
+    if (code === 'KR') signs.set('kr', { sign: 'kr', letters: '' });
+    if (!isCurrency(code)) continue;
+    const end = index + word.length;
+    const isApart =
+      word.length < text.length &&
+      APART_BEFORE.test(text.slice(Math.max(0, index - 1), index)) &&
+      APART_AFTER.test(text.slice(end, end + 1));
+    if (WORD_CODES.has(code) && !isApart && (isCapitals || word !== code)) hasWordCode = true;
+    else codes.add(code);
+  }
+  for (const { 0: found, index } of text.matchAll(/\p{Sc}/gu)) {
+    const near = text.slice(Math.max(0, index - 3), index);
+    const letters = /(?<![\p{L}\p{M}\p{N}])[A-Z]{1,2}$/u.exec(near)?.[0] ?? '';
+    const sign = found.normalize('NFKC');
+    signs.set(letters + sign, { sign, letters });
+  }
+  return { codes, hasWordCode, signs: [...signs.values()] };
+}
+
+/**
+ * The currency a header names in a workspace of this currency; `undefined` when it names none,
+ * `null` when nobody can be sure which.
+ */
+export function headerCurrency(
+  header: string,
+  usual: string | undefined,
+): string | null | undefined {
+  const { codes, hasWordCode, signs } = readHeader(header);
+  if (hasWordCode || codes.size > 1) return null;
+  const [code] = codes;
+  if (signs.length === 0) return code;
+  const plain = signs.map(({ sign }) => currencyOfMark(sign, undefined)).find(Boolean);
+  const meant = code ?? plain ?? usual;
+  return meant !== undefined && signs.every((sign) => signMeans(sign, meant)) ? meant : null;
+}
+
+/**
+ * Whether the rules could have given a new field of this column the currency: that of the header
+ * when it names one, else that of the cells or the workspace.
+ */
+function isRulesCurrency(
+  currency: Extract<PlanField['transform'], { kind: 'money' }>['currency'],
+  name: string,
+  format: ColumnProfile['format'],
+  defaultCurrency: string | undefined,
+): boolean {
+  if ('column' in currency) {
+    return defaultCurrency === undefined || headerCurrency(name, defaultCurrency) !== null;
+  }
+  const { fixed } = currency;
+  // Without the hint a sign of several currencies may have meant the one the plan has.
+  const named = headerCurrency(name, defaultCurrency ?? fixed);
+  if (named !== undefined) return named === fixed;
+  return fixed === format?.currency || defaultCurrency === undefined || fixed === defaultCurrency;
+}
+
 /**
  * Whether the rules could have written the transform of a new field for the column. What a hint
  * decides (a zone, a country, the usual currency) counts as theirs when the hint is not known.
  */
 function isRulesTransform(
   transform: PlanField['transform'],
+  name: string,
   format: ColumnProfile['format'],
   { defaultCountry, defaultCurrency, zone }: ProposeHints = {},
 ) {
@@ -252,9 +374,7 @@ function isRulesTransform(
         transform.decimal === format?.decimal &&
         (transform.thousands ?? '') === (format.thousands ?? '') &&
         (transform.kind === 'number' ||
-          'column' in transform.currency ||
-          transform.currency.fixed === format.currency ||
-          isHint(defaultCurrency, transform.currency.fixed))
+          isRulesCurrency(transform.currency, name, format, defaultCurrency))
       );
     case 'phone':
       return isHint(defaultCountry, transform.defaultCountry);
@@ -298,7 +418,7 @@ function isRulesNewField(
   if (!('newField' in to) || !('column' in from) || onError !== 'skip_value') return false;
   const type = kind === 'identifier' ? 'text' : kind;
   if (to.newField.type !== type || to.newField.label !== cut(name.trim(), 200)) return false;
-  return isRulesTransform(transform, format, hints);
+  return isRulesTransform(transform, name, format, hints);
 }
 
 /** Whether the field still has the pattern the rules start with when day and month may be swapped. */
