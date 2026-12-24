@@ -140,8 +140,11 @@ export function ListField({
           readOnly={readOnly}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          // What is typed and left is not lost: it becomes an entry.
-          onBlur={addDraft}
+          // What is typed and left is not lost: it becomes an entry. Going to another window is not
+          // leaving: the input is still the active one, and what stands in it may be half typed.
+          onBlur={(event) => {
+            if (document.activeElement !== event.currentTarget) addDraft();
+          }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
             event.preventDefault();

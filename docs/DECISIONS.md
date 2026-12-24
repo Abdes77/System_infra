@@ -9681,3 +9681,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S10: a list takes an entry on Enter, "Add", leaving the input, or a paste of several lines; a domain is written in lower case; the server alone decides what an entry may be, and pasted lines over the maximum are all kept until it says so.
 - TUI18S10: a whole number that is none is kept in the form as its text and holds "Save" back with `whole_number`; an amount of high value that is empty means none.
 - TUI18S10: the link from *Limits* to the knowledge page is drawn when the table of setup pages has `/settings/knowledge` and the member may open it, so it appears with TUI18S11's page and never leads nowhere.
+- TUI18S10: (review) a list input turns its half typed text into an entry when the person moves to another part of the page, not when they go to another window.

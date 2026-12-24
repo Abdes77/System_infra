@@ -230,7 +230,7 @@ function AiSettingsForm({
   useEffect(() => {
     if (refused === null && held === 0) return;
     const field = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-    (field?.querySelector<HTMLElement>('input:checked') ?? field)?.focus();
+    (field?.querySelector<HTMLElement>('[type="radio"]:checked') ?? field)?.focus();
   }, [refused, held]);
 
   // A tab opened by a link in another one, and the field in it that the link is for.

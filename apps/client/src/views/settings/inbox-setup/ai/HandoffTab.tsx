@@ -84,10 +84,9 @@ function Triggers({ of }: { of: TabProps }) {
                 const next = new Set(chosen);
                 if (on === true) next.add(trigger);
                 else next.delete(trigger);
-                of.edit(
-                  'handoff.triggers',
-                  TRIGGERS.filter((known) => next.has(known)),
-                );
+                // One this version does not know stays, as every setting no tab shows.
+                const known = TRIGGERS.filter((id) => next.delete(id));
+                of.edit('handoff.triggers', [...known, ...next]);
               }}
             />
             <label htmlFor={`${id}-${trigger}`} className="text-sm max-md:min-h-11">

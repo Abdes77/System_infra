@@ -9,6 +9,7 @@ import {
   parseAiSettings,
 } from '../../../../packages/server/src/inbox/ai/settings.ts';
 import type { PageMe } from '../../src/page-chunk';
+import { EDITED_KEYS } from '../../src/views/settings/inbox-setup/ai/form';
 import { TRIGGERS } from '../../src/views/settings/inbox-setup/ai/HandoffTab';
 import type { SetupPage } from '../../src/views/settings/inbox-setup/routes';
 import {
@@ -268,6 +269,35 @@ describe('Limits', () => {
     expect(sent().guardrails.forbiddenTopics).toEqual([...before.slice(1), 'gutters', 'solar']);
   });
 
+  it('leaves a half typed entry alone when the window loses the focus, not the input', async () => {
+    await open();
+    const key = 'guardrails.forbiddenTopics';
+    const before = entries(key);
+    await act(async () => entry(key).focus());
+    await type(entry(key), 'gut');
+    // Another window comes to the front: the input hears "blur" and is still the active one.
+    await act(async () => {
+      entry(key).dispatchEvent(new FocusEvent('blur'));
+      entry(key).dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    });
+    expect(document.activeElement).toBe(entry(key));
+    expect(entries(key)).toEqual(before);
+    expect(entry(key).value).toBe('gut');
+  });
+
+  it('leaves Enter to the input method while a word is being composed', async () => {
+    await open();
+    const key = 'guardrails.forbiddenTopics';
+    const before = entries(key);
+    await type(entry(key), 'やね');
+    const init = { key: 'Enter', bubbles: true, cancelable: true, isComposing: true };
+    await act(async () => {
+      entry(key).dispatchEvent(new KeyboardEvent('keydown', init));
+    });
+    expect(entries(key)).toEqual(before);
+    expect(entry(key).value).toBe('やね');
+  });
+
   it('gives the focus to the input when the last entry goes, and says that the list is empty', async () => {
     stored.settings.guardrails.forbiddenTopics = ['only'];
     await open();
@@ -286,6 +316,13 @@ describe('Limits', () => {
     expect(lines.defaultPrevented).toBe(true);
     expect(entries(key)).toEqual(['roof tiles', 'gutters', 'solar']);
     expect(entry(key).value).toBe('');
+    // What is selected is replaced, as by any paste.
+    await type(entry(key), 'old paint');
+    entry(key).setSelectionRange(0, 3);
+    await paste(entry(key), 'new\nfresh');
+    expect(entries(key).slice(3)).toEqual(['new', 'fresh paint']);
+    await click(`[data-remove-item="${key}.4"]`);
+    await click(`[data-remove-item="${key}.3"]`);
     const single = await paste(entry(key), 'paint');
     expect(single.defaultPrevented).toBe(false);
     expect(entries(key)).toHaveLength(3);
@@ -418,6 +455,16 @@ describe('Hand-over', () => {
     });
   });
 
+  it('keeps a trigger this version does not know when another one is changed', async () => {
+    stored.settings.handoff.triggers = ['angry_customer', 'newer_one', 'legal_threat'] as never;
+    await visit();
+    fake.answers['inbox.ai.settings.set'] = ({ settings }: never) => ({ settings, version: 5 });
+    await act(async () => trigger('angry_customer').click());
+    await act(async () => trigger('bot_is_stuck').click());
+    await submit();
+    expect(sent().handoff.triggers).toEqual(['legal_threat', 'bot_is_stuck', 'newer_one']);
+  });
+
   it('says so when no trigger is left, and saves the empty list', async () => {
     stored.settings.handoff.triggers = ['legal_threat'];
     await visit();
@@ -454,6 +501,33 @@ describe('Hand-over', () => {
     expect(openTabNow()).toBe('handoff');
     expect(why(inputOf('handoff.calmAttempts'))).toContain(words.errors.whole_number);
     expect(document.activeElement).toBe(inputOf('handoff.calmAttempts'));
+  });
+
+  it('sends no number of replies that is none', async () => {
+    await visit();
+    await type(inputOf('handoff.stuckAfterTurns'), 'x');
+    await submit();
+    expect(sets()).toHaveLength(0);
+    expect(why(inputOf('handoff.stuckAfterTurns'))).toContain(words.errors.whole_number);
+  });
+
+  it('says at the triggers why they were refused, with the focus there', async () => {
+    await visit();
+    await act(async () => trigger('legal_threat').click());
+    await toTab('onOff');
+    refuseWith({ path: 'settings.handoff.triggers', code: 'duplicate' });
+    await submit();
+    expect(why(setting('handoff.triggers'))).toContain(words.errors.duplicate);
+    expect(document.activeElement).toBe(setting('handoff.triggers'));
+  });
+
+  it('shows a refusal of "until released" at the unit, the only input there is', async () => {
+    await visit();
+    await choose(unit(), 'never');
+    refuseWith({ path: 'settings.handoff.autoReleaseMinutes', code: 'invalid_type' });
+    await submit();
+    expect(why(unit())).toBeTruthy();
+    expect(document.activeElement).toBe(unit());
   });
 
   it('refuses an empty message and one over 500 characters at its field', async () => {
@@ -494,6 +568,26 @@ describe('Hand-over', () => {
     await choose(highCurrency(), 'USD');
     await submit();
     expect(sent().handoff.highValue).toEqual({ amountMinor: 50_000, currency: 'USD' });
+  });
+
+  it('shows a stored currency that is not in the list', async () => {
+    stored.settings.handoff.highValue = { amountMinor: 500, currency: 'XTS' };
+    await visit();
+    expect(highCurrency().value).toBe('XTS');
+  });
+
+  it('reads the amount and the time as the language writes them', async () => {
+    await i18n.changeLanguage('de');
+    await visit();
+    await type(highAmount(), '1.250,5');
+    await choose(unit(), 'minutes');
+    await type(duration(), '2.880');
+    await toTab('more');
+    await type(inputOf('conversation.maxWaitSeconds'), '1.200');
+    await submit();
+    expect(sent().handoff.highValue).toEqual({ amountMinor: 125_050, currency: 'USD' });
+    expect(sent().handoff.autoReleaseMinutes).toBe(2880);
+    expect(sent().conversation.maxWaitSeconds).toBe(1200);
   });
 
   it('sends no amount that is none, and keeps it as typed over a change of tab', async () => {
@@ -719,14 +813,51 @@ describe('More', () => {
 });
 
 describe('codes, states and names', () => {
+  type Words = { label: string; help?: string } & Record<string, { label: string; help: string }>;
+  const NEW_KEYS = EDITED_KEYS.filter((key) =>
+    /^(guardrails|handoff|conversation|optOut)\./.test(key),
+  );
+  const wordsOf = (key: string): Words => {
+    const [section = '', name = ''] = key.split('.');
+    const tab = section === 'guardrails' ? 'limits' : section === 'handoff' ? 'handoff' : 'more';
+    const texts = words[tab] as unknown as Record<string, Words>;
+    return texts[name === 'autoReleaseMinutes' ? 'autoRelease' : name] as Words;
+  };
+
+  it('gives each input its own name, and each choice and field its own sentence', async () => {
+    await open();
+    expect(NEW_KEYS).toHaveLength(29);
+    for (const key of NEW_KEYS) {
+      const field = setting(key);
+      const own = wordsOf(key);
+      expect(field.textContent?.startsWith(own.label), key).toBe(true);
+      if (own.help !== undefined) expect(field.textContent, key).toContain(own.help);
+      for (const input of field.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
+        expect(input.labels?.[0]?.textContent, key).toBe(own[input.value]?.label);
+        expect(describedBy(input), key).toBe(own[input.value]?.help);
+      }
+      // A list is read out by its name.
+      const list = field.querySelector('ul');
+      if (list) expect(list.getAttribute('aria-label'), key).toBe(own.label);
+      const added = field.querySelector('[data-entry]');
+      if (added) expect(added.getAttribute('aria-label'), key).toBe(own.add);
+    }
+    expect(inputOf('guardrails.extraRules').getAttribute('aria-required')).toBeNull();
+    expect(inputOf('handoff.message').getAttribute('aria-required')).toBe('true');
+    for (const key of ['guardrails.extraRules', 'handoff.message', 'handoff.afterHoursMessage']) {
+      expect(inputOf(key).tagName, key).toBe('TEXTAREA');
+    }
+  });
+
   it.each([
-    ['duplicate', 'guardrails.forbiddenTopics', 'limits'],
-    ['not_storable', 'guardrails.extraRules', 'limits'],
-    ['unknown_variable', 'handoff.message', 'handoff'],
-    ['currency', 'handoff.highValue', 'handoff'],
-    ['too_small', 'handoff.triggers', 'handoff'],
-    ['too_big', 'conversation.spam', 'more'],
-  ])('shows %s of %s at its field and tab', async (code, key, tab) => {
+    ['duplicate', 'guardrails.forbiddenTopics', 'limits', words.errors.duplicate],
+    ['not_storable', 'guardrails.extraRules', 'limits', words.errors.not_storable],
+    ['unknown_variable', 'handoff.message', 'handoff', words.errors.unknown_variable],
+    ['currency', 'handoff.highValue', 'handoff', words.errors.currency],
+    ['duplicate', 'handoff.triggers', 'handoff', words.errors.duplicate],
+    ['too_big', 'conversation.spam', 'more', words.errors.too_big],
+    ['duplicate', 'optOut.startWords', 'more', words.errors.duplicate],
+  ])('shows %s of %s at its field and tab', async (code, key, tab, text) => {
     await open();
     await toTab('onOff');
     await toggle('enabled');
@@ -734,7 +865,7 @@ describe('codes, states and names', () => {
     await submit();
     expect(openTabNow()).toBe(tab);
     expect(issuesOn(tab)).toBe('1 problem');
-    expect(setting(key).querySelector('[role="alert"]')?.textContent).toBeTruthy();
+    expect(setting(key).querySelector('[role="alert"]')?.textContent).toBe(text);
     expect(setting(key).textContent).not.toContain('server text');
   });
 
