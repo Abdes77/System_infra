@@ -213,6 +213,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 5. Pull request 178, repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4), chain c. Deploy: nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms
 6. Pull request 182, design of part 48, industry packs and the unit record: documents only, chain a. Deploy: nothing
 7. Pull request 184, TADH, chain c. Deploy: migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start
+8. Pull request 185, T13B, chain a. Deploy: migration tenant/1330_ai_proposals.sql (additive); no new variable, no new start-up check; ai.actions is off
 
 ## Who builds what
 
@@ -299,7 +300,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T02:22Z, orders read 198 of 199; 26 places
+- a: last heard from 2026-12-24T02:28Z, orders read 198 of 199; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 199; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T02:25Z, orders read 199 of 199; 12 places
 - d: last heard from 2026-12-24T02:24Z, orders read 199 of 199; 14 places
