@@ -332,7 +332,7 @@ afterAll(async () => {
 
 describe('a real queue behind a server that counts', () => {
   it('kdb9-zero: after ten idle minutes and one last question no connection and no byte reach the database until the wake', async () => {
-    const w = await start({ queues: ['interactive', 'automation', 'bulk', 'pdf'] });
+    const w = await start({ queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'] });
     await until('y is open', () => opened() === 1);
     await pass(10 * MINUTE - 1);
     await looked();
@@ -551,7 +551,7 @@ describe("the product's schedules", () => {
     (await import('../src/registry.ts')).clearRegistry();
     server.registerServerJobs();
     await start({
-      queues: ['interactive', 'automation', 'bulk', 'pdf'],
+      queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
       scheduleNames: undefined,
     });
     const waits = jobs

@@ -579,14 +579,14 @@ describe('opening a queue', () => {
     expect(await all.complete('automation', String(foreign))).toBe(true);
   });
 
-  it('dispatch-one-tenant: at most 2 connections, and 2, 1, 1 and 1 loops for the four client queues', async () => {
+  it('dispatch-one-tenant: at most 2 connections, and 2 loops for `interactive` and 1 for each other client queue', async () => {
     const D = id('one');
     await register(D, { kind: 'dedicated' });
     const queue = await open({ databaseId: D, oneTenant: true });
     await queue.ensureQueues();
     // Jobs of different tenants, which the limit per tenant does not hold back: what runs at once
     // is the number of loops.
-    const names: WorkQueueName[] = ['interactive', 'automation', 'bulk', 'pdf'];
+    const names: WorkQueueName[] = ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'];
     for (const name of names) {
       for (let i = 0; i < 4; i++) await queue.send(name, jobOf());
     }
@@ -604,14 +604,14 @@ describe('opening a queue', () => {
         });
         loops.push(options.localConcurrency);
       }
-      expect(loops).toEqual([2, 1, 1, 1]);
+      expect(loops).toEqual([2, 1, 1, 1, 1]);
       await vi.waitFor(() => {
-        expect(running).toEqual({ interactive: 2, automation: 1, bulk: 1, pdf: 1 });
+        expect(running).toEqual({ interactive: 2, automation: 1, bulk: 1, pdf: 1, webhooks: 1 });
       });
       // Many statements at once share the 2 connections; meanwhile no further job started.
       await Promise.all(Array.from({ length: 12 }, () => queue.stats()));
       expect(await sessions(D)).toHaveLength(2);
-      expect(running).toEqual({ interactive: 2, automation: 1, bulk: 1, pdf: 1 });
+      expect(running).toEqual({ interactive: 2, automation: 1, bulk: 1, pdf: 1, webhooks: 1 });
     } finally {
       release();
     }

@@ -5,9 +5,9 @@
 // (`ServesNote`, lane.ts): while that is fresh the pass leaves them alone without a connection, so
 // it costs their hosts nothing. Per other tenant database the pass opens a queue, beats
 // as kind `drain`, runs one supervise pass (pg-boss returns expired jobs only there), dispatches
-// once (when asked), then fetches and runs one job at a time with `runJob` while at least 3
-// seconds of the budget are left (a client pass with dispatch syncs and claims its schedules
-// first), takes the final failures of `dead` (client only) and closes the
+// once (when asked), then fetches and runs one job at a time with `runJob` while at least
+// `minStartMs` (3 seconds) of the budget are left (a client pass with dispatch syncs and claims
+// its schedules first), takes the final failures of `dead` (client only) and closes the
 // queue. It never uses pg-boss's `work` loop: `fetch` and the queue's exclusive keys decide which
 // pass runs a job, so two overlapping passes never run one job twice.
 //
@@ -90,6 +90,11 @@ const MAX_LOG_MESSAGE = 300;
 export interface DrainOptions {
   /** The time the pass may use, in milliseconds; a running job is cut off when it ends. */
   budgetMs: number;
+  /**
+   * A job starts only while at least this much of the budget is left, in milliseconds (default
+   * `DRAIN_MIN_START_MS`): a queue whose jobs need longer names it, so none is cut off.
+   */
+  minStartMs?: number;
   /** The database role the jobs run in. */
   role: Extract<DbRole, 'client' | 'admin'>;
   /** The kind of worker whose heartbeat keeps the drain away. */
@@ -441,6 +446,7 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   const { budgetMs, role, kind, dispatch } = options;
   const queues = [...options.queues];
   const build = options.build ?? null;
+  const minStartMs = options.minStartMs ?? DRAIN_MIN_START_MS;
   const started = Date.now();
   const left = () => budgetMs - (Date.now() - started);
   assertDispatchConfigured();
@@ -497,10 +503,10 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     }
     // One job at a time: a job is fetched only when it starts, so none waits fetched and unrun.
     let found = true;
-    while (found && left() >= DRAIN_MIN_START_MS) {
+    while (found && left() >= minStartMs) {
       found = false;
       for (const name of queues) {
-        if (left() < DRAIN_MIN_START_MS) break;
+        if (left() < minStartMs) break;
         const [job] = await queue.fetch(name, { batchSize: 1 });
         if (!job) continue;
         found = true;

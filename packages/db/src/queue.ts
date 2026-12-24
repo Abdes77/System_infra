@@ -49,7 +49,7 @@
 //                                   tenantIds (or on a queue opened with them) it is no pg-boss pass:
 //                                   it fails only the expired active jobs of those tenants and runs
 //                                   no other maintenance (TS10AS16).
-//   ensureQueues(overrides?)        creates the six queues of QUEUE_SETTINGS and brings their
+//   ensureQueues(overrides?)        creates the seven queues of QUEUE_SETTINGS and brings their
 //                                   options up to date; safe to repeat. Resolves to what it passed.
 //   claimDue(limit = 500, opts?)    claims due pointers of `jobs.due` (run_at + 60 s, tries + 1). With
 //                                   `tenantIds` only those tenants' pointers; on a scoped queue
@@ -134,7 +134,7 @@
 //   close(opts?)                    stops pg-boss (graceful, up to `timeoutMs`) and ends the pool.
 //
 // Names besides the queue
-//   WORK_QUEUES, QUEUE_NAMES        the five work queues; the same and `dead` (types
+//   WORK_QUEUES, QUEUE_NAMES        the six work queues; the same and `dead` (types
 //                                   `WorkQueueName`, `QueueName`). DEAD_QUEUE is `dead`.
 //   QUEUE_SETTINGS                  per queue: perWorker, perTenant, attempts, retry delays, polling.
 //   JOB_EXPIRE_SECONDS (30), QUEUE_POLICY (`exclusive`), CLAIM_SECONDS (60), MAX_CLAIM (500),
@@ -176,8 +176,8 @@ import { scrubUrlError } from './url-scrub.ts';
 export { DbEnvError } from './env.ts';
 
 /** The queues that run jobs (design 2.5). A job named `staff.*` goes to `staff`, no other. */
-export type WorkQueueName = 'interactive' | 'automation' | 'bulk' | 'pdf' | 'staff';
-/** Every queue: the five work queues and `dead`, which receives final failures. */
+export type WorkQueueName = 'interactive' | 'automation' | 'bulk' | 'pdf' | 'webhooks' | 'staff';
+/** Every queue: the six work queues and `dead`, which receives final failures. */
 export type QueueName = WorkQueueName | 'dead';
 
 export const WORK_QUEUES: readonly WorkQueueName[] = [
@@ -185,6 +185,7 @@ export const WORK_QUEUES: readonly WorkQueueName[] = [
   'automation',
   'bulk',
   'pdf',
+  'webhooks',
   'staff',
 ];
 export const QUEUE_NAMES: readonly QueueName[] = [...WORK_QUEUES, 'dead'];
@@ -208,7 +209,7 @@ export interface QueueSettings {
   pollingSeconds: number;
 }
 
-/** Design 2.5, table "Queues". */
+/** Design 2.5, table "Queues"; `webhooks` is of part 9 (T09ES01b). */
 export const QUEUE_SETTINGS: Readonly<Record<QueueName, Readonly<QueueSettings>>> = {
   interactive: {
     perWorker: 8,
@@ -241,6 +242,17 @@ export const QUEUE_SETTINGS: Readonly<Record<QueueName, Readonly<QueueSettings>>
     retryDelaySeconds: 30,
     retryDelayMaxSeconds: 600,
     pollingSeconds: 2,
+  },
+  // Calls to a customer's own receiver, which may hang for 10 seconds. On `automation` (4 places,
+  // one per tenant) one dead receiver would stop that workspace's workflows, and four of them
+  // everybody's; here a workspace waits only for its own endpoints, and workflows go on.
+  webhooks: {
+    perWorker: 8,
+    perTenant: 1,
+    attempts: 5,
+    retryDelaySeconds: 30,
+    retryDelayMaxSeconds: 3600,
+    pollingSeconds: 0.5,
   },
   staff: {
     perWorker: 2,

@@ -497,6 +497,32 @@ describe('the drain pass', () => {
     expect(await cursorOf(jobs.sleepCursor('worker', Y))).toBe('');
   });
 
+  // The cron route runs two passes of the client side, each over a part of its queues (T09ES01b).
+  it.each([
+    { waits: 'webhooks', served: ['interactive', 'automation', 'bulk', 'pdf'] },
+    { waits: 'automation', served: ['webhooks'] },
+  ] as const)(
+    'sleep-drain-queues: a job that waits in $waits keeps the database awake, also for a pass over $served',
+    async ({ waits, served }) => {
+      await queueY.send(
+        waits,
+        { v: 1, job: 'sleeptest.run', tenantId: inY.tenantId, ref: null, n: 0 },
+        { startAfter: new Date(Date.now() + 13 * MINUTE) },
+      );
+      const queues = { queues: served };
+      for (const minutes of [0, 1, 5, 5]) {
+        await pass(minutes * MINUTE);
+        expect(await drain(queues)).toMatchObject({ ran: true, jobs: 0 });
+      }
+      expect([slept(), await noteOf()]).toEqual([0, null]);
+      // Without that job the same pass puts it to sleep, once it asks again.
+      await at.inY('delete from pgboss.job');
+      await pass(3 * MINUTE);
+      await drain(queues);
+      expect(slept()).toBe(1);
+    },
+  );
+
   it('a schedule that may wait is not claimed again by the next pass, by the clock of the product too', async () => {
     // Without the seam `now` a claim is later than the start of its pass.
     const { now: _, ...real } = { ...passOptions(), scheduleNames: ['sleeptest.waits'] };

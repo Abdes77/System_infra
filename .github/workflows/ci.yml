@@ -1,7 +1,8 @@
 # CI: runs on pull requests and on pushes to `main`. `pnpm verify` is split over machines: `static`
 # (typecheck, lint, check) and `tests` (the test files in three equal parts, a machine and a
-# PostgreSQL each); `verify` is green only when all of them are. Then `e2e` (the browser suite, in a
-# job of its own), `migrate` (main only) and `deploy` (main only, after verify, e2e and migrate).
+# PostgreSQL each); `verify` is green only when all of them are. In the same way `browser` runs the
+# browser suite in three parts and `e2e` is green only when all of them are. Then `migrate` (main
+# only) and `deploy` (main only, after verify, e2e and migrate).
 # Vercel does not deploy `main` by itself (vercel.json); `deploy` does, after the migration.
 # No job before `migrate` has a secret. Check `ci-workflow` guards this shape.
 name: ci
@@ -133,14 +134,21 @@ jobs:
           TESTS: ${{ needs.tests.result }}
         run: test "$STATIC" = success && test "$TESTS" = success
 
-  # The browser suite is a gate of its own: pnpm verify starts no browser. The job installs its
-  # own Chromium (E2E_BROWSER=bundled). No secret; a test that fails now and then is repaired.
-  e2e:
+  # The browser suite is a gate of its own: pnpm verify starts no browser. Every spec file is in
+  # exactly one part (tools/e2e/shard.mjs), and a part has a database and servers of its own. The job
+  # installs its own Chromium (E2E_BROWSER=bundled). No secret; a test that fails now and then is
+  # repaired. Every part runs to its end, so one run names every failure.
+  browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    # A newer push to a pull request replaces the run of an older one; runs on main are not cancelled.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # A newer push to a pull request replaces the same part of an older one; runs on main are not
+    # cancelled. A group without the part would let the parts of one run cancel each other.
     concurrency:
-      group: e2e-${{ github.ref }}
+      group: e2e-${{ github.ref }}-${{ matrix.shard }}
       cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
     services:
       postgres:
@@ -173,7 +181,20 @@ jobs:
       - name: Create local roles and databases
         run: pnpm db:setup
       - name: Browser suite
-        run: pnpm test:e2e
+        run: node tools/e2e/shard.mjs ${{ matrix.shard }}/3
+
+  # The name pull requests and `deploy` wait for; like `verify`, it always runs and is red unless
+  # every part succeeded.
+  e2e:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          BROWSER: ${{ needs.browser.result }}
+        run: test "$BROWSER" = success
 
   # Main branch only, and only when the owner has set the secret (docs/HUMAN_TODO.md): the
   # migrations run with the direct (non-pooled) URL of the migrator role.

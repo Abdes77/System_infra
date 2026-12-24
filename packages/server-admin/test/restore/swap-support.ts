@@ -3,8 +3,9 @@
 // the migrator (the tenant set), reads the capture of a tenant's database through the admin
 // role's snapshot handle, and compares the two.
 import { closeSnapshot, type SqlRunner, snapshotTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { fakeSnapshotDatabases } from '@erp/db/snapshot-fake';
-import { withConn } from '@erp/db/testing';
+import { pollUntil, withConn } from '@erp/db/testing';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 
@@ -206,6 +207,73 @@ export async function fillTables(tenantId: string, tables: readonly string[]): P
       }
     }
   });
+}
+
+/** The one hold `seedSchedule` writes. */
+export const SEEDED_HOLD = {
+  startsAt: new Date('2030-01-07T09:00:00Z'),
+  endsAt: new Date('2030-01-07T09:30:00Z'),
+} as const;
+
+/** A bound schedule with one confirmed hold (`SEEDED_HOLD`), written directly; the hold's id. */
+export async function seedSchedule(tenantId: string): Promise<string> {
+  const bookingId = newId();
+  await onTenant(tenantId, async (q) => {
+    await q(
+      `insert into tenant.schedule_settings (tenant_id, bindings)
+       values ($1::uuid, jsonb_build_object('type', $2::text))`,
+      [tenantId, newId()],
+    );
+    await q(
+      `insert into tenant.schedule_holds
+         (tenant_id, booking_id, type_id, starts_at, ends_at, state, source)
+       values ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::timestamptz, 'confirmed',
+         'manual')`,
+      [
+        tenantId,
+        bookingId,
+        newId(),
+        SEEDED_HOLD.startsAt.toISOString(),
+        SEEDED_HOLD.endsAt.toISOString(),
+      ],
+    );
+  });
+  return bookingId;
+}
+
+/** The backend of the transaction `q` runs in. */
+export async function backendOf(q: Query): Promise<number> {
+  const [row] = await q('select pg_backend_pid() as pid');
+  return Number(row?.pid);
+}
+
+/**
+ * Waits until a backend of the tenant's database waits for a lock the backend `holder` holds
+ * (`pg_locks`, not granted); answers the waiting backend and the tables of schema `tenant` it has
+ * written so far in its transaction.
+ */
+export async function waiterOf(
+  tenantId: string,
+  holder: number,
+): Promise<{ pid: number; written: string[] }> {
+  return withConn('migrator', await targetOf(tenantId), (conn) =>
+    pollUntil(async () => {
+      const [row] = await conn.query<{ pid: number; written: string[] }>(
+        `select l.pid, array(
+             select c.relname::text from pg_catalog.pg_locks w
+               join pg_catalog.pg_class c on c.oid = w.relation
+               join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+              where w.pid = l.pid and w.granted and w.mode = 'RowExclusiveLock'
+                and n.nspname = 'tenant' and c.relkind in ('r', 'p')
+              order by 1) as written
+           from pg_catalog.pg_locks l
+          where not l.granted and $1::int = any(pg_catalog.pg_blocking_pids(l.pid))
+          limit 1`,
+        [holder],
+      );
+      return row;
+    }),
+  );
 }
 
 /** The number of staged pages of the tenant (of one run when given). */

@@ -25,12 +25,12 @@
 // names the databases the worker serves, so the drain pass leaves them alone without asking them.
 import { type DbRole, touchDatabase, withoutTouch } from '@erp/db';
 import {
-  DEAD_QUEUE,
   dispatchDatabaseIds,
   JobFailure,
   type JobFailureInfo,
   MAX_CLAIM,
   openQueue,
+  QUEUE_NAMES,
   type Queue,
   type QueueDatabase,
   queueDatabases,
@@ -309,10 +309,17 @@ export function claimableSchedules(
   return { ...options, scheduleNames: names };
 }
 
+/**
+ * The queues of the client side and `dead`. A sleep stops every lane and pass of its kind, and the
+ * cron route's two passes serve a part of these queues each, so each asks about all of them.
+ */
+const CLIENT_QUEUES = QUEUE_NAMES.filter((name) => name !== 'staff');
+
 /** Who asks a database for its next work: the queues it serves and the schedules in its scope. */
 export interface RestQuestion {
   /** A `worker` claims the schedules and takes the final failures of `dead`; `staff` does neither. */
   kind: ServingKind;
+  /** What a `staff` asks about; a `worker` asks about all of `CLIENT_QUEUES`. */
   queues: readonly WorkQueueName[];
   schedules: ScheduleOptions;
 }
@@ -329,7 +336,7 @@ export async function askNextWork(
   const { tenantIds } = schedules;
   const client = kind === 'worker';
   const next = await queue.nextWork({
-    queues: client ? [...queues, DEAD_QUEUE] : queues,
+    queues: client ? CLIENT_QUEUES : queues,
     schedules: client ? await wakingSchedules(queue.databaseId, schedules) : [],
     ...(tenantIds ? { tenantIds } : {}),
   });
