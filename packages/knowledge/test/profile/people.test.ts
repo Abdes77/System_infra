@@ -639,6 +639,17 @@ describe('beside a longer word or number', () => {
     ['three signs and a bracket before the label', '987-65-4321 - (SSN)', person],
     ['a bracket right behind the number', '987-65-4321(SSN)', person],
     ['a longer number and signs before the label', '1987-65-4321 - (SSN)', null],
+    ['a title, an empty line, then a sickness', 'Möt fru Berg\n\nlär dig om cancer', null],
+    ['a word of a list behind a letter that is not English', 'Fru Berg bor på Kåhiv.', null],
+    ['a second title', 'Fru Lund hälsar. Fru Berg har cancer.', 'sensitive'],
+    ['a title in the next sentence', 'Har ni cancer? Fru Berg svarar.', null],
+    ['a label right behind the number', '1703856341cpr', person],
+    ['a label in square brackets', '[cpr] 1703856341', person],
+    ['a label on the line above', 'CPR\n1703856341', null],
+    ['points between all parts', 'CPR 17.03.85.6341', person],
+    ['slashes between all parts', 'CPR 17/03/85/6341', person],
+    ['a plus in an odd writing', `Personnummer 85 0317+${FOUR}`, person],
+    ['the last day of a month', 'CPR 3103856341', person],
     ['a plus behind the label', 'CPR +1703856341', null],
     ['a plus, the label behind', '+1703856341 (cpr)', null],
     ['one digit more, the label behind', '91703856341 (cpr)', null],
@@ -649,6 +660,9 @@ describe('beside a longer word or number', () => {
   ])('%s', (_, content, expected) => expect(reason('other', content)).toBe(expected));
 
   it.each<[string, string | null]>([
+    ['focus area Christian weddings.', null],
+    ['is a Christian.', 'sensitive'],
+    ['is an active Christian.', 'sensitive'],
     ['A0046701740605', null],
     ['10:0701234567', null],
     ['9303-555-0142', null],
@@ -747,6 +761,20 @@ describe('long input', () => {
     ['labels behind digits', '1 2 3 4 5 6 7 8 9 ssn '],
     ['labels before digits', 'ssn 987-65-43 '],
     ['streets and postal codes', 'Storgatan 5, 123 45 L '],
+    // The dearest repeats a random search found for each group of patterns.
+    ['two short lines', '\na '],
+    ['numbers of the last century that are wrong', '191912 '],
+    ['a label for each digit', 'cpr0 '],
+    ['a label of the United States for each digit', 'ssn 1 '],
+    ['short mail addresses that end too soon', 'å@b.c '],
+    ['short mail addresses of a role', 'hr@a.se '],
+    ['a telephone word for each digit', 'tel 1 '],
+    ['digits in threes', '987 '],
+    ['capitals', 'A '],
+    ['a label between the parts of a wrong number', ' 0317cpr@850317'],
+    ['a short word of the lists', 'union. '],
+    ['the same behind a title', 'fru convict '],
+    ['digits, signs and letters', '0707@Stär 08'],
   ];
   it.each(pieces)('takes at most 5 ms for 4,000 characters each: %s', (_, piece) => {
     const text = { title: 'About us', content: fill(piece), quote: fill(piece) };

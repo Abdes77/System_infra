@@ -32,7 +32,7 @@ function plain(text: string): string {
   // `clean` is for one line; a mark for the line end lets it read all lines at once.
   return (
     clean(text.normalize('NFKC').replace(/\n/g, LINE_END))
-      .replace(/(?: ?\ue000)+ ?/g, '\n')
+      .replace(/ ?\ue000 ?/g, '\n')
       // The one capital whose small form is longer: a place in the text is the same in both.
       .replaceAll('\u0130', 'I')
       .replace(/[\p{Pd}\u2212]/gu, '-')
@@ -53,9 +53,76 @@ function some(pattern: RegExp, text: string, test: (match: RegExpExecArray) => b
   }
   return false;
 }
-function all(pattern: RegExp, text: string): RegExpExecArray[] {
+
+/** The parts of a pattern between the `|` that stand in no group. */
+function alternatives(source: string): string[] {
+  const parts = [''];
+  let depth = 0;
+  for (const char of source) {
+    if (char === '(') depth += 1;
+    if (char === ')') depth -= 1;
+    if (char === '|' && depth === 0) parts.push('');
+    else parts[parts.length - 1] += char;
+  }
+  return parts;
+}
+
+/** The first two letters a word of a list can have; a look-behind before it is no part of it. */
+function starts(word: string): string[] {
+  const rest = word.replace(/^\(\?<[!=](?:[^()]|\([^()]*\))*\)/, '');
+  const group = /^\(\?:((?:[^()]|\([^()]*\))*)\)(\??)/.exec(rest);
+  if (group === null) return [rest.slice(0, 2)];
+  const behind = rest.slice(group[0].length);
+  const own = alternatives(group[1] ?? '').map((form) => (form + behind).slice(0, 2));
+  return group[2] === '?' ? [...own, ...starts(behind)] : own;
+}
+
+/** The patterns of a list of words, by the first two letters of the words. */
+type Words = ReadonlyMap<number, RegExp>;
+const startAt = (text: string, at: number): number =>
+  text.charCodeAt(at) * 65_536 + text.charCodeAt(at + 1);
+
+/** Any of these words, and no longer word around it, for a text in small letters. */
+function whole(lists: readonly string[], beside = '\\p{L}\\p{N}'): Words {
+  const groups = new Map<number, string[]>();
+  for (const word of alternatives(lists.join('|'))) {
+    for (const start of new Set(starts(word).map((two) => startAt(two, 0)))) {
+      groups.set(start, [...(groups.get(start) ?? []), word]);
+    }
+  }
+  const pattern = (words: string[]) =>
+    new RegExp(`(?<![${beside}])(?:${words.join('|')})(?![${beside}])`, 'uy');
+  return new Map([...groups].map(([start, words]) => [start, pattern(words)]));
+}
+
+/**
+ * `some` for a list of words. A list is long, and as one pattern it is tried word by word at every
+ * place; here a word starts at few places, and only the words with its two letters are tried.
+ */
+function someWord(words: Words, text: string, test: (match: RegExpExecArray) => boolean): boolean {
+  let inside = false;
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+    // No word starts within a word, or with a digit or a sign.
+    const pattern = inside || code < 65 ? undefined : words.get(startAt(text, at));
+    inside = code >= 97 && code <= 122;
+    if (pattern === undefined) continue;
+    pattern.lastIndex = at;
+    const match = pattern.exec(text);
+    if (match === null) continue;
+    if (test(match)) return true;
+    at += match[0].length - 1;
+    inside = true;
+  }
+  return false;
+}
+
+/** Every match, in the order of the text. */
+function all(pattern: RegExp | Words, text: string): RegExpExecArray[] {
   const found: RegExpExecArray[] = [];
-  some(pattern, text, (match) => found.push(match) < 0);
+  const add = (match: RegExpExecArray) => found.push(match) < 0;
+  if (pattern instanceof RegExp) some(pattern, text, add);
+  else someWord(pattern, text, add);
   return found;
 }
 
@@ -64,12 +131,13 @@ function all(pattern: RegExp, text: string): RegExpExecArray[] {
 
 const PHONE_WORD =
   'telefonnummer|telefon|telephone|tel|tfn|phone|växel|mobilnummer|mobile|mobil|cell|call|ring|sms|whatsapp|fax|رقم الهاتف|الهاتف|هاتف|الجوال|جوال';
-const PHONE_WORDS = new RegExp(`(?<!\\p{L})(?:${PHONE_WORD})(?!\\p{L})`, 'gu');
+const PHONE_WORDS = whole([PHONE_WORD], '\\p{L}');
 const AFTER_PHONE_WORD = new RegExp(`(?<!\\p{L})(?:${PHONE_WORD})(?!\\p{L})[^\\d\\n]*$`, 'u');
 
 const NUMBER_LABEL =
   'personnummer|personnumret|personnr|pers\\.? ?nr|personal (?:identity |identification |id )?(?:number|no)|civic (?:registration )?number|samordningsnummer|co-?ordination number|cpr|fødselsnummer|fødselsnr|födelsenummer|d-nummer|henkilötunnus|hetu';
 const US_LABEL = 'ssn|ss ?#|social security';
+const IS_US = /^s(?:s|oc)/;
 const afterPhoneWord = (text: string, at: number) =>
   AFTER_PHONE_WORD.test(text.slice(Math.max(0, at - 24), at));
 
@@ -85,16 +153,20 @@ const afterPhoneWord = (text: string, at: number) =>
  */
 const WRITINGS = new RegExp(
   `(?<![\\d+])(?=\\d\\d)(?:${[
-    String.raw`(\d\d[01]\d{3}(?: ?[-+] ?| )\d{4})(?!\d)`,
-    String.raw`(\d\d([-./ ])[01]\d\3\d\d(?: ?[-+] ?| )\d{4})(?!\d)`,
-    String.raw`((?:18|19|20) ?\d\d[-./ ]?[01]\d[-./ ]?\d\d(?: ?[-+] ?| )?\d{4})(?!\d)`,
-    String.raw`(\d\d[01]\d{3}[- ]?\d{4}[- ]?01)(?!\d)`,
-    String.raw`([1-9]\d[01]\d{7})(?!\d)`,
-    String.raw`(\d\d[-./ ]?[01]\d[-./ ]?\d\d(?: ?- ?| )?\d{3} ?\d\d)(?!\d)`,
-    String.raw`(?<!\p{L})(\d\d[. ]?[01]\d[. ]?\d\d(?: ?[-+] ?|[a-fu-y])\d{3}[0-9a-y])(?![\p{L}\d])`,
+    String.raw`(\d\d(?:0[1-9]|1[0-2])\d\d(?: ?[-+] ?| )\d{4})(?!\d)`,
+    String.raw`(\d\d([-./ ])(?:0[1-9]|1[0-2])\3\d\d(?: ?[-+] ?| )\d{4})(?!\d)`,
+    String.raw`((?:18|19|20) ?\d\d[-./ ]?(?:0[1-9]|1[0-2])[-./ ]?\d\d(?: ?[-+] ?| )?\d{4})(?!\d)`,
+    String.raw`(\d\d(?:0[1-9]|1[0-2])\d\d[- ]?\d{4}[- ]?01)(?!\d)`,
+    String.raw`([1-9]\d(?:0[1-9]|1[0-2])\d{6})(?!\d)`,
+    String.raw`(\d\d[-./ ]?(?:0[1-9]|1[0-2])[-./ ]?\d\d(?: ?- ?| )?\d{3} ?\d\d)(?!\d)`,
+    String.raw`(?<!\p{L})(\d\d[. ]?(?:0[1-9]|1[0-2])[. ]?\d\d(?: ?[-+] ?|[a-fu-y])\d{3}[0-9a-y])(?![\p{L}\d])`,
   ].join('|')})`,
   'gu',
 );
+
+/** A Danish number starts with its day: one look at it spares most of the proofs. */
+const danish = (number: string): boolean =>
+  Number(number.replaceAll('-', '').slice(0, 2)) <= 31 && personalNumber(number, 'DK');
 
 /** "24.12.26 1000" and "241226 1000-1400" are a day with a time, not a number. */
 function dayAndTime(number: string, rest: string): boolean {
@@ -111,7 +183,7 @@ function holdsWrittenNumber(text: string): boolean {
     // The next look starts behind this group of digits, not behind the whole match.
     WRITINGS.lastIndex = at + 1;
     if (compact ?? parts ?? century) {
-      const right = personalNumber(number, 'SE') || personalNumber(number, 'DK');
+      const right = personalNumber(number, 'SE') || (!century && danish(number));
       return right && !dayAndTime(number, text.slice(at + number.length, at + number.length + 12));
     }
     if (vat) return personalVatNumber(`SE${number}`);
@@ -124,7 +196,7 @@ function holdsWrittenNumber(text: string): boolean {
   });
 }
 
-const LABEL = new RegExp(`(?<!\\p{L})(?:(${US_LABEL})|${NUMBER_LABEL})(?!\\p{L})`, 'gu');
+const LABEL = whole([US_LABEL, NUMBER_LABEL], '\\p{L}');
 const US_AFTER = /\d{3}([- ]?)\d\d\1\d{4}(?!\d)/y;
 const US_BEFORE = /(?<![\d+])\d{3}([- ]?)\d\d\1\d{4}$/;
 
@@ -138,12 +210,12 @@ const isDigit = (text: string, at: number): boolean => {
  * only moves on, so the text between is read once, however many words stand before one number.
  */
 function someBeforeDigit(
-  words: RegExp,
+  words: Words,
   text: string,
   test: (match: RegExpExecArray, end: number, digit: number) => boolean,
 ): boolean {
   let digit = 0;
-  return some(words, text, (match) => {
+  return someWord(words, text, (match) => {
     const end = match.index + match[0].length;
     if (digit < end) digit = end;
     while (digit < text.length && !isDigit(text, digit) && text[digit] !== '\n') digit += 1;
@@ -178,7 +250,7 @@ function isLabelled(written: string, digits: number): boolean {
   if (/\d\d\.\d\d$/.test(written)) return false;
   const number = written.replace(/[ ./]/g, '');
   if (digits === 11) return personalNumber(number, 'NO');
-  return personalNumber(number, 'SE') || (digits === 10 && personalNumber(number, 'DK'));
+  return personalNumber(number, 'SE') || (digits === 10 && danish(number));
 }
 
 /** Is a number next to its label one of a person, also when more digits stand beside it? */
@@ -186,7 +258,8 @@ function holdsLabelledNumber(text: string): boolean {
   // Several labels before one number: the number is proved once.
   let proved = -1;
   let right = false;
-  return someBeforeDigit(LABEL, text, ({ 1: us, index }, end, digit) => {
+  return someBeforeDigit(LABEL, text, ({ 0: label, index }, end, digit) => {
+    const us = IS_US.test(label);
     let before = text[index - 1] === '(' ? index - 2 : index - 1;
     for (let signs = 0; signs < 3 && ' ,:-'.includes(text[before] ?? 'x'); signs += 1) before -= 1;
     if (isDigit(text, before)) {
@@ -215,8 +288,9 @@ function holdsPersonalNumber(small: string): boolean {
 // ---------------------------------------------------------------------------------------------
 // Private details
 
+/** Read from the `@` on, which is rare: the domain, then the name before it. */
 const MAIL =
-  /(?<![\p{L}\p{N}._%+'-])([\p{L}\p{N}_%+'][\p{L}\p{N}._%+'-]{0,63})@((?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2})/gu;
+  /(?=@((?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2}))(?<=(?<![\p{L}\p{N}._%+'-])([\p{L}\p{N}_%+'][\p{L}\p{N}._%+'-]{0,63}))@/gu;
 /** "anna (at) example.com", written so that a program does not see it. */
 const AT_SIGN = / ?[([] ?(?:at|snabel-?a|a) ?[)\]] ?/gi;
 const DOT_SIGN = / ?[([] ?(?:dot|punkt) ?[)\]] ?/gi;
@@ -240,13 +314,13 @@ function isRoleMail(local: string, domain: string): boolean {
 const PHONE = new RegExp(
   `(?=[+(\\d])(?:${[
     // "+46 8 465 004 00", "0046 8 ...".
-    String.raw`(?<![\p{L}\d])(?:\+|00)[1-9](?:[ ()./-]{0,3}\d){7,13}(?!\d)`,
+    String.raw`(?=\+|00)(?<![\p{L}\d])(?:\+|00)[1-9](?:[ ()./-]{0,3}\d){7,13}(?!\d)`,
     // "08-465 004 00", "(020) 7946 0000", "0701740605".
-    String.raw`(?<![\p{L}\d+])(?<!\d[.,:-])\(?0[1-9](?:[ ()./-]{0,3}\d){5,10}(?!\d)`,
+    String.raw`(?=\(?0[1-9])(?<![\p{L}\d+])(?<!\d[.,:-])\(?0[1-9](?:[ ()./-]{0,3}\d){5,10}(?!\d)`,
     // "(303) 555-0100", "1-800-555-0100".
-    String.raw`(?<![\p{L}\d+-])(?:1[-. ])?\(?[2-9]\d\d\)?[-. ][2-9]\d\d[-. ]\d{4}(?!\d)`,
+    String.raw`(?=1[-. ]|\(?[2-9]\d\d)(?<![\p{L}\d+-])(?:1[-. ])?\(?[2-9]\d\d\)?[-. ][2-9]\d\d[-. ]\d{4}(?!\d)`,
     // "12 34 56 78" (Denmark) and "912 34 567" (Norway).
-    String.raw`(?<!\d[ .,-]?)(?:\d\d \d\d \d\d \d\d|\d{3} \d\d \d{3})(?![ .,-]?\d)`,
+    String.raw`(?=\d\d)(?<!\d[ .,-]?)(?:\d\d \d\d \d\d \d\d|\d{3} \d\d \d{3})(?![ .,-]?\d)`,
   ].join('|')})`,
   'gu',
 );
@@ -279,17 +353,18 @@ function holdsPhone(text: string, small: string): boolean {
   );
 }
 
-/** "Storgatan 5", "Norra vägen 12"; and "12 Harbour Road", "1200 14th Street". */
-const STREETS: readonly RegExp[] = [
-  /(?<!\p{L})\p{L}{0,40}(?:gatan|gata|vägen|väg|gränden|gränd|torget|torg|allén|allé|stigen|backen|platsen|plats|vej|gade|veien|vei|gaten|katu|tie|straße|strasse|str\.|weg|platz) \d{1,4}(?!\d)/giu,
-  /(?<!\d)\d{1,5}[A-Z]? (?:(?:\p{Lu}[\p{L}'.-]{0,30}|\d{1,3}(?:st|nd|rd|th)) ){1,4}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Way|Court|Ct|Place|Pl|Close|Crescent|Square|Terrace|Boulevard|Blvd|Highway|Hwy|Parkway|Circle|Trail)(?!\p{L})/gu,
-];
+/** "Storgatan 5", "Norra vägen 12", in small letters: the number of the house, behind the street. */
+const HOUSE_BEHIND =
+  /(?=\d)(?<=(?<!\p{L})(\p{L}{0,40}(?:gatan|gata|vägen|väg|gränden|gränd|torget|torg|allén|allé|stigen|backen|platsen|plats|vej|gade|veien|vei|gaten|katu|tie|straße|strasse|str\.|weg|platz) ))\d{1,4}(?!\d)/gu;
+/** "12 Harbour Road", "1200 14th Street". */
+const HOUSE_FIRST =
+  /(?=\d)(?<!\d)\d{1,5}[A-Z]? (?:(?:\p{Lu}[\p{L}'.-]{0,30}|\d{1,3}(?:st|nd|rd|th)) ){1,4}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Way|Court|Ct|Place|Pl|Close|Crescent|Square|Terrace|Boulevard|Blvd|Highway|Hwy|Parkway|Circle|Trail)(?!\p{L})/gu;
 const POSTAL_CODE =
-  /(?=[\dA-Z,])(?=((?<![\p{L}\d])(?:\d{3} \d\d(?![ -]?\d)|\d{5} \p{Lu}|[A-Z]{2} \d{5}(?!\d)|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}(?![\p{L}\d])|[A-Z]\d[A-Z] ?\d[A-Z]\d(?![\p{L}\d])|[A-Z]{2,3} \d{4}(?!\d)|[A-Z]\d[\dW] [A-Z\d]{4}(?![\p{L}\d]))|, (?:[A-Z]{1,2}-)?\d{4}(?:[A-Z]{2})? \p{Lu}))/gu;
+  /(?=\d{3}|[A-Z]|,)(?=((?<![\p{L}\d])(?:\d{3} \d\d(?![ -]?\d)|\d{5} \p{Lu}|[A-Z]{2} \d{5}(?!\d)|[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}(?![\p{L}\d])|[A-Z]\d[A-Z] ?\d[A-Z]\d(?![\p{L}\d])|[A-Z]{2,3} \d{4}(?!\d)|[A-Z]\d[\dW] [A-Z\d]{4}(?![\p{L}\d]))|, (?:[A-Z]{1,2}-)?\d{4}(?:[A-Z]{2})? \p{Lu}))/gu;
 /** Any street before a Swedish postal code and its city: "Norra Hamnen 5, 211 19 Malmö". */
-const NUMBER_AND_CODE = /\p{L}{2} \d{1,4} ?[A-Za-z]?, (?:SE?[- ])?\d{3} \d\d \p{Lu}/u;
+const NUMBER_AND_CODE = /(?=\d)(?<=\p{L}{2} )\d{1,4} ?[A-Za-z]?, (?:SE?[- ])?\d{3} \d\d \p{Lu}/u;
 
-function holdsAddress(text: string): boolean {
+function holdsAddress(text: string, small: string): boolean {
   // Without a postal code no street is looked for.
   const codes = all(POSTAL_CODE, text).map(({ index, 1: code = '' }) => [
     index,
@@ -297,27 +372,29 @@ function holdsAddress(text: string): boolean {
   ]);
   if (codes.length === 0) return false;
   if (NUMBER_AND_CODE.test(text)) return true;
-  return STREETS.some((pattern) => {
+  const nearCode = (streets: RegExp, where: string): boolean => {
     let next = 0;
-    return some(pattern, text, ({ index, 0: street }) => {
-      const end = index + street.length;
+    return some(streets, where, ({ index, 0: found, 1: street = '' }) => {
+      const start = index - street.length;
+      const end = index + found.length;
       while (next < codes.length && (codes[next]?.[0] ?? 0) < end) next += 1;
       if ((codes[next]?.[1] ?? Number.POSITIVE_INFINITY) <= end + 80) return true;
       for (let before = next - 1; before >= 0; before -= 1) {
         const [from = 0, to = 0] = codes[before] ?? [];
-        if (to <= index) return from >= index - 40;
+        if (to <= start) return from >= start - 40;
       }
       return false;
     });
-  });
+  };
+  return nearCode(HOUSE_BEHIND, small) || nearCode(HOUSE_FIRST, text);
 }
 
 function holdsPrivateDetails(text: string, small: string): boolean {
   const open = /[([]/.test(text) ? text.replace(AT_SIGN, '@').replace(DOT_SIGN, '.') : text;
   const mail =
     open.includes('@') &&
-    some(MAIL, open, ([, local = '', domain = '']) => !isRoleMail(local, domain));
-  return mail || holdsPhone(text, small) || holdsAddress(text);
+    some(MAIL, open, ([, domain = '', local = '']) => !isRoleMail(local, domain));
+  return mail || holdsPhone(text, small) || holdsAddress(text, small);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -337,7 +414,7 @@ const HEALTH = [
   'funktionsnedsättning(?:ar)?|funktionshinder|funktionshindrade?|rullstol|rullstolsburen|är blind|döv|gravid|graviditet|missfall|abort|alkoholist|alkoholism|missbruk|missbrukare',
 ];
 const FAITH = [
-  "muslims?|jewish|jew|hindu|buddhist|sikh|atheist|agnostic|catholic|protestant|lutheran|mormon|evangelical|jehovah's witness|religious|religion|(?:her|his|their|christian|muslim|jewish) faith|born-again|(?<=(?:a|an active|devout|practising|practicing) )christian",
+  "muslims?|jewish|jew|hindu|buddhist|sikh|atheist|agnostic|catholic|protestant|lutheran|mormon|evangelical|jehovah's witness|religious|religion|(?:her|his|their|christian|muslim|jewish) faith|born-again|(?:a|an active|a devout|a practising|a practicing) christian",
   'judisk|judinna|ateist|agnostiker|katolik|katolsk|luthersk|jehovas vittne|frikyrklig|troende|religiös|(?:sin|hennes|hans|kristna) tro',
 ];
 const POLITICS = [
@@ -357,9 +434,6 @@ const CRIME = [
   'convicted|ex-convict|convict|felon|felony|criminal (?:conviction|offence|offense|past)|(?<!(?:no|clean|without a|without) )criminal record|found guilty|arrested|sentenced|jailed|jail|imprisoned|prison|parole|served time',
   'dömd|dömdes|brottsdömd|brottsling|begått brott|kriminell|kriminellt förflutet|villkorlig dom|häktad|häktades|fängelse|(?<!inte )straffad',
 ];
-/** Whole words only. The lists are read against the text in small letters, which is far faster than `i`. */
-const whole = (words: readonly string[]) =>
-  new RegExp(`(?=\\p{L}{2})(?<![\\p{L}\\p{N}])(?:${words.join('|')})(?![\\p{L}\\p{N}])`, 'gu');
 const SENSITIVE = whole([...HEALTH, ...FAITH, ...POLITICS, ...UNION, ...SEXUAL_LIFE, ...CRIME]);
 /** In this writing only: hearing aids, a Master of Science, and the names Gay, Jude and Kristen. */
 const SENSITIVE_AS_WRITTEN = whole([
@@ -382,10 +456,8 @@ const OTHERS =
   'people|patients|clients|customers|guests|residents|students|children|kids|adults|teenagers|parents|mothers|families|women|men|veterans|those|anyone|everyone|animals|pets|dogs|cats|horses|personer|människor|patienter|klienter|kunder|gäster|boende|elever|barn|vuxna|ungdomar|familjer|föräldrar|mammor|kvinnor|män|äldre|anhöriga|dem|alla|djur|hundar|katter|hästar';
 const WORK =
   'treats?|treated|treating|treatment (?:of|for)|(?<!own |personal )experience (?:in|of|with)|coach(?:es|ing)?|follows|speciali[sz](?:es|ed|ing) in|specialist in|(?:speciali?ty|speciali?ties|special interests?|focus areas?)(?: (?:is|are))?|expert (?:in|on)|expertise in|focus(?:es|ed)? on|helps?(?: with)?|supports?|works? (?:with|in|for)|worked (?:with|in|for)|working (?:with|in|for)|car(?:es|ed|ing) for|advises (?:on|about)|counsel(?:s|l?ing)?(?: (?:on|for))?|teach(?:es|ing)?|lectures? on|research(?:es)?(?: (?:on|into))?|studies|performs?|offers?|provides?|defends?|certified(?: (?:in|by))?|trained(?: (?:in|by))?|accredited by|approved by|behandlar|behandling av|(?<!egen )erfarenhet av|coachar|tränar|följer|specialist (?:på|inom|i)|specialiserad (?:på|inom)|(?:specialitet(?:er)?|specialområden?|specialintressen?)(?: är)?|inriktning mot|expert på|fokuserar på|hjälper(?: till)?(?: med| vid)?|stödjer|stöttar|arbetar (?:med|inom|för|på)|arbetat (?:med|inom|på)|jobbar (?:med|inom|för|på)|jobbat (?:med|inom|på)|utbildad (?:i|inom)|föreläser om|forskar (?:om|på|kring)|erbjuder|utför|försvarar|certifierad (?:av|inom)|godkänd av';
-const BEFORE_WORD = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:(${OTHERS})|${WORK})(?![\\p{L}\\p{N}])`,
-  'gu',
-);
+const BEFORE_WORD = whole([OTHERS, WORK]);
+const IS_OTHERS = new RegExp(`^(?:${OTHERS})$`, 'u');
 /** Between the two: the sentence came back to the person. */
 const BACK =
   /(?<!\p{L})(?:has|had|having|is|was|got|gets|suffers?|suffered|lives|living|survived|own|herself|himself|her|his|despite|har|hade|haft|är|var|fick|lider|själv|hennes|hans|sin|sitt|sina|trots)(?!\p{L})|^ (?:and|och)(?!\p{L})/iu;
@@ -418,7 +490,7 @@ function aboutWork(
   const from = endOf(nearest);
   if (start - from > MAX_BETWEEN) return false;
   const between = text.slice(from, start);
-  if (nearest[1] !== undefined) return !BACK.test(between.replace(WHO, ''));
+  if (IS_OTHERS.test(nearest[0])) return !BACK.test(between.replace(WHO, ''));
   return !BACK.test(between) && !BACK_FROM_WORK.test(between);
 }
 
