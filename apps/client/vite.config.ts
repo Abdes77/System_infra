@@ -22,6 +22,24 @@ function chunkName(chunk: { facadeModuleId?: string | null }): string {
   return entry.includes(BUILDER_ENTRY) ? 'assets/builder-[hash].js' : 'assets/[name]-[hash].js';
 }
 
+/**
+ * Two files for what the first load always needs and few releases change: the packages of
+ * `node_modules`, and `@erp/ui`. Without them the main chunk holds most of the libraries beside the
+ * build id, so every release made each browser load them again (118.6 of 318.5 kB; now 21.3 of
+ * 311.0). Not one file for the whole first load: that is smaller still (302.9 kB), but it holds the
+ * build id, every lazy chunk names it, and each release would replace the whole client
+ * (docs/DECISIONS.md, order 185).
+ */
+const SHELL = [
+  { name: 'vendor', tags: ['$initial' as const], test: /[\\/]node_modules[\\/]/, priority: 2 },
+  {
+    name: 'ui',
+    tags: ['$initial' as const],
+    test: /[\\/]packages[\\/]ui[\\/]src[\\/]/,
+    priority: 1,
+  },
+];
+
 /** Serves the catalogs of `@erp/i18n` as `/locales/<lang>.json`, in development and in the build. */
 function locales(): Plugin {
   const name = /^\/locales\/([A-Za-z-]+)\.json$/;
@@ -128,7 +146,7 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     target: 'es2023',
-    rollupOptions: { output: { chunkFileNames: chunkName } },
+    rollupOptions: { output: { chunkFileNames: chunkName, codeSplitting: { groups: SHELL } } },
   },
   server: { port: 3000, proxy: { '/api': 'http://localhost:3001' } },
 }));
