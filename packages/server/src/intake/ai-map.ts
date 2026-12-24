@@ -376,10 +376,10 @@ function failureOf(
   }
   if (signal?.aborted) return { kind: 'aborted', usage: input };
   if (isAbort(error)) return { kind: 'timeout', usage: input };
-  return {
-    kind: APICallError.isInstance(error) ? callFailure(error) : 'unexpected',
-    usage: NO_USAGE,
-  };
+  if (!APICallError.isInstance(error)) return { kind: 'unexpected', usage: NO_USAGE };
+  // An answer of success that nobody could read was written, and is paid for.
+  const isAnswered = error.statusCode !== undefined && error.statusCode < 400;
+  return { kind: callFailure(error), usage: isAnswered ? input : NO_USAGE };
 }
 
 // ---- the turn

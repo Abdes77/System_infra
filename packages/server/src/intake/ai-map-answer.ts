@@ -160,6 +160,8 @@ export type DropCode =
   /** The column has data and its rows are not here. */
   | 'no_rows'
   | 'signs_unproven'
+  /** The cells read as well with day, month and year in another order. */
+  | 'order_unproven'
   /** A birthday with a year of two digits. */
   | 'short_year'
   | 'value_not_shown'
@@ -183,7 +185,7 @@ export type DropCode =
 export interface Taken {
   table: string;
   column: string | null;
-  /** The signs of the number are the model's word: no cell proves or contradicts them. */
+  /** The signs of the number are the model's word: no cell proves or contradicts them, or none is read. */
   check?: 'signs';
 }
 /** The names are the file's own, null for a name the file does not have. */
@@ -479,6 +481,39 @@ interface Context {
 /** A transform with what must be said about it, or why there is none. */
 type Made = { transform: Transform; check?: 'signs' } | DropCode;
 
+/** What a field reads: the one column of the item, or several with its joiner. */
+function fromOf({ columns, item }: Pick<Context, 'columns' | 'item'>): PlanField['from'] {
+  const names = columns.map(({ name }) => name);
+  const [column = ''] = names;
+  return names.length === 1 ? { column } : { columns: names, join: item.join ?? ' ' };
+}
+
+/** So many filled cells tell whether a column can be read at all. */
+const MAX_TRIED = 1000;
+/** Whether the transform gives a value for a cell, or no cell is here that could say. */
+function readsAny(context: Context, transform: Transform): boolean {
+  const { source, columns, hints } = context;
+  const { defaultCurrency } = hints;
+  const object: PlanObject = {
+    source: 'cells',
+    target: { typeKey: 'cells' },
+    match: { by: 'link' },
+    fields: [
+      { to: { fieldKey: 'value' }, from: fromOf(context), transform, onError: 'skip_value' },
+    ],
+  };
+  const options = defaultCurrency === undefined ? {} : { defaultCurrency };
+  let tried = 0;
+  for (const row of source.table.rows) {
+    if (columns.every(({ position }) => textAt(row, position) === '')) continue;
+    const { values } = applyPlan(object, source.table.columns, row, options);
+    if (values.value !== undefined) return true;
+    tried += 1;
+    if (tried === MAX_TRIED) break;
+  }
+  return tried === 0;
+}
+
 // ---- numbers and amounts
 
 type Signs = Pick<OfKind<'number'>, 'decimal' | 'thousands'>;
@@ -585,6 +620,16 @@ function canMean(mark: string, code: string): boolean {
   return applyPlan(object, ['amount'], [`1 ${mark}`]).values.amount !== undefined;
 }
 
+/** Whether the header names a currency, by its code or sign, and not this one: `Price (EUR)`. */
+function headerDenies(header: string, code: string): boolean {
+  if (header.length > MAX_LABEL) return false;
+  const codes =
+    header.match(/(?<![\p{L}\p{N}])[A-Z]{3}(?![\p{L}\p{N}])/gu)?.filter(isCurrency) ?? [];
+  if (codes.length > 0) return !codes.includes(code);
+  const signs = header.match(/\p{Sc}/gu) ?? [];
+  return signs.length > 0 && !signs.some((sign) => canMean(sign, code));
+}
+
 /** Where the currency of the amounts comes from: the answer, the cells or the caller's default. */
 function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
   const { source, columns, item, words, hints } = context;
@@ -608,12 +653,14 @@ function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
     if (!isCurrency(item.currency)) return 'bad_currency';
     const others = coded.some((one) => codesOf(one).some((code) => code !== item.currency));
     if (others || (mark !== undefined && !canMean(mark, item.currency))) return 'bad_currency';
+    if (headerDenies(column.name, item.currency)) return 'bad_currency';
     return { fixed: item.currency };
   }
   if (only !== undefined && coded.length === 1) return { column: only.name };
   if (mark !== undefined && isCurrency(mark)) return { fixed: mark };
   const usual = hints.defaultCurrency;
   if (named.length > 0 || usual === undefined || !isCurrency(usual)) return 'missing_part';
+  if (headerDenies(column.name, usual)) return 'missing_part';
   // Amounts with several marks and no common one have no currency that is right for all.
   if (mark === undefined && column.profile?.kind === 'money') return 'missing_part';
   return mark === undefined || canMean(mark, usual) ? { fixed: usual } : 'missing_part';
@@ -633,10 +680,11 @@ function numberTransform(context: Context, kind: 'number' | 'money'): Made {
     transform = { kind, ...signs, currency };
   }
   const proof = provenSigns(context, transform);
-  if (proof === 'proven') return { transform };
+  // Signs that read no cell are proven by none: `10-20` and `12,5 mkr` give no value.
+  if (proof === 'proven' && readsAny(context, transform)) return { transform };
   // The model's word counts only when it gave one and had seen how the cells are written.
   const isSaid = item.decimal !== null && shown.size > 0;
-  return proof === 'open' && isSaid ? { transform, check: 'signs' } : 'signs_unproven';
+  return proof !== 'contradicted' && isSaid ? { transform, check: 'signs' } : 'signs_unproven';
 }
 
 // ---- dates
@@ -645,40 +693,76 @@ function numberTransform(context: Context, kind: 'number' | 'money'): Made {
 const orderOf = (pattern: string) =>
   [...new Set(pattern.replace(/'[^']*'/g, '').match(/[yMd]/g) ?? [])].join('');
 
-/** So many filled cells tell whether a pattern reads a column at all. */
-const MAX_TRIED = 1000;
+/** The same pattern with day, month and year in the other orders that people write. */
+function otherOrders(format: string): string[] {
+  const run = /d+|M+|y+/g;
+  const parts = new Map((format.match(run) ?? []).map((part) => [part[0], part]));
+  return ['dMy', 'Mdy', 'yMd']
+    .filter((order) => order !== orderOf(format))
+    .map((order) => {
+      let at = 0;
+      return format.replace(run, () => parts.get(order[at++]) ?? '');
+    });
+}
 
-/** Whether the pattern reads a cell of the column, or the column has no cell here that could say. */
-function readsSome({ source, columns: [{ position }] }: Context, format: string): boolean {
-  const object: PlanObject = {
-    source: 'cells',
-    target: { typeKey: 'cells' },
-    match: { by: 'link' },
-    fields: [
-      {
-        to: { fieldKey: 'date' },
-        from: { column: 'date' },
-        transform: { kind: 'date', format },
-        onError: 'skip_value',
-      },
-    ],
-  };
-  const names = ['date'];
-  let tried = 0;
-  for (const row of source.table.rows) {
-    const text = textAt(row, position);
-    if (text === '') continue;
-    if (applyPlan(object, names, [text]).values.date !== undefined) return true;
-    tried += 1;
-    if (tried === MAX_TRIED) break;
+/** So many different cells are read in every order; more of them are taken evenly spread. */
+const MAX_ORDERED = 1000;
+
+/**
+ * What the cells say of the order of day, month and year in a pattern no profile has, as
+ * `provenSigns` does of the signs: `25/04/2024` contradicts `MM/dd/yyyy`, `03/04/2024` leaves it open.
+ */
+function provenOrder(
+  { source, columns }: Context,
+  from: PlanField['from'],
+  format: string,
+): 'proven' | 'contradicted' | 'open' {
+  const names = source.table.columns;
+  const objects = [format, ...otherOrders(format)].map(
+    (tried): PlanObject => ({
+      source: 'cells',
+      target: { typeKey: 'cells' },
+      match: { by: 'link' },
+      fields: [
+        {
+          to: { fieldKey: 'date' },
+          from,
+          transform: { kind: 'date', format: tried },
+          onError: 'skip_value',
+        },
+      ],
+    }),
+  );
+  const rows = [
+    ...firstBy(source.table.rows, (row) =>
+      JSON.stringify(columns.map(({ position }) => textAt(row, position))),
+    ).values(),
+  ];
+  const step = Math.max(1, rows.length / MAX_ORDERED);
+  const reads = objects.map(() => 0);
+  let differ = false;
+  for (let at = 0; at < rows.length; at += step) {
+    const row = rows[Math.floor(at)] ?? [];
+    const values = objects.map((object, n) => {
+      const value = applyPlan(object, names, row).values.date;
+      // `20111231` is no day of the year 1231.
+      return n > 0 && typeof value === 'string' && value < '1800' ? undefined : value;
+    });
+    values.forEach((value, n) => {
+      if (value !== undefined) reads[n] = (reads[n] ?? 0) + 1;
+      if (value !== undefined && values[0] !== undefined && value !== values[0]) differ = true;
+    });
   }
-  return tried === 0;
+  const [chosen = 0, ...others] = reads;
+  const most = Math.max(0, ...others);
+  if (most > chosen) return 'contradicted';
+  return !differ || chosen > most ? 'proven' : 'open';
 }
 
 /**
  * The pattern of a date. The answer's own is one the profile has, or one without a word in it that
- * reads the cells and orders day, month and year as some reading of the profile does, if it has any;
- * without one, that of the field the item replaces or the profile's first.
+ * reads the cells and orders day, month and year as some reading of the profile does, if it has any,
+ * and as the cells do; without one, that of the field the item replaces or the profile's first.
  */
 function patternOf(context: Context): { format: string } | DropCode {
   const { columns, item, replaced } = context;
@@ -698,12 +782,18 @@ function patternOf(context: Context): { format: string } | DropCode {
   if (known !== undefined) return { format: known };
   if (!/^[yMdHhmsa .,:/-]+$/.test(format)) return 'bad_format';
   const fits = read.length === 0 || read.some((one) => orderOf(one) === orderOf(format));
-  return fits && (columns.length > 1 || readsSome(context, format)) ? { format } : 'bad_format';
+  if (!fits) return 'bad_format';
+  const proof = provenOrder(context, fromOf(context), format);
+  if (proof === 'contradicted') return 'bad_format';
+  // Of a day, a month and a year in columns of their own the headers say which is which.
+  return proof === 'open' && columns.length === 1 ? 'order_unproven' : { format };
 }
 
 function dateTransform(context: Context, kind: 'date' | 'dateTime'): Made {
   const pattern = patternOf(context);
   if (typeof pattern === 'string') return pattern;
+  // The pattern of one column's profile may read nothing of several that are joined.
+  if (!readsAny(context, { kind: 'date', ...pattern })) return 'bad_format';
   if (kind === 'date') return { transform: { kind, ...pattern } };
   const { zone } = context.hints;
   if (zone === undefined || !isTimeZone(zone)) return 'missing_part';
@@ -761,8 +851,10 @@ function shownValues(
   return meant;
 }
 
-/** Whether `applyPlan` gives the text this option, by a map that has no entry for its spelling. */
-function isFound(map: Record<string, OptionRef>, text: string, ref: OptionRef): boolean {
+/** Tells whether `applyPlan` gives a text this option by a map without an entry for its spelling. */
+function finderOf(map: Record<string, OptionRef>): (text: string, ref: OptionRef) => boolean {
+  // Made once: a column may write one value in 100,000 ways.
+  const names = ['option'];
   const object: PlanObject = {
     source: 'cells',
     target: { typeKey: 'cells' },
@@ -776,12 +868,14 @@ function isFound(map: Record<string, OptionRef>, text: string, ref: OptionRef): 
       },
     ],
   };
-  const found = applyPlan(object, ['option'], [text]).values.option;
-  return (
-    typeof found === 'object' &&
-    'option' in found &&
-    JSON.stringify(found.option) === JSON.stringify(ref)
-  );
+  return (text, ref) => {
+    const found = applyPlan(object, names, [text]).values.option;
+    return (
+      typeof found === 'object' &&
+      'option' in found &&
+      JSON.stringify(found.option) === JSON.stringify(ref)
+    );
+  };
 }
 
 /**
@@ -866,10 +960,10 @@ function optionMap(
   }
   // `applyPlan` finds another spelling by a form that `Won` and `Won!` share. Where these two mean
   // different options the form means neither, and `won` needs an entry of its own.
-  const entries = Object.fromEntries(map);
+  const isFound = finderOf(Object.fromEntries(map));
   for (const text of spellings) {
     const ref = map.get(values.get(text.toLowerCase()) ?? '');
-    if (ref === undefined || isFound(entries, text, ref)) continue;
+    if (ref === undefined || isFound(text, ref)) continue;
     if (map.size === MAX_MAP) return 'too_large';
     map.set(text, ref);
   }
@@ -1013,9 +1107,16 @@ export function newFieldFor(
   const others = plan.objects
     .filter((one) => JSON.stringify(one.target) === scope)
     .flatMap(newFieldsOf);
+  // A field the plan fills may be hidden from this caller by now, and its key is no free one.
+  const filled = new Set(
+    [object, ...plan.objects.filter((one) => JSON.stringify(one.target) === scope)].flatMap((one) =>
+      one.fields.flatMap(({ to }) => ('fieldKey' in to ? [to.fieldKey] : [])),
+    ),
+  );
   const here = new Set(newFieldsOf(object).map(({ key }) => key));
   const isTaken = (key: string) =>
     fields.has(key) ||
+    filled.has(key) ||
     here.has(key) ||
     others.some((other) => other.key === key && (other.type !== type || other.label !== label));
   let key = base;
@@ -1208,6 +1309,7 @@ function replacedBy(run: Run, job: Job, object: PlanObject): PlanField[] {
 
 const isBirthday = ({ words }: Run, columns: readonly Column[], field: TargetField | undefined) =>
   field?.concepts?.includes(BIRTHDAY) === true ||
+  [field?.key, ...(field?.labels ?? [])].some((name) => name && words.says(name, BIRTHDAY)) ||
   columns.some(({ name }) => words.says(name, BIRTHDAY));
 
 /** What the item fills and that field when the workspace has it, or why it cannot be filled. */
@@ -1287,10 +1389,7 @@ function fieldFor(
   if (typeof made === 'string') return made;
   const { transform, check } = made;
   if (hasShortYear(transform) && isBirthday(run, columns, field)) return 'short_year';
-  const from =
-    second === undefined
-      ? { column: name }
-      : { columns: columns.map((column) => column.name), join };
+  const from = fromOf(context);
   return { field: { to, from, transform, onError: 'skip_value' }, check };
 }
 

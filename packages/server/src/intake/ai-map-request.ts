@@ -5,7 +5,8 @@
 //   names, labels, options) is data in one of two blocks of the user message, each one JSON value
 //   between fixed markers. In that JSON every `<` is written `\u003c`, so no marker can occur in it.
 // - Withholding is this file's alone: the caller passes everything, `samples` says what is sent.
-//   With `none` two files that differ only in their cells give the same request to the byte.
+//   With `none` two files that differ only in their cells give the same request to the byte, as
+//   long as the rules read the same kinds and settle the same columns: that much is sent.
 // - It is pure: the same input gives the same text, and no input is changed.
 import {
   type ColumnKind,
@@ -39,9 +40,14 @@ export const MAX_ROWS = 20;
 export const MAX_VALUE_CHARS = 80;
 /** The longest name of a table or column an answer can repeat safely. */
 export const MAX_NAME_CHARS = 200;
+/** The longest label of a type that is sent; of these there are few, and they say the most. */
+const MAX_TYPE_LABEL = 1000;
 /** How many labels of a field or option, and how many options of a field, survive the first cuts. */
 export const LABELS_KEPT = 3;
 export const OPTIONS_KEPT = 50;
+/** The most objects of a plan and fields of an object (plan.ts): past them no answer gets in. */
+const MAX_OBJECTS = 50;
+const MAX_FIELDS = 200;
 /** The most texts of one list of a format, such as the words for yes. */
 const MAX_FORMAT_TEXTS = 20;
 /**
@@ -84,7 +90,13 @@ export interface AskedTable {
 export interface NeverAsked {
   table: string;
   column?: string;
-  code: 'repeated_name' | 'name_too_long' | 'type_not_offered' | 'date_without_samples';
+  code:
+    | 'repeated_name'
+    | 'name_too_long'
+    | 'type_not_offered'
+    | 'date_without_samples'
+    /** The plan has as many objects, or the object as many fields, as it can hold. */
+    | 'plan_full';
 }
 
 export interface MapRequestInput {
@@ -167,12 +179,12 @@ const cutValue = (value: string) => cut(value, MAX_VALUE_CHARS);
 
 /**
  * One JSON value between its markers. `<` occurs in JSON only inside a string, where `\u003c` means
- * the same; the two line separators that JSON leaves as they are go the same way, so that a block
+ * the same; the three line separators that JSON leaves as they are go the same way, so that a block
  * stays one line. A lone half of a surrogate pair is escaped by `JSON.stringify` itself.
  */
 function block(marker: 'targets' | 'file', value: unknown): string {
   const json = JSON.stringify(value).replace(
-    /[<\u2028\u2029]/g,
+    /[<\u0085\u2028\u2029]/g,
     (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
   return `<${marker}>\n${json}\n</${marker}>`;
@@ -231,14 +243,56 @@ function readersOf(object: PlanObject | undefined): Map<string, Reader[]> {
   return readers;
 }
 
+const isSameList = (a: readonly string[], b: readonly string[] | undefined) =>
+  a.length === b?.length && a.every((text, n) => text === b[n]);
+
+/**
+ * Whether the rules could have written the transform of a new field for the column. What the hints
+ * decide (a zone, a country, a usual currency) is not known here and counts as theirs.
+ */
+function isRulesTransform(transform: PlanField['transform'], format: ColumnProfile['format']) {
+  switch (transform.kind) {
+    case 'text':
+      return transform.maxLength === undefined;
+    case 'number':
+    case 'money':
+      return (
+        transform.decimal === format?.decimal &&
+        (transform.thousands ?? '') === (format.thousands ?? '')
+      );
+    case 'date':
+    case 'dateTime':
+      return [format?.date, ...(format?.dateAlternatives ?? [])].includes(transform.format);
+    case 'boolean':
+      return (
+        isSameList(transform.trueValues, format?.trueValues) &&
+        isSameList(transform.falseValues, format?.falseValues)
+      );
+    case 'choice':
+    case 'multiChoice':
+      return (
+        transform.other === 'new' &&
+        (transform.kind === 'choice' || transform.separator === (format?.separator || ';')) &&
+        Object.entries(transform.map).every(
+          ([text, ref]) => 'newOption' in ref && ref.newOption === text,
+        )
+      );
+    default:
+      return true;
+  }
+}
+
 /**
  * Whether the field is a new one as the rules write it: from this one column, its label the trimmed
- * header, its type the column's kind. Every other new field was chosen by a profile or a person.
+ * header, its type the column's kind, its transform what they read off the cells. Every other new
+ * field was chosen or changed by a profile or a person.
  */
-function isRulesNewField({ to, from }: PlanField, name: string, kind: ColumnKind): boolean {
-  if (!('newField' in to) || !('column' in from)) return false;
+function isRulesNewField(field: PlanField, name: string, { kind, format }: ColumnProfile): boolean {
+  const { to, from, transform, onError } = field;
+  if (!('newField' in to) || !('column' in from) || onError !== 'skip_value') return false;
   const type = kind === 'identifier' ? 'text' : kind;
-  return to.newField.type === type && to.newField.label === cut(name.trim(), 200);
+  if (to.newField.type !== type || to.newField.label !== cut(name.trim(), 200)) return false;
+  return isRulesTransform(transform, format);
 }
 
 /** Whether the field still has the pattern the rules start with when day and month may be swapped. */
@@ -261,7 +315,8 @@ function questionOf(
     if (open.has('reference_unresolved')) return 'reference';
     return open.has('column_unmatched') ? 'field' : null;
   }
-  if (!second && reader.to === 'field' && isRulesNewField(reader.field, name, kind)) return 'field';
+  if (!second && reader.to === 'field' && isRulesNewField(reader.field, name, profile))
+    return 'field';
   const isUndecided = (r: Reader) => r.to === 'field' && hasFirstPattern(r.field, profile);
   return open.has('date_order') && readers.some(isUndecided) ? 'date_order' : null;
 }
@@ -333,7 +388,7 @@ const typeKeyOf = ({ object }: View): string | undefined =>
 /** The tables with something to ask in the file's order, and what can never be asked. */
 function candidatesOf(
   views: readonly View[],
-  { targets, toAsk, samples }: MapRequestInput,
+  { targets, toAsk, samples, plan }: MapRequestInput,
 ): { candidates: Candidate[]; never: NeverAsked[] } {
   const entries = new Map<string, ToAsk>();
   for (const entry of toAsk ?? []) if (!entries.has(entry.table)) entries.set(entry.table, entry);
@@ -359,14 +414,18 @@ function candidatesOf(
     else if (table.length > MAX_NAME_CHARS) refuse({ table, code: 'name_too_long' });
     else if (typeKey !== undefined && !offered.has(typeKey)) {
       refuse({ table, code: 'type_not_offered' });
+    } else if (view.typeOpen && plan.objects.length >= MAX_OBJECTS) {
+      refuse({ table, code: 'plan_full' });
     } else {
       const repeated = repeatedIn(view.source.columns);
-      const ready = open.filter(({ name: column, question }) => {
+      const isFull = (view.object?.fields.length ?? 0) >= MAX_FIELDS;
+      const ready = open.filter(({ name: column, question, readers }) => {
         if (repeated.has(column)) refuse({ table, column, code: 'repeated_name' });
         else if (column.length > MAX_NAME_CHARS) refuse({ table, column, code: 'name_too_long' });
         else if (question === 'date_order' && samples === 'none') {
           refuse({ table, column, code: 'date_without_samples' });
-        } else return true;
+        } else if (isFull && readers.length === 0) refuse({ table, column, code: 'plan_full' });
+        else return true;
         return false;
       });
       if (ready.length > 0) candidates.push({ ...view, from, ready });
@@ -501,8 +560,13 @@ function targetsBlock(chosen: readonly Candidate[], input: MapRequestInput): Tar
   type Stage = 'labels' | 'options' | 'unlikely' | 'filled' | 'fields' | 'typeLabels' | 'types';
   const render = (cuts: Record<Stage, number>) => {
     // `Status` is English and Swedish: a label that two languages share is sent once.
+    // One endless label may not cost the type its fields, so each is cut.
+    const short = (all: readonly string[], max = MAX_NAME_CHARS) => [
+      ...new Set(all.map((label) => cut(label, max))),
+    ];
+    const typeLabels = (all: readonly string[]) => short(all, MAX_TYPE_LABEL);
     const labelsOf = (all: readonly string[]) => {
-      const labels = [...new Set(all)];
+      const labels = short(all);
       return cuts.labels > 0 ? labels.slice(0, LABELS_KEPT) : labels;
     };
     const optionsOf = (options: NonNullable<TargetField['options']>) =>
@@ -520,7 +584,7 @@ function targetsBlock(chosen: readonly Candidate[], input: MapRequestInput): Tar
       .filter(({ key }) => !gone.has(key))
       .map((type) => ({
         key: type.key,
-        labels: cuts.typeLabels > 0 ? type.labels.slice(0, 1) : [...new Set(type.labels)],
+        labels: cuts.typeLabels > 0 ? typeLabels(type.labels).slice(0, 1) : typeLabels(type.labels),
         fields: fieldsOf(type).map((field) => ({
           key: field.key,
           labels: labelsOf(field.labels),

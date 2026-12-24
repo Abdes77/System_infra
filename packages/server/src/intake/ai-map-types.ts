@@ -222,16 +222,40 @@ function* textsOf({ rows }: SourceTable, position: number): Iterable<string> {
   }
 }
 
-/** Whether a column of the table has every one of the values and no text twice. */
-function hasColumnWith(table: SourceTable, values: ReadonlySet<string>): boolean {
-  return table.columns.some((name, position) => {
-    if (name === '' || table.columns.indexOf(name) !== position) return false;
+/** Whether a column has no text twice, by table and position: each is read once a run. */
+type Distinct = Map<SourceTable, Map<number, boolean>>;
+
+function isDistinct(known: Distinct, table: SourceTable, position: number): boolean {
+  const own = known.get(table) ?? new Map<number, boolean>();
+  known.set(table, own);
+  let distinct = own.get(position);
+  if (distinct === undefined) {
+    distinct = true;
     const seen = new Set<string>();
     for (const text of textsOf(table, position)) {
-      if (seen.has(text)) return false; // most columns end here, after a few rows
+      distinct = !seen.has(text);
+      if (!distinct) break; // most columns end here, after a few rows
       seen.add(text);
     }
-    return [...values].every((value) => seen.has(value));
+    own.set(position, distinct);
+  }
+  return distinct;
+}
+
+/**
+ * Whether a column of the table has every one of the values and no text twice. The values are
+ * looked for first: that keeps nothing of a column of 100,000 other texts.
+ */
+function hasColumnWith(table: SourceTable, values: ReadonlySet<string>, known: Distinct): boolean {
+  const first = new Set(table.columns);
+  return table.columns.some((name, position) => {
+    if (name === '' || !first.delete(name)) return false;
+    const left = new Set(values);
+    for (const text of textsOf(table, position)) {
+      if (left.size === 0) break;
+      left.delete(text);
+    }
+    return left.size === 0 && isDistinct(known, table, position);
   });
 }
 
@@ -246,6 +270,7 @@ function isDoubtful(
   typeKey: string | undefined,
   plan: IntakePlan,
   tables: ReadonlyMap<string, { table: MapTable }>,
+  known: Distinct,
 ): boolean {
   if (transform.kind !== 'reference' || !('column' in from)) return false;
   const others = plan.objects.flatMap(({ source, target }) => {
@@ -254,7 +279,7 @@ function isDoubtful(
   });
   if (others.length === 0) return false;
   const values = new Set(textsOf(table, table.columns.indexOf(from.column)));
-  return others.some((other) => hasColumnWith(other, values));
+  return others.some((other) => hasColumnWith(other, values, known));
 }
 
 /** What the rules leave open of a table, with the references that were not taken. */
@@ -336,6 +361,7 @@ export function settleTypes(
   const chosen = new Map(settled.map((one) => [one.table.table.name, one]));
   const rest = [...chosen.keys()].filter((name) => !objects.has(name));
   let next = plan;
+  const known: Distinct = new Map();
   const gained = new Map<string, OpenItem[]>();
   const codes = new Map<string, DropCode>();
   // The rules make no object of a table without a name, and none past the limit of a plan.
@@ -349,7 +375,14 @@ export function settleTypes(
       (field) =>
         field.transform.kind === 'reference' &&
         (codes.has(field.transform.object) ||
-          isDoubtful(table, field, chosen.get(field.transform.object)?.typeKey, plan, positions)),
+          isDoubtful(
+            table,
+            field,
+            chosen.get(field.transform.object)?.typeKey,
+            plan,
+            positions,
+            known,
+          )),
     );
     const whole: PlanObject = {
       ...object,
