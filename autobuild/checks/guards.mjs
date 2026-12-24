@@ -20,9 +20,14 @@
 // - `packages/server/src/middleware/rpc.ts` (TVSP2S06c: path and meta without the JSON Schemas).
 //   Before its step such a file is the merged main's; once the step is done, the track's change of it
 //   (its added and removed lines) stays exactly that step's, also when a later merge of main brings
-//   other lines of main into the file.
+//   other lines of main into the file. An import both changed (one line `import { … } from '…'`) is
+//   compared by the names the track adds and removes: main's own names in it are not the track's.
 // Test files chain A's session repairs itself since 23 December 2026 (OTHERS): no step from
 // TVSP2S06c on changes them, in a commit or in the working tree. What the steps before did to them stays.
+// The merge of main d156b873f brought its repairs of the files main changed (the isolation suite,
+// request-path, ai-eval/builder, calendly-sync, signin-pending, workflows/permissions): there main's
+// version stands, with this track's undo block where the file shares its worker. Main has not changed
+// the other four; they stay guarded, as this track had left them.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { changedSince, planBase, stepCommits, stepPhase } from './base.mjs';
@@ -114,11 +119,29 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const f of changedSince(base, [...FROZEN, ...LIMITS, ...SENSITIVE, ...NOT_PRODUCT, `!${CONTRACT_TEST}`, ...Object.keys(OPEN_FILES).map((f) => `!${f}`)]))
     problems.push(`${f} changed since the merged main (${at(base)})`);
 
+  // A changed one-line import (its old and its new line, of the same module) as the names that came
+  // and went; every other line as it is.
+  const ownNames = (lines) => {
+    const parse = (l) => /^([+-])import (type )?\{ ([^{}]+) \} from ('[^']+');$/.exec(l ?? '');
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const was = parse(lines[i]);
+      const now = parse(lines[i + 1]);
+      if (was?.[1] !== '-' || now?.[1] !== '+' || was[4] !== now[4] || was[2] !== now[2]) {
+        out.push(lines[i]);
+        continue;
+      }
+      const [a, b] = [was, now].map((m) => m[3].split(',').map((n) => n.trim()).filter(Boolean).sort());
+      out.push(`import ${was[2] ?? ''}${was[4]}: -[${a.filter((n) => !b.includes(n))}] +[${b.filter((n) => !a.includes(n))}]`);
+      i++;
+    }
+    return out;
+  };
   // The files one step may change: the lines the track added and removed, against the main it had merged.
   const ownLines = (from, to, f) => {
     const d = git(['diff', '-U0', from, ...(to ? [to] : []), '--', f]);
     const body = d.indexOf('\n@@');
-    return body < 0 ? d : d.slice(body).split('\n').filter((l) => /^[+-]/.test(l)).join('\n');
+    return body < 0 ? d : ownNames(d.slice(body).split('\n').filter((l) => /^[+-]/.test(l))).join('\n');
   };
   for (const [f, step] of Object.entries(OPEN_FILES)) {
     const phase = stepPhase(step);
