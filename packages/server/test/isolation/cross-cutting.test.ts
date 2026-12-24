@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { PlatformApiError, platformApi, resolveTenant, type SigninProof } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import {
   AUTH_ALLOWED,
@@ -55,6 +55,7 @@ import {
   writeNetworkPolicy,
 } from '../network/support.ts';
 import { callAs } from './api.ts';
+import { casesEnded, it } from './cases.ts';
 import { tenantProcedures } from './registry.ts';
 import { changed, createWorld, fingerprint, leaksOf, type World } from './world.ts';
 
@@ -73,6 +74,12 @@ beforeAll(async () => {
   w = await createWorld(app);
   before = await fingerprint(w.b);
 }, 180_000);
+
+// A case that ran out of time runs on until its `finally`: `signin: 12` holds tenant A on a required
+// second factor for so long, and a session the next case makes on A is refused (403 for 200).
+afterEach(async () => {
+  await casesEnded();
+}, 60_000);
 
 afterAll(() => {
   // Each case restores what it set; this only guards against a case that threw midway.

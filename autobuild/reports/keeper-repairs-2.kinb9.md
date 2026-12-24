@@ -83,3 +83,25 @@ So the time limit still applies, and a machine as slow as "8 busy processes" can
 | fault: no wait at all | red, the same |
 | fault: replies of some conversations lost, alone | red, 5 missing, named |
 | the same, 14 busy processes | red, 7 missing, named |
+
+## Why the test became about twice as long (7e4746361 to f1fd90d20)
+
+Test alone, three runs a point, databases rebuilt before each point, 24 December 2026, 20:57 to 21:20 UTC.
+
+| Main | p95 | The two batches in the job harness, together | Jobs run in them |
+| --- | --- | --- | --- |
+| 7e4746361 (last fast) | 6,961, 7,127, 7,087 ms | 14.5, 16.7, 13.5 s | 354, 457, 354 |
+| 6c663980e (before PR 155) | 7,256, 7,235, 7,058 ms | 17.4, 17.2, 15.9 s | 457 each |
+| 3dc414200 (PR 155) | 6,846, 7,141, 7,208 ms | 17.2, 18.1, 25.1 s | 494, 494, 636 |
+| f1fd90d20 (first slow) | 7,005, 7,050, 7,072 ms | 16.4, 22.9, 23.4 s | 494, 637, 636 |
+| f1fd90d20, `webhooks.fanout` subscribed to nothing | 7,210, 6,866, 6,835 ms | 17.4, 14.2, 14.4 s | 457, 355, 356 |
+
+- **The reply path did not become slower.** The p95 is the same at every point. T15D's higher p95 after the merge
+  (7.1 to 8.05 s, inside full verifies on another machine) was not reproduced here.
+- **What grew is the length of the test**, by two things together. PR 155 added the job `webhooks.fanout`, which runs once for every
+  event that can be subscribed to, also in a workspace without webhooks (it reads and ends as `skipped`): 50 to 90 more
+  jobs in a batch. And once a batch lasts about 5 s, its delayed replies come due inside the same call, so their turns,
+  sends and record jobs run there as well, 150 more jobs.
+- The fan-out has its own queue (`automation`), replies have theirs (`interactive`). By reading, a customer's reply does not wait for it.
+  Its cost to a workspace's own workflows, which share `automation`, was **not** measured.
+- It is not the cause of the missing `again` outcomes at an idle machine, but the longer whole verify makes a slow moment likelier. That link is an inference.
