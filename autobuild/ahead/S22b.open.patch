@@ -359,10 +359,10 @@ index 9155898df..88cab8ae4 100644
            }}
            onClose={(keep) => {
 diff --git a/packages/builder/src/assist/parts.tsx b/packages/builder/src/assist/parts.tsx
-index dc6b7ff3a..d2a53f336 100644
+index dc6b7ff3a..f1961973c 100644
 --- a/packages/builder/src/assist/parts.tsx
 +++ b/packages/builder/src/assist/parts.tsx
-@@ -1,33 +1,49 @@
+@@ -1,33 +1,56 @@
  // The problems of a proposal in words: grouped as `issueGroup` says, each with the name of its
 -// object. Every name, code and message comes from a model or a server: text only, never markup.
 -import type { LocalizedText } from '@erp/config';
@@ -419,7 +419,14 @@ index dc6b7ff3a..d2a53f336 100644
 +      .split(HOLE)
 +      .map((piece, i) =>
 +        // The pieces of one split never change their places.
-+        i % 2 === 0 ? piece : <bdi key={i}>{values[piece]}</bdi>,
++        i % 2 === 0 ? (
++          piece
++        ) : typeof values[piece] === 'string' ? (
++          <bdi key={i}>{values[piece]}</bdi>
++        ) : (
++          // Its names stand in elements of their own already.
++          <Fragment key={i}>{values[piece]}</Fragment>
++        ),
 +      );
 +  };
 +}
@@ -435,7 +442,7 @@ index dc6b7ff3a..d2a53f336 100644
  }
  
  export interface IssuesProps {
-@@ -38,6 +54,8 @@ export interface IssuesProps {
+@@ -38,6 +61,8 @@ export interface IssuesProps {
  
  export function Issues({ issues, base, doc }: IssuesProps) {
    const { t, i18n } = useTranslation('builder');
@@ -444,7 +451,7 @@ index dc6b7ff3a..d2a53f336 100644
    if (issues.length === 0) return null;
    const before = liveObjects(base.layers, base.doc);
    const after = liveObjects(base.layers, doc as DraftState['doc']);
-@@ -45,11 +63,32 @@ export function Issues({ issues, base, doc }: IssuesProps) {
+@@ -45,11 +70,32 @@ export function Issues({ issues, base, doc }: IssuesProps) {
      // `objects.<id>` or `objects.<page>.nodes.<node>`
      const [, id = '', , node = ''] = issue.path.split('.');
      const entry = after.get(id) ?? before.get(id);
@@ -483,10 +490,10 @@ index dc6b7ff3a..d2a53f336 100644
    return (
 diff --git a/packages/builder/test/assist/proposal.test.tsx b/packages/builder/test/assist/proposal.test.tsx
 new file mode 100644
-index 000000000..8fa87fd5e
+index 000000000..a2cb20b50
 --- /dev/null
 +++ b/packages/builder/test/assist/proposal.test.tsx
-@@ -0,0 +1,670 @@
+@@ -0,0 +1,676 @@
 +// The proposal as a person reads it: the list of changes worked out from the operations, the
 +// problems, and the builder locked beside it. The builder is mounted whole, on the app's real oRPC
 +// client with only its link faked, and the way to the view is the person's own: describe, propose.
@@ -550,7 +557,7 @@ index 000000000..8fa87fd5e
 +  body: of,
 +});
 +const role = (roleId: string, key: string, name: string) =>
-+  object(roleId, 'role', key, { name: { en: name } });
++  object(roleId, 'role', key, { name: { en: name }, grants: {}, rules: {} });
 +const layer = {
 +  templateId: id(9),
 +  version: 1,
@@ -603,6 +610,7 @@ index 000000000..8fa87fd5e
 +afterEach(() => {
 +  cleanup?.();
 +  cleanup = undefined;
++  loads.fail = false;
 +  expect(sent).toEqual([]);
 +});
 +
@@ -776,7 +784,12 @@ index 000000000..8fa87fd5e
 +  Object.fromEntries(
 +    [...view().querySelectorAll('[data-slot="assist-issues"] [data-group]')].map((g) => [
 +      g.getAttribute('data-group'),
-+      [...g.querySelectorAll('li')].map((li) => li.firstChild?.textContent),
++      [...g.querySelectorAll('li')].map((li) => {
++        // The line without its technical detail.
++        const said = li.cloneNode(true) as HTMLElement;
++        said.querySelector('details')?.remove();
++        return said.textContent;
++      }),
 +    ]),
 +  );
 +const sections = (o: Opened) =>
@@ -796,7 +809,7 @@ index 000000000..8fa87fd5e
 +  // Before every test that shows a proposal: it needs the view's chunk not loaded yet.
 +  it('QU05.77 QU05.80 a view that cannot be loaded says so and can be dropped; the next answer loads it anew', async () => {
 +    loads.fail = true;
-+    const o = await open();
++    const o = await open({ previewApi: {} as PreviewApi });
 +    await describeIt(o);
 +    await send(o, 'Make it', answerOf([retitle('Sales')]));
 +    await vi.waitFor(async () => {
@@ -845,7 +858,7 @@ index 000000000..8fa87fd5e
 +    expect(textbox(o).value).toBe('Make it');
 +    expect(slot('assist-summary')?.textContent).toBe('First');
 +    // Nothing proposed: said in the drawer, the proposal stays.
-+    await send(o, 'Other words', answerOf([], { summary: 'No idea' }));
++    await send(o, 'Other words', { ops: [], summary: 'No idea', issues: [], doc: empty });
 +    expect(slot('assist-nothing')).not.toBeNull();
 +    expect(slot('assist-summary')?.textContent).toBe('First');
 +    await send(o, 'Third words', answerOf([retitle('Offers')], { summary: 'Second' }));
@@ -858,7 +871,7 @@ index 000000000..8fa87fd5e
 +  });
 +
 +  it('QU05.77 "Discard" closes it, sends nothing, keeps the words and gives the focus to "Describe it"', async () => {
-+    const o = await open();
++    const o = await open({ previewApi: {} as PreviewApi });
 +    await proposed(o, answerOf([retitle('Sales')]));
 +    const calls = o.called.length;
 +    await press(get('button', o.t('assist.proposal.discard')));
@@ -1031,7 +1044,7 @@ index 000000000..8fa87fd5e
 +      {
 +        op: 'update',
 +        id: SALES,
-+        body: { name: { en: 'Sales people' }, grants: { 'config.publish': true } },
++        body: { name: { en: 'Sales people' }, grants: { 'config.publish': true }, rules: {} },
 +      },
 +    ];
 +    await proposed(
@@ -1118,7 +1131,7 @@ index 000000000..8fa87fd5e
 +        'button, summary, a, input, select, textarea, [tabindex]',
 +      ),
 +    ]
-+      .filter((el) => el.tabIndex >= 0)
++      .filter((el) => el.tagName === 'SUMMARY' || el.tabIndex >= 0)
 +      .map((el) => `${roleOf(el)} ${nameOf(el)}`);
 +
 +  it('from the drawer to the heading, to each control, back to the drawer and out', async () => {
@@ -1157,61 +1170,6 @@ index 000000000..8fa87fd5e
 +    expect(document.activeElement).toBe(get('button', o.t('assist.open')));
 +  });
 +});
-diff --git a/packages/builder/test/assist/zz-probe.test.ts b/packages/builder/test/assist/zz-probe.test.ts
-new file mode 100644
-index 000000000..d51b8ec54
---- /dev/null
-+++ b/packages/builder/test/assist/zz-probe.test.ts
-@@ -0,0 +1,49 @@
-+import { parseConfigDoc, type ConfigLayer } from '@erp/config';
-+import { expect, it } from 'vitest';
-+const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
-+const [PAGE, NAV, SALES, ADMINS, TYPE] = [id(1), id(2), id(91), id(92), id(4)];
-+const [ROOT, HELLO, BYE, MORE, TABLE] = [id(20), id(21), id(22), id(23), id(24)];
-+const words = (nodeId: string, value: string, more: object = {}) => ({
-+  id: nodeId,
-+  type: 'text',
-+  v: 1,
-+  settings: { text: { en: value } },
-+  ...more,
-+});
-+const root = (...children: object[]) => ({
-+  id: ROOT,
-+  type: 'tabs',
-+  v: 1,
-+  settings: { tabs: [{ id: 'a', label: { en: 'A' } }] },
-+  slots: { a: children },
-+});
-+const body = {
-+  title: { en: 'Deals' },
-+  params: [],
-+  vars: [],
-+  roles: [SALES],
-+  root: root(words(HELLO, 'Hello'), words(BYE, 'Bye', { roles: [SALES] })),
-+};
-+const object = (objectId: string, kind: string, key: string, of: object) => ({
-+  id: objectId,
-+  kind,
-+  key,
-+  rev: 1,
-+  body: of,
-+});
-+const role = (roleId: string, key: string, name: string) =>
-+  object(roleId, 'role', key, { name: { en: name } });
-+const layer = {
-+  templateId: id(9),
-+  version: 1,
-+  doc: {
-+    schemaVersion: 1,
-+    objects: [
-+      object(PAGE, 'page', 'deals', body),
-+      object(NAV, 'nav_item', 'menu', { label: { en: 'Menu' }, order: 1, roles: [SALES] }),
-+      role(SALES, 'sales', 'Sales people'),
-+      role(ADMINS, 'admins', 'Office'),
-+    ],
-+  },
-+} as unknown as ConfigLayer;
-+it('probe', () => { let issues: unknown = null; try { parseConfigDoc(layer.doc); } catch (e) { issues = (e as any).issues; } expect(JSON.stringify(issues)).toBe('null'); });
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
 index b4596a24b..4c85c2c24 100644
 --- a/packages/i18n/locales/ar-XB.json

@@ -247,7 +247,7 @@ index 7e0baba0c..387dc2d49 100644
      }),
    ),
 diff --git a/packages/server/test/procedures/formulas-draft-types.test.ts b/packages/server/test/procedures/formulas-draft-types.test.ts
-index 397a93320..51f0dc810 100644
+index 397a93320..f6ce79e3f 100644
 --- a/packages/server/test/procedures/formulas-draft-types.test.ts
 +++ b/packages/server/test/procedures/formulas-draft-types.test.ts
 @@ -5,6 +5,7 @@
@@ -389,7 +389,7 @@ index 397a93320..51f0dc810 100644
        // Calculated by the new type from a hidden field that the draft moved to it.
        [who, 'x_over_moved', 'ISBLANK(?)'],
      ]),
-@@ -413,6 +454,69 @@ describe('what the published configuration hides stays hidden', () => {
+@@ -413,6 +454,73 @@ describe('what the published configuration hides stays hidden', () => {
      await expectUnknownName(SESSIONS[who](), DEAL, name, (n) => formula.replace('?', n));
    });
  
@@ -441,25 +441,29 @@ index 397a93320..51f0dc810 100644
 +    }
 +  });
 +
-+  it.each<[() => Session, string, string]>([
-+    [() => staff, 'staff', 'x_to_deals'],
-+    [() => staff, 'staff', 'x_over_to_deals'],
-+    [() => staff, 'staff', 'x_from_company'],
-+    [() => admin, 'admin', 'x_from_company'],
-+    [() => admin, 'admin', 'x_rewritten'],
-+    [() => admin, 'admin', 'x_deal_new'],
-+    [() => admin, 'admin', RESTORED.key],
-+    [() => reader, 'reader', 'x_deal_new'],
-+    [() => reader, 'reader', RESTORED.key],
-+  ])('but shown on the published deals, %#: %s %s', async (session, _who, name) => {
-+    const answer = await check(session(), DEAL, `ISBLANK(${name})`);
++  it.each<[Who | 'staff', string]>([
++    ['staff', 'x_to_deals'],
++    ['staff', 'x_over_to_deals'],
++    ['staff', 'x_from_company'],
++    ['admin', 'x_from_company'],
++    ['admin', 'x_rewritten'],
++    ['admin', 'x_deal_new'],
++    ['admin', RESTORED.key],
++    ['reader', 'x_deal_new'],
++    ['reader', RESTORED.key],
++  ])('but shown on the published deals, %s: %s', async (who, name) => {
++    const answer = await check(
++      { ...SESSIONS, staff: () => staff }[who](),
++      DEAL,
++      `ISBLANK(${name})`,
++    );
 +    expect(answer.data).toMatchObject({ ok: true });
 +  });
 +
    it.each<[Who, string]>([
      ['admin', 'x_total'],
      ['admin', 'x_chain'],
-@@ -485,10 +589,16 @@ describe('who gets no answer', () => {
+@@ -485,10 +593,16 @@ describe('who gets no answer', () => {
    });
  
    it('without records.formulas: NOT_FOUND', async () => {
@@ -480,7 +484,7 @@ index 397a93320..51f0dc810 100644
      }
    });
  
-@@ -651,12 +761,20 @@ describe('draftPolicy', () => {
+@@ -651,12 +765,20 @@ describe('draftPolicy', () => {
  
  // Last: it publishes.
  describe('a version published while the request runs', () => {
@@ -502,7 +506,7 @@ index 397a93320..51f0dc810 100644
        const gone = [...own.filter((o) => o !== '' && o !== PROJECT && o !== RETURNED), ...moved];
        const view = await applyIn(ws, [
          ...gone.map((o) => ({ op: 'remove', id: o })),
-@@ -664,11 +782,7 @@ describe('a version published while the request runs', () => {
+@@ -664,11 +786,7 @@ describe('a version published while the request runs', () => {
          { op: 'remove', id: RETURNED },
        ]);
        expect(view.rev).toBeGreaterThan(draft?.rev ?? 0);
@@ -515,7 +519,7 @@ index 397a93320..51f0dc810 100644
      };
      let ran = false;
      between.run = async () => {
-@@ -681,4 +795,19 @@ describe('a version published while the request runs', () => {
+@@ -681,4 +799,19 @@ describe('a version published while the request runs', () => {
      // Published without it, it is what does not exist.
      await expectUnknownType(editor, RETURNED);
    });

@@ -1464,3 +1464,791 @@ index 000000000..e1abbd03a
 -- 
 2.43.0
 
+From a1727083fa30c4e743d2811c00dee502985d77fd Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 19:55:11 +0000
+Subject: [PATCH] local only: S22 review
+
+---
+ autobuild/reports/TUI05S22.review.md          |  61 ++++
+ docs/DECISIONS.md                             |   1 +
+ packages/builder/src/assist/AssistPanel.tsx   |  17 +-
+ packages/builder/src/assist/entry.tsx         |  38 +-
+ packages/builder/src/assist/parts.tsx         |   6 +-
+ .../test/assist/panel-not-loaded.test.tsx     |  68 ++++
+ packages/builder/test/assist/panel.test.tsx   | 339 +++++++++++++++++-
+ 7 files changed, 513 insertions(+), 17 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S22.review.md
+ create mode 100644 packages/builder/test/assist/panel-not-loaded.test.tsx
+
+diff --git a/autobuild/reports/TUI05S22.review.md b/autobuild/reports/TUI05S22.review.md
+new file mode 100644
+index 000000000..751e20207
+--- /dev/null
++++ b/autobuild/reports/TUI05S22.review.md
+@@ -0,0 +1,61 @@
++# TUI05S22 review (R22)
++
++Verdict: good after the repairs below. No frozen file changed, nothing copied, no signature changed.
++
++Verify: shared run, not run yet
++
++## Found and mended
++
++1. **Medium. An open, idle drawer kept A's words on the screen after B signed in in another tab, until the shell noticed.** Run in a browser: the shell does remount the builder, after 24.5 s and 27.5 s (it asks `me.get` every 30 s; every 5 minutes with `changes.feed`). Now `entry.tsx` asks `me.get` again when somebody comes back to the tab (window focus, tab shown) while a drawer, words or an answer are held: gone after about 90 ms. This also covers the answer S22b will show, and the staff app.
++2. **Medium. Words typed while `me.get` had failed belonged to nobody, and the next person was shown them.** Who is signed in is now asked at the opening when it is not known; words typed before it was known are dropped once it is.
++3. **Medium. A double click on "Stop waiting" stopped and asked again** (the second click landed on "Propose" and would cost a request). The second click is now ignored, as it already was the other way round.
++4. **Small. `aria-busy` stood on the form, around the live region**; a reader may keep back what is announced inside something busy. It is on the locked fieldset now.
++5. **Small. Why "Propose" is disabled** (a part of the draft is invalid) was tied only to the disabled button, which Tab does not reach. The text field names it too.
++6. **Small, seen in the pictures.** The field was two lines high (`rows` has no effect on `Textarea`, which grows with its text): six lines now. Problem lines in `ar-XB` stood at the wrong side: they are catalog sentences and now follow the language's direction (no `dir="auto"` on the line).
++7. **Small. `Issues` showed role ids** for `roles_widened`; it shows the roles' names. Not reachable from the drawer today, S22b needs it.
++
++Tests: `panel.test.tsx` has the cases for 1 to 5 and 7, and for the guards that had none; new `panel-not-loaded.test.tsx` (chunk refused, then loaded at the next press). Item 6 has no test, only the pictures. One old assertion changed: `aria-busy` is looked for on the fieldset (item 4).
++
++## Guards taken out one at a time
++
++60 faults, one at a time, in a throw-away copy (all on the code before the class changes of item 6, the 11 below again on the final code). 59 turn a test red; 11 of them survived the first run and got tests. The one left is no fault: the first of the two `late()` looks after an answer only saves a `me.get`, the second one drops the answer.
++
++## Asked by the task
++
++- **Late answer** after stop, close and a newer question; stop or close before the words have left, or while it is asked whose the answer is; a proposal for a closed drawer while a new one is open: all dropped, words kept.
++- **Changed draft:** the store asks once more on the new draft, the drawer goes on waiting, nothing is sent to the draft.
++- **Button:** needs `source.propose` (feature `ai.builder`) and a focus from the draft state's grants; both come from the server. A right taken away while the drawer is open is said as a refusal.
++- **Refusals:** every code of the handler and of the table C3.4 checked against `refusalKey`; the panel test now also has `feature_off`, `focus`, `TENANT_LOCKED`, `TENANT_BUSY` and no answer. Codes without a row (`NETWORK_NOT_ALLOWED` and others) say `failed`.
++- **Plain text:** HTML, Markdown, `$t(…)` and `{{…}}` in names and words stay text; odd shapes of names and paths do not throw (throw-away test).
++- **Browser** (globex, 1280 and 390 px, `en` and `ar-XB`, light): empty, waiting, a refusal, nothing proposed: no serious or critical axe finding, no sideways scroll. Focus goes into the field and back to the button on Escape; Tab order as in C3.2. One real question reached the procedure. Draft afterwards: not open, rev 0. Nothing in local or session storage.
++- **Form rule:** the drawer saves nothing; untouched, "Propose" is disabled. A missing `pageId` means "not only one page", as in the contract.
++
++## The deviations
++
++`entry.tsx` and the other props are needed (whose words, page tick, focus back) and harmless for S22b. For S22b and S24:
++- `useAssist` hands out `answer` but no way to clear it or to open the drawer: S22b must add both, in `entry.tsx`.
++- S22b must steer the focus itself: after a proposal the drawer still gives it to the button.
++- S24, "Ask again with these problems": `maxLength` does not cut a text set by code; over 2,000 characters the server refuses and the drawer says only `failed`. Cut it there.
++- Changed here and perhaps in S22b too: `parts.tsx` (two lines), `entry.tsx`.
++
++## Open
++
++- Until somebody comes back to the tab, the rest of the builder still waits for the shell's poll (shell: not ours).
++- Closing the drawer in the moment the waiting edits are being saved: the button is disabled then and cannot take the focus. Read, not run.
++- No standing browser scan of the drawer (a later step, SPEC C5).
++
++## What I ran
++
++All through `tui05-checks.mjs heavy … tui05-iso.sh R22` (browser probe: `R22b`), on the final code; only the line in `docs/DECISIONS.md` came after, followed by lint, check and the assist tests again.
++
++- `pnpm test packages/builder apps/client/test/page-data-builder.test.tsx apps/client/test/builder-access.test.ts apps/admin/test packages/i18n/test`: exit 0, 66 files, 950 tests.
++- `pnpm test packages/builder/test/assist`: exit 0, 5 files, 155 tests.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm test:e2e e2e/builder-flow.spec.ts`: exit 0, 1 passed.
++- `pnpm bundle:report`: exit 0; shell 322.45 kB (target 350), `builder` 29.17 kB, `AssistPanel` 3.51 kB in its own chunk.
++- `tui05-checks.mjs titles … 70-76 95 96` and `asserts TUI05S22`: exit 0. No bare `fc.assert(` in the step's tests.
++- Throw-away: browser probe with pictures (twice, 1 passed each), the faults, the odd-shapes test.
++
++## What I read
++
++The brief, SPEC C1 to C5 and C7 (part), RULES, ahead-rules, the builder's report; `packages/builder/src/{Builder,context,index}.tsx`, `source.ts`, `store.ts`, `access.ts`, `assist/{AssistPanel,entry,parts}.tsx`, `assist/{focus,issues,objects,refusal}.ts`; `apps/client/src/views/{shell,builder}.tsx`, `api.ts` (part); `apps/admin/src/routes/templates/{edit.tsx,source.ts}`; `packages/server/src/procedures/ai-builder.ts`, its contract, `errors.ts` (part); `packages/ui` sheet and textarea; `panel.test.tsx`; the briefs of S22b and S24 (part).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 2dac3f15f..cec5964a0 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -10687,3 +10687,4 @@ Where the design leaves the first cut or the build report; all decisions with th
+ - TUI05S22: the builder's context gives no user id, so the kept words and the answer are keyed by `me.get`'s `user.id`, asked again before kept words are shown, before a question is sent and before its answer is shown; when `me.get` cannot be asked they stay.
+ - TUI05S22: an answer with operations closes the drawer and is kept by the builder; nothing shows it until the proposal view (S22b), which also moves the focus to its heading.
+ - TUI05S22: a drawer chunk that cannot be loaded shows `common:serviceUnavailable` in the builder, and the next press loads it anew; the second click of a double click on "Propose" does not press "Stop waiting".
++- TUI05S22 (review): while the drawer is open or words or an answer are kept, `me.get` is asked again whenever somebody comes back to the tab (window focus, tab shown); another user id drops all of it at once. Words typed while it was not known who is signed in are dropped when it becomes known.
+diff --git a/packages/builder/src/assist/AssistPanel.tsx b/packages/builder/src/assist/AssistPanel.tsx
+index 3f881f7a4..91dea4436 100644
+--- a/packages/builder/src/assist/AssistPanel.tsx
++++ b/packages/builder/src/assist/AssistPanel.tsx
+@@ -150,18 +150,25 @@ export default function AssistPanel(props: AssistPanelProps) {
+           </div>
+           <SheetDescription>{t('assist.help')}</SheetDescription>
+         </SheetHeader>
+-        <form onSubmit={ask} aria-busy={waiting} className="flex flex-1 flex-col gap-4">
+-          <fieldset disabled={waiting} className="m-0 flex min-w-0 flex-col gap-4 border-0 px-4">
++        <form onSubmit={ask} className="flex flex-1 flex-col gap-4">
++          {/* Not the form: a reader may keep back what is announced inside something busy. */}
++          <fieldset
++            disabled={waiting}
++            aria-busy={waiting}
++            className="m-0 flex min-w-0 flex-col gap-4 border-0 px-4"
++          >
+             <div className="flex flex-col gap-1.5">
+               <Label htmlFor={`${ids}-description`}>{t('assist.description')}</Label>
+               <Textarea
+                 ref={field}
+                 id={`${ids}-description`}
+                 rows={6}
++                // The field grows with its text and then does not follow `rows`: six lines at least.
++                className="min-h-40 md:min-h-34"
+                 maxLength={MAX}
+                 dir="auto"
+                 value={description}
+-                aria-describedby={`${ids}-hint ${ids}-counter`}
++                aria-describedby={`${blocked ? `${ids}-invalid ` : ''}${ids}-hint ${ids}-counter`}
+                 onChange={(e) => setDescription(e.target.value)}
+               />
+               <p id={`${ids}-hint`} className="m-0 text-sm text-muted-foreground">
+@@ -271,6 +278,10 @@ export default function AssistPanel(props: AssistPanelProps) {
+                 type="submit"
+                 disabled={!ready}
+                 aria-describedby={blocked ? `${ids}-invalid` : undefined}
++                onClick={(e) => {
++                  // The second click of a double click on "Stop waiting" lands here.
++                  if (e.detail > 1) e.preventDefault();
++                }}
+               >
+                 {t('assist.propose')}
+               </Button>
+diff --git a/packages/builder/src/assist/entry.tsx b/packages/builder/src/assist/entry.tsx
+index 9155898df..94486575e 100644
+--- a/packages/builder/src/assist/entry.tsx
++++ b/packages/builder/src/assist/entry.tsx
+@@ -77,13 +77,32 @@ export function useAssist(entry: AssistEntry) {
+     see(userId);
+   }, [see, userId]);
+ 
+-  const stillMine = async () =>
+-    see(
+-      await api.me.get().then(
+-        (me) => me.user?.id ?? null,
+-        () => null,
++  const stillMine = useCallback(
++    async () =>
++      see(
++        await api.me.get().then(
++          (me) => me.user?.id ?? null,
++          () => null,
++        ),
+       ),
+-    );
++    [api, see],
++  );
++
++  // Another one signs in in another tab: asked again as soon as somebody comes back to this one,
++  // so that what is on the screen or kept does not wait for the app to notice.
++  const holds = drawer !== null || kept !== null || answer !== null;
++  useEffect(() => {
++    if (!holds) return;
++    const back = () => {
++      if (document.visibilityState !== 'hidden') void stillMine();
++    };
++    window.addEventListener('focus', back);
++    document.addEventListener('visibilitychange', back);
++    return () => {
++      window.removeEventListener('focus', back);
++      document.removeEventListener('visibilitychange', back);
++    };
++  }, [holds, stillMine]);
+ 
+   const offered =
+     source.propose !== undefined && state !== null && focusesOf(state.grants, features).length > 0;
+@@ -98,8 +117,11 @@ export function useAssist(entry: AssistEntry) {
+         data-slot="assist-open"
+         disabled={saving}
+         onClick={async () => {
+-          // What was kept is shown only to the one who typed it.
+-          if (kept) await stillMine();
++          // What was kept is shown only to the one who typed it: not when it was not known by then
++          // who that was.
++          const unknown = owner.current === null;
++          if (kept || unknown) await stillMine();
++          if (unknown && owner.current !== null) setKept(null);
+           setDrawer({ Panel });
+         }}
+       >
+diff --git a/packages/builder/src/assist/parts.tsx b/packages/builder/src/assist/parts.tsx
+index dc6b7ff3a..30146869c 100644
+--- a/packages/builder/src/assist/parts.tsx
++++ b/packages/builder/src/assist/parts.tsx
+@@ -49,7 +49,9 @@ export function Issues({ issues, base, doc }: IssuesProps) {
+       name: nameOf(entry, i18n.language) || t('assist.kind.other'),
+       block: textOf(blocksOf(entry?.body).get(node)?.node.type),
+       code: issue.code,
+-      roles: 'roles' in issue && Array.isArray(issue.roles) ? issue.roles.join(', ') : '',
++      roles: ('roles' in issue && Array.isArray(issue.roles) ? issue.roles : [])
++        .map((id) => nameOf(after.get(id) ?? before.get(id), i18n.language) || String(id))
++        .join(', '),
+     });
+   };
+   return (
+@@ -63,7 +65,7 @@ export function Issues({ issues, base, doc }: IssuesProps) {
+             <p className="m-0 text-muted-foreground">{t(`assist.group.${group}`)}</p>
+             <ul className="m-0 ps-5">
+               {own.map((issue, i) => (
+-                <li key={i} dir="auto" className="break-words">
++                <li key={i} className="break-words">
+                   {line(issue)}
+                   {issue.message ? (
+                     <details>
+diff --git a/packages/builder/test/assist/panel-not-loaded.test.tsx b/packages/builder/test/assist/panel-not-loaded.test.tsx
+new file mode 100644
+index 000000000..a8f4c8b55
+--- /dev/null
++++ b/packages/builder/test/assist/panel-not-loaded.test.tsx
+@@ -0,0 +1,68 @@
++// The drawer's code cannot be loaded: it is said, and the next press asks for it anew.
++import { I18nextProvider } from '@erp/i18n';
++import { act } from 'react';
++import { createRoot } from 'react-dom/client';
++import { expect, it, vi } from 'vitest';
++import { allGrants, type BuilderApi, type DraftSource, type DraftState } from '../../src';
++import { useAssist } from '../../src/assist/entry.tsx';
++import { i18n } from '../forms/helpers.tsx';
++
++const loads = vi.hoisted(() => ({ count: 0 }));
++vi.mock('../../src/assist/AssistPanel.tsx', () => {
++  loads.count += 1;
++  if (loads.count === 1) throw new TypeError('Failed to fetch dynamically imported module');
++  return { default: () => <p data-slot="assist-panel">drawer</p> };
++});
++
++const api = { me: { get: async () => ({ user: { id: 'user-a' } }) } } as unknown as BuilderApi;
++const source = { propose: async () => ({}) } as unknown as DraftSource;
++const state = { grants: allGrants() } as unknown as DraftState;
++
++function Host() {
++  const assist = useAssist({
++    api,
++    source,
++    state,
++    features: [],
++    userId: 'user-a',
++    saving: false,
++    openPageId: null,
++  });
++  return (
++    <main>
++      {assist.button}
++      {assist.drawer}
++    </main>
++  );
++}
++
++it('says that the drawer could not be loaded, keeps the builder, and loads it at the next press', async () => {
++  const host = document.createElement('div');
++  document.body.append(host);
++  const root = createRoot(host);
++  await act(async () =>
++    root.render(
++      <I18nextProvider i18n={i18n}>
++        <Host />
++      </I18nextProvider>,
++    ),
++  );
++  const press = async () => {
++    await act(async () => host.querySelector('button')?.click());
++  };
++  const slot = (name: string) => host.querySelector(`[data-slot="${name}"]`);
++  await press();
++  await vi.waitFor(() => expect(slot('assist-not-loaded')).not.toBeNull());
++  expect(slot('assist-not-loaded')?.getAttribute('role')).toBe('alert');
++  expect(slot('assist-not-loaded')?.textContent).toBe(
++    String(i18n.getFixedT(null, 'common')('serviceUnavailable')),
++  );
++  expect(slot('assist-open')).not.toBeNull();
++
++  await press();
++  await vi.waitFor(() => expect(slot('assist-panel')).not.toBeNull());
++  expect(slot('assist-not-loaded')).toBeNull();
++  expect(loads.count).toBe(2);
++  await act(async () => root.unmount());
++  host.remove();
++});
+diff --git a/packages/builder/test/assist/panel.test.tsx b/packages/builder/test/assist/panel.test.tsx
+index e1abbd03a..2b4185f9f 100644
+--- a/packages/builder/test/assist/panel.test.tsx
++++ b/packages/builder/test/assist/panel.test.tsx
+@@ -24,10 +24,15 @@ import {
+   Builder,
+   type BuilderApi,
+   type BuilderSection,
++  type DraftSource,
++  type DraftState,
+   noGrants,
+   type PreviewApi,
++  tenantSource,
+   useBuilder,
+ } from '../../src';
++import { useAssist } from '../../src/assist/entry.tsx';
++import { BuilderProvider } from '../../src/context.tsx';
+ import { i18n as english } from '../forms/helpers.tsx';
+ 
+ const loads = vi.hoisted(() => ({ panel: 0 }));
+@@ -46,6 +51,7 @@ const arabic = await initI18n({
+ type I18n = typeof english;
+ 
+ const PAGE = '0190f200-0000-7000-8000-0000000000a1';
++const ROLE = '0190f200-0000-7000-8000-0000000000b1';
+ const body: PageBody = {
+   title: { en: 'Deals' },
+   params: [],
+@@ -60,7 +66,19 @@ const body: PageBody = {
+ const layer: ConfigLayer = {
+   templateId: '0190f200-0000-7000-8000-0000000000a9',
+   version: 1,
+-  doc: { schemaVersion: 1, objects: [{ id: PAGE, kind: 'page', key: 'deals', rev: 1, body }] },
++  doc: {
++    schemaVersion: 1,
++    objects: [
++      { id: PAGE, kind: 'page', key: 'deals', rev: 1, body },
++      {
++        id: ROLE,
++        kind: 'role',
++        key: 'sales',
++        rev: 1,
++        body: { name: { en: 'Sales team' }, grants: {}, rules: {} },
++      },
++    ],
++  },
+ };
+ const registry = createRegistry();
+ registerStandardBlocks(registry);
+@@ -89,6 +107,10 @@ interface Given {
+   texts?: Partial<AssistTexts>;
+   previewApi?: PreviewApi;
+   sections?: readonly BuilderSection[];
++  /** Whether `me.get` fails from the start; the source then says its features itself. */
++  meDown?: boolean;
++  /** A save of the draft waits for it. */
++  saveHold?: Promise<void>;
+ }
+ 
+ type Question = {
+@@ -112,7 +134,12 @@ const settle = async (ms = 0) => {
+ };
+ 
+ async function open(given: Given = {}) {
+-  const me = { id: 'user-a' as string, down: false };
++  // `hold`: the answer waits for it.
++  const me: { id: string; down: boolean; hold?: Promise<void> | undefined; asked: number } = {
++    id: 'user-a',
++    down: given.meDown === true,
++    asked: 0,
++  };
+   const sent: DraftOp[][] = [];
+   const questions: Question[] = [];
+   let doc: ConfigDoc = { schemaVersion: 1, objects: [] };
+@@ -128,6 +155,8 @@ async function open(given: Given = {}) {
+     async call(path, input) {
+       const name = path.join('.');
+       if (name === 'me.get') {
++        me.asked += 1;
++        if (me.hold) await me.hold;
+         if (me.down) throw new TypeError('Failed to fetch');
+         return {
+           features: given.features ?? ON,
+@@ -139,6 +168,7 @@ async function open(given: Given = {}) {
+       if (name === 'builder.draftApply') {
+         const { ops } = input as { ops: DraftOp[] };
+         sent.push(ops);
++        if (given.saveHold) await given.saveHold;
+         const base = { schemaVersion: 1, objects: [] };
+         doc = applyOps({ owner: 'tenant', layers: [layer], base, doc }, ops);
+         rev += 1;
+@@ -173,6 +203,14 @@ async function open(given: Given = {}) {
+         <Builder
+           api={api as unknown as BuilderApi}
+           registry={registry}
++          {...(given.meDown
++            ? {
++                source: tenantSource(api as unknown as BuilderApi, {
++                  features: ON,
++                  grants: allGrants(),
++                }),
++              }
++            : {})}
+           {...(given.texts ? { assistTexts: given.texts } : {})}
+           {...(given.previewApi ? { previewApi: given.previewApi } : {})}
+           {...(given.sections ? { sections: given.sections } : {})}
+@@ -291,7 +329,10 @@ describe('the button and the drawer', () => {
+     expect(openButton(o).getAttribute('data-slot')).toBe('assist-open');
+     expect(loads.panel).toBe(0);
+     expect(panel()).toBeNull();
++    const asked = o.me.asked;
+     await describeIt(o);
++    // Who is signed in is known since the builder opened: the drawer does not wait for it.
++    expect(o.me.asked).toBe(asked);
+     expect(loads.panel).toBe(1);
+     expect(get('button', o.t('assist.cancel'))).toBeTruthy();
+     expect(o.questions).toHaveLength(0);
+@@ -310,6 +351,21 @@ describe('the button and the drawer', () => {
+     expect(o.host.innerHTML).not.toContain('assist');
+   });
+ 
++  it('QU05.70 the button is disabled while the draft is saved', async () => {
++    const seen: { value?: ReturnType<typeof useBuilder> } = {};
++    let saved = () => {};
++    const saveHold = new Promise<void>((r) => {
++      saved = r;
++    });
++    const o = await open({ sections: probe(seen), saveHold });
++    act(() => seen.value?.store.editPage(PAGE, (b) => ({ ...b, title: { en: 'Typed' } })));
++    await settle(5);
++    expect((openButton(o) as HTMLButtonElement).disabled).toBe(true);
++    saved();
++    await settle(5);
++    expect((openButton(o) as HTMLButtonElement).disabled).toBe(false);
++  });
++
+   it('QU05.72 the drawer says what it reads, counts from 1800, and sends the focus and the open page', async () => {
+     const o = await open();
+     await openPage();
+@@ -361,7 +417,18 @@ describe('the button and the drawer', () => {
+     expect(third.input).toEqual({ description: 'A field', focus: 'data', draftRev: 0 });
+     await press(get('button', o.t('assist.cancel')));
+     await describeIt(o);
+-    expect((get('combobox', o.t('assist.focus.label')) as HTMLSelectElement).value).toBe('data');
++    const again = get('combobox', o.t('assist.focus.label')) as HTMLSelectElement;
++    expect(again.value).toBe('data');
++    // The tick is as it was left.
++    await act(async () => {
++      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(
++        again,
++        'any',
++      );
++      again.dispatchEvent(new Event('change', { bubbles: true }));
++    });
++    const kept = get('checkbox', o.t('assist.onlyPage', { title: 'Deals' }));
++    expect(kept.getAttribute('aria-checked')).toBe('false');
+   });
+ 
+   it('QU05.72 no page tick while no page is open, and an app may word two texts itself', async () => {
+@@ -375,6 +442,15 @@ describe('the button and the drawer', () => {
+       data: { issues: [{ path: 'aiRequests', code: 'daily_limit' }] },
+     });
+     expect(slot('assist-error')?.textContent).toBe('200 used up.');
++    await (await ask(o, 'x')).fail({ code: 'QUOTA_EXCEEDED' });
++    expect(slot('assist-error')?.textContent).toBe(o.t('assist.error.quota'));
++  });
++
++  it('QU05.96 who may only change data asks about data', async () => {
++    const o = await open({ grants: only('config.edit.data') });
++    await describeIt(o);
++    expect(all('combobox', o.t('assist.focus.label'))).toHaveLength(0);
++    expect((await ask(o, 'x')).input.focus).toBe('data');
+   });
+ 
+   it('QU05.96 who may only change pages is offered no data and no workflow focus', async () => {
+@@ -418,6 +494,8 @@ describe('the button and the drawer', () => {
+     expect(propose(o).disabled).toBe(true);
+     const why = document.getElementById(propose(o).getAttribute('aria-describedby') ?? '');
+     expect(why?.textContent).toBe(o.t('assist.invalidFirst'));
++    // A disabled button is not reached by Tab: the field says it too.
++    expect(textbox(o).getAttribute('aria-describedby')?.split(' ')).toContain(why?.id);
+     await act(async () => {
+       panel()?.querySelector('form')?.requestSubmit();
+     });
+@@ -429,7 +507,10 @@ describe('the button and the drawer', () => {
+     const o = await open();
+     await describeIt(o);
+     const first = await ask(o, 'First words');
+-    expect(panel()?.querySelector('form')?.getAttribute('aria-busy')).toBe('true');
++    const busy = panel()?.querySelector('[aria-busy="true"]');
++    expect(busy).toBe(panel()?.querySelector('fieldset'));
++    // What is announced does not stand in what is busy: a reader may keep it back.
++    expect(busy?.querySelector('[role="status"]')).toBeNull();
+     expect(panel()?.querySelector('fieldset')?.disabled).toBe(true);
+     expect(locked(textbox(o))).toBe(true);
+     expect(panel()?.textContent).toContain(o.t('assist.working'));
+@@ -482,6 +563,110 @@ describe('the button and the drawer', () => {
+     expect(slot('assist-nothing')).not.toBeNull();
+   });
+ 
++  it('QU05.74 the second click of a double click on "Stop waiting" does not ask again', async () => {
++    const o = await open();
++    await describeIt(o);
++    await ask(o, 'x');
++    await press(get('button', o.t('assist.stop')));
++    await act(async () => {
++      propose(o).dispatchEvent(
++        new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }),
++      );
++    });
++    await settle();
++    expect(o.questions).toHaveLength(1);
++    expect(locked(textbox(o))).toBe(false);
++  });
++
++  it('QU05.74 two presses of "Propose" in one moment ask once', async () => {
++    const o = await open();
++    await describeIt(o);
++    await type(o, 'x');
++    await act(async () => {
++      propose(o).click();
++      panel()?.querySelector('form')?.requestSubmit();
++    });
++    await settle();
++    expect(o.questions).toHaveLength(1);
++    // Nor a third one while it waits.
++    await act(async () => {
++      panel()?.querySelector('form')?.requestSubmit();
++    });
++    await settle();
++    expect(o.questions).toHaveLength(1);
++    await o.questions[0]?.answer(answerOf());
++    expect(slot('assist-nothing')).not.toBeNull();
++  });
++
++  it('QU05.74 "Stop waiting" and closing before the words have left: they do not leave', async () => {
++    const o = await open();
++    await describeIt(o);
++    for (const way of ['assist.stop', 'assist.cancel']) {
++      await type(o, 'x');
++      let go = () => {};
++      o.me.hold = new Promise((r) => {
++        go = r;
++      });
++      await press(propose(o));
++      await press(get('button', o.t(way)));
++      go();
++      o.me.hold = undefined;
++      await settle();
++      expect(o.questions, way).toHaveLength(0);
++    }
++  });
++
++  it.each([
++    ['a proposal', async (q: Question) => q.answer(PROPOSAL)],
++    ['an answer without operations', async (q: Question) => q.answer(answerOf())],
++    ['a refusal', async (q: Question) => q.fail({ code: 'AI_DECLINED' })],
++  ])(
++    'QU05.74 %s is dropped too when "Stop waiting" comes while it is asked whose it is',
++    async (_n, end) => {
++      const o = await open();
++      await describeIt(o);
++      const q = await ask(o, 'x');
++      let go = () => {};
++      o.me.hold = new Promise((r) => {
++        go = r;
++      });
++      await end(q);
++      await press(get('button', o.t('assist.stop')));
++      go();
++      o.me.hold = undefined;
++      await settle();
++      expect(panel()).not.toBeNull();
++      expect(slot('assist-nothing')).toBeNull();
++      expect(slot('assist-error')).toBeNull();
++      expect(textbox(o).value).toBe('x');
++    },
++  );
++
++  it('QU05.74 a proposal for a drawer that was closed does not close the one opened after it', async () => {
++    const o = await open();
++    await describeIt(o);
++    const q = await ask(o, 'First');
++    await press(get('button', o.t('assist.cancel')));
++    await describeIt(o);
++    await type(o, 'Second');
++    await q.answer(PROPOSAL);
++    expect(textbox(o).value).toBe('Second');
++  });
++
++  it('QU05.74 the draft changed by somebody else while the AI works: the words stay, nothing is sent', async () => {
++    const o = await open();
++    await describeIt(o);
++    const q = await ask(o, 'x');
++    await q.fail({ code: 'CONFLICT', data: { reason: 'draft_rev' } });
++    // Asked once more by the store, on the draft it loaded: still waiting.
++    expect(o.questions).toHaveLength(2);
++    expect(panel()?.textContent).toContain(o.t('assist.working'));
++    await o.questions[1]?.answer(answerOf());
++    expect(slot('assist-nothing')).not.toBeNull();
++    expect(textbox(o).value).toBe('x');
++    expect(o.sent).toHaveLength(0);
++  });
++
+   it('QU05.74 an answer with operations closes the drawer, sends nothing to the draft and keeps the words', async () => {
+     const o = await open();
+     await describeIt(o);
+@@ -495,7 +680,20 @@ describe('the button and the drawer', () => {
+ 
+   const REFUSALS: [string, object, string][] = [
+     ['NOT_FOUND', { code: 'NOT_FOUND' }, 'off'],
++    [
++      'builder off',
++      { code: 'VALIDATION', data: { issues: [{ path: 'feature', code: 'feature_off' }] } },
++      'off',
++    ],
+     ['FORBIDDEN', { code: 'FORBIDDEN' }, 'forbidden'],
++    [
++      'focus',
++      { code: 'VALIDATION', data: { issues: [{ path: 'focus', code: 'not_allowed' }] } },
++      'forbidden',
++    ],
++    ['locked', { code: 'TENANT_LOCKED' }, 'readOnly'],
++    ['workspace busy', { code: 'TENANT_BUSY' }, 'busy'],
++    ['no answer', new TypeError('Failed to fetch'), 'tooLong'],
+     [
+       'page gone',
+       { code: 'VALIDATION', data: { issues: [{ path: 'pageId', code: 'not_found' }] } },
+@@ -539,6 +737,8 @@ describe('the button and the drawer', () => {
+   it('QU05.76 an answer without operations stays: the words of the AI and the problems, as text', async () => {
+     const o = await open();
+     await describeIt(o);
++    const region = panel()?.querySelector('form [role="status"]');
++    expect(region).toBeTruthy();
+     const q = await ask(o, 'Make it');
+     const markup = '<img src=x onerror=alert(1)> [x](javascript:alert(1)) **b**';
+     await q.answer(
+@@ -547,10 +747,13 @@ describe('the button and the drawer', () => {
+         issues: [
+           { path: `objects.${PAGE}`, code: 'something_new', message: '<b>why</b>' },
+           { path: 'ops.0', code: 'kind_not_allowed' },
++          { path: `objects.${PAGE}`, code: 'roles_widened', roles: [ROLE, 'gone'] },
+         ],
+       }),
+     );
+     const nothing = slot('assist-nothing') as HTMLElement;
++    // Said by the region that stood there before it.
++    expect(nothing.parentElement).toBe(region);
+     expect(nothing.textContent).toContain(o.t('assist.nothing'));
+     expect(nothing.textContent).toContain(o.t('assist.says'));
+     expect(nothing.textContent).toContain(markup);
+@@ -558,6 +761,10 @@ describe('the button and the drawer', () => {
+       o.t('assist.issue.other', { name: 'Deals', code: 'something_new' }),
+     );
+     expect(nothing.textContent).toContain(o.t('assist.issue.kind_not_allowed'));
++    // Roles by their names, not their ids.
++    expect(nothing.textContent).toContain(
++      o.t('assist.issue.roles_widened', { name: 'Deals', roles: 'Sales team, gone' }),
++    );
+     expect(nothing.querySelector('details p[lang="en"][dir="ltr"]')?.textContent).toBe(
+       '<b>why</b>',
+     );
+@@ -609,6 +816,130 @@ describe('the words and the answer belong to the person who asked', () => {
+     expect(panel()).toBeNull();
+   });
+ 
++  it('another one signed in while the drawer is open and idle: it goes when somebody comes back to this tab', async () => {
++    const o = await open();
++    await describeIt(o);
++    await type(o, 'Words of A');
++    const back = async (on: EventTarget, name: string) => {
++      await act(async () => {
++        on.dispatchEvent(new Event(name));
++      });
++      await settle();
++    };
++    await back(window, 'focus');
++    expect(textbox(o).value).toBe('Words of A');
++    o.me.id = 'user-b';
++    await back(window, 'focus');
++    expect(panel()).toBeNull();
++    await describeIt(o);
++    expect(textbox(o).value).toBe('');
++
++    await type(o, 'Words of B');
++    o.me.id = 'user-a';
++    await back(document, 'visibilitychange');
++    expect(panel()).toBeNull();
++    // Nothing is held any more: nobody is asked.
++    const asked = o.me.asked;
++    await back(window, 'focus');
++    expect(o.me.asked).toBe(asked);
++  });
++
++  it('a tab nobody looks at asks nothing', async () => {
++    const o = await open();
++    await describeIt(o);
++    const asked = o.me.asked;
++    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
++    document.dispatchEvent(new Event('visibilitychange'));
++    await settle();
++    state.mockRestore();
++    expect(o.me.asked).toBe(asked);
++  });
++
++  it('who is signed in is asked at the opening when it was not known by then', async () => {
++    const o = await open({ meDown: true });
++    o.me.down = false;
++    await describeIt(o);
++    await type(o, 'Words of A');
++    o.me.id = 'user-b';
++    await act(async () => {
++      window.dispatchEvent(new Event('focus'));
++    });
++    await settle();
++    expect(panel()).toBeNull();
++  });
++
++  it('the answer the builder keeps goes with the person who asked', async () => {
++    const me = { id: 'user-a' };
++    const seen: { answer?: unknown } = {};
++    const state = { layers: [layer], doc: answerOf().doc, grants: allGrants() };
++    const proposal = { proposal: PROPOSAL, base: state };
++    const api = { me: { get: async () => ({ user: { id: me.id } }) } } as unknown as BuilderApi;
++    const source = { propose: async () => PROPOSAL } as unknown as DraftSource;
++    const store = { state, pages: [], invalid: new Set(), propose: async () => proposal };
++    function Host() {
++      const assist = useAssist({
++        api,
++        source,
++        state: state as unknown as DraftState,
++        features: ON,
++        userId: 'user-a',
++        saving: false,
++        openPageId: null,
++      });
++      useEffect(() => {
++        seen.answer = assist.answer;
++      });
++      return (
++        <BuilderProvider value={{ store, api, source, features: ON } as never}>
++          {assist.button}
++          {assist.drawer}
++        </BuilderProvider>
++      );
++    }
++    const host = document.createElement('div');
++    document.body.append(host);
++    const root = createRoot(host);
++    cleanup = () => {
++      act(() => root.unmount());
++      document.body.replaceChildren();
++    };
++    await act(async () =>
++      root.render(
++        <I18nextProvider i18n={english}>
++          <Host />
++        </I18nextProvider>,
++      ),
++    );
++    const t = (key: string) => String(english.getFixedT(null, 'builder')(key));
++    const o = { t } as Opened;
++    await describeIt(o);
++    await type(o, 'x');
++    await press(propose(o));
++    expect(panel()).toBeNull();
++    expect(seen.answer).toMatchObject({ proposal: PROPOSAL, request: { description: 'x' } });
++    me.id = 'user-b';
++    await act(async () => {
++      window.dispatchEvent(new Event('focus'));
++    });
++    await settle();
++    expect(seen.answer).toBeNull();
++  });
++
++  it('words typed while it was not known who is signed in are not shown once it is', async () => {
++    const o = await open({ meDown: true });
++    await describeIt(o);
++    await type(o, 'Words of A');
++    await press(get('button', o.t('assist.cancel')));
++    // Still nobody to ask: they stay.
++    await describeIt(o);
++    expect(textbox(o).value).toBe('Words of A');
++    await press(get('button', o.t('assist.cancel')));
++    o.me.down = false;
++    o.me.id = 'user-b';
++    await describeIt(o);
++    expect(textbox(o).value).toBe('');
++  });
++
+   it('who is signed in cannot be asked: the words stay', async () => {
+     const o = await open();
+     await describeIt(o);
+-- 
+2.43.0
+
