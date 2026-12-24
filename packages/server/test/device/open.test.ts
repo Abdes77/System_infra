@@ -4,7 +4,7 @@
 // store; `me` is exactly `me.get`'s answer; every RPC answer, refusals included, is `no-store`;
 // neither the key nor the index ever reaches the console.
 import { createCipheriv, randomBytes } from 'node:crypto';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
@@ -26,6 +26,13 @@ import {
 import { seedPlan } from '../request-path/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { supportSession } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 

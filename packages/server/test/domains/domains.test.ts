@@ -4,13 +4,18 @@
 // resolution. The hosting is the mock, driven by `setMockDomains`.
 import { platformApi, resolveTenant } from '@erp/db';
 import { withConn } from '@erp/db/testing';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mockHostedDomains, setMockDomains } from '../../src/adapters/hosting.ts';
 import { jobs } from '../../src/cron.ts';
 import { domainRecheckJob, recheckPendingDomains } from '../../src/custom-domains.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  setMockDomains({});
+});
 
 interface DomainOut {
   hostname: string;

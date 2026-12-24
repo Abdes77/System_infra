@@ -4,10 +4,18 @@
 // one (status and body were already equal). The delivery begins only after the answer has been
 // sent (`afterAnswer`, see after-answer.test.ts and signin-reset-order.test.ts); a failure is logged scrubbed.
 // Here `sendCode` takes 300 ms, as a slow mail provider would.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { post, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SLOW_MS = 300;
 const appHost = () => platformAppHost('localhost');

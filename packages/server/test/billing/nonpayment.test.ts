@@ -3,13 +3,20 @@
 // reachable, and a paid invoice restoring access at once. The tests set `past_due_since` directly;
 // no clock-changing route exists in the server.
 import { platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
 import { createCheckout } from '../../src/billing/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 import { type BillingRig, billingRig, DOMAIN, ensureStandardPlan, startSignup } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = 86_400_000;
 

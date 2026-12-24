@@ -5,7 +5,8 @@
 // generated rules and every record of a small universe. Then the shapes of the brief that must
 // give none, beyond those of `scope-index/plan.test.ts`. Pure: no database.
 import { newId } from '@erp/db/id';
-import { describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { evaluator } from '../../src/expr/index.ts';
 import { parseExpr } from '../../src/expr/schema.ts';
 import {
@@ -19,6 +20,19 @@ import {
 } from '../../src/index.ts';
 import { scopeStepOf } from '../../src/store/index-plan.ts';
 import { expr, fieldId, inIds, scopeSchema, typeIn } from '../scope-index/fixture.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.stubEnv('RECORD_INDEX', '');
 
@@ -158,12 +172,12 @@ describe('the candidates of a read rule are never too few', () => {
       withCandidates++;
       expect(step.field.id).toBe(UNIT);
       const ids = new Set(step.ids.map((id) => id.toLowerCase()));
+      // The rule's text names a failure; it is the same for every record, so it is made once.
+      const text = JSON.stringify(when);
       for (const [i, values] of universe.entries()) {
         if (!verdicts[i]) continue;
         const unit = values[UNIT];
-        expect(typeof unit === 'string' && ids.has(unit.toLowerCase()), JSON.stringify(when)).toBe(
-          true,
-        );
+        expect(typeof unit === 'string' && ids.has(unit.toLowerCase()), text).toBe(true);
       }
     }
     // The generator reaches both outcomes often, so the check above means something.

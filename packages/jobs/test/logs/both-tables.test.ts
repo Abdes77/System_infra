@@ -30,6 +30,12 @@ import {
 } from '../../src/index.ts';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '../../src/testing.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
+
 const unique = () => newId().replaceAll('-', '');
 const actor = (): Actor => ({ userId: null, staffId: newId(), requestId: newId() });
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

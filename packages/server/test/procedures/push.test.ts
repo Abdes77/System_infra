@@ -10,8 +10,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { createSupportSession } from '../../src/auth/index.ts';
@@ -19,6 +19,17 @@ import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { redeemedSupportHandoff, rowsOf } from '../notifications/support.ts';
 import { unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Refusal {
   code: string;

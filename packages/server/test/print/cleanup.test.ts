@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { enqueueJob, type JobContext } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +26,13 @@ import {
 } from '../../src/jobs/print-outputs-cleanup.ts';
 import { DEAL } from '../procedures/support.ts';
 import { inTenant, type PrintWorkspace, printWorkspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** A seam of the object store: every removal is noted, and `onRemove` runs before it. */
 const removals = vi.hoisted(() => ({

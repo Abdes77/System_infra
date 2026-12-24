@@ -3,8 +3,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { schemaIssues } from '../../../packages/records/src/model/index.ts';
 import { logRow } from '../../kpi/k3.mjs';
 import {
@@ -15,6 +16,17 @@ import {
   type PerfState,
   schemaOf,
 } from '../model.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const state = (): PerfState => ({
   bigTenantId: newId(),

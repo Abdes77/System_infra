@@ -12,7 +12,8 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
-import { defineJob, type JobDef } from '@erp/jobs';
+import { configureJobs, defineJob, type JobDef } from '@erp/jobs';
+import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AdminDeps, createAdminApp } from '../../src/app.ts';
 import {
@@ -22,6 +23,14 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  resetJobs();
+  // the cron route hands the runner a reporter (registerStaffJobs), which resetJobs leaves
+  configureJobs({});
+});
 
 const SECRET = 'admin-cron-secret';
 const HOUR_AHEAD = new Date(Date.now() + 60 * 60 * 1000);

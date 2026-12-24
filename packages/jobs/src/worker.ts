@@ -67,6 +67,8 @@ export interface StartWorkerOptions {
   schema?: string;
   /** Test seam: pg-boss's supervise interval in seconds (default 10). */
   superviseIntervalSeconds?: number;
+  /** Test seam: the pause between two passes over the schedules, in ms (default 10000). */
+  scheduleEveryMs?: number;
   /**
    * Test seam: dispatch only the pointers of these tenants, and queue scheduled jobs only for
    * them (tests share one database). With `tenantIds` and no `scheduleNames` no schedule runs.
@@ -317,7 +319,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
       };
       let synced = false;
       loops.push(
-        loop('schedules', q, SCHEDULE_EVERY_MS, async () => {
+        loop('schedules', q, options.scheduleEveryMs ?? SCHEDULE_EVERY_MS, async () => {
           if (!synced) {
             await syncSchedules(q, scheduleOptions);
             synced = true;

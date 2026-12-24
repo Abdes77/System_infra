@@ -5,11 +5,18 @@
 // gives a session of that workspace only, and its token is refused on the app host, on the admin
 // host and on another workspace (§6.3); on the host's production deployment (`VERCEL_ENV=production`)
 // a preview tenant (`__tenant`, `x-tenant`) is still ignored on the app host (F-15).
-import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { secureCookies } from '../../src/auth/instance.ts';
 import { type SeededTenant, seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { cookieOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 10);
 const APP = `erp-r${tag()}.vercel.app`;

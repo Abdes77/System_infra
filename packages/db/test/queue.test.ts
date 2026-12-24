@@ -217,7 +217,7 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     const id = (await queue.send('bulk', d)) as string;
     const [job] = await queue.fetch('bulk');
     expect(job?.id).toBe(id);
-    await sleep(3_000); // past the scratch expiry of 2 s
+    await scratch.age(id, 3); // past the scratch expiry of 2 s, on the job's own start time
     expect(await queue.fetch('bulk')).toEqual([]);
     expect((await jobRow(scratch.schema, id))?.state).toBe('active');
     await queue.supervise();

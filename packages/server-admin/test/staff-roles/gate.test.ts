@@ -4,7 +4,7 @@
 // files share one database: only roles of unique keys are written, and removed afterwards.
 import { STAFF_PERMISSIONS } from '@erp/api-contract-admin';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { adminTestApp } from '@erp/server-admin/testing';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as roleRows from '../../src/auth/role-rows.ts';
@@ -13,6 +13,14 @@ import {
   STAFF_ROLE_CACHE_MS,
   tableRolePermissions,
 } from '../../src/staff-roles.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../src/auth/role-rows.ts', async (original) => {
   const real = await original<typeof import('../../src/auth/role-rows.ts')>();

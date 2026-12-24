@@ -5,11 +5,18 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
-import { localDbEnv } from '../../src/env.ts';
+import { localDbEnv, type MigrateTarget } from '../../src/env.ts';
 
-export const url = localDbEnv('test').MIGRATOR_PLATFORM_DATABASE_URL ?? '';
+const urlOf = (target: MigrateTarget): string =>
+  localDbEnv(target).MIGRATOR_PLATFORM_DATABASE_URL ?? '';
 
-export function scratch(): {
+export const url = urlOf('test');
+
+/**
+ * A scratch folder and scratch schemas in the platform database of `target`: `test` as the
+ * migration tests name it, or the target a test gives its own run (`split` under pnpm test:split).
+ */
+export function scratch(target: MigrateTarget = 'test'): {
   dir: string;
   meta: string;
   schema: string;
@@ -19,7 +26,7 @@ export function scratch(): {
 } {
   const tag = randomBytes(4).toString('hex');
   const dir = mkdtempSync(join(tmpdir(), 'erp-migrate-'));
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(urlOf(target), { max: 1, onnotice: () => {} });
   const meta = `meta_t_${tag}`;
   const schema = `t_${tag}`;
   return {

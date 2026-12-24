@@ -4,8 +4,8 @@
 // signed in for real; every owner write that succeeds leaves one `platform.staff_audit` row with
 // its action. Months 2015; the owner's writes run inside `creditsLock`.
 import { adminContract, contractToJson } from '@erp/api-contract-admin';
-import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { changesSomething, type StaffAuditEntry } from '../../src/audit.ts';
 import { readSchedule } from '../../src/credits/schedule.ts';
 import { readCreditMonth, setManualUptime } from '../../src/credits/store.ts';
@@ -21,6 +21,17 @@ import {
   standIn,
   tenantWithCustomer,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The owner's writes. */
 const MONTH = '2015-06';

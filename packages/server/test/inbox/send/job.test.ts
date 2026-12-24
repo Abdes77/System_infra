@@ -13,10 +13,10 @@
 // `INBOX_KPI=1`; a plain `pnpm test` (and so `pnpm verify`) runs the same case on 10 replies.
 import { commitChange, type Json, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { jobByName } from '@erp/jobs';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addressHash } from '../../../src/email/hash.ts';
 import { sealChannelSecrets } from '../../../src/inbox/channels/secrets.ts';
 import { MemoryTestTransport } from '../../../src/inbox/channels/test/transport.ts';
@@ -62,6 +62,13 @@ import {
   testMessage,
   unique,
 } from '../support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FULL = process.env.INBOX_KPI === '1';
 /** KINB3: the replies of the load, each of `KPI_PARTS` parts. */

@@ -23,8 +23,26 @@ import {
   TransactionTimeoutError,
 } from '../src/index.ts';
 import { recordStorageDefault, setRecordStorage } from '../src/storage.ts';
-import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  tenantDatabases,
+  withConn,
+} from '../src/testing.ts';
 import { DENIED, inTenant } from './contract/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const STATES: RecordStorage[] = ['legacy', 'copying', 'split'];
 const ROLES: Exclude<DbRole, 'dispatch'>[] = ['client', 'admin', 'migrator'];

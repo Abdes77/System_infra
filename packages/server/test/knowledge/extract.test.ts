@@ -13,11 +13,11 @@
 import { createHash } from 'node:crypto';
 import { commitChange, type Json, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { extractPage, moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
 import { generateText } from 'ai';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import {
   type ChangedPage,
@@ -37,6 +37,13 @@ import {
   knowledgeTenant,
   rows,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // `generateText` is a spy (no network): a turn that reached a provider would show here.
 vi.mock('ai', async (importOriginal) => {

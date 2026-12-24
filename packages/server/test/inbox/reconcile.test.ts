@@ -12,6 +12,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
+import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { listTenantMembers } from '../../src/auth/index.ts';
@@ -37,6 +38,11 @@ import {
   unique,
   uniqueGraphId,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+});
 
 /** A bound inbox tenant with notifications; its owner pays, so `tenantAdmins` finds them. */
 async function fresh(): Promise<InboxTenant & { ownerId: string }> {

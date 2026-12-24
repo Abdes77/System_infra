@@ -1,15 +1,18 @@
 // pruneTestTenants closes old active tenants only, once, and the global setup of this run pruned.
 // deleteClosedTestTenants deletes closed tenants with every row they own (the tenant tables of
-// every tenant database, the job rows, the platform and sign-in rows) and never touches anything
-// but a local test database (assertLocalTestDatabases).
+// every tenant database, the job rows, the platform and sign-in rows); deleteOldTestRows deletes
+// the old rows that outlive a tenant or never had one. Neither ever touches anything but a local
+// test database (assertLocalTestDatabases).
 import { randomUUID } from 'node:crypto';
+import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createTestTenant, tenantDatabases, withConn } from '../../packages/db/src/testing.ts';
 import { SETUP_DELETE } from './global-setup.mjs';
-import { literal, psql, TEST_LOCKS } from './lib.mjs';
+import { literal, psql, superuser, TEST_LOCKS } from './lib.mjs';
 import {
   assertLocalTestDatabases,
   deleteClosedTestTenants,
+  deleteOldTestRows,
   pruneTestTenants,
   testPlatformDatabase,
 } from './prune-test-tenants.mjs';
@@ -18,6 +21,7 @@ declare module 'vitest' {
   export interface ProvidedContext {
     staleTenantsClosed: number;
     staleTenantsDeleted: number;
+    oldRowsDeleted: number;
   }
 }
 
@@ -372,6 +376,8 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
       [justClosed, active, closed30, created90].map((t) => [t, allRows(t)]),
     );
 
+    // The real cutoffs, tried on this test's tenants: an earlier run on the same databases left
+    // up to thousands of closed ones, which took longer to delete than this test may run.
     const { timeLimitMs: _unused, ...setupCutoffs } = SETUP_DELETE;
     const first = await deleteClosedTestTenants({
       ...setupCutoffs,
@@ -536,6 +542,23 @@ describe('deleteClosedTestTenants: cutoffs and the time limit', () => {
     expect(allRows(restoring)).toEqual({});
   }, 120_000);
 
+  it('with `among` deletes and counts only tenants of the list, and refuses anything but ids', async () => {
+    const listed = (await createTestTenant()).tenantId;
+    const other = (await createTestTenant()).tenantId;
+    for (const id of [listed, other]) await age(id, 10 * YEARS, 10 * YEARS - 60);
+    const done = { deleted: 1, failed: 0, left: 0 };
+    expect(await deleteClosedTestTenants({ ...OWN, among: [listed] })).toEqual(done);
+    expect(await present(listed)).toBe(false);
+    expect(await present(other)).toBe(true);
+    expect(await deleteClosedTestTenants({ ...OWN, among: [] })).toEqual({ ...done, deleted: 0 });
+    for (const among of ['x', ['x'], [`${other}' or true --`]]) {
+      await expect(deleteClosedTestTenants({ ...OWN, among })).rejects.toThrow(/among/);
+    }
+    expect(await present(other)).toBe(true);
+    expect(await deleteClosedTestTenants(OWN)).toEqual(done);
+    expect(await present(other)).toBe(false);
+  });
+
   it('rejects cutoffs that are not whole numbers from 0', async () => {
     await expect(deleteClosedTestTenants({ closedMinutes: -1 })).rejects.toThrow();
     await expect(deleteClosedTestTenants({ createdMinutes: 1.5 })).rejects.toThrow();
@@ -654,6 +677,25 @@ describe('assertLocalTestDatabases (e)', () => {
       expect(await present(old)).toBe(false);
     }, 120_000);
 
+    it('deleteOldTestRows refuses each case too, with the old rows still there afterwards', async () => {
+      const ofNobody = plantWithoutTenant(CENTURY);
+      const planted = [plantOfTenant(randomUUID(), CENTURY), ofNobody];
+      const before = await unswept(ofNobody, planted);
+      for (const [name, env] of cases) {
+        const after = await unswept(ofNobody, planted, async () => {
+          setEnv(env);
+          try {
+            await expect(deleteOldTestRows(OWN_ROWS), name).rejects.toThrow(refused);
+          } finally {
+            restore(Object.keys(env));
+          }
+        });
+        expect(after, name).toEqual(before);
+      }
+      expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
+      expect(planted.map(left)).toEqual([{}, {}]);
+    });
+
     it('refuses a hosted URL of the environment as received although the local one would fill it', async () => {
       const old = await seedTenant();
       await age(old, 10 * YEARS, 10 * YEARS - 60);
@@ -678,34 +720,31 @@ describe('assertLocalTestDatabases (e)', () => {
   });
 });
 
-describe('deleteClosedTestTenants: the delete lock and parallel work', () => {
-  /** Holds the delete lock of the platform database on a connection of its own until released. */
-  async function holdDeleteLock(): Promise<{ release: () => Promise<void> }> {
-    let release: () => void = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let locked: () => void = () => {};
-    const ready = new Promise<void>((resolve) => {
-      locked = resolve;
-    });
-    const held = withConn('migrator', 'platform', async (conn) => {
-      await conn.query('select pg_advisory_lock($1, $2)', [
-        TEST_LOCKS.namespace,
-        TEST_LOCKS.delete,
-      ]);
-      locked();
-      await released;
-    });
-    await ready;
-    return {
-      release: async () => {
-        release();
-        await held;
-      },
-    };
-  }
+/** Holds the delete lock of the platform database on a connection of its own until released. */
+async function holdDeleteLock(): Promise<{ release: () => Promise<void> }> {
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let locked: () => void = () => {};
+  const ready = new Promise<void>((resolve) => {
+    locked = resolve;
+  });
+  const held = withConn('migrator', 'platform', async (conn) => {
+    await conn.query('select pg_advisory_lock($1, $2)', [TEST_LOCKS.namespace, TEST_LOCKS.delete]);
+    locked();
+    await released;
+  });
+  await ready;
+  return {
+    release: async () => {
+      release();
+      await held;
+    },
+  };
+}
 
+describe('deleteClosedTestTenants: the delete lock and parallel work', () => {
   it('without wait deletes nothing while another process holds the lock, and says so', async () => {
     const old = await seedTenant();
     await age(old, 10 * YEARS, 10 * YEARS - 60);
@@ -778,9 +817,389 @@ describe('deleteClosedTestTenants: the delete lock and parallel work', () => {
   });
 });
 
+// ---------- old rows ----------
+
+/** Cutoff and age of this block's own rows: no other file's row is a century old. */
+const OWN_ROWS = { olderThanMinutes: 50 * YEARS };
+const CENTURY = 100 * YEARS;
+
+interface Planted {
+  /** What the rows of `tables` are found by: table (or `<database>.feed.ticks`) to condition. */
+  tables: Record<string, string>;
+}
+
+const TICKS = '.feed.ticks';
+/** Runs an SQL text as the local superuser in the platform database, as one transaction. */
+const platformSql = (text: string) => psql(text, { db: platformDb });
+
+/** What counts the rows of the tables of `planted` that are in the database `db`, if any are. */
+function countsSql(planted: readonly Planted[], db: string): string {
+  return planted
+    .flatMap(({ tables }, i) =>
+      Object.entries(tables)
+        .filter(([name]) => (name.endsWith(TICKS) ? name === `${db}${TICKS}` : db === platformDb))
+        .map(([name, condition]) => {
+          const table = name.endsWith(TICKS) ? 'feed.ticks' : name;
+          return `select ${i} as i, ${literal(name)} as name, count(*)::int as n
+                    from ${table} where ${condition}`;
+        }),
+    )
+    .join(' union all ');
+}
+const runDbs = () => [...new Set([platformDb, ...tenantDbNames()])];
+
+/** How many rows of each planted table are left; a table without any is left out. */
+function left(planted: Planted): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const db of runDbs()) {
+    const counts = countsSql([planted], db);
+    if (!counts) continue;
+    for (const line of psql(counts, { db }).split('\n')) {
+      const [, name, n] = line.split('|');
+      if (Number(n) > 0) out[String(name)] = Number(n);
+    }
+  }
+  return out;
+}
+
+/** One connection per database of the local superuser, as `psql` is one, for `leftOf`. */
+const readers = new Map<string, ReturnType<typeof postgres>>();
+afterAll(async () => {
+  for (const sql of readers.values()) await sql.end();
+});
+
+/**
+ * `left` of each of `planted`, on a held connection: a test reads after each of some 25
+ * environments, and a psql call starts three processes.
+ */
+async function leftOf(planted: readonly Planted[]): Promise<Record<string, number>[]> {
+  const out = planted.map((): Record<string, number> => ({}));
+  for (const db of runDbs()) {
+    const counts = countsSql(planted, db);
+    if (!counts) continue;
+    const { name: user, password } = superuser;
+    const sql = readers.get(db) ?? postgres({ host: 'localhost', user, password, db, max: 1 });
+    readers.set(db, sql);
+    for (const { i, name, n } of await sql.unsafe<{ i: number; name: string; n: number }[]>(
+      counts,
+    )) {
+      const rows = out[i];
+      if (rows && n > 0) rows[name] = n;
+    }
+  }
+  return out;
+}
+
+const sqlAge = (minutes: number) => `now() - make_interval(mins => ${minutes})`;
+
+/** `count` ticks of the tenant in every tenant database, written `minutes` ago. */
+function plantTicks(tenant: string, minutes: number, count = 3): Planted {
+  const tables: Record<string, string> = {};
+  for (const db of tenantDbNames()) {
+    psql(
+      `insert into feed.ticks (tenant_id, txid, at)
+       select ${literal(tenant)}, n, ${sqlAge(minutes)} from generate_series(1, ${count}) n`,
+      { db },
+    );
+    tables[`${db}${TICKS}`] = `tenant_id = ${literal(tenant)}`;
+  }
+  return { tables };
+}
+
+/** Rows that name the tenant, whose organization has its id: made `minutes` ago. */
+function plantOfTenant(tenant: string, minutes: number): Planted {
+  const [user, member, invitation, session] = [
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+  ];
+  const at = sqlAge(minutes);
+  platformSql(
+    `insert into auth."user" (id, name, email, created_at, updated_at)
+       values (${literal(user)}, 'Old', ${literal(`${user}@prune.test`)}, ${at}, ${at});
+     insert into auth.organization (id, name, slug, created_at)
+       values (${literal(tenant)}, 'Org', ${literal(`o${user}`)}, ${at});
+     insert into auth.member (id, organization_id, user_id, role, created_at)
+       values (${literal(member)}, ${literal(tenant)}, ${literal(user)}, 'owner', ${at});
+     insert into auth.invitation (id, organization_id, email, expires_at, created_at, inviter_id)
+       values (${literal(invitation)}, ${literal(tenant)}, 'x@prune.test', ${at}, ${at}, ${literal(user)});
+     insert into auth.subscription (id, plan, reference_id, status)
+       values (${literal(randomUUID())}, 'prune', ${literal(tenant)}, 'canceled');
+     insert into auth.session (id, expires_at, token, created_at, updated_at, user_id, active_organization_id, tenant_id)
+       values (${literal(session)}, ${at}, ${literal(`tok-${session}`)}, ${at}, ${at}, ${literal(user)}, ${literal(tenant)}, ${literal(tenant)});
+     insert into platform.service_credits
+       (tenant_id, month, availability_pct, fee_minor, currency, credit_pct, credit_minor, state, computed_at)
+       values (${literal(tenant)}, '2026-01-01', 99.9, 1000, 'USD', 0, 0, 'none', ${at});
+     insert into platform.staff_audit (id, at, staff_id, action, target, detail)
+       values (${literal(randomUUID())}, ${at}, ${literal(randomUUID())}, 'prune.test', ${literal(tenant)}, '{}')`,
+  );
+  return {
+    tables: {
+      ...plantTicks(tenant, minutes).tables,
+      'auth."user"': `id = ${literal(user)}`,
+      'auth.organization': `id = ${literal(tenant)}`,
+      'auth.member': `organization_id = ${literal(tenant)}`,
+      'auth.invitation': `organization_id = ${literal(tenant)}`,
+      'auth.subscription': `reference_id = ${literal(tenant)}`,
+      'auth.session': `user_id = ${literal(user)}`,
+      'platform.service_credits': `tenant_id = ${literal(tenant)}`,
+      'platform.staff_audit': `target = ${literal(tenant)}`,
+    },
+  };
+}
+
+/** A sign-in code of nobody in the clients' and in the staff's schema, each with its twin. */
+interface Codes {
+  minutes: number;
+  auth: { code: string; twin: string };
+  staff: { code: string; twin: string };
+}
+
+/**
+ * The codes, expired `minutes` ago. A sign-in of any other test file deletes every expired code
+ * there is, whoever made it (the clients' code routes once a minute per process, the staff's at
+ * each look-up), so a planted code can go at any moment and `deleteOldTestRows` have no part in
+ * it. Each has a twin that was made just now, which `deleteOldTestRows` leaves and a sign-in
+ * deletes in the same statement as the code: see `unswept`.
+ */
+const codesSql = ({ minutes, ...codes }: Codes) =>
+  Object.entries(codes)
+    .map(([schema, { code, twin }]) => {
+      const at = sqlAge(minutes);
+      return `insert into ${schema}.verification (id, identifier, value, expires_at, created_at, updated_at)
+       values (${literal(code)}, ${literal(code)}, 'v', ${at}, ${at}, ${at}),
+              (${literal(twin)}, ${literal(twin)}, 'v', ${at}, now(), now())`;
+    })
+    .join(';\n     ');
+
+/**
+ * `leftOf(planted)`, after `act`, while no sign-in swept the codes of `ofNobody`: when their twins,
+ * counted in the same statement, are gone one did, the reading says nothing about
+ * `deleteOldTestRows`, the codes are planted again and `act` and the reading run again.
+ */
+async function unswept(
+  ofNobody: { codes: Codes },
+  planted: readonly Planted[],
+  act: () => Promise<void> = async () => {},
+): Promise<Record<string, number>[]> {
+  const { auth, staff } = ofNobody.codes;
+  const twins: Planted = {
+    tables: {
+      'auth.verification': `id = ${literal(auth.twin)}`,
+      'staff.verification': `id = ${literal(staff.twin)}`,
+    },
+  };
+  const ids = [auth.code, auth.twin, staff.code, staff.twin].map(literal).join(', ');
+  for (;;) {
+    await act();
+    const [there = {}, ...rows] = await leftOf([twins, ...planted]);
+    if (Object.keys(there).length === 2) return rows;
+    platformSql(
+      `delete from auth.verification where id in (${ids});
+       delete from staff.verification where id in (${ids});
+       ${codesSql(ofNobody.codes)}`,
+    );
+  }
+}
+
+/** Rows no tenant is named in: a code, an account and a sign-up of nobody, a staff account. */
+function plantWithoutTenant(
+  minutes: number,
+): Planted & { user: string; staff: string; codes: Codes } {
+  const [code, staffCode, session, signup] = [
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+  ];
+  const codes: Codes = {
+    minutes,
+    auth: { code, twin: randomUUID() },
+    staff: { code: staffCode, twin: randomUUID() },
+  };
+  const [funnel, factor, staffSession] = [randomUUID(), randomUUID(), randomUUID()];
+  const [user, staff] = [randomUUID(), randomUUID()];
+  const at = sqlAge(minutes);
+  platformSql(
+    `${codesSql(codes)};
+     insert into platform.billing_events (event_id, received_at)
+       values (${literal(`evt_${code}`)}, ${at});
+     insert into auth."user" (id, name, email, created_at, updated_at)
+       values (${literal(user)}, 'Alone', ${literal(`${user}@prune.test`)}, ${at}, ${at});
+     insert into auth.session (id, expires_at, token, created_at, updated_at, user_id)
+       values (${literal(session)}, ${at}, ${literal(`tok-${session}`)}, ${at}, ${at}, ${literal(user)});
+     insert into platform.signups (id, email, user_id, company_name, subdomain, plan_key, seats, status, created_at)
+       select ${literal(signup)}, ${literal(`${user}@prune.test`)}, ${literal(user)}, 'Old',
+              ${literal(`p${signup.slice(0, 12)}`)}, min(key), 1, 'started', ${at} from platform.plans;
+     insert into platform.funnel_events (id, signup_id, event, at)
+       values (${literal(funnel)}, ${literal(signup)}, 'signup_started', ${at});
+     insert into staff."user" (id, name, email, created_at, updated_at)
+       values (${literal(staff)}, 'Staff', ${literal(`${staff}@prune.test`)}, ${at}, ${at});
+     insert into staff.two_factor (id, secret, backup_codes, user_id)
+       values (${literal(factor)}, 's', 'b', ${literal(staff)});
+     insert into staff.session (id, expires_at, token, created_at, updated_at, user_id)
+       values (${literal(staffSession)}, ${at}, ${literal(`tok-${staffSession}`)}, ${at}, ${at}, ${literal(staff)})`,
+  );
+  return {
+    user,
+    staff,
+    codes,
+    tables: {
+      'auth.verification': `id = ${literal(code)}`,
+      'staff.verification': `id = ${literal(staffCode)}`,
+      'platform.billing_events': `event_id = ${literal(`evt_${code}`)}`,
+      'auth."user"': `id = ${literal(user)}`,
+      'auth.session': `user_id = ${literal(user)}`,
+      'platform.signups': `id = ${literal(signup)}`,
+      'platform.funnel_events': `id = ${literal(funnel)}`,
+      'staff."user"': `id = ${literal(staff)}`,
+      'staff.two_factor': `user_id = ${literal(staff)}`,
+      'staff.session': `user_id = ${literal(staff)}`,
+    },
+  };
+}
+
+describe('deleteOldTestRows', () => {
+  it('deletes the old rows of a tenant that is gone and the old rows of nobody, in every table', async () => {
+    const ofTenant = plantOfTenant(randomUUID(), CENTURY);
+    const ofNobody = plantWithoutTenant(CENTURY);
+    const before = Object.assign({}, ...(await unswept(ofNobody, [ofTenant, ofNobody])));
+    expect(Object.keys(before).sort()).toEqual(
+      [...new Set([...Object.keys(ofTenant.tables), ...Object.keys(ofNobody.tables)])].sort(),
+    );
+    const errors: string[] = [];
+    const run = await deleteOldTestRows({
+      ...OWN_ROWS,
+      onError: (table: string, error: Error) => errors.push(`${table}: ${error.message}`),
+    });
+    expect(errors).toEqual([]);
+    expect(left(ofTenant)).toEqual({});
+    expect(left(ofNobody)).toEqual({});
+    expect(run.failed).toBe(0);
+    // The sessions go with their accounts and are not counted.
+    const { 'auth.session': _a, 'staff.session': _b, ...counted } = run.tables;
+    expect(counted).toMatchObject({
+      'feed.ticks': 3 * tenantDbNames().length,
+      'auth.member': 1,
+      'auth."user"': 2,
+      'staff."user"': 1,
+    });
+    expect(run.deleted).toBe(Object.values<number>(run.tables).reduce((a, b) => a + b, 0));
+    expect(await deleteOldTestRows(OWN_ROWS)).toEqual({ deleted: 0, failed: 0, tables: {} });
+  });
+
+  it('leaves young rows, whoever they belong to', async () => {
+    // Inside the cutoff by one hour in a century, and just written.
+    for (const minutes of [50 * YEARS - 60, 0]) {
+      const ofNobody = plantWithoutTenant(minutes);
+      const planted = [plantOfTenant(randomUUID(), minutes), ofNobody];
+      const before = await unswept(ofNobody, planted);
+      const after = await unswept(ofNobody, planted, async () => {
+        expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
+      });
+      expect(after).toEqual(before);
+    }
+  });
+
+  it('leaves the members and invitations another run dated back in an organization it just made', async () => {
+    const organization = randomUUID();
+    const planted = plantOfTenant(organization, CENTURY);
+    platformSql(
+      `update auth.organization set created_at = now() where id = ${literal(organization)}`,
+    );
+    expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
+    expect(left(planted)).toEqual({
+      'auth."user"': 1,
+      'auth.organization': 1,
+      'auth.member': 1,
+      'auth.invitation': 1,
+      'auth.subscription': 1,
+      'auth.session': 1,
+    });
+  });
+
+  it('leaves the old rows of a living tenant; of a closed one only the ticks go', async () => {
+    const living = (await createTestTenant()).tenantId;
+    const closed = (await createTestTenant()).tenantId;
+    await age(closed, 60, 0);
+    const ofLiving = plantOfTenant(living, CENTURY);
+    const ofClosed = plantOfTenant(closed, CENTURY);
+    const [livingBefore, closedBefore] = [left(ofLiving), left(ofClosed)];
+    expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
+    expect(left(ofLiving)).toEqual(livingBefore);
+    const withoutTicks = Object.entries(closedBefore).filter(([t]) => !t.endsWith(TICKS));
+    expect(withoutTicks.length).toBe(Object.keys(closedBefore).length - tenantDbNames().length);
+    expect(left(ofClosed)).toEqual(Object.fromEntries(withoutTicks));
+  });
+
+  it('leaves an old account, or staff account, that signed in after the cutoff', async () => {
+    const planted = plantWithoutTenant(CENTURY);
+    platformSql(
+      `update auth.session set updated_at = now() where user_id = ${literal(planted.user)};
+       update staff.session set updated_at = now() where user_id = ${literal(planted.staff)}`,
+    );
+    expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
+    expect(left(planted)).toEqual({
+      'auth."user"': 1,
+      'auth.session': 1,
+      'staff."user"': 1,
+      'staff.two_factor': 1,
+      'staff.session': 1,
+    });
+  });
+
+  it('works in batches, stops at the time limit and goes on in the next run', async () => {
+    const planted = plantTicks(randomUUID(), CENTURY, 5);
+    const databases = tenantDbNames().length;
+    const rows = () => Object.values(left(planted)).reduce((a, b) => a + b, 0);
+    // The time is up as soon as the first batch is gone.
+    const clock = () => (rows() === 5 * databases ? 0 : 1e12);
+    const options = { ...OWN_ROWS, batchSize: 2 };
+    const stopped = await deleteOldTestRows({ ...options, timeLimitMs: 1000, clock });
+    expect(stopped).toEqual({ deleted: 2, failed: 0, tables: { 'feed.ticks': 2 } });
+    expect(rows()).toBe(5 * databases - 2);
+    expect((await deleteOldTestRows(options)).tables['feed.ticks']).toBe(5 * databases - 2);
+    expect(left(planted)).toEqual({});
+  });
+
+  it('without wait deletes nothing while another process holds the delete lock, and says so', async () => {
+    const planted = plantTicks(randomUUID(), CENTURY);
+    const before = left(planted);
+    const lock = await holdDeleteLock();
+    try {
+      expect(await deleteOldTestRows({ ...OWN_ROWS, wait: false })).toEqual({
+        deleted: 0,
+        failed: 0,
+        tables: {},
+        busy: true,
+      });
+      expect(left(planted)).toEqual(before);
+    } finally {
+      await lock.release();
+    }
+    await deleteOldTestRows({ ...OWN_ROWS, wait: false });
+    expect(left(planted)).toEqual({});
+  });
+
+  it('rejects a cutoff, a batch or a time limit that would delete too much or nothing', async () => {
+    for (const olderThanMinutes of [0, -1, 1.5]) {
+      await expect(deleteOldTestRows({ olderThanMinutes })).rejects.toThrow(/olderThanMinutes/);
+    }
+    await expect(deleteOldTestRows({ ...OWN_ROWS, batchSize: 0 })).rejects.toThrow(/batchSize/);
+    await expect(deleteOldTestRows({ ...OWN_ROWS, timeLimitMs: 0 })).rejects.toThrow(/timeLimitMs/);
+  });
+});
+
 describe('the global setup deleted stale tenants', () => {
   it('provides how many (the delete ran, or was refused and logged)', () => {
     const n = inject('staleTenantsDeleted');
+    expect(Number.isInteger(n)).toBe(true);
+    expect(n).toBeGreaterThanOrEqual(0);
+  });
+
+  it('and how many old rows', () => {
+    const n = inject('oldRowsDeleted');
     expect(Number.isInteger(n)).toBe(true);
     expect(n).toBeGreaterThanOrEqual(0);
   });

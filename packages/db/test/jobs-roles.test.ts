@@ -4,11 +4,19 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { DbTarget, SqlRunner } from '../src/contract.ts';
 import { commandEnv, loadDbEnv } from '../src/env.ts';
 import { authDb, currentDbRole, getTenantDb, platformApi, setDbRole } from '../src/index.ts';
-import { newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
+import { closeConnections, newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  setDbRole('client');
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DENIED = '42501';
 const DBS = tenantDatabases();

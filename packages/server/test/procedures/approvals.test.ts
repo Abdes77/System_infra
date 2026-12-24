@@ -10,6 +10,7 @@
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
@@ -33,6 +34,11 @@ import {
   STAGE,
   type Workspace,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 interface Item {
   id: string;

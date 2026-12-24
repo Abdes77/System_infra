@@ -5,10 +5,10 @@
 // never reads another tenant's usage.
 import { QUOTA_SITES } from '@erp/api-contract';
 import { platformApi, type UsageItem, type UsageNow } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { ORPCError } from '@orpc/server';
 import { Hono } from 'hono';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkQuota,
   definedQuotas,
@@ -26,6 +26,13 @@ import { usageStage } from '../../src/middleware/usage.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { UsageCounters, usageOf } from '../../src/usage.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

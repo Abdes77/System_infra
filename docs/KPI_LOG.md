@@ -2281,3 +2281,17 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T14N-close | K5 | signup 5.82 s; provisioning 1.07 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | T14N-close | K6 | navigation p95 60 ms; shell 321.54 kB gzip | target met; visited p95 60 ms, hovered p95 32.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T14N-close | K3 | list p95 43.8 ms; total 505.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+
+## Track TVSP2
+
+`pnpm verify` wall time on 4 CPUs (KVSP1, limit 1,000 s, track target at most 850 s) and the test-count baseline (KVSP2), each run on a clean `erp_test` (`node autobuild/checks/clean-db.mjs` first); details in `autobuild/reports/TVSP2S01.md`.
+
+| Date | Step | KPI | Reading | Note |
+| --- | --- | --- | --- | --- |
+| 2026-12-18 | TVSP2S01 | KVSP1 | run 1: 827.8 s warm (test 827.6, check 53.1, lint 3.1, typecheck 0.3, ensure 0.1) | under the limit and the 850 s target; 3 test workers, CPU idle 28.1%; erp_test rebuilt (0 tenants, 17.9 MB), after the run 1,574 active and 42 closed tenants, 285.7 MB |
+| 2026-12-18 | TVSP2S01 | KVSP1 | run 2: 789.2 s warm (test 789.0, check 59.0, lint 2.9, typecheck 0.4, ensure 0.2) | under the limit and the target; CPU idle 27.3%; erp_test rebuilt (0 tenants, 17.9 MB), after 1,567 active and 35 closed, 351.6 MB |
+| 2026-12-18 | TVSP2S01 | KVSP1 | run 3: 750.8 s warm (test 750.7, check 51.9, lint 2.6, typecheck 0.3, ensure 0.1) | under the limit and the target; CPU idle 28.0%; erp_test rebuilt (0 tenants, 17.9 MB), after 1,567 active and 49 closed, 300.6 MB |
+| 2026-12-18 | TVSP2S01 | KVSP1 | cold: 805.6 s (TURBO_FORCE=true; test 805.4, typecheck 60.6, check 49.0, lint 3.5) | under the limit and the target; CPU idle 25.7%; erp_test rebuilt (0 tenants, 17.9 MB), after 1,567 active and 49 closed, 320.0 MB; TVSP close read 898.3 / 973.0 / 903.6 s with 905 files |
+| 2026-12-18 | TVSP2S01 | KVSP2 | baseline 1,007 files, 34,822 tests (30 skipped), commit 7a6fb612 | tools/test/count-baseline.json from run 3 (`.tmp/tvsp2/s01-vitest-3.json`); runs 1, 2 and cold compare equal; TVSP's baseline (901 files, 32,377 tests): 2,450 tests added, 5 renamed one for one by later merges, none lost |
+| 2026-12-22 | TVSP2S05b | KVSP1 | cold: 1,309.7 s, missed (TURBO_FORCE=true; test 1,309.5, check 95.8, typecheck 92.1, lint 8.5) | over the 1,000 s limit and the 850 s target; the tree with main merged (e3eab4ff3): 1,523 files, 57,623 tests, 0 failed (TVSP2S01 cold: 805.6 s with 1,007 files, 34,822 tests); 3 test workers, CPU idle 24.1%; erp_test rebuilt (0 tenants, 24.7 MB), after 2,469 active and 55 closed, 333.6 MB; the test phase alone 1,190.8 s |
+| 2026-12-22 | TVSP2S05b | KVSP2 | baseline 1,523 files, 57,623 tests (48 skipped), commit e3eab4ff3 | tools/test/count-baseline.json from the cold verify (`.tmp/tvsp2/s05b-verify-1.json`, no rerun needed); TVSP2S01's baseline (1,007 files, 34,822 tests): 516 files and 22,801 tests more, no file gone, 34 differences, each main's own (`baseline-refresh.mjs --old TVSP2S01`) |

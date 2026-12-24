@@ -19,7 +19,7 @@
 // All of these checks are `authorizeProcedure`, which a signed-in route outside `/api/rpc` calls
 // too (`routes/audit-export.ts`). A connection failure of the database answers
 // `503 SERVICE_UNAVAILABLE` (design part 31, 2.10).
-import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
+import { contract, type ErrorCode, eachProcedure, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
@@ -62,13 +62,20 @@ export const RPC_PREFIX = '/api/rpc';
 // `stageRefusal` lives in stage.ts (it loads no sign-in code); callers keep importing it here.
 export { stageRefusal };
 
-/** The meta of every procedure of the contract by its path (`records/list`). */
-const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
-  contractToJson(contract).procedures.map((p) => [
-    p.path.replaceAll('.', '/'),
-    p.meta as unknown as ProcedureMeta,
-  ]),
-);
+/**
+ * The meta of every procedure of the contract by its path (`records/list`), each a copy. As
+ * `contractToJson` gives them, without the JSON Schemas it also builds (TVSP2S06c).
+ */
+export const METAS: ReadonlyMap<string, ProcedureMeta> = metasOfContract();
+
+function metasOfContract(): Map<string, ProcedureMeta> {
+  const metas = new Map<string, ProcedureMeta>();
+  eachProcedure(contract, (path, p) => {
+    const { meta } = (p as unknown as { '~orpc': { meta: ProcedureMeta } })['~orpc'];
+    metas.set(path.join('/'), structuredClone(meta));
+  });
+  return metas;
+}
 
 /**
  * The only procedures that may set `meta.access: 'lazy'` (docs/design/part-06.md 2.3): a poll of

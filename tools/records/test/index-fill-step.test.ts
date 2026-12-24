@@ -14,7 +14,7 @@ import { createTestTenant, purgeTenant, withConn } from '../../../packages/db/sr
 import type { RecordTypeDef, SchemaView } from '../../../packages/records/src/index.ts';
 import { indexValueSql } from '../../../packages/records/src/store/index-entries.ts';
 import {
-  insertRawRecord,
+  insertRawRecords,
   recordTablesOf,
   testIndexTable,
 } from '../../../packages/records/src/testing.ts';
@@ -101,20 +101,16 @@ async function seed(count: number, indexed = true): Promise<Seeded> {
   );
   const view: SchemaView = toSchemaView(effectiveConfig({ layers: [], doc }));
   const type = view.types.find((t) => t.id === TYPE) as RecordTypeDef;
-  for (let start = 0; start < count; start += 20) {
-    await Promise.all(
-      Array.from({ length: Math.min(20, count - start) }, (_, k) => {
-        const i = start + k;
-        const values: Record<string, unknown> = { [NAME]: `item ${i}` };
-        if (i % 6 !== 0) values[AMOUNT] = i * 10;
-        if (i % 4 !== 0) values[STAGE] = i % 3 === 0 ? 'won' : 'new';
-        return insertRawRecord(db, TYPE, values as never, {
-          schema: view,
-          ...(i % 9 === 0 ? { deletedAt: new Date().toISOString() } : {}),
-        });
-      }),
-    );
-  }
+  const items = Array.from({ length: count }, (_, i) => {
+    const values: Record<string, unknown> = { [NAME]: `item ${i}` };
+    if (i % 6 !== 0) values[AMOUNT] = i * 10;
+    if (i % 4 !== 0) values[STAGE] = i % 3 === 0 ? 'won' : 'new';
+    return {
+      values: values as never,
+      opts: i % 9 === 0 ? { deletedAt: new Date().toISOString() } : {},
+    };
+  });
+  await insertRawRecords(db, TYPE, items, view);
   return { tenantId: tenant.tenantId, db, type };
 }
 

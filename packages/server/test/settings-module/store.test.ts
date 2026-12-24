@@ -6,8 +6,10 @@
 // The source's "two saves at once both succeed one after the other" is replaced by its opposite:
 // two saves naming the same `expectedVersion` (or two first saves with null) give exactly one
 // success and conflicts for the rest.
+
 import { ValidationError } from '@erp/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   SettingConflictError,
   SettingNotEditableError,
@@ -32,6 +34,13 @@ import {
   moduleName,
   storedRow,
 } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const M = moduleName('store');
 beforeAll(() => registerModuleSettings(fixtureModule(M)));

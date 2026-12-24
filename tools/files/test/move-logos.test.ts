@@ -5,17 +5,30 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import { getTenantDb } from '../../../packages/db/src/index.ts';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
+  restoreProcessEnv,
   type TestTenant,
   withConn,
 } from '../../../packages/db/src/testing.ts';
 import { createLocalObjectStore } from '../../../packages/server/src/adapters/object-store.ts';
 import { moveTenantLogos, parseMoveArgs } from '../move-logos.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 3, 1, 4]);
 let a: TestTenant;

@@ -6,10 +6,10 @@
 // change with its audit row and event; the deliver job marks the queued states `skipped`.
 import { getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { enqueueJob } from '@erp/jobs';
 import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import {
@@ -27,6 +27,17 @@ import {
   rowsOf,
   setVapid,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Row {
   id: string;

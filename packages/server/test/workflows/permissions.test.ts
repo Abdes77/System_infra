@@ -34,6 +34,7 @@ import {
 } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { grantsOf } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
@@ -74,6 +75,13 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+  setStepRuntime(null);
+});
 
 const SCHEDULE = 'workflows.schedule';
 const INCOMING = 'workflows.incoming';

@@ -11,7 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { SigninProof } from '@erp/db';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   authRouter,
@@ -26,6 +26,13 @@ import { safeNext } from '../../src/routes/handoff.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import { codeBox, cookieOf, post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 

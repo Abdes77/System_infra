@@ -18,6 +18,7 @@ import {
   tenantDatabases,
   withConn,
 } from '@erp/db/testing';
+import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   defineJob,
@@ -31,7 +32,18 @@ import {
   type WorkerHandle,
 } from '../src/index.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+});
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/**
+ * The pause between two schedule passes of a test worker (the product's 10 s, SCHEDULE_EVERY_MS,
+ * through the seam `scheduleEveryMs`): a schedule made due again is claimed within it, and the
+ * 2 s pauses of the cases below hold several passes of each worker.
+ */
+const SCHEDULE_PASS_MS = 500;
 const split = tenantDatabases().length > 1;
 const suffix = newId().replaceAll('-', '').slice(-12);
 let counter = 0;
@@ -143,6 +155,7 @@ describe('schedules', () => {
       databaseIds: ['main'],
       tenantIds,
       superviseIntervalSeconds: 1,
+      scheduleEveryMs: SCHEDULE_PASS_MS,
       stopGraceMs: 3_000,
       ...options,
     });

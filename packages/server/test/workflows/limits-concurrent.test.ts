@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { commitChange, type JsonObject, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -26,6 +26,17 @@ import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { dayUsage, monthUsage } from '../../src/workflows/usage.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, DEAL, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-wf-limits-'));
 

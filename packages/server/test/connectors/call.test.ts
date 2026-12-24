@@ -6,7 +6,7 @@
 // the bytes of a `raw` operation, both cleaned and neither in the call record.
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   createTestEgress,
   type RecordedRequest,
@@ -14,7 +14,7 @@ import {
   type TestReply,
   type TestServer,
 } from '@erp/egress/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   boxOwner,
@@ -28,6 +28,13 @@ import {
   sealSecrets,
 } from '../../src/connectors/index.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = 'api.example.com';
 const SLACK = 'hooks.slack.com';

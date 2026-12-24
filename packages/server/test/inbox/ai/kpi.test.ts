@@ -12,12 +12,14 @@
 // conversation with the harness's one-at-a-time run of the later reply runs and of the
 // `workflows.trigger` runs that follow), plus the second run's time to the queued reply, plus the
 // wait seconds.
+// The harness runs with `concurrent`, as one worker does (TVSP2S06d): one job after the other
+// charged a conversation with runs of others that a worker does at the same time.
 // `pnpm test` runs 20 conversations; `INBOX_KPI=1` runs 200 and fails over the target.
 import { performance } from 'node:perf_hooks';
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { type JobContext, jobByName } from '@erp/jobs';
+import { configureJobs, type JobContext, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,6 +41,13 @@ import {
 } from '../support.ts';
 import { TEST_BUSINESS } from './fixtures.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+const modelHooksBefore = { ...inboxModelHooks };
+afterAll(() => {
+  configureJobs({});
+  Object.assign(inboxModelHooks, modelHooksBefore);
+});
+
 const FULL = process.env.INBOX_KPI === '1';
 const CONVERSATIONS = FULL ? 200 : 20;
 /** Conversations staged before the job harness runs. */
@@ -57,6 +66,8 @@ let t: InboxTenant;
 let channel: StageChannel;
 /** Stored event id -> wall time its first `inbox.reply` run returned `again` (the debounce). */
 const firstAgainAt = new Map<string, number>();
+/** Stored event id -> time of the queue's own run after the wait, when it came first. */
+const queueTurn = new Map<string, number>();
 
 beforeAll(async () => {
   resetJobs();
@@ -65,9 +76,13 @@ beforeAll(async () => {
   if (!reply) throw new Error(`${INBOX_REPLY_JOB} is not registered`);
   const handler = reply.handler;
   reply.handler = async (ctx) => {
+    const started = performance.now();
     const result = await handler(ctx);
-    if (result && 'again' in result && ctx.event && !firstAgainAt.has(ctx.event.id)) {
-      firstAgainAt.set(ctx.event.id, Date.now());
+    const again = result && 'again' in result;
+    if (ctx.event && !firstAgainAt.has(ctx.event.id)) {
+      if (again) firstAgainAt.set(ctx.event.id, Date.now());
+    } else if (ctx.event && !again && !queueTurn.has(ctx.event.id)) {
+      queueTurn.set(ctx.event.id, performance.now() - started);
     }
     return result;
   };
@@ -108,6 +123,23 @@ beforeAll(async () => {
       warnings: [],
     }),
   });
+  // No message's cost, so it runs here and not beside the first batch: what creating the tenant
+  // left to do (index fill, reconciling fields and formulas), and the start of this process (code
+  // not yet compiled, connections not yet open), which a worker has behind it. Two conversations
+  // of their own, one per place of the tenant in `interactive`, take the whole path once; the
+  // batches measured below are as many and as large as ever.
+  const warm: string[] = [];
+  for (let n = 0; n < 2; n += 1) {
+    const message = testMessage({ from: `kinb9-first-${n}`, text: `My roof leaks (${n}).` });
+    warm.push((await stageInbound(t.db, channel, message)).messageId);
+  }
+  await runJobsUntilIdle({ tenantIds: [t.tenantId], concurrent: true });
+  replyHooks.now = () => new Date(Date.now() + WAIT_SECONDS * 1000);
+  for (const messageId of warm) {
+    const event = await storedEvent(messageId);
+    if (!event) throw new Error('a message of the setup was not stored');
+    await runReply(rerunContext(event));
+  }
 }, 120_000);
 
 afterAll(async () => {
@@ -122,6 +154,18 @@ afterAll(async () => {
   resetJobs();
   if (FULL) expect(await removeKpiRows([t.tenantId])).toBe(0);
 }, 120_000);
+
+/** The event `inbox.message.stored` of a staged message. */
+async function storedEvent(messageId: string) {
+  const [event] = await rows<{ id: string; payload: Json; created_at: Date }>(
+    t,
+    `select id, payload, created_at from tenant.outbox
+      where tenant_id = $1::uuid and topic = 'inbox.message.stored'
+        and payload->>'messageId' = $2`,
+    [messageId],
+  );
+  return event;
+}
 
 /** The context of `inbox.reply` for the stored event `event`, run directly (the queue's retry). */
 function rerunContext(event: { id: string; payload: Json; created_at: Date }): JobContext {
@@ -159,7 +203,11 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
       // Main's record-event jobs (`workflows.trigger`, `formula.recompute`) run for every record
       // an inbound message writes, so a batch takes more passes than the harness's default 200
       // (docs/DECISIONS.md, "TINB3 merge of main (KINB9 passes)"); the workflow suites use 500.
-      const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId], maxPasses: 500 });
+      const ran = await runJobsUntilIdle({
+        tenantIds: [t.tenantId],
+        maxPasses: 500,
+        concurrent: true,
+      });
       // Every first run of the reply job came by the event and waits for the debounce; a delayed
       // run of an earlier batch that came due meanwhile finds its conversation answered.
       const replies = ran.filter((r) => r.job === INBOX_REPLY_JOB);
@@ -168,13 +216,7 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
 
       replyHooks.now = () => new Date(Date.now() + WAIT_SECONDS * 1000);
       for (const messageId of staged) {
-        const [event] = await rows<{ id: string; payload: Json; created_at: Date }>(
-          t,
-          `select id, payload, created_at from tenant.outbox
-            where tenant_id = $1::uuid and topic = 'inbox.message.stored'
-              and payload->>'messageId' = $2`,
-          [messageId],
-        );
+        const event = await storedEvent(messageId);
         const firstRunDone = event ? firstAgainAt.get(event.id) : undefined;
         if (!event || firstRunDone === undefined) {
           missing += 1;
@@ -182,7 +224,9 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
         }
         const started = performance.now();
         expect(await runReply(rerunContext(event))).toBeUndefined();
-        const turn = performance.now() - started;
+        // On a slow machine a batch takes longer than the wait, and the queue's delayed run has
+        // answered already: the run above found nothing to do, and that run's time counts.
+        const turn = queueTurn.get(event.id) ?? performance.now() - started;
         const conversationId = (event.payload as { conversationId: string }).conversationId;
         const out = await rows<{ state: string; queued_at: Date | null }>(
           t,

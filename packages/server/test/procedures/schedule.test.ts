@@ -14,6 +14,7 @@
 // tenant's `limited`, which has no right on the booking type).
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { openCalendlySigningKey, readCalendly } from '../../src/schedule/calendly.ts';
 import { testApp } from '../../src/testing.ts';
@@ -25,6 +26,11 @@ import {
 } from '../schedule/calendly-support.ts';
 import { asMigrator, BOOKING, bookingField, grantFeatures, holdsOf } from '../schedule/support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  setEgressForTests(null);
+});
 
 interface Issue {
   path: string;

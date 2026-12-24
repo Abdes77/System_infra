@@ -24,6 +24,11 @@ import {
   viesAdapter,
 } from '../../src/adapters/vies.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
+
 const TIMEOUT_MS = 500;
 const BOUND_MS = TIMEOUT_MS + 2000;
 const MAX_BYTES = 1000;

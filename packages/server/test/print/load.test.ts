@@ -3,8 +3,10 @@
 // truncated, `$typeId` never reaches the store); a record need follows `via` over two references
 // and a hidden reference ends the path; labels of the references loaded; names of people by
 // `listPeople`; `usedFieldIds` hold image, filter (`refFieldId`) and sort fields.
+
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { linesNeed } from '@erp/print/blocks';
 import type { LinesSettings } from '@erp/print/blocks/settings';
@@ -17,7 +19,7 @@ import type {
   RecordStore,
   SchemaView,
 } from '@erp/records';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listPeople } from '../../src/notifications/people.ts';
 import { loadPrintCtx, PRINT_LIST_PAGE } from '../../src/print/index.ts';
 import { COMPANY, DEAL, NAME, objectOf, PROBABILITY, STAGE } from '../procedures/support.ts';
@@ -28,6 +30,13 @@ import {
   type PrintWorkspace,
   printWorkspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../src/notifications/people.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/notifications/people.ts')>()),

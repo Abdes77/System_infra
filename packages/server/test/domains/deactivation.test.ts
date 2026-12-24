@@ -20,6 +20,11 @@ import { removeSupportStaff, supportStaffMember } from '../support/staff-member.
 
 afterAll(removeSupportStaff);
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  setMockDomains({});
+});
+
 const app = testApp();
 let a: Workspace;
 let b: Workspace;

@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { limitsMode, over } from '../../src/limits/mode.ts';
 import { UsageCounters } from '../../src/usage.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const TENANT = '0190a0b0-0000-7000-8000-000000000001';
 

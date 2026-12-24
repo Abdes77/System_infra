@@ -1,8 +1,14 @@
 // The people lookup (step T07AS03): which names a query matches, `ids` in the order given, the
 // limit, the 30-second cache per tenant, and that nothing but `id` and `name` comes back.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemberRow } from '../../src/auth/index.ts';
 import { clearPeopleCache, isMember, listPeople } from '../../src/notifications/people.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 const members = vi.hoisted(() => ({
   list: vi.fn<(tenantId: string) => Promise<MemberRow[]>>(),

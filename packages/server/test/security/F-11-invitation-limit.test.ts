@@ -1,6 +1,7 @@
 // F-11 (docs/security/findings.json): a workspace can send 50 invitations in 24 hours; the 51st
 // answers 422 with the issue rate_limited and sends nothing, also when earlier invitations were
 // revoked. Another workspace is not affected.
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
@@ -8,6 +9,11 @@ import { registerServerJobs } from '../../src/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const INVITATIONS_PER_DAY = 50;
 

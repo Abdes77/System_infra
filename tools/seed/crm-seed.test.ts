@@ -1,15 +1,27 @@
 // The generic seed against the CRM template (T10DS03): quotes, quote lines and interactions get
 // their required values and references, and every type is seeded after the types it requires.
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type ConfigDoc,
   effectiveConfig,
   parseConfigDoc,
   toSchemaView,
 } from '../../packages/config/src/index.ts';
+import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
 import { seedOrder, valueFor } from './index.mjs';
 import { readTemplate, templatesDir } from './templates.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
 const layer = { templateId: crm.id, version: 1, doc: parseConfigDoc(crm.doc) };

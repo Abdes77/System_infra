@@ -7,6 +7,7 @@
 // run's databases, which any file may do at any moment (docs: T06A tests, rule 2).
 import { tenantDatabases } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
+import { pastFeedReaders } from '../../../db/test/feed-lock.ts';
 import type { Budget } from '../../src/cron.ts';
 import { jobs } from '../../src/cron.ts';
 import {
@@ -269,14 +270,24 @@ describe('feedExpireJob', () => {
   });
 
   it("expires this run's databases with the real feed.expire()", async () => {
-    const lines: string[] = [];
-    const store = cursorStore();
-    await feedExpireJob({
-      now: () => new Date(T0),
-      platform: store.platform,
-      memory: feedExpireMemory(),
-      log: (line) => lines.push(line),
-    }).run(TENANT, budget());
+    // A run that meets the lock of a copy of the database waits for its next turn: so does this
+    // case, with a new cursor and memory (packages/db/test/feed-lock.ts).
+    const { lines, store } = await pastFeedReaders(async () => {
+      const lines: string[] = [];
+      const store = cursorStore();
+      await feedExpireJob({
+        now: () => new Date(T0),
+        platform: store.platform,
+        memory: feedExpireMemory(),
+        log: (line) => lines.push(line),
+      }).run(TENANT, budget());
+      // Only when the lock is all that failed: any other line fails the case below at once.
+      const locked = lines.filter((line) => /^feed\.expire_failed database \w+: 55P03 /.test(line));
+      if (locked.length > 0 && locked.length === lines.length) {
+        throw Object.assign(new Error(locked.join('\n')), { code: '55P03' });
+      }
+      return { lines, store };
+    });
     expect(store.calls).toHaveLength(2);
     expect(lines).toEqual([]);
   });

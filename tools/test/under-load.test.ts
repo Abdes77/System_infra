@@ -34,7 +34,11 @@ describe('judge: one target run', () => {
       NAME,
       0,
     );
-    expect(verdict).toMatchObject({ counted: true, duration: 4999.9, endTime: 9000 });
+    expect(verdict).toMatchObject({
+      counted: true,
+      duration: 4999.9,
+      endTime: 9000,
+    });
   });
 
   it('fails a run whose test is missing', () => {
@@ -45,7 +49,10 @@ describe('judge: one target run', () => {
   });
 
   it('fails a run with no report', () => {
-    expect(judge(null, NAME, 1)).toMatchObject({ counted: false, reason: 'no JSON report' });
+    expect(judge(null, NAME, 1)).toMatchObject({
+      counted: false,
+      reason: 'no JSON report',
+    });
   });
 
   it('fails a run with two matching tests', () => {
@@ -131,7 +138,12 @@ describe('summary and arguments', () => {
       { counted: true, reason: 'passed', duration: 900, endTime: 1 },
       { counted: false, reason: 'x', duration: 5100, endTime: 1 },
       { counted: true, reason: 'passed', duration: 1000.4, endTime: 1 },
-      { counted: false, reason: 'no JSON report', duration: null, endTime: null },
+      {
+        counted: false,
+        reason: 'no JSON report',
+        duration: null,
+        endTime: null,
+      },
     ];
     expect(summary('a.test.ts', 'n', verdicts)).toBe(
       'under-load: a.test.ts "n": 2/4 passed, max 5100 ms, median 1000 ms',
@@ -143,9 +155,42 @@ describe('summary and arguments', () => {
       runs: 20,
       file: 'f.test.ts',
       name: 'n',
+      limitMs: 5000,
     });
     expect(() => parseArgs(['--runs', '0', '--file', 'f', '--name', 'n'])).toThrow(/runs/);
     expect(() => parseArgs(['--file', 'f', '--name', 'n', '--timeout', '9'])).toThrow(/unknown/);
     expect(() => parseArgs(['--runs', '2', '--file', 'f'])).toThrow(/required/);
+  });
+
+  it('has the default limit and parses --limit-ms', () => {
+    expect(LIMIT_MS).toBe(5000);
+    const base = ['--runs', '3', '--file', 'f', '--name', 'n'];
+    expect(parseArgs(base).limitMs).toBe(LIMIT_MS);
+    expect(parseArgs([...base, '--limit-ms', '90000'])).toMatchObject({
+      runs: 3,
+      limitMs: 90000,
+    });
+  });
+
+  it('refuses a --limit-ms that is not a whole number above 0', () => {
+    const base = ['--runs', '3', '--file', 'f', '--name', 'n'];
+    for (const bad of ['0', '-1', '1.5', 'abc', '']) {
+      expect(() => parseArgs([...base, '--limit-ms', bad])).toThrow(/limit-ms/);
+    }
+    expect(() => parseArgs([...base, '--limit-ms'])).toThrow(/unknown or incomplete/);
+  });
+});
+
+describe('judge: a given limit', () => {
+  it('counts a run below the limit and not one at or over it', () => {
+    const run = (ms: number, limit: number) =>
+      judge(report(test(NAME, 'passed', ms)), NAME, 0, limit);
+    expect(run(5000, 90000)).toMatchObject({ counted: true });
+    expect(run(89999, 90000)).toMatchObject({ counted: true });
+    expect(run(90000, 90000)).toMatchObject({
+      counted: false,
+      reason: expect.stringMatching(/90000 or more/),
+    });
+    expect(run(4000, 3000)).toMatchObject({ counted: false });
   });
 });

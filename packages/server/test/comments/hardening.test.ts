@@ -11,7 +11,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineActivityKind, logActivity } from '../../src/activity/log.ts';
 import { createComment, listTimeline } from '../../src/comments/store.ts';
 import { DEAL, NAME, STAGE } from '../procedures/support.ts';
@@ -24,6 +25,17 @@ import {
   peopleOf,
   rowsOf,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, '../../src');

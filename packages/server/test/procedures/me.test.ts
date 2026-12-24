@@ -1,12 +1,20 @@
 // `me.get`'s `signIn` (docs/design/part-05.md 4.6; step T05S11): the methods and the time of the
 // session's sign-in, and the address of the person's account page on the platform address,
 // `https://app.<APP_DOMAIN>/account`, null while the deployment is dormant.
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { platformOrigin } from '../../src/auth/instance.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { features } from '../auth/passkey-support.ts';
 import { sql, unique } from '../auth/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface SignIn {
   methods: string[];

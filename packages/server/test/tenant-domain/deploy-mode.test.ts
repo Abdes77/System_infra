@@ -9,7 +9,7 @@
 // gives a workspace their names, and self-signup is off.
 import { type Actor, commitChange, getTenantDb, platformApi, resolveTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.ts';
 import {
@@ -34,6 +34,14 @@ import { tenantLink } from '../../src/jobs/tenant-link.ts';
 import { ProvisionError, provision } from '../../src/provision.ts';
 import { type SeededTenant, seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { ensureStandardPlan } from '../signup/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 10);
 const APP_LABEL = `erp-t${tag()}`;

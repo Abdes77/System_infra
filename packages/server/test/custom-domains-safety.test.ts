@@ -7,8 +7,8 @@
 // fake that records what it is asked and in what order.
 import { PlatformApiError, platformApi, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../src/adapters/email.ts';
 import {
   checkDomain,
@@ -26,6 +26,13 @@ import {
 import { domainFailing } from '../src/domain-events.ts';
 import { crmWorkspace, type Workspace } from './procedures/support.ts';
 import { unique } from './request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;

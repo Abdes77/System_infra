@@ -6,11 +6,18 @@
 import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRecordStore, type RecordStore, type SchemaView } from '../../src/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { sampleSchema } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const sent = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@erp/db', async (importOriginal) => {

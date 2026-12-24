@@ -10,6 +10,7 @@ import { createFromScratchTemplate, scratchTemplateName } from '../../packages/d
 import { emailProvider } from '../../packages/server/src/adapters/email-provider.ts';
 import {
   buildScratchTemplate,
+  deleteOldRows,
   deleteStaleTestTenants,
   logsTestFlag,
   onceForAllProjects,
@@ -19,6 +20,7 @@ import {
   setLogsFlagOf,
 } from './global-setup.mjs';
 import { literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
+import { SETUP_OLD_ROWS } from './prune-test-tenants.mjs';
 
 const saved = { key: process.env.RESEND_API_KEY, inbox: process.env.FAKE_INBOX_DIR };
 const dirs: string[] = [];
@@ -158,6 +160,30 @@ describe('the delete of stale test tenants in the setup', () => {
     process.env.PGSERVICE = 'production';
     try {
       expect(await deleteStaleTestTenants()).toBe(0);
+    } finally {
+      if (saved === undefined) delete process.env.PGSERVICE;
+      else process.env.PGSERVICE = saved;
+      const message = String(warn.mock.calls[0]?.[0]);
+      warn.mockRestore();
+      expect(message).toContain('prune-test-tenants: refused');
+    }
+  });
+});
+
+describe('the delete of old rows in the setup', () => {
+  it('reaches back past the longest run of the suite, within a short time limit, and never waits', () => {
+    expect(SETUP_OLD_ROWS.olderThanMinutes).toBeGreaterThanOrEqual(60);
+    expect(SETUP_OLD_ROWS.timeLimitMs).toBeGreaterThan(0);
+    expect(SETUP_OLD_ROWS.timeLimitMs).toBeLessThanOrEqual(10_000);
+    expect(SETUP_OLD_ROWS.wait).toBe(false);
+  });
+
+  it('is logged and returns 0 when the guard refuses, never failing the run', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const saved = process.env.PGSERVICE;
+    process.env.PGSERVICE = 'production';
+    try {
+      expect(await deleteOldRows()).toBe(0);
     } finally {
       if (saved === undefined) delete process.env.PGSERVICE;
       else process.env.PGSERVICE = saved;

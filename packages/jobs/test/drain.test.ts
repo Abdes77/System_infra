@@ -17,6 +17,7 @@ import {
   type TestTenant,
   withConn,
 } from '@erp/db/testing';
+import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type DrainOptions,
@@ -27,9 +28,14 @@ import {
   jobEvent,
 } from '../src/index.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  vi.restoreAllMocks();
+});
+
 const EXPIRE_SECONDS = 6;
 const HOUR_AHEAD = new Date(Date.now() + 60 * 60 * 1000);
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const actor = (): Actor => ({ userId: null, staffId: newId(), requestId: newId() });
 
 /** A change whose only event queues `job` with `{ mark }`. */
@@ -303,7 +309,8 @@ describe('drainOnce', () => {
     // Before the expiry the job is still active: nothing runs it.
     expect(await drain()).toMatchObject({ ran: true, jobs: 0 });
     expect(count(ref)).toBe(0);
-    await sleep((EXPIRE_SECONDS + 1) * 1000);
+    // The expiry passes: the job's start moves back EXPIRE_SECONDS + 1 s (instead of waiting).
+    await scratch.age(fetched?.id as string, EXPIRE_SECONDS + 1);
     expect(await drain()).toMatchObject({ ran: true, jobs: 1, failed: 0 });
     expect(count(ref)).toBe(1);
   }, 40_000);

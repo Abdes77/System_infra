@@ -12,6 +12,7 @@ import dns from 'node:dns';
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import tls from 'node:tls';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { EgressError } from '@erp/egress';
 import { createTestSocketResolver, type TestResolveAnswer } from '@erp/egress/testing';
 import imapkit from 'imapkit';
@@ -28,6 +29,18 @@ import {
   openSmtp,
   setMailSocketForTests,
 } from '../../src/adapters/mail-socket.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.useRealTimers();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CERT = readFileSync(new URL('./mail-tls/cert.pem', import.meta.url), 'utf8');
 const KEY = readFileSync(new URL('./mail-tls/key.pem', import.meta.url), 'utf8');
@@ -303,7 +316,11 @@ describe('IMAP', () => {
     'gives up on a server that never greets after the greeting timeout',
     async () => {
       // A TLS server that completes the handshake and then says nothing.
-      const silent = tls.createServer({ key: KEY, cert: CERT }, () => undefined);
+      let secured: () => void = () => undefined;
+      const handshake = new Promise<void>((resolve) => {
+        secured = resolve;
+      });
+      const silent = tls.createServer({ key: KEY, cert: CERT }, () => secured());
       await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', () => resolve()));
       const port = (silent.address() as AddressInfo).port;
       try {
@@ -315,11 +332,21 @@ describe('IMAP', () => {
           }),
           ca: CERT,
         });
+        // The greeting timer is the client's own `setTimeout` of MAIL_TIMEOUT_MS; it runs on a
+        // fake clock (with `Date`), moved on by MAIL_TIMEOUT_MS once the handshake is done (the
+        // client arms the timer when its side of the handshake ends, before the server's side;
+        // one more turn of the event loop, `setImmediate` is not faked, leaves it room).
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         const started = Date.now();
-        const error = await failure(checkImap({ host: IMAP_HOST, port: 993 }, credentials));
+        const answer = failure(checkImap({ host: IMAP_HOST, port: 993 }, credentials));
+        await handshake;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        await vi.advanceTimersByTimeAsync(MAIL_TIMEOUT_MS);
+        const error = await answer;
         expect((error as MailSocketError).code).toBe('timeout');
         expect(Date.now() - started).toBeLessThan(MAIL_TIMEOUT_MS + 5_000);
       } finally {
+        vi.useRealTimers();
         silent.close();
       }
     },

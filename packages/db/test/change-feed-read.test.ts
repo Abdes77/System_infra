@@ -28,6 +28,7 @@ import {
   waitForHorizonPast,
   withConn,
 } from '../src/testing.ts';
+import { pastFeedReaders } from './feed-lock.ts';
 import { type HeldConn, heldConn } from './held-conn.ts';
 
 const TYPE = newId();
@@ -353,7 +354,8 @@ describe('expireFeed', () => {
     });
     expect(new Set(slots.values()).size).toBe(16);
 
-    await expireFeed(tenant.databaseId);
+    // A copy of the database may be read just now: then the expiry has its next turn (feed-lock.ts).
+    await pastFeedReaders(() => expireFeed(tenant.databaseId));
     const left = await withConn('migrator', tenant.target, async (m) => {
       await m.query('begin');
       await m.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);

@@ -4623,7 +4623,9 @@ database, with short limits; `drop()` removes it (`tools/db/global-setup.mjs` dr
 `runJobsUntilIdle({ tenantIds, timeLimitMs?, maxPasses? })` of `@erp/jobs/testing` runs the
 real dispatcher, runner and dead consumer on scratch queues (one per tenant database, zero
 retry delay) for the given tenants only, until nothing is due or ready, and resolves to what
-ran (`RanJob`); delayed jobs are not waited for. `resetJobs()` empties the registry,
+ran (`RanJob`); delayed jobs are not waited for. Its option `concurrent` (TVSP2S06d, off by
+default) runs the jobs as one worker does: the queues side by side, within `perWorker` and
+`perTenant` of `QUEUE_SETTINGS`, the dispatch beside them. `resetJobs()` empties the registry,
 `closeJobsHarness()` drops the scratch queues. `dispatchOnce` takes `tenantIds` (only their
 pointers) and `workerIds` (count only these heartbeats; `[]` counts none). `liveWorker` and
 `liveBuilds` take `now` and `ids`, `beat` takes `at`, `claimSchedules` takes `now`:

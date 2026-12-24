@@ -9,6 +9,7 @@ import type { DbRole, SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { newTenantId, purgeTenant, tenantDatabases } from '../src/testing.ts';
 import { countOrCode, DENIED } from './contract/support.ts';
+import { pastFeedReaders } from './feed-lock.ts';
 import { type HeldConn, heldConn } from './held-conn.ts';
 
 const DBS = tenantDatabases();
@@ -315,6 +316,7 @@ describe('the parts of the ring (design 2.4)', () => {
   });
 
   it('feed.expire() as erp_client keeps today and the 13 days before, empties the two slots ahead, and changes nothing when called again', async () => {
+    const began = performance.now();
     for (const db of DBS) {
       const t = tenant();
       // One change-log row in every slot and one tick in every part, as the migrator (the ticks
@@ -348,42 +350,52 @@ describe('the parts of the ring (design 2.4)', () => {
             `select (extract(epoch from now())::bigint / 86400 % 16)::int as d,
                     (extract(epoch from now())::bigint / 3600 % 4)::int as h`,
           );
-          const slots = async (table: string, size: number) => {
-            const rows = await q.query<{ slot: number; n: number }>(
-              `select slot::int as slot, count(*)::int as n from ${table}
-                where tenant_id = $1::uuid group by slot`,
+          // This tenant's rows per slot of both tables, and the storage of every part (a truncate
+          // gives a part a new file): one statement, so the locks below are held for a few
+          // round trips only, which every other file's `feed.expire()` waits for.
+          const counts = (table: string, size: number) =>
+            `(select json_agg(coalesce(c.n, 0) order by s.slot)
+                from generate_series(0, ${size - 1}) as s(slot)
+                left join (select slot::int as slot, count(*)::int as n from ${table}
+                            where tenant_id = $1::uuid group by slot) c on c.slot = s.slot)`;
+          const state = async () => {
+            const [row] = await q.query<{
+              log: number[];
+              ticks: number[];
+              files: { name: string; file: string }[];
+            }>(
+              `select ${counts('tenant.change_log', 16)} as log, ${counts('feed.ticks', 4)} as ticks,
+                      (select json_agg(json_build_object('name', c.relname::text,
+                                'file', pg_relation_filenode(c.oid)::text) order by c.relname::text)
+                         from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                        where n.nspname = 'feed_part' and c.relkind = 'r') as files`,
               [t],
             );
-            return range(size).map((s) => rows.find((r) => r.slot === s)?.n ?? 0);
+            if (!row) throw new Error('no state');
+            return { rows: { log: row.log, ticks: row.ticks }, files: row.files };
           };
-          // The storage of every part; a truncate gives a part a new file.
-          const files = () =>
-            q.query<{ name: string; file: string }>(
-              `select c.relname::text as name, pg_relation_filenode(c.oid)::text as file
-                 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-                where n.nspname = 'feed_part' and c.relkind = 'r' order by 1`,
-            );
-          // This read locks every part for the rest of the transaction: from here no other
+          // The first read locks every part for the rest of the transaction: from here no other
           // file's `feed.expire()` can empty one, so a part ahead that still holds this tenant's
           // row is truncated by this transaction's own call (its file changes). Before it, any
           // file may already have emptied the two slots ahead (T06A tests, rule 2).
-          const before = {
-            log: await slots('tenant.change_log', 16),
-            ticks: await slots('feed.ticks', 4),
-          };
-          const filesBefore = await files();
+          // While a copy of the database is made, this call cannot lock a part (feed-lock.ts): the
+          // try is undone, its own locks with it, and both the read and the call are made again.
+          const [stateBefore, stateFirst] = await pastFeedReaders(async () => {
+            await q.query('savepoint turn');
+            try {
+              const read = await state();
+              await q.query('select feed.expire()');
+              return [read, await state()] as const;
+            } catch (e) {
+              await q.query('rollback to savepoint turn');
+              throw e;
+            }
+          }, began);
           await q.query('select feed.expire()');
-          const first = {
-            log: await slots('tenant.change_log', 16),
-            ticks: await slots('feed.ticks', 4),
-          };
-          const filesFirst = await files();
-          await q.query('select feed.expire()');
-          const second = {
-            log: await slots('tenant.change_log', 16),
-            ticks: await slots('feed.ticks', 4),
-          };
-          const filesSecond = await files();
+          const stateSecond = await state();
+          const { rows: before, files: filesBefore } = stateBefore;
+          const { rows: first, files: filesFirst } = stateFirst;
+          const { rows: second, files: filesSecond } = stateSecond;
           return {
             d: now?.d ?? -1,
             h: now?.h ?? -1,

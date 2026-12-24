@@ -15,6 +15,7 @@ import {
   withConn,
 } from '@erp/db/testing';
 import {
+  configureJobs,
   jobByName,
   registeredJobs,
   registeredSchedules,
@@ -31,6 +32,12 @@ import {
   COMMANDS_SWEEP_JOB,
   registerRecordJobs,
 } from '../../src/jobs/record-jobs.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const suffix = newId().replaceAll('-', '').slice(-12);
 

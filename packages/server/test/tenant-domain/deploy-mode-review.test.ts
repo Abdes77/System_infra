@@ -6,7 +6,8 @@
 // empty label) are refused; the list of shared domains is never read from the environment; the
 // routes mounted before the host stage (cron, Stripe and email webhooks) answer 503 too; with
 // `DEPLOY_MODE` unset `VERCEL_ENV=production` still counts as production.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.ts';
 import { AUTH_BASE_PATH } from '../../src/auth/allow-list.ts';
 import { STRIPE_WEBHOOK_PATH } from '../../src/billing/webhook.ts';
@@ -20,6 +21,13 @@ import {
   settingsRefusal,
 } from '../../src/domain.ts';
 import { EMAIL_EVENTS_PATH } from '../../src/routes/email-events.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const APP = 'erp-test.vercel.app';
 const ADMIN = 'erp-test-admin.vercel.app';

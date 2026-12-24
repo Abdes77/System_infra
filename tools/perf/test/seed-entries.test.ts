@@ -1,16 +1,33 @@
 // The perf seed's index entries (step T01BS06): the SQL the seed runs (`entrySql`, built from
 // `indexValueSql` and `indexColumnOf`) writes the same entries `maintainIndex` writes when the
 // record store creates the records, and `stateRowsSql` writes ready state rows.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import type { TestTenant } from '../../../packages/db/src/index.ts';
 import { getTenantDb } from '../../../packages/db/src/index.ts';
 import { setRecordStorage } from '../../../packages/db/src/storage.ts';
-import { createTestTenant, purgeTenant, withConn } from '../../../packages/db/src/testing.ts';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '../../../packages/db/src/testing.ts';
 import { createRecordStore } from '../../../packages/records/src/index.ts';
 import { systemPolicy } from '../../../packages/records/src/system.ts';
 import { INDEXED_KEYS, type PerfState, schemaOf } from '../model.ts';
 import { entrySql, stateRowsSql } from '../seed.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const state = (): PerfState => ({
   bigTenantId: newId(),

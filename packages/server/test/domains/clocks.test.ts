@@ -1,11 +1,16 @@
 // The failing and expiry state of a custom domain (T01AS13): `failingSince` of an active domain
 // and `expiresAt` (request + 7 days) of a pending one, in `domains.list`, `request` and `verify`.
 import { withConn } from '@erp/db/testing';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setMockDomains } from '../../src/adapters/hosting.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  setMockDomains({});
+});
 
 interface DomainOut {
   hostname: string;

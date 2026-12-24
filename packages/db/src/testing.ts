@@ -1,7 +1,9 @@
 // @erp/db/testing: what tests may use to reach the local databases (docs/contracts/tenancy.md
 // §9). Nothing outside tests imports this file.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { readdirSync, readFileSync } from 'node:fs';
+import type { Socket } from 'node:net';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getConstructionPlans } from 'pg-boss';
@@ -23,7 +25,13 @@ import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
-import { endReportingPools, openTenantPool, reportingPool, tenantStatement } from './tenant-db.ts';
+import {
+  endReportingPools,
+  openTenantPool,
+  reportingPool,
+  tenantPool,
+  tenantStatement,
+} from './tenant-db.ts';
 
 /** Sets the limit of a shared wait on the lock of staff changes in ms (`null`: 3000). */
 export { setStaffChangeWaitForTests } from './platform-api.ts';
@@ -56,18 +64,9 @@ export function newTenantId(): string {
   return randomUUID();
 }
 
-/**
- * Runs `fn` on one dedicated connection as the given role. Statements are sent as they are,
- * with no implicit transaction; the connection is closed afterwards, which rolls back
- * whatever was left open. `env` names the databases (default: the environment of the run).
- */
-export async function withConn<T>(
-  role: DbRole,
-  target: DbTarget,
-  fn: (conn: SqlRunner) => Promise<T>,
-  env?: Env,
-): Promise<T> {
-  const sql = postgres(urlOf(role, target, env), {
+/** One connection to `url`, for a caller that sends its statements one after another. */
+function openConn(url: string) {
+  const sql = postgres(url, {
     max: 1,
     max_lifetime: null,
     onnotice: () => {},
@@ -83,11 +82,79 @@ export async function withConn<T>(
       return rows.map((row) => ({ ...row })) as unknown as R[];
     },
   };
+  return { conn, end: () => sql.end({ timeout: 5 }) };
+}
+
+/**
+ * Runs `fn` on one dedicated connection as the given role. Statements are sent as they are,
+ * with no implicit transaction; the connection is closed afterwards, which rolls back
+ * whatever was left open. `env` names the databases (default: the environment of the run).
+ */
+export async function withConn<T>(
+  role: DbRole,
+  target: DbTarget,
+  fn: (conn: SqlRunner) => Promise<T>,
+  env?: Env,
+): Promise<T> {
+  const { conn, end } = openConn(urlOf(role, target, env));
   try {
     return await fn(conn);
   } finally {
-    await sql.end({ timeout: 5 });
+    await end();
   }
+}
+
+/** How long a kept connection waits for its next use before it is closed, in ms. */
+const KEEP_MS = 200;
+/** The databases of a run; a scratch copy a test drops never has a connection waiting on it. */
+const RUN_DATABASE = /^erp_test(?:_platform|_tenant(?:_b)?)?$/;
+// Taken when the module loads: a test's fake timers neither hold nor count these.
+const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
+
+type Kept = ReturnType<typeof openConn> & { idle?: ReturnType<typeof setTimeout> };
+/** By URL (so by role and database): the connection that waits for its next use, at most one. */
+const kept = new Map<string, Kept>();
+
+/**
+ * `withConn` for the helpers of this file, which run once or more for nearly every tenant of a
+ * run: the connection is kept for the next helper instead of opened again (a server process that
+ * starts, authenticates and loads the catalog entries of the same tables, for one or two short
+ * statements). Two helpers at once have a connection each, one of them is kept. `fn` ends every
+ * transaction it begins and sets the tenant itself wherever it needs one: the last use may have
+ * left `app.tenant_id` empty. No test statement runs here, so a test's own `withConn` stays a
+ * fresh session. When `fn` fails the connection is closed, as `withConn` does.
+ */
+async function withKeptConn<T>(
+  role: DbRole,
+  target: DbTarget,
+  fn: (conn: SqlRunner) => Promise<T>,
+): Promise<T> {
+  const url = urlOf(role, target);
+  if (!RUN_DATABASE.test(new URL(url).pathname.slice(1))) return withConn(role, target, fn);
+  const waiting = kept.get(url);
+  if (waiting) {
+    kept.delete(url);
+    stopTimer(waiting.idle);
+  }
+  const mine: Kept = waiting ?? openConn(url);
+  let result: T;
+  try {
+    result = await fn(mine.conn);
+  } catch (error) {
+    await mine.end();
+    throw error;
+  }
+  if (kept.has(url)) {
+    await mine.end();
+    return result;
+  }
+  kept.set(url, mine);
+  mine.idle = startTimer(() => {
+    kept.delete(url);
+    void mine.end();
+  }, KEEP_MS);
+  mine.idle.unref();
+  return result;
 }
 
 /**
@@ -98,7 +165,7 @@ export async function withConn<T>(
  * writes the overrides (TSET attack 3).
  */
 export async function grantTenantFeature(tenantId: string, feature: string): Promise<void> {
-  await withConn('migrator', 'platform', async (c) => {
+  await withKeptConn('migrator', 'platform', async (c) => {
     await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
       feature,
     ]);
@@ -155,7 +222,7 @@ export function tenantDatabases(): TenantDatabase[] {
 /** Deletes every row of one tenant in every tenant database (`tenant_fn.purge_tenant`). */
 export async function purgeTenant(tenantId: string): Promise<void> {
   for (const db of tenantDatabases()) {
-    await withConn('admin', db.target, async (conn) => {
+    await withKeptConn('admin', db.target, async (conn) => {
       await conn.query('select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
     });
   }
@@ -255,7 +322,7 @@ async function writeLayoutState(
   databaseId: string,
 ): Promise<void> {
   if (!tenantDatabases().some((d) => d.id === databaseId)) return;
-  await withConn('migrator', target, async (conn) => {
+  await withKeptConn('migrator', target, async (conn) => {
     await conn.query('begin');
     try {
       await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
@@ -285,7 +352,7 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
   const status = opts.status ?? 'active';
   // The workspace domain of the run: TENANT_DOMAIN, else APP_DOMAIN, else `erp.test`.
   const host = `${subdomain}.${configuredDomains().tenant || 'erp.test'}`;
-  await withConn('migrator', 'platform', async (conn) => {
+  await withKeptConn('migrator', 'platform', async (conn) => {
     await conn.query('begin');
     try {
       // A further database id is registered with the region of `main`.
@@ -349,6 +416,65 @@ export async function poolProbe<R extends Row = Row>(
           text,
         );
   return rows.map((row) => ({ ...row })) as unknown as R[];
+}
+
+/** The client sockets this process opened since this module was loaded, while they are open. */
+const openSockets = new Set<Socket>();
+const noteSocket = (message: unknown): void => {
+  const { socket } = message as { socket: Socket };
+  openSockets.add(socket);
+  socket.once('close', () => openSockets.delete(socket));
+};
+subscribe('net.client.socket', noteSocket);
+
+/**
+ * Closes every connection to PostgreSQL opened since this module was loaded, whichever pool holds
+ * it. For the last hook of a test file that ends with `vi.resetModules()` (vitest.config.ts): the
+ * pools go with their modules, and their idle connections would stay for the 20 seconds of the
+ * pools' own timeout, beside those of the next files, until the server refuses more.
+ */
+export async function closeConnections(): Promise<void> {
+  unsubscribe('net.client.socket', noteSocket);
+  const ports = new Set(
+    Object.entries(process.env)
+      .filter(([name, value]) => name.includes('DATABASE_URL') && value)
+      .map(([, value]) => Number(new URL(value as string).port || 5432)),
+  );
+  await Promise.all(
+    [...openSockets]
+      .filter((socket) => socket.remotePort !== undefined && ports.has(socket.remotePort))
+      .map(
+        (socket) =>
+          new Promise<void>((resolve) => {
+            socket.once('close', () => resolve());
+            socket.destroy();
+          }),
+      ),
+  );
+}
+
+/**
+ * Puts `process.env` back to `before`, a copy a test file took before it changed anything: a
+ * variable added since is removed, one changed or removed since has its old value again. For the
+ * top-level `afterAll` of a file that shares its worker with other files (vitest.config.ts).
+ */
+export function restoreProcessEnv(before: Readonly<NodeJS.ProcessEnv>): void {
+  for (const name of Object.keys(process.env)) {
+    if (!Object.hasOwn(before, name)) delete process.env[name];
+  }
+  for (const [name, value] of Object.entries(before)) {
+    if (value !== undefined && process.env[name] !== value) process.env[name] = value;
+  }
+}
+
+/**
+ * Test seam: closes the connections of the pool `getTenantDb` uses for that tenant database and
+ * role, each once its queries have finished; the next query opens one again. For a test that
+ * fills a whole pool on purpose to look at every connection (`poolProbe` ten times at once): left
+ * idle they stay open for 20 seconds, beside the pools of every other test process.
+ */
+export async function closeTenantPool(databaseId: string, role?: DbRole): Promise<void> {
+  await tenantPool(databaseId, role ?? currentDbRole()).close();
 }
 
 /**
@@ -629,6 +755,15 @@ export interface ScratchQueue {
   queue: Queue;
   schema: string;
   drop(): Promise<void>;
+  /**
+   * Moves the start of the active job `id` back by `seconds`, and the monitor claim of its queue
+   * with it, as if that much time had passed since it was fetched: pg-boss expires a job once
+   * `started_on + expire_seconds` is before its `job_now()`, in a supervise pass that claims the
+   * queue at most once per monitor interval (`monitor_claim_on`). A test of an expiry uses it
+   * instead of waiting for the expiry on the wall clock. Throws unless exactly one active job of
+   * this schema moved.
+   */
+  age(id: string, seconds: number): Promise<void>;
 }
 
 /** The prefix of scratch queue schemas; `tools/db/global-setup.mjs` drops old ones. */
@@ -692,6 +827,27 @@ export async function scratchQueue(options: ScratchQueueOptions = {}): Promise<S
     async drop() {
       await queue.close({ timeoutMs: 1000 });
       await dropSchema();
+    },
+    async age(id, seconds) {
+      await withConn('dispatch', target, async (c) => {
+        await c.query('begin');
+        const moved = await c.query<{ name: string }>(
+          `update ${schema}.job set started_on = started_on - make_interval(secs => $2)
+            where id = $1::uuid and state = 'active' returning name`,
+          [id, seconds],
+        );
+        if (moved.length !== 1) {
+          throw new Error(`scratchQueue.age: no active job ${id} in ${schema}`);
+        }
+        await c.query(
+          `update ${schema}.queue
+              set monitor_claim_on = monitor_claim_on - make_interval(secs => $2),
+                  monitor_on = monitor_on - make_interval(secs => $2)
+            where name = $1`,
+          [moved[0]?.name, seconds],
+        );
+        await c.query('commit');
+      });
     },
   };
 }

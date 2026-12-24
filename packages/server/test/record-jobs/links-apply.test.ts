@@ -6,7 +6,13 @@
 import { commitChange, getTenantDb, type Json, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { type JobContext, jobByName, registeredJobs, subscribersOf } from '@erp/jobs';
+import {
+  configureJobs,
+  type JobContext,
+  jobByName,
+  registeredJobs,
+  subscribersOf,
+} from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import {
   createRecordStore,
@@ -26,6 +32,12 @@ import {
   LINKS_APPLY_SLICE_MS,
   registerRecordJobs,
 } from '../../src/jobs/record-jobs.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const suffix = newId().replaceAll('-', '').slice(-12);
 const USER = newId();

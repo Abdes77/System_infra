@@ -9,7 +9,7 @@ import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { ModelMessage } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LAST_STEP_NOTE,
   modelHooks,
@@ -80,6 +80,12 @@ const toolResultsOf = (call: CallOptions) =>
 
 let written: UsageItem[][];
 let limit: number | undefined;
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+const hooksBefore = { ...inboxModelHooks };
+afterAll(() => {
+  Object.assign(inboxModelHooks, hooksBefore);
+});
 
 beforeEach(() => {
   written = [];

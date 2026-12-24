@@ -5,6 +5,7 @@
 // stand-in of tools/idp-mock started in this process) are here; `staff` lives in
 // packages/server-admin/test/auth/passkey.test.ts. Every method counts as built only through the
 // instance's seam (`createAuth({ builtMethods })`) and is switched on with `SIGNIN_METHODS`.
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
@@ -32,6 +33,13 @@ import {
   socialSetup,
 } from './social-support.ts';
 import { cookieOf, post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const appHost = () => platformAppHost('localhost');
 const PASSWORD = 'correct horse battery staple';

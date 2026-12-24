@@ -8,7 +8,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
@@ -23,6 +23,17 @@ import { instanceOf } from '../../src/auth/instance.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { emailText } from '../../src/emails/index.ts';
 import { cookieOf, get, post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Tenant = Awaited<ReturnType<typeof createTestTenant>>;
 type Notice = { email: string; notice: string; tenantId: string | null };

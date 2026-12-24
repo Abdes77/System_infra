@@ -1,19 +1,30 @@
 // Helpers of the online step tests: tenants with and without legal entities, and their rows read
 // as the migrator inside each tenant's own context (`app.tenant_id`), never across tenants.
-import type { Actor } from '../../../db/src/contract.ts';
+import type { Actor, DbTarget } from '../../../db/src/contract.ts';
 import { newId } from '../../../db/src/id.ts';
-import { createTestTenant, purgeTenant, withConn } from '../../../db/src/testing.ts';
+import {
+  createTestTenant,
+  purgeTenant,
+  tenantDatabases,
+  withConn,
+} from '../../../db/src/testing.ts';
 
 export const TEST_ACTOR: Actor = { userId: null, staffId: null, requestId: 'online-step-test' };
 
-/** Runs statements as the migrator in one transaction set to the tenant; rolled back unless `keep`. */
+/** The database of each tenant `tenants()` made; a tenant made elsewhere is on `main`. */
+const targets = new Map<string, DbTarget>();
+
+/**
+ * Runs statements as the migrator in one transaction set to the tenant, on the database that
+ * holds it; rolled back unless `keep`.
+ */
 export async function asTenant<T = Record<string, unknown>>(
   tenantId: string,
   text: string,
   params: unknown[] = [],
   keep = false,
 ): Promise<T[]> {
-  return withConn('migrator', 'tenant', async (c) => {
+  return withConn('migrator', targets.get(tenantId) ?? 'tenant', async (c) => {
     await c.query('begin');
     try {
       await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
@@ -74,14 +85,23 @@ export async function insertPlainMain(tenantId: string): Promise<string> {
   return id;
 }
 
-/** Fresh tenants (without any legal entity), purged after the file. */
+/**
+ * Fresh tenants (without any legal entity), purged after the file. They take turns over the tenant
+ * databases of the run (`main` alone, or `main` and `b` under split), so two of them are on both.
+ */
 export function tenants() {
   const made: string[] = [];
   return {
     async create(count: number): Promise<string[]> {
+      const databases = tenantDatabases();
       const ids: string[] = [];
-      for (let i = 0; i < count; i++) ids.push((await createTestTenant()).tenantId);
-      made.push(...ids);
+      for (let i = 0; i < count; i++) {
+        const database = databases[i % databases.length]?.id;
+        const { tenantId, target } = await createTestTenant({ database });
+        targets.set(tenantId, target);
+        made.push(tenantId);
+        ids.push(tenantId);
+      }
       return ids.sort();
     },
     async purge() {

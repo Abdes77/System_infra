@@ -14,6 +14,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createRecordStore, type RecordStore } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { SCHEDULE_HOOK_MAX_BYTES, scheduleHookClock } from '../../src/routes/schedule-hooks.ts';
 import { bookSlot, ScheduleSlotTakenError } from '../../src/schedule/book.ts';
 import { CALENDLY_HOOK_PATH, newCalendlyRouteKey } from '../../src/schedule/calendly.ts';
@@ -47,6 +48,11 @@ import {
   setRules,
   testRules,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  setEgressForTests(null);
+});
 
 const actor: Actor = { userId: null, staffId: null, requestId: 'calendly-hook-test' };
 // Monday 3 March 2031, 07:00 in New York (EST, UTC-5): the slot tests' clock.

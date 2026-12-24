@@ -52,6 +52,11 @@ import {
   viewOf,
 } from './support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 // The index must be free to answer, and the sample fields flagged only where a case says so.
 vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
 vi.stubEnv('RECORD_INDEX', '');

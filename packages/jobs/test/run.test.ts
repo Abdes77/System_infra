@@ -33,6 +33,13 @@ import {
 } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+  vi.restoreAllMocks();
+});
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const jobName = () => `jobtest.${newId().replaceAll('-', '')}`;
 const MISSING_FEATURE = 'jobtest.none';
@@ -432,7 +439,7 @@ describe('runJob', () => {
     expect(await effects(a, marker)).toEqual({ audit: 1, outbox: 1 });
     expect(await doneJobs(a, ref)).toEqual([job.name]);
     expect((await jobRow(fetched.id))?.state).toBe('active');
-    await sleep(2_500); // past the scratch expiry of 2 s
+    await scratch.age(fetched.id, 2.5); // past the scratch expiry of 2 s
     await queue.supervise();
     const [rerun] = await fetchWithin('interactive', 5_000);
     expect([rerun?.id, rerun?.attempt]).toEqual([fetched.id, 2]);

@@ -5,7 +5,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { NOT_MEASURED_LINE as HARNESS_LINE } from '../../perf/k3-run.ts';
 import { MARKER_ID as MODEL_MARKER_ID } from '../../perf/model.ts';
 import {
@@ -19,6 +20,17 @@ import {
   TOTAL_MAX_MS,
 } from '../k3.mjs';
 import { readKpi } from '../lib.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BIG = '0190f0a0-0000-7000-8000-00000000b16b';
 const SMALL_1 = '0190f0a0-0000-7000-8000-000000000001';
