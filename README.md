@@ -487,6 +487,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 2. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
 3. Pull request 138, T20C, chain e. Deploy: nothing
 4. Pull request 215, TIMPU1: package intake-docs, reading a document into lines and tables in its own process; imported by nothing, document reading stays off (order 220); two security checks allow the one file host.ts (owner, 22 December), chain d. Deploy: nothing: no variable, no start-up check, no migration, no feature key
+5. Pull request 216, keeper's repairs 4: warm start when the browser says offline (order 412), two users in one browser with the shell's part, one lock order in the staff console, currency digits, rollbackUpgrade under the lock, zone cache, chain c. Deploy: nothing: no migration, no variable, no online step
 
 ## Who builds what
 
@@ -587,7 +588,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 476; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 476; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T23:17Z, orders read 469 of 476; 12 places
+- c: last heard from 2026-12-24T23:24Z, orders read 469 of 476; 12 places
 - d: last heard from 2026-12-24T23:24Z, orders read 476 of 476; 14 places
 - e: last heard from 2026-12-24T23:23Z, orders read 466 of 476; 26 places
 - f: last heard from 2026-12-24T23:22Z, orders read 475 of 476; 27 places

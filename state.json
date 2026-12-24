@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T23:17:12.166Z",
+   "beat": "2026-12-24T23:24:15.507Z",
    "slots": 12,
    "read": 469
   },
@@ -716,6 +716,14 @@
    "chain": "d",
    "deploy": "nothing: no variable, no start-up check, no migration, no feature key",
    "at": "2026-12-24T23:19:01.273Z"
+  },
+  {
+   "pr": 216,
+   "what": "keeper's repairs 4: warm start when the browser says offline (order 412), two users in one browser with the shell's part, one lock order in the staff console, currency digits, rollbackUpgrade under the lock, zone cache",
+   "branch": "claude/keeper-repairs-4-c",
+   "chain": "c",
+   "deploy": "nothing: no migration, no variable, no online step",
+   "at": "2026-12-24T23:24:15.507Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
