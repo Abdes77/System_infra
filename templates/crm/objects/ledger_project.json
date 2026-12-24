@@ -1,0 +1,67 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000018005",
+      "kind": "record_type",
+      "key": "ledger_project",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Project"
+        },
+        "pluralName": {
+          "en": "Projects"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000018501"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018501",
+      "kind": "field",
+      "key": "name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018005",
+        "type": "text",
+        "name": {
+          "en": "Name"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018502",
+      "kind": "field",
+      "key": "code",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018005",
+        "type": "text",
+        "name": {
+          "en": "Code"
+        },
+        "order": 20,
+        "unique": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018503",
+      "kind": "field",
+      "key": "active",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018005",
+        "type": "boolean",
+        "name": {
+          "en": "Active"
+        },
+        "order": 30,
+        "defaultValue": {
+          "formula": "TRUE"
+        }
+      }
+    }
+  ]
+}

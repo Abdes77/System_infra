@@ -1,5 +1,6 @@
 // The generic seed against the CRM template (T10DS03): quotes, quote lines and interactions get
 // their required values and references, and every type is seeded after the types it requires.
+// Types on a registered typed table are not filled (T18LS06).
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,7 +9,8 @@ import {
   parseConfigDoc,
   toSchemaView,
 } from '../../packages/config/src/index.ts';
-import { seedOrder, valueFor } from './index.mjs';
+import { typedTable } from '../../packages/records/src/model/index.ts';
+import { seededTypes, seedOrder, valueFor } from './index.mjs';
 import { readTemplate, templatesDir } from './templates.mjs';
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
@@ -27,6 +29,62 @@ const typeOf = (key: string) => {
 const POOL_ID = (typeId: string) => `pool-${typeId}`;
 const created = new Map<string, string[]>(schema.types.map((t) => [t.id, [POOL_ID(t.id)]]));
 const ctx = { created, ownerId: 'user-1', labelFieldId: '' };
+
+const ALLOW = { allow: true };
+const OPEN = { read: ALLOW, create: ALLOW, update: ALLOW, delete: ALLOW, hidden: [], readonly: [] };
+/** The keys of the types the seed fills for a user with the policy, sorted. */
+const seededKeys = (policy: unknown, types: unknown[] = schema.types): string[] =>
+  seededTypes(types as never, policy as never)
+    .map((t: { key: string }) => t.key)
+    .sort();
+
+describe('the types the generic seed fills', () => {
+  const json = schema.types.filter((t) => t.storage === 'json').map((t) => t.key);
+
+  it('every type but those on a registered typed table, for a user who may do everything', () => {
+    const left = schema.types.filter((t) => t.storage === 'table');
+    expect(left.map((t) => t.key).sort()).toEqual([
+      'ledger_account',
+      'ledger_entry',
+      'ledger_line',
+    ]);
+    for (const t of left) expect(typedTable(t.table ?? ''), t.key).not.toBeNull();
+    expect(seededKeys({ types: {}, all: OPEN })).toEqual([...json].sort());
+  });
+
+  it('decides by the registry, not by the key of the type', () => {
+    const renamed = schema.types.map((t) => ({ ...t, key: `other_${t.key}` }));
+    expect(seededKeys({ types: {}, all: OPEN }, renamed)).toEqual(
+      json.map((key) => `other_${key}`).sort(),
+    );
+    const plain = { id: 'a', key: 'ledger_entry', storage: 'json', fields: [] };
+    expect(seededKeys({ types: {}, all: OPEN }, [plain])).toEqual(['ledger_entry']);
+  });
+
+  it('for the template admin: every type of before the ledger, none that no role reaches yet', () => {
+    const admin = layer.doc.objects.find((o) => o.kind === 'role' && o.key === 'admin');
+    if (admin?.kind !== 'role') throw new Error('crm has no role admin');
+    const rules = admin.body.rules as Record<string, unknown>;
+    const reached = schema.types.filter((t) => Object.hasOwn(rules, t.id)).map((t) => t.key);
+    expect(reached).toEqual(
+      expect.arrayContaining([
+        ...['company', 'contact', 'deal', 'inbox_conversation', 'inbox_message', 'interaction'],
+        ...['lead', 'note', 'quote', 'quote_line', 'schedule_booking', 'task'],
+      ]),
+    );
+    expect(seededKeys({ types: rules })).toEqual(
+      reached.filter((key) => json.includes(key)).sort(),
+    );
+  });
+
+  it('leaves out a type the user may read and not create, or create and not read', () => {
+    const deal = typeOf('deal').id;
+    const no = { allow: false };
+    expect(seededKeys({ types: { [deal]: OPEN } })).toEqual(['deal']);
+    expect(seededKeys({ types: { [deal]: { ...OPEN, create: no } } })).toEqual([]);
+    expect(seededKeys({ types: { [deal]: { ...OPEN, read: no } } })).toEqual([]);
+  });
+});
 
 describe('seed order of the CRM schema', () => {
   const order = seedOrder(schema.types).map((t) => t.key);

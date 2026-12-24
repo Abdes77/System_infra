@@ -1,0 +1,349 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000018003",
+      "kind": "record_type",
+      "key": "ledger_line",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Journal line"
+        },
+        "pluralName": {
+          "en": "Journal lines"
+        },
+        "storage": "table",
+        "table": "rt_ledger_line",
+        "labelFieldId": "0190f200-0000-7000-8000-000000018304"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018301",
+      "kind": "field",
+      "key": "entry",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "reference",
+        "name": {
+          "en": "Journal entry"
+        },
+        "order": 10,
+        "column": "entry_id",
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000018002",
+        "onDelete": "cascade"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018302",
+      "kind": "field",
+      "key": "position",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "number",
+        "name": {
+          "en": "Position"
+        },
+        "order": 20,
+        "column": "position"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018303",
+      "kind": "field",
+      "key": "account",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "reference",
+        "name": {
+          "en": "Account"
+        },
+        "order": 30,
+        "column": "account_id",
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000018001",
+        "onDelete": "block"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018304",
+      "kind": "field",
+      "key": "description",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "text",
+        "name": {
+          "en": "Description"
+        },
+        "order": 40,
+        "column": "description"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018305",
+      "kind": "field",
+      "key": "debit",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "money",
+        "name": {
+          "en": "Debit"
+        },
+        "order": 50,
+        "column": "debit"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018306",
+      "kind": "field",
+      "key": "credit",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "money",
+        "name": {
+          "en": "Credit"
+        },
+        "order": 60,
+        "column": "credit"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018307",
+      "kind": "field",
+      "key": "amount_currency",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "money",
+        "name": {
+          "en": "Amount in foreign currency"
+        },
+        "order": 70,
+        "column": "amount_currency"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018308",
+      "kind": "field",
+      "key": "cost_center",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "reference",
+        "name": {
+          "en": "Cost centre"
+        },
+        "order": 80,
+        "column": "cost_center_id",
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000018004",
+        "onDelete": "block"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018309",
+      "kind": "field",
+      "key": "project",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "reference",
+        "name": {
+          "en": "Project"
+        },
+        "order": 90,
+        "column": "project_id",
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000018005",
+        "onDelete": "block"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018310",
+      "kind": "field",
+      "key": "partner",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "reference",
+        "name": {
+          "en": "Partner"
+        },
+        "order": 100,
+        "column": "partner_id",
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000101",
+        "onDelete": "block"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018311",
+      "kind": "field",
+      "key": "vat_number",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "text",
+        "name": {
+          "en": "VAT number"
+        },
+        "order": 110,
+        "column": "vat_number"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018312",
+      "kind": "field",
+      "key": "tax_code",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "text",
+        "name": {
+          "en": "Tax code"
+        },
+        "order": 120,
+        "column": "tax_code"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018313",
+      "kind": "field",
+      "key": "legal_entity",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "legalEntity",
+        "name": {
+          "en": "Legal entity"
+        },
+        "order": 130,
+        "column": "legal_entity_id"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018314",
+      "kind": "field",
+      "key": "entry_date",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "date",
+        "name": {
+          "en": "Date"
+        },
+        "order": 140,
+        "column": "entry_date"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018315",
+      "kind": "field",
+      "key": "entry_kind",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "text",
+        "name": {
+          "en": "Entry kind"
+        },
+        "order": 150,
+        "column": "entry_kind"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018316",
+      "kind": "field",
+      "key": "entry_number",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "text",
+        "name": {
+          "en": "Entry number"
+        },
+        "order": 160,
+        "column": "entry_number"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018317",
+      "kind": "field",
+      "key": "posted",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "boolean",
+        "name": {
+          "en": "Posted"
+        },
+        "order": 170,
+        "column": "posted"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018318",
+      "kind": "field",
+      "key": "balance",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "money",
+        "name": {
+          "en": "Balance"
+        },
+        "order": 180,
+        "column": "balance"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018319",
+      "kind": "field",
+      "key": "vat_role",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018003",
+        "type": "choice",
+        "name": {
+          "en": "VAT role"
+        },
+        "order": 190,
+        "column": "vat_role",
+        "options": [
+          {
+            "id": "sales_base",
+            "label": {
+              "en": "Sales base"
+            }
+          },
+          {
+            "id": "sales_tax",
+            "label": {
+              "en": "Sales tax"
+            }
+          },
+          {
+            "id": "purchase_base",
+            "label": {
+              "en": "Purchase base"
+            }
+          },
+          {
+            "id": "purchase_tax",
+            "label": {
+              "en": "Purchase tax"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

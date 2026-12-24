@@ -10,9 +10,21 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { FIELDS_RECONCILE_JOB, UNIQUE_BUILD_JOB } from '../../src/jobs/record-jobs.ts';
 import { testApp } from '../../src/testing.ts';
-import { answer, crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
+import {
+  answer,
+  crmWorkspace,
+  DEAL,
+  NAME,
+  objectOf,
+  STAGE,
+  type Workspace,
+} from '../procedures/support.ts';
 
 const CODE = '0190f300-0000-7000-8000-000000007101';
+/** The unique fields the template brings itself: the codes of the ledger's dimensions (T18LS06). */
+const TEMPLATE_UNIQUE = ['ledger_cost_center', 'ledger_project'].map(
+  (key) => objectOf('field', 'code', objectOf('record_type', key).id).id,
+);
 const body = (unique: boolean) => ({
   typeId: DEAL,
   type: 'text',
@@ -89,7 +101,10 @@ describe('a unique field, from the publish to the save', () => {
     expect(ran.filter((r) => r.job === FIELDS_RECONCILE_JOB).map((r) => r.outcome)).toEqual([
       'done',
     ]);
-    expect(ran.filter((r) => r.job === UNIQUE_BUILD_JOB).map((r) => r.outcome)).toEqual(['done']);
+    // One check for the tenant's own field and one for each unique field of the template.
+    expect(ran.filter((r) => r.job === UNIQUE_BUILD_JOB).map((r) => r.outcome)).toEqual(
+      [CODE, ...TEMPLATE_UNIQUE].map(() => 'done'),
+    );
     expect(await statusOf()).toEqual({ fieldId: CODE, state: 'active', duplicates: 0, sample: [] });
     expect(await keys()).toBe(2);
     const refused = await create('Third', 'A');

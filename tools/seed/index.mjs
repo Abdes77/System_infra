@@ -6,8 +6,9 @@
 // stored in (1 whole documents, 2 rows per object; default 2), so a rehearsal can seed tenants in
 // the old form.
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
-//                 of that name, ten records per record type; acme also has sales2@acme.test
-//                 (for tests that change roles) and branding (logo and two colours)
+//                 of that name, ten records per record type (`seededTypes` names the types left
+//                 out); acme also has sales2@acme.test (for tests that change roles) and branding
+//                 (logo and two colours)
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
 //   multi@demo.test belongs to acme and globex
 //   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
@@ -26,6 +27,7 @@ import {
   loadDbEnv as readDbEnv,
   targetFromArgs,
 } from '../../packages/db/src/env.ts';
+import { typedTable } from '../../packages/records/src/model/index.ts';
 import { LOCAL_ADMIN_AUTH_SECRET } from '../dev/lib.mjs';
 import { errorText, standbyCleaner } from '../standby/secrets.mjs';
 
@@ -92,6 +94,20 @@ export function localUrlsProblem(env) {
     if (!hosts.every((h) => LOCAL_HOSTS.has(h))) return `${name} does not point at this machine`;
   }
   return null;
+}
+
+/**
+ * The record types the generic seed fills for a user with `policy`. Left out are the types on a
+ * registered typed table (documents, their lines, a chart of accounts): their tables refuse made-up
+ * values, and their module seeds them. A type the user may not read and create is left out too: the
+ * record store would refuse it (a type of the template that no role reaches yet).
+ */
+export function seededTypes(types, policy) {
+  return types.filter((type) => {
+    if (type.storage === 'table' && typedTable(type.table ?? '') !== null) return false;
+    const rule = policy.types[type.id] ?? policy.all;
+    return rule?.read?.allow === true && rule?.create?.allow === true;
+  });
 }
 
 /**
@@ -344,7 +360,7 @@ async function main({ storage, target }) {
       actor: actorOf(adminId),
     });
     const created = new Map();
-    const types = seedOrder(access.schema.types);
+    const types = seedOrder(seededTypes(access.schema.types, access.policy));
     for (const type of types) {
       if (onlyTypeKey && type.key !== onlyTypeKey) continue;
       const have = await store.list({ typeId: type.id, limit: 200 });

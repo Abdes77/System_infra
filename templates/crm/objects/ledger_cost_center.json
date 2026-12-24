@@ -1,0 +1,67 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000018004",
+      "kind": "record_type",
+      "key": "ledger_cost_center",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Cost centre"
+        },
+        "pluralName": {
+          "en": "Cost centres"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000018401"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018401",
+      "kind": "field",
+      "key": "name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018004",
+        "type": "text",
+        "name": {
+          "en": "Name"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018402",
+      "kind": "field",
+      "key": "code",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018004",
+        "type": "text",
+        "name": {
+          "en": "Code"
+        },
+        "order": 20,
+        "unique": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018403",
+      "kind": "field",
+      "key": "active",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018004",
+        "type": "boolean",
+        "name": {
+          "en": "Active"
+        },
+        "order": 30,
+        "defaultValue": {
+          "formula": "TRUE"
+        }
+      }
+    }
+  ]
+}

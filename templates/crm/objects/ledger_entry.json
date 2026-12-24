@@ -1,0 +1,347 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000018002",
+      "kind": "record_type",
+      "key": "ledger_entry",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Journal entry"
+        },
+        "pluralName": {
+          "en": "Journal entries"
+        },
+        "storage": "table",
+        "table": "rt_ledger_entry",
+        "labelFieldId": "0190f200-0000-7000-8000-000000018203"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018201",
+      "kind": "field",
+      "key": "kind",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "choice",
+        "name": {
+          "en": "Kind"
+        },
+        "order": 10,
+        "column": "kind",
+        "options": [
+          {
+            "id": "manual",
+            "label": {
+              "en": "Manual"
+            }
+          },
+          {
+            "id": "opening",
+            "label": {
+              "en": "Opening balance"
+            }
+          },
+          {
+            "id": "reversal",
+            "label": {
+              "en": "Reversal"
+            }
+          },
+          {
+            "id": "invoice",
+            "label": {
+              "en": "Invoice"
+            }
+          },
+          {
+            "id": "credit_note",
+            "label": {
+              "en": "Credit note"
+            }
+          },
+          {
+            "id": "payment",
+            "label": {
+              "en": "Payment"
+            }
+          },
+          {
+            "id": "payment_void",
+            "label": {
+              "en": "Voided payment"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018202",
+      "kind": "field",
+      "key": "status",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "choice",
+        "name": {
+          "en": "Status"
+        },
+        "order": 20,
+        "column": "status",
+        "options": [
+          {
+            "id": "draft",
+            "label": {
+              "en": "Draft"
+            }
+          },
+          {
+            "id": "posted",
+            "label": {
+              "en": "Posted"
+            }
+          },
+          {
+            "id": "reversed",
+            "label": {
+              "en": "Reversed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018203",
+      "kind": "field",
+      "key": "number",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "text",
+        "name": {
+          "en": "Number"
+        },
+        "order": 30,
+        "column": "number"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018204",
+      "kind": "field",
+      "key": "legal_entity",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "legalEntity",
+        "name": {
+          "en": "Legal entity"
+        },
+        "order": 40,
+        "column": "legal_entity_id",
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018205",
+      "kind": "field",
+      "key": "entry_date",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "date",
+        "name": {
+          "en": "Date"
+        },
+        "order": 50,
+        "column": "entry_date",
+        "required": true,
+        "defaultValue": {
+          "formula": "TODAY()"
+        }
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018206",
+      "kind": "field",
+      "key": "description",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "text",
+        "name": {
+          "en": "Description"
+        },
+        "order": 60,
+        "column": "description",
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018207",
+      "kind": "field",
+      "key": "reference",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "text",
+        "name": {
+          "en": "Reference"
+        },
+        "order": 70,
+        "column": "reference"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018208",
+      "kind": "field",
+      "key": "source",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "text",
+        "name": {
+          "en": "Source"
+        },
+        "order": 80,
+        "column": "source"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018209",
+      "kind": "field",
+      "key": "source_id",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "text",
+        "name": {
+          "en": "Source id"
+        },
+        "order": 90,
+        "column": "source_id"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018210",
+      "kind": "field",
+      "key": "source_ref",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "text",
+        "name": {
+          "en": "Source number"
+        },
+        "order": 100,
+        "column": "source_ref"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018211",
+      "kind": "field",
+      "key": "reverses",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "reference",
+        "name": {
+          "en": "Reverses"
+        },
+        "order": 110,
+        "column": "reverses_id",
+        "targetTypeId": "0190f200-0000-7000-8000-000000018002"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018212",
+      "kind": "field",
+      "key": "reversed_by",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "reference",
+        "name": {
+          "en": "Reversed by"
+        },
+        "order": 120,
+        "column": "reversed_by_id",
+        "targetTypeId": "0190f200-0000-7000-8000-000000018002"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018213",
+      "kind": "field",
+      "key": "currency",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "text",
+        "name": {
+          "en": "Currency"
+        },
+        "order": 130,
+        "column": "currency"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018214",
+      "kind": "field",
+      "key": "total",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "money",
+        "name": {
+          "en": "Total"
+        },
+        "order": 140,
+        "column": "total"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018215",
+      "kind": "field",
+      "key": "posted_at",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "dateTime",
+        "name": {
+          "en": "Posted at"
+        },
+        "order": 150,
+        "column": "posted_at"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018216",
+      "kind": "field",
+      "key": "posted_by",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "user",
+        "name": {
+          "en": "Posted by"
+        },
+        "order": 160,
+        "column": "posted_by"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018217",
+      "kind": "field",
+      "key": "attachments",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018002",
+        "type": "attachment",
+        "name": {
+          "en": "Attachments"
+        },
+        "order": 170
+      }
+    }
+  ]
+}

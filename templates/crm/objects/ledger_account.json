@@ -1,0 +1,374 @@
+{
+  "objects": [
+    {
+      "id": "0190f200-0000-7000-8000-000000018001",
+      "kind": "record_type",
+      "key": "ledger_account",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Account"
+        },
+        "pluralName": {
+          "en": "Accounts"
+        },
+        "storage": "table",
+        "table": "rt_ledger_account",
+        "labelFieldId": "0190f200-0000-7000-8000-000000018102"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018101",
+      "kind": "field",
+      "key": "number",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018001",
+        "type": "text",
+        "name": {
+          "en": "Number"
+        },
+        "order": 10,
+        "column": "number",
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018102",
+      "kind": "field",
+      "key": "name",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018001",
+        "type": "text",
+        "name": {
+          "en": "Name"
+        },
+        "order": 20,
+        "column": "name",
+        "required": true
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018103",
+      "kind": "field",
+      "key": "kind",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018001",
+        "type": "choice",
+        "name": {
+          "en": "Kind"
+        },
+        "order": 30,
+        "column": "kind",
+        "required": true,
+        "options": [
+          {
+            "id": "asset",
+            "label": {
+              "en": "Asset"
+            }
+          },
+          {
+            "id": "liability",
+            "label": {
+              "en": "Liability"
+            }
+          },
+          {
+            "id": "equity",
+            "label": {
+              "en": "Equity"
+            }
+          },
+          {
+            "id": "income",
+            "label": {
+              "en": "Income"
+            }
+          },
+          {
+            "id": "expense",
+            "label": {
+              "en": "Expense"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018104",
+      "kind": "field",
+      "key": "report_line",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018001",
+        "type": "choice",
+        "name": {
+          "en": "Report line"
+        },
+        "order": 40,
+        "column": "report_line",
+        "required": true,
+        "options": [
+          {
+            "id": "bs.assets.intangible",
+            "label": {
+              "en": "Intangible assets"
+            }
+          },
+          {
+            "id": "bs.assets.tangible",
+            "label": {
+              "en": "Tangible assets"
+            }
+          },
+          {
+            "id": "bs.assets.financial",
+            "label": {
+              "en": "Financial assets"
+            }
+          },
+          {
+            "id": "bs.assets.inventory",
+            "label": {
+              "en": "Inventory"
+            }
+          },
+          {
+            "id": "bs.assets.receivables",
+            "label": {
+              "en": "Trade receivables"
+            }
+          },
+          {
+            "id": "bs.assets.other_current",
+            "label": {
+              "en": "Other current assets"
+            }
+          },
+          {
+            "id": "bs.assets.cash",
+            "label": {
+              "en": "Cash and bank"
+            }
+          },
+          {
+            "id": "bs.equity.capital",
+            "label": {
+              "en": "Share capital"
+            }
+          },
+          {
+            "id": "bs.equity.retained",
+            "label": {
+              "en": "Retained earnings"
+            }
+          },
+          {
+            "id": "bs.equity.result",
+            "label": {
+              "en": "Result of the year"
+            }
+          },
+          {
+            "id": "bs.untaxed",
+            "label": {
+              "en": "Untaxed reserves"
+            }
+          },
+          {
+            "id": "bs.provisions",
+            "label": {
+              "en": "Provisions"
+            }
+          },
+          {
+            "id": "bs.liabilities.long",
+            "label": {
+              "en": "Long-term liabilities"
+            }
+          },
+          {
+            "id": "bs.liabilities.payables",
+            "label": {
+              "en": "Trade payables"
+            }
+          },
+          {
+            "id": "bs.vat.output",
+            "label": {
+              "en": "Output VAT"
+            }
+          },
+          {
+            "id": "bs.vat.input",
+            "label": {
+              "en": "Input VAT"
+            }
+          },
+          {
+            "id": "bs.vat.settlement",
+            "label": {
+              "en": "VAT settlement"
+            }
+          },
+          {
+            "id": "bs.liabilities.tax",
+            "label": {
+              "en": "Tax liabilities"
+            }
+          },
+          {
+            "id": "bs.liabilities.other_current",
+            "label": {
+              "en": "Other current liabilities"
+            }
+          },
+          {
+            "id": "pl.revenue",
+            "label": {
+              "en": "Net sales"
+            }
+          },
+          {
+            "id": "pl.other_income",
+            "label": {
+              "en": "Other operating income"
+            }
+          },
+          {
+            "id": "pl.goods",
+            "label": {
+              "en": "Goods for resale"
+            }
+          },
+          {
+            "id": "pl.external",
+            "label": {
+              "en": "Other external expenses"
+            }
+          },
+          {
+            "id": "pl.personnel",
+            "label": {
+              "en": "Personnel expenses"
+            }
+          },
+          {
+            "id": "pl.depreciation",
+            "label": {
+              "en": "Depreciation"
+            }
+          },
+          {
+            "id": "pl.other_operating",
+            "label": {
+              "en": "Other operating expenses"
+            }
+          },
+          {
+            "id": "pl.financial_income",
+            "label": {
+              "en": "Financial income"
+            }
+          },
+          {
+            "id": "pl.financial_expense",
+            "label": {
+              "en": "Financial expenses"
+            }
+          },
+          {
+            "id": "pl.appropriations",
+            "label": {
+              "en": "Appropriations"
+            }
+          },
+          {
+            "id": "pl.tax",
+            "label": {
+              "en": "Tax on the result"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018105",
+      "kind": "field",
+      "key": "sru_code",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018001",
+        "type": "text",
+        "name": {
+          "en": "SRU code"
+        },
+        "order": 50,
+        "column": "sru_code"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018106",
+      "kind": "field",
+      "key": "tax_code",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018001",
+        "type": "text",
+        "name": {
+          "en": "Tax code"
+        },
+        "order": 60,
+        "column": "tax_code"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018107",
+      "kind": "field",
+      "key": "active",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018001",
+        "type": "boolean",
+        "name": {
+          "en": "Active"
+        },
+        "order": 70,
+        "column": "active"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018108",
+      "kind": "field",
+      "key": "note",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018001",
+        "type": "longText",
+        "name": {
+          "en": "Note"
+        },
+        "order": 80,
+        "column": "note"
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000018109",
+      "kind": "field",
+      "key": "pack",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000018001",
+        "type": "text",
+        "name": {
+          "en": "Country pack"
+        },
+        "order": 90,
+        "column": "pack_id"
+      }
+    }
+  ]
+}

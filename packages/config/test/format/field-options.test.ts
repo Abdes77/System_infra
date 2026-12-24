@@ -238,13 +238,21 @@ describe('existing documents', () => {
   });
 
   // The delete rules a document sets on purpose: the CRM template's inbox types (step TINBS02,
-  // design part 36, 4.2 and 13 L1). Every other field of every document has none.
+  // design part 36, 4.2 and 13 L1) and its journal lines (step T18LS06, design part 18, 3.1).
+  // Every other field of every document has none.
   const DELETE_RULES: Record<string, Record<string, string>> = {
     'template crm': {
       '0190f200-0000-7000-8000-000000036111': 'block',
       '0190f200-0000-7000-8000-000000036201': 'cascade',
       // A quote line goes with its quote (step T10DS01, design part 10, 4.5).
       '0190f200-0000-7000-8000-000000011701': 'cascade',
+      // A journal line goes with its draft entry and keeps its account, cost centre, project and
+      // partner from being removed.
+      '0190f200-0000-7000-8000-000000018301': 'cascade',
+      '0190f200-0000-7000-8000-000000018303': 'block',
+      '0190f200-0000-7000-8000-000000018308': 'block',
+      '0190f200-0000-7000-8000-000000018309': 'block',
+      '0190f200-0000-7000-8000-000000018310': 'block',
     },
   };
   // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).
@@ -254,10 +262,21 @@ describe('existing documents', () => {
   };
 
   // The fields of a newer type a document has on purpose: the CRM template's message
-  // attachments (step TINB2S08b, autobuild/SPEC.md QINB.29). Every other field of every document
-  // has none.
+  // attachments (step TINB2S08b, autobuild/SPEC.md QINB.29) and the documents of a journal entry
+  // (step T18LS06). Every other field of every document has none.
   const NEWER_TYPES: Record<string, Record<string, string>> = {
-    'template crm': { '0190f200-0000-7000-8000-000000036215': 'attachment' },
+    'template crm': {
+      '0190f200-0000-7000-8000-000000018217': 'attachment',
+      '0190f200-0000-7000-8000-000000036215': 'attachment',
+    },
+  };
+  // The unique fields a document sets on purpose: the codes of the CRM template's cost centres
+  // and projects (step T18LS06). Every other field of every document is not unique.
+  const UNIQUE: Record<string, string[]> = {
+    'template crm': [
+      '0190f200-0000-7000-8000-000000018402',
+      '0190f200-0000-7000-8000-000000018502',
+    ],
   };
 
   it.each(stacks)(
@@ -265,9 +284,9 @@ describe('existing documents', () => {
     (n, stack) => {
       expect(stackIssues(stack)).toEqual([]);
       const fields = toSchemaView(effectiveConfig(stack)).types.flatMap((t) => t.fields);
-      for (const f of fields) {
-        expect(f).not.toHaveProperty('unique');
-      }
+      const unique = fields.filter((f) => 'unique' in f);
+      for (const f of unique) expect(f.unique, f.key).toBe(true);
+      expect(unique.map((f) => f.id).sort()).toEqual(UNIQUE[n] ?? []);
       const newer = Object.fromEntries(
         fields
           .filter((f) => ['multiReference', 'attachment'].includes(f.type))
