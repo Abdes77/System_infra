@@ -219,6 +219,10 @@ export async function deleteTenant(
     for (const table of ['experiment_index', 'experiment_switches']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
     }
+    // Advertising pacing and alarms (TADHS06): no foreign key. After the tenant's own row, whose
+    // lock `ads_alarm_note` takes: a call under way has ended by now, a later one writes nothing.
+    await tx.query('delete from platform.ads_alarms where tenant_id = $1::uuid', [tenantId]);
+    await tx.query('delete from platform.ads_pace_tenants where tenant_id = $1::uuid', [tenantId]);
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,
       stripeSubscriptionIds: removed.stripeSubscriptionIds,
