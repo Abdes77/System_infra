@@ -10,16 +10,18 @@ The repository's typecheck leaves test files out, so check yours with a command 
 `mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-sheets.test.ts"]}' > .tmp/google-ts-TIMPVGS07.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS07.json`
 
 **The code exists.** The first attempt finished it: 83 tests passed, KIMP20 to KIMP22 at 0. It was refused because it changed connectors/call.ts, which was protected, and its full run was red.
-All of it, the change of call.ts too, is in the working tree, uncommitted (`git status`). Read it against this brief as a critic, repair what is wrong, then do "The cleaning" below.
-The old report: `git show HEAD:autobuild/reports/TIMPVGS07.md`; take over what still holds, its figures and red tests too.
+The second attempt finished it again and is committed as ae85e9159 ("unfinished"): 701 tests of its gate passed. It caught the cleaning error inside `callConnector`, which makes a test of TIMPV1 red.
+The chain session ruled on 24 December: that catch and its test go, run.test.ts stays untouched (see "The cleaning"). Do that, correct the DECISIONS line and the report, and nothing else but what this makes necessary. The report of the
+second attempt is autobuild/reports/TIMPVGS07.md: keep what still holds.
 **No full `pnpm verify` in this step**: the full run of TIMPVGS08 covers it, and its gate looks for the test files of both sources, of the cells, of the connectors and call.test.ts in it. Stop what you started.
 
 **Reviewer.** You did not see the work and you are asked to break it. Your first subject is the change of `connectors/call.ts`, code that takes secrets out of answers. RUN, and give each point a line in your report:
-(a) old against new (`git show 06cb95d67:packages/server/src/connectors/call.ts`) on the same answers, generated and by hand: a secret as a key, as a value, nested, in every form of `cleanFormsOf` (percent-encoded, JSON-escaped,
+The whole step is `git diff 06cb95d67 HEAD` (most of it was committed before the range printed for you; leave autobuild/ out). (a) old against new (`git show 06cb95d67:packages/server/src/connectors/call.ts`) on the same answers, generated and by hand: a secret as a key, as a value, nested, in every form of `cleanFormsOf` (percent-encoded, JSON-escaped,
 with `\/`, as latin1 bytes), twice in one text, as the whole text, at the start and end of a text, in two neighbouring texts, an answer `{}`, one of only numbers, a secret of digits beside a number. Numbers must stay exactly as
 before at this place; say what `numbers` does in each of the two other callers and show that they are unchanged. (b) attacks: a secret that holds private-use characters, a text that holds them, an answer so large that the joined text
-passes a length limit (read `redactSecrets` and `replacer` for a cap or a short cut), a secret cut in two by the join, and what happens when the number of texts does not fit: the call fails closed, nothing of the answer is returned or
-logged, and nothing is thrown past `callConnector`; follow it to every caller. (c) list every caller of the changed functions. Throwaway tests are deleted after. Then the source itself: silent loss, cursors, hostile answers.
+passes a length limit (read `redactSecrets` and `replacer` for a cap or a short cut), a secret cut in two by the join. Then what a throw at this place does (the `RangeError` of an answer nested without end, as on main, and `the cleaned texts do not
+fit`): list EVERY caller of `callConnector` and what it does with it: the call ends refused, nothing of the answer is returned, and what is logged is the error's class or a fixed text, never a message made of the answer. A caller that does not
+handle a throw is a finding for the report, with file and line; repair it only in a file of this track. (c) list every caller of the changed functions. Throwaway tests are deleted after. Then the source itself: silent loss, cursors, hostile answers.
 After a change of yours: the step's tests, all of packages/server/test/connectors, and the three phases again.
 
 ## Outcome
@@ -100,9 +102,9 @@ Notices hold codes, object keys and column names only. Every page of one read ha
 
 **The cleaning** (`callConnector`, "What the operation read is cleaned again"). It built the search anew for each text. Measured by the orchestrator on 24 December on a quiet machine, a page of 1,000 rows of 20 cells (1.07 million
 characters), three secrets, the functions taken word for word from both files, same result: old 3,918, 4,480 and 3,980 ms; new 64, 50 and 48 ms (in two more processes 3,911 and 3,994 against 51 and 58). So the change is made. Copy the figures into your report.
-- It must fail closed: `cleanData` can throw (the texts do not fit, an answer nested too deep), and at this place nothing catches it, so it would leave `callConnector`. Catch it there and answer `{ ok: false, code: 'invalid_answer',
-  ms, transient: false }` like the refusal just above, with nothing of the answer or the error in it or in a log. Test it with an answer nested too deep.
-- call.test.ts gets a describe `output cleaned at once`: a secret as key, value, nested, in two neighbouring texts and as a whole text is cleaned; numbers stay; private-use characters in a text stay; the failure above.
+- `cleanData` may throw there, as `cleanJson` did on main for an answer nested without end: the error leaves `callConnector`, and run.test.ts "nested without end" holds what the source runner does with it. No catch in call.ts.
+  The change of call.ts is the swap and the option `numbers`, nothing else.
+- call.test.ts gets a describe `output cleaned at once`: a secret as key, value, nested, in two neighbouring texts and as a whole text is cleaned; numbers stay; private-use characters in a text stay.
 - The DECISIONS line names the function, the place, the reason and the measured figures, and that the chain session allowed it.
 
 **A timing test of our own.** "never throws and is quick on long text" of google-sheets-cells.test.ts was red in the full run (92 ms against 50), and passed three times alone: it takes one reading of the clock while other processes
