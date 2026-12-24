@@ -210,6 +210,6 @@
     },
     "target": "1,000 histories with repeated, late, lost, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another account, 0 refunded beyond what was paid, 0 in a wrong state",
     "pass": true,
-    "detail": "1000 histories (seed 25493), 202 kills with SIGKILL (29 session.received, 29 session.done, 27 refund.received, 22 refund.done, 32 handler, 31 committed, 32 random), 1218 lost events, 281 foreign ones, 252 races for refunds; 111 payments waited, 206 differed (84 accepted), 349 had a refund or dispute made in Stripe, 80 refunds failed later; not judged: 0 events our hook did not take in six deliveries, 26 payments given back beyond the amount by hand after our look, 141 lookups an event of another account caused on its own account, 1 refunds under way when a tenant took our access away"
+    "detail": "1000 histories (seed 556675), 199 kills with SIGKILL (29 session.received, 29 session.done, 24 refund.received, 22 refund.done, 35 handler, 29 committed, 31 random), 1159 lost events, 296 foreign ones, 271 races for refunds; 101 payments waited, 180 differed (70 accepted), 325 had a refund or dispute made in Stripe, 74 refunds failed later; not judged: 2 events our hook did not take in six deliveries, 22 payments given back beyond the amount by hand after our look, 156 lookups an event of another account caused on its own account, 1 refunds under way when a tenant took our access away"
   }
 }

@@ -48,6 +48,7 @@ import type { Workspace } from '../procedures/support.ts';
 import { officeOf, signedInAgo } from '../tenant-payments/office.ts';
 import {
   type AppRig,
+  auditOf,
   effectsOf,
   eventsOf,
   idOf,
@@ -400,7 +401,8 @@ describe('foreign events', () => {
   });
 
   // Guard: `verifyEvent` with the secret of connected accounts alone (provider/stripe.ts), and the
-  // id of the event under the payment's lock (`insertEvent`, apply.ts).
+  // id of the event, looked for first (`workedOff`, events.ts) and stored under the payment's lock
+  // (`insertEvent`, apply.ts).
   it('TWS9 attack 4: a changed body, the secret of our own billing and an old signature are refused; a repeat gives one effect', async () => {
     const [p, q] = [await opened(a), await opened(a)];
     const [event] = await rig.during(() => rig.connect.paySession(p.sessionId));
@@ -435,6 +437,8 @@ describe('foreign events', () => {
     expect(await rig.send(event as Delivered)).toBe(200);
     expect(await effectsOf(p)).toEqual([['paid', 'paid']]);
     expect(await eventsOf(p)).toEqual({ [idOf(event as Delivered)]: 'changed' });
+    // Nor does a repeat leave a second audit row, which nobody could delete.
+    expect(await auditOf(p)).toHaveLength(1);
   });
 });
 
@@ -535,8 +539,11 @@ describe('the pay address', () => {
       withConn('migrator', 'platform', (conn) =>
         conn.query(`update platform.payment_accounts set ${change} where account_id = $1`, params),
       );
-    await switched(`state = 'limited'`, [a.accountId]);
-    await shut(lost);
+    // Limited by Stripe, or disconnected here.
+    for (const state of ['limited', 'closed']) {
+      await switched(`state = '${state}'`, [a.accountId]);
+      await shut(lost);
+    }
     await switched(`account_id = $2, state = 'ready'`, [a.accountId, `acct_other${run}`]);
     await shut(replaced);
     await switched(`account_id = $2, state = $3`, [`acct_other${run}`, a.accountId, real?.state]);
@@ -675,7 +682,12 @@ describe('money at once', () => {
   // Guard: the look before the decision, the state under the lock and `refund_under_way`
   // (accept.ts).
   it('TWS9 attack 9: an acceptance beside a refund, twice at once, or after the money went back counts at most once', async () => {
-    const [beside, twice, back] = [await differing(), await differing(), await differing()];
+    const [beside, twice, back, held] = [
+      await differing(),
+      await differing(),
+      await differing(),
+      await differing(),
+    ];
     const [taken, given] = await Promise.all([
       accept(beside).then((r) => r.state, refusal),
       call(a.second, 'payments.refund', refundOf(beside, 20_000)),
@@ -702,6 +714,15 @@ describe('money at once', () => {
     await rig.during(() => rig.connect.refundByHand(back.intentId));
     expect(await accept(back).catch(refusal)).toBe('payment_not_differs');
     expect((await effectsOf(back)).map(([kind]) => kind)).toEqual(['differs', 'refunded']);
+
+    // A refund Stripe has not taken yet holds its money: nothing of it counts as paid meanwhile.
+    rig.connect.fail('refunds.create', 429, { times: 1 });
+    expect((await call(a.second, 'payments.refund', refundOf(held, 20_000))).status).toBe(200);
+    rig.connect.clearFaults();
+    expect(await refundRowsOf(held)).toMatchObject([{ state: 'asked' }]);
+    expect(await accept(held).catch(refusal)).toBe('refund_under_way');
+    expect((await effectsOf(held)).map(([kind]) => kind)).toEqual(['differs']);
+    expect((await storedPayment(held)).state).toBe('differs');
   });
 
   // Guard: `saysMore` for what was given back, `isLatest` for a dispute (facts.ts, apply.ts).
@@ -731,6 +752,11 @@ describe('money at once', () => {
       await store(old);
       expect(await storedPayment(p)).toMatchObject(after);
     }
+    // A look that began after all of them and read its list of refunds before the second one was
+    // made: it is the latest look, and its list is still the older one.
+    const overtaken = { began: (await readLook(a.db, provider, at)).began, snapshot: one.snapshot };
+    await store(overtaken);
+    expect(await storedPayment(p)).toMatchObject(after);
     expect(await refundEffectsOf(p)).toEqual([6_000]);
     // A dispute that was won is not open again because an older look says so.
     const open = await readLook(a.db, provider, at);
@@ -776,8 +802,8 @@ describe('money at once', () => {
 });
 
 describe('who asks', () => {
-  // Guard: `assertMoneyActor` and `assertNoSupportSession` (access.ts), the grant of the four
-  // procedures in the request path.
+  // Guard: `assertMoneyActor`, `assertNoSupportSession` and `assertMember` (access.ts), the grant
+  // of the four procedures in the request path.
   it('TWS9 attack 10: a support session, a sign-in of 16 minutes and a member without customize move nothing', async () => {
     const p = await paid(a);
     const wrong = await differing();
@@ -813,6 +839,7 @@ describe('who asks', () => {
     for (const actor of [staff, { ...staff, staffId: null, userId: null }]) {
       const input = { paymentId: wrong.paymentId, commandId: newId() };
       await expect(acceptPayment(a.db, actor, input)).rejects.toThrow(ForbiddenError);
+      await expect(refundPayment(a.db, actor, refundOf(p, 100))).rejects.toThrow(ForbiddenError);
     }
     expect(rig.sent).toEqual([]);
     expect((await accountOf(a))?.state).toBe('ready');
@@ -1019,15 +1046,24 @@ describe('the account', () => {
     await withConn('admin', 'platform', (conn) =>
       conn.query('delete from platform.payment_accounts where tenant_id = $1::uuid', [e.tenantId]),
     );
+    let late: Delivered[] = [];
     await sparing(async () => {
-      const events = await happens(async () => {
+      late = await happens(async () => {
         await rig.connect.paySession(p.sessionId);
         await rig.connect.revokeAccess(e.accountId);
       });
-      expect(events).toHaveLength(2);
+      expect(late).toHaveLength(2);
       expect(rig.sent).toEqual([]);
     }, [a, b, c]);
     expect(await platformApi().payment_account_find(e.accountId)).toBeNull();
+    // Its account id is free again (CF-8 (TWS9S02)). Bound to C, as only SQL of an app role could
+    // do it, the late events of the tenant that is gone find no payment and change no account.
+    const bound = await platformApi().payment_account_put(c.tenantId, 'stripe', e.accountId);
+    expect(bound).toMatchObject({ accountId: c.accountId, state: 'ready' });
+    await sparing(async () => {
+      for (const event of late) expect(await rig.send(event)).toBe(200);
+      expect(rig.sent).toEqual([]);
+    }, [a, b, c]);
     const left = `select 1 from tenant.payment_events where tenant_id = $1::uuid
       union all select 1 from tenant.payments where tenant_id = $1::uuid`;
     expect(await asTableOwner(e.tenantId, left, [e.tenantId])).toEqual([]);
