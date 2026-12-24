@@ -12,7 +12,7 @@
 import type { JsonObject } from '@erp/config';
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { egress } from '../adapters/egress.ts';
-import { isPlatformHost, resolveWorkspace } from '../domain.ts';
+import { isOwnHost } from '../domain.ts';
 import {
   type ConnectorDef,
   ConnectorInputError,
@@ -349,9 +349,7 @@ async function hostIssues(def: ConnectorDef, settings: JsonObject): Promise<Conn
     const checked = egress().check(String(settings.baseUrl), policyFor(def, settings));
     if (!checked.ok) return [{ path, code: 'host', message: checked.code }];
   }
-  // A workspace's host or custom domain, or (test hosting) one of the platform's own hosts.
-  const host = hostOf(def, settings);
-  if (isPlatformHost(host) || (await resolveWorkspace(host)) !== null) {
+  if (await isOwnHost(hostOf(def, settings))) {
     return [{ path, code: 'host', message: 'self_host' }];
   }
   return [];
