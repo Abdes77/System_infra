@@ -43,6 +43,8 @@ const FIELD_COLUMN = /^f_[0-9a-f]{32}(_currency)?$/;
 const OBJECT_SUFFIX = /^(pkey|cv|cx|c[1-9][0-9]{0,2}|type|owner|created|i[1-9][0-9]{0,2}u?)$/;
 const MONEY_SUFFIX = /^c[1-9][0-9]{0,2}$/;
 const INDEX_SUFFIX = /^(type|owner|created|i[1-9][0-9]{0,2}u?)$/;
+/** The column index of a field; with `u` it is the sorting index of a text. */
+const COLUMN_INDEX_SUFFIX = /^i[1-9][0-9]{0,2}$/;
 const MAX_NAME = 63;
 
 /** The base column types the renderer accepts (catalog `format_type` spelling). */
@@ -75,6 +77,16 @@ const KIND_TYPES: Readonly<Record<ColumnKind, string>> = {
   jsonb: 'jsonb',
   uuid: 'uuid',
 };
+/**
+ * The characters of a text its column index holds. An index row takes at most 2,704 bytes, so an
+ * index on the whole text would make the save of a longer value fail; 200 characters are at most
+ * 800 bytes. A lookup compares the same expression and checks the whole value on the row, as with the
+ * shared index of the record store, whose `TEXT_ENTRY_LENGTH` this equals (a test holds them equal:
+ * `@erp/db` does not import records). PostgreSQL does not call `left` leakproof, so under row
+ * security it takes the comparison as a filter and never as the condition of the index
+ * (docs/DECISIONS.md, TS10BS13).
+ */
+export const TEXT_INDEX_LENGTH = 200;
 /** Kinds without a field index (2.5: unselective, or an extension the migrator may not create). */
 const UNINDEXED: ReadonlySet<ColumnKind> = new Set(['boolean', 'jsonb']);
 
@@ -209,7 +221,11 @@ function indexSql(table: string, suffix: string, middle: string[], concurrently:
   return `${head} ${q(`${table}_${suffix}`)} on ${ref(table)} (${columns}) ${LIVE}`;
 }
 
-/** The field indexes of one column of 2.5's table: zero, one, or two (text with `text: true`). */
+/**
+ * The field indexes of one column of 2.5's table: zero, one, or two (text with `text: true`). The
+ * column index of a text holds its first characters, in the column's own collation: it is for `eq`
+ * and `in`, which ask no byte order. The second one, for sorting, holds the whole text.
+ */
 function fieldIndexes(c: PlannedColumn): { suffix: string; middle: string[] }[] {
   if (UNINDEXED.has(c.kind)) return [];
   if (c.kind === 'money') {
@@ -220,7 +236,8 @@ function fieldIndexes(c: PlannedColumn): { suffix: string; middle: string[] }[] 
       },
     ];
   }
-  const out = [{ suffix: `i${c.position}`, middle: [q(c.column)] }];
+  const column = c.kind === 'text' ? `left(${q(c.column)}, ${TEXT_INDEX_LENGTH})` : q(c.column);
+  const out = [{ suffix: `i${c.position}`, middle: [column] }];
   if (c.kind === 'text' && c.text) {
     out.push({ suffix: `i${c.position}u`, middle: [`${q(c.column)} collate "und-x-icu"`] });
   }
@@ -706,6 +723,21 @@ class Statement {
     this.takeWord('not', 'valid');
     return { kind: 'add_check', columns };
   }
+  /** `left("f_<32 hex>", 200)`: the one call an index may hold. Answers the column's name. */
+  private textStart(): string {
+    this.word('left');
+    this.punct('(');
+    const name = this.column();
+    if (!FIELD_COLUMN.test(name) || name.endsWith('_currency')) sqlRefused('text index column');
+    this.punct(',');
+    const length = this.peek();
+    if (length?.t !== 'number' || length.v !== String(TEXT_INDEX_LENGTH)) {
+      sqlRefused('text index length');
+    }
+    this.k++;
+    this.punct(')');
+    return name;
+  }
   private createIndex(alone: boolean): RenderedStatement {
     this.word('create', 'index');
     const concurrently = this.takeWord('concurrently');
@@ -714,22 +746,32 @@ class Statement {
     // only alone, outside a transaction: the two cases the migration check allows.
     if (concurrently !== alone) sqlRefused('index outside its migration kind');
     if (!concurrently && !this.state.created) sqlRefused('index on an existing table');
-    if (!INDEX_SUFFIX.test(this.objectName())) sqlRefused('index under the name of a constraint');
+    const suffix = this.objectName();
+    if (!INDEX_SUFFIX.test(suffix)) sqlRefused('index under the name of a constraint');
     this.word('on');
     this.table();
     this.punct('(');
     const columns = [this.column('tenant_id')];
     this.punct(',');
     columns.push(this.column('type_id'));
-    for (;;) {
+    this.punct(',');
+    if (this.isWord('left')) {
+      // Only the column index of a text, and nothing beside it but the id.
+      if (!COLUMN_INDEX_SUFFIX.test(suffix)) sqlRefused('text index under another name');
+      columns.push(this.textStart());
       this.punct(',');
-      const name = this.column();
-      columns.push(name);
-      if (this.takeWord('collate')) {
-        const collation = this.ident();
-        if (collation !== 'C' && collation !== 'und-x-icu') sqlRefused('collation');
+      columns.push(this.column('id'));
+    } else {
+      for (;;) {
+        const name = this.column();
+        columns.push(name);
+        if (this.takeWord('collate')) {
+          const collation = this.ident();
+          if (collation !== 'C' && collation !== 'und-x-icu') sqlRefused('collation');
+        }
+        if (name === 'id' && this.isPunct(')')) break;
+        this.punct(',');
       }
-      if (name === 'id' && this.isPunct(')')) break;
     }
     this.punct(')');
     this.word('where');
@@ -779,10 +821,11 @@ class Statement {
  * table: a `create` (`create table` with its key and fixed checks, then once each its
  * `tenant_fn.protect` and its comment, then its indexes, the three base ones among them), or
  * `alter table … add column` and the money checks of added columns, or, behind the no-transaction
- * first line and only there, one concurrent index. Identifiers are double-quoted and match the
- * table, object, field or base patterns (at most 63 characters); that line is the only comment.
- * Answers the statements, so a caller can hold them against the kind the SQL is said to be
- * (`isOfKind`) and follow the columns.
+ * first line and only there, one concurrent index. The column index of a text is the only index
+ * with a call in it, `left("f_<hex>", 200)`. Identifiers are double-quoted and match the table,
+ * object, field or base patterns (at most 63 characters); that line is the only comment. Answers
+ * the statements, so a caller can hold them against the kind the SQL is said to be (`isOfKind`) and
+ * follow the columns.
  */
 export function checkRenderedSql(sql: string): RenderedStatement[] {
   if (typeof sql !== 'string') sqlRefused('not a string');

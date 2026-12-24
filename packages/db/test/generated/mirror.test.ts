@@ -641,12 +641,13 @@ describe('last_error', () => {
   });
 
   it('index_failed stays for an index that was given up while other columns are made, and goes when it is built', async () => {
-    const field = col('text');
+    // With a sorting index, which holds the whole text; the column index has its first characters.
+    const field = { ...col('text'), text: true };
     const type = await created(await newTenant(), planOf([field]));
     const column = `f_${field.fieldId.replaceAll('-', '')}`;
     type.plan = { ...type.plan, columns: [{ ...field, indexed: true }] };
     await asMovedTenant(type.tenantId, async (c) => {
-      // No btree entry holds this value: the build ends invalid.
+      // No btree entry holds this value: the build of the sorting index ends invalid.
       await c.query(
         `insert into tenant."${type.table}" (tenant_id, id, type_id, "${column}")
          values ($1, $2, $3, $4)`,

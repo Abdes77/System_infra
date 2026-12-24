@@ -425,12 +425,29 @@ describe('the generated-migrations phase', () => {
 
   it('drops an index that ends invalid, counts the attempt, and leaves the request failed after three', async () => {
     const tenantId = await newTenant();
-    const field = col('text', false);
+    // The sorting index of a text holds the whole of it; the column index, its first characters.
+    const field = col('text', false, true);
     let plan = planOf(newId(), [field]);
     const table = await created(tenantId, plan);
     plan = await requestIndex(tenantId, plan, field.fieldId);
     const column = `f_${field.fieldId.replaceAll('-', '')}`;
-    const indexName = `${table}_i1`;
+    const indexName = `${table}_i1u`;
+    // The column index is built and recorded, as a run stopped between the two leaves it.
+    const first = renderIndex({ tenantId, plan, fieldId: field.fieldId, n: 2 });
+    await runSql(first.sql);
+    await asTenant(tenantId, (c) =>
+      c.query(
+        `insert into meta.generated_migrations (name, tenant_id, type_id, kind, sql, checksum)
+         values ($1, $2, $3, 'index', $4, $5)`,
+        [
+          first.name,
+          tenantId,
+          plan.typeId,
+          first.sql,
+          createHash('sha256').update(first.sql).digest('hex'),
+        ],
+      ),
+    );
     // A value no btree entry can hold (it does not compress below a third of a page): the phase's
     // own build fails half way and leaves its index behind, invalid.
     await asTenant(tenantId, (c) =>
@@ -450,7 +467,7 @@ describe('the generated-migrations phase', () => {
       });
       expect(result).toEqual({
         applied: [],
-        failed: [{ name: `g_${table}_index_2`, error: 'index_failed' }],
+        failed: [{ name: `g_${table}_index_3`, error: 'index_failed' }],
       });
       expect(log.join('\n')).toContain(
         `the build ended invalid (attempt ${attempt} of 3${attempt < 3 ? '' : ', left failed'})`,
@@ -470,7 +487,7 @@ describe('the generated-migrations phase', () => {
         expect((await placement(tenantId, plan.typeId))?.last_error).toEqual(error);
       }
     }
-    expect((await ledger(tenantId)).map((r) => r.kind)).toEqual(['create']);
+    expect((await ledger(tenantId)).map((r) => r.kind)).toEqual(['create', 'index']);
   });
 
   it('an invalid index a killed run left behind is dropped first and built: it costs no attempt', async () => {
@@ -918,7 +935,7 @@ describe('the generated-migrations phase', () => {
         applied: [],
         failed: [{ name: `g_parity_${there}`, error: 'ddl_failed' }],
       });
-      // An item asked: it meets the lock, and parity does not wait for the same tenant again.
+      // An item asked: it meets the lock, and that of parity is only a log line.
       const next = await seedThere(there);
       const result = await locked();
       expect(result.applied).toEqual([]);
@@ -929,56 +946,91 @@ describe('the generated-migrations phase', () => {
       });
     });
 
-    it('parity leaves out a tenant whose item met its own lock, says so, and calls none of its tables unclaimed', async () => {
+    it('parity visits a tenant whose item met its own lock, and stops at its first lock', async () => {
       const db = second as ScratchTenantDatabase;
       const slow = await newTenant(db.id);
       const other = await newTenant(db.id);
-      const ofSlow = await seedThere(slow);
+      // In the order parity takes them: by type id, and a new id is higher than the last.
+      const ofSlow = [await seedThere(slow), await seedThere(slow), await seedThere(slow)] as const;
       const ofOther = await seedThere(other);
       expect((await run([slow, other], db.env)).failed).toEqual([]);
-      // Both tables lack a system column, so parity has work for both tenants.
-      for (const { table } of [ofSlow, ofOther]) {
-        await runSql(`alter table tenant."${table}" drop column updated_by`, db.target, db.env);
-      }
+      // The tables lack a system column, so parity has work for both tenants.
+      const lacking = async (...of: { table: string }[]) => {
+        for (const { table } of of) {
+          await runSql(`alter table tenant."${table}" drop column updated_by`, db.target, db.env);
+        }
+      };
+      await lacking(...ofSlow, ofOther);
       const next = await seedThere(slow);
+      // A table no placement claims: called so only when every tenant was visited whole.
+      const unclaimed = generatedTableName(newId(), newId());
+      await runSql(`create table tenant."${unclaimed}" (id uuid)`, db.target, db.env);
       // A run for every tenant of the scratch database alone: `main` names a database without
       // placements here, so no tenant of another file is touched.
       const env: Env = {
         ...db.env,
         MIGRATOR_TENANT_DATABASE_URL: movedEnv().MIGRATOR_PLATFORM_DATABASE_URL,
       };
-      const log: string[] = [];
-      const result = await whileHolding(
-        'migrator',
-        db.target,
-        db.env,
-        async (c) => {
-          await c.query("select set_config('app.tenant_id', $1, true)", [slow]);
-          await c.query(
-            'select 1 from tenant.record_type_placements where type_id = $1 for update',
-            [next.typeId],
-          );
-        },
-        () =>
-          applyGeneratedMigrations({
-            env,
-            log: (line) => log.push(line),
-            lockTimeoutMs: 200,
-            retries: 0,
-          }),
-      );
-      expect(result.applied).toContain(`g_${ofOther.table}_parity_2`);
-      expect(result.applied).not.toContain(`g_${ofSlow.table}_parity_2`);
-      // Other tests of this file left tenants with refused items in this database: theirs aside.
-      const mine = [ofSlow.table, ofOther.table, next.table, slow, other];
-      const failed = result.failed.map((f) => f.name);
-      expect(failed.filter((name) => mine.some((x) => name.includes(x)))).toEqual([
-        `g_${next.table}`,
-      ]);
-      expect(log.filter((line) => line.includes(`parity of ${slow} `))).toHaveLength(1);
-      expect(log.filter((line) => line.includes(`parity ${ofSlow.table}`))).toEqual([]);
+      /** A run while a session holds the placement of `next` and, when given, a table of `slow`. */
+      const locked = async (busy?: string) => {
+        const log: string[] = [];
+        const result = await whileHolding(
+          'migrator',
+          db.target,
+          db.env,
+          async (c) => {
+            await c.query("select set_config('app.tenant_id', $1, true)", [slow]);
+            await c.query(
+              'select 1 from tenant.record_type_placements where type_id = $1 for update',
+              [next.typeId],
+            );
+            if (busy) await c.query(`select 1 from tenant."${busy}"`);
+          },
+          () =>
+            applyGeneratedMigrations({
+              env,
+              log: (line) => log.push(line),
+              lockTimeoutMs: 200,
+              retries: 1,
+              retryPauseMs: 50,
+            }),
+        );
+        // Other tests of this file left tenants with refused items in this database: theirs aside.
+        const mine = [...ofSlow, ofOther, next].map((x) => x.table).concat(slow, other);
+        const failed = result.failed.map((f) => f.name);
+        expect(failed.filter((name) => mine.some((x) => name.includes(x)))).toEqual([
+          `g_${next.table}`,
+        ]);
+        // The item is tried again; nothing of parity is.
+        expect(log.filter((l) => l.includes(`${slow}/${next.typeId} failed`))).toHaveLength(1);
+        expect(log.filter((l) => l.includes('retrying') && l.includes('parity'))).toEqual([]);
+        return {
+          parity: result.applied.filter((name) => mine.some((x) => name.includes(x))).sort(),
+          waits: log.filter((l) => l.includes(`parity of ${slow} `)).length,
+          unclaimed: log.filter((l) => l.includes('claims it')),
+        };
+      };
+
+      // Its second table is busy: the first gets its column, the third is left with the second.
+      expect(await locked(ofSlow[1].table)).toEqual({
+        parity: [`g_${ofSlow[0].table}_parity_2`, `g_${ofOther.table}_parity_2`].sort(),
+        waits: 1,
+        unclaimed: [],
+      });
+      // Only its item waits: its tables are all visited, so an unclaimed one is known as such.
+      const whole = await locked();
+      expect(whole).toMatchObject({
+        parity: [`g_${ofSlow[1].table}_parity_2`, `g_${ofSlow[2].table}_parity_2`].sort(),
+        waits: 0,
+      });
+      expect(whole.unclaimed.filter((l) => l.includes(unclaimed))).toHaveLength(1);
+      for (const { table } of [...ofSlow, ofOther]) {
+        expect(whole.unclaimed.filter((l) => l.includes(table))).toEqual([]);
+      }
+      await runSql(`drop table tenant."${unclaimed}"`, db.target, db.env);
+      await lacking(ofSlow[1]);
       expect(await run([slow], db.env)).toEqual({
-        applied: [`g_${next.table}_create_1`, `g_${ofSlow.table}_parity_2`],
+        applied: [`g_${next.table}_create_1`, `g_${ofSlow[1].table}_parity_3`],
         failed: [],
       });
     });

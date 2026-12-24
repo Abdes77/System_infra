@@ -34,7 +34,8 @@
 // One tenant never stops the phase for another: whatever goes wrong with a row (a lock its tenant
 // holds on either database, a plan that is refused) is that row's failure, and only a lost
 // connection, or something that is no tenant's, ends the run. A tenant whose item met a lock until
-// its tries were used up is left for the next run, so its locks cost the others one item's wait. An
+// its tries were used up is left for the next run, so its locks cost the others one item's wait (and
+// at most one lock timeout of parity, which looks at the tenant's other tables all the same). An
 // index build that gave up is not counted so: it waits for every older snapshot of the database,
 // whoever holds it. The database's other index builds, of every tenant, are then left for the next
 // run, and its `create` and `columns` items, which wait for no snapshot, go on.
@@ -71,6 +72,7 @@ import {
   renderCreate,
   renderIndex,
   renderParity,
+  TEXT_INDEX_LENGTH,
 } from './render.ts';
 
 export interface ApplyGeneratedOptions {
@@ -397,13 +399,19 @@ async function generatedTables(q: postgres.Sql | Tx): Promise<string[]> {
 const CREATE_INDEX =
   /^create index (?:concurrently if not exists )?"([a-z0-9_]+)" on "tenant"\."(rt_m_[0-9a-f]{40})" \((.+)\) where "deleted_at" is null$/;
 const INDEX_COLUMN = /^"([a-z0-9_]+)"(?: collate "(C|und-x-icu)")?$/;
+/** The first characters of a text column (`TEXT_INDEX_LENGTH`), the one call an index holds. */
+const TEXT_START = new RegExp(`^left\\("(f_[0-9a-f]{32})", ${TEXT_INDEX_LENGTH}\\)$`);
+/** Between two parts of an index: each begins with a quoted name or with that call. */
+const NEXT_PART = /, (?=(?:left\()?")/;
 
 /** The `pg_get_indexdef` text of a rendered `create index` statement; null for another statement. */
 export function expectedIndexDef(statement: string): { name: string; def: string } | null {
   const m = CREATE_INDEX.exec(statement.trim());
   if (!m) return null;
   const [, name, table, list] = m as unknown as [string, string, string, string];
-  const columns = list.split(', ').map((part) => {
+  const columns = list.split(NEXT_PART).map((part) => {
+    const text = TEXT_START.exec(part);
+    if (text) return `"left"(${text[1]}, ${TEXT_INDEX_LENGTH})`;
     const c = INDEX_COLUMN.exec(part);
     if (!c) throw new GeneratedApplyError('table_mismatch', 'an index column outside the pattern');
     return c[2] ? `${c[1]} COLLATE "${c[2]}"` : String(c[1]);
@@ -1413,8 +1421,9 @@ async function parityOne(
  * create, columns and index work and under the same lock. A table no placement of a tenant of this
  * database claims is logged (nothing to derive its tenant from); a failed item, also the read of a
  * tenant's placements, is in `failed`, and after one that met a lock the tenant's other tables
- * wait for the next run. A tenant of `metLock` (an item of it met its lock in this run) is not
- * visited: parity would wait for the same lock again.
+ * wait for the next run. A tenant of `metLock` (an item of it met its lock in this run) is visited
+ * too, as that lock may concern one of its tables only, but each table is tried once and the first
+ * lock timeout is only logged: the item that met the lock is in `failed` already.
  */
 async function parityDatabase(
   sql: postgres.Sql,
@@ -1429,6 +1438,8 @@ async function parityDatabase(
   const tables = await generatedTables(sql);
   if (tables.length === 0 || !base) return;
   const claimed = new Set<string>();
+  // Set once a tenant was left at a lock: which tables it claims is not known then.
+  let unseen = false;
   const fail = (name: string, e: unknown): void => {
     if (isConnectionError(e)) throw e;
     result.failed.push({ name, error: codeOf(e) });
@@ -1436,13 +1447,20 @@ async function parityDatabase(
   };
   for (const tenantId of await parityTenants(platform, s, databaseIds, tenantIds)) {
     if (s.signal?.aborted) return;
-    if (metLock.has(tenantId)) {
-      s.log(`migrate: generated parity of ${tenantId} waits for the next run: it met a lock`);
-      continue;
-    }
+    const hadLock = metLock.has(tenantId);
+    const visit = hadLock ? { ...s, retries: 0 } : s;
+    /** Handles an error of this tenant; answers whether it was a lock, so the rest of it waits. */
+    const stopped = (name: string, e: unknown): boolean => {
+      const lock = isLockTimeout(e);
+      if (lock) unseen = true;
+      if (lock && hadLock) {
+        s.log(`migrate: generated parity of ${tenantId} waits for the next run: it met a lock`);
+      } else fail(name, e);
+      return lock;
+    };
     let types: string[] = [];
     try {
-      types = await inTenant(sql, tenantId, s, async (tx) => {
+      types = await inTenant(sql, tenantId, visit, async (tx) => {
         const rows = await tx.unsafe(
           `select type_id::text as type_id from tenant.record_type_placements
             where table_name is not null order by type_id`,
@@ -1450,24 +1468,23 @@ async function parityDatabase(
         return rows.map((r) => String(r.type_id));
       });
     } catch (e) {
-      fail(`g_parity_${tenantId}`, e);
+      stopped(`g_parity_${tenantId}`, e);
     }
     for (const typeId of types) {
       if (s.signal?.aborted) return;
       try {
-        const name = await parityOne(sql, s, tenantId, typeId, base, claimed);
+        const name = await parityOne(sql, visit, tenantId, typeId, base, claimed);
         if (name) {
           s.log(`migrate: generated applied ${name}`);
           result.applied.push(name);
         }
       } catch (e) {
-        fail(`${nameOf(tenantId, typeId)}_parity`, e);
-        if (isLockTimeout(e)) break;
+        if (stopped(`${nameOf(tenantId, typeId)}_parity`, e)) break;
       }
     }
   }
-  // The tables of a tenant that was not visited are unknown here: none is called unclaimed then.
-  if (tenantIds || metLock.size > 0) return;
+  // The tables of a tenant that was not visited whole are unknown here: none is called unclaimed.
+  if (tenantIds || unseen) return;
   for (const table of tables) {
     if (!claimed.has(table)) {
       s.log(`migrate: generated parity ${table}: no placement of this database claims it; skipped`);
