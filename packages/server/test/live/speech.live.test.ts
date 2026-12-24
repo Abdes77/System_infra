@@ -61,7 +61,7 @@ async function reasonOnly<T>(call: Promise<T>): Promise<T> {
 /** One recording heard, with its words counted against the sentence that was read. */
 async function hear(path: string, said: Recording) {
   const audio = read(path);
-  // Some of the data set's .mp3 files hold MP4: the kind is read from the bytes, as the app does.
+  // The kind is read from the bytes, as the app does, never taken from the file's name.
   const { contentType } = await readSound(audio);
   const { text } = await reasonOnly(
     speechAdapter().transcribe({ audio, contentType, locales: [said.locale] }),

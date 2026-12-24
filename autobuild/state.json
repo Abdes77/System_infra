@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:11:16Z",
   "runner": "016VpDmnSoJXPSEh7RCBsuvM",
   "lean": true,
-  "current": {
-    "id": "TAS3S07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "70a0f3486cfdc91ab459d0d1d8d6e3dd8dc4c3f5",
-    "issued": false,
-    "issued_at": "2026-12-24T03:57:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS3S01": {
       "status": "done",
@@ -72,7 +63,7 @@
       "review": "applied"
     },
     "TAS3S07": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "skipped_checks": [
         {
@@ -82,7 +73,11 @@
             "AZURE_SPEECH_REGION"
           ]
         }
-      ]
+      ],
+      "done_at": "2026-12-24T04:48:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAS3S08": {
       "status": "todo",

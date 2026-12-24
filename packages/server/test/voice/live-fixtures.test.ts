@@ -67,6 +67,15 @@ describe('the choice', () => {
     expect(types.sort()).toEqual(['audio/mp4', 'audio/webm']);
   });
 
+  it('has no other folder, whose files no manifest would name', () => {
+    const foldersOf = (folder: string) =>
+      readdirSync(folder, { withFileTypes: true })
+        .filter((e) => !e.isFile())
+        .map((e) => e.name);
+    expect(foldersOf(MAIN)).toEqual(['browser']);
+    expect(foldersOf(BROWSER)).toEqual([]);
+  });
+
   it('stays under 2.5 MB', () => {
     const paths = [MAIN, BROWSER].flatMap((d) => readdirSync(d).map((f) => join(d, f)));
     const bytes = paths.map((p) => statSync(p)).filter((s) => s.isFile());
