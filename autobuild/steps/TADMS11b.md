@@ -59,7 +59,7 @@ missing is one question and not ten.
 
 ## Out of scope
 
-- The staff's `details.set` (TADMS26). A screen: one line for `autobuild/UI_DEFERRED.md`.
+- The staff's `details.set` (TADMS26). The screen (TADMS34).
 
 ## Review
 

@@ -1406,7 +1406,8 @@ read it again:
 
 ## Screens for later
 
-Not built (builder rule 16). TADMS33 copies these lines to `autobuild/UI_DEFERRED.md`.
+Built by this track since the owner's word of 23 December 2026 (docs/REQUIREMENTS.md section 23): the first in TADMS34, the
+staff's tasks and accounts in TADMS35, the invoices in TADMS36. No row goes to `autobuild/UI_DEFERRED.md`.
 
 | Step | Screen | Must do | Procedures |
 | --- | --- | --- | --- |

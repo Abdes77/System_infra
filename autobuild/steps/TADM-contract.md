@@ -109,8 +109,9 @@ committed by hand, or never applied, does not pass.
 
 ## 4. Rules of the track
 
-- **No call to an advertising platform or to Stripe, no real credential, nothing that spends money, no screen, no browser test, no
-  new feature key, permission or alarm code, no deploy.**
+- **No call to an advertising platform or to Stripe, no real credential, nothing that spends money, no screen and no browser test
+  but in TADMS34 to TADMS36 (owner, 23 December 2026: screens are built with their feature; docs/REQUIREMENTS.md section 23), no new
+  feature key, permission or alarm code, no deploy.**
 - **The vendors' documentation sites can be reached from this session** (`autobuild/CHAIN_E.md` difference 7); the line "Network" of
   `autobuild/RULES.md` is out of date for them. Try each page a brief names (WebFetch, else `curl`); when one fails, quote the error
   in the report. Reading only, never an API.

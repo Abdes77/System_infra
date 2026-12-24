@@ -11,15 +11,13 @@ Who opens a platform, meets a doubtful account or transfer, or builds the next t
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6 8`
-- with `req`: Q41.1285, Q41.1273; autobuild/SPEC.md, "Screens for later"
-- the lines `Provides:`, `Deviations:`, `Open points:`, `Screens for later:` of the reports (one `grep`)
-- docs/ARCHITECTURE.md, the section of this track; docs/HUMAN_TODO.md, the lines `41-`; docs/RUNBOOK.md and autobuild/UI_DEFERRED.md
-  (form)
+- with `req`: Q41.1285, Q41.1273; the screens of TADMS34 to TADMS36
+- the lines `Provides:`, `Deviations:`, `Open points:`, `For TUI01:` of the reports (one `grep`)
+- docs/ARCHITECTURE.md, the section of this track; docs/HUMAN_TODO.md, the lines `41-`; docs/RUNBOOK.md (form)
 
 ## Owns
 
-- added sections and lines: `docs/{ARCHITECTURE,HOWTO,RUNBOOK,THREAT_MODEL,DECISIONS,BUILD_REPORT,HUMAN_TODO}.md`,
-  `autobuild/UI_DEFERRED.md`
+- added sections and lines: `docs/{ARCHITECTURE,HOWTO,RUNBOOK,THREAT_MODEL,DECISIONS,BUILD_REPORT,HUMAN_TODO}.md`
 
 ## Do not change
 

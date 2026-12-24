@@ -3316,7 +3316,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS26 'Rule 14:' 'Provides:' 'Screens for later:'",
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS26 'Rule 14:' 'Provides:'",
      "timeout_s": 120
     },
     {
@@ -3388,6 +3388,133 @@
     },
     {
      "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS27",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md"
+   ]
+  },
+  {
+   "id": "TADMS34",
+   "title": "[after TADS, TADH] Screen: we need something",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A screen across the app, the catalog and browser tests, over procedures that act on accounts and money: opus, reviewed.",
+   "depends_on": [
+    "TADMS16b",
+    "TADMS27"
+   ],
+   "covers": [
+    "Q41.1265"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs needs tads tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/blocks/test/advertising apps/client/test",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test:e2e e2e/advertising-need.spec.ts",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pnpm test:a11y",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS34",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS34 'Rule 14:' 'Provides:' 'Pictures:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS34",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md"
+   ]
+  },
+  {
+   "id": "TADMS35",
+   "title": "[after TADS, TADH] Staff screens: tasks and accounts",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A screen across the app, the catalog and browser tests, over procedures that act on accounts and money: opus, reviewed.",
+   "depends_on": [
+    "TADMS27"
+   ],
+   "covers": [
+    "Q41.1266"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs needs tads tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests apps/admin/test",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test:e2e e2e/admin/advertising-managed.spec.ts",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pnpm test:a11y",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS35",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS35 'Rule 14:' 'Provides:' 'Pictures:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS35",
      "timeout_s": 120
     },
     {
@@ -3800,6 +3927,70 @@
    ]
   },
   {
+   "id": "TADMS36",
+   "title": "[after TADS, TADY] Staff screen: the platforms' invoices",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A screen across the app, the catalog and browser tests, over procedures that act on accounts and money: opus, reviewed.",
+   "depends_on": [
+    "TADMS35",
+    "TADMS25"
+   ],
+   "covers": [
+    "Q41.1262"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs needs tads tady",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests apps/admin/test",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test:e2e e2e/admin/advertising-invoices.spec.ts",
+     "timeout_s": 1500
+    },
+    {
+     "cmd": "pnpm test:a11y",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS36",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS36 'Rule 14:' 'Provides:' 'Pictures:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS36",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md"
+   ]
+  },
+  {
    "id": "TADMS31",
    "title": "[after TADS, TADH, TADY] Fable review 4: permissions, leaving, the proof",
    "milestone": "M3",
@@ -3809,7 +4000,10 @@
    "why": "Permissions, leaving and the proofs are the last word before the track is ready; the strongest model that did not see the work finds, TADMS31r mends.",
    "depends_on": [
     "TADMS25",
-    "TADMS30b"
+    "TADMS30b",
+    "TADMS34",
+    "TADMS35",
+    "TADMS36"
    ],
    "covers": [
     "Q41.1250",
