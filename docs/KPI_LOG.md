@@ -2577,3 +2577,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | S081 | K6 | navigation p95 52.3 ms; shell 320.53 kB gzip | target met; visited p95 52.3 ms, hovered p95 41 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | T13AS10 | KI2 | p95 63.2 ms | target met; p95 63.2 ms, median 52.8 ms over 50 calls; 1000 ids over 10 types, every id confirmed (packages/server/test/device/open-timing.ts) |
 | 2026-12-24 | T13AS10 | KI1 | warm p95 254.5 ms | target missed; warm p95 254.5 ms, warm median 223.6 ms, cold median 257.6 ms, warm/cold median 0.87 (at most 0.6); cold p95 307.4 ms; 15 warm and 15 cold runs, 50 rows, production build (e2e/perf/warm-start.spec.ts) |
+| 2026-12-24 | S081 | K6 | navigation p95 85 ms; shell 320.77 kB gzip | target met; visited p95 85 ms, hovered p95 35.7 ms; browser test e2e/perf/navigation.spec.ts |
