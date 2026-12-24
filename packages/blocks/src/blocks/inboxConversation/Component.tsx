@@ -83,7 +83,7 @@ function Conversation({
   const conversations = inbox.useConversations(leadId);
   const mayAnswer = fields.message.type.access.create.allow;
   const reply = useReplyState(inbox, leadId, mayAnswer);
-  useMarkRead(inbox, leadId, timeline, mayAnswer);
+  useMarkRead(inbox, leadId, timeline, fields.message, mayAnswer);
 
   if (timeline.status === 'error') {
     const state = refusedState(timeline.error);

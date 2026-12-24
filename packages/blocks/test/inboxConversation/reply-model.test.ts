@@ -139,4 +139,9 @@ describe('isNewSince', () => {
     expect(isNewSince([], ['a'], 'a')).toBe(true);
     expect(isNewSince(['a'], ['x', 'y'], 'x')).toBe(true);
   });
+  it('is true when one of several is new', () => {
+    expect(isNewSince(['b'], ['a', 'b', 'c'], 'a', 'c')).toBe(true);
+    expect(isNewSince(['b'], ['a', 'b', 'c'], 'a', 'b')).toBe(false);
+    expect(isNewSince(['b'], ['a', 'b', 'c'])).toBe(false);
+  });
 });

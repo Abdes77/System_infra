@@ -35,7 +35,14 @@ export function AttemptActions({
     if (log && document.activeElement === log) box.current?.focus();
   };
   return (
-    <Button ref={button} type="button" variant="outline" size="sm" onClick={() => void repeat()}>
+    <Button
+      ref={button}
+      type="button"
+      variant="outline"
+      size="sm"
+      className="max-md:h-11"
+      onClick={() => void repeat()}
+    >
       {t('reply.repeat')}
     </Button>
   );

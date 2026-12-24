@@ -386,4 +386,35 @@ describe('what is read beside the messages', () => {
     await tick(30_100);
     expect(m.now().unread).toBe(false);
   });
+
+  it('`unread` is unknown when the list was read before the customer wrote', async () => {
+    const { s, lead, conversation } = withLead(ALL_FEATURES);
+    const entry = s.lead(lead);
+    if (entry) entry.unread = 0;
+    const list = await mountInbox(s, (i) => i.useLeads().items.length);
+    const { client } = list;
+    await list.unmount();
+    const before = await mountInbox(s, (i) => i.useTimeline(lead).unread, { client });
+    expect(before.now()).toBe(false);
+    s.customerWrites(conversation);
+    await tick(30_100);
+    expect(before.now()).toBeNull();
+    await before.unmount();
+  });
+
+  it('of two messages of one second the one that came last is the newest', async () => {
+    const { s, lead, conversation } = withLead(ALL_FEATURES);
+    const other = s.addConversation(lead, 'whatsapp');
+    const at = Date.now();
+    const one = s.addMessage(conversation, { body: 'one', at });
+    const two = s.addMessage(other, { body: 'two', at });
+    const m = keep(await mountInbox(s, (i) => i.useTimeline(lead)));
+    expect(
+      m
+        .now()
+        .messages.map((x) => x.row.id)
+        .slice(-2),
+    ).toEqual([one, two]);
+    expect(m.now().newestInbound).toEqual({ conversationId: other, messageId: two });
+  });
 });

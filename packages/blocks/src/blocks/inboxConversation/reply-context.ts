@@ -4,11 +4,13 @@
 import {
   createContext,
   type RefObject,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import type { InboxAccess } from '../../inbox.ts';
 
@@ -36,6 +38,19 @@ export interface Reply {
   box: RefObject<HTMLTextAreaElement | null>;
 }
 
+/**
+ * The sentence at the box, for each lead beside what is typed for it: a press may be refused after
+ * the member went on to another lead, and the text that came back has its reason when they return.
+ * Kept with the inbox of the signed-in member, and gone with it.
+ */
+const problems = new WeakMap<InboxAccess, Map<string, NonNullable<Reply['problem']>>>();
+const listeners = new Set<() => void>();
+const onProblem = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+let count = 0;
+
 const Context = createContext<Reply | null>(null);
 export const ReplyProvider = Context.Provider;
 
@@ -47,22 +62,28 @@ export function useReply(): Reply {
 
 /** The value for `ReplyProvider`. */
 export function useReplyState(inbox: InboxAccess, leadId: string, mayAnswer: boolean): Reply {
-  const [problem, setProblem] = useState<Reply['problem']>(null);
+  const problem = useSyncExternalStore(onProblem, () => problems.get(inbox)?.get(leadId) ?? null);
   const [known, setKnown] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const learn = useCallback<Reply['learn']>(
+    (id, maySend) =>
+      setKnown((all) => (all.get(id) === maySend ? all : new Map(all).set(id, maySend))),
+    [],
+  );
   const box = useRef<HTMLTextAreaElement>(null);
-  const count = useRef(0);
   return useMemo(
     () => ({
-      ...{ inbox, leadId, mayAnswer, problem, box },
+      ...{ inbox, leadId, mayAnswer, learn, problem, box },
       maySend: (id) => mayAnswer && (known.get(id) ?? true),
-      learn: (id, maySend) =>
-        setKnown((all) => (all.get(id) === maySend ? all : new Map(all).set(id, maySend))),
       setProblem(next) {
-        count.current += 1;
-        setProblem(next && { ...next, nth: count.current });
+        const kept = problems.get(inbox) ?? new Map();
+        problems.set(inbox, kept);
+        count += 1;
+        if (next) kept.set(leadId, { ...next, nth: count });
+        else kept.delete(leadId);
+        for (const listener of [...listeners]) listener();
       },
     }),
-    [inbox, leadId, mayAnswer, problem, known],
+    [inbox, leadId, mayAnswer, learn, problem, known],
   );
 }
 

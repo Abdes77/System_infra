@@ -68,6 +68,10 @@ export interface MessageView {
 export type WithSender = InboxMessageItem & { senderProven?: boolean | null };
 const provenOf = (item: WithSender) => item.senderProven;
 
+/** Whether the customer wrote it. */
+export const isIncoming = ({ deliveryState, row }: InboxMessageItem, message: KeyedType): boolean =>
+  (deliveryState?.direction ?? row.values[message.field('direction') ?? '']) === 'in';
+
 /** Blanks, and characters that draw nothing (direction marks, zero-width spaces), are no text. */
 const VISIBLE = /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/u;
 
@@ -85,7 +89,7 @@ export function messageView(
     return typeof found === 'string' && VISIBLE.test(found) ? found : '';
   };
   const state = item.deliveryState;
-  const side = (state?.direction ?? text('direction')) === 'in' ? 'in' : 'out';
+  const side = isIncoming(item, message) ? 'in' : 'out';
   const files = value('attachments');
   return {
     side,

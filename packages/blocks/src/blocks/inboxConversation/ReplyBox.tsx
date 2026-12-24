@@ -22,7 +22,7 @@ import type {
   InboxReplyOptionsState,
   InboxTimelineState,
 } from '../../inbox.ts';
-import { AnswerOn, choiceText } from './AnswerOn.tsx';
+import { AnswerOn, ChoiceText } from './AnswerOn.tsx';
 import { useFocusLost, useReply } from './reply-context.ts';
 import {
   answerChoices,
@@ -83,7 +83,7 @@ export interface ReplyBoxProps {
 
 function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   const { t, i18n } = useTranslation('inbox');
-  const { inbox, leadId, problem, setProblem, learn, box } = useReply();
+  const { inbox, leadId, setProblem, learn, box, ...reply } = useReply();
   const [draft, patch] = inbox.useDraft(leadId);
   const { items, status, refetch } = conversations;
   const kinds = useMemo(() => channelsOf(items, fields.conversation), [items, fields]);
@@ -105,6 +105,8 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   const choice = choices.find((c) => c.id === draft.conversationId) ?? null;
   const chosen = choice?.id ?? null;
   const kind = choice?.kind ?? null;
+  // "Choose" is answered also when the choice was made on coming back.
+  const problem = reply.problem?.text === CHOOSE && chosen !== null ? null : reply.problem;
   const told = useRef<string | null>(null);
   useEffect(() => {
     if (chosen === null || told.current === chosen) return;
@@ -115,9 +117,14 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   const replyOptions = inbox.useReplyOptions(chosen);
   const { closed, closesSoon } = useWindow(replyOptions);
   const maySend = replyOptions.options?.maySend;
+  // While only the customer can open the window, "Send again" would fail as well. The window is
+  // known for the chosen conversation alone; with another choice it may open unseen.
+  const isUseless = closed && customerWritesFirst(kind);
   useEffect(() => {
-    if (chosen !== null && maySend !== undefined) learn(chosen, maySend);
-  }, [chosen, maySend, learn]);
+    if (chosen === null || maySend === undefined) return;
+    learn(chosen, maySend && !isUseless);
+    return () => learn(chosen, maySend);
+  }, [chosen, maySend, isUseless, learn]);
 
   // The box went away under the member's hands: on to where another conversation is chosen.
   const answerOn = useRef<HTMLButtonElement>(null);
@@ -146,7 +153,8 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
     }
     // "Send" gives the focus back, also on a phone, where the keyboard then stays.
     box.current?.focus();
-    if (text.length > TEXT_MAX) {
+    // The server counts what it sends: the text without the blanks around it.
+    if (text.trim().length > TEXT_MAX) {
       setProblem({ text: refusalKey('too_long'), conversationId: chosen });
       return;
     }
@@ -196,7 +204,11 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
       ) : null}
       {problem ? (
         <Alert key={problem.nth} variant="destructive">
-          {about ? <AlertTitle>{choiceText(about, t, i18n.language)}</AlertTitle> : null}
+          {about ? (
+            <AlertTitle>
+              <ChoiceText choice={about} />
+            </AlertTitle>
+          ) : null}
           <AlertDescription id={problemId}>{t(problem.text)}</AlertDescription>
         </Alert>
       ) : null}
@@ -210,6 +222,7 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
               isLost.current = true;
             }}
             rows={3}
+            dir="auto"
             value={text}
             aria-label={t('reply.label')}
             aria-describedby={[
@@ -226,7 +239,9 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
               event.preventDefault();
-              if (!event.repeat && !event.nativeEvent.isComposing) void send();
+              // Safari ends an input method's word before the key that ended it, which has code 229.
+              const isWord = event.nativeEvent.isComposing || event.keyCode === 229;
+              if (!event.repeat && !isWord) void send();
             }}
           />
           <div className="flex items-center justify-end gap-3">
@@ -235,7 +250,7 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
             </Hint>
             <Button
               type="button"
-              className="font-semibold"
+              className="font-semibold max-md:h-11"
               disabled={!isReady}
               onClick={() => void send()}
             >

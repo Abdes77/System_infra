@@ -36,7 +36,7 @@ export function RetryButton({ item, channel }: { item: InboxMessageItem; channel
         variant="outline"
         size="sm"
         aria-disabled={isBusy}
-        className="aria-disabled:opacity-50"
+        className="aria-disabled:opacity-50 max-md:h-11"
         onClick={() => void retry()}
       >
         {t('reply.retry')}

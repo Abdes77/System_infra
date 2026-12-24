@@ -140,8 +140,11 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
     };
   }
 
-  /** Whether a cached list shows the lead as unread; the list read last decides. */
-  const unreadOf = (leadId: string): boolean | null => {
+  /**
+   * Whether a cached list shows the lead as unread; the list read last decides. One that was read
+   * before the customer wrote at `inboundAt` (milliseconds) cannot tell that nothing is.
+   */
+  const unreadOf = (leadId: string, inboundAt: number): boolean | null => {
     let found: InboxLeadItem | undefined;
     let at = 0;
     const lists = client.getQueryCache().findAll({ queryKey: [...inboxPrefix(tenantId), 'leads'] });
@@ -153,7 +156,9 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
       found = item;
       at = state.dataUpdatedAt;
     }
-    return found ? found.unreadCount > 0 : null;
+    if (!found || found.unreadCount > 0) return found ? true : null;
+    const { lastInboundAt } = found;
+    return inboundAt > (lastInboundAt === null ? 0 : Date.parse(lastInboundAt)) ? null : false;
   };
   const onCache = (listener: () => void) => client.getQueryCache().subscribe(listener);
 
@@ -238,20 +243,30 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
         },
       );
       const shown = useMemo(() => {
-        const inbound = items.find(
+        const at = ({ row }: InboxMessageItem): string => String(row.values[sentAt] ?? '');
+        // WhatsApp gives whole seconds, and of equal times the pages have the smaller id first.
+        // Ids grow with time: the message that came last stands last.
+        const messages = [...items].sort((a, b) => {
+          const [x, y] = at(a) === at(b) ? [a.row.id, b.row.id] : [at(a), at(b)];
+          return x < y ? -1 : x > y ? 1 : 0;
+        });
+        const inbound = messages.findLast(
           (i) => (i.deliveryState?.direction ?? i.row.values[direction]) === 'in',
         );
         return {
-          messages: [...items].reverse(),
+          messages,
           newestInbound: inbound
             ? { conversationId: inbound.conversationId, messageId: inbound.row.id }
             : null,
+          inboundAt: inbound ? Date.parse(at(inbound)) : 0,
         };
-      }, [items, direction]);
-      const unread = useSyncExternalStore(onCache, () => unreadOf(leadId));
+      }, [items, direction, sentAt]);
+      const { inboundAt, messages, newestInbound } = shown;
+      const unread = useSyncExternalStore(onCache, () => unreadOf(leadId, inboundAt));
       return {
         ...state,
-        ...shown,
+        messages,
+        newestInbound,
         attempts,
         hasOlder: hasMore,
         loadingOlder: loadingMore,

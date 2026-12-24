@@ -263,6 +263,23 @@ describe('"Answer on"', () => {
     expect(sent(s)).toMatchObject([{ conversationId: ids[0] }]);
   });
 
+  it('gives the customer’s address and subject a direction of their own', async () => {
+    const { s, lead, ids } = withLead('whatsapp', 'whatsapp');
+    ids.forEach((id, n) => {
+      const phone = fieldIdOf('inbox_conversation', 'customer_phone');
+      s.colleagueChanges(id, { [phone]: `+31 6 ${n}` });
+    });
+    await show(s, lead);
+    expect(chosen()).toBe('WhatsApp: +31 6 1');
+    // Else "+31 6 1" reads "1 6 31+" beside Arabic or Hebrew words.
+    expect(select().querySelector('bdi')?.textContent).toBe('+31 6 1');
+    expect(await openChoices()).toEqual(['WhatsApp: +31 6 1', 'WhatsApp: +31 6 0']);
+    expect(options().map((o) => o.querySelector('bdi')?.textContent)).toEqual([
+      '+31 6 1',
+      '+31 6 0',
+    ]);
+  });
+
   it('says that a conversation cannot be answered and lets another be chosen', async () => {
     const { s, lead, first } = withLead('email', 'whatsapp');
     const gone = s.addConversation(lead, 'messenger', { thread: false });
@@ -335,6 +352,35 @@ describe('sending', () => {
     await act(async () => void key(box(), 'Enter', { metaKey: true }));
     await flush();
     expect(sent(s).map((c) => c.text)).toEqual(['one', 'two']);
+  });
+
+  it('leaves the end of a word to the input method, also where Safari tells of it late', async () => {
+    const { s, lead } = withLead('whatsapp');
+    await show(s, lead);
+    await type('かんじ');
+    await act(async () => {
+      const last = new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true });
+      Object.defineProperty(last, 'keyCode', { value: 229 });
+      box().dispatchEvent(last);
+    });
+    await flush();
+    expect(s.count(SEND)).toBe(0);
+    expect(box().value).toBe('かんじ');
+  });
+
+  it('lets what is typed have its own direction, and buttons a finger can hit', async () => {
+    const { s, lead, first } = withLead('email');
+    const failed = s.addMessage(first, { direction: 'out', author: 'member', at: NOW });
+    s.setDelivery(failed, 'failed', 'send_failed');
+    await show(s, lead);
+    expect(box().getAttribute('dir')).toBe('auto');
+    await type('Lost');
+    loseAll(s);
+    await press(sendButton(), REPEATS_MS);
+    // 44 px on a phone.
+    for (const name of ['Send', 'Send again', 'Try again']) {
+      expect(button(name)?.classList.contains('max-md:h-11')).toBe(true);
+    }
   });
 
   it('sends nothing without a text', async () => {
@@ -481,6 +527,49 @@ describe('a refusal', () => {
     await press(sendButton());
     expect(s.count(SEND)).toBe(1);
     expect(alertOf()).toBe('');
+    // The server counts without the blanks around it, and takes this one.
+    await type(`${'y'.repeat(20_000)}\n\n`);
+    await press(sendButton());
+    expect(s.count(SEND)).toBe(2);
+    expect(alertOf()).toBe('');
+    expect(bodies().at(-1)).toBe('y'.repeat(20_000));
+  });
+
+  it('that comes when another lead is open is said on coming back, and only there', async () => {
+    const { s, lead } = withLead('email');
+    const other = s.addLead('Bo');
+    s.addMessage(s.addConversation(other, 'email'));
+    const LIMIT = 'This channel reached its limit for today. Try again tomorrow.';
+    await show(s, lead);
+    await type('Hello');
+    // No answer at first: the refusal comes with the repeat, after the member went on.
+    s.refuseNext(SEND, 'TENANT_BUSY');
+    s.invalidNext(SEND, 'text', 'inbox_send_limit');
+    await act(async () => sendButton().click());
+    await goTo(other);
+    await tick(REPEATS_MS);
+    await flush();
+    expect([alertOf(), box().value]).toEqual(['', '']);
+    await goTo(lead);
+    expect([alertOf(), box().value]).toEqual([LIMIT, 'Hello']);
+    await press(sendButton());
+    expect(alertOf()).toBe('');
+    await goTo(other);
+    await goTo(lead);
+    expect(alertOf()).toBe('');
+  });
+
+  it('for the window closes nothing on coming back, where the options say that it is open', async () => {
+    const { s, lead } = withLead('whatsapp');
+    await show(s, lead);
+    await type('Hello');
+    s.invalidNext(SEND, 'text', 'inbox_window_closed');
+    await press(sendButton());
+    expect(alertOf()).toContain('The customer wrote too long ago');
+    await goTo(null);
+    await goTo(lead);
+    expect(box().value).toBe('Hello');
+    expect(box().readOnly).toBe(false);
   });
 
   it('for a channel that is gone meanwhile leads to "Answer on", with the text kept', async () => {
@@ -679,6 +768,24 @@ describe('"Send again"', () => {
   });
 });
 
+it('"Send again" is not offered while only the customer can open the window', async () => {
+  const { s, lead, last } = withLead('email', 'messenger');
+  const failed = s.addMessage(last, { direction: 'out', author: 'member', at: NOW });
+  s.setDelivery(failed, 'failed', 'send_failed');
+  s.closeWindow(last);
+  await show(s, lead);
+  expect(chosen()).toBe('Messenger');
+  expect(button('Send again')).toBe(undefined);
+  // The window is not looked at any more: it may be open again.
+  await choose('Email');
+  expect(button('Send again', itemOf(failed))).toBeDefined();
+  await choose('Messenger');
+  expect(button('Send again')).toBe(undefined);
+  s.customerWrites(last);
+  await poll();
+  expect(button('Send again', itemOf(failed))).toBeDefined();
+});
+
 describe('the messaging window', () => {
   const FIRST = 'The customer has to write first. Then you can answer.';
 
@@ -783,6 +890,39 @@ describe('marking the lead read', () => {
     s.addMessage(first, { direction: 'out', author: 'member', state: 'sent' });
     await poll();
     expect(s.count(READ)).toBe(calls + 1);
+  });
+
+  it('for the second of two messages of one second', async () => {
+    const { s, lead, first } = withLead('whatsapp');
+    // The only message there is, and the next one with the same time.
+    const at = NOW - MINUTE;
+    await show(s, lead);
+    expect(s.count(READ)).toBe(1);
+    s.addMessage(first, { body: 'and a question', at });
+    await poll();
+    expect(bodies()).toEqual(['on whatsapp', 'and a question']);
+    expect(s.count(READ)).toBe(2);
+    expect(s.lead(lead)?.unread).toBe(0);
+    s.addMessage(first, { body: 'and one more', at });
+    await poll();
+    expect(s.count(READ)).toBe(3);
+    await poll();
+    expect(s.count(READ)).toBe(3);
+  });
+
+  it('for an e-mail that is read from the mailbox after a later message is there', async () => {
+    const { s, lead, first } = withLead('email', 'whatsapp');
+    await show(s, lead);
+    expect(s.count(READ)).toBe(1);
+    // Between the two, then before both.
+    for (const [n, at] of [NOW - 90_000, NOW - HOUR].entries()) {
+      s.addMessage(first, { body: 'late', at });
+      await poll();
+      expect(s.count(READ)).toBe(n + 2);
+      expect(s.lead(lead)?.unread).toBe(0);
+    }
+    await poll();
+    expect(s.count(READ)).toBe(3);
   });
 
   it('waits for the messages to be shown', async () => {

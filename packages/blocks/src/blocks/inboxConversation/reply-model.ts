@@ -94,11 +94,15 @@ export function windowView(
 }
 
 /**
- * Whether the message came in after `before`, the messages (ids, oldest first) when the lead was
- * last marked read. One that stands above all of these belongs to an older page.
+ * Whether one of the messages `ids` came in after `before`, the messages (ids, oldest first) when
+ * the lead was last marked read. One that stands above all of these belongs to an older page.
  */
-export function isNewSince(before: readonly string[], now: readonly string[], id: string): boolean {
+export function isNewSince(
+  before: readonly string[],
+  now: readonly string[],
+  ...ids: string[]
+): boolean {
   const known = new Set(before);
-  if (known.has(id)) return false;
-  return now.indexOf(id) > now.findIndex((other) => known.has(other));
+  const below = new Set(now.slice(now.findIndex((other) => known.has(other)) + 1));
+  return ids.some((id) => below.has(id) && !known.has(id));
 }
