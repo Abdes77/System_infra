@@ -265,6 +265,21 @@ export const roleDefOf = (role: LiveRole, schema: SchemaView): RoleDef =>
   liveRoleDef(role, () => schema);
 
 /**
+ * Why `holder` may not have something act as `role`, on `schema`: what the role allows beyond
+ * the holder's own rights (`coverIssues`, on the policy as built) and what its conditions name
+ * that is hidden from them (`conditionIssues`, on the policy as the record store applies it).
+ * Empty: the holder may. Publishing asks it of a workflow's service role (2.25, 2.26).
+ */
+export function serviceRoleIssues(
+  holder: PublishHolder,
+  schema: SchemaView,
+  role: RoleDef,
+): CoverIssue[] {
+  const seen = { ...holder, policy: effectivePolicy(holder.policy, schema) };
+  return [...coverIssues(holder, role), ...conditionIssues(seen, role)];
+}
+
+/**
  * Whether the role `roleId` gives something else in `next` than in `prev`: it is not live in one
  * of them, or its definitions, each with its tag rules expanded with the schema of its own side,
  * differ (`roleDefChanged` of `@erp/config`), so a tag rule or a field's tags that widen or narrow
@@ -760,8 +775,7 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
       }
       const roleUnusable = role !== undefined && !isMemberRole(role.body);
       if (role !== undefined && !roleUnusable) {
-        const def = roleDefOf(role, schema);
-        const exceeds = [...coverIssues(holder, def), ...conditionIssues(seenIn(schema), def)];
+        const exceeds = serviceRoleIssues(holder, schema, roleDefOf(role, schema));
         if (exceeds.length > 0) {
           issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
         }

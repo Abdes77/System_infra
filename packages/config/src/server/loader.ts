@@ -33,14 +33,14 @@ import {
   parseConfigDoc,
   previewDoc,
   type ResolvedConfig,
-  resolveConfig,
   rolesOf,
   type ThemeBody,
   toSchemaView,
 } from '../index.ts';
+import { policyShape } from '../member-policy.ts';
 import { isMemberRole, portalConfigFeatures, type RoleAudience } from '../portal.ts';
 import { portalPolicy } from '../portal-policy.ts';
-import { copyStoredPages, type LiveSide, resolvePreview } from '../resolve.ts';
+import { copyStoredPages, type LiveSide, resolvePreview, resolveWithin } from '../resolve.ts';
 import { getDraft, getPublished } from './store.ts';
 import { layersOf } from './tenant-store.ts';
 
@@ -248,8 +248,10 @@ const RESOLVED_MAX_BYTES = 2 * 1024 * 1024;
  * insertion order and a hit moves its entry to the end). Never read and never written for a
  * preview. Nothing in a result depends on the user beyond `id === null` (`resolveConfig` reads
  * `user` only through `buildAccessPolicy`, which gives an empty policy for `null`), and a user
- * with `id: null` holds no roles, so the held role ids stand for the user. The same holds for a
- * portal user (`loadPortalAccess`): their linked record goes into the policy only, never in here.
+ * with `id: null` holds no roles, so the held role ids stand for the user; so does, for a member
+ * whose own policy opens less than their roles do, its shape in the key (`ownShape`). The same
+ * holds for a portal user (`loadPortalAccess`): their linked record goes into the policy only, and
+ * a shape holds no condition, so it never names them or their record.
  */
 const resolvedCache = new Map<string, ResolvedConfig>();
 let resolvedRuns = 0;
@@ -259,9 +261,10 @@ let resolvedHits = 0;
  * The key of a resolved configuration: tenant id, published version, the audience (a member and a
  * portal user, both without roles, are shown different things), the feature keys sorted (each
  * once: `resolveConfig` reads them as a set) and the ids of the held roles sorted. It is the
- * JSON text of that list of five, so no two different inputs give one string: JSON writes
+ * JSON text of that list, so no two different inputs give one string: JSON writes
  * every string in quotes with its own quotes and backslashes escaped, so no id or feature key,
- * whatever characters it holds, can run into its neighbour or into the next part.
+ * whatever characters it holds, can run into its neighbour or into the next part. `shape` is that
+ * of a user whose policy opens less than their roles do (`ownShape`): the sixth of the list.
  */
 function resolvedKey(
   tenantId: string,
@@ -269,9 +272,11 @@ function resolvedKey(
   audience: RoleAudience,
   features: readonly string[],
   heldRoleIds: readonly string[],
+  shape: string | undefined,
 ): string {
   const sorted = (list: readonly string[]) => [...new Set(list)].sort();
-  return JSON.stringify([tenantId, version, audience, sorted(features), sorted(heldRoleIds)]);
+  const parts = [tenantId, version, audience, sorted(features), sorted(heldRoleIds)];
+  return JSON.stringify(shape === undefined ? parts : [...parts, shape]);
 }
 
 function deepFreeze<T>(value: T): T {
@@ -431,8 +436,9 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const schema = requestSchemaOf(live, effective);
   const policy = buildAccessPolicy(held, member);
   if (preview === undefined) {
+    const within = attributes === null ? undefined : policy;
     return {
-      config: resolvedFor(tenantId, live, held, user, features, 'members'),
+      config: resolvedFor(tenantId, live, held, user, features, 'members', within),
       schema,
       policy,
       attributes,
@@ -458,15 +464,17 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
     const viewer: PolicyUser = audience === 'portal' ? { id: user.id, portalRecord: null } : member;
     const built = buildAccessPolicy(theirs, viewer);
     const seen = audience === 'portal' ? portalPolicy(built, schema) : built;
+    const both = intersectPolicies(policy, seen);
+    const drawnBy = { ...side, viewed: theirs, member: both };
     return {
-      ...resolvePreview(drawnInput, viewed, user, { ...side, viewed: theirs }, { audience }),
+      ...resolvePreview(drawnInput, viewed, user, drawnBy, { audience }),
       schema,
-      policy: readOnlyPolicy(intersectPolicies(policy, seen)),
+      policy: readOnlyPolicy(both),
       attributes,
     };
   }
   return {
-    ...resolvePreview(drawnInput, roleIds, user, side),
+    ...resolvePreview(drawnInput, roleIds, user, { ...side, member: policy }),
     schema,
     policy: preview.readOnly ? readOnlyPolicy(policy) : policy,
     attributes,
@@ -542,20 +550,53 @@ export async function holderAttributes(
   return cache.get(db, userId);
 }
 
+/** The shape of the policy of a role set without attributes, by the array `heldRolesOf` keeps. */
+const roleShapes = new WeakMap<readonly RoleDef[], string>();
+
 /**
- * The published configuration resolved for the held roles of an audience: from the cache, or
+ * The shape of `policy`, built with a user's attributes, when it opens less than the roles do for
+ * a user without any (a condition was refused for them), else undefined: nearly every member, who
+ * then shares the result of their roles. For the portal the roles open what `portalPolicy` leaves,
+ * as `policy` does.
+ */
+function ownShape(
+  loaded: LoadedConfig,
+  held: readonly RoleDef[],
+  policy: AccessPolicy,
+  audience: RoleAudience,
+): string | undefined {
+  let ofRoles = roleShapes.get(held);
+  if (ofRoles === undefined) {
+    // Any id: a shape holds no condition, so it names no user.
+    const built = buildAccessPolicy(held, { id: 'anyone' });
+    ofRoles = policyShape(
+      audience === 'portal'
+        ? portalPolicy(built, requestSchemaOf(loaded, effectiveOf(loaded)))
+        : built,
+    );
+    roleShapes.set(held, ofRoles);
+  }
+  const own = policyShape(policy);
+  return own === ofRoles ? undefined : own;
+}
+
+/**
+ * The published configuration resolved for the held roles of an audience, within `policy` when it
+ * was built with the user's attributes or, for the portal, their linked record: from the cache, or
  * computed and kept. Never called for a preview.
  */
 export function resolvedFor(
   tenantId: string,
   loaded: LoadedConfig,
-  held: readonly { id: string }[],
+  held: readonly RoleDef[],
   user: PolicyUser,
   features: readonly string[],
   audience: RoleAudience,
+  policy?: AccessPolicy,
 ): ResolvedConfig {
   const ids = held.map((r) => r.id);
-  const key = resolvedKey(tenantId, loaded.version, audience, features, ids);
+  const shape = policy === undefined ? undefined : ownShape(loaded, held, policy, audience);
+  const key = resolvedKey(tenantId, loaded.version, audience, features, ids, shape);
   const hit = resolvedCache.get(key);
   if (hit) {
     resolvedCache.delete(key);
@@ -565,7 +606,9 @@ export function resolvedFor(
   }
   resolvedRuns += 1;
   const { layers, doc } = loaded;
-  return keepResolved(key, resolveConfig({ layers, doc, features }, ids, user, { audience }));
+  const stack = { layers, doc, features };
+  const within = shape === undefined ? undefined : policy;
+  return keepResolved(key, resolveWithin(stack, ids, user, within, { audience }));
 }
 
 /**

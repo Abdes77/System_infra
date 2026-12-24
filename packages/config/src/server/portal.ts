@@ -32,7 +32,10 @@ export interface LoadPortalAccessInput {
 }
 
 export interface PortalAccess {
-  /** What this portal user sees; shared by everybody with the same roles, so it names nobody. */
+  /**
+   * What this portal user sees, nothing their own policy does not open; shared by everybody with the
+   * same roles and the same rights, so it names nobody.
+   */
   config: ResolvedConfig;
   /** Every record type and field, hidden ones included, as the record store takes them. */
   schema: SchemaView;
@@ -60,6 +63,7 @@ export async function loadPortalAccess(input: LoadPortalAccessInput): Promise<Po
   const stored = storedOf.get(live) ?? storedReads(schema);
   storedOf.set(live, stored);
   const built = buildAccessPolicy(held, { id: portalUser.id, portalRecord: portalUser.recordId });
+  const policy = portalPolicy(built, schema, stored);
   return {
     config: resolvedFor(
       tenantId,
@@ -68,9 +72,10 @@ export async function loadPortalAccess(input: LoadPortalAccessInput): Promise<Po
       { id: portalUser.id },
       portalConfigFeatures(features),
       'portal',
+      policy,
     ),
     schema,
-    policy: portalPolicy(built, schema, stored),
+    policy,
     version: live.version,
   };
 }

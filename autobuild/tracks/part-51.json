@@ -1,0 +1,87 @@
+{
+ "about": "The tracks of part 51, pictures and listings (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-51.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TLST1",
+   "part": 51,
+   "name": "Picture library of a record: video, 360 degrees, a set order, import by link, and deliveries from outside picture suppliers behind an adapter with a stand-in (B: 07.01, 07.08)",
+   "needs": [
+    "TIP2"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tlst1",
+   "priority": 4
+  },
+  {
+   "id": "TLST2",
+   "part": 51,
+   "name": "Lists of required pictures per class of unit with examples, and a guided camera in the web app with outline, level, grid and retake (B: 07.02, 07.03)",
+   "needs": [
+    "TLST1"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tlst2",
+   "priority": 4
+  },
+  {
+   "id": "TLST3",
+   "part": 51,
+   "name": "Frames, logos and masked identifiers per branch, AI picture editing in batches with a style per class of unit, and approval, way back and AI label for every edited picture (B: 07.04, 07.05, 07.06, 07.07)",
+   "needs": [
+    "TLST1",
+    "TLST4"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tlst3",
+   "priority": 4
+  },
+  {
+   "id": "TLST4",
+   "part": 51,
+   "name": "Meters, limits and prepaid credits for picture jobs, lookups, text messages and signatures, with failed jobs never charged (B: 01.08)",
+   "needs": [
+    "T06D"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tlst4",
+   "priority": 4
+  },
+  {
+   "id": "TLST5",
+   "part": 51,
+   "name": "Listings: create, copy, preview and schedule with contents per channel, checks per channel, attachments, and AI texts and captions written only from checked facts (B: 08.01, 08.02, 17.07)",
+   "needs": [
+    "TLST1"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tlst5",
+   "priority": 4
+  },
+  {
+   "id": "TLST6",
+   "part": 51,
+   "name": "Publishing one listing to several outside marketplaces behind adapters with a stand-in, with state and errors per channel, rules and bulk changes with the cost shown first, and results per listing (B: 08.03, 08.04, 08.06, 08.09)",
+   "needs": [
+    "TLST5"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tlst6",
+   "priority": 4
+  },
+  {
+   "id": "TLST7",
+   "part": 51,
+   "name": "Units for sale as a feed into paid advertising that sold ones leave, unpaid posts on social pages, and short videos made from pictures (B: 07.09, 08.07)",
+   "needs": [
+    "TLST3",
+    "TLST5",
+    "TADF2",
+    "TADG2",
+    "TADT2"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tlst7",
+   "priority": 4
+  }
+ ]
+}

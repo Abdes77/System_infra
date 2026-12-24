@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Twenty-six owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C15 to C18, C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-6 (part 45), all added 22 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Thirty-eight owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C18 (C15 to C17 were answered on 22 December 2026), C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December), C47-1 to C47-6 (part 47) and C58-1 (part 58), added 23 December 2026, and C48-1 to C48-6 (part 48), added 24 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -39,10 +39,10 @@ The platform keeps the stack the MVP was built on (`docs/plan/STACK.md`). These 
 
 Recorded for when the owner is back; each has the default that is built until he answers.
 
-- **C15. Who keeps an old price when a plan's price changes?** Default: a company that already pays keeps its price until staff move it.
-- **C16. Does the export to other systems (TINT, TINT2, paused by the owner on 21 December 2026) resume?** Default: it stays paused until he says so; the tracks that need it (TCH) wait.
-- **C17. Which company provides voice for the assistant** (speech to text and back)? Default: chosen by the design of part 46 among providers with an EU region, behind a replaceable adapter; its key is asked for in `docs/HUMAN_TODO.md`.
-- **C18. May a plain working screen be built before the mock-ups, where a part cannot be tried without one** (the assistant's button and panel, the staff pages for offers and plans)? Default: yes, from the existing design system, replaced when the mock-up comes (`docs/REQUIREMENTS.md` section 23).
+- **C15. Who keeps an old price when a plan's price changes?** Answered 22 December 2026: "existing customers keep theirs". Was the default: a company that already pays keeps its price until staff move it.
+- **C16. Does the export to other systems (TINT, TINT2, paused by the owner on 21 December 2026) resume?** Answered 22 December 2026: "stay paused". Was the default: it stays paused until he says so; the tracks that need it (TCH) wait.
+- **C17. Which company provides voice for the assistant** (speech to text and back)? Answered 22 December 2026: "Choose who you think is the best provider"; chosen: Microsoft Azure Speech to start with, measured against others from the first day (`docs/DECISIONS.md`). Was the default: chosen by the design of part 46 among providers with an EU region, behind a replaceable adapter; its key is asked for in `docs/HUMAN_TODO.md`.
+- **C18 (answered 23 December 2026: every screen is built now, `docs/REQUIREMENTS.md` section 23). May a plain working screen be built before the mock-ups, where a part cannot be tried without one** (the assistant's button and panel, the staff pages for offers and plans)? Default: yes, from the existing design system, replaced when the mock-up comes (`docs/REQUIREMENTS.md` section 23).
 
 ### Part 44, automations that improve themselves
 
@@ -75,4 +75,34 @@ Nothing waits for these; the default is built.
 - **C45-3. Is the consent question also shown to visitors outside the EU?** Default: yes, the same question everywhere. Only visitors who agree are counted and take part in tests, so fewer are counted than visit.
 - **C45-4. Does the owner's company take a share of what its customers sell on their websites?** Default: no. The money goes straight to the customer's own Stripe account, and the customer is the seller.
 - **C45-5. Which search provider may the platform use to find what is public about a company?** (A paid service.) Default: none; the platform follows the links of the company's own website and the addresses the company gives.
-- **C45-6. What happens to the website of a company that does not pay?** Default: it stays online while access is restricted and goes offline when access is shut (30 days after the failed payment).
+- **C45-6. What happens to the website of a company that does not pay?** Default: while access is restricted (from day 14 after the failed payment) it stays online as a presentation, forms included, but takes no new orders and no new bookings, because the company could not refund or cancel them then. The company can still pause the site, send, cancel and pay back orders it already has, cancel bookings, and accept a withdrawal. The site goes offline when access is shut (day 30); a customer can still withdraw from an earlier purchase by the link in the order's mail. One exception to "access is shut completely" (`docs/REQUIREMENTS.md` section 9) follows from it: after the shut the company's admin can still see, send, accept, cancel and pay back the orders it has, cancel bookings and answer withdrawals, through the API and nothing else, because the customers' money and rights come first.
+- **C45-7. Is the owner's own website shown on the main domain itself** (`vanyretechnologies.com` and `www.`), made by the same engine as the customers' websites? Default: yes. Only staff can switch it on, only for the owner's company and only for these two names; no customer can ever get a name there.
+- **C45-8. Can a company sell on its website during the free trial?** During a trial the platform sends no e-mail to people outside the company, so a buyer would get no confirmation and no link to withdraw. Default: no; the shop shows its products and takes no orders until the company pays. Bookings are taken: the page shows the confirmation and the link to cancel, and no mail is sent.
+
+### Part 47: each user's own app (design of 23 December 2026)
+
+Nothing waits for these; the default is built.
+
+- **C47-1. May a user show a field of their own to a colleague or a team?** Default: no. The owner said "only them will see them"; a field others should see is a field of the company's app, which the admin adds. Pages of one's own can be shown.
+- **C47-2. May the assistant read what a user wrote in their own fields?** Default: no; it would send all of a user's notes to the AI provider. Two things do go there: the names of the own fields, and whatever the user dictates to the assistant, which also stays in that user's conversation.
+- **C47-3. Should a user be able to sort, filter or export by their own fields?** Default: no, they are shown only. It can be added later; it costs a separate, slower way to ask for a list.
+- **C47-4. Do own fields stay in the company's full export?** Default: yes (`docs/REQUIREMENTS.md` section 21), so that a company can answer a person who asks what is stored about them. It is the one exception to "visible to that user alone". Only the owner's staff can make this export; whoever at the company receives the file can then read colleagues' own notes. The screen where a user makes a field says so.
+- **C47-5. When a user loses access to a record, are their own notes on it deleted at once?** Default: they disappear from view at once and are deleted after 30 days, so that a role taken away by mistake and given back does not destroy them. The same for a member who leaves.
+- **C47-6. May a user show a page of their own to named colleagues or teams, who then have it for good, until it is taken back?** The owner named two ways to share: a fixed copy, and a link to the live page; both come with the assistant (part 46). Default: it is built and stays switched off in every company until he says yes.
+
+### Part 58: posting on a company's channels (design of 23 December 2026)
+
+Only one small track waits for this (TPO17); everything else is built.
+
+- **C58-1. Which service makes the AI's pictures for posts?** (A paid service, some US cents a picture.) Wanted: processing in the EU, no training on our requests, commercial use, a mark in the file that says it was made by AI. Default: none; posts use the company's own pictures until a service is chosen.
+
+### Part 48: industry packs and the unit record (design of 24 December 2026)
+
+Nothing waits for these; the default is built.
+
+- **C48-1. May a company's own admin change its industry or add a module, or only your staff?** You said the industry can be changed later; by whom is a default. Default: your staff. It is built for the admin too, with a preview and a way back, and stays off until you switch it on, for one company or for all.
+- **C48-2. When a company adds a second trade** (a car dealer starts to sell boats), **which words does the app use?** Default: the words of the first industry in menus and messages, while a boat is still called a boat on its own page and has a boat's fields. The company can also change its industry altogether.
+- **C48-3. Who sees what a unit has cost and what is earned on it?** Default: only people whose role allows it (the role "manager of units" and the admins); sellers and workshop staff see the price and not the cost.
+- **C48-4. May the app take a picture of a paper or label and let the AI read it?** The picture goes to the AI provider the platform already uses. Default: yes, only when a person presses the button; nothing is saved before he has checked it, and the picture is deleted within a day unless he keeps it.
+- **C48-5. Which industry do you want after the three examples** (vehicles, boats, a service company without units)? Default: none; your staff can make one in the admin app at any time without a new build.
+- **C48-6. When a register reports a debt or a theft on a unit, may it still be put up for sale?** Default: no; it is held until somebody with that right decides and writes why.

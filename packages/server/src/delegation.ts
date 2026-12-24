@@ -1,12 +1,14 @@
 // The delegation rule of roles held by people: `members.*` when a role is given, taken or offered in
 // an invitation, `portalUsers.invite` and `.update` when a portal role is given or taken, and the
-// sign-in instance when an invitation is accepted (./auth/instance.ts).
+// sign-in instance when an invitation is accepted (./auth/instance.ts). Also where an administrator
+// decides which roles others get later: the default roles of a sign-on connection, the map of the
+// directory's groups and a token of the directory feed (./procedures/signin-sso.ts).
 // Publishing a role is judged elsewhere (`roleDelegationIssues` of `@erp/config`).
 import { effectiveConfig, isMemberRole, isPortalRole, type RoleAudience } from '@erp/config';
 import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
-import type { TenantWriteTx, ValidationIssue } from '@erp/db';
+import type { TenantDb, TenantWriteTx, ValidationIssue } from '@erp/db';
 import { covers, grantsOf } from '@erp/permissions';
-import type { RoleChange } from '@erp/permissions/server';
+import { getUserRoleIds, type RoleChange } from '@erp/permissions/server';
 
 /**
  * The delegation rule where roles are handed out (design part 12, 2.13): the live roles of the
@@ -89,6 +91,22 @@ export async function memberRoleIdsIn(
     [tx.tenantId, userId],
   );
   return rows.map((r) => r.role_id);
+}
+
+/**
+ * The delegation rule and what the member `userId` does not cover of a change of members' roles, by
+ * the roles they hold now (`Delegation.uncovered`).
+ */
+export async function coverageOf(
+  db: TenantDb,
+  userId: string,
+): Promise<{
+  delegation: Delegation;
+  uncovered(change: { before: readonly string[]; after: readonly string[] }): ValidationIssue[];
+}> {
+  const delegation = await delegationOf(db.tenantId);
+  const held = await getUserRoleIds(db, userId);
+  return { delegation, uncovered: (change) => delegation.uncovered(held, change) };
 }
 
 /** A publish came between the reads of a role write and its lock. */

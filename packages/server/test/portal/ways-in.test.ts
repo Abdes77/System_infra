@@ -4,7 +4,7 @@
 // they are no member; a record out of their reach answers as one that never was (with the same
 // statements: access.test.ts), and no write names it; a tenant without a configuration. Tenants of
 // this file only. T20BS09b: a rule of a record type tells nothing its writer does not read, and nobody
-// of the portal names a member or a unit.
+// of the portal names a member, a unit or a legal entity.
 import type { ConfigObject, DraftOp } from '@erp/config';
 import { applyDraftOps, commitVersion, publish } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
@@ -16,6 +16,7 @@ import { call, type Router } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
+import { createEntity } from '../../src/money/entities.ts';
 import type { PortalContext } from '../../src/portal/context.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalProcedures } from '../../src/portal/procedures.ts';
@@ -246,8 +247,8 @@ const [CLAIM, CLAIM_NO, CLAIM_FOR, CLAIM_OF, CLAIM_AMOUNT] = [
   newId(),
   newId(),
 ];
-/** A member and a unit named in a record. */
-const [PERSON, UNIT] = [newId(), newId()];
+/** A member, a unit and a legal entity named in a record. */
+const [PERSON, UNIT, ENTITY] = [newId(), newId(), newId()];
 const base = [
   type(ACCOUNT, 'x_account', NAME),
   field(NAME, ACCOUNT, 'x_name'),
@@ -268,6 +269,7 @@ const base = [
   field(CLAIM_AMOUNT, CLAIM, 'x_amount', { type: 'number' }),
   field(PERSON, OVER_OWN.typeId, 'x_person', { type: 'user' }),
   field(UNIT, OVER_OWN.typeId, 'x_unit', { type: 'orgUnit' }),
+  field(ENTITY, OVER_OWN.typeId, 'x_entity', { type: 'legalEntity' }),
   type(ORDER, 'x_order', NO),
   field(NO, ORDER, 'x_no'),
   field(CUSTOMER_REF, ORDER, 'x_customer', { type: 'reference', targetTypeId: ACCOUNT }),
@@ -799,13 +801,17 @@ describe('a rule of a record type at the write of a portal user', () => {
     expect((await ok<Row>(as(ann, 'records.update', back))).version).toBe(2);
   });
 
-  it('a member or a unit they name is refused as one that never was; themselves they may name', async () => {
+  it('a member, a unit or a legal entity they name is refused as one that never was; themselves they may name', async () => {
     const unit = await saveOrgUnit(db, seedActor, {
       parentId: null,
       kind: 'branch',
       code: 'one',
       name: en('Branch'),
     });
+    const entity = await createEntity(
+      { db, actor: seedActor, tenant: { id: db.tenantId, name: 'Workspace' }, limits: {} },
+      { code: 'ONE', name: 'One', baseCurrency: 'EUR' },
+    );
     const r = OVER_OWN;
     const create = (more: Body) =>
       as(ann, 'records.create', {
@@ -816,6 +822,7 @@ describe('a rule of a record type at the write of a portal user', () => {
       [PERSON, clerk.userId],
       [PERSON, ben.portalUserId],
       [UNIT, unit.id],
+      [ENTITY, entity.id],
     ] as const) {
       const res = await create({ [fieldId]: id });
       expect([res.status, (res.data as { code?: string }).code]).toEqual([403, 'FORBIDDEN']);
@@ -823,12 +830,13 @@ describe('a rule of a record type at the write of a portal user', () => {
     }
     const mine = await ok<Row>(create({ [PERSON]: ann.portalUserId, [UNIT]: null }));
     // What the office wrote may be sent back, and not be changed.
-    const office = { [PERSON]: clerk.userId, [UNIT]: unit.id };
+    const office = { [PERSON]: clerk.userId, [UNIT]: unit.id, [ENTITY]: entity.id };
     const target = { typeId: r.typeId, id: mine.id };
     await byClerk('records.update', { ...target, expectedVersion: 1, values: office });
     const send = (expectedVersion: number, values: Body) =>
       as(ann, 'records.update', { ...target, expectedVersion, values });
     expect((await send(2, { [UNIT]: newId() })).status).toBe(403);
+    expect((await send(2, { [ENTITY]: newId() })).status).toBe(403);
     expect((await ok<Row>(send(2, office))).version).toBe(3);
   });
 });
@@ -1005,8 +1013,12 @@ describe('what a write of a portal user starts', () => {
     error_code: null,
   });
 
-  it('a workflow that runs as the person who wrote does not start; one of a service role does its own', async () => {
+  // What the cases above left to do is no part of a case here: the harness starts and works it off.
+  beforeAll(async () => {
     await runJobs();
+  });
+
+  it('a workflow that runs as the person who wrote does not start; one of a service role does its own', async () => {
     const before = await told();
     const order = await ok<Row>(as(ann, 'records.create', newOrder(ann)));
     await runJobs();

@@ -4,13 +4,16 @@
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
+import { recordChange } from '../auth/changes.ts';
 import {
   cancelInvitation,
+  cancelInvitations,
   clearLeftRoles,
   countSeats,
   findMember,
   type InvitationRow,
   invitationsInLastDay,
+  invitationsOf,
   inviteMember,
   isMember,
   listInvitations,
@@ -26,6 +29,12 @@ import {
 } from '../auth/index.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import {
+  decidedByDirectory,
+  directoryManaged,
+  recomputeMembers,
+  type TargetKind,
+} from '../scim/mapping.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -90,10 +99,13 @@ const portalRoleIssues = (
  * The distinct role ids, sorted. Refuses a role id the tenant's configuration does not define, a
  * portal role, and more roles than the tenant's `roles.perUser` (an invitation carrying them could
  * not be accepted).
+ * The one check of every procedure that decides which roles a member gets: `members.invite`,
+ * `members.setRoles`, `signin.ssoSave` (the default roles of people a connection lets in) and
+ * `signin.directoryMapSet` (the roles of a directory group), so a rule added here covers them all.
  */
-function checkRoles(
+export function checkRoles(
   t: TenantContext,
-  delegation: Delegation,
+  delegation: Pick<Delegation, 'portalRoles'>,
   roleIds: readonly string[],
   errors: unknown,
 ): string[] {
@@ -103,6 +115,29 @@ function checkRoles(
     issues.push({ path: 'roleIds', code: 'out_of_range' });
   if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } });
   return distinct;
+}
+
+/**
+ * Refuses (`directory_managed`, path `userId`) when the directory decides one of `kinds` for the
+ * member. `written`: the caller has just written them, so what the directory says is put back first.
+ * A caller asks before the write, and again after it: the map or the member's place in the directory
+ * may have changed while the request ran, and a recomputation that ended before the write does not
+ * see it.
+ */
+export async function refuseDirectoryManaged(
+  t: TenantContext,
+  userId: string,
+  kinds: readonly TargetKind[],
+  written = false,
+): Promise<void> {
+  for (const kind of kinds) {
+    if ((await decidedByDirectory(t, kind, [userId])).length === 0) continue;
+    if (written) {
+      const who = { by: 'user_id', ids: [userId] } as const;
+      await recomputeMembers(t.db, t.actor, who, { auth: t.auth });
+    }
+    throw new ValidationError([{ path: 'userId', code: 'directory_managed' }]);
+  }
 }
 
 const seatLimitOf = (t: TenantContext): number | null => t.limits.seats ?? null;
@@ -262,10 +297,11 @@ export const members = {
   list: impl.members.list.handler(({ context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      const [people, open, used] = await Promise.all([
+      const [people, open, used, managed] = await Promise.all([
         listMembers(t.headers, t.tenant.id, t.auth),
         listInvitations(t.headers, t.tenant.id, t.auth),
         countSeats(t.tenant.id, t.auth),
+        directoryManaged(t.db, t.features),
       ]);
       const withRoles = await Promise.all(
         people.map(async (m) => ({
@@ -274,6 +310,7 @@ export const members = {
           email: m.email,
           roleIds: await getUserRoleIds(t.db, m.userId),
           joinedAt: iso(m.joinedAt),
+          directoryManaged: managed.has(m.userId),
         })),
       );
       return {
@@ -359,6 +396,14 @@ export const members = {
         }
         throw error;
       }
+      // An invitation they never used (they joined by single sign-on or through the directory) would
+      // let them back in, with the roles it names. It goes once the removal is not refused and while
+      // they are still a member: when the removal stops halfway, asking again finds no member and
+      // would leave it open.
+      const open = await invitationsOf(t.tenant.id, input.userId, t.auth);
+      for (const { id, email } of await cancelInvitations(open, t.auth)) {
+        await recordChange(t.tenant.id, t.actor, 'invitation.cancel', id, { email });
+      }
       let removed: boolean;
       try {
         removed = await removeMember(t.headers, t.tenant.id, input.userId, t.auth);
@@ -395,9 +440,11 @@ export const members = {
       if (!(await findMember(t.headers, t.tenant.id, input.userId, t.auth))) {
         throw errors.NOT_FOUND();
       }
+      await refuseDirectoryManaged(t, input.userId, ['role']);
       // Every role added and every role removed must be covered by the actor (design 2.13).
       try {
         const { after } = await assignRoles(t, input.userId, wanted);
+        await refuseDirectoryManaged(t, input.userId, ['role'], true);
         return { userId: input.userId, roleIds: after };
       } catch (error) {
         // Removed while this waited for the lock.

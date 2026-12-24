@@ -98,28 +98,53 @@ describe('the kinds of design part 38, 2.4', () => {
   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
   // merge of main (T05)").
+  // T12ES03 adds the ten tables of sign-in by company and the directory feed (sso_domains,
+  // sso_connections, sso_identities, sso_link_codes, sso_replay, scim_tokens, directory_users,
+  // directory_groups, directory_group_members, directory_group_map) as `keep`.
   // T12FS01 adds the network allow-list `network_policy` as `keep` (same reason as `signin_policy`).
   // T13D's two conversation tables are keep too (T13DS01).
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
+  // TKNW2S02 adds TKNW2's `knowledge_playbook_overrides` (tenant configuration, `restore`).
+  // TAS9S01 adds `assistant_files` as `keep`: read results of one day that may hold personal data.
+  // T09AS01 adds `api_keys` as `keep` (a credential: a restore must never revive a revoked key or
+  // remove a live one).
+  // TSCH2S01 adds `schedule_calendars` and `schedule_offers` as `keep`.
+  // T09ES01 adds the two webhook tables as `keep`: sealed signing secrets, and evidence of calls
+  // made outside the database.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 43 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2)', () => {
+  it('keeps the change log and the feed epoch, 59 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(43);
+    expect(of('keep')).toHaveLength(59);
   });
 
-  it('has 54 restore, 41 keep, two counters, three transient and three guard', () => {
-    expect(of('restore')).toHaveLength(54);
+  it('has 56 restore, 57 keep, two counters, three transient and three guard', () => {
+    expect(of('restore')).toHaveLength(56);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(41);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(57);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_messages?.restore).toBe('keep');
+    for (const t of [
+      'sso_domains',
+      'sso_connections',
+      'sso_identities',
+      'sso_link_codes',
+      'sso_replay',
+      'scim_tokens',
+      'directory_users',
+      'directory_groups',
+      'directory_group_members',
+      'directory_group_map',
+    ]) {
+      expect(TENANT_TABLES[t]?.restore, t).toBe('keep');
+    }
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+    expect(TENANT_TABLES.api_keys?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
@@ -128,6 +153,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.imports?.restore).toBe('restore');
     expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
     expect(TENANT_TABLES.import_schedules?.restore).toBe('restore');
+    expect(TENANT_TABLES.webhook_endpoints?.restore).toBe('keep');
+    expect(TENANT_TABLES.webhook_deliveries?.restore).toBe('keep');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);

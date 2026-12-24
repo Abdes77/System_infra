@@ -54,7 +54,53 @@ const FEATURES = ['core', 'portal'];
 const FOREIGN = newId();
 const INBOX_PAGE = newId();
 const VIEW = newId();
+/** A type with many links to a company, read by two roles through each: more than a rule may hold. */
+const WIDE = newId();
+const [WIDE_NAME, WIDE_SHOWN] = [newId(), newId()];
+const LINKS = Array.from({ length: 11 }, () => newId());
+const [UNIT_ROLE, RECORD_ROLE] = [newId(), newId()];
+const reference = { type: 'reference', targetTypeId: ACCOUNT };
+/** Reads through every link while this variable is empty. */
+const throughAll = (name: string) => ({
+  read: {
+    allow: true,
+    via: LINKS.map((link) => ({ field: link })),
+    when: { v: 1, root: { op: 'empty', arg: { var: name } } },
+  },
+});
+const accountRule = { read: { allow: true } };
 const extra = [
+  entry(WIDE, 'record_type', 'x_wide', {
+    name: en('Wide'),
+    pluralName: en('Wide'),
+    storage: 'json',
+    labelFieldId: WIDE_NAME,
+  }),
+  ...[
+    [WIDE_NAME, 'x_wide_name', {}] as const,
+    ...LINKS.map((link, i) => [link, `x_link_${i}`, reference] as const),
+  ].map(([fieldId, key, more]) =>
+    entry(fieldId, 'field', key, {
+      typeId: WIDE,
+      name: en(key),
+      order: 1,
+      type: 'text',
+      ...more,
+    }),
+  ),
+  portalRole(UNIT_ROLE, 'x_unit_role', {
+    [ACCOUNT]: accountRule,
+    [WIDE]: throughAll('user.primaryOrgUnit'),
+  }),
+  portalRole(RECORD_ROLE, 'x_record_role', {
+    [ACCOUNT]: accountRule,
+    [WIDE]: throughAll('user.portalRecord'),
+  }),
+  entry(WIDE_SHOWN, 'view', 'x_wide_view', {
+    name: en('Wide'),
+    typeId: WIDE,
+    roles: [UNIT_ROLE, RECORD_ROLE],
+  }),
   page(INBOX_PAGE, 'x_inbox', { roles: [CUSTOMER], feature: 'inbox.core' }),
   entry(VIEW, 'view', 'x_view', { name: en('Mine'), typeId: TICKET, roles: [CUSTOMER] }),
 ];
@@ -348,6 +394,24 @@ describe('the caches', () => {
     expect(JSON.stringify(ann.policy)).not.toContain(two);
     expect(JSON.stringify(ben.policy)).toContain(two);
     expect(JSON.stringify(ben.policy)).not.toContain(one);
+  });
+
+  it('names nothing the own policy of the portal user refuses, and shares that with their like only', async () => {
+    const both = [UNIT_ROLE, RECORD_ROLE];
+    const nobody = await load(NOBODY, null, both);
+    const ann = await load(ANN, one, both);
+    // Without a record the branches of the two roles are alike; with one there are more than a rule
+    // may hold, so the policy refuses the type (the premise).
+    expect(nobody.policy.types[WIDE]?.read.allow).toBe(true);
+    expect(ann.policy.types[WIDE]?.read).toEqual({ allow: false });
+    expect(JSON.stringify(nobody.config)).toContain(WIDE);
+    for (const named of [WIDE, WIDE_NAME, WIDE_SHOWN, ...LINKS]) {
+      expect(JSON.stringify(ann.config)).not.toContain(named);
+    }
+    expect(ann.config.recordTypes.map((x) => x.id)).toEqual([ACCOUNT]);
+    expect((await load(BEN, two, both)).config).toBe(ann.config);
+    expect(JSON.stringify(ann.config)).not.toContain(one);
+    expect(loaderStats()).toEqual({ resolved: 2, hits: 1 });
   });
 
   it('the kept roles of the same ids are not those of the other audience', async () => {

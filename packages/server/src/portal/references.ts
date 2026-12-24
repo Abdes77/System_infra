@@ -5,7 +5,9 @@
 // record of theirs, and could read what a stored computed field takes from the record they named.
 // So on the portal API a reference that is given names a record its writer reads. A portal user is
 // shown no member and no org unit, so a person given is themselves and a unit is not given at all: a
-// unit decides which members read the record (SHOULD-3 of the review of the track).
+// unit decides which members read the record (SHOULD-3 of the review of the track). Nor is a legal
+// entity, for the same reasons: the portal names none, and it decides the numbers of the record (the
+// store gives a required one itself, records.md §6.8).
 import { ForbiddenError } from '@erp/db';
 import { type AccessPolicy, NotFoundError, type RecordStore, type SchemaView } from '@erp/records';
 
@@ -44,7 +46,7 @@ async function unreadable(store: RecordStore, typeId: string, ids: string[]): Pr
  * Refuses, with `ForbiddenError`, a create (`id` undefined) or an update that points a reference
  * field at a record the writer may not read, with one answer for a hidden record and for none. A
  * value the record holds already may be sent back. A `user` field takes the writer alone and an
- * `orgUnit` field no unit, with the same answer. Fields the writer may not write are skipped, as the
+ * `orgUnit` or `legalEntity` field nothing, with the same answer. Fields the writer may not write are skipped, as the
  * store drops them; a type or a record out of reach is left to the store, which answers it.
  */
 export async function onlyReadableReferences(
@@ -64,7 +66,7 @@ export async function onlyReadableReferences(
     if (ids.length === 0) continue;
     let missing: string[] = [];
     if (field.type === 'user') missing = ids.filter((x) => x !== portalUser.id);
-    else if (field.type === 'orgUnit') missing = ids;
+    else if (field.type === 'orgUnit' || field.type === 'legalEntity') missing = ids;
     else if (field.type !== 'reference' && field.type !== 'multiReference') continue;
     else if (field.targetTypeId) missing = await unreadable(store, field.targetTypeId, ids);
     if (missing.length > 0) refused.set(field.id, missing);

@@ -129,4 +129,12 @@ describe('the rule of a policy and the field body', () => {
     const other = { ...body, orgUnitDefault: 'owner' };
     expect(schemas.fieldBodySchema.safeParse(other).success).toBe(false);
   });
+
+  it('a field body of type legalEntity passes the API schemas as it is (T14FS01)', () => {
+    const body = { typeId: TYPE, type: 'legalEntity', name: { en: 'Company' }, order: 1 };
+    expect(schemas.fieldBodySchema.parse(body)).toEqual(body);
+    expect(schemas.objectBodySchema.parse(body)).toEqual(body);
+    const resolved = { ...body, id: FIELD, key: 'x_company', readonly: false };
+    expect(schemas.resolvedFieldSchema.parse(resolved)).toEqual(resolved);
+  });
 });

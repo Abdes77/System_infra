@@ -14,6 +14,12 @@ export const memberSchema = z.object({
   email: z.string(),
   roleIds: z.array(z.string()),
   joinedAt: z.string(),
+  /**
+   * True for a member the company's directory (SCIM) manages: roles, units and groups of a kind
+   * that `signin.directoryMapSet` maps are refused with `directory_managed` for them. Absent from
+   * servers before T12E.
+   */
+  directoryManaged: z.boolean().optional(),
 });
 export const invitationSchema = z.object({
   id: z.string(),
