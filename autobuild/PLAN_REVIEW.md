@@ -84,3 +84,9 @@ A second click could create rows twice. S15b makes the dialog say so and ask onc
 
 The reviews of S09 to S15b run an untouched save of each form, new and existing. The forms of the closed steps (company, rate, currencies) are looked at once
 by an agent that did not see them, after S09.
+
+## The look back at the forms (order 330)
+
+Company, currencies, import, money input and `convertMoney` were saved untouched by an agent that had not seen them: no form replaces a limit or default of
+the server. Found beside it: a rate added again loses its note, a failed prefill is silent, the import's help is silent on empty cells (all in S15b); and in the
+server's CSV import an empty cell of a new record suppresses the field's default (reported to the chain session: main and TINB4 change that file).
