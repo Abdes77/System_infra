@@ -66,6 +66,7 @@ async function visit(path: string, me: unknown = meOf()) {
     }),
     'branding.get': () => ({ name: 'Acme', logoUrl: null }),
     'inbox.settings.get': () => ({ bound: true, bindings: {}, issues: [] }),
+    'inbox.channels.list': () => ({ items: [] }),
   };
   await act(async () => router.history.push(path));
   const { host } = await mount(<RouterProvider router={router} />, queryClient);

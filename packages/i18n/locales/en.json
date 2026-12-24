@@ -3195,7 +3195,8 @@
       "RATE_LIMITED": "Too many requests. Try again in a few seconds.",
       "TENANT_BUSY": "This workspace is busy. Try again in a few seconds.",
       "QUOTA_EXCEEDED": "This workspace has reached a usage limit.",
-      "NETWORK_NOT_ALLOWED": "This workspace cannot be used from your network."
+      "NETWORK_NOT_ALLOWED": "This workspace cannot be used from your network.",
+      "inbox_channel_limit": "A workspace can have at most 20 channels. Remove one to add another."
     },
     "conflict": {
       "reading": "Someone else changed this in the meantime. Reading the current version…",
@@ -3291,6 +3292,132 @@
           "field": "The field “{{field}}” of “{{type}}” was removed or changed."
         },
         "unknown": "Something the inbox needs does not fit: {{key}} ({{code}})."
+      }
+    },
+    "kinds": {
+      "email": {
+        "name": "Email",
+        "text": "A mailbox your customers write to."
+      },
+      "test": {
+        "name": "Test channel",
+        "text": "Write as a customer to try the inbox."
+      },
+      "whatsapp": {
+        "name": "WhatsApp",
+        "text": "A WhatsApp Business number."
+      },
+      "messenger": {
+        "name": "Messenger",
+        "text": "Messages to your Facebook Page."
+      },
+      "instagram": {
+        "name": "Instagram",
+        "text": "Direct messages to your Instagram account."
+      },
+      "widget": {
+        "name": "Website chat",
+        "text": "A chat window on your website."
+      }
+    },
+    "list": {
+      "title": "Your channels",
+      "empty": "No channels yet.",
+      "add": "Add a channel",
+      "chooseTitle": "Add a channel",
+      "chooseText": "Choose what your customers write to.",
+      "connectFirst": "Connect the inbox first, then you can add channels.",
+      "limit": "A workspace can have at most {{max}} channels. Remove one to add another.",
+      "name": "Name",
+      "kind": "Kind",
+      "stateHead": "State",
+      "lastOk": "Last good contact",
+      "never": "Never",
+      "ai": "AI replies",
+      "actionsHead": "Actions",
+      "notInPlan": "Not in your plan.",
+      "aiMode": {
+        "off": "Off",
+        "draft": "Writes drafts",
+        "auto": "Answers by itself"
+      },
+      "state": {
+        "active": "Active",
+        "paused": "Paused",
+        "error": "Error",
+        "disabled": "Switched off",
+        "unverified": "Not verified"
+      },
+      "actions": {
+        "pause": "Pause",
+        "resume": "Resume",
+        "off": "Switch off",
+        "test": "Test",
+        "remove": "Remove"
+      },
+      "working": {
+        "pause": "Pausing…",
+        "resume": "Resuming…",
+        "off": "Switching off…",
+        "test": "Testing…",
+        "remove": "Removing…"
+      },
+      "actionNamed": "{{action}}: {{name}}",
+      "done": {
+        "pause": "Paused.",
+        "resume": "Resumed.",
+        "off": "Switched off."
+      },
+      "removed": "“{{name}}” was removed.",
+      "removeTitle": "Remove “{{name}}”?",
+      "removeText": "The channel and its secrets are deleted. Its conversations and messages stay.",
+      "removeWidget": "The chat snippet on your website stops working.",
+      "conflictRead": "Someone else changed this channel in the meantime. The list was read again: check it, then try once more.",
+      "refused": {
+        "NOT_FOUND": "This channel no longer exists.",
+        "feature_off": "Your plan does not include this kind of channel.",
+        "rate_limited": "This channel was tested 10 times in the last hour. Try again later.",
+        "inbox_unverified": "This mailbox is not verified yet, so it cannot be paused, resumed or switched off.",
+        "inbox_connection_invalid": "The connection of this channel is missing, inactive or names another account. Check it under Connections.",
+        "secret_required": "A password of this channel has to be entered again."
+      },
+      "testPassed": "The test passed.",
+      "testFailed": "The test failed ({{code}}).",
+      "test": {
+        "auth_failed": "The test failed: the server refused the user name or password.",
+        "tls": "The test failed: no secure connection could be made.",
+        "timeout": "The test failed: the server did not answer in time.",
+        "connect_failed": "The test failed: the server could not be reached.",
+        "secrets_unavailable": "The test failed: the stored secrets cannot be read.",
+        "inbox_connection_invalid": "The test failed: the connection is missing, inactive or names another account.",
+        "inbox_account_unproven": "The test failed: the connection does not prove that this account is yours.",
+        "inbox_route_taken": "The test failed: another workspace already uses this account.",
+        "invalid_setting": "The test failed: a setting of this channel is not valid.",
+        "server_error": "The test failed: the server answered with an error."
+      },
+      "lastError": {
+        "auth_failed": "The server refused the user name or password.",
+        "tls": "No secure connection could be made.",
+        "timeout": "The server did not answer in time.",
+        "connect_failed": "The server could not be reached.",
+        "message_too_large": "A message was too large to read.",
+        "server_error": "The server answered with an error.",
+        "secrets_unavailable": "The stored secrets cannot be read.",
+        "secrets_invalid": "The stored passwords are not complete. Enter them again.",
+        "settings_invalid": "The mail server settings are not valid.",
+        "suppressed": "No verification message was sent: this address is on the list of addresses that get no mail.",
+        "send_failed": "The verification message could not be sent.",
+        "inbox_route_taken": "Another workspace already uses this account.",
+        "connection_revoked": "The provider took the access away. Connect the account again.",
+        "meta_policy_blocked": "Meta blocks messaging for this account.",
+        "imap": "Receiving mail: {{problem}}",
+        "smtp": "Sending mail: {{problem}}",
+        "mail_host": "The address of the mail server is not allowed ({{code}}).",
+        "host_dns_failed": "The name of the mail server could not be found.",
+        "host_tls": "No secure connection to the mail server could be made.",
+        "host_timeout": "The mail server did not answer in time.",
+        "host_connect_failed": "The mail server could not be reached.",
+        "unknown": "Something went wrong on this channel (code {{code}})."
       }
     }
   }

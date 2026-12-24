@@ -1,0 +1,272 @@
+// The channels of the workspace (QU18.2): name, kind, state in words, the last good contact, the
+// last error in words, the AI mode, and the actions. A table from 768 px, cards below it. A
+// channel whose kind the plan no longer has is listed without actions.
+import { useTranslation } from '@erp/i18n';
+import {
+  Badge,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  useIsMobile,
+} from '@erp/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useId, useRef } from 'react';
+import { queryClient } from '../../../api';
+import type { PageMe } from '../../../page-chunk';
+import { formatWhen } from '../connections';
+import { AddChannel } from './add-channel';
+import {
+  ChannelActions,
+  type ChannelActionsState,
+  channelsQuery,
+  RemoveChannelDialog,
+  useChannelActions,
+} from './channel-actions';
+import { CHANNEL_KINDS, type Channel, isInPlan, kindWord } from './kinds';
+import { AS_LOADED, inboxSettingsQuery } from './parts/queries';
+import { QueryState } from './parts/query-state';
+import { isReadOnly, ReadOnlyNote } from './parts/read-only';
+
+const BADGE = {
+  active: 'secondary',
+  paused: 'outline',
+  error: 'destructive',
+  disabled: 'outline',
+  unverified: 'outline',
+} as const;
+
+/**
+ * A channel's `lastErrorCode` in words. A mail server's codes are `imap_<code>`, `smtp_<code>` and
+ * `mail_host_<code>` (the gate's refusal of the host); a code without words gets the general
+ * sentence, which names it.
+ */
+export function useLastErrorText(): (code: string) => string {
+  const { t } = useTranslation('channels');
+  const known = (key: string) =>
+    /^\w+$/.test(key) ? t(`list.lastError.${key}`, { defaultValue: '' }) : '';
+  return (code) => {
+    const general = t('list.lastError.unknown', { code });
+    const own = known(code);
+    if (own !== '') return own;
+    const [, side, rest] = /^(imap|smtp|mail_host)_(\w+)$/.exec(code) ?? [];
+    if (side === undefined || rest === undefined) return general;
+    if (side === 'mail_host') {
+      const problem = known(`host_${rest}`);
+      return problem !== '' ? problem : t('list.lastError.mail_host', { code });
+    }
+    const problem = known(rest);
+    return problem === '' ? general : t(`list.lastError.${side}`, { problem });
+  };
+}
+
+interface RowProps {
+  channel: Channel;
+  me: PageMe;
+  actions: ChannelActionsState;
+  readOnlyId: string | undefined;
+}
+
+function useRow({ channel, me }: RowProps) {
+  const { t, i18n } = useTranslation('channels');
+  const lastErrorText = useLastErrorText();
+  const Icon = CHANNEL_KINDS[channel.kind].icon;
+  return {
+    inPlan: isInPlan(channel.kind, me.features),
+    ai: me.features.includes('inbox.ai.reply') ? t(`list.aiMode.${channel.aiMode}`) : null,
+    kind: (
+      <span data-slot="channel-kind" className="inline-flex items-center gap-2">
+        <Icon className="size-4 shrink-0" />
+        {t(kindWord(channel.kind))}
+      </span>
+    ),
+    state: (
+      <Badge variant={BADGE[channel.status]} data-slot="channel-state" className="font-semibold">
+        {t(`list.state.${channel.status}`)}
+      </Badge>
+    ),
+    lastOk: channel.lastOkAt ? formatWhen(channel.lastOkAt, i18n.language) : t('list.never'),
+    lastError:
+      channel.lastErrorCode === null ? null : (
+        <p
+          data-slot="channel-error"
+          className="m-0 text-[13px] break-words whitespace-normal text-destructive"
+        >
+          {lastErrorText(channel.lastErrorCode)}
+        </p>
+      ),
+  };
+}
+
+function NotInPlan() {
+  const { t } = useTranslation('channels');
+  return (
+    <p data-slot="not-in-plan" className="m-0 text-[13px] text-muted-foreground">
+      {t('list.notInPlan')}
+    </p>
+  );
+}
+
+function ChannelRow(props: RowProps) {
+  const row = useRow(props);
+  const { channel, actions, readOnlyId } = props;
+  return (
+    <TableRow data-channel={channel.id}>
+      <th scope="row" className="px-3 py-2 text-start align-middle text-sm font-bold">
+        <span
+          tabIndex={-1}
+          data-channel-name={channel.id}
+          className="break-words outline-none focus-visible:underline"
+        >
+          {channel.name}
+        </span>
+      </th>
+      <TableCell className="px-3 text-muted-foreground">{row.kind}</TableCell>
+      <TableCell className="min-w-40 px-3 whitespace-normal">
+        {row.state}
+        {row.lastError}
+      </TableCell>
+      <TableCell className="px-3 text-muted-foreground">{row.lastOk}</TableCell>
+      {row.ai === null ? null : (
+        <TableCell data-slot="channel-ai" className="px-3 text-muted-foreground">
+          {row.ai}
+        </TableCell>
+      )}
+      <TableCell className="px-3 whitespace-normal">
+        {row.inPlan ? (
+          <ChannelActions channel={channel} actions={actions} readOnlyId={readOnlyId} />
+        ) : (
+          <NotInPlan />
+        )}
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function ChannelCard(props: RowProps) {
+  const row = useRow(props);
+  const { t } = useTranslation('channels');
+  const { channel, actions, readOnlyId } = props;
+  return (
+    <li
+      data-channel={channel.id}
+      className="flex min-w-0 flex-col gap-1.5 rounded-[14px] border bg-card px-4 py-3.5 text-card-foreground"
+    >
+      <div className="flex items-start justify-between gap-2.5">
+        <h3
+          tabIndex={-1}
+          data-channel-name={channel.id}
+          className="m-0 min-w-0 text-base font-bold break-words outline-none"
+        >
+          {channel.name}
+        </h3>
+        {row.state}
+      </div>
+      <p className="m-0 text-[13px] text-muted-foreground">{row.kind}</p>
+      <p className="m-0 text-[13px] text-muted-foreground">
+        {t('list.lastOk')}: {row.lastOk}
+      </p>
+      {row.ai === null ? null : (
+        <p data-slot="channel-ai" className="m-0 text-[13px] text-muted-foreground">
+          {t('list.ai')}: {row.ai}
+        </p>
+      )}
+      {row.lastError}
+      {row.inPlan ? (
+        <ChannelActions channel={channel} actions={actions} readOnlyId={readOnlyId} />
+      ) : (
+        <NotInPlan />
+      )}
+    </li>
+  );
+}
+
+const HEAD =
+  'bg-background px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase';
+
+export function ChannelList({ me }: { me: PageMe }) {
+  const { t } = useTranslation('channels');
+  const base = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  const phone = useIsMobile();
+  const query = useQuery({ ...channelsQuery(), ...AS_LOADED }, queryClient);
+  const settings = useQuery({ ...inboxSettingsQuery(), ...AS_LOADED }, queryClient);
+  const actions = useChannelActions(title);
+  const readOnlyId = isReadOnly(me) ? `${base}-read-only` : undefined;
+
+  const list = (items: Channel[]) => {
+    const rows = items.map((channel) => {
+      const Row = phone ? ChannelCard : ChannelRow;
+      return (
+        <Row key={channel.id} channel={channel} me={me} actions={actions} readOnlyId={readOnlyId} />
+      );
+    });
+    if (items.length === 0) {
+      return (
+        <p data-slot="no-channels" className="m-0 text-sm text-muted-foreground">
+          {t('list.empty')}
+        </p>
+      );
+    }
+    if (phone) {
+      return (
+        <ul aria-labelledby={`${base}-title`} className="m-0 flex list-none flex-col gap-2.5 p-0">
+          {rows}
+        </ul>
+      );
+    }
+    return (
+      <div className="overflow-hidden rounded-xl border bg-card text-card-foreground">
+        <Table aria-labelledby={`${base}-title`} className="min-w-180">
+          <TableHeader>
+            <TableRow>
+              <TableHead className={HEAD}>{t('list.name')}</TableHead>
+              <TableHead className={HEAD}>{t('list.kind')}</TableHead>
+              <TableHead className={HEAD}>{t('list.stateHead')}</TableHead>
+              <TableHead className={HEAD}>{t('list.lastOk')}</TableHead>
+              {me.features.includes('inbox.ai.reply') ? (
+                <TableHead className={HEAD}>{t('list.ai')}</TableHead>
+              ) : null}
+              <TableHead className={HEAD}>{t('list.actionsHead')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>{rows}</TableBody>
+        </Table>
+      </div>
+    );
+  };
+
+  return (
+    <section aria-labelledby={`${base}-title`} className="flex flex-col gap-3">
+      <h2
+        ref={title}
+        id={`${base}-title`}
+        tabIndex={-1}
+        className="m-0 text-base font-bold outline-none"
+      >
+        {t('list.title')}
+      </h2>
+      {readOnlyId ? <ReadOnlyNote id={readOnlyId} /> : null}
+      <p role="status" data-slot="list-said" className="m-0 text-sm empty:-mt-3">
+        {actions.said}
+      </p>
+      <QueryState query={query}>
+        {({ items }) => (
+          <>
+            {settings.data === undefined ? null : settings.data.bound ? (
+              <AddChannel me={me} count={items.length} readOnlyId={readOnlyId} />
+            ) : (
+              <p data-slot="connect-first" className="m-0 text-sm text-muted-foreground">
+                {t('list.connectFirst')}
+              </p>
+            )}
+            {list(items)}
+          </>
+        )}
+      </QueryState>
+      <RemoveChannelDialog actions={actions} />
+    </section>
+  );
+}

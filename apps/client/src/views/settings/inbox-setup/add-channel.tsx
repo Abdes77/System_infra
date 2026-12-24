@@ -1,0 +1,90 @@
+// "Add a channel": the button, the choice of a kind, and the form of the chosen kind. Off with a
+// sentence while the workspace is read-only or already has as many channels as it may.
+import { useTranslation } from '@erp/i18n';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@erp/ui';
+import { useId, useRef, useState } from 'react';
+import type { PageMe } from '../../../page-chunk';
+import { CHANNEL_KINDS, type ChannelKind, form, kindText, kindWord, offeredKinds } from './kinds';
+import { ActionButton } from './parts/action-button';
+
+/** As many channels as the server lets a workspace have (`inbox_channel_limit`). */
+export const MAX_CHANNELS = 20;
+
+export function AddChannel({
+  me,
+  count,
+  readOnlyId,
+}: {
+  me: PageMe;
+  count: number;
+  /** The id of the read-only sentence, while the workspace is read-only. */
+  readOnlyId: string | undefined;
+}) {
+  const { t } = useTranslation('channels');
+  const limitId = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [chosen, setChosen] = useState<ChannelKind | null>(null);
+  const kinds = offeredKinds(me.features);
+  if (kinds.length === 0) return null;
+  const full = count >= MAX_CHANNELS;
+  const Form = chosen === null ? undefined : form(chosen);
+  return (
+    <div data-slot="add-channel" className="flex flex-col items-start gap-1">
+      <ActionButton
+        ref={button}
+        offBecause={readOnlyId ?? (full ? limitId : undefined)}
+        onClick={() => setChoosing(true)}
+      >
+        {t('list.add')}
+      </ActionButton>
+      {full ? (
+        <p id={limitId} data-slot="channel-limit" className="m-0 text-[13px] text-muted-foreground">
+          {t('list.limit', { max: MAX_CHANNELS })}
+        </p>
+      ) : null}
+      <Dialog open={choosing} onOpenChange={setChoosing}>
+        <DialogContent
+          closeLabel={t('common:close')}
+          onCloseAutoFocus={(event) => {
+            // No trigger of its own, so the way back is ours; a chosen kind's form takes the focus.
+            event.preventDefault();
+            if (chosen === null) button.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('list.chooseTitle')}</DialogTitle>
+            <DialogDescription>{t('list.chooseText')}</DialogDescription>
+          </DialogHeader>
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {kinds.map((kind) => {
+              const Icon = CHANNEL_KINDS[kind].icon;
+              return (
+                <li key={kind}>
+                  <button
+                    type="button"
+                    data-kind={kind}
+                    className="flex w-full items-start gap-3 rounded-xl border bg-card p-3.5 text-start text-card-foreground outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    onClick={() => {
+                      setChosen(kind);
+                      setChoosing(false);
+                    }}
+                  >
+                    <Icon className="mt-0.5 size-5 shrink-0" />
+                    <span className="flex flex-col">
+                      <span className="text-[15px] font-bold">{t(kindWord(kind))}</span>
+                      <span className="text-[13px] text-muted-foreground">{t(kindText(kind))}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </DialogContent>
+      </Dialog>
+      {Form && chosen !== null ? (
+        <Form kind={chosen} me={me} returnFocus={button} onClose={() => setChosen(null)} />
+      ) : null}
+    </div>
+  );
+}

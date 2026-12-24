@@ -65,6 +65,8 @@ const isOff = (b: Element) => b.getAttribute('aria-disabled') === 'true';
 beforeEach(() => {
   queryClient.clear();
   fake.answers['me.get'] = () => meOf();
+  // The list below the panel (TUI18S03) reads its channels; none here.
+  fake.answers['inbox.channels.list'] = () => ({ items: [] });
 });
 afterEach(async () => {
   await unmount();
