@@ -29,13 +29,17 @@ export type AllowanceOf = (
   billing: BillingState,
 ) => { features: string[]; limits: Record<string, number> };
 
-/** Reads `tenant_runtime` and `billing_state` through `platformApi`; one reader per app. */
+/**
+ * Reads `tenant_runtime` and `billing_state` through `platformApi`; one reader per app. `ttlMs`: how
+ * long it keeps a tenant (the site app keeps it shorter, ../sites/serve.ts).
+ */
 export function runtimeReaderWith(
   limitsOf: LimitsOf,
   now?: () => number,
   allowanceOf?: AllowanceOf,
+  ttlMs: number = RUNTIME_TTL_MS,
 ): RuntimeReader {
-  const cache = ttlCache<TenantState>(RUNTIME_TTL_MS, now);
+  const cache = ttlCache<TenantState>(ttlMs, now);
   return {
     async get(tenantId) {
       const cached = cache.get(tenantId);

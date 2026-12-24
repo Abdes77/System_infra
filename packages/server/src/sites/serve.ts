@@ -1,0 +1,223 @@
+// May a website be shown, and which version (track TWS1, docs/design/part-45.md 5; autobuild/SPEC.md
+// Q45.106, Q45.107, Q45.115, Q45.116). One order for every address of a site: host, switch, feature,
+// billing stage, the site's status, the version. Every "off" has to be seen everywhere within 90 s
+// and the hosting network keeps a page for 60 s, so what is kept here is kept shorter than elsewhere:
+// features and stage 20 s, the switch and the site's row 10 s. The host's 30 s decide no "off" but a
+// removed name; whether a tenant is closed is asked of the runtime, never of the kept host.
+//
+// An "off" is an answer; an error is none. A database that does not answer throws, is not kept, and
+// the caller answers 5xx, so that the network goes on showing the page it has.
+import { getTenantDb, platformApi, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
+import { applyReadOnly, applyTrial, LOCK_EXEMPT_FEATURES } from '../middleware/allowance.ts';
+import { ttlCache } from '../middleware/cache.ts';
+import { type AllowanceOf, runtimeReaderWith } from '../middleware/runtime.ts';
+import { processSiteHosts, type SiteHostResolver, type SiteRef } from './host.ts';
+
+/** The feature without which a tenant has no websites. */
+export const SITES_FEATURE = 'sites.core';
+
+/** The feature that opens a website on the tenant's own domains; the free address goes without. */
+export const SITES_DOMAINS_FEATURE = 'sites.domains';
+
+/** How long a tenant's features, limits and billing stage are kept. */
+export const SITE_RUNTIME_TTL_MS = 20_000;
+
+/** How long the switch of every website is kept. */
+export const SITE_SWITCH_TTL_MS = 10_000;
+
+/** How long a site's status and live version are kept. */
+export const SITE_POINTER_TTL_MS = 10_000;
+
+/** A site that may be looked at: by a visitor when it is live, else by a private preview only. */
+export interface OpenSite extends SiteRef {
+  kind: 'subdomain' | 'custom';
+  /** The address visitors are sent to: one that is on. */
+  mainHost: string;
+  mode: 'open' | 'presentation';
+  features: ReadonlySet<string>;
+  status: 'new' | 'live' | 'paused';
+}
+
+/** A site visitors see, with the version a person said yes to. */
+export interface LiveSite extends OpenSite {
+  status: 'live';
+  versionId: string;
+  approvalId: string;
+  sha256: string;
+}
+
+/** `why` is for logs and tests, never for the visitor. */
+export type GateAnswer<S> =
+  | { answer: 'unknown' }
+  | {
+      answer: 'off';
+      why: 'switch' | 'feature' | 'shut' | 'closed' | 'paused' | 'stopped' | 'new' | 'no_version';
+    }
+  | { answer: 'open'; site: S };
+
+export interface SiteGate {
+  /** Up to the status, and refuses only `stopped`: a preview of a `new` or `paused` site works. */
+  open(hostname: string): Promise<GateAnswer<OpenSite>>;
+  /** What visitors get: also not `new`, not `paused`, and with the live version. */
+  live(hostname: string): Promise<GateAnswer<LiveSite>>;
+}
+
+/** What the billing state does to a tenant's features here: a read-only policy takes no `sites.` key. */
+const siteAllowance: AllowanceOf = (current, billing) => {
+  const trial = applyTrial(current, billing);
+  const exempt = [
+    ...LOCK_EXEMPT_FEATURES,
+    ...trial.features.filter((key) => key.startsWith('sites.')),
+  ];
+  return { features: applyReadOnly(trial.features, billing, exempt), limits: trial.limits };
+};
+
+type SiteRow = {
+  status: 'new' | 'live' | 'paused' | 'stopped';
+  approval_id: string | null;
+  version_id: string | null;
+  sha256: string | null;
+};
+
+/**
+ * A site's status with its live version in one statement: the version of the approval that
+ * `live_approval_id` names, when that is a `yes` of this site for exactly the content the version
+ * has, and was not withdrawn as late or later. Null: the tenant has no such site. The document is
+ * not read.
+ */
+async function readSite(tenantId: string, siteId: string): Promise<SiteRow | null> {
+  const [row] = await getTenantDb(tenantId).read((tx) =>
+    tx.query<SiteRow>(
+      `select s.status, live.approval_id, live.version_id, live.sha256
+         from tenant.sites s
+         left join lateral (
+           select a.id as approval_id, v.id as version_id, v.sha256
+             from tenant.site_approvals a
+             join tenant.site_versions v
+               on v.tenant_id = a.tenant_id and v.site_id = a.site_id and v.id = a.version_id
+              and v.sha256 = a.sha256
+            where a.tenant_id = s.tenant_id and a.site_id = s.id and a.id = s.live_approval_id
+              and a.decision = 'yes'
+              and not exists (
+                select from tenant.site_approvals w
+                 where w.tenant_id = a.tenant_id and w.version_id = a.version_id
+                   and w.decision = 'withdrawn' and w.at >= a.at
+              )
+         ) live on true
+        where s.tenant_id = $1::uuid and s.id = $2::uuid`,
+      [tx.tenantId, siteId],
+    ),
+  );
+  return row ?? null;
+}
+
+/**
+ * The gate of one app, with its own caches on `now`; `resolver` defaults to the one of this process
+ * (on the real clock).
+ */
+export function createSiteGate(
+  deps: { now?: () => number; resolver?: SiteHostResolver } = {},
+): SiteGate {
+  const hosts = deps.resolver ?? processSiteHosts();
+  const runtimes = runtimeReaderWith(
+    async (_tenantId, runtime) => runtime.limits,
+    deps.now,
+    siteAllowance,
+    SITE_RUNTIME_TTL_MS,
+  );
+  const switches = ttlCache<{ on: boolean }>(SITE_SWITCH_TTL_MS, deps.now);
+  const rows = ttlCache<{ row: SiteRow | null }>(SITE_POINTER_TTL_MS, deps.now);
+
+  async function switchedOn(): Promise<boolean> {
+    const kept = switches.get('');
+    if (kept) return kept.on;
+    const { on } = await platformApi().site_switch();
+    switches.set('', { on });
+    return on;
+  }
+
+  /** The key holds the tenant: two tenants may have a site of the same id. */
+  async function siteRow(tenantId: string, siteId: string): Promise<SiteRow | null> {
+    const key = `${tenantId}/${siteId}`;
+    const kept = rows.get(key);
+    if (kept) return kept.row;
+    const row = await readSite(tenantId, siteId);
+    rows.set(key, { row });
+    return row;
+  }
+
+  /** The order up to the status, with the row the version is taken from. */
+  async function pass(
+    hostname: string,
+  ): Promise<
+    | Exclude<GateAnswer<OpenSite>, { answer: 'open' }>
+    | { answer: 'open'; site: OpenSite; row: SiteRow }
+  > {
+    const host = await hosts.get(hostname);
+    if (host === null) return { answer: 'unknown' };
+    if (!(await switchedOn())) return { answer: 'off', why: 'switch' };
+    const { tenantId, siteId } = host.site;
+    const runtime = await runtimes.get(tenantId);
+    // The tenant's own cap on database work, before its first transaction (as `portalStateStage`).
+    setTenantWorkLimit(tenantId, tenantWorkSettingsOf(runtime?.limits ?? {}));
+    if (runtime === null) return { answer: 'off', why: 'closed' };
+    const features: ReadonlySet<string> = new Set(runtime.features);
+    if (!features.has(SITES_FEATURE)) return { answer: 'off', why: 'feature' };
+    const ownDomains = features.has(SITES_DOMAINS_FEATURE);
+    if (host.kind === 'custom' && !ownDomains) return { answer: 'off', why: 'feature' };
+    if (runtime.status !== 'active') return { answer: 'off', why: 'closed' };
+    const { stage } = runtime.billing;
+    if (stage === 'shut') return { answer: 'off', why: 'shut' };
+    const row = await siteRow(tenantId, siteId);
+    if (row === null) return { answer: 'unknown' };
+    const { status } = row;
+    if (status === 'stopped') return { answer: 'off', why: 'stopped' };
+    return {
+      answer: 'open',
+      row,
+      site: {
+        ...host.site,
+        kind: host.kind,
+        // Without `sites.domains` an own domain is off, and nobody is sent on to it.
+        mainHost: ownDomains ? host.mainHost : (host.freeHost ?? host.site.host),
+        mode: stage === 'restricted' ? 'presentation' : 'open',
+        features,
+        status,
+      },
+    };
+  }
+
+  return {
+    async open(hostname) {
+      const passed = await pass(hostname);
+      return passed.answer === 'open' ? { answer: 'open', site: passed.site } : passed;
+    },
+    async live(hostname) {
+      const passed = await pass(hostname);
+      if (passed.answer !== 'open') return passed;
+      const { site, row } = passed;
+      if (site.status !== 'live') return { answer: 'off', why: site.status };
+      if (row.version_id === null || row.approval_id === null || row.sha256 === null) {
+        return { answer: 'off', why: 'no_version' };
+      }
+      return {
+        answer: 'open',
+        site: {
+          ...site,
+          status: 'live',
+          versionId: row.version_id,
+          approvalId: row.approval_id,
+          sha256: row.sha256,
+        },
+      };
+    },
+  };
+}
+
+/**
+ * `presentation` while the tenant is `restricted` (Q45.115): the site is served, but takes nothing
+ * new that its owner could not serve.
+ */
+export function siteMode(site: OpenSite): 'open' | 'presentation' {
+  return site.mode;
+}

@@ -446,6 +446,17 @@ forbidden.push({
   to: { path: '^packages/server/src/(auth|billing|procedures)/' },
 });
 
+// The site app never loads the member path either (docs/design/part-45.md): nothing of
+// `packages/server/src/sites/` imports `auth/`, `billing/` or `procedures/`.
+forbidden.push({
+  name: 'sites-no-member-path',
+  comment:
+    'packages/server/src/sites/ imports nothing of packages/server/src/auth, billing or procedures, so the site app never loads the sign-in library',
+  severity: 'error',
+  from: { path: '^packages/server/src/sites/' },
+  to: { path: '^packages/server/src/(auth|billing|procedures)/' },
+});
+
 // The portal is a third hosting project for people outside the workspace: it reaches no staff
 // package and no builder (design part 20, 4.7).
 forbidden.push({
