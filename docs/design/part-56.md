@@ -407,7 +407,7 @@ freeWorkTimes, bookWork;                                                   // pa
 
 ## 11. Corrections
 
-1. **18 tracks instead of 7, 225 steps instead of 100.** The first cut left out the screens, the evidence, the staff side as a thing of its own, and put work that touches different files into one track. TSHO1 to TSHO7 keep their subjects.
+1. **18 tracks instead of 7, 226 steps instead of 100.** The first cut left out the screens, the evidence, the staff side as a thing of its own, and put work that touches different files into one track. TSHO1 to TSHO7 keep their subjects.
 
 | Track | What | Needs | Steps |
 | --- | --- | --- | ---: |
@@ -416,7 +416,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | TSHO13 | One register of channels: sold in one, closed in all | TSAL1, TIP14 | 8 |
 | TSHO2 | Campaigns, favourites, comparing, alerts, complete designs | TSHO1 | 13 |
 | TSHO8 | Signs with price and code | TSHO1 | 7 |
-| TSHO9 | The showroom in a website built elsewhere | TSHO1 | 8 |
+| TSHO9 | The showroom in a website built elsewhere | TSHO1 | 9 |
 | TSHO3 | Visitors offer their unit with photos, and a range of its value | TWS8, TBUY2 | 14 |
 | TSHO10 | The chat knows the stock; figures per unit and search | TSHO1, TWS13, TWS17 | 13 |
 | TSHO4 | Offers accepted or declined by the signed-in customer | TSAL17, TUI23 | 6 |

@@ -115,7 +115,7 @@
    "needs": [
     "TSHO1"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 9,
    "branch": "claude/final-build-tsho9",
    "priority": 6
   },
