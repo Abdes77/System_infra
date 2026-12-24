@@ -88,7 +88,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
-| test:split | `pnpm test:split` | pass | 826.5 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
+| test:split | `pnpm test:split` | pass | 826.5 | an older reading: the run of 2026-12-17, which `docs/acceptance/suites.json` holds. It is not the last known state: the later run of 2026-12-22 failed (next row, track T12G). This row goes when `suites.json` holds that run again (T20B-F23) |
+| test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
@@ -5151,7 +5152,7 @@ Track T20B gives the people of a tenant's customer portal roles of their own and
 | --- | --- | --- | --- |
 | K1 | 0 leaks; the eleven new portal procedures covered; the T20B cases; inside 240 s | 2519 to 2854 cases, 0 failed; tenant tables 105 of 105, procedures 257 of 257, jobs 54 of 54; suite 151.2 s | pass |
 | K2 | 100 %, the portal matrix included; inside 100 s | 18774 to 20985 cases, all pass; suite 52.2 s | pass |
-| K3 | not worse than on `main` b97228fc (list p95 <= 300 ms, total <= 1000 ms) | 21 rounds each: branch median grouped total 412.6 ms against 411 ms (ratio 1.004), list p95 median 25.7 ms against 25.9 ms (`docs/acceptance/k3-vs-base.json`); the KPI's own reading went from list p95 47.7 ms and total 553.3 ms to 27 ms and 420.4 ms. Two earlier 3-round runs said worse (ratios 1.117, 1.121) and could not tell the 5 % judged; all are in `docs/KPI_LOG.md` | pass |
+| K3 | not worse than on `main` b97228fc (list p95 <= 300 ms, total <= 1000 ms) | 21 rounds each: branch median grouped total 412.6 ms against 411 ms (ratio 1.004), list p95 median 25.7 ms against 25.9 ms (`docs/acceptance/k3-vs-base.json`); the KPI's own reading went from list p95 47.7 ms and total 553.3 ms to 27 ms and 420.4 ms. Two earlier 3-round runs said worse (ratios 1.117, 1.121) and could not tell the 5 % judged, a first run of 21 rounds said 1.002; all are in `docs/KPI_LOG.md` | pass |
 | K5 | not worse (signup <= 60 s, provisioning <= 5 s) | signup 6.11 s to 4.35 s; provisioning 1.3 s to 0.8 s | pass |
 | K6 | not worse (shell <= 350 kB, navigation p95 <= 150 ms) | shell 320.01 kB to 321.33 kB, of which `main` b97228fc has 321.25 kB; navigation p95 81.3 ms to 51 ms | pass |
 | K7 | not worse (100 % of fixtures) | 100 % (69 of 69) to 100 % (70 of 70) | pass |
@@ -5161,7 +5162,7 @@ Track T20B gives the people of a tenant's customer portal roles of their own and
 | Browser suite | 100 % pass, none skipped | `pnpm test:e2e`: 190 passed, 0 skipped, 2037.2 s | pass |
 | Accessibility | 0 serious or critical findings | 29 of 29 cases of `e2e/a11y` passed, read from the browser run; the suite `test:a11y` was not run a second time and its entry stays `main`'s | pass |
 
-The suite `portal:matrix` is in the table under "Suites". The row of `test:split` there was corrected to what `docs/acceptance/suites.json` holds (pass, 826.5 s, a run of 17 December 2026).
+The suite `portal:matrix` is in the table under "Suites". The last known state of `test:split` is `fail` (track T12G, 22 December 2026: timed out at its 960 s limit, 10 failures when run to its end); its row there is unchanged. `docs/acceptance/suites.json` still holds the older pass of 17 December (826.5 s), because the merge of T12G into the bundle dropped its reading, so that reading has a row of its own above it, which says so (T20B-F23). T20B did not run the suite.
 
 Suite verify: pnpm accept:run did not run it for this track; T20B's full pnpm verify: exit 0 in 1293 s, 1835 test files, code 50520b61750c
 

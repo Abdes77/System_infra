@@ -7461,8 +7461,9 @@ A record type the roles allow nothing on is `NOT_FOUND`, as an id that is no typ
 first, then the references, then the quota `records.count`: at the limit it answers `402 QUOTA_EXCEEDED` with
 status and message only, no numbers, and only to who may create. Beside the store the portal API asks, on
 writes only (permissions.md §1.7): a reference a user gives names a record they read, a `user` field takes only
-themselves and an `orgUnit` field none (`portal/references.ts`); a rule of a record type that takes something the
-writer does not read is refused with `rule_error`, and a role condition that compares a hidden field with one
+themselves and an `orgUnit` field none (`portal/references.ts`), though what the record holds already may be
+sent back; a write is refused with `rule_error` when a rule of its record type takes records the writer does not
+read, or a field hidden from them together with something the write moves, and a role condition that compares a hidden field with one
 sent is `FORBIDDEN` (`portal/rules.ts`). Each write asks again in its own transaction, under a lock on the user
 and the session, that both still hold and the roles and linked record are unchanged (`UNAUTHENTICATED` or
 `FORBIDDEN`). `formulas.plans` has no portal form.
@@ -7489,11 +7490,11 @@ left out.
 **Blocks.** Which blocks a portal may draw is `audiences` of a block definition (`docs/BLOCKS.md`, "Blocks in
 the portal (track T20B)").
 
-**Tests.** K1 (`pnpm kpi:k1`) holds `packages/server/test/isolation/portal.test.ts` (two cases for each portal
-procedure) and `isolation/portal-data.test.ts` (the cases `T20B attack: ...`). K2 (`pnpm kpi:k2`) holds
+**Tests.** K1 (`pnpm kpi:k1`) holds `packages/server/test/isolation/portal.test.ts` (for each portal
+procedure the valid call, A's session on B's host, and B's ids in place of A's) and `isolation/portal-data.test.ts` (the cases `T20B attack: ...`). K2 (`pnpm kpi:k2`) holds
 `packages/permissions/test/matrix/portal.test.ts`, the policy of portal roles against a second model. The suite
 `portal:matrix` runs that file with the configuration, procedure and role-assignment tests of the track
-(`packages/config/test/portal-*.test.ts`, `config/test/server/portal-access.test.ts`,
+(`packages/config/test/portal-{audience,resolve}.test.ts`, `config/test/server/portal-access.test.ts`,
 `server/test/portal/{access,records,writes,files}.test.ts`, `server/test/procedures/portal-users-roles.test.ts`).
 The known and accepted risks are in `docs/THREAT_MODEL.md`, "Portal roles and data (track T20B)".
 
