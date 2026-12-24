@@ -311,6 +311,12 @@ explains each one in one line. Make each secret fresh, for example with
    - (from T07AS15) Claude, at go-live: `pnpm push:keys`, then store the keys: `VAPID_PUBLIC_KEY`,
      `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the client project and the
      worker.
+   - (from T15PS05, track T15P) Claude: to switch the tax provider on (needed once T15U posts US
+     invoices, not before a merge or a deployment), set `STRIPE_TAX_API_KEY` (the value per
+     `docs/ACCOUNTS.md`: the stored key) in the client project, the portal project and the worker,
+     and redeploy. Without the key everything starts, logs `tax provider off: STRIPE_TAX_API_KEY is
+     not set`, and every tax call answers `unavailable` (`key_missing`). `TAX_PROVIDER` may stay
+     unset (`stripe` on the hosting); `fake` is allowed on the hosted test, never in production.
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -834,6 +840,25 @@ run `pg_control_system()` on both sides (the two `psql` commands are in `docs/RU
 copy"). When neither side can, the proof that the URL is a copy is the weaker one.
    - Confirm: both commands print the same `system_identifier`, or both are refused and that is noted in
      `docs/DECISIONS.md`.
+9.T15P-1 (from T15PS05, track T15P) **Owner: the Stripe Connect platform profile.** The one part
+   only the owner can do: in the Stripe Dashboard, complete the Connect platform profile (business
+   details, accepting Connect's terms) for the platform account, so connected accounts can be
+   created. Tenants' own onboarding is a later track with the owner's mockups.
+   - Confirm: Connect shows the platform profile as complete.
+9.T15P-2 (from T15PS05, track T15P) **Claude: live Stripe Tax check.** Claude, with the Stripe
+   test-mode key already stored (`docs/ACCOUNTS.md`; never ask the owner for it), after 9.T15P-1:
+   turn on Stripe Tax in test mode with a California registration; create a test-mode connected
+   account registered for California; set `STRIPE_TAX_API_KEY` (the stored test key) and
+   `STRIPE_TAX_LIVE_ACCOUNT` (its `acct_...`), then run
+   `TAX_PROVIDER=stripe pnpm test:live tax-provider`. Skipped in the build because no key and no
+   connected account exist.
+   - Confirm: the command passes.
+9.T15P-3 (from T15PS06, track T15P) **Claude: check the Stripe Tax shapes.** What T15PS06 checked
+   against the installed SDK and what stays unverified (its `docs/DECISIONS.md` line, "T15PS06:
+   vendor check"), compared with Stripe's API reference (`docs.stripe.com/api/tax/calculations`,
+   `/tax/transactions`).
+   - Confirm: with 9.T15P-2, the address error, `not_collecting` and `txcd_00000000` are answered
+     as the driver maps them (`packages/server/src/adapters/tax-provider-stripe.ts`).
 
 ## 10. CI workflow
 

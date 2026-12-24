@@ -18,6 +18,8 @@ import { onTestFinished } from 'vitest';
 import { startCalendlyFake } from '../schedule/calendly-support.ts';
 import type { PrepareCall, ProcedureInputs } from './types.ts';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** The meeting rules of the world: 30-minute meetings every 30 minutes, every day, in UTC. */
 export const SCHEDULE_WORLD_RULES: schemas.ScheduleRulesInput = {
   timeZone: 'UTC',
@@ -35,7 +37,7 @@ export const SCHEDULE_WORLD_RULES: schemas.ScheduleRulesInput = {
   bufferBeforeMinutes: 0,
   bufferAfterMinutes: 0,
   minLeadHours: 0,
-  maxDaysAhead: 30,
+  maxDaysAhead: 14,
   maxPerDay: null,
 };
 
@@ -45,10 +47,31 @@ async function calendlyFakeForThisTest(): Promise<void> {
   onTestFinished(() => fake.close());
 }
 
-/** The first slot `schedule.slots` offers the caller now. */
+/**
+ * What the suite asks `schedule.slots` for: the free slots of one day, 7 to 13 days ahead, another
+ * day at every call. Never today's: the first slot offered from now on may start (at the next :00
+ * or :30) while the file still runs, and a meeting that has started is no longer upcoming, nor its
+ * slot free. Days 3 to 6 are those of the cases of isolation/schedule.test.ts. Another day each
+ * time because of the self-test's `policy` leak: every tenant then sees the meetings of all, and
+ * with all of them on one day there was no slot left, the world failed, and the cases of its file
+ * were skipped instead of naming the leak. From midnight: a search of one day ends with the day of
+ * its `from`, so one from this time of day found hardly a slot in the evening.
+ */
+export function slotsAhead(now = Date.now()): { from: string; days: number } {
+  const day = Math.floor(now / DAY_MS) + 7 + Math.floor(Math.random() * 7);
+  return { from: new Date(day * DAY_MS).toISOString(), days: 1 };
+}
+
+/** One of the slots offered and the one after it, picked at random for the same reason. */
+export function pickSlots<S>(slots: readonly S[]): [S | undefined, S | undefined] {
+  const at = Math.floor(Math.random() * Math.max(1, slots.length - 1));
+  return [slots[at], slots[at + 1]];
+}
+
+/** A slot `schedule.slots` offers the caller (`slotsAhead`). */
 async function freeSlot(call: PrepareCall): Promise<string> {
-  const res = (await call('schedule.slots', { days: 3 })) as { status: number; data?: unknown };
-  const slot = (res.data as { slots?: { id: string }[] } | undefined)?.slots?.[0];
+  const res = (await call('schedule.slots', slotsAhead())) as { status: number; data?: unknown };
+  const [slot] = pickSlots((res.data as { slots?: { id: string }[] } | undefined)?.slots ?? []);
   if (res.status !== 200 || !slot) {
     throw new Error(`schedule.slots answered ${res.status} without a free slot`);
   }

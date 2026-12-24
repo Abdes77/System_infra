@@ -51,6 +51,7 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+automations   -> (none)
 experiment-rules -> ads-signals
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
@@ -147,6 +148,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
   `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
+- `packages/automations` imports nothing and has no dependency; no package may import it yet; TSI1 lets
+  `server` import it.
 - `packages/experiment-rules` imports `@erp/ads-signals` only (`compareRates`, in `src/rates.ts`); no app and
   no package imports it yet, and its `test/imports.test.ts` keeps `src` to its own files and that one (track TAB7).
 - `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
@@ -8100,6 +8103,30 @@ Track T14E (design `docs/design/part-14.md`; sections 3.2, 3.3, 4.2, 4.3, 4.4, 1
 
 **Screens are deferred.** By the owner's rule of 9 December 2026 (no new UI until the mockups) the Company and Currencies pages, the currency select and converted amounts in the money input and the `convertMoney` setting of the blocks are not built; the data and procedures they call are, and `autobuild/UI_DEFERRED.md` lists the four rows. `docs/BLOCKS.md` is unchanged for the same reason.
 
+### The field type `legalEntity` (track T14F)
+
+Track T14F (design `docs/design/part-14.md` 4.5) lets a record point at one of the workspace's legal entities. It adds no table, migration, online step, procedure or feature key.
+
+**The type.** `legalEntity` is the eighteenth field type in `FIELD_TYPES` (`packages/records/src/contract.ts`), with the row of `user` and `orgUnit`: stored type `uuid`, class `id`, the id operators `eq`, `ne` and `in`, groupable. A value is the entity's id. `indexed` has effect for it: the record index keeps it in the column `v_id` (`store/index-entries.ts`). In formulas it has the type `user` (an id). `unique`, `autoNumber`, `onDelete` and `orgUnitDefault` on it are `invalid_setting`, `targetTypeId` is `invalid_target`.
+
+**The save** (`packages/records/src/store/entity-values.ts`, called by `store/write.ts`; `docs/contracts/records.md` §6.8, §6.9). `checkEntityValues` checks each value that is new, or differs from the stored one, against `tenant.legal_entities` in the write's own transaction: an id that names no entity of the tenant (another tenant's as a random one) is `unknown_entity`, an archived one is `archived_entity`. A value equal to the stored one is not checked, so a record keeps an entity archived after it was set. `create` calls it in `create.validate`, after `fillDefaultEntity`, validation and the org unit check; `update` calls it in `update.validate` and never fills. `fillDefaultEntity` gives an empty `required` field the tenant's default entity, on create only, also a field the creator may not write or see; a value sent for such a field is dropped first.
+
+**The one exemption in `authorize`.** `create.authorize` refuses (`ForbiddenError`) when a `required`, not numbered field is locked for the creator, unless every such field is a `legalEntity` field without a `defaultValue` (`givenByDefaultEntity`) and the tenant has a default entity. A field with a `defaultValue` still refuses, because its formula reads values the caller sent. A refused value that a default formula gave to a locked optional field is dropped with no issue (`withoutLockedEntityIssues` does the same for text that is no id); in a locked `required` field it is a `ForbiddenError`.
+
+**Without a default entity** nothing is filled: a creator who may write the empty `required` field gets `required`, and a create with a locked `required` field is `ForbiddenError`.
+
+**Names on paper and in workflow texts.** The browser's print draws a value with `printValue` and `entityText` (`packages/blocks/src/fields`); `loadPrintContext` of `@erp/runtime` asks `money.context` once, only when a company value is in a loaded record or list row, and without it the ids print. A value that names no company prints the catalog text `money:unknownEntity`. The server's print loader (`packages/server/src/print/load.ts`) reads the names of the tenant's entities with `entityNames` (`money/entity-names.ts`; an entity without a name of its own shows the workspace's name), for record values, report keys and formula values that are no person; its paper catalog text is `print:unknownEntity`, and a formula value that is neither a person nor a company keeps its id. In workflow texts and emails (`workflows/render.ts`) a `user` value that is no member is the company's name, else empty. A form that creates a record does not ask for a `required` company.
+
+**CSV** (`procedures/csv.ts`, `procedures/csv-import.ts`). A csv export writes the entity's code; an id without an entity row is written as it is. An import takes an id (a UUID, lower-cased) or a code (upper-cased) of the tenant's own entities; anything else is the row error `unknown_entity` and the row is not written. A cell of a field locked for the importer is left unread. The import in the request, its dry run and the job `records.import` resolve cells with the same function. The dry run also answers as the store does for the default fill, `archived_entity`, the default formula of a `legalEntity` field the importer may write, and a locked `required`, not numbered field of any type (`forbidden` without a field name). It does not evaluate the default formulas of other field types.
+
+The export reads the codes with the handle its rows came from (`readExport`: the reporting copy, or the database itself), so `asOf` counts that read. A scheduled import goes through the same job, so its cells are resolved the same way. An import that matches by a field resolves the cells before it looks a row up and compares it, so a row that names the company the record holds changes nothing, by code or by id. A `legalEntity` field is itself no match field: `matchFieldOf` answers `match_unusable`, indexed or not. A row that a run starting over finds overtaken by a later row of its match value is checked with the same entities and default formulas as a dry run; an archived company is then `archived_entity`, unless the record's newest changes (`store.history`, as the importer sees them) show that it held that company (`storedBefore`).
+
+**Feature key.** The type is not gated by `money.entities`: `builder.draftApply` accepts it. Design D14 gates procedures and editors, not stored behaviour, because a template upgrade may bring such a field to a tenant without the key. The builder's offered types leave it out for now.
+
+**For later parts.** A record type belongs to an entity through a `required` field of this type; a typed table of a later part keeps it as the column `legal_entity_id`. Number patterns per entity are T14N: `perFieldId` naming the type is still refused. A role rule by company (`entity in [...]`) filters rows but is not served by the record index, whose candidates from a read condition come only from `orgUnit` fields (`store/index-plan.ts`).
+
+**Screens are deferred.** The input and value widgets, the filter editor and group labels, the money currency of the chosen entity, the schema editor's option and the browser test are not built (`autobuild/UI_DEFERRED.md`, the T14F rows); screens that show the value show the id.
+
 ## LinkedIn ads wire (track TADL)
 
 Design `docs/design/part-41.md` sections 14.1, 14.2 and 11. The vendor's shapes, as read on 22 December
@@ -9015,6 +9042,121 @@ A role changes only when it has `customize`: it gets the allow-all rule for each
 ### Proof
 
 `packages/server/test/intake-setup/type-ops.expected.json` ties `setupOps` to the builder's editor: `expected.test.ts` there and `packages/builder/test/schema-editor/intake-type-ops.test.ts` read it, and neither writes it. When one fails, a rule changed on one side: change `setupOps`, the editor's functions and the file so that both tests agree. KIMP40 (`generated.test.ts`, 200 seeded set-ups) requires no role change beyond the rule above, no doubled field and no operation on a second run.
+
+## Tax-provider adapter (track T15P)
+
+Track T15P (design `docs/design/part-15.md`, R4; Q15.120 to Q15.125) built the one place that knows where US sales tax comes from. It is an adapter in `packages/server/src/adapters/`, with no tenant data, no table and no screen. T15U, the next track, calls it from invoicing. The adapter never sees a tenant id: it receives the tenant's connected Stripe account id (`acct_...`) and figures, and it logs nothing.
+
+**Files** (`packages/server/src/adapters/`, all exported from `index.ts`).
+
+- `tax-provider.ts`: the contract, the input checks, `reversedLineTax`, `normalizeTaxRate` and the pure rule `taxProviderChoice`.
+- `tax-provider-fake.ts` with `fixtures/tax-provider-fake.json`: the fake driver and its invented fixture.
+- `tax-provider-stripe.ts`: the Stripe Tax driver.
+- `tax-provider-choice.ts`: `taxProviderAdapter`, `assertTaxProviderConfig` and `setTaxProviderForTests`.
+- `tax-provider.type-cases.ts`: eight `@ts-expect-error` lines that pin the types.
+
+**The contract.** `TaxProvider` has `provider` (`stripe_tax` or `fake`) and three calls: `calculate(account, TaxCalcRequest)` answers `TaxCalcAnswer`; `recordTransaction(account, { calculationId, reference })` and `reverseTransaction(account, { transactionId, reference, lines? })` answer `{ ok: true, transactionId }`. Every call answers a value and never throws. A failure is `TaxProviderFailure`: `{ ok: false, kind, detail }`. The four kinds, and what the caller does with each:
+
+| Kind | Meaning | What the caller does |
+| --- | --- | --- |
+| `unavailable` | the provider cannot answer now: network, timeout, 401 (wrong or rotated platform key), 429, 5xx, 409, a body that is not JSON (`bad_json`), a missing or invalid key | retry later: the invoice stays a draft and T15U's job retries it; nothing is posted with a guessed rate |
+| `invalid_address` | the provider cannot place the address (Stripe `customer_tax_location_invalid`) | ask for a corrected address; retrying gives the same answer |
+| `not_registered` | the account does not collect tax where the address is (Stripe `stripe_tax_inactive` on a 4xx, or only `not_collecting` entries on a taxable line) | the tenant must register or switch Stripe Tax on; not retried |
+| `rejected` | the call or the answer is wrong for good: `bad_input`, `unreadable_answer` (JSON of the wrong shape), `reference_reused`, `already_reversed`, other 4xx | a fault to look at; retrying gives the same answer |
+
+The `detail` starts with a stable word (`bad_input`, `unreadable_answer`, `bad_json`, `key_missing`, `key_invalid`, `http_<status>`, `too_many_pages`, `egress_failed`, `fake_store_failed`, `reference_reused`), may add a ` (<type>/<code>)` suffix of short `[a-z_]` words from Stripe's error, and never holds an address, a key, an id or Stripe's message.
+
+**Input checks.** Before any call each driver runs `taxAccountProblem`, `taxRequestProblem`, `taxRecordProblem` or `taxReverseProblem`; the first problem found gives `rejected` with `bad_input: <field> must be <rule>` (the field and the rule only). A request has 1 to `TAX_MAX_LINES` (100) lines. `normalizeTaxRate` turns a decimal percent into a canonical text ("06.50" to "6.5", above 100 refused). `reversedLineTax(lineTax, amount, lineAmount)` is the tax of a partial reversal: `lineTax x amount / lineAmount` rounded half away from zero (`roundHalfAway` of `@erp/money`), exact beyond 2^53; it throws a `RangeError` on a bad figure. The fake and the Stripe driver both use it.
+
+**The choice.** `taxProviderAdapter(env)` returns the driver. `TAX_PROVIDER` is `stripe` or `fake` (trimmed, case-sensitive; any other value throws). Unset is fail-safe: `fake` only when APP_ENV is development or test, `stripe` otherwise. `fake` is refused (the adapter and `assertTaxProviderConfig` throw) when APP_ENV or VERCEL_ENV is `production`, also with APP_ENV unset. A Vercel preview or production deployment with `TAX_PROVIDER` unset gets `stripe` whatever APP_ENV says, so a preview falls to Stripe. `assertTaxProviderConfig()` refuses to start a process with a wrong setting (an invalid value, `fake` in production, `stripe` with a `STRIPE_TAX_API_KEY` that holds a space or control character); its messages name the variable and never a value. With `stripe` and no key the process starts, logs the one line `tax provider off: STRIPE_TAX_API_KEY is not set`, and the provider is off: the Stripe driver answers every call `unavailable` (`key_missing`) before anything is sent, and never falls back to the fake (`autobuild/COORDINATION.md`, section 7). It runs in five places, each after the checks already there: `apps/client/server/index.ts`, `apps/portal/server/index.ts`, `apps/client/server/hosted.ts` and `apps/portal/server/hosted.ts` (at module load) and `apps/worker/src/main.ts`. The admin API posts no invoice and does not run it. `setTaxProviderForTests(p)` replaces the driver in tests; it is refused unless APP_ENV is `test` (and with VERCEL_ENV `production`) and does not affect `assertTaxProviderConfig`.
+
+**The fake.** `fakeTaxProvider(opts)` serves local work and tests with no network. Its figures come from `fixtures/tax-provider-fake.json`, which says it is invented (CA, NY, WA, TX; no tax data): the state rate plus the county, city and district of the longest matching postal-code prefix, each entry's tax `amount x rate / 100` rounded half away from zero on BigInt. The store is a folder per account under `FAKE_TAX_DIR` (default `.tmp/tax-provider`) with `calc/`, `refs/` and `tx/`; a reference is claimed by an exclusive hard link, so repeats and races give one transaction id. Switches make it fail on purpose: the instance's `unavailable` and `unavailable_n`, and the folder's `switches.json` (`{ "unavailable": true }` or `{ "unavailable_n": 2 }`, one marker per failure under `.switches-used/`). Registrations are per account (`acct_fakeWestCoast01` collects in CA and WA, `acct_fakeEastCoast01` in NY; any other account collects in the fixture's `default` states); `not_registered` is decided on the address alone. The tax date must lie within 31 days either side of today (UTC); a calculation expires 90 days after it is made. `txcd_00000000` is nontaxable (the fixture refuses to load if it lists it as exempt). Every breakdown entry has `code` null and `region` the state code.
+
+**The Stripe driver.** `stripeTaxProvider(options)` (and `stripeTaxCalculator` for calculations only) makes three posts and two line-item reads, all through `egress` (the outgoing-call gate, policy without redirects), never through the `stripe` SDK: `POST /v1/tax/calculations`, `GET /v1/tax/calculations/{id}/line_items`, `POST /v1/tax/transactions/create_from_calculation`, `POST /v1/tax/transactions/create_reversal` and, for a partial reversal, `GET /v1/tax/transactions/{id}/line_items`. `STRIPE_TAX_API_KEY` is the platform's key and reaches the gate only as the secret `stripe_tax_key` (`Authorization: Bearer {{secret:stripe_tax_key}}`). The tenant's connected account goes only into the `Stripe-Account` header. `Idempotency-Key` is on the two transaction posts only: `erp-tax-record-<reference>` and `erp-tax-reverse-<reference>`; a calculation has no key and the line-item reads have none. `Stripe-Version` is `2026-11-18.endive`. Each call has a 10 s timeout, and a read follows at most 10 pages (`too_many_pages` is `unavailable`). The mapping: a 200 body is read field by field (safe integers, exact sums, tax at least 0), anything else in it is `unreadable_answer`; `tax_date` is sent as 12:00 UTC of the day; a line's `amount` is its total; a nontaxable line (`txcd_00000000`) is never `not_registered`; 400 `customer_tax_location_invalid` is `invalid_address`; 400 `idempotency_error` is `reference_reused`. A partial reversal reads the original transaction's lines first and sends the tax from `reversedLineTax`.
+
+**What it logs.** Nothing. Neither driver writes a console line, an audit row or a call record of its own; the key, the address and the account appear in no detail, error or log (the leak test of `tax-provider-stripe.test.ts` checks this).
+
+**Limits a caller must know.** At most 100 lines per request. The tax date at most 31 days away from today. Stripe forgets an `Idempotency-Key` after about a day and a transaction `reference` must be unique, so a retry of `recordTransaction` or `reverseTransaction` more than a day after the first call is answered `rejected`, not with the first id: T15U's retry must run within that day or keep the transaction id. References must be unique across tenants (built from a `newId()`), since the key holds the reference and not the account. A full reversal after a partial one is refused (`already_reversed`).
+
+**Tests and the measure.** `packages/server/test/adapters/tax-provider.test.ts` (the contract, the choice, the fake and the shared cases on both drivers), `tax-provider-stripe.test.ts`, `tax-provider-config.test.ts` and the recorded answers in `fixtures/stripe-tax/`. `tax-provider-cases.ts` holds the 17 shared cases that both drivers must pass. KTP1 (`node autobuild/steps/t15p-cases.mjs ktp1`) reads 17 cases on the fake, 17 on the Stripe driver, 113 driver tests, 0 failed, and the leak test passed. The live check `TAX_PROVIDER=stripe pnpm test:live tax-provider` needs a key and is on `docs/HUMAN_TODO.md` (9.T15P-2).
+
+## Automations with versions (track TSI0)
+
+The design is `docs/design/part-44.md`. `packages/automations` (`@erp/automations`) is the pure arithmetic of
+the guards around automations that a program improves: what a version may hold, which act is allowed, which
+version a unit gets, when a version goes back and when a trial goes on. It has no clock, no chance and no
+input of its own: every time and every total is handed in, and the only draw it makes (`tenantOrder`) follows
+from the trial's id. It has no dependency and `src` imports only its own files (`test/pure.test.ts`). No app
+and no package uses it yet. No table, procedure, job, feature key or screen.
+
+The files of `src`: `index.ts` (the 17 exports and the types, by name), `contract.ts` (the types; with the
+cases it is what later tracks may take as fixed), `define.ts`, `content.ts`, `text.ts` (checks of one text),
+`currencies.ts` (ISO 4217), `limits.ts`, `choose.ts`, `harm.ts`, `split.ts`, `tenants.ts`, `student.ts`
+(Student's t, log gamma), `return.ts`, `stages.ts`, `order.ts`.
+
+| Export | Question | The caller hands in | The rule that decides |
+| --- | --- | --- | --- |
+| `defineAutomation` | Is this definition sound? | the definition | answers a deeply frozen copy, or throws: parts, acts, limits, figures and the base are checked; a `never` needs `why` and a fixed value |
+| `checkContent` | May a version hold this? | definition, anything | every part by its kind, no unknown part, no links, addresses, amounts, markup or hidden characters in texts, at most 64 KB; never throws |
+| `differences` | What changed between two versions? | two contents | one entry per part that differs; throws when the parts are not the same |
+| `mayAct` | May this act happen? | definition, staff limits, the act and its facts | every limit of the act; the worst refusal wins: `never`, `fact_missing`, `output`, `most`; an act not listed is refused |
+| `drawOpen` | May a unit be drawn now? | state, takes part, limits revision, hash of the own base | a trial that gives the new version out (not frozen, watcher heard, same revision and code) and, in stages 1 to 3, not `full` |
+| `choose` | Which version does this run use? | definition, state, the same as `drawOpen`, the unit's arm, a remembered state | the arm's version if it may run and can be read, else the old one, the version before or the own base; never a refused or returned one; `counted` says whether its failures count |
+| `harm` | Is the new version worse in a figure of cases? | totals per stage and version, mean from before, type, better | the lower end of a confidence sequence is above 0, with 50 finished units and 30 of the rarer outcome per version (grades: 50 units) |
+| `harmOfTenants` | Did tenants on the new version fare worse? | the changes of both arms, better | one-sided Welch test at 0.01, from 15 tenants per side |
+| `tenantsOnNew` | How many tenants are on the new version? | stage, number of tenants | 5; 15 % rounded up; half rounded down; all but `max(20, 10 % rounded up)`; never more than there are |
+| `splitByChance` | Could chance alone split the failures like this? | units of new and old, share of the new | binomial probability of at least that many on the new version |
+| `splitLeast` | From how many new failures on does it go back? | share | a table for 0 to 200 old failures: the least number with `splitByChance` at most 0.001, never under 3 |
+| `shouldReturn` | Does this version go back, and why? | `ReturnFacts` of one version | in this order: touched limit, split of failures, `most` or a quiet ending, burst or own switches of several tenants, worse figure; a second burst within 96 hours answers `elsewhere` |
+| `burstLeast` | How many failing units in 10 minutes are a burst? | worst 10 minutes, days of history, the value of the day before | `max(10, min(3 × highest, 1.5 × yesterday rounded up))`; `null` below 7 days |
+| `nextStep` | Does the trial go on, wait or end? | `StageFacts` of the trial | frozen or a worse figure: stay; else the stage's time, totals read within 30 minutes and enough units of an early figure; stage 3 needs the verdict; ends after 90 days (tenants 150) |
+| `stageMost` | How many units may stage 1 give the new version? | the early figure, its mean and part not zero | `1.2 × 30 / rarer part`, from 60 to 360; grades 360; `null` when it would need more |
+| `STAGES` | What is each stage? | nothing | shares 5, 15, 50, 90 %; most units; least hours for cases and for tenants |
+| `tenantOrder` | In which order do tenants move? | trial id, tenant ids, the first | a shuffle seeded by the trial id; the same on every machine |
+
+What the package cannot see, the caller does:
+
+- Hand `mayAct` only definitions that went through `defineAutomation`. Refuse every act while no list of staff
+  limits is known: `mayAct` still passes an act whose limits are all in code.
+- Hand in a remembered state only when the state could not be read, and only when it is at most 5 minutes old.
+  `choose` does not check its age.
+- Draw the arm. Draw only when `drawOpen` is true and `choose` with the arm `new` answers `counted: true`.
+- Ask `shouldReturn` twice while a trial is in stage 1 to 3: for the candidate with its stage, and for the
+  version in use with `stage: null`.
+- Count different units, not runs. In a burst, leave out the tenant with the most failing units, unless only one
+  tenant uses the automation. Switch a single broken tenant to the base, and count those switches.
+- Close the draw of a grade at 60 pairs that are there to be graded.
+- Tenants as units: the arm is `place < tenantsOnNew(stage, tenants)`; the change is `(after − before) / before`.
+  A tenant whose `before` is zero and tenant number one are not handed in. A leaver counts with the worst change
+  at the end of the stage it left and has no arm later. Changes are stored once, at the end of a stage.
+- Keep both lines of defence: the call that reports a problem decides at once (in SQL, the split with the table
+  of `splitLeast`, which ends at 200 old failures), and a tick asks `shouldReturn` over all totals.
+- A version given but not counted (the other one cannot be read) sends no failures to the split, only touches.
+- In stage 4 a unit of the old arm gets the stored old version also when it is code of another build.
+
+What may change: `RARER_LEAST` (the 30 in `harm.ts`) only upwards; the `a` of the bound (0.05 / 4) stays; the
+cases in `test/cases` are the specification, so a change of behaviour is a change of a case first. The order of
+`tenantOrder` for one id must not change while a trial runs.
+
+How it is proven:
+
+- Cases (`test/cases/*.json`, worked out by hand before the code) and property tests, one file per part of `src`.
+- KSI 1: 100,000 generated histories, the eight rules of design 5.7 checked after every event, 0 broken
+  (rule 6 only as far as it is pure). Eight planted faults are all found: `choose` picks a returned version;
+  `mayAct` reads the first limit only; `choose` does not check contents; watcher and freeze are ignored; the
+  tick moves twice; the 96 hours are ignored; the old side is counted while the draw is closed; the burst is
+  measured against the mean.
+- KSI 2: simulated wrong returns and misses, readings in `autobuild/kpi.json`. The target is missed in 105 of
+  484 cells, each with its number in `tools/kpi/automations-kernel/misses.json`:
+  - one count above 3.5 % in busy traffic (60,000 units each in stages 3 and 4): 75 cells, worst 5.7 %;
+  - all causes above 15 % in busy traffic: 21 cells, worst 19.7 %;
+  - a halved result found in 84.4 % (target 95 %): 1 cell, 5 % two points lower, quiet traffic;
+  - a breakdown not sent back within 15 minutes (median): 8 cells, seven with a peak hour and one with 2
+    tenants, worst 96 minutes.
+
+Commands: `pnpm exec vitest run packages/automations tools/kpi/test/automations-kernel.test.ts`;
+`node tools/kpi/automations-kernel.mjs --gate-known` (`--gate` accepts no miss; `--plant all --gate` for the
+planted faults; `--record` writes the readings).
 
 ## The door to the advertising platforms (track TADH)
 
