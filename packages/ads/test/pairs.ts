@@ -1,6 +1,6 @@
 // Q41.108, the property over generated pairs: an old plan is applied, somebody disturbs what exists,
 // and a new plan comes. Applying the difference (`apply.ts`) leaves no difference. The 2,000 pairs are
-// ten seeds of 200 in two files, `diff-apply*.test.ts`, because one file runs on one processor.
+// ten seeds of 200 in `diff-create.test.ts`.
 import * as fc from 'fast-check';
 import { expect } from 'vitest';
 import { adContentHash, planPath } from '../src/change.ts';

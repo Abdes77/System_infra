@@ -1,5 +1,7 @@
 // @vitest-environment node
-// Q41.108, the creating half of `planChanges`: what the plan has and the accounts do not.
+// Q41.108: the creating half of `planChanges`, what the plan has and the accounts do not; and applied twice,
+// `planChanges` gives nothing. What is proven of that stands in `pairs.ts`.
+
 import { createHash } from 'node:crypto';
 import { canonicalJson } from '@erp/workflow/canonical';
 import * as fc from 'fast-check';
@@ -17,6 +19,8 @@ import {
   type PlanCampaign,
   planChanges,
 } from '../src/index.ts';
+import { applyChanges } from './apply.ts';
+import { expectWorth, pairs, provePairs } from './pairs.ts';
 import {
   aCampaign,
   aContext,
@@ -610,3 +614,52 @@ describe('planChanges, generated plans', () => {
     );
   });
 });
+
+describe('planChanges, an old plan applied and disturbed, and a new plan', () => {
+  const seen = new Map<string, number>();
+  it.each([1, 2, 3])('applying the changes leaves none (seed %i)', async (seed) => {
+    await provePairs(seed, seen);
+  });
+
+  it('came past every reason and every problem', () => {
+    expectWorth(seen);
+  });
+
+  it('takes plans that `checkPlan` accepts', async () => {
+    const property = fc.property(pairs, ({ next }) => {
+      const { problems } = checkPlan(next, aContext());
+      expectEqual(
+        problems.filter(({ severity }) => severity === 'error'),
+        [],
+      );
+    });
+    await fc.assert(property, { seed: 1, numRuns: 200 });
+  });
+
+  it('applies a plan to nothing as `liveOf` says that it runs', async () => {
+    const plain = ({ kind, planKey, marker, status, dailyMinor, endDay }: LiveObject) =>
+      canonicalJson({ kind, planKey, marker, status, dailyMinor, endDay });
+    const endDays = Object.fromEntries(aContext().accounts.map(({ id }) => [id, '2027-02-14']));
+    const property = fc.property(generatedPlan, (plan) => {
+      const { changes } = planChanges({ planId: 'plan-1', version: 1, plan, live: [], endDays });
+      const made = applyChanges([], changes);
+      expect(made.map(plain).sort()).toEqual(liveOf(plan).map(plain).sort());
+    });
+    await fc.assert(property, { seed: 1, numRuns: 50 });
+  });
+});
+
+// each of the two groups comes past everything by itself
+describe.each([[[4, 5, 6, 7]], [[8, 9, 10]]])(
+  'planChanges, an old plan applied and disturbed, and a new plan, seeds %j',
+  (seeds) => {
+    const seen = new Map<string, number>();
+    it.each(seeds)('applying the changes leaves none (seed %i)', async (seed) => {
+      await provePairs(seed, seen);
+    });
+
+    it('came past every reason and every problem', () => {
+      expectWorth(seen);
+    });
+  },
+);

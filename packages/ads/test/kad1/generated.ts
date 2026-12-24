@@ -1,5 +1,5 @@
-// The 500 generated histories and the kept cases that `pnpm test` plays (Q41.131), in four files, because a file runs
-// on one processor. Every history is checked against the platform's truth (`checks.ts`), and the stand-in keeps its
+// The 500 generated histories and the kept cases that `pnpm test` plays (Q41.131), in four parts that each come
+// past everything by themselves. Every history is checked against the platform's truth (`checks.ts`), and the stand-in keeps its
 // own duties in all of them: it never asks for that truth, and sends nothing older than 60 minutes.
 import { readdirSync, readFileSync } from 'node:fs';
 import * as fc from 'fast-check';
@@ -12,10 +12,12 @@ import { isFault, planted } from './plant.ts';
 import { countHistory, noCounts } from './shares.ts';
 
 const HOUR = 3_600_000;
-const FILES = 4;
+const PARTS = 4;
 const EACH = 21;
-/** Of one file: 5 x 21 and 20 histories. */
-const OF_FILE = 125;
+/** Of one part: 5 x 21 and 20 histories. */
+const OF_PART = 125;
+/** The histories of a seed in three tests, so that none takes long: from the first, the 8th and the 15th on. */
+const FROM = [0, 7, 14];
 
 /** The platform as the server sees it: nobody tells it what was really spent. */
 const withoutTruth = (simulated: SimPlatform): SimPlatform => ({
@@ -59,10 +61,10 @@ export const keptCases = (): KeptCase[] =>
     .sort()
     .map((file) => JSON.parse(readFileSync(new URL(file, folder), 'utf8')) as KeptCase);
 
-/** The part of one of the four files, 0 to 3. */
+/** One of the four parts, 0 to 3. */
 export function holdsInPart(part: number): void {
   describe('the kept cases', () => {
-    const cases = keptCases().filter((_, n) => n % FILES === part);
+    const cases = keptCases().filter((_, n) => n % PARTS === part);
 
     it.each(cases)('$name', ({ history: one, plant }) => {
       allHolds(one);
@@ -74,27 +76,29 @@ export function holdsInPart(part: number): void {
 
   describe('generated histories', () => {
     const counts = noCounts();
-    const seeds = [1, 2, 3, 4, 5, 6].map((n) => 6 * part + n);
+    const seeds = [1, 2, 3, 4, 5, 6].flatMap((n) => FROM.map((from) => [6 * part + n, from]));
 
-    it.each(seeds)('nothing is spent past a limit, seed %i', async (seed) => {
-      const numRuns = seed % 6 === 0 ? OF_FILE - 5 * EACH : EACH;
+    it.each(seeds)('nothing is spent past a limit, seed %i from %i on', async (seed, from) => {
+      const ofSeed = seed % 6 === 0 ? OF_PART - 5 * EACH : EACH;
+      const numRuns = Math.min(7, ofSeed - from);
       const before = counts.histories;
       await fc.assert(
         fc.property(history, (one) => countHistory(counts, one, allHolds(one))),
-        { seed, numRuns },
+        // the path is where among the histories of the seed it begins
+        { seed, path: String(from), numRuns },
       );
       expect(counts.histories - before).toBe(numRuns);
     });
 
     it('were looked at, with a watchdog and without one, and raises were allowed and refused', () => {
-      expect(counts.histories).toBe(OF_FILE);
-      expect(counts.moments).toBeGreaterThan(300 * OF_FILE);
-      expect(counts.months).toBeGreaterThan(3 * OF_FILE);
-      expect(counts.asked).toBeGreaterThan(OF_FILE);
-      expect(counts.watchdogHistories).toBeGreaterThan(0.35 * OF_FILE);
-      expect(counts.watchdogHistories).toBeLessThan(0.65 * OF_FILE);
-      expect(counts.raiseAllowed).toBeGreaterThan(0.8 * OF_FILE);
-      expect(counts.raiseRefused).toBeGreaterThan(0.5 * OF_FILE);
+      expect(counts.histories).toBe(OF_PART);
+      expect(counts.moments).toBeGreaterThan(300 * OF_PART);
+      expect(counts.months).toBeGreaterThan(3 * OF_PART);
+      expect(counts.asked).toBeGreaterThan(OF_PART);
+      expect(counts.watchdogHistories).toBeGreaterThan(0.35 * OF_PART);
+      expect(counts.watchdogHistories).toBeLessThan(0.65 * OF_PART);
+      expect(counts.raiseAllowed).toBeGreaterThan(0.8 * OF_PART);
+      expect(counts.raiseRefused).toBeGreaterThan(0.5 * OF_PART);
       expect(counts.nearLimit).toBeGreaterThan(0);
       // a month above its limit has a cause that no guard could prevent
       expect(counts.overLimitCauses.not_explained).toBe(0);

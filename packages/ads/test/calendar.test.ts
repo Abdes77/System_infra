@@ -99,6 +99,8 @@ describe('days the clock makes odd', () => {
       '2010-11-07',
     ]);
     expect(differences(instants, zone)).toEqual([]);
+    // the last day asked for says nothing of the minutes before the clock was put back
+    expect(differences(instants.reverse(), zone)).toEqual([]);
   });
 
   it('days of 23, 24 and 25 hours', () => {
@@ -174,6 +176,25 @@ describe('what is kept in memory', () => {
     expect(asked(() => calendar.dayStart(days[1] as string, zone))).toBe(0);
     expect(asked(() => calendar.dayStart(days[0] as string, zone))).toBeGreaterThan(0);
     expect(starts()).toEqual(first);
+  });
+
+  it('takes an offset that comes back a week later for no steady one, in any order', async () => {
+    // Recife, 2000: -3, from 8 October 03:00 UTC on -2, from the 15th 02:00 UTC on -3 again. No two changes of any
+    // zone are nearer to each other. The 8th begins at 01:00, and the 15th
+    // when midnight comes again, an hour after the clock was put back from it
+    const starts = Object.entries({
+      '2000-10-07': '2000-10-07T03:00:00.000Z',
+      '2000-10-16': '2000-10-16T03:00:00.000Z',
+      '2000-10-11': '2000-10-11T02:00:00.000Z',
+      '2000-10-08': '2000-10-08T03:00:00.000Z',
+      '2000-10-15': '2000-10-15T03:00:00.000Z',
+    });
+    for (const order of [starts, [...starts].reverse()]) {
+      const calendar = await emptyCalendar();
+      for (const [day, start] of order) {
+        expect(iso(calendar.dayStart(day, 'America/Recife')), day).toBe(start);
+      }
+    }
   });
 
   it('holds 64 zones, and a zone that had to go comes out the same', async () => {

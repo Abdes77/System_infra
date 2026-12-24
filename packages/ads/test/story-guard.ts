@@ -5,6 +5,7 @@ import { addDays, dayStart, firstDay, localDayAt, monthOf } from '../src/calenda
 import type { ChangeAction } from '../src/change.ts';
 import type { GuardAccount, GuardInput, GuardItem, GuardVerdict } from '../src/guard.ts';
 import { itemAfter } from '../src/item.ts';
+import { addRow, copyOf } from './day-rows.ts';
 import { changeOf } from './guard-inputs.ts';
 import { chance, type now as is } from './month-inputs.ts';
 import { iso } from './spend-items.ts';
@@ -42,15 +43,14 @@ const inForce = ({ status, dailyMinor, endDay }: GuardItem, day: string): number
 /** It goes on as it is up to `last`, that day included. */
 function runTo(one: Kept, last: string): void {
   if (one.seen >= last) return;
-  const rows = new Map(one.item.days.map(({ day, maxMinor }) => [day, maxMinor]));
+  const days = copyOf(one.item.days);
   while (one.seen < last) {
     one.seen = addDays(one.seen, 1);
     const minor = inForce(one.item, one.seen);
     one.ran.set(one.seen, Math.max(one.ran.get(one.seen) ?? 0, minor));
-    if (minor > 0) rows.set(one.seen, Math.max(rows.get(one.seen) ?? 0, minor));
+    if (minor > 0) addRow(days, one.seen, minor);
   }
-  const days = [...rows].map(([day, maxMinor]) => ({ day, maxMinor }));
-  one.item = { ...one.item, days: days.sort((a, b) => (a.day < b.day ? -1 : 1)) };
+  one.item = { ...one.item, days };
 }
 
 /** The change is sent: until it works, up to an hour later, the old budget or the new one is in force. */

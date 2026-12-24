@@ -262,9 +262,14 @@ const PAUSED_BY = {
 const now = (object: SimObject): LiveObject =>
   (object.versions.at(-1) as SimObject['versions'][number]).shown;
 
+/** The last instant read: what is asked at one moment is asked with one text. It changes the speed, no result. */
+let lastRead: { at: string; ms: number } | null = null;
+
 function instant(at: string): number {
+  if (lastRead !== null && at === lastRead.at) return lastRead.ms;
   const ms = Date.parse(at);
   if (Number.isNaN(ms)) throw new RangeError(`not an instant: ${at}`);
+  if (typeof at === 'string') lastRead = { at, ms };
   return ms;
 }
 

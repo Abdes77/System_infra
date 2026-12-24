@@ -117,6 +117,35 @@ function changed(item: GuardItem, action: ChangeAction): GuardItem | null {
   }
 }
 
+type DayRows = GuardItem['days'];
+
+/** The days are texts in order and none stands twice, as `itemAfter` keeps them. */
+function areInOrder(rows: DayRows): boolean {
+  let before = '';
+  for (const { day } of rows) {
+    if (typeof day !== 'string' || !(before < day)) return false;
+    before = day;
+  }
+  return true;
+}
+
+/** Rows of its own, in the order they come; of two rows of one day the last one counts, in the place of the first. */
+function ownRows(days: DayRows, isInOrder: boolean): DayRows {
+  if (isInOrder) return days.map(({ day, maxMinor }) => ({ day, maxMinor }));
+  const byDay = new Map(days.map(({ day, maxMinor }) => [day, maxMinor]));
+  return [...byDay].map(([day, maxMinor]) => ({ day, maxMinor }));
+}
+
+/** The row of a day; in order it is one of the last, and none stands before an earlier day. */
+function rowOf(rows: DayRows, day: string, isInOrder: boolean): DayRows[number] | undefined {
+  for (let n = rows.length - 1; n >= 0; n -= 1) {
+    const row = rows[n] as DayRows[number];
+    if (row.day === day) return row;
+    if (isInOrder && row.day < day) return undefined;
+  }
+  return undefined;
+}
+
 /** The budget in force; 0 when the item is not active or its budget is not known. */
 function inForce(item: GuardItem): number {
   return item.status === 'active' ? (item.dailyMinor ?? 0) : 0;
@@ -147,20 +176,24 @@ export function itemAfter(
   let last = localDayAt(confirmed + rule.effectMinutes * MINUTE_MS, at.timeZone);
   if (last < first) last = first;
 
-  const rows = new Map(item.days.map(({ day, maxMinor }) => [day, maxMinor]));
-  const rowOfLast = rows.get(last) ?? 0;
+  let isInOrder = areInOrder(item.days);
+  const rows = ownRows(item.days, isInOrder);
+  const rowOfLast = rowOf(rows, last, isInOrder)?.maxMinor ?? 0;
   const isBudget = action.kind === 'set_budget';
   const highest = Math.max(inForce(item), inForce(after));
   // a pause may not work yet: then the new budget counts for a day on which the item ran
   const afterRun =
     isBudget && item.status !== 'active' ? Math.max(highest, action.toMinor) : highest;
   for (let day = first; day <= last; day = addDays(day, 1)) {
-    const row = rows.get(day) ?? 0;
-    rows.set(day, Math.max(row, row > 0 ? afterRun : highest));
+    const known = rowOf(rows, day, isInOrder);
+    const row = known?.maxMinor ?? 0;
+    const maxMinor = Math.max(row, row > 0 ? afterRun : highest);
+    if (known === undefined) {
+      isInOrder &&= rows.length === 0 || (rows.at(-1) as DayRows[number]).day < day;
+      rows.push({ day, maxMinor });
+    } else known.maxMinor = maxMinor;
   }
-  after.days = [...rows]
-    .map(([day, maxMinor]) => ({ day, maxMinor }))
-    .sort((a, b) => (a.day < b.day ? -1 : 1));
+  after.days = isInOrder ? rows : rows.sort((a, b) => (a.day < b.day ? -1 : 1));
 
   if (isBudget) {
     const kept = item.edits.filter((edit) => confirmed - instantOf(edit) <= DAY_MS);

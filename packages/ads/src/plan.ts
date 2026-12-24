@@ -350,36 +350,54 @@ const problem = (code: PlanProblemCode, path: string): PlanProblem => ({
   params: {},
 });
 
+/** A schema as `shapePaths` walks it: what kind it is does not have to be asked again at every value. */
+type Shape =
+  | { kind: 'list'; entry: Shape; min: number; max: number }
+  | { kind: 'members'; members: { name: string; step: string; shape: Shape }[]; names: Set<string> }
+  | { kind: 'leaf'; schema: z.ZodType };
+
+function shapeOf(schema: unknown): Shape {
+  if (schema instanceof z.ZodArray) {
+    const { min, max } = LIMITS.get(schema) ?? { min: 0, max: Number.POSITIVE_INFINITY };
+    return { kind: 'list', entry: shapeOf(schema.element), min, max };
+  }
+  if (schema instanceof z.ZodObject) {
+    const members = Object.entries(schema.shape).map(([name, member]) => {
+      return { name, step: pointer([name]), shape: shapeOf(member) };
+    });
+    return { kind: 'members', members, names: new Set(members.map(({ name }) => name)) };
+  }
+  return { kind: 'leaf', schema: schema as z.ZodType };
+}
+const PLAN_SHAPE = shapeOf(planSchema);
+
 /**
  * The paths where parsed JSON does not have the shape, in the order of the plan, each once. Not from
  * Zod's own issues: Zod hands the issues of a member on as the arguments of one call, which throws a
  * `RangeError` from about 120,000 of them, and it does not look into a list that is too long.
  */
-function shapePaths(schema: unknown, value: unknown, path = '', paths: string[] = []): string[] {
-  if (schema instanceof z.ZodArray) {
+function shapePaths(shape: Shape, value: unknown, path = '', paths: string[] = []): string[] {
+  if (shape.kind === 'list') {
     if (!Array.isArray(value)) {
       paths.push(path);
       return paths;
     }
-    const limits = LIMITS.get(schema);
-    if (limits && (value.length < limits.min || value.length > limits.max)) paths.push(path);
-    for (const [i, entry] of value.entries()) {
-      shapePaths(schema.element, entry, path + pointer([i]), paths);
-    }
-  } else if (schema instanceof z.ZodObject) {
+    if (value.length < shape.min || value.length > shape.max) paths.push(path);
+    for (const [i, entry] of value.entries()) shapePaths(shape.entry, entry, `${path}/${i}`, paths);
+  } else if (shape.kind === 'members') {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
       paths.push(path);
       return paths;
     }
     const members = value as Record<string, unknown>;
-    for (const [name, member] of Object.entries(schema.shape)) {
-      const at = path + pointer([name]);
+    for (const { name, step, shape: member } of shape.members) {
+      const at = path + step;
       if (Object.hasOwn(members, name)) shapePaths(member, members[name], at, paths);
       else paths.push(at);
     }
-    const unknown = Object.keys(members).filter((name) => !Object.hasOwn(schema.shape, name));
+    const unknown = Object.keys(members).filter((name) => !shape.names.has(name));
     for (const name of unknown.sort()) paths.push(path + pointer([name]));
-  } else if (!(schema as z.ZodType).safeParse(value).success) {
+  } else if (!shape.schema.safeParse(value).success) {
     paths.push(path);
   }
   return paths;
@@ -400,7 +418,7 @@ function readPlan(value: unknown): { plan: AdPlan } | { plan: null; problems: Pl
     return { plan: null, problems: [problem('too_large', '')] };
   }
   const data: unknown = JSON.parse(json);
-  const paths = shapePaths(planSchema, data);
+  const paths = shapePaths(PLAN_SHAPE, data);
   if (paths.length > 0)
     return { plan: null, problems: paths.map((path) => problem('shape', path)) };
   const read = planSchema.safeParse(data);

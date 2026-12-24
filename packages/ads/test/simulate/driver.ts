@@ -5,10 +5,11 @@ import type { AdsPlatform, Change, ChangeAction, PlanCampaign } from '../../src/
 import { CAPABILITIES } from '../../src/index.ts';
 import type { WorldExtra } from '../../src/simulate/world.ts';
 import { createWorld } from '../../src/simulate/world.ts';
+import { iso } from '../iso.ts';
 
 export const SEEDS = Array.from({ length: 24 }, (_, seed) => seed);
 
-export const iso = (ms: number) => new Date(ms).toISOString();
+export { iso };
 
 const campaignOf = (platform: AdsPlatform, dailyMinor: number): Omit<PlanCampaign, 'adGroups'> => ({
   key: 'c1',

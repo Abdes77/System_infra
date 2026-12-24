@@ -2,7 +2,9 @@
 // `managed.hardLimit` says that a platform can stop spending by itself. It is a second net and never a
 // reason to look less closely (Q41.103, design 4.8): with any other value at any platform the guard, the
 // watchdog, the worst case, the budgets and the funded days give the same bytes. `src` has no switch for it, so the module is replaced.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// It is loaded once for all values, with a table that counts every look at one: nothing may look, not even while it is
+// loaded, so no module can have kept a value of before.
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fundedUntil, largestBudget, largestDaily, largestMovableDaily } from '../src/budget.ts';
 import { type Capability, CAPABILITIES as REAL } from '../src/capabilities.ts';
 import { worstCase } from '../src/funds.ts';
@@ -99,7 +101,31 @@ afterEach(() => {
   vi.resetModules();
 });
 
+/** The value that stands in the watched table in place of the real one, and how often any of them was looked at. */
+let instead: { platform: AdsPlatform; hardLimit: HardLimit } | null = null;
+let looks = 0;
+
+const WATCHED = Object.fromEntries(
+  PLATFORMS.map((platform) => {
+    const { managed, ...rest } = REAL[platform];
+    const watched = {
+      ...managed,
+      get hardLimit() {
+        looks += 1;
+        return instead?.platform === platform ? instead.hardLimit : managed.hardLimit;
+      },
+    };
+    return [platform, { ...rest, managed: watched }];
+  }),
+) as Table;
+
 describe('managed.hardLimit', () => {
+  let loaded: Asked;
+  beforeAll(async () => {
+    loaded = await withTable(WATCHED);
+    expect(looks).toBe(0);
+  });
+
   const others = PLATFORMS.flatMap((platform) =>
     VALUES.filter((value) => value !== REAL[platform].managed.hardLimit).map(
       (value) => [platform, value] as const,
@@ -110,13 +136,17 @@ describe('managed.hardLimit', () => {
     expect(others).toHaveLength(12);
   });
 
-  it.each(others)('of %s as %s changes no answer', async (platform, hardLimit) => {
-    const now = REAL[platform];
-    const loaded = await withTable({
-      ...REAL,
-      [platform]: { ...now, managed: { ...now.managed, hardLimit } },
-    });
+  it.each(others)('of %s as %s changes no answer', (platform, hardLimit) => {
+    instead = { platform, hardLimit };
+    looks = 0;
     expect(answersOf(loaded)).toStrictEqual(expected);
+    expect(looks).toBe(0);
+    // the table has the other value, and a look at it is seen
+    expect(WATCHED[platform]).toEqual({
+      ...REAL[platform],
+      managed: { ...REAL[platform].managed, hardLimit },
+    });
+    expect(looks).toBeGreaterThan(0);
   });
 
   it('stands in a table that is read: a higher day factor in it changes answers', async () => {
@@ -124,10 +154,10 @@ describe('managed.hardLimit', () => {
       const { spend, ...rest } = REAL[platform];
       return [platform, { ...rest, spend: { ...spend, dayPerMille: spend.dayPerMille + 100 } }];
     });
-    const loaded = await withTable(Object.fromEntries(higher) as Table);
-    const changed = answersOf(loaded).filter((answer, i) => answer !== expected[i]);
+    const other = await withTable(Object.fromEntries(higher) as Table);
+    const changed = answersOf(other).filter((answer, i) => answer !== expected[i]);
     expect(changed.length).toBeGreaterThan(100);
-    const own = budgetAnswersOf(loaded).filter((answer, i) => answer !== budgetsExpected[i]);
+    const own = budgetAnswersOf(other).filter((answer, i) => answer !== budgetsExpected[i]);
     expect(own.length).toBeGreaterThan(20);
   });
 });

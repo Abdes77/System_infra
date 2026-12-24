@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 import type { GuardInput, GuardVerdict, LiveObject } from '../../src/index.ts';
 import { guardChanges } from '../../src/index.ts';
 import type { SimPlatform } from '../../src/simulate/index.ts';
-import { changeOf } from '../guard-inputs.ts';
+import { changeOf, createOf } from '../guard-inputs.ts';
 import { Checks, checkHistory, exactly, exactRate, type Violation } from './checks.ts';
 import type { History } from './history.ts';
+import { iso } from './history.ts';
 import type { Moment, MomentAccount, Raise } from './pipeline.ts';
 import { FAULTS, MORE_FAULTS } from './plant.ts';
 import { addCounts, countHistory, missedShares, noCounts } from './shares.ts';
@@ -46,13 +47,13 @@ const raise = (change: Partial<Raise> = {}): Raise => ({
 });
 
 /** Looks at the instant of each raise and at these instants, with the raises so far, and at the end. */
-function look(
+function lookAt(
   history: History,
   platform: SimPlatform,
   raises: Raise[],
   instants: string[],
   more: (at: number) => Partial<MomentAccount> = () => ({}),
-): Violation[] {
+): Checks['found'] {
   const checks = new Checks(history);
   const moment = (now: number): Moment => ({
     at: now,
@@ -68,8 +69,10 @@ function look(
   const all = new Set([...raises.map((one) => one.at), ...instants.map(at)]);
   for (const instant of [...all].sort((a, b) => a - b)) checks.look(moment(instant));
   checks.finish(moment(at(history.endAt)));
-  return checks.found.violations;
+  return checks.found;
 }
+
+const look = (...given: Parameters<typeof lookAt>): Violation[] => lookAt(...given).violations;
 
 const properties = (violations: Violation[]) => violations.map(({ property }) => property);
 
@@ -97,6 +100,23 @@ describe('each property can break', () => {
     expect(properties(look(aHistory(), spent(1001), [raise(), late], january))).toEqual([1]);
   });
 
+  it('1: what an event allows does not excuse what was spent up to it', () => {
+    const [, when] = january as [string, string];
+    const all = spending([{ at: when, month: '2027-01', minor: 1001 }]);
+    const higher = raise({ at: at(when), limitMinor: 5000 });
+    expect(look(aHistory(), all, [raise(), higher], [when])).toMatchObject([
+      { property: 1, at: iso(at(when)) },
+    ]);
+  });
+
+  it('1: what is spent between the last look and the end of the month', () => {
+    const late = spending([{ at: '2027-01-31T23:00:00Z', month: '2027-01', minor: 1001 }]);
+    const instants = [...january, '2027-02-01T00:00:00Z'];
+    expect(look(aHistory(), late, [raise()], instants)).toMatchObject([
+      { property: 1, month: '2027-01', at: '2027-02-01T00:00:00.000Z' },
+    ]);
+  });
+
   it('1: also in a third month, and after the end of the history', () => {
     const march = spending([{ at: '2027-03-10T00:00:00Z', month: '2027-03', minor: 1001 }]);
     const person = { dailyMinor: 1, startDay: '2027-01-01', endDay: null };
@@ -112,6 +132,13 @@ describe('each property can break', () => {
   it('1: ours spend without any raise', () => {
     const one = spending([{ at: january[0] as string, month: '2027-01', minor: 1 }]);
     expect(properties(look(aHistory(), one, [], january))).toEqual([1]);
+    // also beside a campaign of a person, whose spending is taken off
+    const people = [{ dailyMinor: 100, startDay: '2027-01-04', endDay: null }];
+    const history = aHistory({ accounts: [anAccount({ people })] });
+    const spent = (minor: number) =>
+      spending([{ at: january[0] as string, month: '2027-01', minor }]);
+    expect(properties(look(history, spent(100_000), [], january))).toEqual([1]);
+    expect(look(history, spent(1), [], january)).toEqual([]);
   });
 
   it('2: the sum of one calendar month, also of an account that has left it', () => {
@@ -139,6 +166,41 @@ describe('each property can break', () => {
     ]);
   });
 
+  it('2: a raise in the later month says nothing of the older one, which others are still in', () => {
+    const history = aHistory({
+      accounts: [
+        anAccount({ timeZone: 'Europe/Amsterdam', limitMinor: 100_000 }),
+        anAccount({ id: 'a2', timeZone: 'America/New_York', limitMinor: 100_000 }),
+      ],
+    });
+    const platform = spending([
+      { at: '2027-02-01T03:00:00Z', id: 'a2', month: '2027-01', minor: 1001 },
+    ]);
+    const of = { accountIds: ['a1', 'a2'], limitMinor: 100_000, totalMinor: 1000 };
+    const first = ['a1', 'a2'].map((accountId) => raise({ ...of, accountId }));
+    const at31 = { at: at('2027-01-31T23:30:00Z'), totalMinor: 5000 };
+    const last = raise({ ...of, ...at31, month: '2027-02', totalMonth: '2027-02' });
+    const instants = ['2027-02-01T04:00:00Z'];
+    expect(look(history, platform, [...first, last], instants)).toMatchObject([
+      { property: 2, month: '2027-01' },
+    ]);
+    // one that was judged by the total of January does count for it
+    const own = raise({ ...of, ...at31, accountId: 'a2' });
+    expect(look(history, platform, [...first, own], instants)).toEqual([]);
+  });
+
+  it('2: what an account brings with it that was connected after the last raise is not in the sum', () => {
+    const people = [{ dailyMinor: 100, startDay: '2027-01-04', endDay: null }];
+    const history = aHistory({ accounts: [anAccount(), anAccount({ id: 'a2', people })] });
+    const platform = spending([
+      { at: january[0] as string, month: '2027-01', minor: 100 },
+      { at: january[1] as string, id: 'a2', month: '2027-01', minor: 200 },
+    ]);
+    const raised = (...accountIds: string[]) => [raise({ accountIds, totalMinor: 100 })];
+    expect(look(history, platform, raised('a1'), january)).toEqual([]);
+    expect(properties(look(history, platform, raised('a1', 'a2'), january))).toEqual([2]);
+  });
+
   it('2: with the rate of that month, to the last fraction', () => {
     const rates = { EUR: { '2027-01': '1.10000001', '2027-02': '1', '2027-03': '1' } };
     const history = aHistory({
@@ -151,6 +213,14 @@ describe('each property can break', () => {
     expect(properties(look(history, platform, [raised], january))).toEqual([2]);
     const even = { ...history, rates: { EUR: { ...rates.EUR, '2027-01': '1.1' } } };
     expect(look(even, platform, [raised], january)).toEqual([]);
+    // each month has its own: 600 at 1.1 fit in January, and at 2 they do not in February
+    const dear = { ...history, rates: { EUR: { ...rates.EUR, '2027-02': '2' } } };
+    const february = spending([{ at: '2027-02-02T00:00:00Z', month: '2027-02', minor: 600 }]);
+    const instants = [...january, '2027-02-03T00:00:00Z'];
+    expect(look(dear, february, [raised], instants)).toMatchObject([
+      { property: 2, month: '2027-02' },
+    ]);
+    expect(look(history, february, [raised], instants)).toEqual([]);
   });
 
   it('3: managed accounts spend more than was received, at any moment', () => {
@@ -251,6 +321,38 @@ describe('each property can break', () => {
     expect(listed(object('c'), object('d', { ours: false }))).toEqual([]);
     const group = { kind: 'ad_group', planKey: 'c1/g1', parentId: 'c' } as const;
     expect(listed(object('c'), object('g', group), object('h', group))).toEqual([7]);
+
+    // a second create is looked for at once: at the end one of the two is gone
+    const gone = at('2027-01-15T00:00:00Z');
+    const platform: SimPlatform = {
+      ...spending([]),
+      live: (when) => [object('c'), ...(at(when) < gone ? [object('d')] : [])],
+    };
+    const history = aHistory();
+    const checks = new Checks(history);
+    const sent = changeOf('a1', createOf('c1', 1000, '2027-02-01'), { platform: 'meta' });
+    const moment = (when: string): Moment => {
+      const totals = { totalMinor: null, receivedMinor: null, raises: [] };
+      return { at: at(when), what: 'read', accounts: [], ...totals, platform };
+    };
+    const second = at('2027-01-10T00:00:00Z');
+    checks.sent(sent, second - DAY);
+    checks.look(moment('2027-01-10T00:00:00Z'));
+    expect(checks.found.violations).toEqual([]);
+    checks.sent(sent, second);
+    checks.look(moment('2027-01-10T00:01:00Z'));
+    checks.finish(moment(history.endAt));
+    expect(properties(checks.found.violations)).toEqual([7]);
+  });
+});
+
+describe('an account month of 95 % of its limit', () => {
+  it('counts from 95 % on, when the month ends', () => {
+    const isNear = (minor: number, month = '2027-01') => {
+      const platform = spending([{ at: '2027-01-10T00:00:00Z', month, minor }]);
+      return lookAt(aHistory(), platform, [raise()], []).isNearLimit;
+    };
+    expect([isNear(949), isNear(950)]).toEqual([false, true]);
   });
 });
 

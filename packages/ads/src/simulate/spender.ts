@@ -382,15 +382,20 @@ export function createSpender(input: SpenderInput): Spender {
 
     figures(at, delayMs, settleMs) {
       playTo(at);
-      const seen = s.rows.map(({ day, minor }) => ({ day: day.day, minor }));
+      const seen = s.rows.map(({ minor }) => minor);
       for (let i = s.spends.length - 1; i >= 0; i--) {
         const { at: spentAt, minor, row } = s.spends[i] as State['spends'][number];
         if (spentAt <= at - delayMs) break;
         const { day } = s.rows[row] as State['rows'][number];
         const isSettled = days.after(day).start + settleMs <= at;
-        if (!isSettled) (seen[row] as { minor: number }).minor -= minor;
+        if (!isSettled) seen[row] = (seen[row] as number) - minor;
       }
-      return seen.filter(({ minor }) => minor > 0);
+      const shown: { day: string; minor: number }[] = [];
+      for (let n = 0; n < seen.length; n += 1) {
+        const minor = seen[n] as number;
+        if (minor > 0) shown.push({ day: (s.rows[n] as State['rows'][number]).day.day, minor });
+      }
+      return shown;
     },
   };
 }

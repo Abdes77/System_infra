@@ -20,6 +20,7 @@ import type {
   LiveObject,
 } from '../../src/index.ts';
 import { CAPABILITIES, itemAfter } from '../../src/index.ts';
+import { addRow, copyOf } from '../day-rows.ts';
 import type { History, HistoryAccount } from './history.ts';
 import { firstOf, iso } from './history.ts';
 
@@ -171,13 +172,12 @@ export function fillDays(item: Item, today: string): void {
   const { guard } = item;
   const { status, dailyMinor, endDay } = guard;
   if (status === 'active' && dailyMinor !== null) {
-    const rows = new Map(guard.days.map(({ day, maxMinor }) => [day, maxMinor]));
+    const days = copyOf(guard.days);
     const last = endDay !== null && endDay < today ? endDay : today;
     for (let day = addDays(item.filledTo, 1); day <= last; day = addDays(day, 1)) {
-      rows.set(day, Math.max(rows.get(day) ?? 0, dailyMinor));
+      addRow(days, day, dailyMinor);
     }
-    const days = [...rows].map(([day, maxMinor]) => ({ day, maxMinor }));
-    item.guard = { ...guard, days: days.sort((a, b) => (a.day < b.day ? -1 : 1)) };
+    item.guard = { ...guard, days };
   }
   item.filledTo = today;
 }
@@ -234,6 +234,8 @@ export class Inputs {
     string,
     { today: string; readAt: number | null; account: GuardAccount }
   >();
+  /** The rates by the first month and the currencies that are missing. */
+  private readonly ratesKnown = new Map<string, Readonly<Record<string, string>>>();
   private readonly db: Db;
   private readonly history: History;
 
@@ -349,12 +351,26 @@ export class Inputs {
    * campaign of a person runs on for months after the last raise, and each month counts with its own rate
    * (Q41.129, 2); with those of this and the next month alone the third one passed the total (TADKS17).
    */
-  private rates(joined: readonly Account[], now: number): Record<string, string> {
-    const first = joined.map((account) => monthAt(account, now)).sort()[0] ?? '';
+  private rates(joined: readonly Account[], now: number): Readonly<Record<string, string>> {
+    let first = '';
+    for (const account of joined) {
+      const month = monthAt(account, now);
+      if (first === '' || month < first) first = month;
+    }
+    const missing = joined.filter(({ noRateUntil }) => noRateUntil > now);
+    const key = [first, ...missing.map(({ currency }) => currency)].join(' ');
+    let rates = this.ratesKnown.get(key);
+    if (rates === undefined) {
+      rates = Object.freeze(this.ratesFrom(first, missing));
+      this.ratesKnown.set(key, rates);
+    }
+    return rates;
+  }
+
+  private ratesFrom(first: string, missing: readonly Account[]): Record<string, string> {
     const rates: Record<string, string> = {};
     for (const [currency, byMonth] of Object.entries(this.history.rates)) {
-      const isMissing = joined.some((one) => one.currency === currency && one.noRateUntil > now);
-      if (isMissing) continue;
+      if (missing.some((one) => one.currency === currency)) continue;
       for (const [month, rate] of Object.entries(byMonth)) {
         const known = rates[currency];
         if (month < first || (known !== undefined && Number(rate) <= Number(known))) continue;

@@ -15,6 +15,7 @@ import {
 } from '../src/guard.ts';
 import { itemAfter } from '../src/item.ts';
 import { changeOf, createOf } from './guard-inputs.ts';
+import { iso } from './iso.ts';
 import { PLATFORMS } from './spend-items.ts';
 
 export type StateInput = Omit<GuardInput, 'changes' | 'approved'>;
@@ -79,7 +80,7 @@ export function endDayChange(input: StateInput, accountId: string, toDay: string
 
 /** The state after one change of a listed item, sent now, at the platform `way` minutes later. */
 export function afterChange(input: StateInput, { accountId, action }: Change, way = 0): StateInput {
-  const confirmedAt = new Date(Date.parse(input.now) + way * 60_000).toISOString();
+  const confirmedAt = iso(Date.parse(input.now) + way * 60_000);
   const accounts = input.accounts.map((account) => {
     if (account.id !== accountId) return account;
     const { platform, timeZone } = account;

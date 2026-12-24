@@ -60,6 +60,7 @@ export interface Checked {
 const DIGITS: Readonly<Record<string, number>> = { USD: 2, EUR: 2, GBP: 2, JPY: 0, KWD: 3 };
 const RATE_DIGITS = 12;
 const MOST_DIGITS = 3;
+const POWERS = [1n, 10n, 100n, 1000n];
 
 function digitsOf(currency: string): number {
   const digits = DIGITS[currency];
@@ -76,7 +77,7 @@ export function exactRate(text: string): bigint {
 
 /** Minor units of a currency as whole units x 10^15 of another one: nothing is rounded. */
 export function exactly(minor: number, currency: string, rate: bigint): bigint {
-  return BigInt(minor) * rate * 10n ** BigInt(MOST_DIGITS - digitsOf(currency));
+  return BigInt(minor) * rate * (POWERS[MOST_DIGITS - digitsOf(currency)] as bigint);
 }
 
 const ONE = 10n ** BigInt(RATE_DIGITS);
@@ -264,9 +265,11 @@ export class Checks {
       one.ever = one.finished + spent;
     }
     // a total ends at the last midnight of the accounts
-    const oldest = this.watched.map(({ month }) => month).sort()[0] ?? '';
-    for (const month of [...this.byMonth.keys()].sort()) {
-      if (month >= oldest) break;
+    let oldest = this.watched[0]?.month ?? '';
+    for (const { month } of this.watched) if (month < oldest) oldest = month;
+    const over: string[] = [];
+    for (const month of this.byMonth.keys()) if (month < oldest) over.push(month);
+    for (const month of over.sort()) {
       this.totalEnds(month, moment, at);
       this.byMonth.delete(month);
       this.byTotal.delete(month);

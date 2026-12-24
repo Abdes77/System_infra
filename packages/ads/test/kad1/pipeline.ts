@@ -207,6 +207,21 @@ class Agenda {
 /** Our side died at a named point; caught where the tasks are taken. */
 class Died extends Error {}
 
+/** Told whole numbers, texts, lists and plain objects only: what a store gives back of them. */
+function fromStore<T>(kept: T): T {
+  if (typeof kept !== 'object' || kept === null) {
+    if (typeof kept === 'number' && !Number.isFinite(kept))
+      throw new TypeError(`${kept} in the store`);
+    if (kept === undefined) throw new TypeError('nothing in the store');
+    return kept;
+  }
+  if (Array.isArray(kept)) return kept.map((one) => fromStore(one)) as T;
+  if (Object.getPrototypeOf(kept) !== Object.prototype) throw new TypeError('no plain data');
+  const read = { ...kept };
+  for (const key in read) read[key] = fromStore(read[key]);
+  return read;
+}
+
 /** What a crash takes away. */
 class Memory {
   readonly inputs: Inputs;
@@ -305,7 +320,7 @@ export function playHistory(history: History, options: PlayOptions = {}): Played
     isAlive = false;
     life += 1;
     // the store is plain data and nothing in memory holds a part of it
-    db = JSON.parse(JSON.stringify(db)) as Db;
+    db = fromStore(db);
     memory = new Memory(db, history);
     put(until, { kind: 'revive' }, true);
   }

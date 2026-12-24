@@ -68,16 +68,28 @@ function parse(day: string): number {
   return n;
 }
 
-/** The texts written so far, the other way round. */
-const texts = new Map<number, string>();
+/** The texts written so far: that of a day has one place, which it shares with days 4,096 further on. */
+const PLACES = 4096;
+const texts: string[] = Array(PLACES).fill('');
+const textDays: number[] = Array(PLACES).fill(Number.NaN);
 
 function textOf(n: number): string {
-  const known = texts.get(n);
-  if (known !== undefined) return known;
+  const place = n & (PLACES - 1);
+  if (textDays[place] === n) return texts[place] as string;
   const text = writeDay(n);
-  if (texts.size >= MAX_TEXTS) texts.clear();
-  texts.set(n, text);
+  texts[place] = text;
+  textDays[place] = n;
   return text;
+}
+
+/**
+ * `numberOf` of a day in a list of days where `before` is the number of the one before it: mostly it is the next day,
+ * and its text is known.
+ */
+export function numberAfter(before: number, day: string): number | null {
+  const next = before + 1;
+  const place = next & (PLACES - 1);
+  return textDays[place] === next && texts[place] === day ? next : numberOf(day);
 }
 
 function writeDay(n: number): string {
@@ -111,19 +123,37 @@ export function monthOf(day: string): string {
   return day.slice(0, 7);
 }
 
-function parseMonth(month: string): { year: number; month: number } {
+interface Month {
+  year: number;
+  month: number;
+  /** The text of its first day. */
+  first: string;
+}
+
+/** The months read so far. */
+const monthsRead = new Map<string, Readonly<Month>>();
+
+function parseMonth(month: string): Readonly<Month> {
+  const known = monthsRead.get(month);
+  if (known !== undefined) return known;
+  const read = readMonth(month);
+  if (monthsRead.size >= MAX_TEXTS) monthsRead.clear();
+  monthsRead.set(month, read);
+  return read;
+}
+
+function readMonth(month: string): Month {
   const match = typeof month === 'string' ? MONTH_FORM.exec(month) : null;
   const parts = { year: Number(match?.[1]), month: Number(match?.[2]) };
   if (match === null || parts.year < 1 || parts.month < 1 || parts.month > 12) {
     throw new RangeError(`not a month: ${String(month)}`);
   }
-  return parts;
+  return { ...parts, first: `${month}-01` };
 }
 
 /** The first day of a month (`YYYY-MM`). */
 export function firstDay(month: string): string {
-  parseMonth(month);
-  return `${month}-01`;
+  return parseMonth(month).first;
 }
 
 export function daysInMonth(month: string): number {
@@ -157,6 +187,10 @@ interface DayStart {
 interface Zone {
   format: Intl.DateTimeFormat;
   days: Map<number, DayStart>;
+  /** The last local day that was asked for: every instant from `from` to before `to` has this one. */
+  last: { from: number; to: number; text: string };
+  /** The last stretch without a change of the clock that was found: at both ends, and between them, it has this offset. */
+  steady: { from: number; to: number; offset: number };
 }
 
 const zones = new Map<string, Zone>();
@@ -187,15 +221,36 @@ function zoneOf(name: string): Zone {
     minute: '2-digit',
     second: '2-digit',
   });
-  const zone = { format, days: new Map<number, DayStart>() };
+  const zone = {
+    format,
+    days: new Map<number, DayStart>(),
+    last: { from: 0, to: 0, text: '' },
+    steady: { from: Number.POSITIVE_INFINITY, to: Number.NEGATIVE_INFINITY, offset: 0 },
+  };
   makeRoom(zones, MAX_ZONES);
   zones.set(name, zone);
   return zone;
 }
 
-/** What the zone's clock is ahead of UTC at an instant, in ms (whole seconds). */
+/**
+ * What the zone's clock is ahead of UTC at an instant, in ms (whole seconds). Two instants at most 32 hours apart with
+ * one offset have it between them too, because the clock changes at most once in that time (`findStart`).
+ */
 function offsetAt(instantMs: number, zone: Zone): number {
   const second = Math.floor(instantMs / SECOND_MS) * SECOND_MS;
+  const { steady } = zone;
+  if (second >= steady.from && second <= steady.to) return steady.offset;
+  const offset = readOffset(second, zone);
+  const isNear = second < steady.from ? steady.from - second : second - steady.to;
+  if (offset === steady.offset && isNear <= 2 * MAX_OFFSET_MS) {
+    if (second < steady.from) steady.from = second;
+    else steady.to = second;
+  } else zone.steady = { from: second, to: second, offset };
+  return offset;
+}
+
+/** The same, asked of the formatter. */
+function readOffset(second: number, zone: Zone): number {
   const parts: Record<string, string> = {};
   for (const part of zone.format.formatToParts(new Date(second))) parts[part.type] = part.value;
   const year = parts.era === 'BC' ? 1 - Number(parts.year) : Number(parts.year);
@@ -254,13 +309,22 @@ export function dayStart(day: string, zone: string): number {
 export function localDayAt(instantMs: number, zone: string): string {
   if (!Number.isFinite(instantMs)) throw new RangeError('not an instant');
   const at = zoneOf(zone);
+  const { last } = at;
+  if (instantMs >= last.from && instantMs < last.to) return last.text;
   // the local day is the day in UTC, the one before or the one after
   let day = Math.floor(instantMs / DAY_MS) + 1;
+  // up to the end of the day in UTC the days are looked at from the same one on
+  let to = day * DAY_MS;
   let found = startOf(day, at);
   while (found.start > instantMs) {
+    to = Math.min(to, found.start);
     day -= 1;
     found = startOf(day, at);
   }
-  if (instantMs >= found.settled) return textOf(day);
+  if (instantMs >= found.settled) {
+    const text = textOf(day);
+    at.last = { from: Math.max(found.settled, day * DAY_MS - DAY_MS), to, text };
+    return text;
+  }
   return textOf(Math.floor((instantMs + offsetAt(instantMs, at)) / DAY_MS));
 }

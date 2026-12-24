@@ -23,6 +23,7 @@ import { type GuardAccount, type GuardItem, guardChanges } from '../src/guard.ts
 import { itemAfter } from '../src/item.ts';
 import type { AdsPlatform } from '../src/model.ts';
 import type { StateInput } from './budget-inputs.ts';
+import { addRow, copyOf } from './day-rows.ts';
 import { drive } from './simulate/driver.ts';
 import { iso } from './spend-items.ts';
 
@@ -196,13 +197,12 @@ interface Running {
 
 /** The rows of the days up to `last` on which it went on as it is. */
 function withRows({ item, seen }: Running, last: string): GuardItem {
-  const rows = new Map(item.days.map(({ day, maxMinor }) => [day, maxMinor]));
+  const days = copyOf(item.days);
   for (let day = seen; day <= last; day = addDays(day, 1)) {
     if (item.status !== 'active' || (item.endDay !== null && day > item.endDay)) break;
-    rows.set(day, Math.max(rows.get(day) ?? 0, item.dailyMinor as number));
+    addRow(days, day, item.dailyMinor as number);
   }
-  const days = [...rows].map(([day, maxMinor]) => ({ day, maxMinor }));
-  return { ...item, days: days.sort((a, b) => (a.day < b.day ? -1 : 1)) };
+  return { ...item, days };
 }
 
 /** Everything of a story but its steps. */

@@ -7,20 +7,13 @@ import type { ChangeAction } from '../src/change.ts';
 import type { GuardAccount, GuardItem } from '../src/guard.ts';
 import type { AdsPlatform } from '../src/model.ts';
 import { accountRange, readAccount, type SpendInput, type SpendRange } from '../src/spend.ts';
+import { iso } from './iso.ts';
+
+export { iso };
 
 export const PLATFORMS = Object.keys(CAPABILITIES) as AdsPlatform[];
 const MINUTE = 60_000;
 const DAY = 86_400_000;
-const texts = new Map<number, string>();
-/** The text of an instant; the generators ask for the same few hundred again and again. */
-export function iso(ms: number): string {
-  const known = texts.get(ms);
-  if (known !== undefined) return known;
-  const text = new Date(ms).toISOString();
-  if (texts.size >= 2000) texts.clear();
-  texts.set(ms, text);
-  return text;
-}
 
 // March and November hold the changes of the clock, February has 28 or 29 days, and St. John's and Lord
 // Howe are zones with half hours.

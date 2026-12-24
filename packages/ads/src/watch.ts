@@ -71,25 +71,25 @@ function firstDayRun({ items }: AccountBook): number {
 
 /**
  * The local days on which something can be spent that the figures do not show and no pause stops, when the
- * next look is after `minutes` (Q41.123). A day that begins in the very last instant counts. When the
+ * next look is after each of the intervals (Q41.123). A day that begins in the very last instant counts. When the
  * figures were never read, nothing shows what was spent since the first day with a budget.
  */
-function touchedDays(now: number, account: GuardAccount, book: AccountBook, minutes: number): Span {
+function touchedDays(now: number, account: GuardAccount, book: AccountBook): PerInterval<Span> {
   const { platform, timeZone, figuresReadAt } = account;
   const { figureDelayMinutes, spend } = CAPABILITIES[platform];
-  const readAt = figuresReadAt === null ? now : Math.min(Date.parse(figuresReadAt), now);
-  // a pause is a change too, and may be as long on its way
-  const until = now + (minutes + WAY_MINUTES + spend.effectMinutes) * MINUTE_MS;
-  // `localDayAt` says the day the clock shows, which can be one that is over (TADKS08, docs/DECISIONS.md)
-  let last = localDayAt(until, timeZone);
-  while (dayStart(addDays(last, 1), timeZone) <= until) last = addDays(last, 1);
   const start = book.days[0] as string;
+  const readAt = figuresReadAt === null ? now : Math.min(Date.parse(figuresReadAt), now);
   const readTo = localDayAt(readAt - figureDelayMinutes * MINUTE_MS, timeZone);
-  const first = daysBetween(start, readTo);
-  return {
-    first: figuresReadAt === null ? Math.min(first, firstDayRun(book)) : first,
-    last: daysBetween(start, last),
-  };
+  let first = daysBetween(start, readTo);
+  if (figuresReadAt === null) first = Math.min(first, firstDayRun(book));
+  return perInterval((minutes) => {
+    // a pause is a change too, and may be as long on its way
+    const until = now + (minutes + WAY_MINUTES + spend.effectMinutes) * MINUTE_MS;
+    // `localDayAt` says the day the clock shows, which can be one that is over (TADKS08, docs/DECISIONS.md)
+    let last = localDayAt(until, timeZone);
+    while (dayStart(addDays(last, 1), timeZone) <= until) last = addDays(last, 1);
+    return { first, last: daysBetween(start, last) };
+  });
 }
 
 /** The most an item can add on the touched days to what was read of them, in thousandths. */
@@ -157,13 +157,14 @@ function readingOf(
     month += ofMonth;
     before += readOn(read, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY) - ofMonth;
   }
-  const days = perInterval((i) => touchedDays(Date.parse(input.now), account, book, i));
+  const days = touchedDays(Date.parse(input.now), account, book);
   // most intervals touch the same days, far from midnight all of them
-  const known = new Map<string, number>();
+  const known: (Span & { coming: number })[] = [];
   const comingOn = (first: number, last: number): number => {
-    const key = `${first} ${last}`;
-    const coming = known.get(key) ?? Number(couldCome(book, { first, last }));
-    known.set(key, coming);
+    const same = known.find((one) => one.first === first && one.last === last);
+    if (same !== undefined) return same.coming;
+    const coming = Number(couldCome(book, { first, last }));
+    known.push({ first, last, coming });
     return coming;
   };
   const onAllDays = perInterval((i) => comingOn(on(days, i).first, on(days, i).last));

@@ -1,7 +1,16 @@
 // @vitest-environment node
+// At the end what the generated histories hold (Q41.128).
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { SimPlatform } from '../../src/simulate/index.ts';
-import type { CrashPoint, Fate, History, HistoryAccount, HistoryEvent } from './history.ts';
+import {
+  type CrashPoint,
+  type Fate,
+  type History,
+  type HistoryAccount,
+  type HistoryEvent,
+  history,
+} from './history.ts';
 import { playHistory } from './pipeline.ts';
 import {
   aHistory,
@@ -172,6 +181,27 @@ describe('an answer that does not come', () => {
     ).toEqual(['allowed', 'refused']);
     expect(ofKind(seen.sent, 'set_budget')).toHaveLength(1);
     expect(itemAt(seen).guard.dailyMinor).toBe(Math.floor((16_260 * 1200) / 1000));
+  });
+
+  it('of a removal was lost, and the second is refused because it is gone: read back, not sent on and on', () => {
+    const removal = ev({
+      at: '2027-01-15T10:00:00.000Z',
+      kind: 'status',
+      campaign: 0,
+      status: 'removed',
+    });
+    const removals = (seen: Seen) => ofKind(seen.sent, 'set_status', 'removed');
+    const n = story([removal]).sent.findIndex((one) => {
+      return one.action.kind === 'set_status' && one.action.status === 'removed';
+    });
+    const lost = { fates: fates({ [n]: { kind: 'lost' } }) };
+    // how late the list is depends on the seed: at once, or up to 60 seconds later
+    const times = [1, 2, 3, 4, 5].map((seed) => {
+      const seen = story([removal], { ...lost, seed });
+      expect(seen.db.journal).toEqual([]);
+      return removals(seen).length;
+    });
+    expect(Math.max(...times)).toBe(2);
   });
 
   it('of a create that never arrived: missing in two reads, and made once more, once', () => {
@@ -798,6 +828,31 @@ describe('what TADKS17 is given', () => {
     });
   });
 
+  it('the first month whose total a raise was judged by: the next one where it can cost nothing in its own', () => {
+    // Amsterdam is in February; in New York a paused campaign gets a higher budget, and a running one waits
+    const at = '2027-02-01T01:00:00.000Z';
+    const raised = (status: 'paused' | 'active') =>
+      see(
+        aHistory({
+          accounts: [
+            anAccount({ timeZone: 'America/New_York' }),
+            anAccount({ id: 'a2', timeZone: 'Europe/Amsterdam' }),
+          ],
+          events: [
+            planAt(FIRST_PLAN, aLine(), aLine({ key: 'c2', accountId: 'a2' })),
+            ...(status === 'paused'
+              ? [ev({ at: '2027-01-12T10:00:00.000Z', kind: 'status', campaign: 0, status })]
+              : []),
+            ev({ at, kind: 'budget', by: 'staff', campaign: 0, perMille: 1200 }),
+          ],
+        }),
+      ).raises.filter((one) => one.at === Date.parse(at));
+    expect(raised('paused')).toMatchObject([
+      { accountId: 'a1', month: '2027-01', totalMonth: '2027-02' },
+    ]);
+    expect(raised('active')).toEqual([]);
+  });
+
   it('never asks the platform what was really spent', () => {
     const blind = (simulated: SimPlatform): SimPlatform => ({
       act: (at, change, result) => simulated.act(at, change, result),
@@ -855,5 +910,71 @@ describe('what TADKS17 is given', () => {
     const text = (history: History) => JSON.stringify(playHistory(history));
     expect(text(busy())).toBe(text(JSON.parse(JSON.stringify(busy())) as History));
     expect(playHistory({ ...busy(), hasWatchdog: false }).tally['watchdog:looks']).toBeUndefined();
+  });
+});
+
+const MANY = 600;
+const draw = (numRuns: number, seed = 41) => fc.sample(history, { seed, numRuns });
+/** Drawn once: three tests count what these histories hold, and none changes them. */
+let many: Promise<History[]> | undefined;
+const drawMany = () => {
+  many ??= draw(MANY);
+  return many;
+};
+const zonesOf = ({ accounts }: History) => new Set(accounts.map(({ timeZone }) => timeZone));
+
+describe('the histories', () => {
+  it('are plain JSON, in order of time, and the same for the same seed', async () => {
+    const [first, second] = [await draw(50), await draw(50)];
+    expect(JSON.stringify(first)).toBe(JSON.stringify(second));
+    expect(JSON.parse(JSON.stringify(first))).toEqual(first);
+    for (const { startAt, endAt, events } of first) {
+      const times = events.map(({ at }) => at);
+      expect(times).toEqual([...times].sort());
+      expect(times.every((at) => at >= startAt && at < endAt)).toBe(true);
+    }
+  });
+
+  it('have the zones Q41.128 asks for', async () => {
+    const all = await drawMany();
+    const several = all.filter(({ accounts }) => accounts.length > 1);
+    const inTurns = several.filter((one) => zonesOf(one).size > 1);
+    expect(inTurns.length).toBeGreaterThanOrEqual(several.length / 2);
+    const both = (a: string, b: string) =>
+      all.filter((one) => zonesOf(one).has(a) && zonesOf(one).has(b)).length / MANY;
+    expect(both('Europe/Amsterdam', 'America/New_York')).toBeGreaterThan(0.02);
+    expect(both('Pacific/Kiritimati', 'Pacific/Pago_Pago')).toBeGreaterThan(0.02);
+    expect(inTurns.some((one) => zonesOf(one).size === 3)).toBe(true);
+  });
+
+  it('ask for the largest budget in most new campaigns, and for the movable one at half of Google', async () => {
+    const all = await drawMany();
+    const isGoogle = ({ accounts }: History, id: string) =>
+      accounts.find((one) => one.id === id)?.platform === 'google';
+    const lines = all.flatMap((one) => {
+      const plans = one.events.flatMap((event) => (event.kind === 'plan' ? event.lines : []));
+      return plans
+        .filter(({ budget }) => budget.of !== 'now')
+        .map(({ budget, accountId }) => ({ budget, isGoogle: isGoogle(one, accountId) }));
+    });
+    expect(lines.length).toBeGreaterThan(MANY);
+    const google = lines.filter((line) => line.isGoogle);
+    const movable = google.filter(({ budget }) => budget.of === 'movable').length / google.length;
+    expect(movable).toBeGreaterThan(0.4);
+    expect(movable).toBeLessThan(0.6);
+    expect(lines.every((line) => line.isGoogle || line.budget.of === 'largest')).toBe(true);
+  });
+
+  it('have no watchdog in 40 to 60 % (Q41.130)', async () => {
+    const without = (await drawMany()).filter((one) => !one.hasWatchdog).length;
+    expect(without).toBeGreaterThan(0.4 * MANY);
+    expect(without).toBeLessThan(0.6 * MANY);
+  });
+
+  it('give the same bytes when they are played again, also from their text', async () => {
+    for (const one of await draw(2, 7)) {
+      const again = JSON.parse(JSON.stringify(one)) as History;
+      expect(JSON.stringify(playHistory(again))).toBe(JSON.stringify(playHistory(one)));
+    }
   });
 });

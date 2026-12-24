@@ -8,6 +8,9 @@ import * as fc from 'fast-check';
 import { addDays, dayStart, firstDay, localDayAt, monthOf, weekStart } from '../../src/calendar.ts';
 import type { AccountOrigin, AdsPlatform, Goal } from '../../src/index.ts';
 import { CAPABILITIES } from '../../src/index.ts';
+import { iso } from '../iso.ts';
+
+export { iso };
 
 const MINUTE = 60_000;
 const DAY = 86_400_000;
@@ -422,16 +425,6 @@ type Raw = Drawn<typeof raw>;
 
 // ---------- the time ----------
 
-const texts = new Map<number, string>();
-/** The text of an instant; at every look the same few are asked for again and again. */
-export function iso(ms: number): string {
-  const known = texts.get(ms);
-  if (known !== undefined) return known;
-  const text = new Date(ms).toISOString();
-  if (texts.size >= 2000) texts.clear();
-  texts.set(ms, text);
-  return text;
-}
 /** The earlier and the later of two days. */
 export const firstOf = (a: string, b: string): string => [a, b].sort()[0] as string;
 export const lastOf = (a: string, b: string): string => [a, b].sort()[1] as string;

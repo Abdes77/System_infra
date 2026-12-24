@@ -2,7 +2,9 @@
 // The total of a calendar month while the accounts stand in two of them (Q41.114, Q41.118, Q41.119):
 // the guard against `reference/total.ts`, and what a month end does not change (Q41.118, Q41.123): whatever raises
 // nothing is allowed, and the watchdog says what it said before unless two clocks are more than 24 hours apart.
-// That no month ends over the total is in `months-stories.test.ts`.
+// And stories over the end of a month, told with the sums as they are and with those of before (`toldTwice`): no
+// calendar month ends over the total by what the guard allowed (Q41.114; `story-guard.ts`), nor by what the
+// watchdog let run (Q41.123; `story-watch.ts`).
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { addDays, dayStart, localDayAt } from '../src/calendar.ts';
@@ -24,6 +26,7 @@ import {
   NEAR_ZONES,
   old,
   openLedger,
+  toldTwice,
   watchBefore,
   weigh,
   worstCase,
@@ -31,6 +34,8 @@ import {
 import { referenceTotals, totalsOf } from './reference/total.ts';
 import { watchCases } from './run/guard.ts';
 import { expectEqual, expectSame, expectStrictEqual } from './same.ts';
+import { guardStory, isSameGuard } from './story-guard.ts';
+import { isSameWatch, watchStory } from './story-watch.ts';
 
 const { guardChanges } = is;
 const seeds = fc.integer({ min: 1, max: 1 << 30 });
@@ -168,8 +173,8 @@ describe('the month after the later one', () => {
     ],
     ...change,
   });
-  const ask = (limitMinor: number) => {
-    const input: GuardInput = {
+  const inputOf = (limitMinor: number): GuardInput => {
+    return {
       now: at,
       stopped: false,
       total: { limitMinor, currency: 'USD', rates: {} },
@@ -195,13 +200,28 @@ describe('the month after the later one', () => {
       ],
       approved: [],
     };
-    return is.guardChanges(input);
   };
+  const ask = (limitMinor: number) => is.guardChanges(inputOf(limitMinor));
 
   it('is judged too for an account that is in the older one: no later month is dearer (Q41.119)', () => {
     // 11,200 in February would fit
     expect(ask(12_399)).toMatchObject([{ verdict: 'refused', reasons: ['next_total_cap'] }]);
     expect(ask(12_400)).toMatchObject([{ verdict: 'allowed', reasons: [] }]);
+  });
+
+  it('has no figures when only one of the two totals after the older month is known', () => {
+    // Amsterdam ran on 1 February alone, in euros without a rate: February is not known, March costs nothing
+    const { accounts, ...input } = inputOf(1_000_000);
+    const [utc, ams] = accounts as [GuardAccount, GuardAccount];
+    const days = [{ day: '2027-02-01', maxMinor: 400 }];
+    const items = ams.items.map((one) => ({ ...one, ours: true, status: 'paused' as const, days }));
+    const other = { ...ams, currency: 'EUR', spentBeforeMinor: 0, items };
+    const ran = (currency: string) =>
+      is.guardChanges({ ...input, accounts: [utc, { ...other, currency }] });
+    expect(ran('USD')).toMatchObject([{ verdict: 'allowed', worstCase: { totalMinor: 0 } }]);
+    expect(ran('EUR')).toMatchObject([
+      { verdict: 'refused', reasons: ['no_rate'], worstCase: null },
+    ]);
   });
 });
 
@@ -299,4 +319,51 @@ describe('watchSpend at a month end', () => {
     expect(cases.length).toBeGreaterThan(2);
     for (const { input, expected } of cases) expect(old.watchSpend(input)).toStrictEqual(expected);
   });
+});
+
+describe('stories over a month end', () => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])(
+    'no month ends over the total; by the sum of two months some do: 30 stories, part %i',
+    (part) => {
+      const seeds = Array.from({ length: 30 }, (_, n) => 30 * part + n + 1);
+      const told = seeds.map((seed) =>
+        toldTwice(is.guardChanges, old.guardChanges, isSameGuard, (guard) => ({
+          seed,
+          ...guardStory(seed, guard),
+        })),
+      );
+      const now = told.map((one) => one.now);
+      const sum = (key: 'held' | 'raised') => now.reduce((all, one) => all + one[key], 0);
+      expect(now.filter(({ isOver }) => isOver).map(({ seed }) => seed)).toEqual([]);
+      expect(sum('held')).toBeGreaterThan(60);
+      expect(sum('raised')).toBeGreaterThan(60);
+      const before = told.map((one) => one.old);
+      expect(before.filter(({ isOver }) => isOver).length).toBeGreaterThan(0);
+      expect(before.every(({ held }) => held === 0)).toBe(true);
+    },
+  );
+});
+
+describe('stories with Kiritimati and Pago Pago', () => {
+  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])(
+    'January never ends over the total; without the days to its end it does: 21 stories, part %i',
+    (part) => {
+      const seeds = Array.from({ length: 21 }, (_, n) => 21 * part + n + 1);
+      const told = seeds.map((seed) =>
+        toldTwice(
+          is.watchSpend,
+          watchBefore,
+          isSameWatch,
+          (watch) => ({ seed, ...watchStory(seed, watch) }),
+          true,
+        ),
+      );
+      const now = told.map((one) => one.now);
+      expect(now.filter(({ isOver }) => isOver).map(({ seed }) => seed)).toEqual([]);
+      const before = told.map((one) => one.old);
+      expect(now.filter(({ paused }) => paused).length).toBeGreaterThan(4);
+      expect(now.some(({ paused }) => !paused)).toBe(true);
+      expect(before.filter(({ isOver }) => isOver).length).toBeGreaterThan(0);
+    },
+  );
 });

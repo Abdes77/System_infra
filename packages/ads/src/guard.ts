@@ -194,6 +194,8 @@ const SPENDING: ReadonlySet<ChangeAction['kind']> = new Set([
 interface Look {
   item: GuardItem;
   text: string | null;
+  /** `itemAfter` wrote its rows, so equal ones have equal texts. */
+  isWritten: boolean;
 }
 
 /** One account that can be computed, with everything counted on it so far. */
@@ -250,6 +252,26 @@ function isOn({ accountId, action }: Change, ofAccount: string, id: string): boo
   if (accountId !== ofAccount) return false;
   if (action.kind === 'create_campaign') return createdId(accountId, action.planKey) === id;
   return 'objectId' in action && action.objectId === id;
+}
+
+/** The last texts that were asked for an instant: a call asks for the same two or three again and again. */
+const LAST_TEXTS = 4;
+const lastTexts: string[] = Array(LAST_TEXTS).fill('');
+const lastInstants: number[] = Array(LAST_TEXTS).fill(Number.NaN);
+let nextText = 0;
+
+/** `Date.parse`; the texts are kept, which changes the speed and no result. */
+function msOf(text: string): number {
+  for (let n = 0; n < LAST_TEXTS; n += 1) {
+    if (lastTexts[n] === text) return lastInstants[n] as number;
+  }
+  const ms = Date.parse(text);
+  // a text only: another value could change later
+  if (typeof text !== 'string') return ms;
+  lastTexts[nextText] = text;
+  lastInstants[nextText] = ms;
+  nextText = (nextText + 1) % LAST_TEXTS;
+  return ms;
 }
 
 /** True for a change that starts the week or the month of the item anew. */
@@ -352,17 +374,24 @@ function costOfItems(
     untilEndMinor: Number(untilEndMinor),
     spentMinor: Number(spentMinor),
   };
-  if (!Object.values(figures).every(Number.isSafeInteger)) {
+  if (!areSafe(figures)) {
     return { figures: null, missing: ['malformed'] };
   }
   return { figures, missing: [] };
 }
 
+const areSafe = ({ minor, nextMinor, untilEndMinor, spentMinor }: AccountFigures): boolean =>
+  Number.isSafeInteger(minor) &&
+  Number.isSafeInteger(nextMinor) &&
+  Number.isSafeInteger(untilEndMinor) &&
+  Number.isSafeInteger(spentMinor);
+
 function groupBy<T>(list: readonly T[], keyOf: (one: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const one of list) {
-    const group = groups.get(keyOf(one));
-    if (group === undefined) groups.set(keyOf(one), [one]);
+    const key = keyOf(one);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [one]);
     else group.push(one);
   }
   return groups;
@@ -431,11 +460,11 @@ export function openLedger(input: GuardInput): Ledger {
     const cost = book && costOfItems(account, book.figures);
     costs.set(id, cost ?? { figures: null, missing: ['malformed'] });
   }
-  const firstDays = [...books].map(([id, { read }]): [string, string] => [
-    id,
-    read.days[read.ranges.this.first] as string,
-  ]);
-  const turn = monthTurn(input, new Map(firstDays));
+  const firstDays = new Map<string, string>();
+  for (const [id, { read }] of books) {
+    firstDays.set(id, read.days[read.ranges.this.first] as string);
+  }
+  const turn = monthTurn(input, firstDays);
   return { input, accounts, books, counted, ages: new Map(), costs, turn };
 }
 
@@ -481,9 +510,10 @@ function targetOf({ accounts, counted }: Ledger, { accountId, action }: Change):
   const creates = on.flatMap((change) =>
     change.action.kind === 'create_campaign' ? [change.action] : [],
   );
-  const listed = (accounts.get(accountId) ?? []).flatMap(({ items }) =>
-    items.filter(({ id }) => id === objectId),
-  );
+  const listed: GuardItem[] = [];
+  for (const { items } of accounts.get(accountId) ?? []) {
+    for (const item of items) if (item.id === objectId) listed.push(item);
+  }
   if (creates.length === 0 && (isByKey || listed.length === 0)) return null;
   return { id: objectId, items: listed, creates, counted: on };
 }
@@ -540,12 +570,44 @@ function textOf(look: Look): string {
   return look.text;
 }
 
+const areOtherAmounts = (a: number, b: number): boolean =>
+  a !== b && Number.isFinite(a) && Number.isFinite(b);
+const areOtherDays = (a: string, b: string): boolean =>
+  a !== b && typeof a === 'string' && typeof b === 'string';
+
+/** Their texts differ, seen at a row or at `since` without writing them; false when only the texts tell. */
+function areOtherRows({ days, since }: GuardItem, { days: rows, since: other }: GuardItem) {
+  if (days.length !== rows.length) return true;
+  if (since !== null && other !== null) {
+    if (areOtherDays(since.day, other.day)) return true;
+    if (areOtherAmounts(since.previousMaxMinor, other.previousMaxMinor)) return true;
+  }
+  // a change shows in the last rows
+  for (let n = days.length - 1; n >= 0; n -= 1) {
+    const [a, b] = [days[n] as GuardItem['days'][number], rows[n] as GuardItem['days'][number]];
+    if (areOtherDays(a.day, b.day) || areOtherAmounts(a.maxMinor, b.maxMinor)) return true;
+  }
+  return false;
+}
+
+/** Written by one hand and equal in every row and in `since`. */
+function areSameRows(a: Look, b: Look): boolean {
+  if (!a.isWritten || !b.isWritten) return false;
+  const [{ days, since }, { days: rows, since: other }] = [a.item, b.item];
+  return (
+    days.length === rows.length &&
+    days.every(({ day, maxMinor }, n) => rows[n]?.day === day && rows[n]?.maxMinor === maxMinor) &&
+    (since === other || JSON.stringify(since) === JSON.stringify(other))
+  );
+}
+
 function isSameLook(a: Look, b: Look): boolean {
   return (
     a.item.status === b.item.status &&
     a.item.dailyMinor === b.item.dailyMinor &&
     a.item.endDay === b.item.endDay &&
-    textOf(a) === textOf(b)
+    !areOtherRows(a.item, b.item) &&
+    (areSameRows(a, b) || textOf(a) === textOf(b))
   );
 }
 
@@ -565,10 +627,11 @@ export function looksAfter(
   const after = (confirmedAt: string) =>
     itemAfter(item, action, { sentAt: now, confirmedAt, platform, timeZone });
   const atOnce = after(now);
-  const arrives = Date.parse(now) + WAY_MINUTES * MINUTE_MS;
+  const sentAt = msOf(now);
+  const arrives = sentAt + WAY_MINUTES * MINUTE_MS;
   const effect = CAPABILITIES[platform].spend.effectMinutes * MINUTE_MS;
   const isSameDay =
-    localDayAt(Date.parse(now) + effect, timeZone) === localDayAt(arrives + effect, timeZone);
+    localDayAt(sentAt + effect, timeZone) === localDayAt(arrives + effect, timeZone);
   return isSameDay ? [atOnce] : [atOnce, after(new Date(arrives).toISOString())];
 }
 
@@ -581,10 +644,12 @@ function withApplied(
 ): readonly Look[] {
   const at = { now, platform, timeZone };
   // a start in flight may have worked before the change: then the old budget is in force on its day
-  const mayRun = inFlight.map(named).some((change) => {
+  const mayRun = inFlight.some((change) => {
     const { action: sent } = change;
     return (
-      sent.kind === 'set_status' && sent.status === 'active' && isOn(change, accountId, item.id)
+      sent.kind === 'set_status' &&
+      sent.status === 'active' &&
+      isOn(named(change), accountId, item.id)
     );
   });
   let before = variants.get(item.id);
@@ -592,12 +657,16 @@ function withApplied(
     // in the order `itemAfter` keeps, or the number of looks would hang on the order of the input; rule 4
     // reads the edits from the input, and without them two looks that cost the same are one
     const inOrder = (a: { day: string }, b: { day: string }) => (a.day < b.day ? -1 : 1);
-    const own = { ...item, days: [...item.days].sort(inOrder), edits: [] };
-    before = [{ item: own, text: null }];
+    const { days } = item;
+    const isInOrder = days.every(
+      ({ day }, n) => n === 0 || (days[n - 1] as { day: string }).day < day,
+    );
+    const own = { ...item, days: isInOrder ? days : [...days].sort(inOrder), edits: [] };
+    before = [{ item: own, text: null, isWritten: false }];
   }
   const all = [...before];
   const add = (after: GuardItem) => {
-    const look = { item: { ...after, edits: [] }, text: null };
+    const look = { item: { ...after, edits: [] }, text: null, isWritten: true };
     if (!all.some((one) => isSameLook(one, look))) all.push(look);
   };
   for (const { item: look } of before) {
@@ -718,13 +787,18 @@ export function count(ledger: Ledger, { change, costs, step }: Weighed): void {
 /** One more budget edit would pass what the platform takes (Q41.117, 4). */
 function isOverEditRate({ now }: GuardInput, platform: AdsPlatform, target: Target): boolean {
   const { maxBudgetEdits, perMinutes, gapSeconds } = CAPABILITIES[platform].edits;
-  const at = Date.parse(now);
-  const sent = target.counted.filter(({ action }) => action.kind === 'set_budget');
-  const ages = [
-    ...target.items.flatMap(({ edits }) => edits.map((edit) => at - Date.parse(edit))),
-    ...sent.map(() => 0),
-  ].filter((age) => age <= perMinutes * MINUTE_MS);
-  return ages.length >= maxBudgetEdits || ages.some((age) => age < gapSeconds * 1000);
+  const at = msOf(now);
+  let edited = 0;
+  let isTooSoon = false;
+  const add = (age: number) => {
+    // also false for an edit that cannot be read
+    if (!(age <= perMinutes * MINUTE_MS)) return;
+    edited += 1;
+    if (age < gapSeconds * 1000) isTooSoon = true;
+  };
+  for (const { edits } of target.items) for (const edit of edits) add(at - Date.parse(edit));
+  for (const { action } of target.counted) if (action.kind === 'set_budget') add(0);
+  return edited >= maxBudgetEdits || isTooSoon;
 }
 
 // ---------- rule 6 ----------
@@ -748,16 +822,21 @@ export function tooOld(
 ): boolean {
   if (today === null) return true;
   let first: string | null = null;
+  let before = today;
   for (const { days } of account.items) {
-    for (const { day, maxMinor } of days) {
-      if (maxMinor > 0 && day < (first ?? today) && isDay(day)) first = day;
+    for (let n = 0; n < days.length; n += 1) {
+      const { day, maxMinor } = days[n] as GuardItem['days'][number];
+      if (day < before && maxMinor > 0 && isDay(day)) {
+        first = day;
+        before = day;
+      }
     }
   }
   if (first === null) return false;
   const { figuresReadAt, timeZone } = account;
   const readAt =
-    figuresReadAt === null ? dayStart(addDays(first, 1), timeZone) : Date.parse(figuresReadAt);
-  return Date.parse(now) - readAt > DAY_MS;
+    figuresReadAt === null ? dayStart(addDays(first, 1), timeZone) : msOf(figuresReadAt);
+  return msOf(now) - readAt > DAY_MS;
 }
 
 /**
@@ -766,8 +845,7 @@ export function tooOld(
  * for the guard: `tooOld` also makes the watchdog pause.
  */
 function ranUnseen({ now }: GuardInput, { figuresReadAt, from, items }: GuardAccount): boolean {
-  const age =
-    figuresReadAt === null ? Number.POSITIVE_INFINITY : Date.parse(now) - Date.parse(figuresReadAt);
+  const age = figuresReadAt === null ? Number.POSITIVE_INFINITY : msOf(now) - msOf(figuresReadAt);
   // an instant that cannot be read has a reason of its own
   if (!(age > DAY_MS)) return false;
   return items.some(
@@ -802,9 +880,9 @@ function isBelowMinimum(
   const minor = action.kind === 'set_budget' ? action.toMinor : lowestBudget(target);
   if (minor === null) return false;
   if (minor <= 0) return true;
+  if (currency !== 'USD' && total.currency !== 'USD') return false;
   const cents = smallestCents(platform, target);
   if (currency === 'USD') return minor < cents;
-  if (total.currency !== 'USD') return false;
   // `convertUp` rounds towards the higher number, so of the negative amount it gives the exact one
   // rounded down; a whole number is over that exactly when it is over the exact amount
   const lowered = convertUp(-minor, currency, 'USD', total.rates[currency]);
@@ -911,12 +989,19 @@ export function raisingReasons(
 ): GuardReason[] {
   const { input } = ledger;
   const { change, target, costs } = weighed;
-  const isMissing = (...whys: NoFigures[]) =>
-    [...costs.values()].some(({ missing }) => missing.some((why) => whys.includes(why)));
+  let lacksBudget = false;
+  let lacksEnd = false;
+  for (const { missing } of costs.values()) {
+    for (const why of missing) {
+      if (why === 'no_end_day') lacksEnd = true;
+      else lacksBudget = true;
+    }
+  }
   const isAny = (holds: (account: GuardAccount) => boolean) => accounts.some(holds);
-  const money = new Set(accounts.flatMap((account) => moneyReasons(input, account, costs, sums)));
+  const money = accounts.flatMap((account) => moneyReasons(input, account, costs, sums));
   // a month that others have left has no total to compare with (Q41.114), so nothing more is spent in it
-  if (sums.isLeft && input.total.limitMinor !== null && canCostNow(weighed)) money.add('total_cap');
+  if (sums.isLeft && input.total.limitMinor !== null && canCostNow(weighed))
+    money.push('total_cap');
 
   const isUnknownBudget =
     change.action.kind === 'set_budget' && target?.items.some((item) => item.dailyMinor === null);
@@ -926,17 +1011,10 @@ export function raisingReasons(
     ['no_limit', input.total.limitMinor === null || isAny((a) => a.limitMinor === null)],
     ['no_rate', isAny((a) => !hasRate(input, a.currency)) || sums.lacksRate],
     ['below_minimum', isFound((a, found) => isBelowMinimum(input, a, change, found))],
-    [
-      'unknown_budget',
-      isMissing('malformed', 'unknown_budget') ||
-        sums.isTooLarge ||
-        isUnreadable(input) ||
-        isUnknownBudget,
-    ],
+    ['unknown_budget', lacksBudget || sums.isTooLarge || isUnreadable(input) || isUnknownBudget],
     [
       'no_end_day',
-      isMissing('no_end_day') ||
-        isFound((a, found) => lacksEndDay(ageOf(ledger, a).today, change, found)),
+      lacksEnd || isFound((a, found) => lacksEndDay(ageOf(ledger, a).today, change, found)),
     ],
     [
       'no_figures',
@@ -947,7 +1025,7 @@ export function raisingReasons(
     ],
   ];
   const given = reasons.filter(([, holds]) => holds).map(([reason]) => reason);
-  return [...given, ...MONEY_REASONS.filter((reason) => money.has(reason))];
+  return [...given, ...MONEY_REASONS.filter((reason) => money.includes(reason))];
 }
 
 // ---------- the rules ----------

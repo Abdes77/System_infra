@@ -87,7 +87,7 @@ function freeLowering(verdicts: GuardVerdict[], { accounts, changes }: GuardInpu
   });
 }
 
-/** While the accounts stand in two months, the older one is judged as if nobody had left it. */
+/** While the accounts stand in two months, a change in the older one is judged without the accounts that left it. */
 function forgetLeftMonth(verdicts: GuardVerdict[], input: GuardInput): GuardVerdict[] {
   const at = Date.parse(input.now);
   const months = new Map(

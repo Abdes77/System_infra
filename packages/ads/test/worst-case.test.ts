@@ -332,6 +332,9 @@ describe('malformed data give null for their account only, and never throw (Q41.
         ],
       }),
     );
+    const many = Array.from({ length: 9 }, (_, n) => ({ ...first, id: `c${n}` }));
+    expect(worstCase(beside(account({ items: many }))).acc).not.toBeNull();
+    isNull(account({ items: [...many.slice(1), { ...first, id: 'c8' }] }));
     const row = { itemId: 'c', day, minor: 1 };
     isNull(account({ spend: [row, { ...row }] }));
     for (const timeZone of ['', 'Mars/Base', '+01:00']) isNull(account({ timeZone }));
@@ -372,6 +375,18 @@ const spent = (id: string, currency: string, minor: number): GuardAccount => ({
   currency,
   items: [],
   spend: [{ itemId: 'gone', day: '2027-01-10', minor }],
+});
+
+it.each([1, 8, 9, 20])('the figures of %i listed items count once', (length) => {
+  const [paused] = plain('google', NOON, { status: 'paused' }).accounts as [GuardAccount];
+  const ids = Array.from({ length }, (_, n) => `c${n}`);
+  const listed: GuardAccount = {
+    ...paused,
+    items: ids.map((id) => ({ ...(paused.items[0] as GuardItem), id })),
+    // and one that is not listed
+    spend: [...ids, 'gone'].map((itemId) => ({ itemId, day: '2027-01-10', minor: 100 })),
+  };
+  expect(worstCase(inputOf([listed]))).toMatchObject({ acc: { minor: 100 * length + 100 } });
 });
 
 describe('the funds needed', () => {

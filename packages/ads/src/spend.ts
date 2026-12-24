@@ -18,6 +18,7 @@ import {
   isDay,
   localDayAt,
   monthOf,
+  numberAfter,
   numberOf,
   weekStart,
 } from './calendar.ts';
@@ -204,8 +205,12 @@ function isKnownZone(zone: string): boolean {
   }
 }
 
+/** So many texts are compared with each other faster than a `Set` is made of them. */
+const FEW = 8;
+
 function areUnique(values: readonly string[]): boolean {
-  return new Set(values).size === values.length;
+  if (values.length > FEW) return new Set(values).size === values.length;
+  return values.every((value, n) => !values.includes(value, n + 1));
 }
 
 // ---------- amounts by day ----------
@@ -216,16 +221,23 @@ export interface Rows {
   amounts: readonly number[];
 }
 
+/** Rows that were just read and that only the reader has: `positioned` changes them. */
+interface ReadRows {
+  days: number[];
+  amounts: number[];
+}
+
 const NO_ROWS: Rows = { days: [], amounts: [] };
 
 /** The rows in order of their days; null when a day stands in two of them. */
-function inOrder({ days, amounts }: Rows): Rows | null {
+function inOrder(rows: ReadRows): ReadRows | null {
+  const { days, amounts } = rows;
   let isRising = true;
   for (let n = 1; n < days.length; n += 1) {
     if ((days[n] as number) <= (days[n - 1] as number)) isRising = false;
   }
   // as `itemAfter` keeps them
-  if (isRising) return { days, amounts };
+  if (isRising) return rows;
   const order = days.map((_, n) => n).sort((a, b) => (days[a] as number) - (days[b] as number));
   const sorted = order.map((n) => days[n] as number);
   if (sorted.some((day, n) => day === sorted[n + 1])) return null;
@@ -272,22 +284,26 @@ function amountsOn({ days, amounts }: Rows, first: number, last: number): number
   return total;
 }
 
-/** The rows from the day `from` on, by their distance from the day `start`. */
-function positioned({ days, amounts }: Rows, from: number, start: number): Rows {
+/** The rows from the day `from` on, by their distance from the day `start`; for rows that nobody else has. */
+function positioned({ days, amounts }: ReadRows, from: number, start: number): Rows {
   const skipped = indexFrom(days, from);
-  return {
-    days: (skipped === 0 ? days : days.slice(skipped)).map((day) => day - start),
-    amounts: skipped === 0 ? amounts : amounts.slice(skipped),
-  };
+  if (skipped > 0) {
+    days.splice(0, skipped);
+    amounts.splice(0, skipped);
+  }
+  for (let n = 0; n < days.length; n += 1) days[n] = (days[n] as number) - start;
+  return { days, amounts };
 }
 
 /** The rows of an item; null when they are malformed. */
-function readDays(rows: GuardItem['days']): Rows | null {
+function readDays(rows: GuardItem['days']): ReadRows | null {
   const days: number[] = [];
   const amounts: number[] = [];
+  let before = Number.NaN;
   for (const { day, maxMinor } of rows) {
-    const n = numberOf(day);
+    const n = numberAfter(before, day);
     if (n === null || !isAmount(maxMinor)) return null;
+    before = n;
     days.push(n);
     amounts.push(maxMinor);
   }
@@ -295,14 +311,15 @@ function readDays(rows: GuardItem['days']): Rows | null {
 }
 
 /** The figures by the id of their item, in the order the items come; null when they are malformed. */
-function readFigures(rows: GuardAccount['spend']): Map<string, Rows> | null {
-  type OfItem = { days: number[]; amounts: number[] };
-  const figures = new Map<string, OfItem>();
+function readFigures(rows: GuardAccount['spend']): Map<string, ReadRows> | null {
+  const figures = new Map<string, ReadRows>();
   let latest = '';
-  let ofItem: OfItem | undefined;
+  let ofItem: ReadRows | undefined;
+  let before = Number.NaN;
   for (const { itemId, day, minor } of rows) {
-    const n = numberOf(day);
+    const n = numberAfter(before, day);
     if (n === null || !isAmount(minor)) return null;
+    before = n;
     // most rows are of the item of the row before
     if (ofItem === undefined || itemId !== latest) {
       latest = itemId;
@@ -315,13 +332,12 @@ function readFigures(rows: GuardAccount['spend']): Map<string, Rows> | null {
     ofItem.days.push(n);
     ofItem.amounts.push(minor);
   }
-  const read = new Map<string, Rows>();
   for (const [id, one] of figures) {
     const inTheirOrder = inOrder(one);
     if (inTheirOrder === null) return null;
-    read.set(id, inTheirOrder);
+    if (inTheirOrder !== one) figures.set(id, inTheirOrder);
   }
-  return read;
+  return figures;
 }
 
 // ---------- malformed items, changes and accounts (Q41.116) ----------
@@ -501,7 +517,9 @@ function allItems(
   account: GuardAccount,
   figures: ReadonlyMap<string, Rows>,
 ): readonly GuardItem[] {
-  const listed = new Set(account.items.map((item) => item.id));
+  const ids = account.items.map((item) => item.id);
+  const many = ids.length > FEW ? new Set(ids) : null;
+  const isListed = (id: string) => (many === null ? ids.includes(id) : many.has(id));
   const added = new Map<string, GuardItem>();
   const paused = (id: string, dailyMinor: number, endDay: string | null): GuardItem => ({
     id,
@@ -517,7 +535,7 @@ function allItems(
   for (const { accountId, action } of inFlight) {
     if (accountId !== account.id || action.kind !== 'create_campaign') continue;
     const id = `${account.id}/${action.planKey}`;
-    if (listed.has(id)) continue;
+    if (isListed(id)) continue;
     // the same create twice is one campaign, with the higher budget and the later end day of the two
     const twin = added.get(id);
     const dailyMinor = Math.max(action.campaign.dailyMinor, twin?.dailyMinor ?? 0);
@@ -526,7 +544,7 @@ function allItems(
     added.set(id, paused(id, dailyMinor, endDay));
   }
   for (const id of figures.keys()) {
-    if (!listed.has(id) && !added.has(id)) added.set(id, paused(id, 0, null));
+    if (!isListed(id) && !added.has(id)) added.set(id, paused(id, 0, null));
   }
   return [...account.items, ...added.values()];
 }
@@ -588,14 +606,39 @@ interface Clock {
 const MAX_CLOCKS = 256;
 const clocks = new Map<string, Clock>();
 
+/** What the last clocks were asked by. To compare these is faster than to make one text of them. */
+interface Asked extends Pick<GuardAccount, 'platform' | 'timeZone' | 'figuresReadAt'> {
+  now: string;
+  clock: Clock;
+}
+const LAST_CLOCKS = 8;
+const lastClocks: Asked[] = [];
+let nextClock = 0;
+
 /** Of data found right. Kept, which changes the speed and no result. */
-function clockOf(input: SpendInput, account: GuardAccount): Clock {
+function clockOf({ now }: SpendInput, account: GuardAccount): Clock {
+  const { platform, timeZone, figuresReadAt } = account;
+  for (const asked of lastClocks) {
+    const isSame =
+      asked.platform === platform &&
+      asked.timeZone === timeZone &&
+      asked.now === now &&
+      asked.figuresReadAt === figuresReadAt;
+    if (isSame) return asked.clock;
+  }
+  const clock = keptClock(now, account);
+  lastClocks[nextClock] = { platform, timeZone, now, figuresReadAt, clock };
+  nextClock = (nextClock + 1) % LAST_CLOCKS;
+  return clock;
+}
+
+function keptClock(at: string, account: GuardAccount): Clock {
   const { platform, timeZone: zone, figuresReadAt } = account;
-  const key = `${platform} ${input.now} ${figuresReadAt} ${zone}`;
+  const key = `${platform} ${at} ${figuresReadAt} ${zone}`;
   const known = clocks.get(key);
   if (known !== undefined) return known;
 
-  const now = instantOf(input.now) as number;
+  const now = instantOf(at) as number;
   const readAt = figuresReadAt === null ? null : (instantOf(figuresReadAt) as number);
   const { spend: rule } = CAPABILITIES[platform];
   const today = localDayAt(now, zone);
@@ -667,7 +710,7 @@ export function readAccount(input: SpendInput, account: GuardAccount): AccountBo
   if (!isSoundAccount(input, account)) return null;
   const figures = readFigures(account.spend);
   if (figures === null) return null;
-  const rowsOf: Rows[] = [];
+  const rowsOf: ReadRows[] = [];
   for (const { days } of account.items) {
     const rows = readDays(days);
     if (rows === null) return null;
@@ -693,7 +736,8 @@ export function readAccount(input: SpendInput, account: GuardAccount): AccountBo
     worksBy,
   };
   const { start } = frame;
-  const sinceFrom = (rows: Rows | undefined): Rows =>
+  // the ids of the items differ, so each of these rows is asked for once
+  const sinceFrom = (rows: ReadRows | undefined): Rows =>
     rows === undefined ? NO_ROWS : positioned(rows, fromAt + start, start);
   const items = allItems(input, account, figures).map((item, n) =>
     bookOf(known, item, sinceFrom(rowsOf[n]), sinceFrom(figures.get(item.id)), input.inFlight),
@@ -972,10 +1016,12 @@ function openPart(book: AccountBook, item: ItemBook, state: State, range: SpendR
   const runEnd = budgets.last;
   // An end day can be years ahead: whole periods to come without a row, a figure or `since` in them
   // differ only in their length and in whether `since` is later, so each kind is worked out once.
-  let alike: Map<number, bigint> | null = null;
+  let alike: Map<number, number> | null = null;
   let row = 0;
   let figure = 0;
   let cost = 0n;
+  // as in `readOn`: a sum of two amounts below `EXACT_PART` is an exact whole number
+  let part = 0;
   for (let next = open; next <= last; ) {
     const period = periodAt(book, next);
     const first = next;
@@ -994,20 +1040,23 @@ function openPart(book: AccountBook, item: ItemBook, state: State, range: SpendR
     const isAlike = isEmpty && isAhead && first === period.first && period.last <= runEnd;
     const isEarlier = since !== null && since.day > period.last;
     const kind = isAlike && to === period.last ? 2 * (to - first) + (isEarlier ? 1 : 0) : null;
-    const known = kind === null ? undefined : alike?.get(kind);
-    if (known !== undefined) {
-      cost += known;
-      continue;
+    let ofPeriod = kind === null ? undefined : alike?.get(kind);
+    if (ofPeriod === undefined) {
+      const group: Group = { book, item, state, rule, period, first, last: to, budgets };
+      const days = 1000 * amountsOn(read, first, to);
+      ofPeriod = Math.max(days, bound(group));
+      if (kind !== null) {
+        alike ??= new Map();
+        alike.set(kind, ofPeriod);
+      }
     }
-    const group: Group = { book, item, state, rule, period, first, last: to, budgets };
-    const days = 1000 * amountsOn(read, first, to);
-    const ofPeriod = BigInt(Math.max(days, bound(group)));
-    if (kind !== null) {
-      alike ??= new Map();
-      alike.set(kind, ofPeriod);
-    }
-    cost += ofPeriod;
+    if (ofPeriod < EXACT_PART) part += ofPeriod;
+    else cost += BigInt(ofPeriod);
+    if (part < EXACT_PART) continue;
+    cost += BigInt(part);
+    part = 0;
   }
+  cost += BigInt(part);
   return most !== null && most < cost ? most : cost;
 }
 

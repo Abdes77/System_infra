@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Q41.108, the changing half of `planChanges`: what the plan and the accounts have and say differently.
 // And `planVersionProblems`: what a new version of a plan may not change. The properties over generated
-// pairs are in `diff-apply*.test.ts`.
+// pairs are in `diff-create.test.ts`.
 import { describe, expect, it } from 'vitest';
 import {
   type AdPlan,
