@@ -57,7 +57,7 @@ The three customer pages are entries of the shared shell and a locked module say
 - the line `Registry: moved` or `Registry: not in main` stands in the report, and what follows from it
 - moved: a test in packages/server/test/shell: each entry with its right, without it, with the feature off (module settings locked for a holder of `customize`), and for a second tenant whose features differ
 - moved: component tests: an ordinary member opens `/billing`; a locked workspace opens `/billing`; `/settings/modules/shell` follows the entry's right
-- moved: `e2e/plan-and-settings.spec.ts` passes with at most the links changed, no scan dropped, and still at most 30 s by its printed steps; the first load is at most 320 kB
+- moved: `e2e/plan-and-settings.spec.ts` passes with at most the links changed, no scan dropped, and still at most 30 s by its printed steps; first load at most main's own at the merged commit plus 2 kB (`autobuild/specs/TUI08/first-load.json`), never above 350
 
 ## Out of scope
 

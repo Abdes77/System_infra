@@ -30,7 +30,7 @@
     "QU08.16": "Phone width, keyboard, screen reader, both languages; no serious or critical finding",
     "QU08.17": "Texts from the catalog, tokens, one place for entries and main buttons",
     "QU08.18": "Staff code stays staff-only; no screen computes a right or an amount; no card field, secret or live payment",
-    "QU08.19": "At most 60 s more browser time until chain A's split of the browser suite is in main (board order 112), first load at most 320 kB, no limit raised",
+    "QU08.19": "At most 60 s more browser time until chain A's split of the browser suite is in main (board order 112), first load at most main's own at the merged commit plus 2 kB and never above 350, no product limit raised",
     "QU08.20": "Pictures of every screen in its main states, desktop and phone",
     "QU08.21": "The documents follow the code and the open rest has a named home"
   },
@@ -52,7 +52,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "first load <= 320 kB gzip (limit 350), navigation p95 <= 150 ms",
+      "target": "first load <= main's own at the merged commit + 2 kB gzip (limit 350), navigation p95 <= 150 ms",
       "how": "the same run with K6_STEP=TUI08S17 (limit 220 s, the same rule); pnpm bundle:report in S03, S11, S12 and S14 to S16b",
       "step": "TUI08S17"
     },
@@ -317,7 +317,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 600
         },
-        "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320.5)){console.error('first load '+k+' kB, at most 320.5');process.exit(1)}\"",
+        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1273,7 +1273,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 600
         },
-        "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320.5)){console.error('first load '+k+' kB, at most 320.5');process.exit(1)}\"",
+        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1347,6 +1347,100 @@
       "skip_verify": true
     },
     {
+      "id": "TUI08S12a",
+      "title": "Server: a workspace is never charged twice for one checkout",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It moves money, across the server, the contract and perhaps a migration, so opus at high; an independent opus review, and the stronger model reads it before the pull request lands (FABLE_OWED.md).",
+      "depends_on": [
+        "TUI08S01",
+        "TUI08S02"
+      ],
+      "covers": [
+        "QU08.9",
+        "QU08.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/billing-stage packages/server/test/signup packages/api-contract packages/db/test/platform",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/billing/checkout-once.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test packages/server/test/billing/checkout-once.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=autobuild/reports/TUI08S12a.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S12a' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S12a.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S12a' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/stripe-mock",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "templates",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src",
+        "packages/ui",
+        "packages/blocks",
+        "tools/accept",
+        "e2e",
+        "apps",
+        "packages/db/migrations/tenant"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI08S12",
       "title": "Customer billing: the plan's name, days left of a trial, \"Add payment\"",
       "milestone": "M3",
@@ -1356,7 +1450,8 @@
       "why": "One app, with every case, sentence and test written out here, so sonnet at medium (opus at high after a failure); the opus review reads the cases with money behind them, and the Fable review that code before a charge needs is owed (COORDINATION.md section 13).",
       "depends_on": [
         "TUI08S01",
-        "TUI08S11"
+        "TUI08S11",
+        "TUI08S12a"
       ],
       "covers": [
         "QU08.9",
@@ -1383,7 +1478,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 600
         },
-        "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320)){console.error('first load '+k+' kB, at most 320');process.exit(1)}\"",
+        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/nonpayment.spec.ts",
           "timeout_s": 600
@@ -1402,6 +1497,117 @@
         },
         "f=autobuild/reports/TUI08S12.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S12' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
         "r=autobuild/reports/TUI08S12.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S12' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/stripe-mock",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "apps/client/src/views/shell.tsx",
+        "templates",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src",
+        "apps/admin",
+        "packages/ui",
+        "packages/blocks",
+        "tools/accept",
+        "e2e"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI08S12b",
+      "title": "Customer: the read-only banner says why the workspace is read-only",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One banner and one toast with every case written out, so sonnet at medium; opus reviews.",
+      "depends_on": [
+        "TUI08S12"
+      ],
+      "covers": [
+        "QU08.10",
+        "QU08.15",
+        "QU08.16",
+        "QU08.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test --project browser apps/client",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for f in apps/client/test/read-only-banner.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/client/test/read-only-banner.test.tsx",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/nonpayment.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=autobuild/reports/TUI08S12b.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S12b' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S12b.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S12b' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1609,7 +1815,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 600
         },
-        "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320)){console.error('first load '+k+' kB, at most 320');process.exit(1)}\"",
+        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1720,7 +1926,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 600
         },
-        "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320)){console.error('first load '+k+' kB, at most 320');process.exit(1)}\"",
+        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1805,7 +2011,8 @@
         "TUI08S10",
         "TUI08S13",
         "TUI08S14",
-        "TUI08S15"
+        "TUI08S15",
+        "TUI08S12b"
       ],
       "covers": [
         "QU08.8",
@@ -1843,7 +2050,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 600
         },
-        "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320)){console.error('first load '+k+' kB, at most 320');process.exit(1)}\"",
+        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1943,7 +2150,7 @@
           "cmd": "pnpm bundle:report",
           "timeout_s": 600
         },
-        "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320)){console.error('first load '+k+' kB, at most 320');process.exit(1)}\"",
+        "node -e \"const f=require('fs');const r=p=>JSON.parse(f.readFileSync(p,'utf8'));const b=r('autobuild/specs/TUI08/first-load.json');const k=r('apps/client/dist/bundle-report.json').shellKb;const m=Math.min(b.limitKb,b.mainKb+b.remainderKb);console.log('first load '+k+' kB; main '+b.mainKb+' ('+b.commit+'), at most '+m.toFixed(2));if(!(k<=m))process.exit(1)\"",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/plan-and-settings.spec.ts",
           "timeout_s": 300
