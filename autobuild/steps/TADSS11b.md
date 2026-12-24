@@ -48,6 +48,7 @@ A tenant can find and connect an advertising account it can prove it may use, an
 
 - Every `commit` passed to `withRoute` takes `lockSettings` first (TADSS11a): the clean-up after a lost answer reads under the tenant's lock and waits for that commit, so without it the protection of attack case A1-25 does not hold. Test it here too.
 - A reconnect that calls `setAccountStatus` itself holds both routes, `account` and Page, first (review of TADSS11a).
+- The commit that writes a connected account calls openLimit after the insert; after that commit budgetShareChanged(db) is called, whether or not it is the tenant's first account: it gives an only account all, once, and writes nothing else while the total is the same. Never rescaleLimits in the commit of the account: the months and the funding would be locked after it, and limitRates asked before the insert lacks its currency. If the process ends in between, the limit stays 0 until the next call. In locks.test.ts name ads_limits as "beside" for this path. (Review of TADSS00.)
 
 ## Done when
 

@@ -46,6 +46,7 @@ a lower one is in force at once.
 
 - A change of the budget's currency leaves `split_minor` in the old currency, and months already begun have no rates to the new one: judge a wanted budget with `ratesOn`, which stores nothing, and say in the report how the split follows the new currency.
 - A change of the budget's currency converts both `split_minor` and `base_minor` on the budget's row (review of TADSS12a: `ads_limits.base_minor` is an account's limit as last set, on the budget's row the total it was a part of; every new total is divided from these two). Test a change of currency followed by a rescale down and back.
+- The transaction that puts a budget in force calls lockSettings, limitRates to the new currency, readFunds(tx, null) and the share port's view (a first budgetTotal does both when a budget stands in that currency) BEFORE it writes the row of ads_limits; then budgetTotal again and rescaleLimits. Else the funding and the shares are locked after the limits. (Review of TADSS00.)
 
 ## Done when
 

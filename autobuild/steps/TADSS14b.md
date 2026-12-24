@@ -43,6 +43,10 @@ name and a way to end it.
 - `paused_by` may stand on an active object in the table: `platform` after a person changed a budget. Read it only together with
   `status`.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Every statement over many rows gets a case in test/advertising/linear.test.ts. It joins nothing row by row: what it needs is read into an array or a hashed "in". (Review of TADSS00.)
+
 ## Done when
 
 - managed and connected treatment of a changed status, budget and end day

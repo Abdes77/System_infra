@@ -38,6 +38,12 @@ Every settled day of a managed account is booked once, in order, and a later cor
 - It asks no feature: whatever was spent is booked, also after the feature is gone (contract section 8). With the last booking of an
   account that is `off`, `advertisingSettled` (TADSS24b) becomes true by itself.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
+- What is booked for a day is the higher of its campaigns together and the account's own figure: one rule, used by notBookedMinor (limits/funds.ts) and bookDays; make it one function or one SQL text. notBookedMinor counts no correction of a booked day: that is wanted, so bookDays books corrections in the same run that read them. (Review of TADSS00.)
+- clearOld deletes figures after 25 months, booked or not. A managed account whose booked_through is more than 24 months back raises an alarm, because its unbooked days are about to go. (Review of TADSS00.)
+
 ## Done when
 
 - a new managed account: 0 for the day before its first day, then each day, also those without a view; a connected one: nothing

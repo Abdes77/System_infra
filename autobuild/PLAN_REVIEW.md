@@ -250,3 +250,19 @@ Where the code shows the list was not right:
 ## Chain C, 24 December 2026: after TADSS25b
 
 - Notes in 25c, 26a, 26b (unknown is null, days not kept, currencies). No check, need or review changed.
+
+## Chain C, 24 December 2026: after TADSS00
+
+- `protect` of TADSS13 (order 213): `packages/server/test/advertising/fixtures/guard-input` does not exist before TADSS02b, and one such path
+  makes the whole list protect nothing. It is out of the list for now. **When TADSS02b is closed, put it back into the list of TADSS13**
+  (`node autobuild/ab.mjs pause`, plan.json, `replan`), before TADSS13 begins. No closed step had such a path.
+- Points of TADSS00 under `Plan changes needed:`, as its review checked them: written into the briefs.
+
+## Parked, 24 December 2026 (17 of 68 steps)
+
+Every step left, from TADSS01 on, needs TADK and TADH in `origin/main`. A new session goes on like this: `autobuild/CHAIN.md`,
+`autobuild/ORCHESTRATOR.md`, `docs/ARCHITECTURE.md` ("Advertising: the server core (track TADS)"), `TADS-contract.md` (sections 1, 9 and 10
+above all), then TADSS01, whose notes say what the merge of `main` needs. Before it: the documents of commit 4af85186c
+(`claude/part-58-design-main`) and the screen steps of contract section 9 come into the plan. `node autobuild/ab.mjs resume` ends the pause.
+How the free half was built side by side: a git worktree for each lane with a PostgreSQL of its own; one full verify for each step in the main checkout,
+alone, on databases made anew.

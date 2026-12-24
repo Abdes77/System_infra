@@ -51,6 +51,10 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
   number whose text says so. `acceptedTerms(tx): Promise<number | null>`: the number before the dot of what the tenant accepted.
 - At `off`: the hint of the budget goes to 0 (`noteBudget`, TADSS12b), after the commit.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
+
 ## Done when
 
 - newer terms accepted while `starting` and `on`: version, person, time, audit row, and nothing else (events, port, state and budget

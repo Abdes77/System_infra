@@ -54,6 +54,11 @@ uses.
 - **`pauseCampaign` cancels nothing, whatever its cause** (TADF2): no other change of the campaign is touched, unlike `stopIn`. A
   start of that campaign that was written before the pause is refused by the claim (TADSS15c), so it cannot undo it.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
+- Every statement over many rows gets a case in test/advertising/linear.test.ts. It joins nothing row by row: what it needs is read into an array or a hashed "in". (Review of TADSS00.)
+
 ## Done when
 
 - basis `runner`: a pause of our ad passes; of a person's ad, a start, a budget and an end day are refused; `pauseCampaign`: twice,

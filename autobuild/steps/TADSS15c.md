@@ -67,6 +67,9 @@ A change is judged on what is true at that moment and marked as being sent, in o
 
 - A change that was sent before cannot become `proposed`; it throws. When the guard answers `needs_approval` for one that came back by `again`: refuse it (settled first when partial) or let it wait.
 - A first cap of Meta that must wait because no spending is known (`stale`) is decided here, before `sending`: out of `sending` only the reasons `account` and `edit_rate` are allowed.
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
+- Every statement over many rows gets a case in test/advertising/linear.test.ts. It joins nothing row by row: what it needs is read into an array or a hashed "in". (Review of TADSS00.)
+- (on line 47) The order is ads_settings, ads_months, ads_funding, finder_shares, ads_limits, ads_accounts, ads_changes, ads_objects (docs/ARCHITECTURE.md, "One order of locks"). (Review of TADSS00.)
 
 ## Done when
 

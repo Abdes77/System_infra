@@ -2151,8 +2151,7 @@
    "protect": [
     "autobuild/steps/tads-checks.mjs",
     "autobuild/steps/phases.mjs",
-    "autobuild/specs",
-    "packages/server/test/advertising/fixtures/guard-input"
+    "autobuild/specs"
    ]
   },
   {

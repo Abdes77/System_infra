@@ -37,6 +37,10 @@ Whatever became of a change, the mirror and the budget days say what the platfor
 - `applyEffect` also writes the mirror row of every object a finished step kept as `{ object: { kind, id, status } }`, not only the
   change's own; each is looked up in this tenant and account first, an unknown one is left out and logged by its kind.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
+
 ## Done when
 
 - 1 of 3 ad groups moved, then a refusal, a stop, a lowered limit: the guard counts the later end day, nothing is `changed_outside`

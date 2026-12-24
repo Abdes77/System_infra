@@ -46,6 +46,10 @@ Who works on the next tracks, runs the system or must decide something finds it 
   was refused: give the key back by an override, wait for the figures, take it again. Also: `trial_readonly_days` of 0 closes a
   workspace at once; advertising stops 48 hours before.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- (on line 15 and 32) The section "Advertising: the server core (track TADS)" and the runbook entry "Stop, seal or start advertising" exist: add to them. For TADM: after registerManagedAccount, openLimit in a commit under lockSettings, then budgetShareChanged. (Review of TADSS00.)
+
 ## Done when
 
 - every item of Q41.1199 has its place (a list in the report)

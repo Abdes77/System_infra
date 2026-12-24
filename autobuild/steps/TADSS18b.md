@@ -49,6 +49,8 @@ A plan is launched, launched again as a new version, and ended, without a second
 **From the finished steps (23 December 2026, chain C):**
 
 - `cancelOpen` with `reason: 'plan_moved_on'`; without a reason it is `stopped`.
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
+- ads_plans is locked last, after ads_changes and ads_objects (docs/ARCHITECTURE.md; clearOld does so too): read the plan without a lock under lockSettings, write changes and objects, then lock and write the plan. savePlan takes lockSettings first as well. (Review of TADSS00.)
 
 ## Done when
 

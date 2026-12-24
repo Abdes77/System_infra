@@ -55,6 +55,7 @@ start it, each with its own permission and two audit rows, and never wait for a 
 **From the finished steps (23 December 2026, chain C):**
 
 - `limits.setCeiling` has no currency in the table, but `setCeiling` needs one (TADSS25b): the input names it, or it is the account's currency; settle it with a test. The answers of the staff procedures and the inputs of `plans.*`, `changes.decide` and `.undo` in packages/api-contract-admin/src/advertising/schemas.ts were made from the design, not from a table: correct them where this step needs it.
+- Owns also packages/api-contract-admin/src/advertising/schemas.ts: limits.setCeiling takes { tenantId, ceiling: { amountMinor, currency } | null }; null gives back the ceiling every tenant has. (Review of TADSS00.)
 
 ## Done when
 

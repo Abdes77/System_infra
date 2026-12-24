@@ -63,6 +63,7 @@ The spending of every account is read when it is due, by whichever way its platf
 - `storePage(tx, read, figures, next)` takes the cursor of the next page as a fourth argument, null at the end of a level; its caller commits also when it answers `failed`, because that writes the failure. `stopRead` gives the lease back, `failRead` ends a reading with a code (TADSS22a).
 - A complete reading of level `account` writes 0 for days the platform gave no row for; if a campaign spent on such a day the reading fails with `account_missing` (TADSS22a). This narrows the line of this brief on missing days.
 - `figures_read_at` vouches only for the levels in `levelsNeeded` (review of TADSS22a): name `account` wherever a cap depends on `accountSpent`, and read `campaign` and `account` in one reading there, else `accountSpent` answers null for today.
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 
 ## Done when
 

@@ -47,6 +47,11 @@ anything.
   six places, and never from a number in our code. `text_check_missing` stays as a guard for a build without the package; with it in
   `main` no plan ever has it.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
+- previewPlan takes the locks and rolls back (TADSS13); "writes nothing" is proven by comparing the tables, the frozen rates of ads_months among them. (Review of TADSS00.)
+
 ## Done when
 
 - the same plan, stored and not stored: the same preview; a plan with a file, account or domain of another tenant is refused in both

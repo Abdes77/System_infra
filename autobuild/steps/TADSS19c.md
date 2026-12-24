@@ -56,6 +56,8 @@ and a pause that fails is tried until it works.
 **From the finished steps (23 December 2026, chain C):**
 
 - Out of `sending` or `unknown` to `ready`, `waiting` or `failed`, a row that still has an `open_step` needs `open_step: null` in `set` (TADSS15a). Give it only when the answer or the read-back settled the step, or when sending twice does no harm (a pause). To `unknown` give nothing: the step goes along.
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
+- When the pause job is in place, remove the paragraph "Today a stop alone pauses nothing" from docs/RUNBOOK.md, "Stop, seal or start advertising", and "(see above: not yet)" in its table; if the pauses also need TADSS23, that step does it. (Review of TADSS00.)
 
 ## Done when
 

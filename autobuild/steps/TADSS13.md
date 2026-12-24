@@ -63,6 +63,12 @@ One function builds the guard's input from the rows of one transaction, and clai
   item and real budget.
 - An object with `unconfirmed_since` counts as active (TADSS17b). Rows of kind `conversion` and `lead_form` are no items.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- Every statement over many rows gets a case in test/advertising/linear.test.ts. It joins nothing row by row: what it needs is read into an array or a hashed "in". (Review of TADSS00.)
+- In place of "A preview may read without the lock": budgetTotal locks ads_months, ads_funding and finder_shares and needs a writing transaction, so a preview takes the same locks as a claim, in the same order, and rolls back: commitUnless with a NoChange that carries the answer, as settledAccounts in accounts/routes.ts does. (Review of TADSS00.)
+- A connected account closed in this or the last calendar month is passed too, as closed managed ones are, when it has a figure in these months: its spending counts against the total. Else a tenant that closes one account and connects another spends its budget twice in a month. This goes beyond Q41.1135, 1: one line in docs/DECISIONS.md. If the kernel cannot take a closed connected account, report it. (Review of TADSS00.)
+
 ## Done when
 
 - the share with a fake port: 1,000 less 300 is a limit of 700 in every caller; more claimed than the budget, more open than

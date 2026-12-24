@@ -60,6 +60,8 @@ right it needs, and nothing by an API key.
 
 - From TADSS25b and its review: `adsReport` and `figuresOf` refuse days older than 25 months with `DAYS_NOT_KEPT`: the handler makes it an input error. A fee that is not known is answered as null (`feeMinor`, `feePercent`, `termsVersion`), never 0. `ceilingMinor` has no currency while no budget is set: name the currency it is in, or answer null. The converted total is a function of its own, `convertedTotal(db, dayRows)`; `key` and `currency` together name a row.
 - A provider of customers that is not believed because it named a foreign id shows `customers` 0 today, and unknown is not 0: give the answer of `results` a way to say it (a nullable value or a member beside it), with a test.
+- DaysNotKeptError becomes an error of the input with the code DAYS_NOT_KEPT and its firstKept, a day and no text. feeMinor, feePercent and termsVersion of budget.get are null while no fee is known, never 0. (Review of TADSS00.)
+- Owns also packages/api-contract/src/schemas/advertising.ts and report/report.ts: (a) ceilingMinor becomes ceiling: { amountMinor (0 or more), currency }, in the budget's currency, without a budget in the ceiling's own; (b) results gets customersKnown: boolean, true when gives of outcomesOf holds customers; (c) a row gets known: boolean, false when no figure was read for it (Line.read), and is then shown without an amount. Before any screen uses them. (Review of TADSS00.)
 
 ## Done when
 

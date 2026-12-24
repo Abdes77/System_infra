@@ -35,6 +35,10 @@ spending, a stop, and a report that equals the truth.
   it for settled days to the last minor unit.
 - Read every `for update` again and compare with the lock order in docs/ARCHITECTURE.md.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- (on line 36) locks.test.ts compares every path with the order. Add the paths that have no case yet, and read those that lock through a port. (Review of TADSS00.)
+
 ## Done when
 
 - `first-whole.test.ts` passes for all five platforms within the 5 s of a test (split by platform)

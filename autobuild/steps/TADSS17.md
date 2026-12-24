@@ -60,6 +60,7 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 - Before `noteUnapplied` on a partial row ask `endsUnapplied(row)`: when true, call `settlePartial` first and give its `partial: false`; without it the fifth throws.
 - Move a row from `sending` to `unknown` before `noteUnapplied`; out of `sending` it throws (review of TADSS15a).
 - A row with a finished changing step has `partial` true (see TADSS10c); a read-back that finds it false on such a row must not let it be cancelled.
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 
 ## Done when
 

@@ -66,6 +66,7 @@ state the spec names.
 - A changing step that is not the last sets `partial` true in the same write (review of TADSS15a; see TADSS10c).
 - `error_message` holds at most 1,000 characters (4112): cut a longer text first, else the recording transaction breaks.
 - `accountSpent(on, accountId, now)` takes `now` (TADSS22a).
+- Every new "for update" goes into LISTED of test/advertising/locks.test.ts, a new table into its ORDER, and every new path that locks or writes two of the tables gets a case there, also when it locks by an update alone. (Review of TADSS00.)
 
 ## Done when
 
