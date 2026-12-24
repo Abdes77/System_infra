@@ -1,0 +1,80 @@
+{
+  "id": "intake.map.unknown-provlogg",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "PROVLOGG v2",
+      "type": null,
+      "columns": [
+        "Prov-id",
+        "Uttagen",
+        "Punkt",
+        "pH",
+        "Kond mS/m",
+        "Turb FNU",
+        "Klor fritt",
+        "Sign",
+        "Avvik",
+        "Lab-ref"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "dateTime",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "boolean",
+          "field": null
+        },
+        {
+          "kind": "identifier",
+          "field": null
+        }
+      ],
+      "rows": [
+        "V26-0311¦2026-02-02 07:15¦Verk ut¦7,9¦21,4¦0,12¦0,24¦KL¦nej¦A90412",
+        "V26-0312¦2026-02-02 08:05¦Torn 2¦8,1¦21,9¦0,18¦0,11¦KL¦nej¦A90413",
+        "V26-0313¦2026-02-02 08:50¦Skolan¦8,0¦22,1¦0,31¦0,05¦ÅB¦ja¦A90414",
+        "V26-0314¦2026-02-09 07:10¦Verk ut¦7,8¦21,3¦0,10¦0,26¦KL¦nej¦A90551",
+        "V26-0315¦2026-02-09 08:00¦Torn 2¦8,1¦21,7¦0,17¦0,13¦ÅB¦nej¦A90552",
+        "V26-0316¦2026-02-09 08:45¦Skolan¦8,0¦22,0¦0,22¦0,07¦ÅB¦nej¦A90553",
+        "V26-0317¦2026-02-16 07:20¦Verk ut¦7,9¦21,6¦0,11¦0,25¦MJ¦nej¦A90688",
+        "V26-0318¦2026-02-16 08:10¦Torn 2¦8,2¦22,3¦0,42¦0,04¦MJ¦ja¦A90689"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "Samples of drinking water: none of the three types."
+}
