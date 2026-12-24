@@ -230,40 +230,12 @@ function hourly() {
   finish(bad, 'the hourly job opens sealed databases, and the check has its two fixtures');
 }
 
-/**
- * One review report is not in this tree although docs/DECISIONS.md names it: T11FS01's. T11F was
- * merged at its reviewed commit, before its archive exists; the archive comes with main. The report
- * is read in that commit, and must do there what the check asks of it here: name the frozen file.
- */
-const ELSEWHERE = { commit: 'b230194b2', report: 'autobuild/reports/T11FS01.review.md' };
-
-/** Whether the report a line of docs/DECISIONS.md names stands in T11F's commit, for that very file. */
-function reviewedElsewhere(report, lineNumber) {
-  if (report !== ELSEWHERE.report) return false;
-  const held = spawnSync('git', ['merge-base', '--is-ancestor', ELSEWHERE.commit, 'HEAD'], { cwd: root }).status === 0;
-  const body = held ? fileAt(ELSEWHERE.commit, report) : null;
-  const file = /file: `([^`]+)`/.exec((text('docs/DECISIONS.md') ?? '').split('\n')[lineNumber - 1] ?? '')?.[1];
-  return body !== null && file !== undefined && body.includes(file);
-}
-
+/** Every changed frozen contract file has its record line and its review report in this tree. */
 function frozen() {
-  // It compares nothing with main: every record line of docs/DECISIONS.md needs its review report in
-  // the tree and, for a merge line, its merge in the history of HEAD. True before and after a landing.
   fullHistory();
   const ran = spawnSync('node', ['tools/checks/frozen.mjs', '--reviewed'], { cwd: root, encoding: 'utf8' });
-  if (ran.status === 0) finish([], 'every frozen contract file is reviewed');
   const lines = linesOf(`${ran.stdout}${ran.stderr}`).map((l) => l.trim());
-  let elsewhere = 0;
-  // Every line that is not the head or the hint is a fault, also one of a kind not known here.
-  const bad = lines.filter((line) => {
-    if (line === 'frozen check failed:' || line.startsWith('how to record a change: ')) return false;
-    const missing = /^(\S+) \(docs\/DECISIONS\.md line (\d+)\) does not exist$/.exec(line);
-    if (!missing || !reviewedElsewhere(missing[1], Number(missing[2]))) return true;
-    elsewhere += 1;
-    return false;
-  });
-  if (bad.length === 0 && elsewhere === 0) bad.push(`frozen.mjs exited ${ran.status} and named no fault`);
-  finish(bad, `every frozen contract file is reviewed; ${elsewhere} record line(s) by ${ELSEWHERE.report} of ${ELSEWHERE.commit}, which comes with T11F's archive`);
+  finish(ran.status === 0 ? [] : [`tools/checks/frozen.mjs exited ${ran.status}`, ...lines], 'every frozen contract file is reviewed');
 }
 
 /** Runs the named test files in one vitest run: `{ bad, passed, files }`. */

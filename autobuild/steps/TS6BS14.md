@@ -12,7 +12,7 @@ Before this step a Fable agent that built nothing read the whole security path o
 
 ## Owns
 
-- the files the findings name under packages/db/src/**, packages/server-admin/src/**, packages/api-contract-admin/src/**, tools/db/**, tools/neon-mock/**, tools/checks/ci-workflow.mjs, .github/workflows/ci.yml (job `migrate`) and .github/workflows/generated-migrations.yml, and their tests; a SQL repair is a new additive platform migration numbered 3011 to 3019; docs/DECISIONS.md (new lines at the end)
+- the files the findings name under packages/db/src/**, packages/server-admin/src/**, packages/api-contract-admin/src/**, tools/db/**, tools/neon-mock/**, tools/checks/ci-workflow.mjs, .github/workflows/ci.yml (job `migrate`) and .github/workflows/generated-migrations.yml, their byte-for-byte copies in tools/checks/ci-workflow/ (a workflow, its copy and the literal in its test change together), and their tests; a SQL repair is a new additive platform migration numbered 3011 to 3019; docs/DECISIONS.md (new lines at the end)
 
 ## Do not change
 
