@@ -22,8 +22,8 @@ const WRITE = 'packages/records/src/store/write.ts';
 /**
  * Every file that names `owner_id`. `records-split.ts` copies the column with the whole row to the
  * new layout; `generated/render.ts` declares and indexes it in a generated table; `perf/csv.ts`
- * inserts copies of a row with its owner; the other files read it, declare it or insert it with a
- * new row.
+ * inserts copies of a row with its owner; in `sources/pipedrive.ts` it is a field of Pipedrive's API,
+ * not the column; the other files read it, declare it or insert it with a new row.
  */
 const NAMES_OWNER_ID: readonly string[] = [
   'packages/db/migrations/tenant/0004_records.sql',
@@ -36,6 +36,7 @@ const NAMES_OWNER_ID: readonly string[] = [
   OWNER,
   WRITE,
   'packages/records/src/testing.ts',
+  'packages/server/src/intake/sources/pipedrive.ts',
   'tools/perf/csv.ts',
   'tools/perf/seed.ts',
   'tools/rehearse/tenant-restore.ts',
