@@ -1,5 +1,6 @@
 // The rates entered by hand (`money.rates.list`): filtered by two currencies, loaded page by page,
 // added in a drawer and removed after a question. A rate means 1 base = rate quote.
+import { formatDate } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { CURRENCY_CODES, isRate } from '@erp/money';
 import { MONEY_MUTATION } from '@erp/runtime';
@@ -16,7 +17,7 @@ import {
   Input,
   Label,
 } from '@erp/ui';
-import { useInfiniteQuery, useMutation } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, queryClient } from '../../../api';
 import { SELECT_CLASS } from '../parts/controls';
@@ -24,12 +25,19 @@ import { currencyOptions } from '../parts/countries';
 import { FormDrawer } from '../parts/FormDrawer';
 import { type PageState, PageStateView } from '../parts/PageFrame';
 import { useReturnFocus } from '../parts/return-focus';
-import { NO_FILTER, RATES_KEY, type RateFilter, ratesQuery, TABLE_KEY } from './queries';
+import {
+  NO_FILTER,
+  namesARate,
+  RATES_KEY,
+  type RateFilter,
+  rateOfDayQuery,
+  ratesQuery,
+  TABLE_KEY,
+} from './queries';
 import { Rows } from './Rows';
 import { formatRate, parseRate } from './rate-input';
 import {
   cursorRefused,
-  dayText,
   type RateField,
   rateErrorKey,
   rateRefusal,
@@ -201,7 +209,7 @@ export function HandRates({
                 key: keyOf(r),
                 head: <bdi>{reads(r)}</bdi>,
                 cells: [
-                  dayText(r.day, lang),
+                  formatDate(r.day, lang),
                   r.note === '' ? null : (
                     <span className="break-words text-muted-foreground">{r.note}</span>
                   ),
@@ -210,7 +218,7 @@ export function HandRates({
                     type="button"
                     size="sm"
                     variant="outline"
-                    aria-label={`${t('rates.remove')}: ${reads(r)}, ${dayText(r.day, lang)}`}
+                    aria-label={`${t('rates.remove')}: ${reads(r)}, ${formatDate(r.day, lang)}`}
                     onClick={() => {
                       remove.reset();
                       setRemoved(null);
@@ -267,7 +275,7 @@ export function HandRates({
             <DialogTitle>{t('rates.removeTitle')}</DialogTitle>
             <DialogDescription>
               {asked
-                ? t('rates.removeText', { rate: reads(asked), day: dayText(asked.day, lang) })
+                ? t('rates.removeText', { rate: reads(asked), day: formatDate(asked.day, lang) })
                 : null}
             </DialogDescription>
           </DialogHeader>
@@ -306,6 +314,14 @@ export function HandRates({
 
 export type RateStart = { base: string; quote: string };
 
+/** The day has a rate that the form did not show when "Save" was pressed. */
+class RateNotShown extends Error {}
+
+/**
+ * Adds a rate, or replaces the one that its pair and day already have. The form says so before the
+ * save and shows the note of that rate, so that it stays unless the person changes it: the server
+ * empties a note that is not sent.
+ */
 export function RateDrawer({
   open,
   start,
@@ -330,29 +346,64 @@ export function RateDrawer({
   const [values, setValues] = useState(initial);
   /** The rate field is judged once the person has left it or tried to save. */
   const [judged, setJudged] = useState(false);
+  /** The person typed in the note: it is theirs, also when it is empty now. */
+  const [noted, setNoted] = useState(false);
 
   const save = useMutation({
     mutationKey: [MONEY_MUTATION, 'rates', 'set'],
-    mutationFn: ({ note, ...input }: typeof initial) =>
-      api.money.rates.set(note.trim() === '' ? input : { ...input, note }),
+    mutationFn: async ({ input, shown }: { input: typeof initial; shown: Rate | null }) => {
+      const { base, quote, day, rate } = input;
+      const now = namesARate(base, quote, day)
+        ? await queryClient.fetchQuery({ ...rateOfDayQuery(base, quote, day), staleTime: 0 })
+        : null;
+      if (now && now.updatedAt !== shown?.updatedAt) throw new RateNotShown();
+      const note = noted ? input.note : (now?.note ?? '');
+      const cleared = noted && now !== null && now.note !== '';
+      return api.money.rates.set({
+        base,
+        quote,
+        day,
+        rate,
+        ...(note.trim() !== '' || cleared ? { note } : {}),
+      });
+    },
     onSuccess: async (saved) => {
       await refreshRates();
       onSaved(saved.base, saved.quote);
     },
   });
-  const refusal = save.error ? rateRefusal(save.error) : { fields: {}, general: null };
+  const { base, quote, day } = values;
+  const existing =
+    useQuery(
+      {
+        ...rateOfDayQuery(base, quote, day),
+        // Not while it is saved: the rate read then is the one just written.
+        enabled: open && namesARate(base, quote, day) && !save.isPending,
+      },
+      queryClient,
+    ).data ?? null;
+  const shownNote = noted ? values.note : (existing?.note ?? '');
+  const refusal =
+    save.error instanceof RateNotShown
+      ? { fields: {}, general: 'rates.notShown' }
+      : save.error
+        ? rateRefusal(save.error)
+        : { fields: {}, general: null };
   const parsed = parseRate(values.rate, lang);
   const own = judged && 'issue' in parsed ? rateErrorKey(parsed.issue) : undefined;
 
   function set(field: RateField, value: string) {
     if (field === 'rate') setJudged(false);
+    if (field === 'note') setNoted(true);
     if (!save.isPending) save.reset();
     setValues((v) => ({ ...v, [field]: value }));
   }
 
   function submit() {
     setJudged(true);
-    if ('rate' in parsed) save.mutate({ ...values, rate: parsed.rate });
+    if ('rate' in parsed) {
+      save.mutate({ input: { ...values, rate: parsed.rate }, shown: existing });
+    }
   }
 
   function field(name: RateField, control: (props: object) => React.ReactNode) {
@@ -372,7 +423,7 @@ export function RateDrawer({
         {control({
           id,
           name,
-          value: values[name],
+          value: name === 'note' ? shownNote : values[name],
           'aria-invalid': errorKey ? true : undefined,
           'aria-describedby':
             [errorKey ? `${id}-error` : '', reading ? `${id}-reads` : ''].join(' ').trim() ||
@@ -414,6 +465,17 @@ export function RateDrawer({
       {field('day', (props) => (
         <Input {...props} type="date" />
       ))}
+      <p role="status" data-slot="rate-exists" className="text-sm empty:hidden">
+        {existing
+          ? t('rates.exists', {
+              rate: t('rates.reads', {
+                base: existing.base,
+                rate: formatRate(existing.rate, lang),
+                quote: existing.quote,
+              }),
+            })
+          : null}
+      </p>
       {field('rate', (props) => (
         <Input
           {...props}

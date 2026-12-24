@@ -456,6 +456,7 @@
         "mode": "Import as",
         "modeCreate": "New records",
         "modeUpsert": "Update or create by id",
+        "modeUpsertHelp": "An empty cell clears the stored value. A column that is left out changes nothing.",
         "close": "Close",
         "working": "Importing…",
         "dryRun": "Check of {{name}}: nothing is saved yet.",
@@ -514,6 +515,8 @@
         "cancel": "Cancel import",
         "cancelAsk": "Cancel the import? Rows already written stay.",
         "keep": "Keep importing",
+        "againAsk": "Import the same file again? Rows that were already written could then be there twice.",
+        "again": "Import again",
         "cancelFailed": "The import could not be cancelled.",
         "cancelled": "The import was cancelled. Rows already written stay.",
         "jobFailed": "The import failed.",
@@ -531,7 +534,8 @@
           "cannotCheck": "This file is too large to be checked first.",
           "tooManyRows": "This workspace allows fewer rows in one import than the file has.",
           "useImportStart": "This file has too many rows to be imported here. Split it into smaller files.",
-          "importRunning": "An import into this list is already running."
+          "importRunning": "An import into this list is already running.",
+          "unanswered": "No clear answer arrived, so it is not known whether rows were written. Look at the list before you import this file again."
         },
         "reason": {
           "no_access": "You no longer have access to this list.",
@@ -3347,6 +3351,9 @@
       "help": "The companies of this workspace.",
       "loading": "Loading companies…",
       "loadFailed": "The companies could not be loaded.",
+      "usualLoading": "Reading the usual values of the country…",
+      "usualFailed": "The usual values of this country could not be read. Enter them yourself, or try again.",
+      "monthsFailed": "The months that the rules of this country allow could not be read, so every month is offered.",
       "empty": "There is no company yet.",
       "add": "Add company",
       "addFirst": "Add your company",
@@ -3485,6 +3492,8 @@
       "moreFailed": "The next rates could not be loaded. Try again.",
       "add": "Add rate",
       "addHelp": "One unit of the first currency is worth this many of the second.",
+      "exists": "There is already a rate for this day: {{rate}}. Saving replaces it.",
+      "notShown": "There is already a rate for this day; it is shown above. Save again to replace it.",
       "fields": {
         "base": "From",
         "quote": "To",

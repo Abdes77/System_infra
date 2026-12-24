@@ -1,5 +1,5 @@
-// What the sections of the currencies page share: the text of a refusal by its code, the days
-// in the reader's language, and the look of a section's head.
+// What the sections of the currencies page share: the text of a refusal by its code and the look
+// of a section's head.
 import { issuesOf } from '../parts/problem';
 
 /** The heading of a section of the page. */
@@ -51,10 +51,3 @@ export function rateRefusal(error: unknown): {
 /** Whether the server refused the cursor of a next page. */
 export const cursorRefused = (error: unknown): boolean =>
   issuesOf(error).some((i) => i.code === 'invalid_cursor');
-
-/** A day `YYYY-MM-DD` in the reader's language. */
-export function dayText(day: string, lang: string): string {
-  const time = Date.parse(`${day}T00:00:00.000Z`);
-  if (Number.isNaN(time)) return day;
-  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(time);
-}

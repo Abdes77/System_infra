@@ -5,7 +5,7 @@
 // part of the way goes through the API. Each state passed on the way is scanned once.
 import { expect, type Page, test } from '@playwright/test';
 import { call, tenantHost, unique } from './helpers';
-import { adminOfGallery, type Company, scanState } from './journey';
+import { adminOfGallery, type Company, goTo, scanState } from './journey';
 
 const GALLERY = tenantHost('gallery');
 /** A currency the European Central Bank has no rate of, so nothing ever converts it. */
@@ -20,11 +20,6 @@ async function ask(page: Page, procedure: string, input: unknown = {}) {
   const { status, data } = await call(page, GALLERY, procedure, input);
   expect(status, procedure).toBe(200);
   return data;
-}
-
-/** Goes to an address inside the app, as a link does: the page is not loaded anew. */
-async function goTo(page: Page, path: string): Promise<void> {
-  await page.evaluate((to) => window.history.pushState(null, '', to), path);
 }
 
 test('money: company, country rules, currency, rate, then an amount and its converted total', async ({

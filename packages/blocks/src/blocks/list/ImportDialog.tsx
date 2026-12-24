@@ -27,28 +27,30 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import { formatNumber } from '../../fields/format.ts';
 import type { CsvImportJob, CsvImportJobs, CsvImportResult, CsvTransfer } from '../../hooks.ts';
+import { TABLE_HEAD_CLASS } from '../../tableHead.ts';
 import {
   IMPORT_DIRECT_MAX_ROWS,
   type ImportRowError,
   importReasons,
   isActive,
   type Message,
+  mayHaveWritten,
   milestoneOf,
   type Refusal,
   refusalOf,
+  UNANSWERED,
   wantsJob,
 } from './import-model.ts';
 
 type Mode = 'create' | 'upsert';
 
-const HEAD_CLASS =
-  'bg-background px-3 text-start text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
 const SELECT_CLASS =
   'h-9 rounded-md border border-input bg-background px-3 text-sm aria-disabled:opacity-60';
 
@@ -142,6 +144,58 @@ function Refused({ messages, children }: { messages: Message[]; children?: React
   );
 }
 
+/**
+ * Asks in place before something is done. The focus goes to the way back and, once the question is
+ * gone, to `opener`, the button it stood in for.
+ */
+function Question({
+  slot,
+  text,
+  keep,
+  yes,
+  variant,
+  busy = false,
+  opener,
+  onKeep,
+  onYes,
+}: {
+  slot: string;
+  text: string;
+  keep: string;
+  yes: string;
+  variant: 'default' | 'destructive';
+  busy?: boolean;
+  opener: RefObject<HTMLButtonElement | null>;
+  onKeep(): void;
+  onYes(): void;
+}) {
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    back.current?.focus();
+    return () => opener.current?.focus();
+  }, [opener]);
+  return (
+    <fieldset data-slot={`${slot}-ask`} className="flex flex-col gap-2 text-sm">
+      <legend className="mb-2">{text}</legend>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button ref={back} type="button" variant="outline" size="sm" onClick={onKeep}>
+          {keep}
+        </Button>
+        <Button
+          type="button"
+          variant={variant}
+          size="sm"
+          data-slot={`${slot}-yes`}
+          aria-disabled={busy}
+          onClick={onYes}
+        >
+          {yes}
+        </Button>
+      </div>
+    </fieldset>
+  );
+}
+
 function FileStep({
   csv,
   typeId,
@@ -162,12 +216,19 @@ function FileStep({
   const [busy, setBusy] = useState<'checking' | 'sending' | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [uncheckable, setUncheckable] = useState(false);
+  /** The text of a file whose import ended without saying whether rows were written. */
+  const [unsure, setUnsure] = useState<string | null>(null);
+  /** Asks before that same file is sent again. */
+  const [asking, setAsking] = useState(false);
+  const importButton = useRef<HTMLButtonElement>(null);
+  const modeHelp = useId();
   /** The number of the newest check: the answer of an older one is dropped. */
   const newest = useRef(0);
   /** The mode as chosen now: it may change while the file is still being read. */
   const chosenMode = useRef<Mode>('create');
 
   const reset = () => {
+    setAsking(false);
     setReport(null);
     setRefusal(null);
     setUncheckable(false);
@@ -225,20 +286,26 @@ function FileStep({
     setRefusal(null);
     const input = { typeId, mode, csv: file.text };
     const { jobs } = csv;
+    // Without a check the size is unknown here: the job takes the file.
+    let by: 'request' | 'job' =
+      jobs && (!report || report.rows > IMPORT_DIRECT_MAX_ROWS) ? 'job' : 'request';
     try {
-      // Without a check the size is unknown here: the job takes the file.
-      if (jobs && (!report || report.rows > IMPORT_DIRECT_MAX_ROWS)) {
+      if (jobs && by === 'job') {
         await jobs.start(input);
       } else {
         try {
           setReport(await csv.importCsv({ ...input, dryRun: false }));
+          setUnsure(null);
         } catch (error) {
           if (!jobs || !wantsJob(error)) throw error;
+          by = 'job';
           await jobs.start(input);
         }
       }
     } catch (error) {
-      const refused = refusalOf(error, 'run');
+      const unclear = mayHaveWritten(error, by);
+      if (unclear) setUnsure(file.text);
+      const refused = unclear ? UNANSWERED : refusalOf(error, 'run');
       setRefusal(refused);
       if (!refused.retry) setUncheckable(false);
     } finally {
@@ -249,6 +316,12 @@ function FileStep({
 
   const confirmable = report?.dryRun === true && report.created + report.updated > 0;
   const frozen = busy === 'sending';
+  /** "Import": asks first when the file may be in the list already. */
+  const press = () => {
+    if (frozen || busy) return;
+    if (file && file.text === unsure) setAsking(true);
+    else void run();
+  };
   return (
     <>
       <div className="flex flex-col gap-4 text-sm">
@@ -274,6 +347,7 @@ function FileStep({
             data-slot="csv-mode"
             className={SELECT_CLASS}
             aria-disabled={frozen}
+            aria-describedby={mode === 'upsert' ? modeHelp : undefined}
             value={mode}
             onChange={(e) => void onMode(e.target.value as Mode)}
           >
@@ -281,6 +355,11 @@ function FileStep({
             <option value="upsert">{t('list.csv.modeUpsert')}</option>
           </select>
         </label>
+        {mode === 'upsert' ? (
+          <p id={modeHelp} className="text-muted-foreground">
+            {t('list.csv.modeUpsertHelp')}
+          </p>
+        ) : null}
         <p role="status" className="text-muted-foreground empty:hidden">
           {busy === 'checking'
             ? t('list.csv.checking')
@@ -306,7 +385,25 @@ function FileStep({
         {uncheckable && csv.jobs ? (
           <p className="text-muted-foreground">{t('list.csv.withoutCheckHelp')}</p>
         ) : null}
-        {report && file ? <Report report={report} fileName={file.name} /> : null}
+        {/* The check says "nothing is saved yet", which is not known any more after no answer. */}
+        {report && file && refusal !== UNANSWERED ? (
+          <Report report={report} fileName={file.name} />
+        ) : null}
+        {asking ? (
+          <Question
+            slot="csv-again"
+            text={t('list.csv.againAsk')}
+            keep={t('common:cancel')}
+            yes={t('list.csv.again')}
+            variant="default"
+            opener={importButton}
+            onKeep={() => setAsking(false)}
+            onYes={() => {
+              setAsking(false);
+              void run();
+            }}
+          />
+        ) : null}
       </div>
       <DialogFooter>
         <Button type="button" variant="outline" aria-disabled={frozen} onClick={onClose}>
@@ -317,22 +414,24 @@ function FileStep({
             {t('list.csv.another')}
           </Button>
         ) : null}
-        {uncheckable && csv.jobs ? (
+        {uncheckable && csv.jobs && !asking ? (
           <Button
+            ref={importButton}
             type="button"
             data-slot="csv-unchecked"
             aria-disabled={frozen}
-            onClick={() => void run()}
+            onClick={press}
           >
             {t('list.csv.withoutCheck')}
           </Button>
         ) : null}
-        {confirmable ? (
+        {confirmable && !asking ? (
           <Button
+            ref={importButton}
             type="button"
             data-slot="csv-confirm"
             aria-disabled={frozen}
-            onClick={() => void run()}
+            onClick={press}
           >
             {t('list.csv.confirm')}
           </Button>
@@ -387,9 +486,9 @@ function Errors({ errors }: { errors: ImportRowError[] }) {
       <Table data-slot="csv-errors" aria-label={t('list.csv.errorsLabel')}>
         <TableHeader>
           <TableRow>
-            <TableHead className={HEAD_CLASS}>{t('list.csv.row')}</TableHead>
-            <TableHead className={HEAD_CLASS}>{t('list.csv.field')}</TableHead>
-            <TableHead className={HEAD_CLASS}>{t('list.csv.problem')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('list.csv.row')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('list.csv.field')}</TableHead>
+            <TableHead className={TABLE_HEAD_CLASS}>{t('list.csv.problem')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -426,18 +525,10 @@ function JobStep({
   const [asking, setAsking] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelRefused, setCancelRefused] = useState<Message[] | null>(null);
-  const keep = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const done = useRef<HTMLButtonElement>(null);
-  const asked = useRef(false);
   const ran = useRef(active);
 
-  // The focus follows the question, and back to its button.
-  useEffect(() => {
-    if (asking) keep.current?.focus();
-    else if (asked.current) cancel.current?.focus();
-    asked.current = asking;
-  }, [asking]);
   // The button that had the focus went with the end of the import.
   useEffect(() => {
     if (ran.current && !active && document.activeElement === document.body) done.current?.focus();
@@ -512,30 +603,17 @@ function JobStep({
           <Errors errors={rows} />
         )}
         {active && asking ? (
-          <fieldset data-slot="csv-cancel-ask" className="flex flex-col gap-2 text-sm">
-            <legend className="mb-2">{t('list.csv.cancelAsk')}</legend>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                ref={keep}
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setAsking(false)}
-              >
-                {t('list.csv.keep')}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                data-slot="csv-cancel-yes"
-                aria-disabled={cancelling}
-                onClick={() => void cancelNow()}
-              >
-                {t('list.csv.cancel')}
-              </Button>
-            </div>
-          </fieldset>
+          <Question
+            slot="csv-cancel"
+            text={t('list.csv.cancelAsk')}
+            keep={t('list.csv.keep')}
+            yes={t('list.csv.cancel')}
+            variant="destructive"
+            busy={cancelling}
+            opener={cancel}
+            onKeep={() => setAsking(false)}
+            onYes={() => void cancelNow()}
+          />
         ) : null}
         {active && cancelRefused ? <Refused messages={cancelRefused} /> : null}
       </div>

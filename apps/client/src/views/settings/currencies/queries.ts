@@ -33,6 +33,32 @@ export const ratesQuery = ({ base, quote }: RateFilter) => ({
   getNextPageParam: (last: { nextCursor: string | null }) => last.nextCursor,
 });
 
+/** The days a rate can have (`invalid_day` for any other): no other one is asked for. */
+const FIRST_DAY = '1990-01-01';
+const LAST_DAY = '2100-12-31';
+
+/** Whether a pair and day name a rate that may be there already. */
+export const namesARate = (base: string, quote: string, day: string): boolean =>
+  base !== '' && quote !== '' && base !== quote && day >= FIRST_DAY && day <= LAST_DAY;
+
+/** The rate entered by hand of one pair and day, null when there is none. */
+export const rateOfDayQuery = (base: string, quote: string, day: string) => ({
+  queryKey: [...RATES_KEY, base, quote, day] as const,
+  queryFn: async () => {
+    const { rates } = await api.money.rates.list({
+      rateType: 'spot',
+      base,
+      quote,
+      from: day,
+      to: day,
+      limit: 1,
+    });
+    return rates[0] ?? null;
+  },
+  // An earlier answer says nothing about the rate as it is now.
+  gcTime: 0,
+});
+
 export async function loadAll(client: QueryClient): Promise<void> {
   await Promise.all([
     loadFresh(LIST_KEY, () => client.prefetchQuery(listQuery())),

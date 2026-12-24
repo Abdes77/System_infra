@@ -624,6 +624,103 @@ describe('a new company', () => {
   });
 });
 
+describe('usual values that are not there', () => {
+  const failed = () => drawer()?.querySelector<HTMLElement>('[data-slot="usual-failed"]');
+  const saveButton = () => button(en.common.save, drawer());
+  const boom = () => Object.assign(new Error('server words'), { code: 'INTERNAL' });
+
+  async function named() {
+    await mount();
+    await add();
+    await type('name', 'Nordic');
+    await type('code', 'NORD');
+  }
+
+  it('does not save while they are read, and says why', async () => {
+    let release = () => {};
+    fake.slow.SE = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await named();
+    await type('baseCurrency', 'EUR');
+    await type('country', 'SE');
+    expect(saveButton().getAttribute('aria-disabled')).toBe('true');
+    expect(drawer()?.textContent).toContain(text.usualLoading);
+    await save();
+    expect(made('money.entities.create')).toEqual([]);
+    await act(async () => release());
+    await settle();
+    expect(saveButton().getAttribute('aria-disabled')).toBeNull();
+    expect(drawer()?.textContent).not.toContain(text.usualLoading);
+    await save();
+    expect(made('money.entities.create')).toEqual([
+      expect.objectContaining({
+        baseCurrency: 'EUR',
+        timeZone: 'Europe/Stockholm',
+        fiscalYearStartMonth: 7,
+      }),
+    ]);
+  });
+
+  it('says that they could not be read, stays usable and reads them again', async () => {
+    fake.refusals['money.packs.defaults'] = boom();
+    await named();
+    await type('country', 'SE');
+    await settle();
+    expect(failed()?.textContent).toContain(text.usualFailed);
+    expect(drawer()?.textContent).not.toContain('server words');
+    expect(saveButton().getAttribute('aria-disabled')).toBeNull();
+    await type('timeZone', 'Europe/Oslo');
+    await click(button(en.common.tryAgain, drawer()));
+    expect(failed()).toBeNull();
+    expect(value('baseCurrency')).toBe('SEK');
+    expect(value('fiscalYearStartMonth')).toBe('7');
+    expect(value('timeZone')).toBe('Europe/Oslo');
+    expect(document.activeElement).toBe(control('country'));
+  });
+
+  it('can be saved with values of its own after the failure', async () => {
+    fake.refusals['money.packs.defaults'] = boom();
+    await named();
+    await type('country', 'SE');
+    await settle();
+    await type('baseCurrency', 'EUR');
+    await save();
+    expect(made('money.entities.create')).toEqual([
+      expect.objectContaining({ country: 'SE', baseCurrency: 'EUR', timeZone: 'UTC' }),
+    ]);
+  });
+
+  it('drops a late failure of a country no longer chosen', async () => {
+    let fail = () => {};
+    fake.slow.SE = new Promise<void>((_resolve, reject) => {
+      fail = () => reject(boom());
+    });
+    await named();
+    await type('country', 'SE');
+    await type('country', 'US');
+    await settle();
+    await act(async () => fail());
+    await settle();
+    expect(failed()).toBeNull();
+    expect(value('baseCurrency')).toBe('USD');
+  });
+
+  it('says it when the allowed months of an applied pack cannot be read', async () => {
+    fake.status.e1 = statusOf('ready', appliedAs('2026-02-01'));
+    await mount();
+    fake.refusals['money.packs.defaults'] = boom();
+    await edit();
+    await settle();
+    expect(failed()?.textContent).toContain(text.monthsFailed);
+    expect(monthValues()).toHaveLength(12);
+    await click(button(en.common.tryAgain, drawer()));
+    expect(failed()).toBeNull();
+    expect(monthValues()).toEqual(['1', '7']);
+    expect(document.activeElement).toBe(control('fiscalYearStartMonth'));
+  });
+});
+
 describe('an applied pack in the drawer', () => {
   beforeEach(() => {
     fake.status.e1 = statusOf('ready', appliedAs('2026-02-01'));

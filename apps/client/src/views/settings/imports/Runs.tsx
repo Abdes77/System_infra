@@ -1,6 +1,6 @@
 // The newest imports of a schedule, and for its owner the errors of one of them, in the words of
 // the import dialog.
-import { importReasons } from '@erp/blocks';
+import { importReasons, TABLE_HEAD_CLASS } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import {
   Alert,
@@ -16,7 +16,6 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { api, errorCode, queryClient } from '../../../api';
-import { TABLE_HEAD_CLASS } from '../parts/controls';
 import type { Run } from './queries';
 import { instantIn } from './words';
 

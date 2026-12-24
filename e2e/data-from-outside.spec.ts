@@ -8,7 +8,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { removeRecordsStarting } from './db';
 import { removeAnswers, setAnswers } from './egress';
 import { call, tenantHost, unique } from './helpers';
-import { adminOfGallery, scanState } from './journey';
+import { adminOfGallery, goTo, scanState } from './journey';
 
 const GALLERY = tenantHost('gallery');
 
@@ -182,7 +182,7 @@ test('a data source is tried, published on a page, and its connection feeds an i
       const body = type?.fields.find((f) => f.key === 'body')?.id;
       expect(body).toBeDefined();
       note = { typeId: type?.id as string, body: body as string };
-      await page.goto(`http://${GALLERY}/settings/imports`);
+      await goTo(page, '/settings/imports');
       await page.getByRole('button', { name: 'Add an import' }).first().click();
       const drawer = page.getByRole('dialog', { name: 'New import' });
       await drawer.getByLabel('Name', { exact: true }).fill(run);

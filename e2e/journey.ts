@@ -32,6 +32,11 @@ export async function adminOfGallery(browser: Browser): Promise<Page> {
   return page;
 }
 
+/** Goes to an address inside the app, as a link does: the page is not loaded anew. */
+export async function goTo(page: Page, path: string): Promise<void> {
+  await page.evaluate((to) => window.history.pushState(null, '', to), path);
+}
+
 /**
  * Scans the page as it is, once its animations are over (one that repeats for ever, as a waiting
  * sign does, has no end and is not waited for). A finding fails the test at its end, as `scan` of

@@ -2,6 +2,7 @@
 // listed, added, edited, made default, archived and restored. Who may open it stands in
 // `data-in-pages.tsx`; everyone else gets the not-found page. Data comes from
 // `api.money.entities.*`; every change is a `money` mutation, so the runtime's amounts follow.
+import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { MONEY_MUTATION } from '@erp/runtime';
 import {
@@ -37,7 +38,7 @@ import { PackState } from './legal-entities/PackState';
 import { PACK_FEATURE } from './legal-entities/pack';
 import { ENTITIES_KEY, entitiesQuery, type LegalEntity } from './legal-entities/queries';
 import { issueKey } from './legal-entities/texts';
-import { TABLE_HEAD_CLASS, usePhone } from './parts/controls';
+import { usePhone } from './parts/controls';
 import { countryName, currencyName } from './parts/countries';
 import { PageFrame, type PageState } from './parts/PageFrame';
 import { issuesOf } from './parts/problem';

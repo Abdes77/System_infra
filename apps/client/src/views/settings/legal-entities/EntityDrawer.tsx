@@ -4,7 +4,7 @@
 import { useTranslation } from '@erp/i18n';
 import { CURRENCY_CODES } from '@erp/money';
 import { MONEY_MUTATION } from '@erp/runtime';
-import { Input, Label } from '@erp/ui';
+import { Button, Input, Label } from '@erp/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useReducer, useState } from 'react';
 import { api, queryClient } from '../../../api';
@@ -76,6 +76,8 @@ export function EntityDrawer({
   const [form, dispatch] = useReducer(formReducer, initial, startForm);
   const [missing, setMissing] = useState<EntityField[]>([]);
   const [conflict, setConflict] = useState<'reloaded' | 'failed' | null>(null);
+  /** The read of the usual values of a new company's country, while it runs and after it failed. */
+  const [usual, setUsual] = useState<{ country: string; state: 'loading' | 'failed' } | null>(null);
 
   // An applied pack fixes the country and allows only its start months.
   const packStatus = useQuery(
@@ -107,12 +109,17 @@ export function EntityDrawer({
       country,
       values: { baseCurrency, fiscalYearStartMonth, timeZone },
     });
+    setUsual(country === '' ? null : { country, state: 'loading' });
     if (country === '') return;
+    // A late answer for a country no longer chosen says nothing about the one that is.
+    const settle = (next: typeof usual) => setUsual((u) => (u?.country === country ? next : u));
     try {
       const defaults = await queryClient.fetchQuery(packDefaultsQuery(country));
       dispatch({ type: 'prefill', country, values: prefillOf(defaults) });
+      settle(null);
     } catch {
-      // Nothing is filled; a country the server refuses is told at the save.
+      // Nothing is filled, and the form says so; a country the server refuses is told at the save.
+      settle({ country, state: 'failed' });
     }
   }
 
@@ -247,6 +254,27 @@ export function EntityDrawer({
     );
   }
 
+  /** Says that a read of the country's rules failed; the focus goes on at `next` with the retry. */
+  const unread = (text: string, next: EntityField, retry: () => void) => (
+    <div className="flex flex-col items-start gap-2" data-slot="usual-failed">
+      <p role="alert" className="text-[13px] text-destructive">
+        {t(text)}
+      </p>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          // The button goes while the values are read again.
+          document.getElementById(`${ids}-${next}`)?.focus();
+          retry();
+        }}
+      >
+        {t('common:tryAgain')}
+      </Button>
+    </div>
+  );
+
   const problems = [
     ...(conflict === 'reloaded' ? [t('entities.changed')] : []),
     ...(conflict === 'failed' ? [t('entities.errors.general')] : []),
@@ -259,6 +287,9 @@ export function EntityDrawer({
       title={entity ? t('entities.editTitle', { name: entity.name }) : t('entities.addTitle')}
       dirty={dirty}
       saving={save.isPending}
+      // Saved now, the company would get the general values and never those of its country.
+      canSave={usual?.state !== 'loading'}
+      cannotSaveReason={t('entities.usualLoading')}
       problem={
         problems.length > 0
           ? problems.map((text) => (
@@ -291,6 +322,9 @@ export function EntityDrawer({
           field('country', { blank: t('entities.noCountry') })
         )}
       </div>
+      {usual?.state === 'failed'
+        ? unread('entities.usualFailed', 'country', () => void prefill(usual.country))
+        : null}
       {field('legalName')}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {field('registrationNumber')}
@@ -317,6 +351,9 @@ export function EntityDrawer({
         field('baseCurrency', { blank: t('entities.chooseCurrency') })
       )}
       {field('fiscalYearStartMonth')}
+      {applied && packValues.isError && !packValues.isFetching
+        ? unread('entities.monthsFailed', 'fiscalYearStartMonth', () => void packValues.refetch())
+        : null}
       {field('timeZone')}
     </FormDrawer>
   );

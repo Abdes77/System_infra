@@ -1016,4 +1016,14 @@ it('a direct import refreshes the type as before, a check does not', async () =>
   expect(count()).toBe(0);
   await act(async () => csv?.importCsv({ ...request, dryRun: false }));
   expect(count()).toBe(1);
+  // Without an answer rows may have been written all the same: the list is read again too.
+  fake.api.records.importCsv = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  await act(async () => {
+    await expect(csv?.importCsv({ ...request, dryRun: false })).rejects.toMatchObject({
+      code: 'UNKNOWN',
+    });
+  });
+  expect(count()).toBe(2);
 });

@@ -2,6 +2,7 @@
 // what became of their last runs, why one stopped, and running, pausing, resuming, taking over and
 // deleting them. Who may open it stands in `data-in-pages.tsx`; everyone else gets the not-found
 // page. A change writes with its owner's rights: whoever resumes one becomes the owner.
+import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import {
   Alert,
@@ -46,7 +47,7 @@ import { reasonOf } from './imports/reasons';
 import { ScheduleDrawer } from './imports/ScheduleDrawer';
 import { type ScheduleAction, ScheduleRow } from './imports/ScheduleRow';
 import { unseenOf } from './imports/unseen';
-import { TABLE_HEAD_CLASS, usePhone } from './parts/controls';
+import { usePhone } from './parts/controls';
 import { PageFrame, type PageState } from './parts/PageFrame';
 import { conflictReason, issuesOf } from './parts/problem';
 import { useReturnFocus } from './parts/return-focus';

@@ -135,6 +135,35 @@ export function refusalOf(error: unknown, step: 'check' | 'run'): Refusal {
   };
 }
 
+/** The codes of a request nobody of ours answered: the network, or the host in front of the API. */
+const NO_ANSWER: ReadonlySet<string> = new Set([
+  'UNKNOWN',
+  'TIMEOUT',
+  'BAD_GATEWAY',
+  'GATEWAY_TIMEOUT',
+  'MALFORMED_ORPC_ERROR_RESPONSE',
+]);
+/** The codes of a server that failed on the way. */
+const BROKE_OFF: ReadonlySet<string> = new Set(['INTERNAL_SERVER_ERROR', 'SERVICE_UNAVAILABLE']);
+
+/**
+ * Whether rows may have been written although the import ended with an error: it had no answer, or
+ * the request that writes row by row broke off. The start of a job writes all or nothing, so an
+ * answer to it is always clear.
+ */
+export function mayHaveWritten(error: unknown, by: 'request' | 'job'): boolean {
+  const { code } = (error ?? {}) as Partial<BlockDataError>;
+  if (code === undefined || NO_ANSWER.has(code)) return true;
+  return by === 'request' && BROKE_OFF.has(code);
+}
+
+/** What the dialog then says instead of a refusal. */
+export const UNANSWERED: Refusal = {
+  messages: [key('unanswered')],
+  uncheckable: false,
+  retry: true,
+};
+
 /** Whether the direct run was refused because the file is one for the job. */
 export const wantsJob = (error: unknown): boolean =>
   (error as Partial<BlockDataError> | null)?.issues?.some((i) => i.code === 'use_import_start') ===

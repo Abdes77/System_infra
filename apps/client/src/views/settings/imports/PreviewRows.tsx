@@ -1,10 +1,10 @@
 // The rows the outside system answered, as the import would read them, under the names of the
 // fields they would fill.
 import type { ImportDefinition } from '@erp/api-contract';
+import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { text, useTranslation } from '@erp/i18n';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
 import type { api } from '../../../api';
-import { TABLE_HEAD_CLASS } from '../parts/controls';
 import type { RecordType } from './schedule-form';
 
 export type Preview = Awaited<ReturnType<typeof api.importSchedules.preview>>;

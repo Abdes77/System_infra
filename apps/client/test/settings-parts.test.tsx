@@ -345,6 +345,8 @@ describe('PageFrame', () => {
   it('has its head and its content', async () => {
     await render(frame());
     const section = host.querySelector('section');
+    // A wide table scrolls in its own box: what stands in the page never widens the window.
+    expect(section?.className).toContain('[contain:inline-size]');
     expect(host.querySelector('h1')?.textContent).toBe('Company');
     expect(section?.getAttribute('aria-labelledby')).toBe(host.querySelector('h1')?.id);
     expect(text()).toContain('The companies of this workspace.');

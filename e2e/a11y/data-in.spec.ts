@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { call, tenantHost, unique } from '../helpers';
-import { adminOfGallery, ensureCompany, scanState } from '../journey';
+import { adminOfGallery, ensureCompany, goTo, scanState } from '../journey';
 
 const GALLERY = tenantHost('gallery');
 const MIRRORED = JSON.parse(
@@ -34,9 +34,12 @@ test('data in: companies, currencies, imports and data sources, in both directio
   const day = new Date().toISOString().slice(0, 10);
   let rate: { base: string; quote: string } | undefined;
 
+  // The company first: it may be the one that sets the base currency.
   const company = await ensureCompany(page);
-  const enabled = (await ok(page, 'money.currencies.list')).enabled as string[];
-  const context = await ok(page, 'money.context');
+  const [{ enabled }, context] = (await Promise.all([
+    ok(page, 'money.currencies.list'),
+    ok(page, 'money.context'),
+  ])) as [{ enabled: string[] }, { baseCurrency: string }];
   const second = ['EUR', 'USD', 'GBP'].find((c) => c !== context.baseCurrency) as string;
 
   try {
@@ -44,7 +47,7 @@ test('data in: companies, currencies, imports and data sources, in both directio
     await Promise.all([
       (async () => {
         await ok(page, 'money.currencies.set', { codes: [...new Set([...enabled, second])] });
-        rate = { base: second, quote: context.baseCurrency as string };
+        rate = { base: second, quote: context.baseCurrency };
         await ok(page, 'money.rates.set', { ...rate, day, rate: '11.25' });
       })(),
       (async () => {
@@ -116,13 +119,13 @@ test('data in: companies, currencies, imports and data sources, in both directio
     for (const round of ['en', 'ar-XB']) {
       if (round === 'ar-XB') {
         // Chosen on a settings page, which has the switch.
-        await page.evaluate(() => window.history.pushState(null, '', '/settings/legal-entities'));
+        await goTo(page, '/settings/legal-entities');
         await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(round);
         await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
         await page.setViewportSize({ width: 390, height: 800 });
       }
       for (const { path, row } of pages) {
-        await page.evaluate((to) => window.history.pushState(null, '', to), path);
+        await goTo(page, path);
         if (path === '/builder') {
           const section = round === 'en' ? 'Data sources' : MIRRORED.builder.sections.dataSources;
           await page.getByRole('button', { name: section, exact: true }).click();
@@ -136,18 +139,29 @@ test('data in: companies, currencies, imports and data sources, in both directio
       }
     }
   } finally {
-    const { draft } = await ok(page, 'builder.draftGet');
-    if (draft.open) await ok(page, 'builder.draftDiscard', { expectedRev: draft.rev });
-    const schedules = (await ok(page, 'importSchedules.list')).items as { id: string }[];
-    if (schedules.some((s) => s.id === scheduleId)) {
-      await ok(page, 'importSchedules.remove', { id: scheduleId });
-    }
-    const connections = (await ok(page, 'connections.list')).items as { id: string }[];
-    if (connections.some((c) => c.id === connectionId)) {
-      await ok(page, 'connections.remove', { id: connectionId });
-    }
-    if (rate) await call(page, GALLERY, 'money.rates.remove', { rateType: 'spot', ...rate, day });
-    await ok(page, 'money.currencies.set', { codes: enabled });
+    await Promise.all([
+      (async () => {
+        const { draft } = await ok(page, 'builder.draftGet');
+        if (draft.open) await ok(page, 'builder.draftDiscard', { expectedRev: draft.rev });
+      })(),
+      (async () => {
+        // The schedule goes before the connection it names.
+        const schedules = (await ok(page, 'importSchedules.list')).items as { id: string }[];
+        if (schedules.some((s) => s.id === scheduleId)) {
+          await ok(page, 'importSchedules.remove', { id: scheduleId });
+        }
+        const connections = (await ok(page, 'connections.list')).items as { id: string }[];
+        if (connections.some((c) => c.id === connectionId)) {
+          await ok(page, 'connections.remove', { id: connectionId });
+        }
+      })(),
+      (async () => {
+        if (rate) {
+          await call(page, GALLERY, 'money.rates.remove', { rateType: 'spot', ...rate, day });
+        }
+        await ok(page, 'money.currencies.set', { codes: enabled });
+      })(),
+    ]);
     await page.context().close();
   }
 });

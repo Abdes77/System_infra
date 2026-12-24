@@ -1,5 +1,6 @@
 // Today's rates of the usable currencies against one base (`money.rates.table`): 1 unit of the
 // currency is `rate` units of the base.
+import { formatDate } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { Badge, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -10,7 +11,7 @@ import { type PageState, PageStateView } from '../parts/PageFrame';
 import { tableQuery } from './queries';
 import { Rows } from './Rows';
 import { formatRate } from './rate-input';
-import { dayText, SECTION_HELP, SECTION_TITLE } from './texts';
+import { SECTION_HELP, SECTION_TITLE } from './texts';
 
 export function TodayRates({
   allowed,
@@ -70,7 +71,7 @@ export function TodayRates({
                     })}
                   </bdi>,
                   <span key="day" className="flex flex-wrap items-center gap-2">
-                    {dayText(row.day, lang)}
+                    {formatDate(row.day, lang)}
                     {row.stale ? <Badge variant="outline">{t('rates.old')}</Badge> : null}
                   </span>,
                   t(row.source === 'manual' ? 'rates.byHand' : 'rates.ecb'),

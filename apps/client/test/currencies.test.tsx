@@ -50,7 +50,11 @@ function fakeApi(): unknown {
         return structuredClone(fake.table);
       case 'money.rates.list': {
         const all = fake.rates.filter(
-          (r) => (!data.base || r.base === data.base) && (!data.quote || r.quote === data.quote),
+          (r) =>
+            (!data.base || r.base === data.base) &&
+            (!data.quote || r.quote === data.quote) &&
+            (!data.from || String(r.day) >= data.from) &&
+            (!data.to || String(r.day) <= data.to),
         );
         const from = data.cursor ? Number(data.cursor) : 0;
         const next = from + fake.pageSize;
@@ -60,7 +64,11 @@ function fakeApi(): unknown {
         });
       }
       case 'money.rates.set': {
-        const added = stored(data);
+        const added = stored({ ...data, updatedAt: `written ${fake.calls.length}` });
+        // One rate per pair and day; a note that is not sent is emptied, as the server does it.
+        fake.rates = fake.rates.filter(
+          (r) => !(r.base === data.base && r.quote === data.quote && r.day === data.day),
+        );
         fake.rates.unshift(added);
         // A currency with a rate is missing no more.
         const table = fake.table as { rates: Record<string, unknown>; missing: string[] };
@@ -545,6 +553,110 @@ describe('the rates entered by hand', () => {
     expect(document.activeElement).toBe(add);
     expect(rows()[0]?.textContent).toContain('1 EUR = 11.30 SEK');
     expect(made('money.rates.table').length).toBeGreaterThan(1);
+  });
+
+  describe('for a day that has a rate already', () => {
+    const exists = () => drawer()?.querySelector('[data-slot="rate-exists"]')?.textContent;
+    const noteField = () => control('note') as HTMLInputElement;
+    /** The pair and day of the rate with the note "from the bank". */
+    const again = () => fill('USD', 'SEK', '2026-12-02', '10.75');
+    const START = '1 USD = 11.25 SEK';
+
+    it('says which one and that saving replaces it, and keeps its note', async () => {
+      await mount();
+      await click(button(text.add, section('hand-rates')));
+      await fill('USD', 'SEK', '2026-12-05', '10.75');
+      expect(exists()).toBe('');
+      await type(control('day'), '2026-12-02');
+      expect(exists()).toBe(`There is already a rate for this day: ${START}. Saving replaces it.`);
+      expect(noteField().value).toBe('from the bank');
+      await save();
+      expect(made('money.rates.set')).toEqual([
+        { base: 'USD', quote: 'SEK', day: '2026-12-02', rate: '10.75', note: 'from the bank' },
+      ]);
+      expect(drawer()).toBeNull();
+    });
+
+    it('follows the day while the note is untouched, and never replaces a typed one', async () => {
+      await mount();
+      await click(button(text.add, section('hand-rates')));
+      await again();
+      expect(noteField().value).toBe('from the bank');
+      await type(control('day'), '2026-12-05');
+      expect(noteField().value).toBe('');
+      await type(noteField(), 'mine');
+      await type(control('day'), '2026-12-02');
+      expect(noteField().value).toBe('mine');
+      await save();
+      expect(made('money.rates.set').at(-1)).toMatchObject({ day: '2026-12-02', note: 'mine' });
+    });
+
+    it('clears the note that the person emptied', async () => {
+      await mount();
+      await click(button(text.add, section('hand-rates')));
+      await again();
+      await type(noteField(), '');
+      expect(noteField().value).toBe('');
+      await save();
+      expect(made('money.rates.set').at(-1)).toMatchObject({ day: '2026-12-02', note: '' });
+    });
+
+    it('sends no note for a new rate without one, also when one was typed and taken out', async () => {
+      await mount();
+      await click(button(text.add, section('hand-rates')));
+      await fill('USD', 'SEK', '2026-12-05', '10.75');
+      await type(noteField(), 'x');
+      await type(noteField(), '');
+      await save();
+      expect(made('money.rates.set')).toEqual([
+        { base: 'USD', quote: 'SEK', day: '2026-12-05', rate: '10.75' },
+      ]);
+    });
+
+    it('does not replace a rate that it has not shown: it shows it and asks for a second save', async () => {
+      await mount();
+      await click(button(text.add, section('hand-rates')));
+      await fill('USD', 'SEK', '2026-12-05', '10.75');
+      // Someone else enters it meanwhile.
+      fake.rates.unshift(stored({ base: 'USD', day: '2026-12-05', rate: '9.5', note: 'theirs' }));
+      await save();
+      expect(made('money.rates.set')).toEqual([]);
+      expect(drawer()?.textContent).toContain(text.notShown);
+      expect(exists()).toContain('1 USD = 9.5 SEK');
+      await save();
+      expect(made('money.rates.set')).toEqual([
+        { base: 'USD', quote: 'SEK', day: '2026-12-05', rate: '10.75', note: 'theirs' },
+      ]);
+    });
+
+    it('writes nothing when it cannot read whether there is one', async () => {
+      await mount();
+      await click(button(text.add, section('hand-rates')));
+      await again();
+      fake.broken.add('money.rates.list');
+      await save();
+      expect(made('money.rates.set')).toEqual([]);
+      expect(drawer()?.textContent).toContain(text.errors.general);
+      fake.broken.clear();
+      await save();
+      expect(made('money.rates.set').at(-1)).toMatchObject({ note: 'from the bank' });
+    });
+
+    it('asks nothing for a pair or day that can have none; the server refuses those', async () => {
+      await mount();
+      await click(button(text.add, section('hand-rates')));
+      const before = made('money.rates.list').length;
+      await fill('SEK', 'SEK', '2026-12-02', '1.5');
+      await fill('USD', 'SEK', '0202-12-02', '1.5');
+      await save();
+      expect(made('money.rates.list').slice(before)).not.toContainEqual(
+        expect.objectContaining({ from: '0202-12-02' }),
+      );
+      expect(made('money.rates.list').slice(before)).not.toContainEqual(
+        expect.objectContaining({ base: 'SEK' }),
+      );
+      expect(made('money.rates.set')).toHaveLength(1);
+    });
   });
 
   it('asks about an ambiguous rate and refuses letters without a call', async () => {

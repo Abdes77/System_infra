@@ -109,7 +109,12 @@ export function PageFrame({
 }) {
   const id = useId();
   return (
-    <section className="flex max-w-[936px] flex-col gap-6" aria-labelledby={id}>
+    // Its width never follows what stands in it: a wide table scrolls in its box and does not widen
+    // the window.
+    <section
+      className="flex w-full min-w-0 max-w-[936px] flex-col gap-6 [contain:inline-size]"
+      aria-labelledby={id}
+    >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h1 id={id} className="text-[26px] leading-8 font-bold">

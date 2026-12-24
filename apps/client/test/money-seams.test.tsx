@@ -89,7 +89,9 @@ vi.mock('@orpc/client', () => {
         return { enabled: [...server.enabled], usable: usable() };
       case 'money.rates.list':
         return {
-          rates: server.rates.map((r) => ({ note: '', createdBy: null, updatedAt: '', ...r })),
+          rates: server.rates
+            .filter((r) => !input.from || (r.base === input.base && r.day === input.from))
+            .map((r) => ({ note: '', createdBy: null, updatedAt: '', ...r })),
           nextCursor: null,
         };
       case 'money.rates.set':

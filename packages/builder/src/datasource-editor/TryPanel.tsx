@@ -1,6 +1,6 @@
 // "Try it" (QU06.13): saves the draft and asks the preview client for the rows of the open source,
 // once for one click and never by itself. Each try counts as one call of the month.
-import { printValue } from '@erp/blocks';
+import { printValue, TABLE_HEAD_CLASS } from '@erp/blocks';
 import { DATA_SOURCE_COLUMNS_MAX, type DataSourceBody, type DataSourceParam } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import {
@@ -294,10 +294,6 @@ function Trier({
   );
 }
 
-/** A head cell as the board draws it, as the published block does. */
-const HEAD_CLASS =
-  'bg-background text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
-
 function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labelledBy: string }) {
   const { t } = useTranslation('datasources');
   const { t: records } = useTranslation('records');
@@ -325,7 +321,7 @@ function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labe
             <TableHeader>
               <TableRow>
                 {columns.map((c) => (
-                  <TableHead key={c.key} className={HEAD_CLASS}>
+                  <TableHead key={c.key} className={`${TABLE_HEAD_CLASS} px-2`}>
                     {text(c.name, lang) || c.key}
                   </TableHead>
                 ))}

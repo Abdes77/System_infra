@@ -1,5 +1,6 @@
 // CSV in and out through the data layer: the answer of the API reaches the block whole, with the
-// optional `asOf` of an export and `notices` of an import, and `jobs` is not offered yet.
+// optional `asOf` of an export and `notices` of an import, and `jobs` is not offered where the
+// API has no procedures for it.
 import { type CsvTransfer, useCsv } from '@erp/blocks';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { RuntimeApi } from '../../src/index.ts';

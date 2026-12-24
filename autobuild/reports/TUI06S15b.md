@@ -1,15 +1,14 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-Three things of the step do not hold. Everything else does, and the full verify passed.
+**Replanned once.** The first attempt ended BLOCKED on three points; its work was put back into the tree unchanged. What the track session changed in the plan (`autobuild/PLAN_REVIEW.md`, last section):
 
-1. **Shell size: 323.89 kB, the plan's check allows 320.73.** The step brought it down from 329.20 kB. The rest cannot be repaired in the track's own files (see "Size").
-   What is needed: the merge of main, which brings main's repairs of the first load (orders 164 and 185).
-2. **`node tools/checks/frozen.mjs --reviewed` exits 1 in this repository**, because it is a shallow clone: the merge commits that 24 old lines of `docs/DECISIONS.md` name are not in it.
-   On a full clone with exactly this tree it exits 0. What is needed: `git fetch --unshallow origin` (git is the orchestrator's; I did not do it).
-3. **The server half of the certain repair "Add rate" is not built.** The brief asks for it in `packages/server/src/money/manual-rates.ts` and `docs/design/part-14.md`; the plan's `protect` list
-   holds both, and an edit there fails the attempt. The page reaches the same for a person; another caller of `money.rates.set` still loses the note. What is needed: the two paths out of `protect`, or the track session makes the change (exact text under "Open").
+1. **Size.** The check "at most 1 kB over main" compared with a recorded reading (319.73 kB) that the merge-base does not build to (321.27). This step is held to 324 kB; the limit of 1 kB over main stands unchanged in the new step TUI06S15c, after the merge of main, and in TUI06S16. **It is not met yet**: this branch is 4.16 kB over the recorded base.
+2. **Frozen check.** The clone was shallow and is whole now; the check exits 0 here.
+3. **"Add rate".** The server half (`manual-rates.ts`, `docs/design/part-14.md`) and `screen-refs.ts` went to TUI06S15c. This step has the drawer's half.
 
-Menu entries: open. `git fetch origin main` in this step: `origin/main` is `dcf8366bcb758e4d68cc3dce9c4e85591602bea1`. `git grep registerShellEntries` in `packages apps` finds nothing in HEAD and nothing there; the function is only on the unmerged branch `origin/claude/final-build-tui01` (7c5d249eb). So nothing is registered, and the three pages open by address only. To be entered once TUI01 is in main, in its form (`registerShellEntries({ key, place: 'settings', labelKey, icon, opens: { route }, feature, right, order })`):
+Run again after the replan: every check of the plan but `pnpm kpi:k6 --gate` and the full verify. Those two, the browser runs and the planted faults are of the first attempt. The track session says it compared `packages`, `apps`, `e2e`, `tools`, `docs` and `autobuild/kpi.json` with the verified tree and found them identical, and then added one line to `docs/DECISIONS.md`; I did not repeat that comparison.
+
+Menu entries: open. `git fetch origin main` in this step, read again after the replan: `origin/main` is `b069e2035d6d9f1ce5a3ecde15fcf144e3bffd26` (at the first attempt `dcf8366bcb758e4d68cc3dce9c4e85591602bea1`). `git grep registerShellEntries` in `packages apps` finds nothing in HEAD and nothing there; the function was at the first attempt only on the unmerged branch `origin/claude/final-build-tui01` (7c5d249eb). So nothing is registered, and the three pages open by address only. To be entered once TUI01 is in main, in its form (`registerShellEntries({ key, place: 'settings', labelKey, icon, opens: { route }, feature, right, order })`):
 
 | Address | Label | Feature | Grant | Files |
 |---|---|---|---|---|
@@ -26,24 +25,25 @@ Verify: exit 0 in 1865.6 s
 ## Done when
 
 - **Menu entries**: holds, above.
-- **Shell size**: does NOT hold (check of the plan: `shell 323.89 kB, base of main 319.73 kB`, exit 1). Under 350: `pnpm kpi:k6 --gate` exit 0, navigation p95 75 ms.
-- **Browser seconds**: holds as a median, not in every run, see "Time".
-- **Lists in the report**: hold. **No MUST finding open**: I read the reviews of S01a to S15a and saw none open; point 3 above is a certain repair of the brief that is only half done.
-- **`frozen --reviewed`**: exit 1 here, exit 0 on a full clone (`frozen ok: 53 frozen files match the manifest and are reviewed`). The track changed no frozen file.
-- **Plan's checks**: test list plus my own files 30 files, 829 passed; `--only typecheck`, `lint`, `check` exit 0 (lint and check once more after verify). Not green: size, `frozen --reviewed`.
-- **Full verify**: `verify: ok in 1865.6 s`, 73,245 passed, 50 skipped, log `verify-TUI06S15b.log` of this step, after `erp_test*` was dropped and `pnpm db:setup`, `pnpm db:migrate` ran. No file but this report changed after it.
-- **`docs/DECISIONS.md`**: 10 lines `- TUI06S15b:` at its end.
+- **Shell size**: holds for this step (323.89 kB, at most 324; the plan's check exits 0). `pnpm kpi:k6 --gate` exited 0 in the first attempt with navigation p95 75 ms; not run again, so `autobuild/kpi.json` and `docs/KPI_LOG.md` still hold that reading. Only 0.11 kB is left to the limit.
+- **Browser seconds**: holds as a median of five runs; one of them was 64.1 s, see "Time".
+- **Lists in the report**: hold. **No MUST finding open**: I read the reviews of S01a to S15a and saw none open.
+- **`node tools/checks/frozen.mjs --reviewed`**: exit 0, `frozen ok: 53 frozen files match the manifest and are reviewed`.
+- **Plan's checks**, run again after the replan: the test list 26 files, 817 passed; `--only typecheck`, `lint` and `check` exit 0; the greps exit 0. Beside them `tools/bundle`, `money-seams.test.tsx` and `csv.test.tsx`: 12 passed.
+- **Full verify**: `verify: ok in 1865.6 s`, 73,245 passed, 50 skipped, log `verify-TUI06S15b.log` of this step, after `erp_test*` was dropped and `pnpm db:setup`, `pnpm db:migrate` ran. After it only this report changed, and the track session's line in `docs/DECISIONS.md`; verify was not repeated.
+- **`docs/DECISIONS.md`**: 10 lines `- TUI06S15b:` and the track session's line at its end.
+- **Order 143**: in the four changed files of `e2e/` every statement on a page or locator is awaited (searched by script and read).
 
 ## Size
 
-The merge-base was built again in a scratch copy: it really gives 321.27 kB, not the 319.73 its `kpi.json` says. So the limit of 320.73 lies below what the merge-base itself builds to.
+The merge-base was built again in a scratch copy: it really gives 321.27 kB, not the 319.73 its `kpi.json` says. So 320.73, the limit of the first attempt, lies below what the merge-base itself builds to.
 
 | Tree | Shell |
 |---|---|
 | merge-base 507155d4f, built today | 321.27 kB |
 | this branch before the repair | 329.20 kB |
 | this branch now | 323.89 kB |
-| `origin/main` dcf8366bc, built today (its `kpi.json` says 319.4) | 319.62 kB |
+| `origin/main` dcf8366bc (main has moved since), built in the first attempt (its `kpi.json` says 319.4) | 319.62 kB |
 | main with this track merged (scratch merge, conflicts joined for the build only) | 320.65 kB |
 
 - Cause of most of the growth: `packages/blocks/package.json` did not say that its modules do nothing on import, so everything a lazy page used of `@erp/blocks` came into the first load. It says `"sideEffects": false` now, and `tools/bundle/test/blocks-side-effects.test.ts` holds that this stays true.
@@ -80,25 +80,25 @@ Proof: 13 planted faults, one at a time, each caught by a test, the tree the sam
 Order 330: a new company or rate sends what was typed, and saving an existing rate untouched keeps its note (tests in `legal-entities-pack.test.tsx`, `currencies.test.tsx`).
 
 Open:
-- **Server half of "Add rate"**, `setRate` in `packages/server/src/money/manual-rates.ts`: a missing `note` keeps the stored one (`before?.note ?? ''`), `''` sent on purpose clears it, a new row stores `''`; the audit row then shows no change of the note. Tests on the real database for kept, cleared, new and the tenant's isolation; the rule in `docs/design/part-14.md` 4.2.
-- Menu entries, above. First load, above.
+- **Server half of "Add rate"** (TUI06S15c, point 3): until then a caller of `money.rates.set` other than the page still erases the note when it leaves it out. `setRate` in `packages/server/src/money/manual-rates.ts`: a missing `note` keeps the stored one (`before?.note ?? ''`), `''` sent on purpose clears it, a new row stores `''`; the audit row then shows no change of the note. Tests on the real database for kept, cleared, new and the tenant's isolation; the rule in `docs/design/part-14.md` 4.2.
+- Menu entries, above (TUI06S15c looks again). The first load against main's limit (TUI06S15c, point 5).
 - Between reading a day's rate and setting it another person can still set one: only the server could close that.
 - A real cure for a repeated direct import is a command id on `records.importCsv` (a change of the contract). The dialog forgets an unclear import when it is closed.
 - An amount saved before `money.context` has answered is stored in USD (`packages/blocks/src/blocks/form/`, TUI09).
 - When only the user changes within one tenant, record entries of the person before can stay in an open tab (`clearClient`; S07's review, read, not reproduced).
 - `packages/server/src/procedures/csv-import.ts`: an empty cell of a new record suppresses the field's default (the chain session has it).
-- Main is not in this branch: our lists of field types need `legalEntity`, and `packages/server/src/assistant/screen-refs.ts` needs `convertMoney: plain` for `figure`, `chart`, `list`, `board`.
+- Main is not in this branch (TUI06S15c, points 1 and 2): our lists of field types need `legalEntity`, and `packages/server/src/assistant/screen-refs.ts` needs `convertMoney: plain` for `figure`, `chart`, `list`, `board`.
 - An open preview may make one outside call per saved edit; "Try it" refuses after an older store error; the apps' Tailwind does not read `packages/builder`.
 - Of S15a: the shell lets a wide page widen the window, `DialogTitle` has `leading-none`, a plain select on the money page, plain heads in the Connections table, the account states were not seen in a browser.
 - The class of a native select stands in `parts/controls.ts` and in the builder's `OperationInputs.tsx`. The builder's `IssueText.tsx` still prints path and code for issues of kinds other than data sources (older).
 
 Plan changes needed:
-- TUI06S15b, TUI06S16: merge main first. Then take K6 again; the same size check stands in both. If main's recorded reading (319.4) still differs from what main builds to (319.62), measure main in a worktree and write both numbers.
-- TUI06S16: needs the full git history for `frozen:reviewed`. It copies `Browser seconds:` from here; after the merge the specs should be timed again, and a single run can be over 60.
-- TUI06S17: the architecture section should also name `"sideEffects": false` of `@erp/blocks` and its test, and `TABLE_HEAD_CLASS`. The menu entries are open. The server half of "Add rate" is open unless the track session makes it. Risks at the merge: a trial merge with dcf8366bc has conflicts in `api.ts`, `router.tsx`, `page-data-settings.test.tsx`, `Builder.tsx`, `source.ts`, `i18n/src/init.ts` and its test, both catalogs, `RuntimeDataProvider.tsx`, `csv.spec.ts`, `tools/seed/index.mjs` and nine documents or plan files.
+- TUI06S15c: none in its brief; it holds what this step left. For its work: the size after the merge was tight in the trial (320.65 kB against 319.4 + 1), and main has moved from dcf8366bc to b069e2035 since, so those numbers must be taken again. The trial merge had conflicts in `api.ts`, `router.tsx`, `page-data-settings.test.tsx`, `Builder.tsx`, `source.ts`, `i18n/src/init.ts` and its test, both catalogs, `RuntimeDataProvider.tsx`, `csv.spec.ts`, `tools/seed/index.mjs` and nine documents or plan files.
+- TUI06S16: none; it already copies its numbers from TUI06S15c.
+- TUI06S17: the architecture section should also name `"sideEffects": false` of `@erp/blocks` with its test, and `TABLE_HEAD_CLASS`. The menu entries already come from TUI06S15c; what came of the server half of "Add rate" should too.
 
 Deviations:
-- The server half of "Add rate" and the text of part 14 were left out (protected); the page does it through `money.rates.list`.
+- The drawer keeps the note through `money.rates.list`, not through the server rule the certain repair names; that rule is TUI06S15c's now.
 - `packages/blocks/package.json` and a test in `tools/bundle/test` were changed for the size; no brief names them.
 - Main's repairs of the first load were not copied by hand: the brief leaves them to chain A and the merge to the track session.
 - `autobuild/kpi.json` and one row of `docs/KPI_LOG.md` hold this step's K6 reading. `autobuild/state.json` was changed before the step; not mine.

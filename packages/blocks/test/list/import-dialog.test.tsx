@@ -394,6 +394,112 @@ describe('import dialog: which run', () => {
   });
 });
 
+describe('import dialog: an import without a clear answer', () => {
+  const UNKNOWN =
+    'No clear answer arrived, so it is not known whether rows were written. Look at the list before you import this file again.';
+  /** The check answers `rows`; the import itself fails with `error`. */
+  const failing = (error: unknown, rows = 3) =>
+    imports.mockImplementation(async (r) => {
+      if (!r.dryRun) throw error;
+      return check(rows);
+    });
+
+  it('says so, and asks once before it sends the same file again', async () => {
+    failing(refused('UNKNOWN'));
+    await open();
+    await choose();
+    await confirm();
+    expect(alerts()).toEqual([UNKNOWN]);
+    expect(text()).not.toContain('nothing is saved yet');
+    expect(runs()).toHaveLength(1);
+
+    await confirm();
+    expect(runs()).toHaveLength(1);
+    expect(q('[data-slot="csv-again-ask"]')?.textContent).toContain('twice');
+    expect(document.activeElement).toBe(button('Cancel'));
+    await click(button('Cancel'));
+    expect(q('[data-slot="csv-again-ask"]')).toBeNull();
+    expect(document.activeElement).toBe(q('[data-slot="csv-confirm"]'));
+    expect(runs()).toHaveLength(1);
+
+    imports.mockImplementation(async (r) => check(3, { dryRun: r.dryRun }));
+    await confirm();
+    await click(q('[data-slot="csv-again-yes"]'));
+    await wait(10);
+    expect(runs()).toHaveLength(2);
+    expect(q('[data-slot="csv-report"]')?.getAttribute('data-dry-run')).toBe('false');
+    expect(alerts()).toEqual([]);
+  });
+
+  it('still asks after a change of the mode and for the same file chosen again, not for another', async () => {
+    failing(refused('UNKNOWN'));
+    await open();
+    await choose('same');
+    await confirm();
+    await setValue(q('[data-slot="csv-mode"]'), 'upsert');
+    await wait(10);
+    await confirm();
+    expect(q('[data-slot="csv-again-ask"]')).not.toBeNull();
+    await choose('same');
+    expect(q('[data-slot="csv-again-ask"]')).toBeNull();
+    await confirm();
+    expect(q('[data-slot="csv-again-ask"]')).not.toBeNull();
+    expect(runs()).toHaveLength(1);
+    await choose('another');
+    await confirm();
+    expect(runs()).toHaveLength(2);
+  });
+
+  it.each(['INTERNAL_SERVER_ERROR', 'SERVICE_UNAVAILABLE', 'GATEWAY_TIMEOUT'])(
+    'holds for %s too: rows are written one by one',
+    async (code) => {
+      failing(refused(code));
+      await open();
+      await choose();
+      await confirm();
+      expect(alerts()).toEqual([UNKNOWN]);
+      await confirm();
+      expect(runs()).toHaveLength(1);
+    },
+  );
+
+  it('sends again at once after a refusal, which is an answer', async () => {
+    failing(refused('RATE_LIMITED'));
+    await open();
+    await choose();
+    await confirm();
+    expect(alerts()).toEqual(['Too many requests: try again in a few seconds.']);
+    await confirm();
+    expect(q('[data-slot="csv-again-ask"]')).toBeNull();
+    expect(runs()).toHaveLength(2);
+  });
+
+  it('asks also when the start of a job had no answer', async () => {
+    imports.mockRejectedValue(invalid('too_many_rows'));
+    fake.jobs.start.mockRejectedValue(refused('UNKNOWN'));
+    await open();
+    await choose();
+    await click(q('[data-slot="csv-unchecked"]'));
+    await wait(10);
+    expect(alerts()).toEqual([UNKNOWN]);
+    await click(q('[data-slot="csv-unchecked"]'));
+    expect(fake.jobs.start).toHaveBeenCalledTimes(1);
+    await click(q('[data-slot="csv-again-yes"]'));
+    expect(fake.jobs.start).toHaveBeenCalledTimes(2);
+  });
+});
+
+it('says for "Update or create by id" that an empty cell clears the stored value', async () => {
+  const HELP = 'An empty cell clears the stored value.';
+  await open();
+  const mode = q('[data-slot="csv-mode"]') as HTMLSelectElement;
+  expect(text()).not.toContain(HELP);
+  expect(mode.getAttribute('aria-describedby')).toBeNull();
+  await setValue(mode, 'upsert');
+  const described = document.getElementById(mode.getAttribute('aria-describedby') ?? '');
+  expect(described?.textContent).toContain(HELP);
+});
+
 describe('import dialog: refusals of the start', () => {
   it.each([
     [invalid('duplicate_column', 'csv.header.x_title'), 'The column x_title is listed twice.'],

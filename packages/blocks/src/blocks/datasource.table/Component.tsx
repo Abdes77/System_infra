@@ -25,6 +25,7 @@ import {
   useDataSourceRows,
   usePageScope,
 } from '../../hooks.ts';
+import { TABLE_HEAD_CLASS } from '../../tableHead.ts';
 import {
   cellText,
   type ParamValues,
@@ -306,7 +307,7 @@ function RowsTable({
                 key={c.key}
                 scope="col"
                 data-column={c.key}
-                className={`bg-background px-3 font-bold text-muted-foreground text-xs uppercase tracking-[0.06em] rtl:tracking-normal ${alignOf(c)}`}
+                className={`${TABLE_HEAD_CLASS} ${alignOf(c)}`}
               >
                 {pickText(c.name, lang) || c.key}
               </TableHead>
