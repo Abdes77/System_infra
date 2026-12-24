@@ -18,6 +18,8 @@ try:
     fcntl.ioctl(s,0x8916,struct.pack('16sHH4s8x',b'away0',2,0,socket.inet_aton('10.99.0.2')))
 except OSError as e: print('iso: only lo:',e)
 P
+# A name is refused at once, as with `lo` alone: nothing listens on this port of the namespace.
+mkdir -p "$ISO_DIR"; echo "nameserver 127.0.0.1" > "$ISO_DIR/resolv.conf"; mount --bind "$ISO_DIR/resolv.conf" "$(readlink -f /etc/resolv.conf)"
 rm -rf "$ISO_DIR/up" "$ISO_DIR/work"; mkdir -p "$ISO_DIR/up" "$ISO_DIR/work" "$ISO_DIR/tmp"
 mount -t overlay overlay -o "lowerdir=$repo,upperdir=$ISO_DIR/up,workdir=$ISO_DIR/work" $repo
 mkdir -p "$ISO_DIR/dottmp" $repo/.tmp; mount --bind "$ISO_DIR/dottmp" $repo/.tmp
