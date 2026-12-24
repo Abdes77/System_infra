@@ -213,6 +213,44 @@ describe('another user of the same role', () => {
     expect(heard).toHaveLength(1);
   });
 
+  it('goes in the tick in which another client of the page learns it, and reads me itself', async () => {
+    const fake = fakeApi(FIRST);
+    await mount(fake, <Probe recordId="a" />);
+    expect(titles()).toEqual(['Of the first']);
+    secondSignsIn(fake);
+    const asked = fake.me.mock.calls.length;
+    const shell = createRuntimeQueryClient();
+    shell.setQueryData(ME_KEY, meOf());
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+    shell.setQueryData(ME_KEY, meOf({ user: 'u2' }));
+    expect(held()).not.toContain('Of the first');
+    expect(client.getQueryData(ME_KEY)).toBeUndefined();
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    expect(host.textContent).not.toContain('Of the first');
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    await tick(1);
+    expect(fake.me.mock.calls.length).toBe(asked + 1);
+    expect(titles()).toEqual(['Of the second']);
+  });
+
+  it('drops the answer to a me asked for the first once another client learned of the second', async () => {
+    const fake = fakeApi(FIRST);
+    await mount(fake, <Probe />);
+    const late = deferred<ReturnType<typeof meOf>>();
+    fake.me.mockImplementationOnce(() => late.promise);
+    void client.refetchQueries({ queryKey: ME_KEY });
+    secondSignsIn(fake);
+    const shell = createRuntimeQueryClient();
+    shell.setQueryData(ME_KEY, meOf());
+    await act(async () => {
+      shell.setQueryData(ME_KEY, meOf({ user: 'u2' }));
+    });
+    await act(async () => late.resolve(meOf()));
+    await tick(1);
+    expect(client.getQueryData(ME_KEY)).toMatchObject({ user: { id: 'u2' } });
+    expect(titles()).toEqual(['Of the second']);
+  });
+
   it('leaves no half-written text of the first on screen', async () => {
     function Draft() {
       const [text, setText] = useState('');

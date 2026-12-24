@@ -249,21 +249,26 @@ interface Seen {
   /** Whom the shell's `me` names (by email; staff by role), and the watched runtime's own `me`. */
   shell: string | null;
   runtime: string | null;
-  /** The words of the first person in the watched part of the page, and in the runtime's cache. */
+  /** The words of the first person in the watched part of the page, and in every cache seen so far. */
   shown: string[];
   held: string[];
 }
 type Witness = { witness: { now(): Seen; log: Seen[]; painted: Seen[] } };
 
-const SHELL = { inside: '[data-slot="user-menu"]', text: 'body' };
-const CONSOLE = { inside: '[data-slot="sidebar"]', text: 'body' };
-const PREVIEW = { inside: '[data-slot="preview-page"] > *', text: '[data-slot="preview-page"]' };
+const SHELL = { inside: ['[data-slot="user-menu"]'], text: 'body' };
+const CONSOLE = { inside: ['[data-slot="sidebar"]'], text: 'body' };
+/** The builder stands in the shell's runtime, and its preview has a runtime of its own. */
+const PREVIEW = {
+  inside: ['[data-slot="user-menu"]', '[data-slot="preview-page"] > *'],
+  text: '[data-slot="preview-page"]',
+};
 
 /**
  * Starts the witness: it notes every state of the tab that differs from the one before, at each
  * change of the page and of the two query caches, so what shows for a moment only is noted too;
  * and, in `painted`, every state at the start of the task after such a change: what a frame shows.
- * The runtime's query client is the nearest one above the element `inside`.
+ * A runtime's query client is the nearest one above an element of `inside`; the first is the one
+ * whose `me` is noted. What a client holds is watched on after its runtime is gone.
  */
 async function watch(page: Page, words: string[], where: typeof SHELL): Promise<void> {
   await page.evaluate(
@@ -299,17 +304,20 @@ async function watch(page: Page, words: string[], where: typeof SHELL): Promise<
       const log: Seen[] = [];
       const painted: Seen[] = [];
       const now = (): Seen => {
-        const client = clientAbove(document.querySelector(where.inside));
-        if (client && !watched.has(client)) {
+        const clients = where.inside.map((at) => clientAbove(document.querySelector(at)));
+        for (const client of clients) {
+          if (!client || watched.has(client)) continue;
           watched.add(client);
           client.getQueryCache().subscribe(note);
         }
-        const rows = (client?.getQueryCache().getAll() ?? []).filter((q) => q.queryKey[0] !== 'me');
+        const rows = [...watched]
+          .flatMap((client) => client.getQueryCache().getAll())
+          .filter((q) => q.queryKey[0] !== 'me');
         return {
           at: Date.now() - started,
           menu: document.querySelector('[data-slot="user-menu"]')?.textContent ?? null,
           shell: nameOf(queryClient),
-          runtime: nameOf(client),
+          runtime: nameOf(clients[0]),
           shown: wordsIn(document.querySelector(where.text)?.textContent ?? ''),
           held: wordsIn(JSON.stringify(rows.map((q) => q.state.data ?? null))),
         };
@@ -564,15 +572,18 @@ test('the preview of the builder: another role, then a preview of the second per
 
   await watch(page, secretsOf('admin'), PREVIEW);
   const answers = await sales2SignsIn(context, page);
-  expect((await seenNow(page)).shown).toContain(AMOUNT_SHOWN);
-  // The preview's runtime learns by its own `me` and empties its cache.
+  const before = await seenNow(page);
+  expect(before.shown).toContain(AMOUNT_SHOWN);
+  expect(before.held).toContain(dealOf('admin'));
+  // The runtimes learn by their own `me`: both are emptied, and the builder of the first person,
+  // which stands in the shell's, closes with its preview.
   await focusWindow(page);
   await runtimeEmptied(page);
-  await expect(preview).toContainText(dealOf('sales2'));
+  await expect(preview).toHaveCount(0);
   await nothingOfTheFirst(page);
 
-  // The shell learns: the builder is drawn anew, its preview closed; sales2, whose role edits
-  // pages only (no row of sections), opens a preview of their own.
+  // The shell learns: sales2, whose role edits pages only (no row of sections), opens a preview of
+  // their own.
   await shellLearns(page, 31_000);
   await expect(menu(page)).toContainText(people.sales2.label);
   await expect(preview).toHaveCount(0);

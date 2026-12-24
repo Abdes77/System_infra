@@ -453,15 +453,31 @@ export function followOwner(
     const { owner: before, count } = tenures.get(client) as Tenure;
     if (!now || (before && sameOwner(before, now))) return;
     tenures.set(client, { owner: now, count: before ? count + 1 : count });
-    if (before) {
-      forget(client);
-      client.getMutationCache().clear();
-      freshUntil.delete(client);
-      emptied.delete(client);
-    }
+    if (before) empty(client, forget);
     for (const listener of [...listeners]) listener();
     if (before) for (const listener of [...otherUserListeners]) listener(now);
   });
+}
+
+function empty(client: QueryClient, forget: (client: QueryClient) => void): void {
+  forget(client);
+  client.getMutationCache().clear();
+  freshUntil.delete(client);
+  emptied.delete(client);
+}
+
+/**
+ * Empties `client`, its `me` included, because another client of the page learned that `now` is
+ * signed in (`onOtherUser`); whoever draws from it draws anew and reads `me` itself. An answer to a
+ * `me` asked before is dropped when it comes. Nothing happens to a client that is `now`'s already.
+ */
+export function leaveTo(client: QueryClient, now: Me): void {
+  const tenure = tenures.get(client);
+  if (!tenure || (tenure.owner && sameOwner(tenure.owner, now))) return;
+  tenures.set(client, { owner: now, count: tenure.count + 1 });
+  empty(client, forgetAll);
+  client.removeQueries({ queryKey: ME_KEY });
+  for (const listener of [...(tenureListeners.get(client) ?? [])]) listener();
 }
 
 /** The part of a query client that a change of records reads and writes. */

@@ -80,8 +80,10 @@ import {
   followPolling,
   gateFeedPolling,
   isWithheld,
+  leaveTo,
   markFresh,
   type OwnCache,
+  onOtherUser,
   onOwner,
   ownCache,
   ownerOf,
@@ -1174,7 +1176,19 @@ function useTenure(
   client: QueryClient,
   given: OfflineRuntime | undefined,
 ): { tenure: number; offline: OfflineRuntime | undefined } {
-  const subscribe = useCallback((listener: () => void) => onOwner(client, listener), [client]);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = [
+        onOwner(client, listener),
+        // The shell's client, or another runtime's, may learn it first: this one goes with it.
+        onOtherUser((now) => leaveTo(client, now)),
+      ];
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    [client],
+  );
   const tenure = useSyncExternalStore(subscribe, () => tenureOf(client));
   const others = useSyncExternalStore(subscribe, () => isOthers(given, client));
   return { tenure, offline: others ? undefined : given };
