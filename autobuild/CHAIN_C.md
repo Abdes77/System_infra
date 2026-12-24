@@ -1148,5 +1148,34 @@ check-in it created itself).
   main locally and pushes only on "push" with the main to hold, after chain A's 199. The
   tax repair's session parks; wake: "at the head, merge main". T15N's session is archived
   (3be6ab77f). Need A16-54-2 is withdrawn (order 300): nothing for T16I.
+- 24 December 2026, 11:15 UTC: **the account was cut at its limit from about 10:06 to
+  10:20 UTC** (eight sessions failed; the chain session itself stood from 09:23 to 11:04);
+  **the owner had the usage reset (order 317)**: the weekly warning of 08:06 no longer
+  holds; the five-hour window now resets at **15:30 UTC** (reminder
+  `trig_01S6FgVgYAGLjwnWUVXchod1` at 15:36). Each failed session got one message at 11:07:
+  T15D, T15I, T15K, TADK, TUI17, TUI18 go on. **Order 317 (owner): chain C is keeper of
+  main until chain A is back (29 December 16:00 UTC) and takes over chain A's screen
+  tracks, TUI01 first, then TUI02.** To make the places (order 75: screens before money)
+  two money tracks are parked and archived: **T16C** at cad6aace0 (7 of 27; step T16CS02b
+  as `autobuild/wip/T16CS02b.patch`, not gated, not reviewed; wake: "T16C, go on") and
+  **T18L** at 17c2ac02e (13 of 28; T18LS07b built, full verify exit 0, NOT reviewed; wake:
+  "T18L, go on"). Both take T15D's batch write (T15DS08b) from its reviewed head then.
+  Started: **TUI01 on a copy**, `claude/final-build-tui01-c` from 7c5d249eb, session
+  `session_01Mqro98VaG6hPWfEqtFVHKv` (claimed on the board; first the review of its
+  unreviewed merge of main, then order 311 into S05, S05 to S09); **the keeper's repairs
+  1**, `claude/keeper-repairs-1-c` from main ad16bedf9, session
+  `session_01Mqro967iohdKH5xMLLTnKz` (CI's database image from a mirror; reports and
+  knowledge-playbooks isolation tests; the feed.expire lock race; the backup snapshot
+  test; storage-default's afterAll; sso/entry once red in T16C's verify; and the test
+  that shows whether a restore lets a record's version come back, orders 313 and 319).
+  Next places, in this order: the keeper's repairs 2 (the cache that is not emptied when
+  only the user changes, order 305; the server-side refusal of a currency the workspace
+  does not use, order 290), TUI02 (copy from c60056b79 or 092424c30: read
+  autobuild/handover/README.md on its branch), the design session. Main is ad16bedf9
+  (199 and 202 of chain A). TADH has it merged locally (35 files in conflict) and runs
+  its suites before it pushes 184. T15D adds `service_place` on the invoice line in
+  T15DS08b (migration 1516); T15I maps it (key servicePlace) and builds the product's
+  field in T15IS16b after pull request 201 is in main. TADK is at 24 of 28, not closing
+  yet.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
