@@ -1060,3 +1060,543 @@ index 000000000..d70c1ae4d
 -- 
 2.43.0
 
+From 11956b590261a632153b6d47e6c4b630ebdde5ec Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 08:58:00 +0000
+Subject: [PATCH] local only: S10 review
+
+---
+ autobuild/reports/TUI05S10.review.md          |  49 +++++++
+ docs/DECISIONS.md                             |   3 +
+ .../builder/src/forms/ExprWithFormula.tsx     |  55 ++++++--
+ .../builder/src/page-editor/PageEditor.tsx    |  10 +-
+ packages/builder/src/page-editor/lookups.ts   |  15 ++
+ packages/builder/src/puck/PuckEditor.tsx      |  10 +-
+ .../test/forms/expr-with-formula.test.tsx     | 133 ++++++++++++++++++
+ .../test/forms/queryable-pickers.test.tsx     |  40 ++++++
+ packages/i18n/locales/ar-XB.json              |   1 +
+ packages/i18n/locales/en.json                 |   1 +
+ 10 files changed, 301 insertions(+), 16 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S10.review.md
+
+diff --git a/autobuild/reports/TUI05S10.review.md b/autobuild/reports/TUI05S10.review.md
+new file mode 100644
+index 000000000..6dbc07c2a
+--- /dev/null
++++ b/autobuild/reports/TUI05S10.review.md
+@@ -0,0 +1,49 @@
++# Review of TUI05S10
++
++Verify: shared run, not run yet
++
++Verdict: accepted after the changes below. No frozen contract file, no copied file, no server code.
++
++## Found and mended
++
++1. **MUST: the answer to a formula could overwrite lines the person had just edited.** The check runs 300 ms after the last key and answers over the network, and the Formula tab stays mounted. Who typed a formula, went to Rules and edited or began a line lost it when the answer came. `ExprWithFormula.tsx` now remembers where the person worked last; an answer replaces the condition only when nothing was edited in Rules since. A mere look at Rules does not count; "check again" and a chosen suggestion count as work in the formula.
++2. **SHOULD: every save of the page dropped a condition line only begun** (older than this step). Changing another setting of the block was enough: a save makes new lookups, and `ExprEditor` starts again from the stored condition. The page editor and the visual editor now hand on the same lookups while their content is the same (`useSame` in `page-editor/lookups.ts`).
++3. **SHOULD: a stored condition on a field no longer offered showed only an id, as JSON.** It was visible and unchanged, but not named. A line above it now names the fields (new text `forms.expr.kept` in `en.json`, `ar-XB.json` generated).
++4. **Tests:** two guards could be taken out with no test red: the names of the formula tab without `read` fields, and the field a queryable list adds by itself. Both are covered now, as are 1 to 3 (2 in both modes of the page editor).
++
++Three lines `TUI05S10 review` in `docs/DECISIONS.md`.
++
++## Judged, no change
++
++- **Unknown field type and `expr-rules.ts:43`:** this step cannot reach it. The settings form always goes through `ExprWithFormula`, which omits such a field. In the product no editor reaches it with a configuration of today's format: `effectiveConfig` refuses a document with an unknown field type (`parseConfigDoc`, tried), so the builder then has no objects at all. `ExprEditor` used alone (`RolesEditor.tsx:494`) would still throw if handed one. The file is protected; not touched.
++- **What is stored:** only what `parseExpr` accepts (version 1) and that reads no omitted field. The formula text is never stored.
++- **Callers:** `FieldPicker` in `ActionEditor` and `lookupsOf` in `RolesEditor` pass no new argument and behave as before; `ExprEditor` without `omit` too (`expr-editor.test.tsx` unchanged, green). Puck keys its fields by block, so no formula text moves to another block.
++- **Refusals** are in words: the formula's own issue, a failed check with a button, or `forms.expr.notCondition`.
++
++## Open
++
++- `ExprEditor` alone throws on an unknown type (above): for TUI02's rewrite.
++- When the feature list (`me.get`) answers only after a person has begun a condition line, the tabs appear and that line is lost: `ExprEditor` is mounted anew. Read in the code, not tried; needs a very slow answer.
++- A formula on a `read` field gets the general text "Compare fields with fixed values only", which does not say that the field is the reason.
++- `pnpm test:a11y` not run; the tab's accessibility journey is S11/S31.
++
++## What I ran
++
++All through `tui05-checks.mjs heavy bash tui05-iso.sh R10`, except where noted. The last five are on the final tree.
++
++- The two new test files, first with my new tests: exit 1, 1 of 36 red (finding 2, before its fix); after the fixes 38 of 38 green.
++- Guards taken out one at a time in the throw-away copy, 16 different ones: 13 red at the first try. Green at first: the names of `read` fields, the added list item and `onEdit` (my own); red after the new tests. Finding 1: 2 red without its guard. `omit` made unstable: 3 red. `useSame` out of the page editor or out of the visual editor: red each.
++- A probe of `effectiveConfig` with a field of an unknown type: throws `ConfigFormatError`. The probe file is gone.
++- `pnpm test packages/builder/test/forms packages/builder/test/page-editor packages/builder/test/puck packages/builder/test/roles-editor`: exit 0, 316 tests.
++- `pnpm test` on `packages/i18n/test` and the builder's `access`, `formulas`, `preview`, `schema-editor`, `workflow-editor`, `versions`, `theme-editor`: exit 0, 193 tests.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
++- `pnpm test:e2e e2e/builder-page.spec.ts e2e/builder-roles.spec.ts`: exit 0, 3 passed, specs unchanged.
++- `tui05-checks.mjs lines`, `titles` (32, 33), `asserts` (without iso): exit 0 each. No `fc.assert` and no browser statement in the step's tests.
++- `pnpm i18n:test-language` and biome's formatting (without iso).
++
++## What I read
++
++- The brief, the builder's report, `RULES.md`, `ahead-rules.md`, `SPEC.md` sections 1 to 3, A3.5, A4; the matching lines of `docs/contracts/configuration.md`.
++- `packages/builder/src/forms/`: `ExprWithFormula`, `ExprEditor`, `expr-rules`, `pickers`, `SettingsForm`, `context`, `ListEditor`, part of `schema`; `formulas/`: `tools`, `names`, `LazyFormulaEditor`; `page-editor/`: `lookups`, `PageEditor` (part), `BlockPanel`; `puck/`: `PuckEditor`, `config` (part), `env`; `store.ts` (part), `Builder.tsx`, `RolesEditor.tsx` (part).
++- `packages/ui/src/formula-editor/FormulaEditor.tsx`, `components/ui/tabs.tsx`; the settings of calendar, chart, figure; `packages/records/src/formula/modes.ts`; `packages/server/src/procedures/formulas.ts` (part); `packages/config/src/format/stack.ts` (part); Puck's field component.
++- Both new test files, `helpers.tsx`, `visual-mode.test.tsx` (part).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index c7775930e..f0c94ed7e 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -9702,3 +9702,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S10: the formula tab does not offer a field calculated when shown, and a formula whose condition reads one says "cannot be used as a condition" (`forms.expr.notCondition`) and changes nothing; no new text.
+ - TUI05S10: the settings form also leaves a field of a type this build has no operators for out of a block's condition (a stored rule on it stays as JSON); `ExprEditor` alone would fail on it.
+ - TUI05S10: the formula editor is drawn, and its code loaded, when the Formula tab is first opened; from then on it stays mounted.
++- TUI05S10 review: the answer to a formula does not replace the lines of a condition that were edited after the last key in the formula: what the person did last counts. A look at the Rules tab alone does not count as an edit.
++- TUI05S10 review: a stored condition on a field that is not offered (calculated when shown, unknown type) stays as JSON, and a line above it names the fields (new text `forms.expr.kept`): the JSON holds only ids.
++- TUI05S10 review: the page editor and the visual editor hand on the same lookups while their content is the same (`useSame`): before, every save of the page dropped the condition lines only begun.
+diff --git a/packages/builder/src/forms/ExprWithFormula.tsx b/packages/builder/src/forms/ExprWithFormula.tsx
+index 4a0e47348..0de66dbb1 100644
+--- a/packages/builder/src/forms/ExprWithFormula.tsx
++++ b/packages/builder/src/forms/ExprWithFormula.tsx
+@@ -1,10 +1,10 @@
+ // A block's condition: the rules of `ExprEditor` and, beside them, the same condition written as a
+ // formula. It takes the props of `ExprEditor` and stands in its place. Without the formula tools
+ // (`useFormulaTools`) or without a known record type it is the `ExprEditor` alone.
+-import { useTranslation } from '@erp/i18n';
++import { text, useTranslation } from '@erp/i18n';
+ import { FIELD_TYPES } from '@erp/records/model';
+ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
+-import { useMemo, useState } from 'react';
++import { type SyntheticEvent, useMemo, useRef, useState } from 'react';
+ import { useBuilder } from '../context.tsx';
+ import { type FormulaCheckResult, LazyFormulaEditor } from '../formulas/LazyFormulaEditor.tsx';
+ import { formulaNames } from '../formulas/names.ts';
+@@ -14,6 +14,9 @@ import { useLookups, useTypeScope } from './context.tsx';
+ import { ExprEditor, type ExprEditorProps } from './ExprEditor.tsx';
+ import { parseExprText } from './expr-rules.ts';
+ 
++/** Whether a condition, as JSON text, reads the field. */
++const reads = (json: string | undefined, id: string) => json?.includes(`"field":"${id}"`) === true;
++
+ export function ExprWithFormula(props: ExprEditorProps) {
+   const { t, i18n } = useTranslation('builder');
+   const tools = useFormulaTools();
+@@ -23,6 +26,17 @@ export function ExprWithFormula(props: ExprEditorProps) {
+   const [tab, setTab] = useState('rules');
+   // The formula editor's code is loaded only once its tab is looked at; then the tab stays mounted.
+   const [opened, setOpened] = useState(false);
++  // Which of the two the person worked in last. The answer to a formula comes a while after its last
++  // key: when the lines were edited meanwhile, it must not replace them.
++  const last = useRef<'rules' | 'formula'>('formula');
++  const worksIn = (where: 'rules' | 'formula') => ({
++    onChangeCapture: () => {
++      last.current = where;
++    },
++    onClickCapture: (event: SyntheticEvent) => {
++      if ((event.target as Element).closest('button')) last.current = where;
++    },
++  });
+ 
+   // Not offered: a field calculated when shown, which cannot be filtered, and a field of a type this
+   // build has no operators for. The set stays the same object while the ids do: a new one would make
+@@ -34,7 +48,21 @@ export function ExprWithFormula(props: ExprEditorProps) {
+       .map((f) => f.id),
+   ].join(' ');
+   const omit = useMemo(() => (read ? new Set(read.split(' ')) : undefined), [read]);
+-  const rules = <ExprEditor {...props} omit={omit} />;
++  // `ExprEditor` shows a condition on such a field as JSON, which holds only its id.
++  const stored = JSON.stringify(props.value);
++  const kept = (type?.fields ?? []).filter((f) => omit?.has(f.id) && reads(stored, f.id));
++  const rules = (
++    <>
++      {kept.length > 0 ? (
++        <p data-slot="expr-kept" className="mb-2 text-sm text-muted-foreground">
++          {t('forms.expr.kept', {
++            fields: kept.map((f) => text(f.name, i18n.language) || f.id).join(', '),
++          })}
++        </p>
++      ) : null}
++      <ExprEditor {...props} omit={omit} />
++    </>
++  );
+   if (!tools || !type) return rules;
+ 
+   return (
+@@ -50,10 +78,10 @@ export function ExprWithFormula(props: ExprEditorProps) {
+         <TabsTrigger value="rules">{t('forms.expr.rules')}</TabsTrigger>
+         <TabsTrigger value="formula">{t('forms.expr.formula')}</TabsTrigger>
+       </TabsList>
+-      <TabsContent value="rules" forceMount hidden={tab !== 'rules'}>
++      <TabsContent value="rules" forceMount hidden={tab !== 'rules'} {...worksIn('rules')}>
+         {rules}
+       </TabsContent>
+-      <TabsContent value="formula" forceMount hidden={tab !== 'formula'}>
++      <TabsContent value="formula" forceMount hidden={tab !== 'formula'} {...worksIn('formula')}>
+         {opened ? (
+           <FormulaTab
+             // Another record type has other names: the text starts empty.
+@@ -62,7 +90,12 @@ export function ExprWithFormula(props: ExprEditorProps) {
+             tools={tools}
+             omit={omit}
+             isSet={props.value !== undefined}
+-            onChange={props.onChange}
++            onEdit={() => {
++              last.current = 'formula';
++            }}
++            onChange={(expr) => {
++              if (last.current === 'formula') props.onChange(expr);
++            }}
+           />
+         ) : null}
+       </TabsContent>
+@@ -75,12 +108,15 @@ function FormulaTab({
+   tools,
+   omit,
+   isSet,
++  onEdit,
+   onChange,
+ }: {
+   typeId: string;
+   tools: FormulaTools;
+   omit: ReadonlySet<string> | undefined;
+   isSet: boolean;
++  /** The text was changed, by a key or by a suggestion. */
++  onEdit(): void;
+   onChange: ExprEditorProps['onChange'];
+ }) {
+   const { t, i18n } = useTranslation('builder');
+@@ -105,7 +141,7 @@ function FormulaTab({
+     if (!result?.ok) return;
+     const json = JSON.stringify(result.expr);
+     const parsed = json === undefined ? undefined : parseExprText(json);
+-    const offered = ![...(omit ?? [])].some((id) => json?.includes(`"field":"${id}"`));
++    const offered = ![...(omit ?? [])].some((id) => reads(json, id));
+     if (parsed && 'expr' in parsed && offered) onChange(parsed.expr);
+     else setRefused(true);
+   }
+@@ -116,7 +152,10 @@ function FormulaTab({
+       <LazyFormulaEditor
+         label={t('forms.expr.formulaLabel')}
+         value={formula}
+-        onChange={setFormula}
++        onChange={(next) => {
++          onEdit();
++          setFormula(next);
++        }}
+         names={names}
+         functions={tools.functions}
+         check={(text) => tools.check({ typeId, formula: text, purpose: 'showWhen' })}
+diff --git a/packages/builder/src/page-editor/PageEditor.tsx b/packages/builder/src/page-editor/PageEditor.tsx
+index 4b7351de8..412c49ed5 100644
+--- a/packages/builder/src/page-editor/PageEditor.tsx
++++ b/packages/builder/src/page-editor/PageEditor.tsx
+@@ -14,7 +14,7 @@ import { limitsOf } from '../source.ts';
+ import { AddBlock } from './AddBlock.tsx';
+ import { BlockPanel } from './BlockPanel.tsx';
+ import { BlockTreeView } from './BlockTreeView.tsx';
+-import { draftModes, lookupsOf } from './lookups.ts';
++import { draftModes, lookupsOf, useSame } from './lookups.ts';
+ import { metaValid, PageMeta } from './PageMeta.tsx';
+ import {
+   countNodes,
+@@ -60,9 +60,11 @@ export function PageEditor() {
+   }, [pageId]);
+ 
+   // `store.objects` is made from `store.state`, so both change together.
+-  const lookups = useMemo(
+-    () => lookupsOf(store.objects, { modes: draftModes(store.state) }),
+-    [store.objects, store.state],
++  const lookups = useSame(
++    useMemo(
++      () => lookupsOf(store.objects, { modes: draftModes(store.state) }),
++      [store.objects, store.state],
++    ),
+   );
+   const roles = useMemo(
+     () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
+diff --git a/packages/builder/src/page-editor/lookups.ts b/packages/builder/src/page-editor/lookups.ts
+index 8f3e197a8..9e1c58a73 100644
+--- a/packages/builder/src/page-editor/lookups.ts
++++ b/packages/builder/src/page-editor/lookups.ts
+@@ -1,6 +1,7 @@
+ // What the pickers of the settings form choose from, read from the live objects of the draft.
+ import { CONFIG_SCHEMA_VERSION, effectiveConfig, type LiveObject, toSchemaView } from '@erp/config';
+ import { computedModes } from '@erp/records/model';
++import { useRef } from 'react';
+ import type { FormLookups } from '../forms/index.ts';
+ import type { DraftState } from '../source.ts';
+ 
+@@ -22,6 +23,20 @@ export function draftModes(state: DraftState | null): ReadonlyMap<string, 'save'
+   }
+ }
+ 
++/**
++ * `next`, or the object handed out before while both hold the same. Every save of the page makes the
++ * lookups anew, and for `ExprEditor` new fields mean: start again from the stored condition, without
++ * the lines only begun.
++ */
++export function useSame(next: FormLookups): FormLookups {
++  const held = useRef({ next, same: next });
++  if (held.current.next !== next) {
++    const { same } = held.current;
++    held.current = { next, same: JSON.stringify(same) === JSON.stringify(next) ? same : next };
++  }
++  return held.current.same;
++}
++
+ export function lookupsOf(
+   objects: readonly LiveObject[],
+   { modes }: LookupOptions = {},
+diff --git a/packages/builder/src/puck/PuckEditor.tsx b/packages/builder/src/puck/PuckEditor.tsx
+index ddfd72139..9b1b71750 100644
+--- a/packages/builder/src/puck/PuckEditor.tsx
++++ b/packages/builder/src/puck/PuckEditor.tsx
+@@ -10,7 +10,7 @@ import { createUsePuck, Puck } from '@puckeditor/core';
+ import '@puckeditor/core/no-external.css';
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { useBuilder } from '../context.tsx';
+-import { draftModes, lookupsOf } from '../page-editor/lookups.ts';
++import { draftModes, lookupsOf, useSame } from '../page-editor/lookups.ts';
+ import { limitsOf } from '../source.ts';
+ import { puckConfig, slotSignature } from './config.tsx';
+ import { fromPuck, toPuck } from './convert.ts';
+@@ -54,9 +54,11 @@ function Canvas({ pageId }: { pageId: string }) {
+ 
+   const signature = body ? slotSignature(body, registry) : '';
+   // `store.objects` is made from `store.state`, so both change together.
+-  const lookups = useMemo(
+-    () => lookupsOf(store.objects, { modes: draftModes(store.state) }),
+-    [store.objects, store.state],
++  const lookups = useSame(
++    useMemo(
++      () => lookupsOf(store.objects, { modes: draftModes(store.state) }),
++      [store.objects, store.state],
++    ),
+   );
+   const config = useMemo(() => {
+     const current = bodyRef.current;
+diff --git a/packages/builder/test/forms/expr-with-formula.test.tsx b/packages/builder/test/forms/expr-with-formula.test.tsx
+index 405fe6506..58889974c 100644
+--- a/packages/builder/test/forms/expr-with-formula.test.tsx
++++ b/packages/builder/test/forms/expr-with-formula.test.tsx
+@@ -280,6 +280,100 @@ describe('QU05.32 a condition written as a formula', () => {
+     expect(seen).toEqual([]);
+   });
+ 
++  /** An API whose checks answer only when `answer` is called. */
++  function slowly() {
++    const waiting: (() => void)[] = [];
++    const formulas = formulasApi();
++    formulas.check.mockImplementation(async (input) => {
++      await new Promise<void>((r) => waiting.push(r));
++      return ANSWERS[input.formula];
++    });
++    const answer = async () => {
++      await act(async () => {
++        for (const go of waiting.splice(0)) go();
++      });
++      await settle();
++    };
++    return { formulas, answer };
++  }
++
++  it('QU05.32 an answer that comes late replaces no line edited meanwhile', async () => {
++    const { formulas, answer } = slowly();
++    const { host } = await open({ initial: OLD, formulas });
++    await write(host, 'qty > 3');
++    await show(host, 'Rules');
++    await setValue(host.querySelector('.rule-value'), '8');
++    const edited = { v: 1, root: { op: 'lt', left: { field: QTY }, right: { value: 8 } } };
++    expect(seen).toEqual([edited]);
++    await answer();
++    expect(seen).toEqual([edited]);
++    expect(host.querySelector<HTMLInputElement>('.rule-value')?.value).toBe('8');
++    // The next key in the formula makes it the last word again.
++    await write(host, 'nope');
++    await answer();
++    await write(host, 'qty > 3');
++    await answer();
++    expect(seen).toEqual([edited, GOOD]);
++  });
++
++  it('QU05.32 an answer that comes late keeps a line only begun meanwhile', async () => {
++    const { formulas, answer } = slowly();
++    const { host } = await open({ formulas });
++    await write(host, 'qty > 3');
++    await show(host, 'Rules');
++    await click(
++      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Add condition'),
++    );
++    await answer();
++    expect(seen).toEqual([]);
++    expect(host.querySelectorAll('.rule-fields')).toHaveLength(1);
++  });
++
++  it('QU05.32 an answer that comes after only a look at the rules still counts', async () => {
++    const { formulas, answer } = slowly();
++    const { host } = await open({ initial: OLD, formulas });
++    await write(host, 'qty > 3');
++    await show(host, 'Rules');
++    await answer();
++    expect(seen).toEqual([GOOD]);
++    expect(host.querySelector<HTMLInputElement>('.rule-value')?.value).toBe('3');
++  });
++
++  it('QU05.32 a formula checked again by the button counts, also after an edit of the lines', async () => {
++    const formulas = formulasApi();
++    formulas.check.mockRejectedValueOnce(new Error('offline'));
++    const { host } = await open({ initial: OLD, formulas });
++    await write(host, 'qty > 3');
++    await show(host, 'Rules');
++    await setValue(host.querySelector('.rule-value'), '8');
++    await show(host, 'Formula');
++    const again = [...host.querySelectorAll('[data-slot="formula-editor"] button')];
++    expect(again).toHaveLength(1);
++    await click(again[0]);
++    await settle(400);
++    expect(seen.at(-1)).toEqual(GOOD);
++  });
++
++  it('QU05.32 suggests the fields a condition can use, and a chosen one counts as an edit', async () => {
++    const formulas = formulasApi();
++    formulas.check.mockImplementation(async ({ formula }) =>
++      formula.startsWith('qty') ? ANSWERS['qty > 3'] : ANSWERS.nope,
++    );
++    const { host } = await open({ initial: OLD, formulas });
++    const options = () => [...host.querySelectorAll<HTMLElement>('[role="option"]')];
++    // `due` is calculated when shown.
++    await write(host, 'du');
++    expect(options().map((o) => o.textContent)).not.toContainEqual(expect.stringContaining('due'));
++    await write(host, 'qt');
++    await show(host, 'Rules');
++    await setValue(host.querySelector('.rule-value'), '8');
++    await show(host, 'Formula');
++    await click(options().find((o) => o.textContent?.includes('qty')));
++    await settle(400);
++    expect(area(host)?.value).toContain('qty');
++    expect(seen.at(-1)).toEqual(GOOD);
++  });
++
+   it('QU05.32 loads no formula editor before the tab is opened', async () => {
+     const { host } = await open();
+     expect(tab(host, 'Formula')).toBeDefined();
+@@ -345,4 +439,43 @@ describe('the fields the page editor offers', () => {
+     }
+     expect(looked.modes.at(-1)?.get(DUE)).toBe('read');
+   });
++
++  it.each(['tree', 'visual'])(
++    'QU05.32 a save in the %s mode keeps a line only begun and a formula not finished',
++    async (mode) => {
++      view = mount();
++      const { host } = view;
++      const source = memorySource(only('config.edit.pages', 'config.edit.data'));
++      const apply = vi.spyOn(source, 'apply');
++      const named = (name: string) =>
++        [...host.querySelectorAll('button')].find((b) => b.textContent === name);
++      const full = {
++        me: { get: async () => ({ features: [...ON, 'editor.visual'] }) },
++        builder: {},
++        formulas: formulasApi(),
++      } as unknown as BuilderApi;
++      await view.render(<Builder api={full} registry={registry} source={source} />);
++      await settle();
++      await click(named('Pages'));
++      await click(host.querySelector('[data-slot="page-list"] button'));
++      if (mode === 'visual') {
++        await click(host.querySelector('[data-mode="visual"]'));
++        const block = '[data-slot="visual-block"]';
++        await vi.waitFor(() => expect(host.querySelector(block)).not.toBeNull(), 10000);
++        await click(host.querySelector(block));
++        await settle();
++      }
++      await click(named('Add condition'));
++      await setValue(host.querySelector('.rule-fields'), QTY);
++      await write(host, 'nope');
++      const format = [...host.querySelectorAll('select')].find((s) =>
++        [...s.options].some((o) => o.value === 'compact'),
++      );
++      await setValue(format, 'compact');
++      await settle(800);
++      expect(apply).toHaveBeenCalled();
++      expect(host.querySelector<HTMLSelectElement>('.rule-fields')?.value).toBe(QTY);
++      expect(area(host)?.value).toBe('nope');
++    },
++  );
+ });
+diff --git a/packages/builder/test/forms/queryable-pickers.test.tsx b/packages/builder/test/forms/queryable-pickers.test.tsx
+index d70c1ae4d..3709bb2c5 100644
+--- a/packages/builder/test/forms/queryable-pickers.test.tsx
++++ b/packages/builder/test/forms/queryable-pickers.test.tsx
+@@ -143,6 +143,9 @@ describe('QU05.33 pickers that sort, group or total', () => {
+     expect(offered(view.host, of('number').set)).not.toContain(of('number').read);
+     await click(view.host.querySelector('button[aria-label="Add"]'));
+     expect(items).toEqual([of('number').set, of('number').plain]);
++    // No field is left to add: the new row starts empty, not with the read one.
++    await click(view.host.querySelector('button[aria-label="Add"]'));
++    expect(items).toEqual([of('number').set, of('number').plain, '']);
+   });
+ });
+ 
+@@ -185,6 +188,43 @@ describe('QU05.33 the condition', () => {
+     expect(seen).toEqual([]);
+   });
+ 
++  it.each([
++    ['calculated when shown', read, 'number read', lookups],
++    ['of an unknown type', UNKNOWN, 'Later', later],
++  ])('QU05.33 a stored rule on a field %s is named, kept and not sent', async (...given) => {
++    const [, field, name, from] = given;
++    const def = registry.get('figure');
++    if (!def) throw new Error('figure');
++    const seen: unknown[] = [];
++    const filter: Expr = { v: 1, root: { op: 'empty', arg: { field } } };
++    view = mount();
++    await view.render(
++      <SettingsForm
++        def={def}
++        value={{ typeId: TYPE, measure: { fn: 'count' }, filter }}
++        lookups={from}
++        onChange={(v) => seen.push(v)}
++      />,
++    );
++    expect(view.host.querySelector('[data-slot="expr-kept"]')?.textContent).toBe(
++      `This condition stays as it is, but it reads fields that cannot be chosen here: ${name}.`,
++    );
++    expect(view.host.querySelector('[data-slot="expr-editor"] textarea')).toHaveProperty(
++      'value',
++      JSON.stringify(filter, null, 2),
++    );
++    expect(seen).toEqual([]);
++  });
++
++  it('QU05.33 names no field when every rule can be shown', async () => {
++    const host = await form(
++      'figure',
++      { typeId: TYPE, measure: { fn: 'count' }, filter: rule(plain) },
++      later,
++    );
++    expect(host.querySelector('[data-slot="expr-kept"]')).toBeNull();
++  });
++
+   it('QU05.33 a condition leaves out a field of a type it has no operators for', async () => {
+     const host = await form(
+       'figure',
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 737b3fef8..89242cd4f 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -963,6 +963,7 @@
+       "removeLanguage": "⟦Ŕéɱöṽé {{lang}}⟧",
+       "expr": {
+         "asJson": "⟦Ţĥíš çöñðíţíöñ çáññöţ ƀé šĥöŵñ áš ŕüļéš. Éðíţ íţ áš ĴŠÖÑ.⟧",
++        "kept": "⟦Ţĥíš çöñðíţíöñ šţáýš áš íţ íš, ƀüţ íţ ŕéáðš ƒíéļðš ţĥáţ çáññöţ ƀé çĥöšéñ ĥéŕé: {{fields}}.⟧",
+         "json": "⟦Çöñðíţíöñ áš ĴŠÖÑ⟧",
+         "tabs": "⟦Ŵáý ţö ŵŕíţé ţĥé çöñðíţíöñ⟧",
+         "rules": "⟦Ŕüļéš⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 61ab35404..ff5900571 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -963,6 +963,7 @@
+       "removeLanguage": "Remove {{lang}}",
+       "expr": {
+         "asJson": "This condition cannot be shown as rules. Edit it as JSON.",
++        "kept": "This condition stays as it is, but it reads fields that cannot be chosen here: {{fields}}.",
+         "json": "Condition as JSON",
+         "tabs": "Way to write the condition",
+         "rules": "Rules",
+-- 
+2.43.0
+

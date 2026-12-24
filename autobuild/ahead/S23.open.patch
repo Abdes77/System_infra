@@ -1,9 +1,139 @@
+diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
+index 75e7733a0..097cf02e9 100644
+--- a/packages/config/test/resolve-proposed.test.ts
++++ b/packages/config/test/resolve-proposed.test.ts
+@@ -2,6 +2,7 @@
+ // stored nowhere, worked out in the browser over the server's own preview answer. The oracle is the
+ // server's rule itself: `resolvePreview` of the proposed document with the published side, which the
+ // browser never has (configuration.md §8.3).
++import { buildAccessPolicy, type PolicyUser } from '@erp/permissions';
+ import { describe, expect, it } from 'vitest';
+ import {
+   applyOps,
+@@ -20,6 +21,7 @@ import {
+ } from '../src/index.ts';
+ import { resolvePreview } from '../src/resolve.ts';
+ import { deepFreeze, Rng } from './gen.ts';
++import * as team from './member-policy-support.ts';
+ 
+ const id = (n: number): string => `0190f430-0000-7000-8000-${String(n).padStart(12, '0')}`;
+ const TEMPLATE = id(9);
+@@ -977,3 +979,109 @@ describe('a proposal never widens what the person sees (QU05.83)', () => {
+     expect(checked).toBeGreaterThan(200);
+   });
+ });
++
++// The server cuts its answer to the person's own access policy (`withinMember`, §5.5, §5.8): a role
++// whose condition is refused for them (more colleagues than it may hold) opens nothing any more.
++// The browser knows neither the policy nor the reason; it has only what the answer lists.
++describe('a proposal within the access policy of one member (QU05.83)', () => {
++  const [PLAIN_ROLE, TEAM_ROLE] = team.HELD as [string, string];
++  const published = docOf(
++    team.input.doc.objects.map((o) =>
++      o.id === PLAIN_ROLE && 'body' in o
++        ? ({ ...o, body: { ...o.body, grants: { 'config.publish': true } } } as ConfigObject)
++        : o,
++    ),
++  );
++  const live = effectiveConfig({ layers: [], doc: published });
++  const held = rolesOf(live, team.HELD);
++  const forMember = (member: PolicyUser, ops: DraftOp[], doc: ConfigDoc = published) => {
++    const side = { effective: live, held, member: buildAccessPolicy(held, member) };
++    const server = (d: ConfigDoc) =>
++      resolvePreview({ layers: [], doc: d, features }, team.HELD, { id: member.id }, side).drawn;
++    const proposed = applyOps({ owner: 'tenant', layers: [], base: published, doc }, ops);
++    const drawn = server(doc);
++    const input = { drawn, layers: [], doc, proposed, features, user: { id: member.id } };
++    return { drawn, wanted: server(proposed), got: resolveProposed(deepFreeze(input)) };
++  };
++  const { DEAL, TEAM_ONLY, NAME: DEAL_NAME, AMOUNT, TEAM_FIELD, MANY, FEW } = team;
++  const teamRole = (deal: Body, more: Body = {}) =>
++    object(TEAM_ROLE, 'role', 'x_team', {
++      name: { en: 'Team' },
++      grants: {},
++      rules: { [DEAL]: { ...all, ...deal }, [TEAM_ONLY]: all },
++      ...more,
++    });
++  const asks: DraftOp[] = [
++    // Every rule open to everyone, in the proposal: it opens nothing.
++    update(teamRole({})),
++    add(page(ROLE_PAGE, DEAL, [AMOUNT, DEAL_NAME], ['x_amount', 'x_name', 'x_team_field'])),
++    add(page(id(53), TEAM_ONLY, [TEAM_FIELD], ['x_team_field'])),
++    add(view(VIEW_2, 'x_amounts', AMOUNT, DEAL)),
++    add(view(id(59), 'x_teams', TEAM_FIELD, TEAM_ONLY)),
++    add(field(ADDED, TEAM_ONLY, 'x_added')),
++  ];
++
++  it('names nothing that only a role taken out of their policy opened', () => {
++    const { drawn, wanted, got } = forMember(MANY, asks);
++    expect(fieldIds(drawn, DEAL)).toEqual([DEAL_NAME]);
++    expect(seen(got)).toEqual(seen(wanted));
++    expect(pageOf(got, ROLE_PAGE)).toEqual({
++      columns: [DEAL_NAME],
++      figures: [],
++      formulas: ['x_name'],
++    });
++    for (const hidden of [AMOUNT, TEAM_ONLY, TEAM_FIELD, 'x_amount', 'x_team_field']) {
++      expect(JSON.stringify([got.recordTypes, got.views, pageOf(got, ROLE_PAGE)])).not.toContain(
++        hidden,
++      );
++    }
++    // The same proposal for a member the condition holds for: they see all of it.
++    const few = forMember(FEW, asks);
++    expect(seen(few.got)).toEqual(seen(few.wanted));
++    expect(pageOf(few.got, ROLE_PAGE).columns).toEqual([AMOUNT, DEAL_NAME]);
++    expect(fieldIds(few.got, TEAM_ONLY)).toEqual([TEAM_FIELD, ADDED]);
++  });
++
++  it('keeps such a field away when it is made again, moved, or removed in the draft', () => {
++    const base = { owner: 'tenant' as const, layers: [], base: published };
++    const gone = applyOps({ ...base, doc: published }, [{ op: 'remove', id: AMOUNT }]);
++    const cases: [DraftOp[], ConfigDoc?][] = [
++      [[{ op: 'remove', id: AMOUNT }, add(field(ADDED, DEAL, 'x_amount'))]],
++      [[{ op: 'remove', id: AMOUNT }, add(field(AMOUNT, DEAL, 'x_again'))]],
++      [[update(field(AMOUNT, DEAL, 'x_amount', { name: { en: 'Free' } }))]],
++      [[add(field(AMOUNT, DEAL, 'x_amount'))], gone],
++      [[add(page(id(53), DEAL, [AMOUNT], ['x_amount']))], gone],
++    ];
++    for (const [ops, doc] of cases) {
++      const proposal = [...ops, add(page(ROLE_PAGE, DEAL, [DEAL_NAME, AMOUNT], ['x_amount']))];
++      const { wanted, got } = forMember(MANY, proposal, doc);
++      expect(seen(got)).toEqual(seen(wanted));
++      expect(fieldIds(got, DEAL)).toEqual([DEAL_NAME]);
++      expect(JSON.stringify(got)).not.toContain(AMOUNT);
++    }
++  });
++
++  it('draws, as the server does, what is limited to such a role and a new field it alone opens', () => {
++    // The role is still held (§5.5): only its rules open nothing. A new field is judged by the rules
++    // of the proposal alone (§8.3), so its name is drawn, marked; no record has a value for it.
++    const plain = published.objects.find((o) => o.id === PLAIN_ROLE) as { body: Body };
++    const ops: DraftOp[] = [
++      update(
++        object(PLAIN_ROLE, 'role', 'x_plain', {
++          ...plain.body,
++          rules: { [DEAL]: { ...all, fields: { [AMOUNT]: 'hidden', [ADDED]: 'hidden' } } },
++        }),
++      ),
++      add(field(ADDED, DEAL, 'x_added')),
++      add(page(ROLE_PAGE, DEAL, [DEAL_NAME, AMOUNT, ADDED], [], { roles: [TEAM_ROLE] })),
++    ];
++    const { wanted, got } = forMember(MANY, ops);
++    expect(seen(got)).toEqual(seen(wanted));
++    expect(got.heldRoleIds).toEqual(team.HELD);
++    expect(pageOf(got, ROLE_PAGE).columns).toEqual([DEAL_NAME, ADDED]);
++    expect(got.recordTypes.flatMap((t) => t.fields).find((f) => f.id === ADDED)).toMatchObject({
++      readonly: true,
++      unpublished: true,
++    });
++  });
++});
 diff --git a/packages/config/test/tmp-p23.test.ts b/packages/config/test/tmp-p23.test.ts
 new file mode 100644
-index 000000000..3823dcf0f
+index 000000000..a3d91e360
 --- /dev/null
 +++ b/packages/config/test/tmp-p23.test.ts
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,207 @@
 +import { buildAccessPolicy, ORG_ATTRIBUTES_CAP, type PolicyUser } from '@erp/permissions';
 +import { expect, it } from 'vitest';
 +import {
@@ -22,10 +152,10 @@ index 000000000..3823dcf0f
 +const features = ['views.core', 'datasources.core'];
 +const T = id(9);
 +const many = range(100000, ORG_ATTRIBUTES_CAP + 1);
++const refusedAll = { id: id(99), units: 5 as never };
 +const MEMBERS: PolicyUser[] = [
-+  { id: id(99), colleagues: many },
-+  { id: id(99), groups: many, colleagues: many.slice(0, 3) },
-+  { id: id(99), units: 5 as never },
++  ...(process.env.P23_BIG ? [{ id: id(99), colleagues: many }, { id: id(99), groups: many, colleagues: many.slice(0, 3) }] : []),
++  refusedAll, refusedAll, refusedAll,
 +  { id: id(99), colleagues: many.slice(0, 2) },
 +];
 +type B = Record<string, unknown>;
@@ -66,7 +196,7 @@ index 000000000..3823dcf0f
 +      const x = r.next();
 +      const node: B = { id: id(k++), v: 1, type: 'text', settings: {} };
 +      if (r.chance(0.2)) node.roles = [r.pick(ROLES)];
-+      if (r.chance(0.15)) node.visibleWhen = { v: 1, root: { op: 'eq', left: { field: r.pick(FIELDS) }, right: 1 } };
++      if (r.chance(0.15)) node.visibleWhen = { v: 1, root: { op: 'eq', left: { field: r.pick(FIELDS) }, right: { value: 1 } } };
 +      if (x < 0.35) { node.type = 'list'; node.settings = { typeId: r.pick(TYPES), columns: some(r, FIELDS, 0.5).map((f) => ({ field: f })) }; }
 +      else if (x < 0.55) { node.type = 'print.value'; node.settings = { formula: `${r.pick(KEYS)} + ${r.pick(KEYS)}` }; }
 +      else if (x < 0.65) node.settings = { parts: [{ en: `a {= ${r.pick(KEYS)} } b` }, { en: `see ${r.pick(ALL).toUpperCase()}` }] };
@@ -170,6 +300,11 @@ index 000000000..3823dcf0f
 +    const got = resolveProposed({ drawn, layers, doc, proposed, features, user });
 +    const { member: _m, ...noMember } = side;
 +    const narrowed = JSON.stringify(server(proposed, noMember)) !== JSON.stringify(wanted);
++    if (narrowed) {
++      const loose = partsOf(resolveProposed({ drawn: server(doc, noMember), layers, doc, proposed, features, user }));
++      const w = partsOf(wanted);
++      bump([...loose].some((x) => !w.has(x)) ? 'control: seen as more' : 'control: not seen');
++    }
 +    const a = partsOf(got), b = partsOf(wanted);
 +    const more = [...a].filter((x) => !b.has(x));
 +    const less = [...b].filter((x) => !a.has(x));
@@ -184,7 +319,11 @@ index 000000000..3823dcf0f
 +      const goneIds = gone.map((o) => o.id), goneKeys = new Set(gone.map((o) => o.key));
 +      const newOnes = proposed.objects.filter((o) => o.kind === 'field' && goneKeys.has(o.key)).map((o) => o.id);
 +      const word = (x: string) => [...goneKeys].some((k) => new RegExp(`\\b${k}\\b`).test(x)) || [...goneIds, ...newOnes].some((g) => x.toLowerCase().includes(g));
-+      const odd = more.filter((x) => !word(x));
++      const unit = (x: string) => { const h = JSON.parse(x)[0] as string; return h.startsWith('page ') ? h.split('.')[0] as string : x; };
++      const explained = new Set(more.filter(word).map(unit));
++      // a page or a stack kept only for such a node
++      const pageOk = new Set([...explained].map((u) => u.split('/')[0]));
++      const odd = more.filter((x) => !explained.has(unit(x)) && !(pageOk.has(unit(x).split('/')[0]) && !/FIELD|formula|column|"x_k/.test(x)));
 +      bump(odd.length ? 'UNEXPLAINED' : `gap${narrowed ? ' narrowed' : ''}`);
 +      if (odd.length) bad.push(`${i} ${full ? 'full' : 'pages'} ${narrowed} ${odd.slice(0, 3).join(' | ').slice(0, 500)}`);
 +    }
