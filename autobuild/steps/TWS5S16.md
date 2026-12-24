@@ -12,7 +12,7 @@ The documents describe what TWS5 built, as added sections and lines; what other 
 - `docs/RUNBOOK.md`: beside the codes of the crawl and the extraction, `ai_off`: what it means, that it is no fault, how facts come back (the setting, then read the website again). Under the release steps, two lines: **the workers are deployed before the web apps** (an old worker knows neither
   audience nor `ai.sends`: it would send what an administrator has just held back); **before a rollback behind TWS5**, switch off `knowledge.core` and `knowledge.crawl` for the tenants that have an internal fact or a setting other than
   `public` (the old extraction runs under `knowledge.crawl` alone), or archive the internal facts: the old code treats every fact as public.
-- `docs/BUILD_REPORT.md`: `## Final build, track TWS5`: what was built, the readings of TWS5S15 (a missed target in the first paragraph, plainly), what is not verified, who reviewed what on which model, deviations from the spec.
+- `docs/BUILD_REPORT.md`: `## Final build, track TWS5`: what was built, the readings of TWS5S15b (a missed target, and an acceptance suite stopped on its time limit, in the first paragraph, plainly), what is not verified, who reviewed what on which model, deviations from the spec.
 - `autobuild/UI_DEFERRED.md`: `### Track TWS5 (one way to read the knowledge base), added by TWS5S16`, in the shape of TKNW's rows: the audience of a fact; the business profile, field by field, with where a value came from; what goes to the AI, in plain
   words, with what `off` stops. Procedures: `knowledge.items.create|update`, `knowledge.profile.get|update`, `settings.module.get|set` (module `knowledge`).
 - `docs/DECISIONS.md`: compare with the briefs and reports; the lines that must be there: facts are `public` unless marked; members see internal facts; contact details are not masked; both old functions read as `reply`; a reader counts by identity; `withheld` does not
@@ -25,7 +25,7 @@ The documents describe what TWS5 built, as added sections and lines; what other 
 
 ## Read
 
-- `autobuild/steps/TWS5-common.md`; `autobuild/SPEC.md`; `autobuild/reports/TWS5S*.md` (`Deviations:`, `Skipped:`, `For the chain session:`), `autobuild/reports/TWS5S15.md`
+- `autobuild/steps/TWS5-common.md`; `autobuild/SPEC.md`; `autobuild/reports/TWS5S*.md` (`Deviations:`, `Skipped:`, `For the chain session:`), `autobuild/reports/TWS5S15b.md`
 - the headings of the documents (`grep -n '^## '`) and TKNW's sections in them as the model; `autobuild/UI_DEFERRED.md` lines 314 to 325; `docs/RUNBOOK.md` near line 1860
 - `packages/server/src/knowledge/{readers,may-leave,index}.ts`
 
@@ -48,7 +48,7 @@ The documents describe what TWS5 built, as added sections and lines; what other 
 ## For the reviewer
 
 Review the acceptance step too, which had no reviewer. Run none of its long commands again. Compare the readings in `docs/acceptance/suites.json`, `autobuild/kpi.json` and `docs/KPI_LOG.md` with the targets, with
-`git show origin/main:autobuild/kpi.json` and with the claims of `autobuild/reports/TWS5S15.md` and of the documents: a miss called met is a finding. Each test named for a requirement exists. TWS5S15 changed nothing but readings and rows.
+`git show origin/main:autobuild/kpi.json` and with the claims of `autobuild/reports/TWS5S15b.md` and of the documents: a miss called met is a finding. Each test named for a requirement exists. TWS5S15b changed nothing but readings and rows.
 
 ## Out of scope
 

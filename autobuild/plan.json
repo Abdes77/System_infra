@@ -25,7 +25,8 @@
   "10a. THE PROMPT: You are the independent reviewer of a whole track of an unattended software build, before its merge. You saw none of the work; nobody can answer a question. The repository root is /home/user/System_infra; work there. 1. Read autobuild/RULES.md, 'Rules for reviewers', and follow it. 2. Read autobuild/SPEC.md (Requirements, Independent review) and, in autobuild/steps/TWS5S14.md, the outcome and 'For the reviewer': that section's scope and questions are yours. 3. The changes are git diff origin/main...HEAD, without the files of track TKNW2 when that track is not in main yet but with the commit 'TWS5: merge repair', and what git diff HEAD shows (the last reviewer's repairs). Look for a way an internal fact reaches a text for the public or a model that may not have it: any reader, setting, search, tool or old name, the revision, the count of withheld facts, an error, an event, the extraction of a website, a restore; for a reader registered, imitated or chosen from data; for a way past the check knowledge-door; for a statement not bound to the handle's tenant. 4. Form your own findings before you read anything in autobuild/reports/. 5. Repair each defect in the working tree with a test that fails without the repair, record it as the brief's builder does (docs/security/findings.json, ids of the block F-4540 on, step TWS5S14), weaken no test or limit, run the tests of the brief's 'Done when' that touch what you changed and node tools/verify.mjs --only typecheck, --only lint, --only check. No commit, no ab.mjs, no edit of the plan or the briefs. 6. Last, write autobuild/reports/TWS5-fable.review.md: each finding, how serious, what you changed, or 'No changes needed.' and what you checked.",
   "11. GATES. skip_verify in every step: the builder runs one full pnpm verify to its end and writes 'Verify: exit 0'; the gate runs greps, typecheck, lint, check, tests, then the long suites, in that order. The full pnpm verify also runs at closing and on GitHub. TWS5S15 has no reviewer of its own; the reviewer of TWS5S16 reads its report. TWS5-SPEED is measured by the builders of TWS5S12 and TWS5S15 and not again by a gate; a miss does not stop the track, but the closing message and docs/BUILD_REPORT.md say it plainly, with the reading.",
   "11a. DEPLOY, for the closing message: tenant migrations 4540 to 4543 (4544 if TWS5S12 made it), no variable, no start-up check; workers before the web apps; before a rollback behind TWS5 switch off knowledge.core and knowledge.crawl for tenants with an internal fact or a setting other than public, or archive the internal facts.",
-  "12. The order differs from the spec's outline: today's answers are recorded first (TWS5S01), columns and profile are two steps, readers and setting come before the function that needs them, the restore hook (TWS5S09) is new, S04 and S06 are on sonnet, S08 on opus (it crosses packages), measuring is split into sonnet's KPIs and opus' speed, and the swaps of other tracks' readers are a step of their own behind the pause. The plan check warns that the last step is no accept step: documents come last by autobuild/CHAIN.md, step 3."
+  "12. The order differs from the spec's outline: today's answers are recorded first (TWS5S01), columns and profile are two steps, readers and setting come before the function that needs them, the restore hook (TWS5S09) is new, S04 and S06 are on sonnet, S08 on opus (it crosses packages), measuring is split into sonnet's KPIs and opus' speed, and the swaps of other tracks' readers are a step of their own behind the pause. The plan check warns that the last step is no accept step: documents come last by autobuild/CHAIN.md, step 3.",
+  "13. 24 December 2026, chain E: TWS5S15 was replaced by TWS5S15a (a test that a random id could fail) and TWS5S15b (the acceptance). K1 and K2 are gated by their direct commands, since the suites kpi:k1 and kpi:k2 are stopped on their time limits; the suites are still run and recorded as they end. Where notes 10 and 11 say TWS5S15, read TWS5S15b."
  ],
  "requirements": {
   "Q45.501": "knowledge_items has an audience (public, internal; default public) and a time of reading, its origins grow by file, public, answer; knowledge.items.create and update take the audience",
@@ -43,20 +44,20 @@
    "name": "Who gets what: facts a reader may not have",
    "target": "0 over every registered reader, both audiences, two tenants, every setting",
    "how": "node tools/kpi/knowledge.mjs --only KWS14 --gate",
-   "step": "TWS5S15"
+   "step": "TWS5S15b"
   },
   {
    "id": "KWS15",
    "name": "What leaves: characters of the knowledge base at off; internal facts at public",
    "target": "0; 0",
    "how": "node tools/kpi/knowledge.mjs --only KWS15 --gate",
-   "step": "TWS5S15"
+   "step": "TWS5S15b"
   },
   {
    "id": "TWS5-SPEED",
    "name": "One answer with 500 facts a tenant and 5,000 tenants",
    "target": "p95 <= 20 ms, at most 3 queries",
-   "how": "node tools/kpi/knowledge.mjs --only TWS5-SPEED, run by the builders of TWS5S12 and TWS5S15; a miss is reported, it stops nothing",
+   "how": "node tools/kpi/knowledge.mjs --only TWS5-SPEED, run by the builders of TWS5S12 and TWS5S15b; a miss is reported, it stops nothing",
    "step": "TWS5S12"
   },
   {
@@ -78,14 +79,14 @@
    "name": "Upgrade with migrations 4540 to 4543 under load",
    "target": "0 failed of at least 5,000 requests; 0 jobs lost or run twice",
    "how": "pnpm kpi:k4 --gate, through accept:run",
-   "step": "TWS5S15"
+   "step": "TWS5S15b"
   },
   {
    "id": "K3-K7",
    "name": "Lists, signup, navigation, fixtures",
    "target": "K3, K5, K6, K7 not worse than on main",
    "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
-   "step": "TWS5S15"
+   "step": "TWS5S15b"
   }
  ],
  "milestones": [
@@ -1086,7 +1087,68 @@
    "skip_verify": true
   },
   {
-   "id": "TWS5S15",
+   "id": "TWS5S15a",
+   "title": "One test of the profile no longer fails by a random id",
+   "milestone": "M5",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "One assertion of a test, with the case named, so sonnet at medium; opus reviews that it is as strict as before. Added on 24 December 2026 (reported by chain A in the hand-over).",
+   "depends_on": [
+    "TWS5S14a"
+   ],
+   "covers": [
+    "Q45.502"
+   ],
+   "checks": [
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    "! grep -nF '|555|' packages/server/test/knowledge/profile.test.ts",
+    {
+     "cmd": "pnpm test packages/server/test/knowledge",
+     "timeout_s": 1800
+    }
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-frozen.json",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "e2e",
+    "packages/server/test/knowledge/old-names.test.ts",
+    "packages/server/test/knowledge/old-names.recorded.json",
+    "packages/api-contract",
+    "packages/server/test/isolation"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true
+  },
+  {
+   "id": "TWS5S15b",
    "title": "Acceptance of the track",
    "milestone": "M5",
    "kind": "accept",
@@ -1094,7 +1156,7 @@
    "effort": "medium",
    "why": "Runs named commands and writes their readings, no product code, so sonnet at medium; no review, because the gate runs the commands again, and the reviewer of TWS5S16 compares readings, targets and claims.",
    "depends_on": [
-    "TWS5S14a"
+    "TWS5S15a"
    ],
    "covers": [
     "Q45.501",
@@ -1107,22 +1169,24 @@
     "Q45.508"
    ],
    "checks": [
-    "grep -qE '^Verify: exit 0' autobuild/reports/TWS5S15.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+    "grep -qE '^Verify: exit 0' autobuild/reports/TWS5S15b.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
     {
      "cmd": "git rev-parse --is-shallow-repository | grep -qx false || git fetch --unshallow origin",
      "timeout_s": 900
     },
     "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
     "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TKNW2' ':!autobuild/specs/TAS9' ':!autobuild/specs/T09A')\"",
-    "node -e 'const fs=require(\"node:fs\");const st=JSON.parse(fs.readFileSync(\"autobuild/state.json\",\"utf8\")).steps||{};const rep=fs.readFileSync(\"autobuild/reports/TWS5S15.md\",\"utf8\");const bad=[];for(let i=1;i<=14;i++){const id=\"TWS5S\"+String(i).padStart(2,\"0\");const f=\"autobuild/reports/\"+id+\".review.md\";if(fs.existsSync(f)&&fs.statSync(f).size>0)continue;if([\"blocked\",\"skipped\"].includes(st[id]?.status)&&rep.includes(id))continue;bad.push(id)}if(bad.length){console.error(\"no review: \"+bad.join(\", \"));process.exit(1)}'",
+    "node -e 'const fs=require(\"node:fs\");const st=JSON.parse(fs.readFileSync(\"autobuild/state.json\",\"utf8\")).steps||{};const rep=fs.readFileSync(\"autobuild/reports/TWS5S15b.md\",\"utf8\");const bad=[];for(let i=1;i<=14;i++){const id=\"TWS5S\"+String(i).padStart(2,\"0\");const f=\"autobuild/reports/\"+id+\".review.md\";if(fs.existsSync(f)&&fs.statSync(f).size>0)continue;if([\"blocked\",\"skipped\"].includes(st[id]?.status)&&rep.includes(id))continue;bad.push(id)}if(bad.length){console.error(\"no review: \"+bad.join(\", \"));process.exit(1)}'",
     "test -s autobuild/reports/TWS5S14a.review.md || { echo 'no review: TWS5S14a'; exit 1; }",
+    "test -s autobuild/reports/TWS5S15a.review.md || { echo 'no review: TWS5S15a'; exit 1; }",
     "test -s autobuild/reports/TWS5-fable.review.md || grep -qF '| TWS5 | TWS5S14 (review) |' autobuild/FABLE_OWED.md || { echo 'neither the Fable review of the track nor its row in FABLE_OWED.md'; exit 1; }",
     "node tools/checks/findings.mjs --schema",
     "node tools/checks/frozen.mjs --reviewed",
     "node tools/checks/e2e-gate.mjs --reviewed",
-    "node -e 'const r=JSON.parse(require(\"node:fs\").readFileSync(\"autobuild/kpi.json\",\"utf8\"))[\"TWS5-SPEED\"];const m=/^step (\\S+) at (\\S+);/.exec(r?.detail??\"\");if(!r||r.value===null||!m||m[1]!==\"TWS5S15\"||!(Date.now()-Date.parse(m[2])<1728e5)){console.error(\"no fresh reading of TWS5-SPEED by this step\");process.exit(1)}'",
+    "node -e 'const r=JSON.parse(require(\"node:fs\").readFileSync(\"autobuild/kpi.json\",\"utf8\"))[\"TWS5-SPEED\"];const m=/^step (\\S+) at (\\S+);/.exec(r?.detail??\"\");if(!r||r.value===null||!m||m[1]!==\"TWS5S15b\"||!(Date.now()-Date.parse(m[2])<1728e5)){console.error(\"no fresh reading of TWS5-SPEED by this step\");process.exit(1)}'",
     "node -e 'const a=JSON.parse(require(\"node:fs\").readFileSync(\"docs/acceptance/suites.json\",\"utf8\"));const bad=[\"k3\",\"k5\",\"k6\",\"k7\"].filter(k=>{const r=a.find(x=>x.id===\"kpi:\"+k);return !r||![\"pass\",\"missed\"].includes(r.result)||Date.now()-Date.parse(r.at)>36*36e5});if(bad.length){console.error(\"no fresh reading: \"+bad.join(\", \"));process.exit(1)}'",
-    "grep -q 'TWS5S15' docs/KPI_LOG.md",
+    "node -e 'const fs=require(\"node:fs\");const a=JSON.parse(fs.readFileSync(\"docs/acceptance/suites.json\",\"utf8\"));const rep=fs.readFileSync(\"autobuild/reports/TWS5S15b.md\",\"utf8\");const bad=[\"k1\",\"k2\"].filter(k=>{const r=a.find(x=>x.id===\"kpi:\"+k);const fresh=r&&Date.now()-Date.parse(r.at)<36*36e5;return !fresh||!(r.result===\"pass\"||(r.result===\"fail\"&&r.timedOut===true))||!rep.includes(\"Acceptance kpi:\"+k+\":\")});if(bad.length){console.error(\"no fresh run of the suite, an end that is not the known stop on time, or no line in the report: \"+bad.join(\", \"));process.exit(1)}'",
+    "grep -q 'TWS5S15b' docs/KPI_LOG.md",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
@@ -1136,12 +1200,20 @@
      "timeout_s": 900
     },
     {
-     "cmd": "KWS_STEP=TWS5S15 node tools/kpi/knowledge.mjs --only KWS14,KWS15 --gate",
+     "cmd": "KWS_STEP=TWS5S15b node tools/kpi/knowledge.mjs --only KWS14,KWS15 --gate",
      "timeout_s": 1200
     },
     {
-     "cmd": "K4_STEP=TWS5S15 pnpm accept:run --only check:selftest,kpi:k1,kpi:k2,kpi:k4 --strict",
-     "timeout_s": 5400
+     "cmd": "K4_STEP=TWS5S15b pnpm accept:run --only check:selftest,kpi:k4 --strict",
+     "timeout_s": 4500
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 600
     },
     {
      "cmd": "pnpm accept:run --only test:e2e --strict",
@@ -1186,7 +1258,7 @@
    "effort": "medium",
    "why": "Added sections about code and reports that exist, by a written list with greps, so sonnet at medium; opus reviews because the texts are what other tracks build on.",
    "depends_on": [
-    "TWS5S15"
+    "TWS5S15b"
    ],
    "covers": [
     "Q45.506"

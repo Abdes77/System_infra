@@ -1,17 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T03:59:53Z",
   "runner": "01LiNex1zbVfagKvPPxZ6o85",
   "lean": true,
-  "current": {
-    "id": "TWS5S15",
-    "phase": "build",
-    "attempt": 1,
-    "base": "97aadc7052a3eb49b10bc8c0fcb8207b09bccd67",
-    "issued": false,
-    "issued_at": "2026-12-24T06:46:50Z"
-  },
+  "current": null,
   "steps": {
     "TWS5S01": {
       "status": "done",
@@ -130,7 +123,8 @@
     },
     "TWS5S15": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "rescued": true
     },
     "TWS5S16": {
       "status": "todo",
@@ -143,6 +137,16 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "applied"
+    },
+    "TWS5S15a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TWS5S15b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -161,11 +165,19 @@
     "TWS5S13",
     "TWS5S14",
     "TWS5S14a",
-    "TWS5S15",
+    "TWS5S15a",
+    "TWS5S15b",
     "TWS5S16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01XJ9nmFLHjzpdi79qs6SGWf",
   "runner_started_at": "2026-12-23T03:59:56Z",
   "taken_over_at": "2026-12-24T21:18:30Z",
-  "reason": "chain A: the account stops; hand-over in autobuild/wip/TWS5S15.md"
+  "last_failure": {
+    "id": "TWS5S15",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS5S15.md) says:\nOne check of the step cannot pass as written: `accept:run --only check:selftest,kpi:k1,kpi:k2,kpi:k4 --strict`.\n\nThis report was written by the track session (chain E), not by a build agent: no agent was started, since the step would end here again after hours.\n\n- 24 December 2026, about 21:20 UTC, idle machine (4 cores), fresh `erp_test`: `pnpm accept:run --only kpi:k1,kpi:k2 --strict` exits 1. `kpi:k1` was stopped at its limit (240 s), `kpi:k2` at its limit (100.1 s, limit 100 s). No reading was taken in that run.\n- The first agent of this step (chain A, the same day) saw the same in two runs; run directly, K1 took 337 s with 0 leaks and K2 100 s with 100 % (`autobuild/wip/TWS5S15.md`, `autobuild/wip/TWS5S15.patch`).\n- The track's two isolation files take 19 s of K1, so K1 is over its limit without them. The time of `kpi:k1` is the keeper's repair on main; this track raises no limit.\n- `origin/main` dcf8366bc has the same two limits.\n\nEverything else of the step is open and has to be measured again: nothing of the cut-off run was gated.\n\nProposed: replace the step. K1 and K2 are gated by direct measurement (`pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`: 0 leaks with full coverage, 1",
+    "log": null,
+    "at": "2026-12-24T21:24:35Z"
+  }
 }
