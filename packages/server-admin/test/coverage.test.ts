@@ -112,6 +112,7 @@ describe('support is held to its permissions', () => {
     const refused = new Set(outsideSupport.map((p) => p.meta.permission));
     expect([...refused].sort()).toEqual([
       'advertising.manage',
+      'advertising.money',
       'config.edit',
       'credits.manage',
       'design.manage',
