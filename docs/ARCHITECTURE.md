@@ -4003,8 +4003,9 @@ the parts are the whole suite, each file and test once. Job `e2e`, the name pull
 `deploy` wait for, needs `browser`, always runs and is red unless every part ended in `success`.
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
 starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds
-every workflow file to its reviewed copy in `tools/checks/ci-workflow/`, byte for byte, and refuses
-any other; its tests hold the copies to a literal of every key (steps, actions and versions,
+every workflow file (`ci.yml`, `generated-migrations.yml`, `finder-catalogue.yml`) to its reviewed copy
+in `tools/checks/ci-workflow/`, byte for byte, and refuses any other; its tests hold the copies to a
+literal of every key (steps, actions and versions,
 conditions, environments) and to the rules that say why, the `push` trigger limited to `main`
 alone (`docs/DECISIONS.md`, "Final build, track TCI") among them.
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
@@ -11121,7 +11122,8 @@ with DuckDB, keeps the places that pass `place.mjs` (confidence of at least 0.6,
 `datasets.json`, a name and a position), packs them and writes each file that is not there yet with its own key
 (`FINDER_S3_*`). No country is held whole: rows lie in a DuckDB database in `.tmp/finder-import`, and a square is
 read by a query of its own. DuckDB is limited to 2 GB and Node's heap to 3,072 MB; the planned bounds are 6 GB of
-memory and 12 GB of disk. It never puts a release into use.
+memory and 12 GB of disk. It never puts a release into use. Check `ci-workflow` holds the workflow: `main` only, in the
+environment `finder-import`, read only, its secrets in the two steps that need them, no input inside a script.
 
 **Crashes.** One advisory lock covers import and clean. The row says `importing` before the first file is written; a
 country has an entry in it only while its files are whole; `ready` is written only after every file of every open

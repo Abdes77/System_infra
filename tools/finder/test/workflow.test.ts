@@ -1,5 +1,5 @@
-// The rules of .github/workflows/finder-catalogue.yml, read as text (the check `ci-workflow` reads
-// only ci.yml). Its two shell scripts are also run here, with a stand-in for `pnpm`: nothing is
+// The rules of .github/workflows/finder-catalogue.yml, read as text. What it says key by key
+// is held by tools/checks/test/ci-workflow/ci-workflow.test.ts, over its reviewed copy. Its two shell scripts are also run here, with a stand-in for `pnpm`: nothing is
 // installed and nothing is imported.
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -76,9 +76,9 @@ describe('workflow finder-catalogue', () => {
     const on = section('on');
     expect(on.match(/^ {2}[\w'"-]+(?=:)/gm)).toEqual(['  workflow_dispatch', '  schedule']);
     expect(on).toMatch(/ {6}release:\n(?: {8}.*\n)*? {8}default: latest\n/);
-    expect(on).toMatch(/ {6}countries:\n(?: {8}.*\n)*? {8}default: ""\n/);
+    expect(on).toMatch(/ {6}countries:\n(?: {8}.*\n)*? {8}default: ''\n/);
     expect(on).toMatch(/ {6}clean:\n(?: {8}.*\n)*? {8}type: boolean\n {8}default: false\n/);
-    expect(on.match(/cron:.*/g)).toEqual(['cron: "17 3 24 * *"']);
+    expect(on.match(/cron:.*/g)).toEqual(['cron: 17 3 24 * *']);
   });
 
   it('reads the repository only, runs one at a time and ends after 300 minutes', () => {
@@ -262,15 +262,17 @@ describe('workflow finder-catalogue', () => {
   });
 
   it('uses the actions of ci.yml in the same versions, each pinned to a commit', () => {
-    const uses = (yaml: string) => yaml.match(/\buses:.*$/gm) ?? [];
-    const ci = new Set(uses(read('.github/workflows/ci.yml')));
-    expect(uses(code)).toHaveLength(3);
-    for (const line of uses(code)) {
-      const pinned = /^uses: ([\w-]+\/[\w-]+)@[0-9a-f]{40} # (v\d+)\.\d+\.\d+$/.exec(line);
-      expect(pinned, line).not.toBeNull();
-      // ci.yml names the same action by the tag of its main version.
-      expect(ci).toContain(`uses: ${pinned?.[1]}@${pinned?.[2]}`);
+    // Each with the line above it, which names the version.
+    const uses = (yaml: string) =>
+      yaml
+        .split('\n')
+        .flatMap((l, i, all) => (/\buses:/.test(l) ? [`${all[i - 1]?.trim()}\n${l.trim()}`] : []));
+    const ci = uses(read('.github/workflows/ci.yml'));
+    expect(uses(text)).toHaveLength(3);
+    for (const pair of uses(text)) {
+      expect(pair).toMatch(/^# (v\d+) \(\1\.\d+\.\d+\)\n- uses: [\w-]+\/[\w-]+@[0-9a-f]{40}$/);
+      expect(ci).toContain(pair);
     }
-    expect(code).not.toMatch(/@v\d/);
+    expect(text).not.toMatch(/@v\d/);
   });
 });
