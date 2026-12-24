@@ -79,3 +79,8 @@ track's 60 s (order 109) both stay; only the split inside the 60 s, an estimate 
 ## An import without an answer (S08's review)
 
 A second click could create rows twice. S15b makes the dialog say so and ask once; the cure itself needs a command id in the contract and is reported.
+
+## Order 330
+
+The reviews of S09 to S15b run an untouched save of each form, new and existing. The forms of the closed steps (company, rate, currencies) are looked at once
+by an agent that did not see them, after S09.
