@@ -19,6 +19,14 @@ and the report says that it is not on the list.
 - ads-wire-tiktok `answers.test.ts` createAdGroup, and `files.test.ts` "less than a second"
 - `page-data-settings.test.tsx` on a cold cache
 - e2e `builder-many-roles`
+- `isolation/reports.test.ts` cases 3 and 4; `isolation/knowledge-playbooks.test.ts` attacks 9 and 10
+- `tools/backup/test/run.test.ts` (one snapshot); `packages/db/test/storage-default.test.ts` afterAll
+- `packages/server/test/intake/decide/speed.test.ts`
+
+Seen red once in this track and on nobody's list, cause unknown, for the ready report:
+`packages/db/test/registry/sealed-path.test.ts` "5b" (S03, a run across midnight UTC) and
+`packages/db/test/isolation-probe.test.ts` "cannot be dropped because some objects depend on it"
+(S09). Both passed alone and in the next full run.
 
 KPIs: K1 over 240 s with 0 leaks is measured once more on a compacted database
 (`vacuumdb --full --analyze -d erp_test`); report both readings. K4 can miss by one or two
