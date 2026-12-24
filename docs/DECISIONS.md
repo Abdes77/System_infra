@@ -8466,3 +8466,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TPO9S03b: the longest side of a finished picture is 2,048 pixels (`OUR_LIMITS.pictureSide`), whatever a network would take.
 - TPO9S03b: with `oneRatio` the others take the proportions of the finished first picture (the first one with a size, also when it is refused), so definition 13 holds; where no network numbers name proportions, each keeps its own unless `oneRatio`.
 - TPO9S03b: a video whose bytes, width or height are no positive whole numbers is `too_small`, as a picture's size is. `partsOf` answers null for such a number of bytes.
+- TPO9S03b: a video whose size could not be read is first judged by `format` and `codec`, in the order of the brief, then `too_small` (review): the user hears the real reason.

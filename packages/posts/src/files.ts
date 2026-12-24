@@ -226,6 +226,8 @@ function videoRatio(rules: VideoRules, { width, height }: Size): boolean {
   );
 }
 
+const sized = ({ width, height }: MediaFacts): boolean => isCount(width) && isCount(height);
+
 const videoMost = (rules: VideoRules): number =>
   Math.min(rules.bytes ?? Number.POSITIVE_INFINITY, OUR_LIMITS.videoBytes);
 
@@ -236,6 +238,7 @@ function videoProblem(rules: VideoRules, media: MediaFacts): ShapeProblem | null
   const known = seconds !== null && Number.isFinite(seconds) && seconds >= 0;
   if (!(rules.formats as readonly string[]).includes(format) || (timed && !known)) return 'format';
   if (rules.codecs !== null && (codec === null || !rules.codecs.includes(codec))) return 'codec';
+  if (!sized(media) || !isCount(bytes)) return 'too_small';
   if (bytes > videoMost(rules)) return 'too_large';
   if (width < (rules.minWidth ?? 0) || height < (rules.minHeight ?? 0)) return 'too_small';
   if (!videoRatio(rules, media)) return 'ratio';
@@ -244,8 +247,6 @@ function videoProblem(rules: VideoRules, media: MediaFacts): ShapeProblem | null
   if (rules.parts !== null && partsOf(bytes, rules.parts) === null) return 'parts';
   return null;
 }
-
-const sized = ({ width, height }: MediaFacts): boolean => isCount(width) && isCount(height);
 
 /** What has to be made of each file for a channel with these rules, or why it cannot go there. */
 export function shapesFor(
@@ -295,7 +296,6 @@ export function shapesFor(
       };
     }
     const clip = video as VideoRules;
-    if (!sized(one) || !isCount(one.bytes)) return refused(one, 'too_small');
     const problem = videoProblem(clip, one);
     if (problem !== null) return refused(one, problem);
     return {

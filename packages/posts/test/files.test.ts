@@ -104,7 +104,20 @@ describe('partsOf', () => {
 
   const covers = (bytes: number, rules: PartRules) => {
     const parts = partsOf(bytes, rules);
+    // The size of every part but the last, by trying each number of parts.
+    let size = rules.rest === 'own' ? rules.most - (rules.most % rules.step) : bytes;
+    let count = rules.rest === 'own' && size > 0 ? Math.ceil(bytes / size) : 1;
+    if (rules.rest === 'in_last') {
+      while (size > 0 && bytes - size * (count - 1) > rules.most) {
+        count += 1;
+        size = Math.floor(bytes / count);
+        size -= size % rules.step;
+        if (size < rules.least) size = 0;
+      }
+    }
+    expect(parts?.length ?? null).toBe(size > 0 ? count : null);
     if (parts === null) return;
+    if (count > 1) expect(parts[0]?.to).toBe(size);
     expect(parts[0]?.from).toBe(0);
     expect(parts.at(-1)?.to).toBe(bytes);
     for (const [i, part] of parts.entries()) {
@@ -318,7 +331,9 @@ describe('every problem, with its neighbour just inside', () => {
   });
 
   it('ratio: a video, with one pixel of room', () => {
-    expect(one(video({ width: 607, height: 1080 }), 'facebook').problem).toBeNull();
+    for (const width of [606, 607, 609]) {
+      expect(one(video({ width, height: 1080 }), 'facebook').problem).toBeNull();
+    }
     expect(one(video({ width: 610, height: 1080 }), 'facebook').problem).toBe('ratio');
     expect(one(video({ width: 605, height: 1080 }), 'facebook').problem).toBe('ratio');
   });
@@ -334,14 +349,38 @@ describe('every problem, with its neighbour just inside', () => {
   });
 
   it('parts', () => {
-    expect(one(video({ bytes: 7_000_000 }), 'tiktok').problem).toBe('parts');
+    expect(one(video({ bytes: 6_291_457 }), 'tiktok').problem).toBe('parts');
     expect(one(video({ bytes: 6_291_456 }), 'tiktok').problem).toBeNull();
   });
 
   it('names the first of several problems', () => {
-    expect(one(video({ format: 'avi', bytes: 99_000_000, seconds: 1 }), 'facebook').problem).toBe(
-      'format',
+    const rules = videoWith({ codecs: ['h264'], parts: videoRules('tiktok') });
+    // Each step puts right what the one before was refused for.
+    const steps: [Partial<MediaFacts>, Shape['problem']][] = [
+      [{ format: 'avi', codec: 'vp9', bytes: 99_000_000, width: 100, height: 100 }, 'format'],
+      [{ format: 'mp4' }, 'codec'],
+      [{ codec: 'h264' }, 'too_large'],
+      [{ bytes: 7_000_000 }, 'too_small'],
+      [{ width: 1080, height: 1080 }, 'ratio'],
+      [{ height: 1920 }, 'too_short'],
+      [{ seconds: 91 }, 'too_long'],
+      [{ seconds: 90 }, 'parts'],
+      [{ bytes: 6_000_000 }, null],
+    ];
+    let facts = video({ seconds: 1 });
+    for (const [change, problem] of steps) {
+      facts = { ...facts, ...change };
+      expect(one(facts, rules).problem).toBe(problem);
+    }
+  });
+
+  it('names the format, not the size, of a video whose size could not be read', () => {
+    const unread = { width: 0, height: 0 };
+    expect(one(video({ format: 'avi', ...unread }), 'facebook').problem).toBe('format');
+    expect(one(video({ codec: 'vp9', ...unread }), videoWith({ codecs: ['h264'] })).problem).toBe(
+      'codec',
     );
+    expect(one(video(unread), 'facebook').problem).toBe('too_small');
   });
 
   it('leaves a video as it is', () => {
@@ -412,6 +451,42 @@ describe('shapes of any pictures', () => {
         }
       }),
       { numRuns: 150 },
+    );
+  });
+
+  it.each(NETWORKS)('lets a video through at %s only within its numbers', async (network) => {
+    const v = rulesOf(network).video;
+    const near = fc.integer({ min: 960, max: 2_000 });
+    const size = fc.oneof(
+      fc.tuple(length, length),
+      fc
+        .tuple(near, fc.integer({ min: -3, max: 3 }))
+        .map(([height, off]) => [Math.round((height * 9) / 16) + off, height] as const),
+    );
+    await fc.assert(
+      fc.property(
+        size,
+        fc.integer({ min: 1, max: 30_000_000 }),
+        fc.option(fc.oneof(fc.integer({ min: 0, max: 95 }), fc.integer({ min: 0, max: 2_000 }))),
+        ([width, height], bytes, seconds) => {
+          const s = one(video({ width, height, bytes, seconds }), network);
+          const timed = v?.secondsFrom != null || v?.secondsTo != null;
+          const right =
+            v !== null &&
+            (!timed || seconds !== null) &&
+            (seconds ?? 0) >= (v.secondsFrom ?? 0) &&
+            (seconds ?? 0) <= (v.secondsTo ?? Number.POSITIVE_INFINITY) &&
+            bytes <= Math.min(v.bytes ?? OUR_LIMITS.videoBytes, OUR_LIMITS.videoBytes) &&
+            width >= (v.minWidth ?? 1) &&
+            height >= (v.minHeight ?? 1) &&
+            (width + 1) / (height - 1) >= (v.ratioFrom ?? 0) &&
+            (width - 1) / (height + 1) <= (v.ratioTo ?? Number.POSITIVE_INFINITY) &&
+            partsOf(bytes, v.parts) !== null;
+          expect(s.problem === null).toBe(right);
+          if (right) expect([s.width, s.height, s.fit]).toEqual([width, height, 'as_is']);
+        },
+      ),
+      { numRuns: 300 },
     );
   });
 
