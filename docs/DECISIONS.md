@@ -9703,3 +9703,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI01S05: the chat's messages are a list inside the live log and no longer the log itself: axe `listitem` (serious) refuses list entries in an `ol` with another role.
 - TUI01S05, review: in the open Ask panel only the chat scrolls, so the title and the close button stay on the screen (on a phone the panel fills it and there is no Escape key), and a new message is brought into sight from its start.
 - TUI01 holds the keeper's repair of KINB9 from 66ed8d51b, test code only; it comes to main with the keeper's repairs 2.
+- TUI01: step S05b (the style build reads every package that draws) runs after S06 and not before it, because S06 was already issued when the plan was changed; S05b does not depend on S06, and S07, which judges the pictures, needs both.

@@ -599,6 +599,93 @@
       "skip_verify": true
     },
     {
+      "id": "TUI01S05b",
+      "title": "The style build reads every package that draws",
+      "milestone": "A2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes the style build of two apps, where classes that never took effect start to change screens of the builder, so opus at high with an opus review; a test that fails for a package left out, browser specs and pictures check it.",
+      "depends_on": [
+        "TUI01S05"
+      ],
+      "covers": [
+        "QU01.1"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S05b",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test apps/admin/test packages/builder/test packages/ui",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report && node autobuild/steps/tui01-checks.mjs shell 340",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/builder-roles.spec.ts e2e/builder-schema.spec.ts e2e/navigation.spec.ts e2e/a11y/shell.spec.ts",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "tools/accept",
+        "packages/server",
+        "packages/api-contract",
+        "packages/config",
+        "packages/blocks/src/hooks.ts",
+        "packages/runtime/src/nav/menu.ts",
+        "templates",
+        "packages/blocks/src/blocks/detail",
+        "packages/blocks/src/blocks/form",
+        "packages/ui/package.json",
+        "packages/ui/src/layout/nav-icons.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI01S06",
       "title": "After sign-in: Today",
       "milestone": "A3",
@@ -700,6 +787,7 @@
         "TUI01S03",
         "TUI01S04",
         "TUI01S05",
+        "TUI01S05b",
         "TUI01S06"
       ],
       "covers": [
@@ -795,6 +883,7 @@
         "TUI01S03",
         "TUI01S04",
         "TUI01S05",
+        "TUI01S05b",
         "TUI01S06",
         "TUI01S07"
       ],
