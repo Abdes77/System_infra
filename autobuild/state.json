@@ -1,17 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:15:29Z",
   "runner": "01Mqro99HeRzV6vraUPcnS3H",
   "lean": true,
-  "current": {
-    "id": "TUI17S20",
-    "phase": "build",
-    "attempt": 1,
-    "base": "7f1a6b8a15e4d252cbcd6b3e8c5483efe054d0e9",
-    "issued": true,
-    "issued_at": "2026-12-24T20:45:48Z"
-  },
+  "current": null,
   "steps": {
     "TUI17S01": {
       "status": "done",
@@ -199,17 +192,21 @@
       "review": "applied"
     },
     "TUI17S20": {
-      "status": "todo",
-      "attempts": 1,
+      "status": "blocked",
+      "attempts": 2,
       "merge_settled_protected": [
         "e2e/README.md",
         "tools/seed/index.mjs"
       ],
-      "rescued": true
+      "rescued": true,
+      "partial_work": "autobuild/failed/TUI17S20.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. # TUI17S20: acceptance, every KPI, the floors, the full verify",
+      "blocked_at": "2026-12-24T23:55:05Z"
     },
     "TUI17S21": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TUI17S20, which was not built"
     },
     "TUI17S16a": {
       "status": "done",
@@ -264,9 +261,10 @@
   "last_failure": {
     "id": "TUI17S20",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI17S20.md) says:\nWritten by the track session; no builder ran.\n\n## Why\n\nThe first reading of the acceptance, `pnpm kpi:k6 --gate` on the branch with main 1a4435b2d, missed its target: **navigation p95 417.4 ms** (at most 150). Visited pages 76.1 ms over 60; pages only hovered before, 417.4 ms over 20; shell 321.65 kB. Main alone at 1a4435b2d, measured the same way: hovered 54.6 ms, visited 84.7 ms.\n\nIt is a fault of this track. Page by page, Inbox took 412 to 414 ms and Meetings 409 to 452 ms, every other page 26 to 57 ms: the data code of these two and their first read begin only at the click, and React then holds the content back for 300 ms.\n\nThis step may not repair code (`packages` is protected), so the repair is a step of its own, TUI17S19b, with an independent review. This step then runs again.\n\n## Also found\n\n- The limit of 2,400 s for the full verify in this step's check is shorter than the run on this machine (3,023 s at S19). The verify's own limit of 1,000 s counts as missed either way and is said; the step's is raised so that the run can end.\n- Order 407 (main's `e2e/perf/warm-start.spec.ts` red): green here in the machine's normal network, 2 of 2. It is red only where the browser says ",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI17S20.md) says:\n# TUI17S20: acceptance, every KPI, the floors, the full verify\n\nAll KPI values that were measured meet their targets except KE2E in this step's own run. Three things keep the step from DONE:\n\n1. `kpi:k1` and `kpi:k2` run over their time limits in the acceptance runner, so the command of item 2 exits 1.\n2. The full `pnpm verify` exits 1 on one test that is not one of the two named under \"Known before you start\".\n3. KE2E read 44.3 s against 40 s in this step's own run (met in the two readings of S19).\n\nNothing was built or repaired.\n\n## Open (for the track session)\n\n- **`kpi:k1` over its 240 s limit** (`tools/accept/suites.json`, frozen here but for `minPassed`). The accept run stopped it at 240 s twice (240 s, 240.1 s, the second alone on the machine). `pnpm kpi:k1 --gate` with no time cut: 324 s, 0 leaks. `docs/KPI_LOG.md` shows the same before this track was joined (T12ES18: stopped twice at 240 s, 325 s with no cut). This track adds 97 lines to `packages/server/test/isolation/inbox.test.ts`.\n- **`kpi:k2` over its 100 s limit.** Stopped twice (100.1 s, 100.1 s). `pnpm kpi:k2 --gate` with no time cut: 117 s, 100 %.\n- **`packages/records/test/rollup/store-answer.test.ts`, \"json stor",
     "log": null,
-    "at": "2026-12-24T19:13:00Z"
-  }
+    "at": "2026-12-24T23:55:05Z"
+  },
+  "reason": "the K1 line of S20 is corrected by the chain session's ruling under order 327"
 }
