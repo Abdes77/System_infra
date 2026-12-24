@@ -1,5 +1,14 @@
 // The assistant's way to the client API (docs/design/part-46.md 4.1): find the actions a signed-in
 // user may use, draw the card that asks and the sentence that says it, and run one as that user.
+
+// What acts on saved records registers itself when it is loaded (`reactions.ts`). Without these
+// imports a process that runs no job would answer that nothing reacts.
+import '../inbox/sweep.ts';
+import '../jobs/formula-recompute.ts';
+import '../jobs/record-jobs.ts';
+import '../jobs/workflows-trigger.ts';
+import '../schedule/sweep.ts';
+
 export { type ActionCard, cardOf, IDS_SHOWN, statementOf } from './card.ts';
 export {
   type DecideInput,
@@ -21,6 +30,7 @@ export {
   type PermitWords,
   readPermit,
 } from './permit.ts';
+export { reactsTo, type SaveEvent } from './reactions.ts';
 export { resolveName, resolveNames, resolvePerson } from './resolve.ts';
 export type { CardRow, CardValue, Grounds } from './rules/index.ts';
 export { type ActionResult, type Approval, forModel, type RunDeps, runAction } from './run.ts';

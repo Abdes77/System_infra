@@ -1464,6 +1464,42 @@ Every procedure of `packages/api-contract` has one row that says how the assista
 5. Run `node tools/checks/assistant-actions.mjs` (`--only-groups=<group>` for one group) and
    `pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts`.
 
+## Tell the assistant that something reacts to a save
+
+The assistant may save a record without asking only when nothing reacts to it
+(`docs/design/part-46.md` D4): a mail or a cancelled booking that follows from the save would be
+seen by nobody. `reactsTo` of `packages/server/src/assistant/reactions.ts` asks everything that
+registered itself; one that says yes, or fails, makes the assistant ask.
+
+1. Who registers:
+   - code that **takes record events**: `onEvent` or a key of `outboxHandlers` with a topic
+     `record.…` or a wildcard over it (`record.*`, `*`), or any code that names `record.created` or
+     `record.updated`. The check `assistant-actions` fails for a file that does not;
+   - a job that **polls saved records** on a schedule and acts on what it finds. No check can see
+     this one: whoever writes the job registers it.
+2. Where: at module level (not in the function that defines the job), in the file that reads the
+   records. Import only `assistant/reactions.ts` there. Then add the file to the imports at the top
+   of `packages/server/src/assistant/index.ts`; without that a web process never loads it.
+
+   ```ts
+   import { registerRecordReaction } from '../assistant/reactions.ts';
+
+   registerRecordReaction('stock.reorder', async (ctx, typeId, event) => {
+     const { stored } = await readStockBinding(ctx.db);
+     return stored?.item.typeId === typeId && event === 'updated';
+   });
+   ```
+
+   Answer for the type and the event only, never for the fields or values of the save, and rather
+   yes once too often. `ctx` is the context of the user the assistant works for.
+3. `async () => false` needs its reason in a comment above it, and there are two good ones: what the
+   code does reaches nobody and starts nothing else (it writes computed values, without a version or
+   an event), or it takes no event of a save (`record.deleted` only).
+4. The topic of `onEvent` is a text or a constant the check can follow (same file, relative or
+   `@erp/*` import). For a topic that is only known when the code runs, register.
+5. Add the name to the list in `packages/server/test/assistant/reactions.test.ts` with a case that
+   says yes and one that says no. Run that test and `node tools/checks/assistant-actions.mjs`.
+
 ## Run the AI evaluation
 
 - On the stand-in (no key): `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.

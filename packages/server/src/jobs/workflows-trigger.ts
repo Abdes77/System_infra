@@ -15,9 +15,10 @@
 import type { JsonObject, TenantDb } from '@erp/db';
 import { defineJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
 import { commandIdOf } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { type SkipReason, startRun } from '../workflows/runs.ts';
-import { matchRecordEvent, type RecordEventKind } from '../workflows/triggers.ts';
+import { matchRecordEvent, type RecordEventKind, recordTriggersOf } from '../workflows/triggers.ts';
 
 export const WORKFLOWS_TRIGGER_JOB = 'workflows.trigger';
 
@@ -144,6 +145,17 @@ async function runTrigger(ctx: JobContext): Promise<void> {
     ],
   });
 }
+
+// The assistant asks before a save a workflow may start on. The trigger's `fields` and `when` are
+// not looked at: they need the saved record, so this says yes rather once too often.
+registerRecordReaction(
+  'workflows',
+  async (ctx, typeId, event) =>
+    ctx.features.includes('workflows.core') &&
+    (await recordTriggersOf(ctx.tenant.id, typeId)).some(({ trigger }) =>
+      trigger.on.includes(event),
+    ),
+);
 
 /** Defines the job `workflows.trigger` and its `record.*` subscription once; again: nothing. */
 export function registerWorkflowsTriggerJob(): void {

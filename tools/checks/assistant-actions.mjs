@@ -13,11 +13,24 @@
 //   6. a `write` row that is not in WRITE_ROWS;
 //   7. `covers` on a row other than those of COVERS_ROWS.
 // `--only-groups` looks at the procedures and rows of the named contract groups only.
+//
+// It also reads `packages/server/src` and `packages/server-admin/src`, whatever the groups, for who
+// reacts to a saved record (docs/HOWTO.md, "Tell the assistant that something reacts to a save"):
+// the assistant saves without asking only where nothing does. It fails for:
+//   8. a file that reads record events and does not call `registerRecordReaction` at module level.
+//      Reading them is a topic of `onEvent` or a key of `outboxHandlers` that starts with `record.`
+//      or is a wildcard over it, or a text in code that names such an event;
+//   9. a topic that cannot be resolved to a text, in a file that does not register. A constant is
+//      followed in its file and through relative and `@erp/*` imports; a call, a template with a
+//      part in it or an `onEvent` under another name is not;
+//  10. a file that registers and is not imported by `packages/server/src/assistant/index.ts`.
+// A job that polls saved records on a schedule cannot be seen here; the HOWTO says it registers.
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tsImport } from 'tsx/esm/api';
-import { finish, repoRoot } from './lib.mjs';
+import { codeExtensions, finish, read, repoRoot, sourceFiles } from './lib.mjs';
 
 /** The rows of class `write`: they can be saved without a question, so the list is closed. */
 const WRITE_ROWS = [
@@ -39,6 +52,12 @@ const ASKING_NAMES = ['remove', 'delete', 'send', 'publish', 'rollback', 'invite
 const CONTRACT = 'packages/api-contract/src/index.ts';
 const RULES = 'packages/server/src/assistant/rules';
 const HOWTO = 'docs/HOWTO.md "Tell the assistant about a new procedure"';
+const REACTIONS = 'packages/server/src/assistant/index.ts';
+/** Where the readers of record events live. */
+const READER_DIRS = ['packages/server/src', 'packages/server-admin/src'];
+/** The one file that may call `processOutbox`, which delivers events past the registered jobs. */
+const OUTBOX_HOME = 'packages/server/src/cron.ts';
+const REACTIONS_HOWTO = 'docs/HOWTO.md "Tell the assistant that something reacts to a save"';
 
 const args = process.argv.slice(2);
 const root = args.find((a) => !a.startsWith('--')) ?? repoRoot;
@@ -160,8 +179,302 @@ if (missing.length === 0) {
   }
 }
 
+// ---------- who reacts to a saved record ----------
+
+/** A text in code that names a record event of a save, a wildcard over them or their prefix. */
+const EVENT_TEXT = /record\.(created|updated)\b|\brecord\.[*%]|^record\.$/;
+/** Files without any of these words have nothing to look at. */
+const EVENT_WORDS =
+  /record\.|onEvent|outboxHandlers|registerOutboxHandlers|processOutbox|registerRecordReaction/;
+const REGISTER = 'registerRecordReaction';
+
+/** Whether a topic, exact or with a wildcard, takes events of records. */
+function takesRecords(topic) {
+  if (topic.startsWith('record.')) return true;
+  const star = topic.indexOf('*');
+  if (star === -1) return false;
+  const prefix = topic.slice(0, star);
+  return prefix === '.' || 'record.'.startsWith(prefix);
+}
+
+let parseSync;
+const parsed = new Map();
+/** The syntax tree of a file (swc); null when it cannot be read, which is an error. */
+function treeOf(rel) {
+  if (!parsed.has(rel)) {
+    let body = null;
+    try {
+      parseSync ??= createRequire(import.meta.url)('@swc/core').parseSync;
+      body = parseSync(read(root, rel), { syntax: 'typescript', tsx: rel.endsWith('x') }).body;
+    } catch (e) {
+      errors.push(`${rel}: cannot be parsed (${String(e?.message ?? e).split('\n')[0]})`);
+    }
+    parsed.set(rel, body);
+  }
+  return parsed.get(rel);
+}
+
+/** Calls `visit` for every node below `node`; a node for which it answers false is not entered. */
+function walk(node, visit) {
+  if (Array.isArray(node)) {
+    for (const item of node) walk(item, visit);
+  } else if (typeof node === 'object' && node !== null) {
+    if (typeof node.type === 'string' && visit(node) === false) return;
+    for (const key of Object.keys(node)) if (key !== 'span') walk(node[key], visit);
+  }
+}
+
+/** The file a module name means, relative to the root; null for a package outside the repository. */
+function moduleFile(from, name) {
+  let file = null;
+  if (name.startsWith('.')) file = normalize(join(dirname(from), name));
+  const own = /^@erp\/([^/]+)(\/.+)?$/.exec(name);
+  if (own) {
+    const manifest = `packages/${own[1]}/package.json`;
+    if (!existsSync(join(root, manifest))) return null;
+    const entry = JSON.parse(read(root, manifest)).exports?.[`.${own[2] ?? ''}`];
+    const target = typeof entry === 'string' ? entry : (entry?.import ?? entry?.default);
+    if (typeof target === 'string') file = normalize(join(`packages/${own[1]}`, target));
+  }
+  return file !== null && existsSync(join(root, file)) ? file : null;
+}
+
+/** An expression without the wrappers that change no value (`as const`, a type, brackets). */
+function bare(node) {
+  const wrappers = [
+    'TsConstAssertion',
+    'TsAsExpression',
+    'TsSatisfiesExpression',
+    'TsNonNullExpression',
+    'ParenthesisExpression',
+  ];
+  let inner = node;
+  while (wrappers.includes(inner?.type)) inner = inner.expression;
+  return inner;
+}
+
+/** What the name means in the file: `{ init }` of its one `const`, `{ from, name }` or null. */
+function declared(rel, name) {
+  const tree = treeOf(rel) ?? [];
+  let bindings = 0;
+  let found = null;
+  walk(tree, (node) => {
+    // Only an identifier that declares a name (a variable, a parameter) has a type annotation.
+    if (node.type === 'Identifier' && 'typeAnnotation' in node && node.value === name) bindings++;
+    if (node.type === 'VariableDeclaration' && node.kind === 'const') {
+      const own = node.declarations.find((d) => d.id.type === 'Identifier' && d.id.value === name);
+      if (own?.init) found = { init: own.init };
+    }
+    if (node.type === 'ImportDeclaration') {
+      const own = node.specifiers.find((s) => s.local.value === name);
+      if (own) bindings++;
+      if (own?.type === 'ImportSpecifier') {
+        found = { from: node.source.value, name: own.imported?.value ?? name };
+      }
+    }
+  });
+  // Declared twice (a parameter of the same name): which one is meant is not worked out.
+  return bindings === 1 ? found : null;
+}
+
+/** The text of an expression in a file; null when it is not a constant one. */
+function textOf(rel, node, seen = new Set()) {
+  const inner = bare(node);
+  if (inner?.type === 'StringLiteral') return inner.value;
+  if (inner?.type === 'TemplateLiteral' && inner.expressions.length === 0) {
+    return inner.quasis[0].cooked ?? null;
+  }
+  return inner?.type === 'Identifier' ? textOfName(rel, inner.value, seen) : null;
+}
+
+function textOfName(rel, name, seen) {
+  const key = `${rel} ${name}`;
+  if (seen.has(key)) return null;
+  seen.add(key);
+  const own = declared(rel, name);
+  if (own?.init) return textOf(rel, own.init, seen);
+  return own?.from === undefined ? null : textOfExport(rel, own.from, own.name, seen);
+}
+
+/** The text of the `const` that the module `from`, imported in `rel`, exports as `name`. */
+function textOfExport(rel, from, name, seen) {
+  const file = moduleFile(rel, from);
+  if (file === null || seen.has(`${file} export ${name}`)) return null;
+  seen.add(`${file} export ${name}`);
+  const stars = [];
+  for (const node of treeOf(file) ?? []) {
+    if (node.type === 'ExportDeclaration') {
+      const names = (node.declaration.declarations ?? []).map((d) => d.id.value);
+      if (names.includes(name)) return textOfName(file, name, seen);
+    } else if (node.type === 'ExportNamedDeclaration') {
+      const own = node.specifiers.find((s) => (s.exported ?? s.orig)?.value === name);
+      if (own?.type !== 'ExportSpecifier') continue;
+      return node.source
+        ? textOfExport(file, node.source.value, own.orig.value, seen)
+        : textOfName(file, own.orig.value, seen);
+    } else if (node.type === 'ExportAllDeclaration') stars.push(node.source.value);
+  }
+  for (const star of stars) {
+    const text = textOfExport(file, star, name, seen);
+    if (text !== null) return text;
+  }
+  return null;
+}
+
+/** The files `assistant/index.ts` loads: its imports and exports that are not of types only. */
+function loadedByAssistant() {
+  const files = new Set();
+  if (!existsSync(join(root, REACTIONS))) return files;
+  for (const node of treeOf(REACTIONS) ?? []) {
+    if (!node.source || node.typeOnly) continue;
+    const names = node.specifiers ?? [];
+    if (names.length > 0 && names.every((s) => s.isTypeOnly)) continue;
+    const file = moduleFile(REACTIONS, node.source.value);
+    if (file !== null) files.add(file);
+  }
+  return files;
+}
+
+/** The last name of what is called: `onEvent` of `onEvent(…)`, `jobs.onEvent(…)`, `jobs?.onEvent(…)`. */
+function calledName(callee) {
+  const inner = bare(callee?.type === 'OptionalChainingExpression' ? callee.base : callee);
+  if (inner?.type === 'MemberExpression') return inner.property?.value;
+  return inner?.type === 'Identifier' ? inner.value : undefined;
+}
+
+/** What a file does with events: `reads` (what it takes), `unknown` (topics not resolved). */
+function readerOf(rel, tree) {
+  const reads = new Set();
+  const unknown = new Set();
+  /** Calls of `registerRecordReaction`, and those of them that run when the file is loaded. */
+  let calls = 0;
+  const atLoad = tree.filter(
+    (node) =>
+      node.type === 'ExpressionStatement' &&
+      node.expression.type === 'CallExpression' &&
+      calledName(node.expression.callee) === REGISTER,
+  ).length;
+
+  const topic = (node, where) => {
+    const text = textOf(rel, node);
+    if (text === null) unknown.add(where);
+    else if (takesRecords(text)) reads.add(`${where} "${text}"`);
+  };
+  /** The keys of a map of handlers by topic. */
+  const handlers = (node, where) => {
+    const inner = bare(node);
+    if (inner?.type === 'Identifier') {
+      if (inner.value === 'outboxHandlers') return;
+      const own = declared(rel, inner.value);
+      if (own?.init && bare(own.init).type === 'ObjectExpression') handlers(own.init, where);
+      else unknown.add(where);
+      return;
+    }
+    if (inner?.type !== 'ObjectExpression') {
+      unknown.add(where);
+      return;
+    }
+    for (const property of inner.properties) {
+      if (property.type === 'SpreadElement') handlers(property.arguments, where);
+      else if (property.key?.type === 'Computed') topic(property.key.expression, `${where} key`);
+      else {
+        const key = String((property.key ?? property).value);
+        if (takesRecords(key)) reads.add(`${where} key "${key}"`);
+      }
+    }
+  };
+  const isHandlers = (node) => {
+    const inner = bare(node);
+    const name = inner?.type === 'MemberExpression' ? inner.property : inner;
+    return name?.type === 'Identifier' && name.value === 'outboxHandlers';
+  };
+
+  const visit = (node) => {
+    if (node.type === 'ImportDeclaration') {
+      const other = node.specifiers.find(
+        (s) => s.imported?.value === 'onEvent' && s.local.value !== 'onEvent',
+      );
+      if (other) unknown.add(`onEvent under the name ${other.local.value}`);
+      return false;
+    }
+    if (node.type === 'StringLiteral' || node.type === 'TemplateElement') {
+      const text = node.type === 'StringLiteral' ? node.value : (node.cooked ?? node.raw);
+      const named = EVENT_TEXT.exec(text);
+      if (named) reads.add(`the text "${named[0]}"`);
+    }
+    if (node.type === 'CallExpression') {
+      const name = calledName(node.callee);
+      const values = node.arguments.map((a) => (a.spread ? null : a.expression));
+      if (name === REGISTER) calls++;
+      if (name === 'onEvent') {
+        topic(values[0], 'onEvent');
+        // Not the callee: the name anywhere else is `onEvent` given away.
+        walk(node.arguments, visit);
+        return false;
+      }
+      if (name === 'registerOutboxHandlers') handlers(values[0], 'registerOutboxHandlers');
+      if (name === 'assign' && isHandlers(values[0])) {
+        for (const more of values.slice(1)) handlers(more, 'outboxHandlers');
+      }
+    }
+    if ('value' in node && node.value === 'onEvent') unknown.add('onEvent not called by its name');
+    if (node.type === 'Identifier' && node.value === 'processOutbox' && rel !== OUTBOX_HOME) {
+      unknown.add('processOutbox');
+    }
+    if (node.type === 'VariableDeclarator' && isHandlers(node.id) && node.init) {
+      handlers(node.init, 'outboxHandlers');
+    }
+    if (node.type === 'AssignmentExpression') {
+      const { object, property } = bare(node.left) ?? {};
+      if (isHandlers(node.left)) handlers(node.right, 'outboxHandlers');
+      else if (object && isHandlers(object)) {
+        if (property.type === 'Computed') topic(property.expression, 'outboxHandlers key');
+        else if (takesRecords(property.value)) reads.add(`outboxHandlers key "${property.value}"`);
+      }
+    }
+    return true;
+  };
+  walk(tree, visit);
+  return { reads: [...reads].sort(), unknown: [...unknown].sort(), calls, atLoad };
+}
+
+let registering = 0;
+const loaded = loadedByAssistant();
+const outside = (rel) =>
+  !READER_DIRS.some((d) => `${rel}/`.startsWith(`${d}/`) || d.startsWith(rel));
+for (const rel of sourceFiles(root, { skip: outside, extensions: codeExtensions })) {
+  if (!EVENT_WORDS.test(read(root, rel))) continue;
+  const tree = treeOf(rel);
+  if (tree === null) continue;
+  const { reads, unknown, calls, atLoad } = readerOf(rel, tree);
+  if (calls > atLoad) {
+    errors.push(
+      `${rel}: calls ${REGISTER} inside another call or function: call it at module level`,
+    );
+  }
+  if (atLoad > 0) {
+    registering++;
+    if (!loaded.has(rel)) {
+      errors.push(
+        `${rel}: calls ${REGISTER} but is not imported by ${REACTIONS} (${REACTIONS_HOWTO})`,
+      );
+    }
+    continue;
+  }
+  if (reads.length > 0) {
+    errors.push(
+      `${rel}: reads record events (${reads.join(', ')}) and does not call ${REGISTER} (${REACTIONS_HOWTO})`,
+    );
+  }
+  for (const where of unknown) {
+    errors.push(
+      `${rel}: ${where}: the topic cannot be resolved to a text: name the topic as a constant text, or register (${REACTIONS_HOWTO})`,
+    );
+  }
+}
+
 finish(
   'assistant-actions',
   errors.sort(),
-  `${checked} procedures have a row${only === undefined ? '' : ` (groups ${only.join(', ')})`}`,
+  `${checked} procedures have a row${only === undefined ? '' : ` (groups ${only.join(', ')})`}, ${registering} files say whether they react to a save`,
 );

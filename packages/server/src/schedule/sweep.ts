@@ -35,6 +35,8 @@
 // meanwhile is left alone.
 import type { JobContext, JobResult } from '@erp/jobs';
 import { GET_MANY_IDS_MAX, type RecordRow } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
+import { readScheduleBinding, scheduleTypeIdsOf } from './binding.ts';
 import { type HoldSource, writeHold } from './holds.ts';
 import { ScheduleBindingError, scheduleRecords } from './records.ts';
 import { readScheduleSettings } from './settings.ts';
@@ -51,6 +53,14 @@ export const RECHECK_AFTER_SECONDS = 300;
 /** The event of a run that acted: counts. */
 export const SCHEDULE_HOLDS_SWEPT = 'schedule.holds.swept';
 const AGAIN_AFTER_SECONDS = 1;
+
+// The assistant asks before it saves a booking: this sweep polls the saved bookings and frees or
+// moves their time, which `schedule.cancel` does with a question. The binding counts as stored,
+// also while it is stale: bound again, the sweep acts on what was saved meanwhile.
+registerRecordReaction('schedule', async (ctx, typeId) => {
+  const { stored } = await readScheduleBinding(ctx.db, ctx.schema);
+  return stored !== null && Object.values(scheduleTypeIdsOf(stored)).includes(typeId);
+});
 
 interface HoldCandidate {
   bookingId: string;

@@ -1,0 +1,18 @@
+assistant-actions check failed:
+  packages/server-admin/src/staff.ts: reads record events (onEvent "record.updated", the text "record.updated") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/cron.ts: outboxHandlers key: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/cron.ts: outboxHandlers: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/cron.ts: reads record events (outboxHandlers key "*", outboxHandlers key "record.deleted", outboxHandlers key "record.updated") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/constant-file.ts: reads record events (onEvent "*") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/constant-package.ts: reads record events (onEvent "record.updated") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/direct.ts: reads record events (onEvent "record.created", the text "record.created") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/late.ts: calls registerRecordReaction inside another call or function: call it at module level
+  packages/server/src/jobs/shadowed.ts: onEvent: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/text.ts: reads record events (the text "record.", the text "record.created", the text "record.updated") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/typed.ts: calls registerRecordReaction but is not imported by packages/server/src/assistant/index.ts (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/unimported.ts: calls registerRecordReaction but is not imported by packages/server/src/assistant/index.ts (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/unresolved.ts: onEvent not called by its name: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/unresolved.ts: onEvent under the name subscribe: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/unresolved.ts: onEvent: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/unresolved.ts: processOutbox: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  packages/server/src/jobs/wildcards.ts: reads record events (onEvent "*", onEvent ".*", onEvent "record.*", the text "record.*") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
