@@ -481,6 +481,9 @@ importers:
       '@erp/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../../packages/money
       '@erp/server-admin':
         specifier: workspace:*
         version: link:../../packages/server-admin
@@ -1258,6 +1261,9 @@ importers:
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
+      '@erp/money':
+        specifier: workspace:*
+        version: link:../money
       '@erp/records':
         specifier: workspace:*
         version: link:../records
