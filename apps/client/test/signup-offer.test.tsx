@@ -544,6 +544,29 @@ describe('/signup/done', () => {
     expect(accessProblems(host)).toEqual([]);
   });
 
+  it('a payment being processed is said, offers nothing, and it goes on asking', async () => {
+    stub.status.mockResolvedValue({
+      status: 'started',
+      host: null,
+      handoffUrl: null,
+      payment: 'processing',
+    });
+    await render(<SignupDonePage signupId="s1" />);
+    const said = () => host.querySelector('[role="status"]')?.textContent;
+    expect(said()).toBe(tx('paymentProcessing'));
+    expect(host.querySelector('button, a')).toBeNull();
+    expect(accessProblems(host)).toEqual([]);
+    // A later question without an answer takes nothing back.
+    stub.status.mockRejectedValue(new Error('down'));
+    const asked = stub.status.mock.calls.length;
+    await act(async () => new Promise((r) => setTimeout(r, 1700)));
+    await settle();
+    expect(stub.status.mock.calls.length).toBeGreaterThan(asked);
+    expect(said()).toBe(tx('paymentProcessing'));
+    expect(alerts()).toEqual([]);
+    expect(host.querySelector('button, a')).toBeNull();
+  });
+
   it('loading is named', async () => {
     stub.status.mockReturnValue(new Promise(() => {}));
     await render(<SignupDonePage signupId="s1" />);

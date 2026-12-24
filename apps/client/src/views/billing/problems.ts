@@ -16,6 +16,8 @@ const REFUSALS: Readonly<Record<string, string>> = {
   no_price: 'problems.noPrice',
   no_subscription: 'problems.noSubscription',
   invalid_proration_date: 'problems.previewExpired',
+  amount_changed: 'problems.amountChanged',
+  preview_unavailable: 'problems.previewUnavailable',
 };
 
 interface ErrorData {

@@ -273,13 +273,7 @@ const KINDS: [string, unknown, unknown, () => Promise<void>, unknown][] = [
   ['boolean', { kind: 'boolean' }, false, () => click(at('[role="switch"]')), true],
   ['text', TEXT, 'a', () => type(input('kind'), 'b'), 'b'],
   ['number', NUMBER, 7, () => type(input('kind'), '12'), 12],
-  [
-    'choice',
-    CHOICE,
-    'side',
-    () => pick(input('kind'), en.shell.navigation.modes.bottom),
-    'bottom',
-  ],
+  ['choice', CHOICE, 'side', () => pick(input('kind'), en.shell.navigation.modes.bottom), 'bottom'],
   [
     'choice of several',
     { ...CHOICE, multiple: true, minItems: 0, maxItems: 2 },
@@ -529,6 +523,8 @@ describe('the form of a module', () => {
     colleague('greeting', 'Theirs', 1);
     await type(input('count'), '8');
     await click(saveOf('count'));
+    // A person who presses a button is on it; `click()` alone leaves the focus where it was.
+    resetOf('greeting').focus();
     await click(resetOf('greeting'));
     expect(stub.reset).not.toHaveBeenCalled();
     expect(input('greeting', '-newest').value).toBe('Theirs');

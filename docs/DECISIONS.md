@@ -8446,3 +8446,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI08S12b (review): the banner reads `billing.status` into the app's client, not into the page runtime's client around it: only there the toast of a refused change finds the reason. It asks again every 30 seconds only while there is no answer.
 - TUI08S12b (review): an answer with `trialEndsAt` and `readOnlyAt` null (a trial with a card, cached before its first payment failed) is `unknown`, not `trial_ended`: a trial with a card never makes a workspace read-only.
 - TUI08S12b (review): `shell.moduleSettings.readOnly` (TUI08S15) names no payment any more: the page is reached after an ended trial too.
+- TUI08S13: `formatMoney` is now exported by `@erp/blocks` (one name added in `fields/index.ts`, outside the catalog): the brief names the function and the client could not reach it.
+- TUI08S13: after `preview_unavailable` no dialog opens and the button reads "Try again"; `ends` alone changes the words of the next invoice, never an amount of 0.
+- TUI08S14: while `signup.status` answers `payment: 'processing'`, `/signup/done` keeps saying so also when a later poll gets no answer, and draws no button.

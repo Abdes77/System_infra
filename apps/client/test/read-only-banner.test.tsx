@@ -16,7 +16,7 @@ import {
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emitAppEvent, queryClient as appQueryClient } from '../src/api';
+import { queryClient as appQueryClient, emitAppEvent } from '../src/api';
 import { ReadOnlyBanner } from '../src/views/billing/read-only-banner.tsx';
 import { Root as AppRoot, toastPlacement } from '../src/views/root.tsx';
 import { accessProblems } from './access-problems';
@@ -193,7 +193,14 @@ describe('the reason of the read-only banner', () => {
         expect(titleOf(banner)).toBe(title);
         expect(textOf(banner)).toBe(text);
         expect(FAILED_PAYMENT.test(banner.textContent ?? '')).toBe(status === PAST_DUE);
-        expect(banner.querySelector('[data-slot="read-only-payer"]')).not.toBeNull();
+        const said = banner.querySelector('[data-slot="read-only-payer"]')?.textContent;
+        const asked =
+          status === TRIAL_ENDED ? 'to add a payment.' : 'to update the payment details.';
+        expect(said).toBe(
+          user.billingUser
+            ? 'You are the person responsible for the payment.'
+            : `Ask Pat Payer (pat@example.test) ${asked}`,
+        );
         expect(banner.querySelector('a')?.getAttribute('href') ?? null).toBe(
           user.billingUser ? '/billing' : null,
         );
@@ -360,6 +367,13 @@ describe('ReadOnlyBanner', () => {
       'Ask the person who manages billing for this workspace to update the payment details.',
     );
     expect(banner.querySelector('a')).toBeNull();
+  });
+
+  it('after an ended trial with no known payer asks to add a payment', async () => {
+    const banner = await show({ ...TRIAL_ENDED, billingUser: false, payer: null });
+    expect(banner.querySelector('[data-slot="read-only-payer"]')?.textContent).toBe(
+      'Ask the person who manages billing for this workspace to add a payment.',
+    );
   });
 
   it('tells the billing contact it is them and links them to the payment page', async () => {

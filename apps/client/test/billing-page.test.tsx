@@ -217,6 +217,15 @@ describe('who sees what in each state', () => {
     expect(slot('billing-state')).toContain(said);
   });
 
+  it.each<[StateName, string]>([
+    ['trialEnded', 'to add a payment.'],
+    ['pastDue', 'to update the payment details.'],
+  ])('%s: a member is told what to ask for', async (name, asked) => {
+    as('member', STATES[name]());
+    await open();
+    expect(slot('billing-payer')).toBe(`Ask Pat Payer (pat@example.test) ${asked}`);
+  });
+
   it('a trial with a card: says when the card is charged and offers no "Add payment"', async () => {
     as('payer', STATES.card());
     await open();
@@ -480,8 +489,7 @@ describe('"Add payment"', () => {
 describe('a payment that is being processed', () => {
   const CHECK = en.billing.page.checkAgain as string;
   const PROCESSING = en.billing.problems.paymentProcessing as string;
-  const statuses = () =>
-    [...host().querySelectorAll('[role="status"]')].map((s) => s.textContent);
+  const statuses = () => [...host().querySelectorAll('[role="status"]')].map((s) => s.textContent);
   const askStatus = async () => {
     await act(async () => {
       await stub.client?.refetchQueries({ queryKey: ['billing-status'] });

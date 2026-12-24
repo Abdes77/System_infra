@@ -139,9 +139,7 @@ const done = (ws: Workspace) => ({
   pending: (rig.mock.state.pending.get(ws.subscriptionId) ?? []).length as number,
 });
 const lastInvoice = (ws: Workspace) =>
-  rig.mock.state.invoices.get(
-    rig.mock.state.subscriptions.get(ws.subscriptionId).latest_invoice,
-  );
+  rig.mock.state.invoices.get(rig.mock.state.subscriptions.get(ws.subscriptionId).latest_invoice);
 
 beforeAll(async () => {
   rig = await billingRig();
@@ -180,22 +178,25 @@ describe('month to year', () => {
     },
   );
 
-  it.each(['classic', 'flexible'] as const)('Stripe then invoices what was said, once (%s)', async (mode) => {
-    const ws = await workspace();
-    arrange(ws.subscriptionId, { mode });
-    const terms = { planKey: plans.cheapYear, seats: 2 };
-    const said = await ask(ws, plans.cheapYear);
-    const before = done(ws);
-    const { prorationDate, dueNow } = said;
-    const res = await ws.call('billing.change', { ...terms, prorationDate, dueNow });
-    expect(res.status, JSON.stringify(res.data)).toBe(200);
-    expect(done(ws)).toEqual({
-      ...before,
-      updates: before.updates + 1,
-      invoices: before.invoices + 1,
-    });
-    expect(lastInvoice(ws).total).toBe(dueNow.amount);
-  });
+  it.each(['classic', 'flexible'] as const)(
+    'Stripe then invoices what was said, once (%s)',
+    async (mode) => {
+      const ws = await workspace();
+      arrange(ws.subscriptionId, { mode });
+      const terms = { planKey: plans.cheapYear, seats: 2 };
+      const said = await ask(ws, plans.cheapYear);
+      const before = done(ws);
+      const { prorationDate, dueNow } = said;
+      const res = await ws.call('billing.change', { ...terms, prorationDate, dueNow });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(done(ws)).toEqual({
+        ...before,
+        updates: before.updates + 1,
+        invoices: before.invoices + 1,
+      });
+      expect(lastInvoice(ws).total).toBe(dueNow.amount);
+    },
+  );
 
   // Also the year that is cheaper than twelve months: it is not used before it is paid.
   it.each(['cheapYear', 'dearYear'] as const)(

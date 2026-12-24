@@ -144,7 +144,11 @@ const seatsField = () => host().querySelector<HTMLInputElement>('#billing-seats'
 const radio = (key: string) => host().querySelector<HTMLInputElement>(`#billing-plan-${key}`);
 const card = (key: string) => host().querySelector(`[data-plan="${key}"]`)?.textContent ?? '';
 const row = (key: string) => dialog()?.querySelector(`[data-row="${key}"] dd`)?.textContent;
-const alerts = () => [...host().querySelectorAll('[role="alert"]')].map((a) => a.textContent);
+/** Refusals; the page's line on the state of the subscription is an alert of its own. */
+const alerts = () =>
+  [...host().querySelectorAll('[role="alert"]:not([data-slot="billing-state"])')].map(
+    (a) => a.textContent,
+  );
 const statuses = () => [...host().querySelectorAll('[role="status"]')].map((s) => s.textContent);
 const calls = (name: string) => link.calls.filter((c) => c.name === name).map((c) => c.input);
 const click = async (el: HTMLElement | null | undefined) => {
@@ -368,7 +372,7 @@ describe('the confirm step', () => {
     });
     await settle();
     expect(calls('billing.change')).toEqual([
-      { planKey: 'team', seats: 8, prorationDate: PREVIEW.prorationDate },
+      { planKey: 'team', seats: 8, prorationDate: PREVIEW.prorationDate, dueNow: PREVIEW.dueNow },
     ]);
     expect(dialog()).toBeNull();
     expect(statuses()).toContain(words.done);
@@ -627,7 +631,12 @@ describe('the workspace, the plans or the feature change meanwhile', () => {
     expect(row('dueNow')).toBe(money(0));
     await click(confirm());
     expect(calls('billing.change')).toEqual([
-      { planKey: 'standard', seats: 7, prorationDate: renewed.prorationDate },
+      {
+        planKey: 'standard',
+        seats: 7,
+        prorationDate: renewed.prorationDate,
+        dueNow: renewed.dueNow,
+      },
     ]);
     expect(statuses()).toContain(words.done);
   });
@@ -773,30 +782,80 @@ describe('a plan with less than there is now', () => {
 });
 
 describe('amounts', () => {
-  it('says that tax may come on top, and names an amount below zero a credit', async () => {
-    stub['billing.preview'].mockResolvedValue({
-      ...PREVIEW,
-      dueNow: { amount: -250, currency: 'eur' },
-    });
-    await open();
-    await toConfirm('4');
-    expect(row('dueNow')).toBe(money(-250));
-    expect(dialog()?.textContent).toContain(words.dueNowCredit);
-    expect(dialog()?.textContent).not.toContain(words.nextCredit);
-    expect(dialog()?.textContent).toContain(words.tax);
-  });
-
-  it('a credit and zero are shown as the server sent them', async () => {
+  it('says what no amount holds, and shows zero as zero without saying that it ends', async () => {
     stub['billing.preview'].mockResolvedValue({
       ...PREVIEW,
       dueNow: { amount: 0, currency: 'jpy' },
-      next: { ...PREVIEW.next, amount: -500, currency: 'kwd' },
+      next: { ...PREVIEW.next, amount: 0, currency: 'jpy' },
     });
     await open();
     await toConfirm('4');
     expect(row('dueNow')).toBe(money(0, 'JPY'));
-    expect(row('next')).toBe(money(-500, 'KWD'));
-    expect(dialog()?.textContent).toContain(words.nextCredit);
+    expect(row('next')).toBe(money(0, 'JPY'));
+    expect(row('credit')).toBeUndefined();
+    expect(dialog()?.textContent).toContain(words.tax);
+    expect(dialog()?.textContent).toContain(words.nextDate);
+    expect(dialog()?.textContent).not.toContain(words.ends);
+    expect(dialog()?.textContent).not.toContain(words.openInvoice);
+  });
+
+  it('a credit, a subscription that ends and an unpaid invoice are said', async () => {
+    stub['billing.preview'].mockResolvedValue({
+      ...PREVIEW,
+      dueNow: { amount: 0, currency: 'kwd' },
+      credit: { amount: 500, currency: 'kwd' },
+      next: { ...PREVIEW.next, amount: 0, currency: 'kwd' },
+      ends: true,
+      openInvoice: true,
+    });
+    await open();
+    await toConfirm('4');
+    expect(row('credit')).toBe(money(500, 'KWD'));
+    expect(row('next')).toBe(money(0, 'KWD'));
+    expect(row('nextDate')).toBe('Feb 1, 2027');
+    for (const said of [words.credit, words.endsOn, words.ends, words.openInvoice, words.tax]) {
+      expect(dialog()?.textContent).toContain(said);
+    }
+    expect(dialog()?.textContent).not.toContain(words.nextDate);
+    expect(accessProblems(document.body)).toEqual([]);
+  });
+
+  it('amount_changed: says so, shows the new figures and sends their amount', async () => {
+    const renewed = {
+      ...PREVIEW,
+      dueNow: { amount: 2600, currency: 'eur' },
+      prorationDate: PREVIEW.prorationDate + 60,
+    };
+    stub['billing.preview'].mockResolvedValueOnce(PREVIEW).mockResolvedValueOnce(renewed);
+    stub['billing.change'].mockRejectedValueOnce(invalid('amount_changed'));
+    await open();
+    await toConfirm();
+    await click(confirm());
+    expect(dialog()?.textContent).toContain(words.amountChanged);
+    expect(row('dueNow')).toBe(money(2600));
+    expect(calls('billing.change')).toHaveLength(1);
+    await click(confirm());
+    expect(calls('billing.change')[1]).toEqual({
+      planKey: 'standard',
+      seats: 7,
+      prorationDate: renewed.prorationDate,
+      dueNow: renewed.dueNow,
+    });
+    expect(statuses()).toContain(words.done);
+  });
+
+  it('preview_unavailable: no amount and no "Confirm", "Try again" asks once more', async () => {
+    stub['billing.preview'].mockRejectedValueOnce(invalid('preview_unavailable'));
+    await open();
+    await type('7');
+    await click(see());
+    expect(dialog()).toBeNull();
+    expect(alerts()).toContain(problems.previewUnavailable);
+    expect(see()).toBeUndefined();
+    expect(accessProblems(host())).toEqual([]);
+    await click(button(en.billing.page.tryAgain));
+    expect(calls('billing.preview')).toHaveLength(2);
+    expect(row('dueNow')).toBe(money(2400));
   });
 
   it('for 200 generated previews every amount is formatMoney of a value in the answer', async () => {
@@ -806,7 +865,7 @@ describe('amounts', () => {
       return seed % below;
     };
     const currencies = ['eur', 'sek', 'jpy', 'kwd'];
-    const amount = () => (random(5) === 0 ? 0 : random(2_000_000_000) - 1_000_000_000);
+    const amount = () => (random(5) === 0 ? 0 : random(2_000_000_000));
     let show: (step: Step) => void = () => {};
     function Harness() {
       const [step, setStep] = useState<Step>();
@@ -824,12 +883,20 @@ describe('amounts', () => {
     await open(<Harness />);
     for (let i = 0; i < 200; i++) {
       const currency = currencies[i % currencies.length] as string;
+      const code = currency.toUpperCase();
       const dueNow = { amount: amount(), currency };
+      const credit = random(2) === 0 ? { amount: 1 + random(1_000_000), currency } : undefined;
       const next = { amount: amount(), currency, at: PREVIEW.next.at };
       await act(async () =>
         show({
           terms: { planKey: 'team', seats: 8 },
-          preview: { dueNow, next, prorationDate: 1 },
+          preview: {
+            dueNow,
+            ...(credit ? { credit } : {}),
+            next,
+            ...(random(3) === 0 ? { ends: true } : {}),
+            prorationDate: 1,
+          },
           before: { plan: 'Standard', seats: 5 },
           after: { plan: 'Team' },
           basis: '',
@@ -837,8 +904,9 @@ describe('amounts', () => {
           renewed: false,
         }),
       );
-      expect(row('dueNow')).toBe(money(dueNow.amount, currency.toUpperCase()));
-      expect(row('next')).toBe(money(next.amount, currency.toUpperCase()));
+      expect(row('dueNow')).toBe(money(dueNow.amount, code));
+      expect(row('credit')).toBe(credit ? money(credit.amount, code) : undefined);
+      expect(row('next')).toBe(money(next.amount, code));
     }
   });
 
@@ -871,10 +939,7 @@ describe('amounts', () => {
         ),
       )
       .sort();
-    expect(importers).toEqual([
-      'views/billing/billing-page.tsx',
-      'views/billing/change-plan.tsx',
-    ]);
+    expect(importers).toEqual(['views/billing/billing-page.tsx', 'views/billing/change-plan.tsx']);
   });
 });
 

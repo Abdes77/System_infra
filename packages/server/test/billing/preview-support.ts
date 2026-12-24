@@ -67,7 +67,10 @@ export function answers(...previews: ReturnType<typeof preview>[]) {
         return next;
       },
     },
-    errors: { StripeError: class extends Error {}, StripeInvalidRequestError: class extends Error {} },
+    errors: {
+      StripeError: class extends Error {},
+      StripeInvalidRequestError: class extends Error {},
+    },
   } as unknown as Stripe;
   return { stripe, asked };
 }

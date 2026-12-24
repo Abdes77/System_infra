@@ -12,7 +12,9 @@ function nameOf(el: Element, root: ParentNode): string {
     .join(' ')
     .trim();
   const label = el.id ? textOf(root.querySelector(`label[for="${el.id}"]`)) : '';
-  const own = el.matches('button, a') ? textOf(el) : textOf(el.closest('label'));
+  // A checkbox, switch or radio drawn as a button holds no text: the label around it names it.
+  const marked = el.matches('[role="checkbox"], [role="switch"], [role="radio"]');
+  const own = el.matches('button, a') && !marked ? textOf(el) : textOf(el.closest('label'));
   return byId || (el.getAttribute('aria-label') ?? '').trim() || label || own;
 }
 

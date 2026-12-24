@@ -74,7 +74,7 @@ describe('the module settings form on the real client', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     await act(async () =>
-      (page?.host.querySelector('[aria-label^="Save:"]') as HTMLButtonElement).click(),
+      page?.host.querySelector<HTMLButtonElement>('[aria-label^="Save:"]')?.click(),
     );
     await settle();
     expect(link.calls).toContainEqual([

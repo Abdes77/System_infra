@@ -227,8 +227,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   const refusal = refused?.key === 'problems.paymentProcessing' ? undefined : refused;
   const checkProblem = check.isError ? billingProblem(check.error) : undefined;
   const paid =
-    refusal?.key === 'problems.hasSubscription' ||
-    checkProblem?.key === 'problems.hasSubscription';
+    refusal?.key === 'problems.hasSubscription' || checkProblem?.key === 'problems.hasSubscription';
   const still = checkProblem?.key === 'problems.paymentProcessing';
   // Without a payment customer there is no payment page: "Add payment" takes its place. Not when
   // a payment was just made or is known to be there: the server has yet to follow, and the
@@ -516,9 +515,13 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
         : data.state === 'trialing'
           ? t('page.stateTrial')
           : t('page.stateOk');
+  // After an ended trial there are no payment details yet to update.
   const payer = data.payer
-    ? t('page.payer', { name: data.payer.name || data.payer.email, email: data.payer.email })
-    : t('page.payerUnknown');
+    ? t(trial === 'ended' ? 'page.payerTrial' : 'page.payer', {
+        name: data.payer.name || data.payer.email,
+        email: data.payer.email,
+      })
+    : t(trial === 'ended' ? 'page.payerUnknownTrial' : 'page.payerUnknown');
   const seesTrial = data.billingUser || me?.grants?.manageMembers === true;
 
   return (

@@ -34,13 +34,18 @@ export function ReadOnlyBanner({
   // back, so that none is said and then replaced. A later try after a failure takes nothing away.
   const waiting = reason === 'unknown' && status.isFetching && !status.isFetchedAfterMount;
   const payer = status.data?.payer;
+  // After an ended trial there are no payment details yet to update.
+  const ended = reason === 'trial_ended';
   const who = !status.data
     ? null
     : status.data.billingUser
       ? t('readOnly.payerYou')
       : payer
-        ? t('page.payer', { name: payer.name || payer.email, email: payer.email })
-        : t('page.payerUnknown');
+        ? t(ended ? 'page.payerTrial' : 'page.payer', {
+            name: payer.name || payer.email,
+            email: payer.email,
+          })
+        : t(ended ? 'page.payerUnknownTrial' : 'page.payerUnknown');
   // Not atomic: when the status arrives, only what is new is announced, not the title again.
   return (
     <Alert variant="destructive" data-slot="read-only-banner" className="mb-4" aria-atomic="false">

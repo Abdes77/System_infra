@@ -26,8 +26,7 @@ const ON_THE_PAGE = `USD AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BIF
  */
 const THREE_DECIMAL = 'BHD JOD KWD OMR TND'.split(' ');
 /** "Zero-decimal currencies". */
-const ZERO_DECIMAL =
-  'BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF UGX VND VUV XAF XOF XPF'.split(' ');
+const ZERO_DECIMAL = 'BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF UGX VND VUV XAF XOF XPF'.split(' ');
 /** "Special cases": to be represented "as a two-decimal value". */
 const AS_TWO_DECIMAL = ['ISK', 'UGX'];
 

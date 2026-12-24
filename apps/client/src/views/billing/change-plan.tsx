@@ -115,7 +115,8 @@ export function ChangePlan({
 
   const preview = useMutation({ mutationFn: (terms: Terms) => api.billing.preview(terms) });
   const change = useMutation({
-    mutationFn: (request: Terms & { prorationDate: number }) => api.billing.change(request),
+    mutationFn: (request: Terms & { prorationDate: number; dueNow: Preview['dueNow'] }) =>
+      api.billing.change(request),
     // Also when the user has left the page: what is kept of the workspace is old now.
     onSuccess: (answer) => {
       queryClient.setQueryData<Plans>(billingPlansQuery().queryKey, (old) =>
@@ -235,7 +236,7 @@ export function ChangePlan({
     }
   };
 
-  const stepOf = (terms: Terms, from: Plans, answer: Preview, renewed: boolean): Step => ({
+  const stepOf = (terms: Terms, from: Plans, answer: Preview, renewed: Step['renewed']): Step => ({
     terms,
     preview: answer,
     before: { plan: planNameOf(from, from.current.planKey), seats: from.current.seats ?? 0 },
@@ -265,7 +266,11 @@ export function ChangePlan({
   };
 
   /** New figures for the same terms, from the workspace as it is now; the user confirms again. */
-  const renew = async (terms: Terms, now: Plans) => {
+  const renew = async (
+    terms: Terms,
+    now: Plans,
+    why: Exclude<Step['renewed'], false> = 'newFigures',
+  ) => {
     if (!alive.current) return;
     returnTo.current = 'see';
     if (has(now, terms)) {
@@ -278,7 +283,7 @@ export function ChangePlan({
       return setStep(undefined);
     }
     const answer = await preview.mutateAsync(terms);
-    if (alive.current) setStep(stepOf(terms, now, answer, true));
+    if (alive.current) setStep(stepOf(terms, now, answer, why));
   };
 
   /** Sends the change of `shown`. It throws only what says that nothing was changed. */
@@ -291,11 +296,15 @@ export function ChangePlan({
     if (basisOf(now, terms.planKey) !== shown.basis) return renew(terms, now);
     sent.current = terms;
     try {
-      await change.mutateAsync({ ...terms, prorationDate: shown.preview.prorationDate });
+      // The amount the customer agreed to, as the server sent it: nothing else is charged.
+      const { prorationDate, dueNow } = shown.preview;
+      await change.mutateAsync({ ...terms, prorationDate, dueNow });
     } catch (error) {
       if (!alive.current) return;
-      if (billingProblem(error).key === 'problems.previewExpired') {
-        return renew(terms, await readPlans());
+      const { key } = billingProblem(error);
+      if (key === 'problems.previewExpired') return renew(terms, await readPlans());
+      if (key === 'problems.amountChanged') {
+        return renew(terms, await readPlans(), 'amountChanged');
       }
       if (REFUSED.has(errorCode(error) ?? '')) throw error;
       returnTo.current = 'see';
@@ -345,8 +354,16 @@ export function ChangePlan({
     see({ planKey: chosen, seats: count });
   };
 
+  // Without the costs there is nothing to confirm: the same button asks once more.
+  const uncosted = problem?.key === 'problems.previewUnavailable';
   const button =
-    outcome === 'unknown' ? 'change.readAgain' : subscribed ? 'change.see' : 'page.continue';
+    outcome === 'unknown'
+      ? 'change.readAgain'
+      : !subscribed
+        ? 'page.continue'
+        : uncosted
+          ? 'page.tryAgain'
+          : 'change.see';
   return (
     <div data-slot="billing-change" className="flex w-full flex-col items-start gap-2">
       {title}

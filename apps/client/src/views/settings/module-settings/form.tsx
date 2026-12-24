@@ -148,6 +148,7 @@ function SettingRow({
   const sending = useRef(false);
   const acted = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const resetButton = useRef<HTMLButtonElement>(null);
 
   // A control that was used and then went away or was disabled hands the focus to its setting.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new note is a moment to look again.
@@ -155,7 +156,9 @@ function SettingRow({
     if (!acted.current || busy) return;
     acted.current = false;
     const active = document.activeElement as HTMLButtonElement | null;
-    if (!active?.isConnected || active === document.body || active.disabled) {
+    // After a reset its button goes with the next read, which may be drawn a turn later.
+    const going = note === 'resetDone' && active === resetButton.current;
+    if (!active?.isConnected || active === document.body || active.disabled || going) {
       heading.current?.focus();
     }
   }, [busy, note]);
@@ -167,8 +170,7 @@ function SettingRow({
   const editable = setting.tenantEditable && !readOnly;
   // Against the value in force now: the old one typed again after someone's change is a change too.
   const dirty = edit !== null && !same(edit.value, setting.value);
-  const conflict =
-    note === 'conflict' && edit !== null && setting.tenantVersion !== edit.version;
+  const conflict = note === 'conflict' && edit !== null && setting.tenantVersion !== edit.version;
   const started = (): Edit => ({ version: setting.tenantVersion, value: setting.value });
 
   const discard = () => {
@@ -387,6 +389,7 @@ function SettingRow({
             </Button>
             {setting.tenant !== null ? (
               <Button
+                ref={resetButton}
                 type="button"
                 variant="outline"
                 aria-label={`${t('moduleSettings.reset')}: ${name}`}
