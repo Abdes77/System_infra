@@ -8,6 +8,8 @@ import type { ChannelRules, CountWay, MediaKind, PostForm } from './rules.ts';
 /** What X counts for an address, and for one emoji. */
 const X_ADDRESS = 23;
 const X_EMOJI = 2;
+/** Built once: `matchAll` would build this long pattern anew for each part of a text full of addresses. */
+const EMOJI = emojiRegex();
 /** The code points that count 1 at X (`twitter-text` 3.1.0, configuration 3); every other counts 2. */
 const X_LIGHT: readonly (readonly [number, number])[] = [
   [0, 4351],
@@ -36,7 +38,8 @@ function weightOfSigns(part: string): number {
 function weightOfWords(part: string): number {
   let weight = 0;
   let at = 0;
-  for (const match of part.matchAll(emojiRegex())) {
+  EMOJI.lastIndex = 0;
+  for (let match = EMOJI.exec(part); match !== null; match = EMOJI.exec(part)) {
     weight += weightOfSigns(part.slice(at, match.index)) + X_EMOJI;
     at = match.index + match[0].length;
   }
@@ -91,6 +94,22 @@ export function aiLineDue(
   return media.some(({ kind, ai, photographic }) => kind === 'picture' && ai && photographic);
 }
 
+/** What a link does not begin directly after, as in rule 1. */
+const BEFORE_LINK = /[A-Za-z0-9@#$_./-]/;
+/** What may follow a link that ends: the end of a sentence or bracket, then white space or nothing. */
+const AFTER_LINK = /[.,;:!?)\]}"'»”’]{0,4}(?:\s|$)/y;
+
+/** Whether `link` stands in the text as it is written, and not as the beginning of a longer one. */
+function writtenIn(text: string, link: string): boolean {
+  for (let from = text.indexOf(link); from >= 0; from = text.indexOf(link, from + 1)) {
+    AFTER_LINK.lastIndex = from + link.length;
+    if (AFTER_LINK.test(text) && (from === 0 || !BEFORE_LINK.test(text[from - 1] as string))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Whether `link` stands in the text: as that very address, sign for sign (rule 15). */
 function linkStands(text: string, link: string): boolean {
   const same = (from: number, to: number, within: string) => within.slice(from, to) === link;
@@ -98,7 +117,7 @@ function linkStands(text: string, link: string): boolean {
   // A link that rule 1 does not read as one whole address is looked for as it is written, so that it
   // is not put in a second time.
   const whole = addressesIn(link).some((a) => a.certain && a.from === 0 && a.to === link.length);
-  return !whole && text.includes(link);
+  return !whole && writtenIn(text, link);
 }
 
 /** `part` on lines of its own after an empty line. */

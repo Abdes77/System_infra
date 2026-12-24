@@ -64,6 +64,12 @@ describe('rule 1: an address with http(s)', () => {
     expect(doubtful(text)).toEqual([]);
   });
 
+  it('reads several addresses joined by a colon, up to the one with user info', () => {
+    expect(doubtful('a.com:b.com:c.com')).toEqual(['a.com', 'b.com', 'c.com']);
+    expect(doubtful('a.com:b.com:c@d.com')).toEqual([]);
+    expect(doubtful('a.com:b.com c.com:d.com')).toEqual(['a.com', 'b.com', 'c.com', 'd.com']);
+  });
+
   it('keeps the order of the text and both kinds', () => {
     const text = 'a.example.com then https://b.example.com';
     expect(addressesIn(text)).toEqual([

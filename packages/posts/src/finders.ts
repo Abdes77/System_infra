@@ -37,10 +37,23 @@ function endOf(pattern: RegExp, text: string, at: number): number {
 }
 
 /**
- * The address whose host begins at `at`, with its end; `to` is null when there is none, and `next` then
- * says where to look on.
+ * The end of a user name's password at `at`, or -1. `run` holds the last one read: every address of
+ * `a.com:a.com:a.com` begins inside the same run, which is read once and not once for each of them.
  */
-function hostAt(text: string, at: number): { to: number | null; next: number } {
+function infoEndOf(text: string, at: number, run: Found): number {
+  if (text[at] !== ':') return -1;
+  if (at < run.from || at >= run.to) {
+    run.from = at;
+    run.to = endOf(USER_INFO, text, at);
+  }
+  return run.to;
+}
+
+/**
+ * The address whose host begins at `at`, with its end; `to` is null when there is none, and `next` then
+ * says where to look on. `run` is that of `infoEndOf`, one for each text.
+ */
+function hostAt(text: string, at: number, run: Found): { to: number | null; next: number } {
   let end = endOf(LABEL, text, at);
   if (end < 0) return { to: null, next: at + 1 };
   let dot = -1;
@@ -53,7 +66,7 @@ function hostAt(text: string, at: number): { to: number | null; next: number } {
   const none = { to: null, next: end };
   if (dot < 0 || !TOP_LEVEL.has(text.slice(dot + 1, end).toLowerCase())) return none;
   if (text[end] === '_' || text[end] === '@') return none;
-  const info = endOf(USER_INFO, text, end);
+  const info = infoEndOf(text, end, run);
   if (info >= 0 && text[info] === '@') return { to: null, next: info };
   const port = endOf(PORT, text, end);
   if (port >= 0) end = port;
@@ -78,6 +91,7 @@ function schemeAtEndOf(text: string, at: number, end: number): number {
 /** Addresses with and without `http(s)://`, a mail address's parts among them. */
 function scanAddresses(text: string): FoundAddress[] {
   const found: FoundAddress[] = [];
+  const run: Found = { from: 0, to: 0 };
   let at = 0;
   while (at < text.length) {
     if (at > 0 && BEFORE_ADDRESS.test(text[at - 1] as string)) {
@@ -91,7 +105,7 @@ function scanAddresses(text: string): FoundAddress[] {
       at += 1;
       continue;
     }
-    const { to, next } = hostAt(text, host);
+    const { to, next } = hostAt(text, host, run);
     if (to !== null) found.push({ from: at, to, certain });
     at = Math.max(certain ? next : schemeAtEndOf(text, at, next), at + 1);
   }

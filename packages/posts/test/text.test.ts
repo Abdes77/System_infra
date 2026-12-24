@@ -134,6 +134,24 @@ describe('fitText: the link', () => {
     expect(fitText(once.text, rulesOf('x'), parts).text).toBe(once.text);
   });
 
+  it('does not take a longer address for a link that rule 1 does not read whole', () => {
+    for (const link of ['https://пример.рф/a', 'http://localhost:3000/a', 'ours.example.com/a']) {
+      const fit = (text: string) => fitText(text, rulesOf('x'), { ...none, link }).text;
+      for (const text of [`See ${link}bc`, `See ${link}/b`, `See ${link}.html`, `See x${link}`]) {
+        expect(fit(text)).toBe(`${text}\n\n${link}`);
+      }
+      for (const text of [
+        link,
+        `See ${link} now`,
+        `See ${link}.`,
+        `(${link}).`,
+        `${link}bc ${link}`,
+      ]) {
+        expect(fit(text)).toBe(text);
+      }
+    }
+  });
+
   it('treats a mix of files as pictures', () => {
     const media = [file('picture'), file('video')];
     const got = fitText('Hello', rulesOf('linkedin'), { ...none, link: LINK, media });
@@ -283,7 +301,7 @@ describe('the work is linear in the length', () => {
     return best;
   };
 
-  it.each(['@', '#', '.', '-', 'a.', 'a-', '#a', '@a.', 'a@', 'https://', 'a.com/.'])(
+  it.each(['@', '#', '.', '-', 'a.', 'a-', '#a', '@a.', 'a@', 'https://', 'a.com/.', 'a.com:'])(
     'for a long run of %j',
     (unit) => {
       const of = (signs: number) => unit.repeat(Math.ceil(signs / unit.length));
