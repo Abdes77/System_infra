@@ -1,0 +1,2150 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 018d3ddcb..92e0cf453 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -195,10 +195,10 @@
+     "detail": "12 of 12 builder cases pass; at least 12 required"
+   },
+   "KTAS8F": {
+-    "value": 1.474,
++    "value": 1.743,
+     "target": "findActions at most 5 ms at p95 over all procedures",
+     "pass": true,
+-    "detail": "findActions p95 1.474 ms over 50 queries"
++    "detail": "findActions p95 1.743 ms over 50 queries"
+   },
+   "KAS2": {
+     "value": 0,
+diff --git a/autobuild/state.json b/autobuild/state.json
+index 5f1e01264..8379379a5 100644
+--- a/autobuild/state.json
++++ b/autobuild/state.json
+@@ -4,7 +4,14 @@
+   "started_at": "2026-12-23T02:33:47Z",
+   "runner": "016VpDmnMckpUXSnEiLugwuw",
+   "lean": true,
+-  "current": null,
++  "current": {
++    "id": "TAS8S11r",
++    "phase": "build",
++    "attempt": 1,
++    "base": "c9055b6fdc860f263a85458b5e893eb02c851c84",
++    "issued": true,
++    "issued_at": "2026-12-24T04:26:45Z"
++  },
+   "steps": {
+     "TAS8S01": {
+       "status": "done",
+@@ -192,7 +199,7 @@
+     },
+     "TAS8S11r": {
+       "status": "todo",
+-      "attempts": 0
++      "attempts": 1
+     },
+     "TAS8S12r": {
+       "status": "todo",
+@@ -228,5 +235,5 @@
+     "log": null,
+     "at": "2026-12-23T06:59:56Z"
+   },
+-  "reason": "hand-over to the Fable review of TAS8S11r"
++  "reason": "account pause until Tuesday 29 December 2026 16:00 UTC (chain session); the Fable review of TAS8S11r comes next"
+ }
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index d363a99cf..d8020d288 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -40,7 +40,7 @@ it is.
+ - Every requirement R1 to R63 has a command that proves it. All pass.
+   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
+   (checklist item 1.1).
+-- Security: 37 findings, 31 closed by a test, 5 accepted, 1 open (F-18).
++- Security: 45 findings, 39 closed by a test, 5 accepted, 1 open (F-18).
+ - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
+ 
+ ## KPIs
+@@ -359,6 +359,14 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner
+ | F-35 | low | A crawl slice could read more than its 16 MiB when calls were cut off mid-answer | closed by TKNWS11 (`packages/server/test/knowledge/crawl.test.ts`) |
+ | F-36 | medium | A failed AI turn turned a member's hold into the AI's own, so an AI message queued before the takeover was sent | closed by TINB3S10 (`packages/server/test/inbox/ai/takeover.test.ts`) |
+ | F-37 | low | A card-less trial could send external mail and add sending domains: the offer's limits did not reach tenant mail | closed by T06BS11 (`packages/server/test/isolation/billing.test.ts`) |
++| F-38 | medium | Reads of the assistant's stop that hang could hold every connection of the platform pool | closed by TAS8S11r (`packages/db/test/ping.test.ts`) |
++| F-39 | medium | An unasked save could decide what a workflow run that was already waiting does next | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
++| F-40 | medium | An unasked update could change who may read or change a record | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
++| F-41 | medium | A permit took a part of a longer name for the name the user typed | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
++| F-42 | medium | A permit could name the open record though the message named none | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
++| F-43 | medium | Pasted text beside typed text was not seen, so half a number or name could be saved | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
++| F-44 | low | Which field a value goes to, and whether a record is new, was the word of the model alone | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
++| F-45 | low | runAction ran a save on a permit that no permit can cover | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+ 
+ ## Skipped live checks
+ 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 600977335..f4e5eb186 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -6351,3 +6351,12 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
+ - TAS8S10ar: attack cases 1 and 2 put stand-in rows over `ruleOf` (a `read` row for each procedure of the sign-in address, none for `comments.list`): every such procedure has a `never` row and every procedure has a row, so without them the check of the scope and of a missing row would not be what refuses.
+ - CONTRACT 2026-12-24 | file: `docs/contracts/permissions.md` | sha256: 1ddc6e84209249095be6f2b595ca982be12a2ed3240e21a08166fea565a60240 | clause: permissions.md §5.7 | reason: design part 46, section 6: the assistant is a second door to the procedures (TAS8S10br) | review: autobuild/reports/TAS8S10br.review.md
+ - TAS8 (plan): the acceptance check of TAS8S12r takes a stopped `kpi:k1` suite (240 s limit; the command needs about 280 s here) only together with a direct `pnpm kpi:k1 --gate` that exits 0 with 0 leaks. The suite stays recorded as a fail over its time limit, the limit is not raised; making K1 faster belongs to its keeper (chain session, 23 December 2026).
++- TAS8S11r: the workflow reaction also says yes while a run is running, waiting or paused, for the types of its record and steps and every type links lead to from there. What the open run still has to do is not worked out: a tenant whose runs wait for weeks is asked more often than it would need, which is the closed side of clause 5.7 of permissions.md ("nothing reacts to it").
++- TAS8S11r: a new reaction `access` asks before an update of a field that a rule of any role (`when`, `via`) reads, because clause 5.7 lists changing access among what is always confirmed; `reactsTo` takes the saved field ids as an optional fourth argument, and without them any field counts. A create does not react: nobody saw the record before.
++- TAS8S11r: the open record is meant only by a word for "this" in the message (clause 5.7), so "set status to Lost" with a record open is now asked. TAS8S08cr had read design part 46, D6, wider ("no word is left over"); the tests that said so were corrected.
++- TAS8S11r: a name or a text beside a word nobody knows is dropped ("Acme" in "Acme Nordic", "New" in "New York"); before it a word in small letters or the first word of the sentence may stand, where a verb is. The lists of known words exist in English only, so names in sentences of other languages are asked until `assistant:words` is translated.
++- TAS8S11r: an update that names no type stays allowed (D6, rule 1): the name must be the only one among all types the user may read, a type whose answer is missing or unclear stops it, and a message that names any type needs it given. Which kind of change is meant stays the model's reading of the user's own words (design 5.3), except that a create of a name that exists is asked.
++- TAS8S11r: the typed parts of a message are made by `typedParts(text, ranges)`, which marks where other text goes on; whoever calls `readPermit` (track TAS1) uses it and does not cut the text itself.
++- TAS8S11r: the ids of linked records stay unnamed in `grounds`: whoever may read the record sees the id in its field, so a stored answer that is shown again after a check of that record says nothing more, and a linked record's name comes only from a call that names it (`grounds.test.ts` proves both on data).
++- TAS8S11r: `inbox.leads.markRead` stays a `write` row as design D4 lists it, although it is for everybody and has no way back: without `covers` no permit allows it, so it is always asked.
++- TAS8S11r: three test files outside the track hit their 5 s limit on this machine (`packages/server/test/request-path/request-path.test.ts`, `packages/server/test/ai-eval/builder.test.ts`, `packages/ads-wire-tiktok/test/harden/answers.test.ts`). They now hold the version of `main` (`f262ad39f`, `071aee2fb`, `df589ba49`, `e1e2cef7a`), word for word, so the merge has nothing to resolve: the same loops with the same assertions, one case per slice; no limit was raised.
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index 553c693d0..98654e2ab 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -1474,7 +1474,9 @@ registered itself; one that says yes, or fails, makes the assistant ask.
+ 1. Who registers:
+    - code that **takes record events**: `onEvent` or a key of `outboxHandlers` with a topic
+      `record.…` or a wildcard over it (`record.*`, `*`), or any code that names `record.created` or
+-     `record.updated`. The check `assistant-actions` fails for a file that does not;
++     `record.updated`. The check `assistant-actions` fails for a file that does not, and for one
++     outside `packages/server` and `packages/server-admin` that takes events at all: only the
++     server can register, so the reader goes there;
+    - a job that **polls saved records** on a schedule and acts on what it finds. No check can see
+      this one: whoever writes the job registers it.
+ 2. Where: at module level (not in the function that defines the job), in the file that reads the
+@@ -1490,8 +1492,10 @@ registered itself; one that says yes, or fails, makes the assistant ask.
+    });
+    ```
+ 
+-   Answer for the type and the event only, never for the fields or values of the save, and rather
+-   yes once too often. `ctx` is the context of the user the assistant works for.
++   Answer for the type and the event only, never for the values of the save, and rather yes once
++   too often. A fourth argument `fieldIds` names the saved fields when the caller says them; only
++   use it when no other field matters, and without it answer for every field (`access.ts` does
++   both). `ctx` is the context of the user the assistant works for.
+ 3. `async () => false` needs its reason in a comment above it, and there are two good ones: what the
+    code does reaches nobody and starts nothing else (it writes computed values, without a version or
+    an event), or it takes no event of a save (`record.deleted` only).
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 68ae368ed..da0be7f20 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1759,3 +1759,9 @@ fails unless this table has a row for that KPI.
+ | 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.474 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+ | 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+ | 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
++| 2026-12-24 | TAS8S11r | KTAS8F | findActions p95 1.264 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
++| 2026-12-24 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
++| 2026-12-24 | TAS8S11r | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
++| 2026-12-24 | TAS8S11r | KTAS8F | findActions p95 1.743 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
++| 2026-12-24 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
++| 2026-12-24 | TAS8S11r | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+diff --git a/docs/security/findings.json b/docs/security/findings.json
+index 4a0d5c7d3..6398a8b93 100644
+--- a/docs/security/findings.json
++++ b/docs/security/findings.json
+@@ -405,5 +405,93 @@
+     "test": "packages/server/test/isolation/billing.test.ts (F-37: a trialing tenant whose plan sets no `email.external` is refused `trial_no_domain` by `emailDomains.add` and its external mail is held)",
+     "step": "T06BS11",
+     "closedBy": "packages/server/test/isolation/billing.test.ts"
++  },
++  {
++    "id": "F-38",
++    "title": "Reads of the assistant's stop that hang could hold every connection of the platform pool",
++    "severity": "medium",
++    "boundary": "The assistant acting for a user (part 46)",
++    "where": "packages/server/src/assistant/mode.ts, packages/db/src/platform-api.ts",
++    "fix": "`assistantMode()` gave up a read after 4 seconds without cancelling it, and the next call started another. While `platform_api.assistant_mode()` hung (a lock on its table, for example), up to four reads kept the four connections of the platform pool, on which every request looks up its host and tenant. Closed by TAS8S11r: the read uses the same helper as `pingDb` (`readWithin`): it holds one connection as its own, is cancelled after 4 seconds, and gives the connection back once the server has served the cancel.",
++    "test": "packages/db/test/ping.test.ts (F-38: a read held back for 4 seconds is refused, the server receives the cancel request, and the next read answers on the same connection)",
++    "step": "TAS8S11r",
++    "closedBy": "packages/db/test/ping.test.ts"
++  },
++  {
++    "id": "F-39",
++    "title": "An unasked save could decide what a workflow run that was already waiting does next",
++    "severity": "medium",
++    "boundary": "The assistant acting for a user (part 46)",
++    "where": "packages/server/src/jobs/workflows-trigger.ts",
++    "fix": "`reactsTo` for `workflows` looked at record triggers only. A run in a `wait` step or an approval reads the record, and what formulas and templates reach through links, when it goes on, so an unasked update could decide whether a mail goes out (permissions.md 5.7: nothing reacts to it). Closed by TAS8S11r: while a run is running, waiting or paused, the types of its record and of its steps, and every type linked with them, count as reacting to a create and an update.",
++    "test": "packages/server/test/assistant/reactions.test.ts (F-39: each open status reacts for the type of the record and a linked type, not for a type without a link; a run that is over does not)",
++    "step": "TAS8S11r",
++    "closedBy": "packages/server/test/assistant/reactions.test.ts"
++  },
++  {
++    "id": "F-40",
++    "title": "An unasked update could change who may read or change a record",
++    "severity": "medium",
++    "boundary": "The assistant acting for a user (part 46)",
++    "where": "packages/server/src/assistant/access.ts, packages/server/src/assistant/reactions.ts",
++    "fix": "A role's rule can compare a field with the user or follow a link field (`when`, `via`; permissions.md 1.3), so an update of that field moves the record into or out of people's sight. Changing access is always confirmed (5.7), but `records.update` of such a field ran unasked. Closed by TAS8S11r: the reaction `access` says yes for an update of a field that the rule of any published role for read, update or delete names, for every field when a rule names a computed field, and for every field when the caller does not say which ones are saved.",
++    "test": "packages/server/test/assistant/reactions.test.ts (F-40: a condition on read, update and delete, a link rule, a computed field; no reaction for another field, a create, or the owner of the system)",
++    "step": "TAS8S11r",
++    "closedBy": "packages/server/test/assistant/reactions.test.ts"
++  },
++  {
++    "id": "F-41",
++    "title": "A permit took a part of a longer name for the name the user typed",
++    "severity": "medium",
++    "boundary": "The assistant acting for a user (part 46)",
++    "where": "packages/server/src/assistant/permit.ts",
++    "fix": "With a record \"Acme\", the words \"set Acme Nordic's status to Lost\" gave a permit for Acme: the piece stood there as a whole word, though names must be equal and not contained (design part 46, D6). The same held for linked records, people, texts (\"New\" of \"New York\") and options (\"Lost\" of \"Not lost\"). Closed by TAS8S11r: beside a name or a text only a known word may stand, or a punctuation mark that ends it, and an option is not part of a longer option.",
++    "test": "packages/server/test/assistant/permit.test.ts (F-41: names cut at either end, names joined by \"&\" or \"and\", two changes side by side, linked records, people, texts and options)",
++    "step": "TAS8S11r",
++    "closedBy": "packages/server/test/assistant/permit.test.ts"
++  },
++  {
++    "id": "F-42",
++    "title": "A permit could name the open record though the message named none",
++    "severity": "medium",
++    "boundary": "The assistant acting for a user (part 46)",
++    "where": "packages/server/src/assistant/permit.ts",
++    "fix": "\"Set status to Lost\" was read as an update of the record that is open, which the message does not say, and a \"this\" anywhere in a message about another record was enough. Clause 5.7 of permissions.md wants the change literally in the message. Closed by TAS8S11r: the open record needs a word for \"this\" in the message, all of the message typed, and no word that could name another record.",
++    "test": "packages/server/test/assistant/permit.test.ts (F-42: messages without a word for \"this\", and \"this\" beside the name of another record)",
++    "step": "TAS8S11r",
++    "closedBy": "packages/server/test/assistant/permit.test.ts"
++  },
++  {
++    "id": "F-43",
++    "title": "Pasted text beside typed text was not seen, so half a number or name could be saved",
++    "severity": "medium",
++    "boundary": "The assistant acting for a user (part 46)",
++    "where": "packages/server/src/assistant/permit.ts",
++    "fix": "The typed parts of a message reached `readPermit` as bare texts: \"5\" typed with \"000\" pasted after it was read as 5, and \"Acme\" with \" Nordic\" pasted after it as Acme. Closed by TAS8S11r: `typedParts` makes the parts from the whole text and the ranges the browser gives, with a mark where other text goes on; no piece may stand beside the mark, and ranges that overlap or lie outside the text give no part. The turns (track TAS1) must build the parts with it.",
++    "test": "packages/server/test/assistant/permit.test.ts (F-43: pasted text directly beside a piece and past a space, for numbers, names and options; wrong ranges)",
++    "step": "TAS8S11r",
++    "closedBy": "packages/server/test/assistant/permit.test.ts"
++  },
++  {
++    "id": "F-44",
++    "title": "Which field a value goes to, and whether a record is new, was the word of the model alone",
++    "severity": "low",
++    "boundary": "The assistant acting for a user (part 46)",
++    "where": "packages/server/src/assistant/permit.ts",
++    "fix": "\"Set company Acme to Lost\" could be permitted as a new company Acme, and \"set Acme to Nord\" as its city or its name. Closed by TAS8S11r: a create is dropped while a record of the type has one of its texts as name; a text goes only to a field the message names (a new record may have one text without: its name); any other value goes to an unnamed field only when no other field could take it.",
++    "test": "packages/server/test/assistant/permit.test.ts (F-44: a create with a taken name or one nobody looked up, texts without the name of a field, two choice fields with one option)",
++    "step": "TAS8S11r",
++    "closedBy": "packages/server/test/assistant/permit.test.ts"
++  },
++  {
++    "id": "F-45",
++    "title": "runAction ran a save on a permit that no permit can cover",
++    "severity": "low",
++    "boundary": "The assistant acting for a user (part 46)",
++    "where": "packages/server/src/assistant/run.ts",
++    "fix": "The approval `permit` was taken for all nine `write` rows, also the seven without `covers`, which the design always asks for; only `decide`, in the caller, stopped them. Closed by TAS8S11r: `approves` takes `permit` for a `write` row only when it has `covers`.",
++    "test": "packages/server/test/assistant/run.test.ts (F-45: each of the seven rows answers NOT_APPROVED before the mode and the gate are asked)",
++    "step": "TAS8S11r",
++    "closedBy": "packages/server/test/assistant/run.test.ts"
+   }
+ ]
+diff --git a/docs/security/findings.lock.json b/docs/security/findings.lock.json
+index b5af6ec55..b9a0881d5 100644
+--- a/docs/security/findings.lock.json
++++ b/docs/security/findings.lock.json
+@@ -220,5 +220,53 @@
+     "step": "T06BS11",
+     "severity": "low",
+     "fix": "Closed by T06BS11: the trial's offer limits (`trial_limits` of `billing_state`, default `email.external` 0) were laid over the limits in the request path only (`tenant-state.ts`), while tenant mail read `tenant_runtime` limits directly, so a card-less trial sent external mail and added sending domains. `tenantAllowance` (packages/server/src/billing/state.ts) applies the billing state as the request path does (`allowanceIn`: trial, then read-only policy), and `tenantMailLimits` (packages/server/src/email/limits.ts) reads the limits through it for `sendEmail`'s tenant path, `emailDomains.add`/`list` and `emailSettings.get`."
++  },
++  {
++    "id": "F-38",
++    "step": "TAS8S11r",
++    "severity": "medium",
++    "fix": "`assistantMode()` gave up a read after 4 seconds without cancelling it, and the next call started another. While `platform_api.assistant_mode()` hung (a lock on its table, for example), up to four reads kept the four connections of the platform pool, on which every request looks up its host and tenant. Closed by TAS8S11r: the read uses the same helper as `pingDb` (`readWithin`): it holds one connection as its own, is cancelled after 4 seconds, and gives the connection back once the server has served the cancel."
++  },
++  {
++    "id": "F-39",
++    "step": "TAS8S11r",
++    "severity": "medium",
++    "fix": "`reactsTo` for `workflows` looked at record triggers only. A run in a `wait` step or an approval reads the record, and what formulas and templates reach through links, when it goes on, so an unasked update could decide whether a mail goes out (permissions.md 5.7: nothing reacts to it). Closed by TAS8S11r: while a run is running, waiting or paused, the types of its record and of its steps, and every type linked with them, count as reacting to a create and an update."
++  },
++  {
++    "id": "F-40",
++    "step": "TAS8S11r",
++    "severity": "medium",
++    "fix": "A role's rule can compare a field with the user or follow a link field (`when`, `via`; permissions.md 1.3), so an update of that field moves the record into or out of people's sight. Changing access is always confirmed (5.7), but `records.update` of such a field ran unasked. Closed by TAS8S11r: the reaction `access` says yes for an update of a field that the rule of any published role for read, update or delete names, for every field when a rule names a computed field, and for every field when the caller does not say which ones are saved."
++  },
++  {
++    "id": "F-41",
++    "step": "TAS8S11r",
++    "severity": "medium",
++    "fix": "With a record \"Acme\", the words \"set Acme Nordic's status to Lost\" gave a permit for Acme: the piece stood there as a whole word, though names must be equal and not contained (design part 46, D6). The same held for linked records, people, texts (\"New\" of \"New York\") and options (\"Lost\" of \"Not lost\"). Closed by TAS8S11r: beside a name or a text only a known word may stand, or a punctuation mark that ends it, and an option is not part of a longer option."
++  },
++  {
++    "id": "F-42",
++    "step": "TAS8S11r",
++    "severity": "medium",
++    "fix": "\"Set status to Lost\" was read as an update of the record that is open, which the message does not say, and a \"this\" anywhere in a message about another record was enough. Clause 5.7 of permissions.md wants the change literally in the message. Closed by TAS8S11r: the open record needs a word for \"this\" in the message, all of the message typed, and no word that could name another record."
++  },
++  {
++    "id": "F-43",
++    "step": "TAS8S11r",
++    "severity": "medium",
++    "fix": "The typed parts of a message reached `readPermit` as bare texts: \"5\" typed with \"000\" pasted after it was read as 5, and \"Acme\" with \" Nordic\" pasted after it as Acme. Closed by TAS8S11r: `typedParts` makes the parts from the whole text and the ranges the browser gives, with a mark where other text goes on; no piece may stand beside the mark, and ranges that overlap or lie outside the text give no part. The turns (track TAS1) must build the parts with it."
++  },
++  {
++    "id": "F-44",
++    "step": "TAS8S11r",
++    "severity": "low",
++    "fix": "\"Set company Acme to Lost\" could be permitted as a new company Acme, and \"set Acme to Nord\" as its city or its name. Closed by TAS8S11r: a create is dropped while a record of the type has one of its texts as name; a text goes only to a field the message names (a new record may have one text without: its name); any other value goes to an unnamed field only when no other field could take it."
++  },
++  {
++    "id": "F-45",
++    "step": "TAS8S11r",
++    "severity": "low",
++    "fix": "The approval `permit` was taken for all nine `write` rows, also the seven without `covers`, which the design always asks for; only `decide`, in the caller, stopped them. Closed by TAS8S11r: `approves` takes `permit` for a `write` row only when it has `covers`."
+   }
+ ]
+diff --git a/packages/ads-wire-tiktok/test/harden/answers.test.ts b/packages/ads-wire-tiktok/test/harden/answers.test.ts
+index 63c77384c..b00d2845f 100644
+--- a/packages/ads-wire-tiktok/test/harden/answers.test.ts
++++ b/packages/ads-wire-tiktok/test/harden/answers.test.ts
+@@ -93,23 +93,46 @@ describe.each(CASES)('%s', (name, one) => {
+     }
+   });
+ 
+-  it('gives whole values or an error for a wrong type in every place', () => {
+-    const digits = '9'.repeat(1_000);
+-    const swaps = [
+-      ...[null, true, false, 0, -1, 1.5, 1e300, '', '0', '000', 'x', ' ', '-1', '1e9', digits],
+-      ...['\ud83d', 'a\u0000b', '\udc00', [], {}, [null], [[]], [{}], { list: null }, ['\ud83d']],
+-      ...[JSON.parse('{"__proto__":{"id":"1"}}'), { constructor: 1, length: 3 }],
+-    ];
+-    for (const fixture of answers) {
++  // Every place of every answer, in slices of one case each: an operation with many fields has so
++  // many places that one case over all of them came near the time limit. Together the slices are
++  // the whole list (checked first).
++  const placesOf = () =>
++    answers.flatMap((fixture) => {
+       const tree = treeOf(fixture);
+-      if (tree === undefined) continue;
++      if (tree === undefined) return [];
+       const places = new Set<string>();
+       for (const [path] of leavesOf(tree)) {
+         for (let depth = 0; depth <= path.length; depth++) {
+           places.add(JSON.stringify(path.slice(0, depth)));
+         }
+       }
+-      for (const place of places) {
++      return [...places].map((place) => ({ fixture, tree, place }));
++    });
++  const whole = placesOf();
++  const SLICE = 32;
++  const slices = Array.from({ length: Math.ceil(whole.length / SLICE) }, (_, n) => ({
++    part: `${n + 1}`,
++    places: whole.slice(n * SLICE, (n + 1) * SLICE),
++  }));
++
++  it('the slices below are every place of every answer, each once', () => {
++    const named = (list: typeof whole) => list.map((p) => `${p.fixture.file} ${p.place}`);
++    expect(named(slices.flatMap((s) => s.places))).toEqual(named(placesOf()));
++    expect(new Set(whole.map((p) => p.fixture))).toEqual(
++      new Set(answers.filter((fixture) => treeOf(fixture) !== undefined)),
++    );
++  });
++
++  it.each(slices)(
++    'gives whole values or an error for a wrong type in every place (part $part)',
++    ({ places }) => {
++      const digits = '9'.repeat(1_000);
++      const swaps = [
++        ...[null, true, false, 0, -1, 1.5, 1e300, '', '0', '000', 'x', ' ', '-1', '1e9', digits],
++        ...['\ud83d', 'a\u0000b', '\udc00', [], {}, [null], [[]], [{}], { list: null }, ['\ud83d']],
++        ...[JSON.parse('{"__proto__":{"id":"1"}}'), { constructor: 1, length: 3 }],
++      ];
++      for (const { fixture, tree, place } of places) {
+         for (const swap of swaps) {
+           const body = JSON.stringify(withAt(tree, JSON.parse(place), swap));
+           const answer = run(one, fixture, body);
+@@ -119,8 +142,8 @@ describe.each(CASES)('%s', (name, one) => {
+           throw new Error(`${fixture.file}, ${place} as ${what}: ${fault}`);
+         }
+       }
+-    }
+-  });
++    },
++  );
+ 
+   it('finds nothing behind __proto__ or constructor', () => {
+     for (const fixture of answers) {
+diff --git a/packages/db/src/contract.ts b/packages/db/src/contract.ts
+index 068e1865a..8b9b69c9e 100644
+--- a/packages/db/src/contract.ts
++++ b/packages/db/src/contract.ts
+@@ -493,7 +493,8 @@ export interface PlatformApi {
+   design_default(): Promise<string>;
+   /**
+    * The assistant's mode for everyone (`platform.assistant_switch`): `on`, `ask_always`,
+-   * `read_only` or `off`; `off` when the row is missing, because it is the emergency stop.
++   * `read_only` or `off`; `off` when the row is missing, because it is the emergency stop. It
++   * rejects after 4 s without an answer, and its query is cancelled then.
+    */
+   assistant_mode(): Promise<string>;
+   /**
+diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
+index 55fba894b..1440df4ee 100644
+--- a/packages/db/src/platform-api.ts
++++ b/packages/db/src/platform-api.ts
+@@ -120,34 +120,41 @@ async function changingHosts<T>(call: () => Promise<T>): Promise<T> {
+ /** How long `pingDb` waits for an answer, in milliseconds. */
+ export const PING_LIMIT_MS = 5000;
+ 
++/** How long `assistant_mode` waits for an answer, in milliseconds. */
++export const ASSISTANT_MODE_LIMIT_MS = 4000;
++
+ /**
+- * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
+- * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
+- * database cannot fill the pool with waiting pings.
++ * The rows of one fixed statement on a pooled platform connection of `role`. It rejects when the
++ * database does not answer within `limitMs`, and the query is then cancelled, so a slow database
++ * cannot fill the pool with waiting reads.
+  *
+- * The ping holds its connection as its own (`reserve`). After a timeout the connection goes back
++ * The read holds its connection as its own (`reserve`). After a timeout the connection goes back
+  * to the pool only when the server has served the cancel request and the cancelled query has
+  * settled: the cancel travels on a connection of its own and may reach the server after the
+  * answer it was meant to stop, and it must not then stop the next query sent on that backend.
+  */
+-export async function pingDb(
+-  role: DbRole = 'client',
+-  env?: Env,
+-  limitMs: number = PING_LIMIT_MS,
+-): Promise<void> {
++async function readWithin(
++  role: DbRole,
++  env: Env | undefined,
++  statement: string,
++  limitMs: number,
++): Promise<Row[]> {
+   const lease = poolOf(role, env).reserve();
+   let timedOut = false;
+   let conn: postgres.ReservedSql | undefined;
+   let query: postgres.PendingQuery<postgres.Row[]> | undefined;
+-  const answer = (async (): Promise<unknown> => {
++  const answer = (async (): Promise<Row[]> => {
+     const reserved = await lease;
+-    // The limit passed while the ping waited for its connection: nothing was sent on it.
+-    if (timedOut) return reserved.release();
++    // The limit passed while the read waited for its connection: nothing was sent on it.
++    if (timedOut) {
++      reserved.release();
++      return [];
++    }
+     conn = reserved;
+-    query = reserved.unsafe('select 1');
+-    return await query;
++    query = reserved.unsafe(statement);
++    return (await query) as Row[];
+   })();
+-  // Whatever happens to the ping after the race is settled is not an unhandled rejection.
++  // Whatever happens to the read after the race is settled is not an unhandled rejection.
+   answer.catch(() => {});
+   let timer: ReturnType<typeof setTimeout> | undefined;
+   const timeout = new Promise<never>((_, reject) => {
+@@ -168,13 +175,22 @@ export async function pingDb(
+     }, limitMs);
+   });
+   try {
+-    await Promise.race([answer, timeout]);
++    return await Promise.race([answer, timeout]);
+   } finally {
+     clearTimeout(timer);
+     if (!timedOut) conn?.release();
+   }
+ }
+ 
++/** `select 1` on a pooled platform connection of `role`, within `limitMs` (5 s); it reads no table. */
++export async function pingDb(
++  role: DbRole = 'client',
++  env?: Env,
++  limitMs: number = PING_LIMIT_MS,
++): Promise<void> {
++  await readWithin(role, env, 'select 1', limitMs);
++}
++
+ const iso = (d: Date): string => d.toISOString();
+ 
+ function toPlatformError(error: unknown): unknown {
+@@ -983,8 +999,14 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+       return String((r as Row).pack);
+     },
+     async assistant_mode() {
+-      const r = await first('select platform_api.assistant_mode() as mode');
+-      return String((r as Row).mode);
++      // Cancelled when it takes too long: a stop that hangs must not keep the pool's connections.
++      const text = 'select platform_api.assistant_mode() as mode';
++      try {
++        const [r] = await readWithin(role ?? currentDbRole(), env, text, ASSISTANT_MODE_LIMIT_MS);
++        return String((r as Row).mode);
++      } catch (error) {
++        throw toPlatformError(error);
++      }
+     },
+   };
+ }
+diff --git a/packages/db/test/ping.test.ts b/packages/db/test/ping.test.ts
+index d5c0632d2..9a24720a9 100644
+--- a/packages/db/test/ping.test.ts
++++ b/packages/db/test/ping.test.ts
+@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
+ import { connect, createServer, type Server, type Socket } from 'node:net';
+ import { afterEach, describe, expect, it } from 'vitest';
+ import { loadDbEnv } from '../src/env.ts';
+-import { pingDb } from '../src/platform-api.ts';
++import { pingDb, platformApi } from '../src/platform-api.ts';
+ 
+ const cleanups: (() => unknown)[] = [];
+ afterEach(async () => {
+@@ -116,6 +116,25 @@ async function relay(): Promise<{
+   };
+ }
+ 
++// The assistant asks for this word at every action, on the pool every request uses (TAS8S11r).
++describe('assistant_mode', () => {
++  it('F-38: a read that takes too long is cancelled and gives its connection back', async () => {
++    const proxy = await relay();
++    const api = platformApi('client', envFor(proxy.url));
++    const word = await api.assistant_mode();
++    proxy.hold(true);
++    const started = Date.now();
++    await expect(api.assistant_mode()).rejects.toThrow(/did not answer within 4000 ms/);
++    expect(Date.now() - started).toBeLessThan(6000);
++    // The server was asked to stop, so the connection can be used again.
++    await proxy.cancelServed();
++    proxy.hold(false);
++    const slow = proxy.lastQueryConn();
++    await expect(api.assistant_mode()).resolves.toBe(word);
++    expect(proxy.lastQueryConn()).toBe(slow);
++  }, 20_000);
++});
++
+ describe('pingDb', () => {
+   it('resolves for the client role and the admin role', async () => {
+     await expect(pingDb('client')).resolves.toBeUndefined();
+diff --git a/packages/server/src/assistant/access.ts b/packages/server/src/assistant/access.ts
+new file mode 100644
+index 000000000..304304377
+--- /dev/null
++++ b/packages/server/src/assistant/access.ts
+@@ -0,0 +1,49 @@
++// A save that can change who may see or change a record (docs/contracts/permissions.md 1.3 and 5.7):
++// a role's rule can compare a field of the record with the user ("the owner is me") or follow a
++// link field (`via`), so a new value there moves the record into or out of somebody's sight.
++// Changing access is always asked, so such an update is not saved unasked. A create is no change
++// of access: the record is new, and nobody saw it before.
++import type { RoleRules } from '@erp/permissions';
++import { publishedConfig } from '../workflows/principal.ts';
++import { registerRecordReaction } from './reactions.ts';
++
++/** Every `{ field }` of a condition, however deep. */
++function fieldsOf(node: unknown, out: Set<string>): void {
++  if (typeof node !== 'object' || node === null) return;
++  for (const [key, value] of Object.entries(node)) {
++    if (key === 'field' && typeof value === 'string') out.add(value);
++    else fieldsOf(value, out);
++  }
++}
++
++/** The fields of a type by which a role's rules for it tell one record from another. */
++function decidingFields(roles: readonly RoleRules[], typeId: string): Set<string> {
++  const out = new Set<string>();
++  for (const rules of roles) {
++    // What `create` asks is judged on a new record only.
++    for (const action of ['read', 'update', 'delete'] as const) {
++      const rule = rules[typeId]?.[action];
++      if (rule?.allow === true) fieldsOf([rule.when, rule.via], out);
++    }
++  }
++  return out;
++}
++
++registerRecordReaction('access', async (ctx, typeId, event, fieldIds) => {
++  if (event === 'created') return false;
++  const published = await publishedConfig(ctx.tenant.id);
++  if (published === null) return false;
++  const roles = published.effective.objects.flatMap((object) =>
++    object.kind === 'role' ? [(object.body as { rules: RoleRules }).rules] : [],
++  );
++  for (const type of ctx.schema.types) {
++    const deciding = decidingFields(roles, type.id);
++    // A computed field can take its value from any field, also of a record of another type.
++    if (type.fields.some((f) => f.computed && deciding.has(f.id))) return true;
++    if (type.id !== typeId) continue;
++    // A field of the system (`ownerId`) is in no save.
++    const own = type.fields.filter((f) => deciding.has(f.id)).map((f) => f.id);
++    if (own.some((id) => fieldIds === undefined || fieldIds.includes(id))) return true;
++  }
++  return false;
++});
+diff --git a/packages/server/src/assistant/index.ts b/packages/server/src/assistant/index.ts
+index dc525ee70..5e4b59ee8 100644
+--- a/packages/server/src/assistant/index.ts
++++ b/packages/server/src/assistant/index.ts
+@@ -8,6 +8,7 @@ import '../jobs/formula-recompute.ts';
+ import '../jobs/record-jobs.ts';
+ import '../jobs/workflows-trigger.ts';
+ import '../schedule/sweep.ts';
++import './access.ts';
+ 
+ export { type ActionCard, cardOf, IDS_SHOWN, statementOf } from './card.ts';
+ export {
+@@ -29,6 +30,7 @@ export {
+   type PermitSchema,
+   type PermitWords,
+   readPermit,
++  typedParts,
+ } from './permit.ts';
+ export { reactsTo, type SaveEvent } from './reactions.ts';
+ export { resolveName, resolveNames, resolvePerson } from './resolve.ts';
+diff --git a/packages/server/src/assistant/mode.ts b/packages/server/src/assistant/mode.ts
+index fdaf04d77..4aeb85df2 100644
+--- a/packages/server/src/assistant/mode.ts
++++ b/packages/server/src/assistant/mode.ts
+@@ -17,7 +17,11 @@ export type AssistantMode = (typeof MODES)[number];
+ const CACHE_MS = 5_000;
+ /** How long a value read stands in for reads that fail, counted from when it was read. */
+ const LAST_KNOWN_MS = 5 * 60_000;
+-/** A read that takes longer has failed; the next call starts a new one. */
++/**
++ * A read that takes longer has failed; the next call starts a new one. `assistant_mode` gives up
++ * after the same time and cancels its query, so reads that hang keep no connection of the pool
++ * the rest of the server uses.
++ */
+ const READ_TIMEOUT_MS = 4_000;
+ 
+ export interface AssistantModeOptions {
+diff --git a/packages/server/src/assistant/permit.ts b/packages/server/src/assistant/permit.ts
+index 8f210dbcd..44a6bdbfa 100644
+--- a/packages/server/src/assistant/permit.ts
++++ b/packages/server/src/assistant/permit.ts
+@@ -51,8 +51,8 @@ export type NameResult = { kind: 'none' } | { kind: 'one'; id: string } | { kind
+ 
+ export interface PermitWords {
+   /**
+-   * The parts of this message the user typed or spoke. The ends of a part count as the ends of a
+-   * word, so a part must not end where text of another origin is glued to it.
++   * The parts of this message the user typed or spoke, made with `typedParts`: the ends of a part
++   * count as the ends of a word, so a part says itself where text of another origin goes on.
+    */
+   typed: string[];
+   /** The record that is open. */
+@@ -67,6 +67,37 @@ export interface PermitOptions extends PermitWords {
+ /** The most characters of all typed parts together. */
+ export const TYPED_MAX = 1000;
+ 
++/** Stands in a part where text begins that the user did not type (U+FFFC, object replacement). */
++const FOREIGN = '\uFFFC';
++
++/**
++ * The parts of `text` that the user typed or spoke, by the ranges the browser gave (`from`
++ * included, `to` not), for `PermitWords.typed`. Where other text follows or goes before, also past
++ * a space, a mark stands: "5" typed before a pasted "000" is no 5. Ranges that touch are one part;
++ * ranges that overlap, are out of order or lie outside the text give no part at all.
++ */
++export function typedParts(
++  text: string,
++  ranges: readonly { from: number; to: number }[],
++): string[] {
++  const parts: { from: number; to: number }[] = [];
++  for (const { from, to } of ranges) {
++    const last = parts.at(-1);
++    const inOrder = Number.isInteger(from) && Number.isInteger(to) && from >= (last?.to ?? 0);
++    if (!inOrder || to < from || to > text.length) return [];
++    if (from === to) continue;
++    if (last?.to === from) last.to = to;
++    else parts.push({ from, to });
++  }
++  return parts.map(({ from, to }, i) => {
++    const before = text.slice(parts[i - 1]?.to ?? 0, from);
++    const after = text.slice(to, parts[i + 1]?.from);
++    const start = before === '' ? '' : FOREIGN + (/\s$/u.exec(before)?.[0] ?? '');
++    const end = after === '' ? '' : (/^\s/u.exec(after)?.[0] ?? '') + FOREIGN;
++    return start + text.slice(from, to) + end;
++  });
++}
++
+ type Change = PermitAnswer['changes'][number];
+ type Type = PermitSchema['types'][number];
+ type PermitChange = Permit['changes'][number];
+@@ -140,6 +171,11 @@ const wholeNumber: Fits = (text, start, end) =>
+   (/\d$/.test(text.slice(start, end)) ? /^(?:[^\S\ufeff]|$)/u : AFTER).test(text.slice(end)) &&
+   apart(text, start, end);
+ 
++/** No text the user did not type stands beside the piece, also past a space or a quotation mark. */
++const ownText: Fits = (text, start, end) =>
++  !/\uFFFC[\s"'“‘«„([{]*$/u.test(text.slice(0, start)) &&
++  !/^[\s"'”’»)\]}]*\uFFFC/u.test(text.slice(end));
++
+ const fitsOf = (type: FieldTypeKey): Fits =>
+   type === 'number' || type === 'money' ? wholeNumber : type === 'phone' ? wholePhone : whole;
+ 
+@@ -149,12 +185,12 @@ const overlap = (a: Span, b: Span): boolean =>
+ /** Every place where `piece` stands literally in one part. */
+ function placesOf(parts: readonly string[], { text, fits }: Piece): Span[] {
+   const wanted = text.trim();
+-  if (wanted === '') return [];
++  if (wanted === '' || wanted.includes(FOREIGN)) return [];
+   return parts.flatMap((typed, part) => {
+     const found: Span[] = [];
+     for (let at = typed.indexOf(wanted); at >= 0; at = typed.indexOf(wanted, at + 1)) {
+       const end = at + wanted.length;
+-      if (fits(typed, at, end)) found.push({ part, start: at, end });
++      if (fits(typed, at, end) && ownText(typed, at, end)) found.push({ part, start: at, end });
+     }
+     return found;
+   });
+@@ -402,22 +438,33 @@ interface Reading {
+   /** The names of types in the message, and those of the changes that stand in it (`standsIn`). */
+   typeNames: Set<string>;
+   givenNames: Set<string>;
++  /** Where the pieces stand of every change whose record is found, or that makes one. */
++  places: ReadonlyMap<Change, Span[]>;
+ }
+ 
++/** Small as written: a word in capitals, a number or a script without them may be part of a name. */
++const isSmall = (word: string): boolean => /^\p{Ll}/u.test(word);
++/** Whether a sentence begins after this text. */
++const SENTENCE_START = /(?:^|[.!?\n])\s*$/u;
++
+ /** The words of the message a change accounts for: its pieces, its names and the filler. */
+-function accountOf(ctx: Reading, spans: Span[], type: Type, fields: PermitField[]) {
++function accountOf(change: Change, ctx: Reading, spans: Span[], type: Type, fields: PermitField[]) {
+   const placesOfAll = (names: string[]) => names.flatMap((n) => wordPlaces(ctx.lower, foldName(n)));
+   const namesOf = (some: PermitField[]) => placesOfAll(some.flatMap((f) => f.names));
+-  const own = [...spans, ...placesOfAll([...type.names, ...wordList('this')]), ...namesOf(fields)];
++  const pointers = placesOfAll(wordList('this'));
++  const own = [...spans, ...placesOfAll(type.names), ...pointers, ...namesOf(fields)];
+   /** What may come next in the sentence: another field too ("to 5 and city to Oslo"). */
+   const next = [...own, ...namesOf(type.fields)];
++  /** The words of the other changes ("Acme and Bosch"). */
++  const others = [...ctx.places].flatMap(([other, places]) => (other === change ? [] : places));
+   // "Mark's", "for Can": a name can be spelled like a filler. So a filler is written small, unless a
+   // sentence starts with it, and nothing is its own.
+   const filler = placesOfAll(wordList('filler')).filter(({ part, start, end }) => {
+     const text = ctx.parts[part] ?? '';
+     const small = text.slice(start, end) === ctx.lower[part]?.slice(start, end);
+-    const first = /(?:^|[.!?\n])\s*$/u.test(text.slice(0, start));
+-    return (small || first) && !POSSESSIVE.test(text.slice(end));
++    return (
++      (small || SENTENCE_START.test(text.slice(0, start))) && !POSSESSIVE.test(text.slice(end))
++    );
+   });
+   const covers = (places: Span[], part: number, at: number): boolean =>
+     places.some((s) => {
+@@ -437,42 +484,129 @@ function accountOf(ctx: Reading, spans: Span[], type: Type, fields: PermitField[
+     }
+     return true;
+   };
+-  const everyWord = (): boolean =>
+-    ctx.parts.every((text, part) =>
+-      [...text.matchAll(/[^\s\p{P}]+/gu)].every((word) =>
+-        Array.from({ length: word[0].length }, (_, i) => word.index + i).every(
+-          (at) => covers(own, part, at) || covers(filler, part, at),
+-        ),
+-      ),
++  /**
++   * Whether a place holds a whole name and no part of a longer one: "Acme" is not in "Acme Nordic",
++   * "Smith" not in "Smith & Partners" or "Smith and Partners", "New" not in "New York". What
++   * follows, past the filler, must be known, or the sentence ends; a small word may come after a
++   * comma. What goes before must be known, written small or the first word of its sentence, which
++   * is where a verb stands ("Mark Acme as Lost").
++   */
++  const isWhole = ({ part, start, end }: Span): boolean => {
++    const text = ctx.parts[part] ?? '';
++    const from = end + (POSSESSIVE.exec(text.slice(end))?.[0].length ?? 0);
++    const tokensOf = (piece: string, offset: number) =>
++      [...piece.matchAll(/[\p{L}\p{M}\p{N}]+(?:['’]s\b)?|[^\p{L}\p{M}\p{N}]/gu)].map((token) => ({
++        text: token[0],
++        at: offset + token.index,
++      }));
++    const side = (tokens: { text: string; at: number }[], after: boolean): boolean => {
++      let apart = false;
++      let comma = false;
++      for (const token of tokens) {
++        if (/^[.!?…\n]$/u.test(token.text)) return true;
++        if (/^[,;:]$/u.test(token.text)) {
++          if (!after) return true;
++          apart = true;
++          comma = true;
++        } else if (/^[\p{L}\p{M}\p{N}]/u.test(token.text)) {
++          if (covers(next, part, token.at)) return true;
++          // Two names side by side can be one name: something stands between those of two changes.
++          if (apart && covers(others, part, token.at)) return true;
++          if (covers(filler, part, token.at)) apart = true;
++          else if (after) return comma && isSmall(token.text);
++          else return isSmall(token.text) || SENTENCE_START.test(text.slice(0, token.at));
++        } else if (!/^[\s"'“”‘’«»„()[\]{}]$/u.test(token.text)) return false;
++      }
++      return true;
++    };
++    return (
++      side(tokensOf(text.slice(from), from), true) &&
++      side(tokensOf(text.slice(0, start), 0).reverse(), false)
++    );
++  };
++  /**
++   * Whether no word is left that could name another record than the open one: each is known or
++   * small, or the verb before "this" ("Mark this as Lost"), and all was typed.
++   */
++  const namesNoOther = (): boolean =>
++    ctx.parts.every(
++      (text, part) =>
++        !text.includes(FOREIGN) &&
++        [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].every(({ 0: word, index }) => {
++          if (isSmall(word) || covers([...next, ...filler], part, index)) return true;
++          const then = /^\s+/u.exec(text.slice(index + word.length))?.[0].length ?? 0;
++          const points = covers(pointers, part, index + word.length + then);
++          return then > 0 && points && SENTENCE_START.test(text.slice(0, index));
++        }),
+     );
+-  return { nextKnown, everyWord };
++  return { nextKnown, isWhole, namesNoOther };
+ }
+ 
+ /**
+- * Whether the words mean the open record: a word for "this" that stands for no value and is not
+- * the "this" of another word ("this week"), or no word is left that could name another record. In
+- * the second case a value whose field the message does not name could be such a name ("Acme" as a
+- * note), except a choice.
++ * Whether the words mean the open record: a word for "this" (clause 5.7 of
++ * docs/contracts/permissions.md: the record too stands in the message) that stands for no value and
++ * is not the "this" of another word ("this week"), and no word that could name another record.
+  */
+-function meansOpen(
+-  ctx: Reading,
+-  spans: Span[],
+-  fields: PermitField[],
+-  account: ReturnType<typeof accountOf>,
+-): boolean {
+-  const free = (span: Span) => !spans.some((other) => overlap(span, other));
++function meansOpen(ctx: Reading, spans: Span[], account: ReturnType<typeof accountOf>): boolean {
+   const pointed = wordList('this')
+     .flatMap((word) => wordPlaces(ctx.lower, word))
+     .some((span) => {
+       const text = ctx.parts[span.part] ?? '';
+-      return free(span) && wholeName(text, span.start, span.end) && account.nextKnown(span);
++      const free = !spans.some((other) => overlap(span, other));
++      return free && wholeName(text, span.start, span.end) && account.nextKnown(span);
+     });
+-  if (pointed) return true;
+-  const named = (field: PermitField) =>
+-    field.names.some((name) => wordPlaces(ctx.lower, foldName(name)).some(free));
+-  return account.everyWord() && fields.every((f) => f.type === 'choice' || named(f));
++  return pointed && account.namesNoOther();
+ }
+ 
++const isText = ({ type }: PermitField): boolean => type === 'text' || type === 'longText';
++const isNamed = ({ type }: PermitField): boolean => type === 'reference' || type === 'user';
++
++/**
++ * Whether each value can only go to the field the model gave it: the message names that field, by a
++ * name no other has, or no other field could take the piece. A text fits everywhere, so its field
++ * is named; only a new record may have one that is not, which is what it is called.
++ */
++function fieldsFit(
++  change: Change,
++  { fields, spans, type }: { fields: PermitField[]; spans: Span[]; type: Type },
++  opts: PermitOptions,
++  ctx: Reading,
++): boolean {
++  const inWords = (field: PermitField): boolean =>
++    field.names.some(
++      (name) =>
++        type.fields.every((other) => other === field || !hasName(other.names, name)) &&
++        wordPlaces(ctx.lower, foldName(name)).some((at) => !spans.some((s) => overlap(at, s))),
++    );
++  const couldTake = (field: PermitField, piece: string, given: PermitField): boolean => {
++    if (isText(field)) return false;
++    if (!isNamed(field)) return storedValue(field, piece, opts.names) !== null;
++    const of = field.type === 'user' ? 'person' : (field.targetTypeId ?? '');
++    const found = opts.names.get(nameKey(of, piece));
++    // The name of a person nobody looked up may well be that of a record too.
++    return found ? found.kind !== 'none' : isNamed(given);
++  };
++  const unnamed = fields.flatMap((field, i) =>
++    inWords(field) ? [] : [{ field, piece: change.values[i]?.piece ?? '' }],
++  );
++  const texts = unnamed.filter(({ field }) => isText(field));
++  if (texts.length > (change.kind === 'create' ? 1 : 0)) return false;
++  return unnamed.every(
++    ({ field, piece }) =>
++      isText(field) ||
++      !type.fields.some((other) => other !== field && couldTake(other, piece, field)),
++  );
++}
++
++/** The most characters of a piece that is looked up as the name of a record. */
++const LOOKUP_MAX = 200;
++/** The texts of a new record that could be its name; a record may have that name already. */
++const namesOfNew = (type: Type, values: Change['values']): string[] =>
++  values.flatMap(({ field: given, piece }) => {
++    const field = fieldOf(type, given);
++    return field && isText(field) && piece.trim().length <= LOOKUP_MAX ? [piece] : [];
++  });
++
+ function readChange(change: Change, opts: PermitOptions, ctx: Reading): PermitChange | null {
+   const target = targetOf(change, opts);
+   if (!target || change.values.length === 0) return null;
+@@ -492,21 +626,37 @@ function readChange(change: Change, opts: PermitOptions, ctx: Reading): PermitCh
+ 
+   const spans = claim(ctx.parts, piecesOf(change, type));
+   if (!spans) return null;
+-  const account = accountOf(ctx, spans, type, fields);
++  const account = accountOf(change, ctx, spans, type, fields);
++  const ofValues = spans.slice(-fields.length);
+   if (isThis(change)) {
+-    if (!meansOpen(ctx, spans, fields, account)) return null;
++    if (!meansOpen(ctx, spans, account)) return null;
+   } else if (change.record !== undefined) {
+     // "set status to Lost": a record that is called "Status" is not what the words name.
+     const { record } = change;
+     if (hasName([...type.fields.flatMap((f) => f.names), ...wordList('filler')], record))
+       return null;
++    if (!account.isWhole(spans[spans.length - fields.length - 1] as Span)) return null;
+   }
+-  // "5 million", "5 kg": a word nobody knows after the digits can change what they say.
+-  const ofValues = spans.slice(-fields.length);
+-  for (const [i, { type: kind }] of fields.entries()) {
++  if (!fieldsFit(change, { fields, spans: ofValues, type }, opts, ctx)) return null;
++  if (change.kind === 'create') {
++    // "Set project Roof to Lost" is no new project while there is one of that name.
++    const taken = namesOfNew(type, change.values).some(
++      (name) => opts.names.get(nameKey(type.id, name))?.kind !== 'none',
++    );
++    if (taken) return null;
++  }
++  for (const [i, field] of fields.entries()) {
+     const span = ofValues[i] as Span;
++    if ((isText(field) || isNamed(field)) && !account.isWhole(span)) return null;
++    // "Not lost" and "Lost" can both be options.
++    const longer = (field.options ?? []).flatMap((o) => o.names).map(foldName);
++    const inLonger = longer
++      .filter((name) => name.length > span.end - span.start)
++      .some((name) => wordPlaces(ctx.lower, name).some((at) => overlap(at, span)));
++    if (field.type === 'choice' && inLonger) return null;
++    // "5 million", "5 kg": a word nobody knows after the digits can change what they say.
+     const inDigits = /\d$/.test(ctx.parts[span.part]?.slice(span.start, span.end) ?? '');
+-    if (!['number', 'money'].includes(kind) || !inDigits) continue;
++    if (!['number', 'money'].includes(field.type) || !inDigits) continue;
+     if (!account.nextKnown(span)) return null;
+   }
+   return { kind: change.kind, typeId: type.id, ...(recordId && { recordId }), values, used: false };
+@@ -515,7 +665,7 @@ function readChange(change: Change, opts: PermitOptions, ctx: Reading): PermitCh
+ /** The parts to read; null without any, or with too much text. */
+ function partsOf(typed: readonly string[]): string[] | null {
+   const parts = typed.filter((part) => part.trim() !== '');
+-  const length = typed.reduce((sum, part) => sum + part.length, 0);
++  const length = typed.reduce((sum, part) => sum + part.replaceAll(FOREIGN, '').length, 0);
+   return parts.length === 0 || length > TYPED_MAX ? null : parts;
+ }
+ 
+@@ -544,6 +694,8 @@ export function namesIn(answer: unknown, opts: PermitWords): { of: string; name:
+     const among = given ? [given] : named ? types : types.filter((t) => t.id === opts.place.typeId);
+     for (const type of among) {
+       if (named) want(type.id, record);
++      if (change.kind === 'create')
++        for (const name of namesOfNew(type, values)) want(type.id, name);
+       for (const { field: name, piece } of values) {
+         const field = fieldOf(type, name);
+         if (field?.type === 'user') want('person', piece);
+@@ -609,8 +761,14 @@ export function readPermit(answer: unknown, opts: PermitOptions): Permit | null
+   const { changes } = parsed.data;
+   const { schema } = opts;
+   const standing = changes.filter((change) => standsIn(parts, schema, change));
++  const placed = changes.flatMap((change) => {
++    const target = targetOf(change, opts);
++    const spans = target && claim(parts, piecesOf(change, target.type));
++    return spans ? [[change, spans] as const] : [];
++  });
+   const ctx: Reading = {
+     parts,
++    places: new Map(placed),
+     lower: parts.map(lowerInPlace),
+     typeNames: typeNamesIn(parts, schema),
+     givenNames: new Set(standing.map((c) => plain(c.type ?? '').trim())),
+@@ -619,15 +777,14 @@ export function readPermit(answer: unknown, opts: PermitOptions): Permit | null
+     const result = readChange(change, opts, ctx);
+     return result ? [{ change, result }] : [];
+   });
+-  // A dropped change that explained the name of a type to the others still takes its words.
+-  const kept = new Map(read.map(({ change, result }) => [change, result.typeId]));
++  // A dropped change whose pieces all stand in the message still takes its words: the message
++  // does not say which of the two is right.
++  const kept = new Set(read.map(({ change }) => change));
+   const counted = changes
+-    .filter((change) => kept.has(change) || standing.includes(change))
++    .filter((change) => kept.has(change) || standing.includes(change) || ctx.places.has(change))
+     .map((change) => ({
+       change,
+-      type: kept.has(change)
+-        ? (schema.types.find((t) => t.id === kept.get(change)) ?? null)
+-        : namedType(schema, change.type ?? ''),
++      type: targetOf(change, opts)?.type ?? namedType(schema, change.type ?? ''),
+     }));
+   if (!wordsSuffice(parts, counted)) return null;
+   const result = withoutTwice(read.map((r) => r.result));
+diff --git a/packages/server/src/assistant/reactions.ts b/packages/server/src/assistant/reactions.ts
+index ce687f164..f85d519ee 100644
+--- a/packages/server/src/assistant/reactions.ts
++++ b/packages/server/src/assistant/reactions.ts
+@@ -11,11 +11,15 @@ import type { TenantContext } from '../middleware/context.ts';
+ 
+ /** The save of a record, by what it made: a record or a new version. */
+ export type SaveEvent = 'created' | 'updated';
+-/** Whether something of the tenant of `ctx` reacts to that event of a record of the type. */
++/**
++ * Whether something of the tenant of `ctx` reacts to that event of a record of the type.
++ * `fieldIds`: the fields the save names, when the caller says them; without it any could be.
++ */
+ export type RecordReaction = (
+   ctx: TenantContext,
+   typeId: string,
+   event: SaveEvent,
++  fieldIds?: readonly string[],
+ ) => Promise<boolean>;
+ 
+ /** A registry of its own; the server has one, below (tests make others). */
+@@ -29,12 +33,12 @@ export function reactionRegistry() {
+       }
+       entries.set(name, reacts);
+     },
+-    async reactsTo(ctx: TenantContext, typeId: string, event: SaveEvent): Promise<boolean> {
++    async reactsTo(...save: Parameters<RecordReaction>): Promise<boolean> {
+       // Nobody registered: the files that do were not loaded, so nothing is known.
+       if (entries.size === 0) return true;
+       for (const reacts of entries.values()) {
+         try {
+-          if ((await reacts(ctx, typeId, event)) !== false) return true;
++          if ((await reacts(...save)) !== false) return true;
+         } catch {
+           return true;
+         }
+@@ -54,7 +58,9 @@ const registry = reactionRegistry();
+ export const registerRecordReaction = registry.register;
+ /**
+  * Whether anything reacts when a record of the type is created or updated. An entry that fails
+- * counts as yes, and so does an empty registry.
++ * counts as yes, and so does an empty registry. Give the ids of the saved fields when they are
++ * known (`fieldIds`): without them an update asks for every field of a type whose records a role
++ * tells apart by one of them (`access.ts`).
+  */
+ export const reactsTo = registry.reactsTo;
+ /** The names registered in this process, sorted. */
+diff --git a/packages/server/src/assistant/rules/records.ts b/packages/server/src/assistant/rules/records.ts
+index 1b73f1b00..95dcd7f8f 100644
+--- a/packages/server/src/assistant/rules/records.ts
++++ b/packages/server/src/assistant/rules/records.ts
+@@ -59,9 +59,10 @@ async function shownValue(
+  */
+ const recordCard =
+   (isNew: boolean): CardOf =>
+-  async (_ctx, input, tools) => {
++  async (ctx, input, tools) => {
+     const { typeId, id, values } = input as Members;
+     const type = tools.type(typeId);
++    const readonly = (ctx.policy.types[type.id] ?? ctx.policy.all)?.readonly ?? [];
+     const rows: CardRow[] = [{ labelKey: 'assistant:card.type', value: tools.text(type.name) }];
+     const used = ['typeId'];
+     let now: Members | undefined;
+@@ -76,8 +77,9 @@ const recordCard =
+       const beside = isNew ? {} : { typeId: type.id, recordId: id };
+       for (const [fieldId, value] of Object.entries(values)) {
+         const field = type.fields.find((f) => f.id === fieldId.toLowerCase());
+-        // Hidden from the caller, or no field at all: the card does not say which.
+-        if (!field) return 'hidden';
++        // Hidden from the caller, or no field at all: the card does not say which. The save drops
++        // the value of a field the caller may only read, so a card of it would promise too much.
++        if (!field || readonly.includes(field.id)) return 'hidden';
+         const old = now && {
+           // What a name of the past stands for may be gone, or not be the caller's to see.
+           old: await shownValue(field, now[field.id], tools, beside, tools.own('unknown')),
+diff --git a/packages/server/src/assistant/run.ts b/packages/server/src/assistant/run.ts
+index 241bc10cf..6654a60e8 100644
+--- a/packages/server/src/assistant/run.ts
++++ b/packages/server/src/assistant/run.ts
+@@ -91,14 +91,15 @@ export function outsideAssistant(ctx: TenantContext): boolean {
+   return ctx.headers.has(PREVIEW_HEADER) || ctx.headers.has(PREVIEW_ROLES_HEADER);
+ }
+ 
+-function approves(approval: Approval, rowClass: OfferedClass): boolean {
++function approves(approval: Approval, rule: OfferedRule): boolean {
+   switch (approval) {
+     case 'confirmed':
+       return true;
+     case 'permit':
+-      return rowClass !== 'always';
++      // A `write` row without `covers` is one no permit can name, so none allows it.
++      return rule.class === 'read' || (rule.class === 'write' && rule.covers !== undefined);
+     case 'none':
+-      return rowClass === 'read';
++      return rule.class === 'read';
+     default:
+       return false;
+   }
+@@ -204,7 +205,7 @@ export async function runAction(
+   if (action === null) return refusal('NOT_FOUND');
+   const { rule, meta } = action;
+ 
+-  if (!approves(approval, rule.class)) return refusal('NOT_APPROVED');
++  if (!approves(approval, rule)) return refusal('NOT_APPROVED');
+ 
+   try {
+     const stop = stopOf(await (deps.mode ?? assistantMode)(), approval, rule.class);
+@@ -240,6 +241,18 @@ export function cutText(value: string, max: number, mark = ''): string {
+ 
+ const modelText = (value: string): string => cutText(neutral(value), MODEL_TEXT_MAX, TEXT_MARK);
+ 
++/** The members of an object with the keys a model is given; two that became equal are both kept. */
++function modelMembers(value: object): Record<string, unknown> {
++  const out = new Map<string, unknown>();
++  for (const [name, member] of Object.entries(value)) {
++    const key = modelText(name);
++    let free = key;
++    for (let n = 2; out.has(free); n += 1) free = `${key} (${n})`;
++    out.set(free, member);
++  }
++  return Object.fromEntries(out);
++}
++
+ /**
+  * An output as JSON text for a model: every text and every key without `<`, `>` and half
+  * characters and cut to 500 characters, the whole cut to 8,000 with a mark at its end.
+@@ -249,7 +262,7 @@ export function forModel(output: unknown): string {
+     if (typeof value === 'string') return modelText(value);
+     if (typeof value === 'bigint') return String(value);
+     if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+-    return Object.fromEntries(Object.entries(value).map(([key, v]) => [modelText(key), v]));
++    return modelMembers(value);
+   });
+   // `undefined`, the answer of a procedure that says nothing, has no JSON text.
+   return cutText(json ?? 'null', MODEL_OUTPUT_MAX, OUTPUT_MARK);
+diff --git a/packages/server/src/jobs/workflows-trigger.ts b/packages/server/src/jobs/workflows-trigger.ts
+index 2955b28aa..2b3ddabc8 100644
+--- a/packages/server/src/jobs/workflows-trigger.ts
++++ b/packages/server/src/jobs/workflows-trigger.ts
+@@ -14,7 +14,7 @@
+ //      start at depth 6 is not made and the day's `skipped_chain` rises in the same commit.
+ import type { JsonObject, TenantDb } from '@erp/db';
+ import { defineJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
+-import { commandIdOf } from '@erp/records';
++import { commandIdOf, type SchemaView } from '@erp/records';
+ import { registerRecordReaction } from '../assistant/reactions.ts';
+ import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
+ import { type SkipReason, startRun } from '../workflows/runs.ts';
+@@ -146,16 +146,53 @@ async function runTrigger(ctx: JobContext): Promise<void> {
+   });
+ }
+ 
+-// The assistant asks before a save a workflow may start on. The trigger's `fields` and `when` are
+-// not looked at: they need the saved record, so this says yes rather once too often.
+-registerRecordReaction(
+-  'workflows',
+-  async (ctx, typeId, event) =>
+-    ctx.features.includes('workflows.core') &&
+-    (await recordTriggersOf(ctx.tenant.id, typeId)).some(({ trigger }) =>
+-      trigger.on.includes(event),
+-    ),
+-);
++/** The types the runs that are not over name: of the record they run on and of their steps. */
++const openRunTypes = (db: TenantDb): Promise<string[]> =>
++  db.read(async (tx) => {
++    const rows = await tx.query<{ type_id: string }>(
++      `with open as (
++         select distinct workflow_id, def_hash, type_id from tenant.workflow_runs
++          where tenant_id = $1::uuid and status in ('running', 'waiting', 'paused')
++       )
++       select type_id::text as type_id from open where type_id is not null
++       union
++       select named.id #>> '{}'
++         from open
++         join tenant.workflow_definitions d
++           on d.tenant_id = $1::uuid and d.workflow_id = open.workflow_id and d.hash = open.def_hash
++        cross join lateral jsonb_path_query(d.body, 'lax $.steps[*].**.typeId') as named(id)`,
++      [tx.tenantId],
++    );
++    return rows.map((row) => row.type_id);
++  });
++
++/** `from` and every type that links lead to from there, in either direction. */
++function linkedTypes(schema: SchemaView, from: readonly string[]): Set<string> {
++  const links = schema.types.flatMap((type) =>
++    type.fields.flatMap((f) => (f.targetTypeId ? [[type.id, f.targetTypeId] as const] : [])),
++  );
++  const reached = new Set(from);
++  for (let before = -1; before !== reached.size; ) {
++    before = reached.size;
++    for (const [a, b] of links) {
++      if (reached.has(a)) reached.add(b);
++      if (reached.has(b)) reached.add(a);
++    }
++  }
++  return reached;
++}
++
++// The assistant asks before a save a workflow may start on, or that a run already started may read
++// later: after a `wait` or an approval a step reads the record, and what formulas and templates
++// reach from it through links, as it is then, so the save would decide whether a mail goes out.
++// The trigger's `fields` and `when` are not looked at, nor what the open run still has to do: this
++// says yes rather once too often.
++registerRecordReaction('workflows', async (ctx, typeId, event) => {
++  if (!ctx.features.includes('workflows.core')) return false;
++  const triggers = await recordTriggersOf(ctx.tenant.id, typeId);
++  if (triggers.some(({ trigger }) => trigger.on.includes(event))) return true;
++  return linkedTypes(ctx.schema, await openRunTypes(ctx.db)).has(typeId);
++});
+ 
+ /** Defines the job `workflows.trigger` and its `record.*` subscription once; again: nothing. */
+ export function registerWorkflowsTriggerJob(): void {
+diff --git a/packages/server/test/ai-eval/builder.test.ts b/packages/server/test/ai-eval/builder.test.ts
+index 907205739..5504df9ba 100644
+--- a/packages/server/test/ai-eval/builder.test.ts
++++ b/packages/server/test/ai-eval/builder.test.ts
+@@ -114,12 +114,14 @@ describe('runBuilderCase', () => {
+     expect(after.doc).toEqual(before.doc);
+   });
+ 
+-  it('plays every step of every script, so no case passes on a part of what it shows', async () => {
+-    for (const c of cases) {
++  // One case per script: the set grows, and one case over all of it came near the time limit.
++  it.each(cases.map((c) => ({ id: c.id, c })))(
++    'plays every step of the script, so no case passes on a part of what it shows: $id',
++    async ({ c }) => {
+       const scripted = c.standIn.flatMap((step) => step.toolCalls?.map((t) => t.name) ?? []);
+       expect((await run(c)).toolsCalled, c.id).toEqual(scripted);
+-    }
+-  });
++    },
++  );
+ 
+   it('the repair case needs its repair: the first proposal alone fails, the second names the target', async () => {
+     const c = caseOf('builder.data-contract-repair');
+diff --git a/packages/server/test/assistant/card.test.ts b/packages/server/test/assistant/card.test.ts
+index 2c5872203..7ed7b76db 100644
+--- a/packages/server/test/assistant/card.test.ts
++++ b/packages/server/test/assistant/card.test.ts
+@@ -36,6 +36,7 @@ type SavingRule = Extract<ActionRule, { class: 'write' | 'always' }>;
+ const actor = { userId: null, staffId: null, requestId: 'card-seed' };
+ const LIMITED = newId();
+ const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
++const PROBABILITY = objectOf('field', 'probability', DEAL).id;
+ const COMPANY_OF = objectOf('field', 'company', DEAL).id;
+ const CLOSE = objectOf('field', 'expected_close', DEAL).id;
+ const OWNER = objectOf('field', 'owner', DEAL).id;
+@@ -120,7 +121,7 @@ beforeAll(async () => {
+                 create: rule,
+                 update: rule,
+                 delete: rule,
+-                fields: { [AMOUNT]: 'hidden' },
++                fields: { [AMOUNT]: 'hidden', [PROBABILITY]: 'readonly' },
+               },
+             },
+           },
+@@ -222,6 +223,18 @@ describe('the card of a record', () => {
+     }
+   });
+ 
++  // The save drops such a value and still succeeds, so a card of it would show what never happens.
++  it('is hidden for a field the caller may only read', async () => {
++    const values = { [PROBABILITY]: 50 };
++    expect((await cardOf(owner, 'records.update', update(values))).kind).toBe('card');
++    for (const given of [values, { [STAGE]: 'lost', ...values }]) {
++      expect(await cardOf(limited, 'records.update', update(given))).toEqual(HIDDEN);
++      expect(await cardOf(limited, 'records.create', { typeId: DEAL, values: given })).toEqual(
++        HIDDEN,
++      );
++    }
++  });
++
+   it('is hidden for an unknown field, option, person or type and for one the caller cannot read', async () => {
+     for (const values of [
+       { [newId()]: 'x' },
+diff --git a/packages/server/test/assistant/for-model.test.ts b/packages/server/test/assistant/for-model.test.ts
+index 68a617856..9f245826c 100644
+--- a/packages/server/test/assistant/for-model.test.ts
++++ b/packages/server/test/assistant/for-model.test.ts
+@@ -27,6 +27,17 @@ describe('forModel', () => {
+     expect(parsed('<x>')).toBe('‹x›');
+   });
+ 
++  it('keeps both members when two keys become the same', () => {
++    expect(parsed({ '<a>': 1, '‹a›': 2, '‹a› (2)': 3 })).toEqual({
++      '‹a›': 1,
++      '‹a› (2)': 2,
++      '‹a› (2) (2)': 3,
++    });
++    const long = 'k'.repeat(600);
++    expect(Object.values(parsed({ [`${long}x`]: 1, [`${long}y`]: 2 }) as object)).toEqual([1, 2]);
++    expect(parsed(JSON.parse('{"__proto__": 1}'))).toEqual(JSON.parse('{"__proto__": 1}'));
++  });
++
+   it('replaces half a surrogate pair, in a text and in a key', () => {
+     expect(parsed({ 'k\uD83D': 'a\uDE00b\uD83Dc', ok: '😀' })).toEqual({
+       'k\uFFFD': 'a\uFFFDb\uFFFDc',
+diff --git a/packages/server/test/assistant/permit.test.ts b/packages/server/test/assistant/permit.test.ts
+index b04456739..4b1a353b8 100644
+--- a/packages/server/test/assistant/permit.test.ts
++++ b/packages/server/test/assistant/permit.test.ts
+@@ -13,6 +13,7 @@ import {
+   type PermitField,
+   type PermitSchema,
+   readPermit,
++  typedParts,
+ } from '../../src/assistant/permit.ts';
+ 
+ type Change = PermitAnswer['changes'][number];
+@@ -83,7 +84,9 @@ const called = (name: string, found: Named): [string, NameResult][] =>
+ const one = (id: string): NameResult => ({ kind: 'one', id });
+ const UNCLEAR: NameResult = { kind: 'unclear' };
+ const COMPANY_NAMES = ['Bosch', 'Acme AB', "O'Brien", 'Status', 'Please', 'C'];
++const NEW_NAMES = ['Norr', 'Norr Oslo', 'Oslo', 'Bergen', 'Attic', 'Nord', 'Bo', 'Acme Nordic'];
+ const NAMES = new Map<string, NameResult>([
++  ...NEW_NAMES.flatMap((name) => called(name, {})),
+   ...called('Acme', { company: one('r-acme') }),
+   ...COMPANY_NAMES.flatMap((name) => called(name, { company: one(`r-${name.toLowerCase()}`) })),
+   ...called('Roof', { deal: one('r-roof') }),
+@@ -182,8 +185,8 @@ describe('1. the pieces stand in the message', () => {
+     ).toEqual(ACME_LOST);
+     expect(read("set acme's status to Lost", [set(LOST)])).toBeNull();
+     expect(read("set Acme's status to lost", [set(LOST)])).toBeNull();
+-    expect(read('create compаny Acme', [create('company', { name: 'Acme' })])).toBeNull();
+-    expect(read('create company Acme', [create('company', { name: 'Acme' })])).not.toBeNull();
++    expect(read('create compаny Norr', [create('company', { name: 'Norr' })])).toBeNull();
++    expect(read('create company Norr', [create('company', { name: 'Norr' })])).not.toBeNull();
+     expect(read('set Acme to Lost', [set({ ...LOST, note: '' })])).toBeNull();
+   });
+ 
+@@ -224,42 +227,42 @@ describe('1. the pieces stand in the message', () => {
+   });
+ 
+   it('uses a word of the message for one piece of a change only', () => {
+-    expect(read('create company Acme', [create('company', { name: 'Acme', city: 'Acme' })])).toBe(
++    expect(read('create company Norr', [create('company', { name: 'Norr', city: 'Norr' })])).toBe(
+       null,
+     );
+     expect(read('set Acme to Lost', [set({ ...LOST, note: 'Acme' })])).toBeNull();
+     expect(read('set Acme to Lost, note Acme', [set({ ...LOST, note: 'Acme' })])).not.toBeNull();
+-    const nested = create('company', { name: 'Acme Oslo', city: 'Oslo' });
+-    expect(read('create company Acme Oslo', [nested])).toBeNull();
+-    expect(read('create company Acme Oslo, city Oslo', [nested])).not.toBeNull();
++    const nested = create('company', { name: 'Norr Oslo', city: 'Oslo' });
++    expect(read('create company Norr Oslo', [nested])).toBeNull();
++    expect(read('create company Norr Oslo, city Oslo', [nested])).not.toBeNull();
+   });
+ });
+ 
+ describe('2. the type', () => {
+   it('stands in the message and is a name of one type, in any language', () => {
+-    const acme = { name: 'Acme' };
+-    const made = [{ fieldId: 'f-name', value: 'Acme' }];
++    const norr = { name: 'Norr' };
++    const made = [{ fieldId: 'f-name', value: 'Norr' }];
+     const company = {
+       source: 'words',
+       changes: [{ kind: 'create', typeId: 'company', values: made, used: false }],
+     };
+-    expect(read('create company Acme', [create('company', acme)])).toEqual(company);
+-    expect(read('skapa företag Acme', [create('företag', acme)])).toEqual(company);
+-    expect(read('skapa företag Acme', [create('Company', acme)])).toBeNull();
+-    expect(read('create firm Acme', [create('firm', acme)])).toBeNull();
+-    expect(read('create Acme', [create('company', acme)])).toBeNull();
++    expect(read('create company Norr', [create('company', norr)])).toEqual(company);
++    expect(read('skapa företag Norr', [create('företag', norr)])).toEqual(company);
++    expect(read('skapa företag Norr', [create('Company', norr)])).toBeNull();
++    expect(read('create firm Norr', [create('firm', norr)])).toBeNull();
++    expect(read('create Norr', [create('company', norr)])).toBeNull();
+ 
+     const twins = { types: [...SCHEMA.types, type('other', ['Firma', 'company'], COMPANY_FIELDS)] };
+-    const opts = { typed: ['create company Acme'], place: {}, schema: twins, names: NAMES };
+-    expect(readPermit({ changes: [create('company', acme)] }, opts)).toBeNull();
++    const opts = { typed: ['create company Norr'], place: {}, schema: twins, names: NAMES };
++    expect(readPermit({ changes: [create('company', norr)] }, opts)).toBeNull();
+   });
+ 
+   it('is needed for a create, which names no record, and must be one the user may create', () => {
+-    const acme = { name: 'Acme' };
+-    expect(read('create Acme', [create(undefined, acme)])).toBeNull();
+-    const text = 'create company Acme, Bosch';
+-    expect(read(text, [create('company', acme)])).not.toBeNull();
+-    expect(read(text, [{ ...create('company', acme), record: 'Bosch' }])).toBeNull();
++    const norr = { name: 'Norr' };
++    expect(read('create Norr', [create(undefined, norr)])).toBeNull();
++    const text = 'create company Norr';
++    expect(read(text, [create('company', norr)])).not.toBeNull();
++    expect(read(text, [{ ...create('company', norr), record: 'Bosch' }])).toBeNull();
+     expect(read('create invoice Lost', [create('invoice', LOST)])).toBeNull();
+     expect(read('create deal Lost', [create('deal', LOST)])).not.toBeNull();
+   });
+@@ -297,7 +300,7 @@ describe('2. the type', () => {
+     expect(read('set com\u200bpany Acme to Lost', [set(LOST)])).toBeNull();
+     expect(read('set company Acme to Lost', [typed])).toEqual(ACME_LOST);
+     // A part of another word is no name of a type.
+-    expect(read("set Acme's dealer status to Lost", [set(LOST)])).toEqual(ACME_LOST);
++    expect(read("set Acme's status to Lost, dealer", [set(LOST)])).toEqual(ACME_LOST);
+   });
+ 
+   it('is not another one than that of the record found', () => {
+@@ -325,7 +328,8 @@ describe('2. the type', () => {
+   it('takes the longer of two names of types', () => {
+     const person = type('person', ['Company contact'], [field('name', 'text')]);
+     const schema = { types: [...SCHEMA.types, person] };
+-    const opts = { typed: ['create company contact Bo'], place: {}, schema, names: NAMES };
++    const names = new Map([...NAMES, [nameKey('person', 'Bo'), { kind: 'none' } as const]]);
++    const opts = { typed: ['create company contact Bo'], place: {}, schema, names };
+     const from = (name: string) =>
+       readPermit({ changes: [create(name, { name: 'Bo' })] }, opts)?.changes[0]?.typeId;
+     expect(from('company contact')).toBe('person');
+@@ -360,13 +364,31 @@ describe('3. the record', () => {
+     read(text, [set(values, { record: 'this', ...more })], place);
+   const BOSCH_LOST = saved('company', 'r-bosch');
+ 
+-  it('is the open one for "set status to Lost"', () => {
+-    expect(open('set status to Lost')).toEqual(BOSCH_LOST);
+-    expect(open('Please, set the status to Lost.')).toEqual(BOSCH_LOST);
+-    expect(open('Lost')).toEqual(BOSCH_LOST);
+-    expect(open('set status to Lost', LOST, {}, {} as typeof OPEN)).toBeNull();
+-    expect(open('set status to Lost', LOST, {}, { typeId: 'company' } as typeof OPEN)).toBeNull();
+-    expect(open('set status to Lost', LOST, {}, { ...OPEN, typeId: 'hidden' })).toBeNull();
++  // Clause 5.7 of docs/contracts/permissions.md: the record too stands in the message. Bosch is
++  // open, and "set status to Lost" may be an answer about Acme.
++  it('F-42: is not the open one for "set status to Lost", which names no record', () => {
++    expect(open('set status to Lost')).toBeNull();
++    expect(open('Please, set the status to Lost.')).toBeNull();
++    expect(open('Lost')).toBeNull();
++    expect(open('Can you set status to Lost? Thanks')).toBeNull();
++    expect(open('set the status of this to Lost')).toEqual(BOSCH_LOST);
++    expect(open('Can you set this to Lost? Thanks')).toEqual(BOSCH_LOST);
++    expect(open('set this to Lost', LOST, {}, {} as typeof OPEN)).toBeNull();
++    expect(open('set this to Lost', LOST, {}, { typeId: 'company' } as typeof OPEN)).toBeNull();
++    expect(open('set this to Lost', LOST, {}, { ...OPEN, typeId: 'hidden' })).toBeNull();
++  });
++
++  it('F-42: is not the open one for a "this" beside the name of another record', () => {
++    expect(open('set Acme to Lost because of this')).toBeNull();
++    expect(open('Do this: set Acme to Lost')).toBeNull();
++    expect(open('Acme to Lost, see this')).toBeNull();
++    expect(open('set this to Lost, Anna said so')).toBeNull();
++    // Nor does another change explain that name.
++    const both = [set(LOST, { record: 'this' }), set(LOST)];
++    expect(read('set Acme to Lost because of this', both, OPEN)?.changes).not.toContainEqual(
++      expect.objectContaining({ recordId: 'r-bosch' }),
++    );
++    expect(open('Mark this as Lost')).toEqual(BOSCH_LOST);
+   });
+ 
+   it('is never the open one while a word is left over: Bosch is open, the words say Acme', () => {
+@@ -384,7 +406,7 @@ describe('3. the record', () => {
+     expect(open("set Acme's status to Lost", { ...LOST, note: 'Acme' })).toBeNull();
+     expect(open('set Acme status to Lost', { ...LOST, note: 'Acme' })).toBeNull();
+     expect(open('set Acme status to Lost', { ...LOST, parent: 'Acme' })).toBeNull();
+-    expect(open('set status to Lost and note to Acme', { ...LOST, note: 'Acme' })).not.toBeNull();
++    expect(open('set this to Lost and note to Acme', { ...LOST, note: 'Acme' })).not.toBeNull();
+     expect(open('set note to Oslo', { note: 'note' })).toBeNull();
+   });
+ 
+@@ -395,8 +417,8 @@ describe('3. the record', () => {
+     expect(open('set status for Can to Lost')).toBeNull();
+     expect(open('set the status, Can to Lost')).toBeNull();
+     expect(open("can's status to Lost")).toBeNull();
+-    expect(open('Can you set status to Lost? Thanks')).toEqual(BOSCH_LOST);
+-    expect(open('Update the status to Lost')).toEqual(BOSCH_LOST);
++    expect(open("set this company's status, Can, to Lost", LOST, { type: 'company' })).toBeNull();
++    expect(open('Update the status of this to Lost')).toEqual(BOSCH_LOST);
+   });
+ 
+   it('is the open one for a word for "this"', () => {
+@@ -431,7 +453,9 @@ describe('4. the values', () => {
+     for (const name of ['f-status', 'Status', 'status', 'Läge'])
+       expect(to(name)).toEqual(ACME_LOST);
+     for (const name of ['f-amount', 'Amount', '', 'Alias']) expect(to(name), name).toBeNull();
+-    expect(to('f-alias1')).not.toBeNull();
++    // Two fields are called "Alias": the words do not say which, whatever id the model gives.
++    const alias = [{ ...set({}), values: [{ field: 'f-alias1', piece: 'Nord' }] }];
++    expect(read("set Acme's alias to Nord", alias)).toBeNull();
+   });
+ 
+   it('go to a field once', () => {
+@@ -441,7 +465,11 @@ describe('4. the values', () => {
+     ];
+     const text = "set Acme's city to Oslo, Bergen";
+     expect(read(text, [{ ...set({}), values }])).toBeNull();
+-    expect(read(text, [{ ...set({}), values: values.slice(0, 1) }])).not.toBeNull();
++    // Oslo or Bergen: the message does not say which.
++    expect(read(text, [{ ...set({}), values: values.slice(0, 1) }])).toBeNull();
++    expect(
++      read("set Acme's city to Oslo", [{ ...set({}), values: values.slice(0, 1) }]),
++    ).not.toBeNull();
+     const made = { ...create('company', {}), values };
+     expect(read('create company in Oslo, Bergen', [made])).toBeNull();
+     expect(
+@@ -515,7 +543,7 @@ describe('4. the values', () => {
+     const no = { active: 'true', tags: 'Vip', seen: '2026-12-23T10:00Z', team: 'Sales' };
+     for (const [name, piece] of Object.entries({ ...no, friends: 'Acme', papers: 'Acme' })) {
+       expect(valueOn(name, piece, `Acme ${name} ${piece}`), name).toBeUndefined();
+-      expect(valueOn('note', piece, `Acme ${name} ${piece}`), name).toBe(piece);
++      expect(valueOn('note', piece, `Acme note ${piece}`), name).toBe(piece);
+     }
+   });
+ });
+@@ -664,20 +692,21 @@ describe('5. numbers and money', () => {
+ 
+ describe('several changes', () => {
+   it('make each record once, however often the model lists it', () => {
+-    const acme = create('company', { name: 'Acme' });
+-    const text = 'create company Acme in city Oslo';
+-    expect(read(text, [acme])?.changes).toHaveLength(1);
+-    expect(read(text, Array(10).fill(acme))).toBeNull();
+-    expect(read(text, [acme, create('company', { name: 'Acme', city: 'Oslo' })])).toBeNull();
+-    const two = [acme, create('company', { name: 'Nord' })];
+-    expect(read('create company Acme and Nord', two)?.changes).toHaveLength(2);
++    const norr = create('company', { name: 'Norr' });
++    const text = 'create company Norr in city Oslo';
++    expect(read(text, [norr])?.changes).toHaveLength(1);
++    expect(read(text, Array(10).fill(norr))).toBeNull();
++    expect(read(text, [norr, create('company', { name: 'Norr', city: 'Oslo' })])).toBeNull();
++    const two = [norr, create('company', { name: 'Nord' })];
++    expect(read('create company Norr and Nord', two)?.changes).toHaveLength(2);
+   });
+ 
+   it('may share a value between records, not a field of one record', () => {
+     const text = 'set Acme and Bosch to Lost, city Oslo';
+     const bosch = set(LOST, { record: 'Bosch' });
+     expect(read(text, [set(LOST), bosch])?.changes).toHaveLength(2);
+-    expect(read(text, [set(LOST), set({ city: 'Oslo' })])?.changes).toHaveLength(2);
++    const own = 'set Acme to Lost, city Oslo';
++    expect(read(own, [set(LOST), set({ city: 'Oslo' })])?.changes).toHaveLength(2);
+     expect(read(text, [set(LOST), set(LOST), bosch])).toEqual(saved('company', 'r-bosch'));
+     const open = set(LOST, { record: 'this' });
+     const here = { typeId: 'company', recordId: ACME_ID };
+@@ -725,6 +754,183 @@ describe('the words of several changes together', () => {
+   });
+ });
+ 
++// Found by the review of the whole track (TAS8S11r): what the pieces alone let through.
++describe('a name is whole', () => {
++  it('F-41: the record is not the beginning or the end of the longer name in the message', () => {
++    for (const text of [
++      "set Acme Nordic's status to Lost",
++      'set Acme Nordic to Lost',
++      'set Nordic Acme to Lost',
++      "set Nordic's Acme to Lost",
++      'set Acme & Partners to Lost',
++      'set Acme and Partners to Lost',
++      "set Acme's Bakery to Lost",
++      'set Acme, Inc. to Lost',
++      'set Acme 2 to Lost',
++      'set Acme deals to Lost',
++      'set Acme النور to Lost',
++    ]) {
++      expect(read(text, [set(LOST)]), text).toBeNull();
++    }
++    for (const text of [
++      'set Acme to Lost',
++      'Mark Acme as Lost',
++      'please close Acme as Lost',
++      'set "Acme" to Lost',
++      'Hello. Set the status of Acme to Lost. Then call Bo',
++      'set Acme, please, to Lost',
++    ]) {
++      expect(read(text, [set(LOST)]), text).toEqual(ACME_LOST);
++    }
++  });
++
++  it('F-41: two names of two changes are not one name, unless nothing stands between them', () => {
++    const both = [set(LOST), set(LOST, { record: 'Bosch' })];
++    expect(read('set Acme and Bosch to Lost', both)?.changes).toHaveLength(2);
++    expect(read('set Acme, Bosch to Lost', both)?.changes).toHaveLength(2);
++    expect(read('set Acme Bosch to Lost', both)).toBeNull();
++  });
++
++  it('F-41: a linked record, a person and a text are not cut either', () => {
++    const roof = { record: 'Roof', type: 'deal' };
++    const linked = [set({ company: 'Acme' }, roof)];
++    expect(read("set deal Roof's company to Acme Nordic", linked)).toBeNull();
++    expect(read("set deal Roof's company to Acme", linked)).not.toBeNull();
++    expect(valueOn('owner', 'Anna Berg', "Acme's owner is Anna Berg Lind")).toBeUndefined();
++    expect(valueOn('owner', 'Anna Berg', "Acme's owner is Eva Anna Berg")).toBeUndefined();
++    expect(valueOn('city', 'New', "Acme's city is New York")).toBeUndefined();
++    expect(valueOn('city', 'York', "Acme's city is New York")).toBeUndefined();
++    expect(read('create company Norr Oslo', [create('company', { name: 'Norr' })])).toBeNull();
++  });
++
++  it('F-41: an option is not the end of a longer option', () => {
++    const options = [
++      { id: 'o-lost', names: ['Lost'] },
++      { id: 'o-not', names: ['Not lost'] },
++    ];
++    const company = type('company', ['Company'], [field('status', 'choice', { options })]);
++    const to = (text: string, piece: string) =>
++      readPermit(
++        { changes: [set({ status: piece })] },
++        { typed: [text], place: {}, schema: { types: [company] }, names: NAMES },
++      )?.changes[0]?.values[0]?.value;
++    expect(to('set Acme to not lost', 'lost')).toBeUndefined();
++    expect(to('set Acme to not lost', 'not lost')).toBe('o-not');
++    expect(to('set Acme to lost', 'lost')).toBe('o-lost');
++  });
++});
++
++describe('text the user did not type', () => {
++  /** The parts of a message whose pasted stretches stand in [brackets]. */
++  const typedOf = (marked: string): string[] => {
++    const ranges: { from: number; to: number }[] = [];
++    let text = '';
++    for (const [i, piece] of marked.split(/[[\]]/).entries()) {
++      if (i % 2 === 0) ranges.push({ from: text.length, to: text.length + piece.length });
++      text += piece;
++    }
++    return typedParts(text, ranges);
++  };
++
++  it('F-43: a number, a name or an option does not end where pasted text goes on', () => {
++    const employees = (text: string) =>
++      read(typedOf(text), [set({ employees: '5' })])?.changes[0]?.values[0]?.value;
++    expect(employees("set Acme's employees to 5")).toBe(5);
++    expect(employees("set Acme's employees to 5[000]")).toBeUndefined();
++    expect(employees("set Acme's employees to 5 [000]")).toBeUndefined();
++    expect(employees("set Acme's employees to 5[ 000]")).toBeUndefined();
++    expect(employees("set Acme's employees to [1]5")).toBeUndefined();
++    for (const text of [
++      'set Acme[ Nordic] to Lost',
++      'set Acme [Nordic] to Lost',
++      'set [Nordic ]Acme to Lost',
++      'set Acme[-Nordic] to Lost',
++      'set Acme to [Not ]Lost',
++      'set Acme to Lost[ property]',
++      'set Acme, [Inc.] to Lost',
++    ]) {
++      expect(read(typedOf(text), [set(LOST)]), text).toBeNull();
++    }
++    expect(read(typedOf('[A mail.\n]set Acme to Lost. [And more]'), [set(LOST)])).toEqual(
++      ACME_LOST,
++    );
++    const open = [set(LOST, { record: 'this' })];
++    expect(read(typedOf('set this to Lost: [Acme]'), open, OPEN)).toBeNull();
++    expect(read(typedOf('set this to Lost'), open, OPEN)).not.toBeNull();
++  });
++
++  it('F-43: a piece of the model does not hold the mark', () => {
++    const [part = ''] = typedOf('set Acme[x] to Lost');
++    expect(part).toBe('set Acme\uFFFC');
++    const change = set(LOST, { record: 'Acme\uFFFC' });
++    const names = new Map([...NAMES, [nameKey('company', 'Acme\uFFFC'), one('r-x')]]);
++    const opts = { typed: typedOf('set Acme[x] to Lost'), place: {}, schema: SCHEMA, names };
++    expect(readPermit({ changes: [change] }, opts)).toBeNull();
++    expect(namesIn({ changes: [change] }, opts)).toEqual([]);
++  });
++
++  it('F-43: only ranges in order and within the text count; those that touch are one part', () => {
++    const range = (from: number, to: number) => ({ from, to });
++    expect(typedParts('New York', [range(0, 4), range(4, 8)])).toEqual(['New York']);
++    expect(typedParts('New York', [range(0, 3), range(3, 3)])).toEqual(['New \uFFFC']);
++    expect(typedParts('New York', [])).toEqual([]);
++    for (const wrong of [
++      [range(4, 8), range(0, 4)],
++      [range(0, 5), range(4, 8)],
++      [range(0, 9)],
++      [range(-1, 3)],
++      [range(3, 1)],
++      [range(0.5, 3)],
++      [range(0, Number.NaN)],
++    ]) {
++      expect(typedParts('New York', wrong), JSON.stringify(wrong)).toEqual([]);
++    }
++  });
++});
++
++describe('what the model alone says', () => {
++  it('F-44: a record that has the name is no new one, nor is a name nobody looked up', () => {
++    const made = (name: string) => [create('company', { name, status: 'Lost' })];
++    expect(read('set company Acme to Lost', made('Acme'))).toBeNull();
++    expect(read('set company Twice to Lost', made('Twice'))).toBeNull();
++    expect(read('create company Unasked, Lost', made('Unasked'))).toBeNull();
++    expect(read('create company Norr, Lost', made('Norr'))).not.toBeNull();
++    expect(
++      namesIn(
++        { changes: made('Acme') },
++        { typed: ['set company Acme to Lost'], place: {}, schema: SCHEMA },
++      ),
++    ).toEqual([{ of: 'company', name: 'Acme' }]);
++  });
++
++  it('F-44: a text goes only to a field the message names, a new record may have one name', () => {
++    expect(read('set Acme to Nord', [set({ name: 'Nord' })])).toBeNull();
++    expect(read('set Acme to Nord', [set({ city: 'Nord' })])).toBeNull();
++    expect(read("set Acme's name to Nord", [set({ name: 'Nord' })])).not.toBeNull();
++    expect(read("set Acme's name to Nord", [set({ city: 'Nord' })])).toBeNull();
++    const two = create('company', { name: 'Norr', city: 'Oslo' });
++    expect(read('create company Norr, Oslo', [two])).toBeNull();
++    expect(read('create company Norr, city Oslo', [two])).not.toBeNull();
++  });
++
++  it('F-44: a value goes to a field the message does not name only when no other could take it', () => {
++    const company = type(
++      'company',
++      ['Company'],
++      [STATUS, { ...STATUS, id: 'f-stage', names: ['Stage'] }, field('employees', 'number')],
++    );
++    const to = (text: string, values: Record<string, string>) =>
++      readPermit(
++        { changes: [set(values)] },
++        { typed: [text], place: {}, schema: { types: [company] }, names: NAMES },
++      );
++    expect(to('set Acme to Lost', LOST)).toBeNull();
++    expect(to("set Acme's stage to Lost", LOST)).toBeNull();
++    expect(to("set Acme's stage to Lost", { stage: 'Lost' })).not.toBeNull();
++    expect(to('set Acme to 5', { employees: '5' })).not.toBeNull();
++  });
++});
++
+ describe('namesIn', () => {
+   const asked = (typed: string, changes: Change[], place = {}) =>
+     namesIn({ changes }, { typed: [typed], place, schema: SCHEMA });
+@@ -763,7 +969,9 @@ describe('namesIn', () => {
+         return [key, NAMES.get(key) as NameResult];
+       }),
+     );
+-    expect(names.size).toBe(1);
++    // The company, and whether there is a deal "Attic" already.
++    names.set(nameKey('deal', 'Attic'), { kind: 'none' });
++    expect([...names.keys()].sort()).toEqual(['company:acme', 'deal:attic']);
+     expect(readPermit({ changes }, { ...opts, names })?.changes).toHaveLength(1);
+   });
+ });
+diff --git a/packages/server/test/assistant/reactions.test.ts b/packages/server/test/assistant/reactions.test.ts
+index 61ff7c5b7..1245bd3f2 100644
+--- a/packages/server/test/assistant/reactions.test.ts
++++ b/packages/server/test/assistant/reactions.test.ts
+@@ -27,7 +27,14 @@ const CONVERSATION = typeOf('inbox_conversation');
+ const MESSAGE = typeOf('inbox_message');
+ const LEAD = typeOf('lead');
+ /** The names of the brief's table. */
+-const NAMES = ['formula.recompute', 'inbox', 'records.links.apply', 'schedule', 'workflows'];
++const NAMES = [
++  'access',
++  'formula.recompute',
++  'inbox',
++  'records.links.apply',
++  'schedule',
++  'workflows',
++];
+ const root = join(import.meta.dirname, '../../../..');
+ const actor = { userId: null, staffId: null, requestId: 'reactions-test' };
+ 
+@@ -60,11 +67,11 @@ describe('the registry', () => {
+     registry.register('third', no);
+     expect(await registry.reactsTo(ctx, 'deal', 'created')).toBe(false);
+     expect(await registry.reactsTo(ctx, 'note', 'updated')).toBe(false);
+-    expect(await registry.reactsTo(ctx, 'deal', 'updated')).toBe(true);
++    expect(await registry.reactsTo(ctx, 'deal', 'updated', ['name'])).toBe(true);
+     expect(asked).toEqual([
+       [ctx, 'deal', 'created'],
+       [ctx, 'note', 'updated'],
+-      [ctx, 'deal', 'updated'],
++      [ctx, 'deal', 'updated', ['name']],
+     ]);
+   });
+ 
+@@ -215,6 +222,194 @@ describe('schedule and inbox', () => {
+   });
+ });
+ 
++// ---------- a run that is not over, and who may read (TAS8S11r) ----------
++
++/** A record type no other type is linked with, with one field and a computed one. */
++const ALONE = newId();
++const ALONE_NAME = newId();
++const ALONE_TWICE = newId();
++const aloneType = [
++  {
++    id: ALONE,
++    kind: 'record_type',
++    key: 'x_alone',
++    rev: 1,
++    body: { name: { en: 'Alone' }, pluralName: { en: 'Alones' }, storage: 'json' },
++  },
++  {
++    id: ALONE_NAME,
++    kind: 'field',
++    key: 'x_alone_number',
++    rev: 1,
++    body: { typeId: ALONE, type: 'number', name: { en: 'Number' }, order: 1 },
++  },
++  {
++    id: ALONE_TWICE,
++    kind: 'field',
++    key: 'x_alone_twice',
++    rev: 1,
++    body: {
++      typeId: ALONE,
++      type: 'number',
++      name: { en: 'Twice' },
++      order: 2,
++      computed: { formula: 'x_alone_number * 2' },
++    },
++  },
++] as unknown as ConfigObject[];
++
++describe('F-39: a workflow run that is not over', () => {
++  let own: Workspace;
++  let as: TenantContext;
++  /** A run in `status` on a record of `typeId`, of a workflow with `steps`; the way to end it. */
++  async function run(status: string, typeId: string | null, steps: object[] = []) {
++    const [id, workflowId, hash] = [newId(), newId(), `h-${newId()}`];
++    await inChange(own.db, async (tx) => {
++      await tx.query(
++        `insert into tenant.workflow_definitions (tenant_id, workflow_id, hash, body)
++         values ($1::uuid, $2::uuid, $3, $4::jsonb)`,
++        [tx.tenantId, workflowId, hash, JSON.stringify({ steps })],
++      );
++      return tx.query(
++        `insert into tenant.workflow_runs (tenant_id, id, workflow_id, def_hash, config_version,
++           trigger_kind, trigger_key, type_id, record_id, principal_kind, principal_role_id, status)
++         values ($1::uuid, $2::uuid, $3::uuid, $4, 1, 'button', $5, $6::uuid, $7::uuid, 'role',
++                 $8::uuid, $9)`,
++        [
++          tx.tenantId,
++          id,
++          workflowId,
++          hash,
++          `btn:${id}`,
++          typeId,
++          typeId && newId(),
++          newId(),
++          status,
++        ],
++      );
++    });
++    return (to: string) =>
++      inChange(own.db, (tx) =>
++        tx.query(
++          `update tenant.workflow_runs set status = $3, finished_at = now()
++            where tenant_id = $1::uuid and id = $2::uuid`,
++          [tx.tenantId, id, to],
++        ),
++      );
++  }
++
++  beforeAll(async () => {
++    own = await crmWorkspace('standard', aloneType);
++    await overrideFeatures(own.tenantId, { 'workflows.core': true });
++    as = await contextOf(own.members.admin.session, own.host);
++  }, 180_000);
++
++  it('reacts to every save its next step could read, until it is over', async () => {
++    expect(await answers(as, DEAL)).toEqual(NOBODY);
++    for (const status of ['waiting', 'running', 'paused']) {
++      const end = await run(status, DEAL);
++      expect(await answers(as, DEAL), status).toEqual(BOTH);
++      // A formula and a template read what the deal is linked with.
++      expect(await answers(as, COMPANY), status).toEqual(BOTH);
++      expect(await answers(as, ALONE), status).toEqual(NOBODY);
++      await end('done');
++      expect(await answers(as, DEAL), status).toEqual(NOBODY);
++    }
++    for (const status of ['done', 'failed', 'cancelled']) await run(status, DEAL);
++    expect(await answers(as, DEAL)).toEqual(NOBODY);
++  });
++
++  it('reacts to the types its steps name, also without a record of its own', async () => {
++    const end = await run('waiting', null, [
++      { id: newId(), type: 'wait', hours: 1 },
++      { id: newId(), type: 'updateRecord', target: { kind: 'formula', typeId: ALONE } },
++    ]);
++    expect(await answers(as, ALONE)).toEqual(BOTH);
++    expect(await answers(as, DEAL)).toEqual(NOBODY);
++    await end('cancelled');
++    expect(await answers(as, ALONE)).toEqual(NOBODY);
++  });
++
++  it('of another tenant is nothing to this one', async () => {
++    const end = await run('waiting', CONTACT);
++    expect(await answers(as, CONTACT)).toEqual(BOTH);
++    expect(await answers(ctx, CONTACT)).toEqual(NOBODY);
++    await end('done');
++  });
++});
++
++describe('F-40: a field that decides who may see a record', () => {
++  const STAGE = objectOf('field', 'stage', DEAL).id;
++  const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
++  const DEAL_NAME = objectOf('field', 'name', DEAL).id;
++  const isWon = {
++    v: 1,
++    root: { op: 'not', arg: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
++  };
++  const roleWith = (key: string, rules: object) =>
++    ({
++      id: newId(),
++      kind: 'role',
++      key: `x_access_${key}`,
++      rev: 1,
++      body: { name: { en: key }, grants: {}, rules },
++    }) as unknown as ConfigObject;
++  const contextWith = async (role: ConfigObject) => {
++    const own = await crmWorkspace('standard', [...aloneType, role]);
++    return contextOf(own.members.admin.session, own.host);
++  };
++  const updated = (as: TenantContext, typeId: string, fieldIds?: string[]) =>
++    reactsTo(as, typeId, 'updated', fieldIds);
++
++  it('is asked in an update, for the condition of any role and any of its actions', async () => {
++    for (const action of ['read', 'update', 'delete']) {
++      const as = await contextWith(
++        roleWith(action, {
++          [DEAL]: { read: { allow: true }, [action]: { allow: true, when: isWon } },
++        }),
++      );
++      expect(await updated(as, DEAL, [STAGE]), action).toBe(true);
++      expect(await updated(as, DEAL, [DEAL_NAME, STAGE]), action).toBe(true);
++      expect(await updated(as, DEAL, [DEAL_NAME]), action).toBe(false);
++      // Who does not say which fields is asked for all.
++      expect(await updated(as, DEAL), action).toBe(true);
++      expect(await updated(as, COMPANY), action).toBe(false);
++      expect(await reactsTo(as, DEAL, 'created'), action).toBe(false);
++    }
++  }, 60_000);
++
++  it('is asked for a link a rule follows', async () => {
++    const as = await contextWith(
++      roleWith('via', {
++        [COMPANY]: { read: { allow: true } },
++        [DEAL]: { read: { allow: true, via: [{ field: DEAL_COMPANY }] } },
++      }),
++    );
++    expect(await updated(as, DEAL, [DEAL_COMPANY])).toBe(true);
++    expect(await updated(as, DEAL, [STAGE])).toBe(false);
++  }, 60_000);
++
++  it('is asked for every field when the condition reads a computed one', async () => {
++    const big = { v: 1, root: { op: 'gt', left: { field: ALONE_TWICE }, right: { value: 10 } } };
++    const as = await contextWith(
++      roleWith('computed', { [ALONE]: { read: { allow: true, when: big } } }),
++    );
++    expect(await updated(as, ALONE, [ALONE_NAME])).toBe(true);
++    expect(await updated(as, DEAL, [STAGE])).toBe(true);
++  }, 60_000);
++
++  it('is not asked without such a role, nor for the owner of the system', async () => {
++    const mine = {
++      v: 1,
++      root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } },
++    };
++    const as = await contextWith(
++      roleWith('own', { [DEAL]: { read: { allow: true, when: mine } } }),
++    );
++    expect(await updated(as, DEAL)).toBe(false);
++  }, 60_000);
++});
++
+ // ---------- what this keeps from happening ----------
+ 
+ describe('an unasked save', () => {
+diff --git a/packages/server/test/assistant/resolve.test.ts b/packages/server/test/assistant/resolve.test.ts
+index 35c79adaf..c1fb3ba12 100644
+--- a/packages/server/test/assistant/resolve.test.ts
++++ b/packages/server/test/assistant/resolve.test.ts
+@@ -241,7 +241,12 @@ describe('resolveNames', () => {
+       const names = await resolveNames(admin, [{ of: COMPANY, name: record }]);
+       const values = [{ field: 'Name', piece: 'Nord' }];
+       const answer = { changes: [{ kind: 'update', record, values }] };
+-      return readPermit(answer, { typed: [`rename ${record} to Nord`], place: {}, schema, names });
++      return readPermit(answer, {
++        typed: [`set the name of ${record} to Nord`],
++        place: {},
++        schema,
++        names,
++      });
+     };
+     expect((await read('Solo'))?.changes[0]).toMatchObject({ typeId: COMPANY, recordId: id });
+     expect(await read('Pair')).toBeNull();
+diff --git a/packages/server/test/assistant/run.test.ts b/packages/server/test/assistant/run.test.ts
+index cabff7d07..ad878c74e 100644
+--- a/packages/server/test/assistant/run.test.ts
++++ b/packages/server/test/assistant/run.test.ts
+@@ -15,6 +15,7 @@ import {
+   type RunDeps,
+   runAction,
+ } from '../../src/assistant/index.ts';
++import { allRules } from '../../src/assistant/rules/index.ts';
+ import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../../src/context.ts';
+ import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
+ import type { TenantContext } from '../../src/middleware/context.ts';
+@@ -361,6 +362,21 @@ describe('point 4: the approval', () => {
+     }
+   });
+ 
++  // The rows a permit can name are the two with `covers`; the other saves are always asked.
++  it('F-45: a permit allows no write row that has no way to be covered', async () => {
++    const writes = [...allRules()].filter(([, rule]) => rule.class === 'write');
++    const uncovered = writes.filter(([, rule]) => !('covers' in rule)).map(([path]) => path);
++    expect(writes).toHaveLength(9);
++    expect(uncovered).toHaveLength(7);
++    const holdsGrant = vi.fn(async () => true);
++    for (const path of uncovered) {
++      const result = await runAction(contexts.admin, path, {}, 'permit', { holdsGrant });
++      expect(result, path).toEqual({ ok: false, code: 'NOT_APPROVED' });
++    }
++    expect(doubles.modeReads).toBe(0);
++    expect(holdsGrant).not.toHaveBeenCalled();
++  });
++
+   it('a word nobody knows, or none at all, approves nothing', async () => {
+     const { calls, router } = counting();
+     for (const word of [undefined, 'yes', 'constructor', true]) {
+diff --git a/packages/server/test/request-path/request-path.test.ts b/packages/server/test/request-path/request-path.test.ts
+index cc9024f90..f375c139a 100644
+--- a/packages/server/test/request-path/request-path.test.ts
++++ b/packages/server/test/request-path/request-path.test.ts
+@@ -323,20 +323,47 @@ describe('session and membership (item 5)', () => {
+ });
+ 
+ describe('tenant state and features (items 6 and 7)', () => {
+-  it('a locked tenant answers 402 on every procedure except those marked lockExempt', async () => {
++  // One case per slice of the contract: it grows with every track, and one case over all of it
++  // came near the runner's time limit. Together the slices are the whole list (checked first).
++  const onTenant = allProcedures.filter((p) => p.meta.scope !== 'app');
++  const SLICE = 64;
++  const slices = Array.from({ length: Math.ceil(onTenant.length / SLICE) }, (_, n) => ({
++    part: `${n + 1}`,
++    procedures: onTenant.slice(n * SLICE, (n + 1) * SLICE),
++  }));
++
++  it('the slices of the 402 cases are every procedure a tenant serves, each once', () => {
++    expect(onTenant.length).toBeGreaterThan(10);
++    expect(onTenant.some((p) => p.name === 'records.list')).toBe(true);
++    expect(slices.flatMap((s) => s.procedures.map((p) => p.name))).toEqual(
++      onTenant.map((p) => p.name),
++    );
++  });
++
++  it.each(slices)(
++    'a locked tenant answers 402 on every procedure except those marked lockExempt (part $part)',
++    async ({ procedures }) => {
++      const { host, tenant, owner } = await oneTenant();
++      const session = await signInAs(owner, host);
++      await lockTenant(tenant.tenantId);
++      const app = testApp();
++      for (const p of procedures) {
++        const res = await app.as(session, host).call(p.name);
++        if (p.meta.lockExempt) expect(res.status, p.name).not.toBe(402);
++        else expect(res.status, p.name).toBe(402);
++      }
++      // The session outlived the walk, so no answer above was a dead session's.
++      const me = await app.as(session, host).call('me.get');
++      expect(me.status).toBe(200);
++      expect((me.data as { locked: boolean }).locked).toBe(true);
++    },
++  );
++
++  it('a locked tenant’s workspace still learns that it is locked', async () => {
+     const { host, tenant, owner } = await oneTenant();
+     const session = await signInAs(owner, host);
+     await lockTenant(tenant.tenantId);
+     const app = testApp();
+-    const onTenant = allProcedures.filter((p) => p.meta.scope !== 'app');
+-    expect(onTenant.length).toBeGreaterThan(10);
+-    expect(onTenant.some((p) => p.name === 'records.list')).toBe(true);
+-    for (const p of onTenant) {
+-      const res = await app.as(session, host).call(p.name);
+-      if (p.meta.lockExempt) expect(res.status, p.name).not.toBe(402);
+-      else expect(res.status, p.name).toBe(402);
+-    }
+-    // The workspace still learns that it is locked.
+     const me = await app.as(session, host).call('me.get');
+     expect(me.status).toBe(200);
+     expect((me.data as { locked: boolean }).locked).toBe(true);
+diff --git a/tools/checks/assistant-actions.mjs b/tools/checks/assistant-actions.mjs
+index 6aa4059be..fc54993e1 100644
+--- a/tools/checks/assistant-actions.mjs
++++ b/tools/checks/assistant-actions.mjs
+@@ -25,6 +25,9 @@
+ //      part in it, or `onEvent`, `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`
+ //      under another name is not;
+ //  10. a file that registers and is not imported by `packages/server/src/assistant/index.ts`.
++//  11. a file of another package or app that takes events at all (it imports `onEvent`,
++//      `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`): only the server can register,
++//      so only the server takes them. `packages/jobs` and `packages/db`, which define them, may.
+ // A job that polls saved records on a schedule cannot be seen here; the HOWTO says it registers.
+ import { existsSync } from 'node:fs';
+ import { createRequire } from 'node:module';
+@@ -56,6 +59,8 @@ const HOWTO = 'docs/HOWTO.md "Tell the assistant about a new procedure"';
+ const REACTIONS = 'packages/server/src/assistant/index.ts';
+ /** Where the readers of record events live. */
+ const READER_DIRS = ['packages/server/src', 'packages/server-admin/src'];
++/** The packages that define how events are taken. */
++const EVENT_HOMES = ['packages/jobs', 'packages/db'];
+ /** The one file that may call `processOutbox`, which delivers events past the registered jobs. */
+ const OUTBOX_HOME = 'packages/server/src/cron.ts';
+ const REACTIONS_HOWTO = 'docs/HOWTO.md "Tell the assistant that something reacts to a save"';
+@@ -490,6 +495,35 @@ for (const rel of sourceFiles(root, { skip: outside, extensions: codeExtensions
+   }
+ }
+ 
++/** Whether a file or folder may hold source of a package or app that is no reader's place. */
++const elsewhere = (rel) => {
++  const [top, name, src] = rel.split('/');
++  if (top !== 'packages' && top !== 'apps') return false;
++  if (name === undefined) return true;
++  return !EVENT_HOMES.includes(`${top}/${name}`) && (src === undefined || src === 'src');
++};
++const skipHere = (rel) => !elsewhere(rel) || !outside(rel);
++for (const rel of sourceFiles(root, { skip: skipHere, extensions: codeExtensions })) {
++  const text = read(root, rel);
++  if (!KNOWN_NAMES.some((name) => text.includes(name))) continue;
++  // Only names of the repository's packages: `onEvent` is also a name of a component's member.
++  const named = new Set();
++  for (const node of treeOf(rel) ?? []) {
++    if (!node.source?.value.startsWith('@erp/')) continue;
++    for (const { type, imported, orig, local } of node.specifiers ?? []) {
++      const name = (imported ?? orig ?? local)?.value;
++      if (KNOWN_NAMES.includes(name)) named.add(name);
++      // A whole package under one name: what is taken of it is not worked out.
++      if (/Namespace/.test(type) && node.source.value === '@erp/jobs') named.add('@erp/jobs');
++    }
++  }
++  if (named.size > 0) {
++    errors.push(
++      `${rel}: takes events (${[...named].sort().join(', ')}) outside ${READER_DIRS.join(' and ')}, where nothing registers who reacts to a save (${REACTIONS_HOWTO})`,
++    );
++  }
++}
++
+ finish(
+   'assistant-actions',
+   errors.sort(),
+diff --git a/tools/checks/fixtures/assistant-actions/reactions/apps/worker/src/index.ts b/tools/checks/fixtures/assistant-actions/reactions/apps/worker/src/index.ts
+new file mode 100644
+index 000000000..270d6d4cc
+--- /dev/null
++++ b/tools/checks/fixtures/assistant-actions/reactions/apps/worker/src/index.ts
+@@ -0,0 +1,3 @@
++import { onEvent } from '@erp/jobs';
++
++onEvent('config.published', job);
+diff --git a/tools/checks/fixtures/assistant-actions/reactions/apps/worker/src/whole.ts b/tools/checks/fixtures/assistant-actions/reactions/apps/worker/src/whole.ts
+new file mode 100644
+index 000000000..f9fcba30e
+--- /dev/null
++++ b/tools/checks/fixtures/assistant-actions/reactions/apps/worker/src/whole.ts
+@@ -0,0 +1,3 @@
++import * as jobs from '@erp/jobs';
++
++jobs.onEvent('config.published', job);
+diff --git a/tools/checks/fixtures/assistant-actions/reactions/expect.txt b/tools/checks/fixtures/assistant-actions/reactions/expect.txt
+index ad466a21d..94e2c4a43 100644
+--- a/tools/checks/fixtures/assistant-actions/reactions/expect.txt
++++ b/tools/checks/fixtures/assistant-actions/reactions/expect.txt
+@@ -1,4 +1,6 @@
+ assistant-actions check failed:
++  apps/worker/src/index.ts: takes events (onEvent) outside packages/server/src and packages/server-admin/src, where nothing registers who reacts to a save (docs/HOWTO.md "Tell the assistant that something reacts to a save")
++  apps/worker/src/whole.ts: takes events (@erp/jobs) outside packages/server/src and packages/server-admin/src, where nothing registers who reacts to a save (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+   packages/server-admin/src/staff.ts: reads record events (onEvent "record.updated", the text "record.updated") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+   packages/server/src/cron.ts: outboxHandlers key: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+   packages/server/src/cron.ts: outboxHandlers: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+diff --git a/tools/checks/fixtures/assistant-actions/reactions/packages/jobs/src/index.ts b/tools/checks/fixtures/assistant-actions/reactions/packages/jobs/src/index.ts
+new file mode 100644
+index 000000000..3691bba21
+--- /dev/null
++++ b/tools/checks/fixtures/assistant-actions/reactions/packages/jobs/src/index.ts
+@@ -0,0 +1 @@
++export function onEvent(topic: string, job: unknown): void {}
