@@ -2280,3 +2280,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 326.8 s) |
 | 2026-12-23 | T02AS18 | KJ2 | p95 2.8 s | target met; pnpm kpi:jobs (whole run 326.8 s) |
 | 2026-12-23 | T02AS18 | KJ3 | p95 1.29 s | target met; pnpm kpi:jobs (whole run 326.8 s) |
+| 2026-12-24 | TS6CS14a | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 328.0 s) |
+| 2026-12-24 | TS6CS14a | KJ2 | p95 1.35 s | target met; pnpm kpi:jobs (whole run 328.0 s) |
+| 2026-12-24 | TS6CS14a | KJ3 | p95 1.44 s | target met; pnpm kpi:jobs (whole run 328.0 s) |
+| 2026-12-24 | TS6CS14a | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 333.2 s) |
+| 2026-12-24 | TS6CS14a | KJ2 | p95 1.32 s | target met; pnpm kpi:jobs (whole run 333.2 s) |
+| 2026-12-24 | TS6CS14a | KJ3 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 333.2 s) |
+| 2026-12-24 | TS6CS14a | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 334.6 s) |
+| 2026-12-24 | TS6CS14a | KJ2 | p95 1.3 s | target met; pnpm kpi:jobs (whole run 334.6 s) |
+| 2026-12-24 | TS6CS14a | KJ3 | p95 1.23 s | target met; pnpm kpi:jobs (whole run 334.6 s) |
