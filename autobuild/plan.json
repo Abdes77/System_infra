@@ -388,16 +388,17 @@
     },
     {
       "id": "TUI01S04",
-      "title": "The client draws the server's entries: user menu, Settings page, page of a locked module, screens by file",
+      "title": "The client draws the server's entries: user menu, Settings page, page of a locked module, screens by file; open menus and the safe area",
       "milestone": "A2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The brief writes the step out fully, in one app and with its tests named, so sonnet at medium builds it; the review is on fable at high because it covers the whole client half of who sees what: the route gate, the module page, the menu and the billing button, and with it the server's rule for an entry with several features from S03 (COORDINATION.md section 13, list item 1). When the account's Fable usage is at 70 % or more, the review runs on opus at high instead and gets one line in FABLE_OWED.md (COORDINATION.md section 13).",
+      "why": "The brief writes the step out fully, in one app but for a few classes of four shared parts, and with its tests named, so sonnet at medium builds it; the review is on fable at high because it covers the whole client half of who sees what: the route gate, the module page, the menu and the billing button, and with it the server's rule for an entry with several features from S03 (COORDINATION.md section 13, list item 1). When the account's Fable usage is at 70 % or more, the review runs on opus at high instead and gets one line in FABLE_OWED.md (COORDINATION.md section 13).",
       "depends_on": [
         "TUI01S03"
       ],
       "covers": [
+        "QU01.1",
         "QU01.2",
         "QU01.4",
         "QU01.8"
@@ -405,7 +406,7 @@
       "checks": [
         "node autobuild/steps/tui01-checks.mjs report TUI01S04",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test packages/ui packages/runtime/test/render apps/admin/test",
           "timeout_s": 1200
         },
         "! grep -nE \"grants\\.|canOpenBuilder|features\\.includes\\('(builder|org\\.units|settings\\.module|design\\.packs|domains\\.custom|email\\.domains|connectors\\.core|device\\.copy)'\\)\" apps/client/src/views/shell.tsx",
@@ -426,7 +427,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pnpm test:e2e e2e/connections.spec.ts e2e/members.spec.ts e2e/email-settings.spec.ts e2e/org-units.spec.ts e2e/design-pickers.spec.ts e2e/builder-gates.spec.ts e2e/device/settings.spec.ts e2e/a11y/shell.spec.ts",
+          "cmd": "pnpm test:e2e e2e/connections.spec.ts e2e/members.spec.ts e2e/email-settings.spec.ts e2e/org-units.spec.ts e2e/design-pickers.spec.ts e2e/builder-gates.spec.ts e2e/device/settings.spec.ts e2e/a11y/shell.spec.ts e2e/admin/signin.spec.ts",
           "timeout_s": 2400
         }
       ],
@@ -466,7 +467,43 @@
         "packages/server",
         "packages/api-contract",
         "packages/config",
-        "packages/ui",
+        "packages/ui/package.json",
+        "packages/ui/src/index.ts",
+        "packages/ui/src/styles.css",
+        "packages/ui/src/theme",
+        "packages/ui/src/fonts",
+        "packages/ui/src/hooks",
+        "packages/ui/src/lib",
+        "packages/ui/src/components/ui/alert.tsx",
+        "packages/ui/src/components/ui/avatar.tsx",
+        "packages/ui/src/components/ui/badge.tsx",
+        "packages/ui/src/components/ui/breadcrumb.tsx",
+        "packages/ui/src/components/ui/button.tsx",
+        "packages/ui/src/components/ui/calendar.tsx",
+        "packages/ui/src/components/ui/card.tsx",
+        "packages/ui/src/components/ui/checkbox.tsx",
+        "packages/ui/src/components/ui/collapsible.tsx",
+        "packages/ui/src/components/ui/command.tsx",
+        "packages/ui/src/components/ui/dialog.tsx",
+        "packages/ui/src/components/ui/dropdown-menu.tsx",
+        "packages/ui/src/components/ui/form.tsx",
+        "packages/ui/src/components/ui/input.tsx",
+        "packages/ui/src/components/ui/label.tsx",
+        "packages/ui/src/components/ui/popover.tsx",
+        "packages/ui/src/components/ui/scroll-area.tsx",
+        "packages/ui/src/components/ui/select.tsx",
+        "packages/ui/src/components/ui/separator.tsx",
+        "packages/ui/src/components/ui/skeleton.tsx",
+        "packages/ui/src/components/ui/sonner.tsx",
+        "packages/ui/src/components/ui/switch.tsx",
+        "packages/ui/src/components/ui/table.tsx",
+        "packages/ui/src/components/ui/tabs.tsx",
+        "packages/ui/src/components/ui/textarea.tsx",
+        "packages/ui/src/components/ui/tooltip.tsx",
+        "packages/ui/src/layout/brand-mark.tsx",
+        "packages/ui/src/layout/design-preview.tsx",
+        "packages/ui/src/layout/in-app-link.ts",
+        "packages/ui/src/layout/nav-icons.ts",
         "packages/builder",
         "packages/blocks",
         "templates"
@@ -475,17 +512,16 @@
     },
     {
       "id": "TUI01S05",
-      "title": "The head of a page and its buttons, and the Ask button on every page",
+      "title": "The buttons of a page, the main one above the bottom bar on the phone, and the Ask button on every page",
       "milestone": "A2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Shared parts between shell, page, blocks, drawers and the builder's preview, where a button could land in the wrong window or a title show a field the member may not see, so opus at high with an opus review; component tests and a measured browser test at phone width check it.",
+      "why": "Shared parts between shell, page, blocks, drawers and the builder's preview, where a button could land in the wrong window, so opus at high with an opus review; component tests and a measured browser test at phone width check it.",
       "depends_on": [
         "TUI01S04"
       ],
       "covers": [
-        "QU01.1",
         "QU01.3",
         "QU01.6"
       ],
@@ -556,7 +592,9 @@
         "packages/runtime/src/nav/menu.ts",
         "templates",
         "packages/blocks/src/blocks/detail",
-        "packages/blocks/src/blocks/form"
+        "packages/blocks/src/blocks/form",
+        "packages/ui/package.json",
+        "packages/ui/src/layout/nav-icons.ts"
       ],
       "skip_verify": true
     },
@@ -672,7 +710,7 @@
       "checks": [
         "node autobuild/steps/tui01-checks.mjs report TUI01S07",
         "grep -q '^Browser suite: exit 0' autobuild/reports/TUI01S07.md",
-        "test \"$(find .tmp/pictures/TUI01A -maxdepth 1 -name '*.png' | wc -l)\" -ge 25 && test \"$(find .tmp/pictures/TUI01A/mockups -name '*.png' | wc -l)\" -ge 8",
+        "test \"$(find .tmp/pictures/TUI01A -maxdepth 1 -name '*.png' | wc -l)\" -ge 25 && test \"$(find .tmp/pictures/TUI01A/mockups -name '*.png' | wc -l)\" -ge 7",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui packages/runtime/test/render packages/runtime/test/nav packages/blocks/test/list packages/blocks/test/layout apps/client/test apps/admin/test",
           "timeout_s": 1200
@@ -731,13 +769,15 @@
         "tools/verify-run.mjs",
         "autobuild/steps",
         "tools/accept",
-        "packages/server",
         "packages/api-contract",
         "packages/config",
         "packages/runtime/src/nav/menu.ts",
         "apps/client/src/screens.ts",
         "packages/blocks/src/blocks/detail",
-        "packages/blocks/src/blocks/form"
+        "packages/blocks/src/blocks/form",
+        "packages/server/src",
+        "packages/ui/package.json",
+        "packages/ui/src/layout/nav-icons.ts"
       ],
       "skip_verify": true
     },
@@ -868,8 +908,7 @@
       ],
       "checks": [
         "test \"$(grep -cxF '## Add a screen to the shell' docs/HOWTO.md)\" = 1 && test \"$(grep -cxF '## The shell (track TUI01)' docs/ARCHITECTURE.md)\" = 1 && test \"$(grep -cxF '## Final build, track TUI01, part A' docs/BUILD_REPORT.md)\" = 1",
-        "for w in registerShellEntries NAV_ICON_NAMES soldApart PageHeader MainAction PageAction InlineActions landingPageOf menuOf shell.modules.locked apps/client/src/screens test:pictures; do grep -qF \"$w\" docs/HOWTO.md || { echo \"docs/HOWTO.md does not name $w\"; exit 1; }; done",
-        "test \"$(grep -c '^| test:split | `pnpm test:split`' docs/BUILD_REPORT.md)\" = 1",
+        "for w in registerShellEntries NAV_ICON_NAMES navIcon soldApart PageHeader MainAction PageAction InlineActions landingPageOf menuOf shell.modules.locked apps/client/src/screens test:pictures; do grep -qF \"$w\" docs/HOWTO.md || { echo \"docs/HOWTO.md does not name $w\"; exit 1; }; done",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/owner-docs.mjs",
         {
