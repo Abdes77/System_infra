@@ -111,8 +111,10 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
   }
 
   return (
-    <AuthLayout title={t('signup.doneTitle')}>
-      <div className="flex flex-col gap-4">{content()}</div>
-    </AuthLayout>
+    <main>
+      <AuthLayout title={t('signup.doneTitle')}>
+        <div className="flex flex-col gap-4">{content()}</div>
+      </AuthLayout>
+    </main>
   );
 }

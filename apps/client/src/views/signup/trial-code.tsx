@@ -1,9 +1,10 @@
 // The step of a trial without a card: its terms and the six-digit code mailed to the visitor.
 // The right code goes on to `/signup/done`; a new code is a new signup with the same entries.
-import { useTranslation } from '@erp/i18n';
+import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
+import { showSwitch } from '../login';
 import { OfferTerms } from './offer-terms';
 import { useIdleWhenRestored } from './restored';
 import { issuesOf } from './rules';
@@ -139,6 +140,7 @@ export function TrialCode({
       <Button type="button" variant="link" className="max-md:h-11" disabled={busy} onClick={onBack}>
         {t('billing:signup.changeEntries')}
       </Button>
+      <LanguageSwitch appEnv={showSwitch} />
     </form>
   );
 }

@@ -307,7 +307,10 @@ function SettingRow({
           )}
           {members ? (
             <p className="m-0 text-sm">
-              <Link to="/settings/navigation" className="underline">
+              <Link
+                to="/settings/navigation"
+                className="inline-flex items-center underline max-md:min-h-11"
+              >
                 {t('moduleSettings.chooseByName')}
               </Link>
             </p>
