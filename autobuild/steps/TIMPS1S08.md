@@ -74,8 +74,11 @@ answers it as `checks`, so that a person can confirm it. It goes away when the p
 `moduleSettingsFor(ctx)` and `mayLeave`. `off`: the model side is not called at all. Otherwise it is called with `samples`
 `none` (setting `names`), `examples` or `rows`. The caller's input has no way to raise it. **Withholding by level is
 TIMPA's alone** (chain session, 22 December 2026): pass tables and profiles whole and strip nothing, because stripped input loses
-choices, references and ids the merge needs. The rows handed over are a bounded read from staging, never the whole table,
-and none are read unless the level is `rows`. The input is built by one pure function, tested for each level.
+choices, references and ids the merge needs. The rows handed over are a bounded read from staging (a fixed number a table and a limit of bytes in all), never the whole table,
+**and the same at every level but `off`** (corrected on 24 December 2026: this brief said "none unless the level is `rows`", against the ruling above and against point 3 of the contract in
+`ai-map.ts`; without rows the merge can prove no number, choice, yes/no or reference at the default level `examples`). The rows stay on the server: `samples` alone says what is sent. So test **what leaves**, through the
+procedure and the real `proposeWithModel`: with a mark in every cell, the request the model's stand-in receives holds at `names` no value of any cell and at `examples` no row and no cell outside the examples; at `rows` the
+rows. `off` and `useAi: false` read no rows. At `examples` a number column the model names is taken, with its mark `signs`. The input is built by one pure function, tested for each level.
 
 **TIMPA is in the tree** (merge of cd799445b): use `proposeWithModel` of `packages/server/src/intake/ai-map.ts`; its first comment is the contract. No port and no stand-in. Tests use
 `setMockFixtures` and its own seams (`intakeAiHooks`). Change no file `intake/ai-map*.ts`; a fault there goes under `For the chain session:`.

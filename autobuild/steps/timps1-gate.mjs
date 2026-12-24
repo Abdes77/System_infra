@@ -94,15 +94,15 @@ if (cmd === 'verify') {
   }
 } else if (cmd === 'fences') {
   const dir = 'packages/server/src/intake';
-  if (existsSync(at(`${dir}/sources`))) bad.push(`${dir}/sources is track TIMPV1's: this track makes nothing there`);
   if (existsSync(at(`${dir}/sources.ts`))) bad.push(`${dir}/sources.ts may not exist`);
   const mine = new Set(['4000_intake_projects.sql', '4001_intake_sources.sql', '4002_intake_rows.sql', '4003_intake_links.sql']);
   for (const f of readdirSync(at('packages/db/migrations/tenant')))
     if (/^400\d_/.test(f) && !mine.has(f) && !f.startsWith('4004_') && !f.startsWith('4005_')) bad.push(`migration ${f} is not one of this track's`);
-  const packages = ['packages/intake', 'packages/intake-files'];
+  // `sources/` came with main (track TIMPV1), so its being there proves nothing: what counts is who changed it.
+  const packages = ['packages/intake', 'packages/intake-files', `${dir}/sources`];
   for (const line of lines(git('status', '--porcelain', '--', ...packages))) bad.push(`not this track's to change: ${line.trim()}`);
   for (const line of lines(git('log', '--no-merges', '--extended-regexp', '--grep=^TIMPS1S', '--format=%h %s', 'HEAD', '--', ...packages)))
-    bad.push(`a commit of this track changed an intake package: ${line}`);
+    bad.push(`a commit of this track changed what is another track's: ${line}`);
 } else if (cmd === 'report') {
   const [id, ...labels] = rest;
   const text = `\n${read(`autobuild/reports/${id}.md`)}`;
