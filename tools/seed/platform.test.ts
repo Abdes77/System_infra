@@ -19,7 +19,11 @@ import {
 } from './platform.mjs';
 
 /** The names `owner` holds by definition only, never written into its row. */
-const OWNER_BY_DEFINITION: readonly string[] = ['tenants.restore', 'design.manage'];
+const OWNER_BY_DEFINITION: readonly string[] = [
+  'tenants.restore',
+  'design.manage',
+  'totals.manage',
+];
 
 const EIGHT = [
   'core',

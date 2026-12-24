@@ -84,6 +84,18 @@ export interface TotalsConversion {
   /** Currencies without a rate: their amounts stay in the answer unconverted. */
   missing: string[];
 }
+/**
+ * The `advice.reason` of `records.totals`, declared here because blocks import no API contract;
+ * the runtime assigns the API's answer to it.
+ */
+export type TotalsAdviceReason =
+  | 'preparing'
+  | 'behind'
+  | 'scope'
+  | 'filter'
+  | 'group'
+  | 'measure'
+  | 'none';
 export interface TotalsState {
   status: LoadStatus;
   groups: TotalsGroupState[];
@@ -92,6 +104,13 @@ export interface TotalsState {
   conversion?: TotalsConversion;
   /** Set when an ungrouped count stopped at the server's cap: the real number is larger. */
   capped?: true;
+  /**
+   * Present on a total the server answered from stored totals: the ISO instant up to which it is
+   * complete. Absent on a total computed on the records.
+   */
+  computedAt?: string;
+  /** Present only in a builder preview: why stored totals did not answer. */
+  advice?: { reason: TotalsAdviceReason };
   error: BlockDataError | null;
   /** Reads the totals again; absent where a runtime does not offer it. */
   refetch?(): void;

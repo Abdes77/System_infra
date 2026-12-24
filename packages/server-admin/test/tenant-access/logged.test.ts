@@ -3,7 +3,7 @@
 // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
 //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
 //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
-//   below, each a file and the exact expression with its reason; the five moved files name none of
+//   below, each a file and the exact expression with its reason; the six moved files name none of
 //   the tenant openers at all.
 // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
@@ -249,6 +249,7 @@ const MOVED = [
   'procedures/tenant-config.ts',
   'procedures/jobs.ts',
   'procedures/record-storage.ts',
+  'procedures/totals-rollups.ts',
 ];
 
 /**
@@ -300,6 +301,14 @@ const REQUEST_PATHS = [
     verdict: 'exempt',
     reason:
       'creates the tenant: @erp/server provision writes its first configuration through commitChange (its own audit rows); no existing tenant data is read',
+  },
+  {
+    procedure: 'totalsRollups.tenant, create, rebuild, setEnabled',
+    file: 'procedures/totals-rollups.ts',
+    name: 'publishedConfigOf',
+    verdict: 'logged',
+    reason:
+      'the published configuration is read by @erp/server after staffTenantDb logged the request',
   },
   {
     procedure: 'recordStorage.tenant',
@@ -403,7 +412,18 @@ describe('the source guard', () => {
     expect(text.match(/\btypeKeys\(/g)).toHaveLength(2);
   });
 
-  it('the five moved files name no tenant opener at all, comments and imports included', () => {
+  it('totalsRollups.* read the configuration after the log row', () => {
+    const text = files.find((f) => f.rel === 'procedures/totals-rollups.ts')?.text ?? '';
+    const handlers = text.split('.handler(').slice(1);
+    expect(handlers).toHaveLength(4);
+    for (const handler of handlers) {
+      const logged = handler.indexOf('await staffTenantDb(');
+      expect(logged).toBeGreaterThan(0);
+      expect(handler.indexOf('await schemaOf(')).toBeGreaterThan(logged);
+    }
+  });
+
+  it('the six moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -675,6 +695,37 @@ const CASES: Case[] = [
     access: 'storage_read',
     role: 'admin',
     input: () => ({ tenantId: a.tenantId }),
+  },
+  {
+    procedure: 'totalsRollups.tenant',
+    access: 'totals_read',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId }),
+  },
+  // Refused (the tenant has no record type, no such rollup), after the row.
+  {
+    procedure: 'totalsRollups.create',
+    access: 'totals_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      typeId: newId(),
+      dateField: null,
+      dims: [],
+      measures: [],
+    }),
+  },
+  {
+    procedure: 'totalsRollups.rebuild',
+    access: 'totals_write',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, rollupId: newId() }),
+  },
+  {
+    procedure: 'totalsRollups.setEnabled',
+    access: 'totals_write',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, rollupId: newId(), enabled: true }),
   },
   {
     procedure: 'tenantConfig.draftGet',
