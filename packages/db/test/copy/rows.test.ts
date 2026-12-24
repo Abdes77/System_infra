@@ -3,7 +3,7 @@
 import type postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import type { MoveState, Row, SqlRunner } from '../../src/contract.ts';
-import { loadMove, saveCursor, saveStats, setState } from '../../src/copy/rows.ts';
+import { loadMove, MoveBusyError, saveCursor, saveStats, setState } from '../../src/copy/index.ts';
 import { type Env, loadDbEnv } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { connect } from '../../src/migrate.ts';
@@ -152,6 +152,7 @@ describe('setState', () => {
       const letGo = await holdAsTool(tenantId);
       const busy = setState(platform, moveId, 'ready', to, { error: 'late' }, 150);
       await expect(busy).rejects.toMatchObject({ name: 'MoveBusyError', code: 'tool_running' });
+      await expect(busy).rejects.toBeInstanceOf(MoveBusyError);
       expect(await load(moveId)).toEqual(before);
       // Outside a transaction each statement has a time of its own.
       const now = async () => (await platform.query('select now()::text as now'))[0]?.now;
@@ -175,17 +176,22 @@ describe('setState', () => {
     expect((await load(moveId)).state).toBe('aborted');
   });
 
-  it('writes nothing when the connection that took the lock was replaced before the update', async () => {
+  it.each([
+    ['before the lock', 'begin'],
+    ['before the update', 'pg_try_advisory_xact_lock'],
+  ])('writes nothing when its connection was replaced %s', async (_when, last) => {
     const { moveId } = await plantMove(env);
     const pooled = connect(loadDbEnv('migrator', env).platformUrl);
     onTestFinished(() => pooled.end({ timeout: 5 }));
     const { query } = platformRunner(pooled);
+    const [own] = await query('select pg_backend_pid() as backend');
+    let cuts = 0;
     const cut: SqlRunner = {
       async query<R extends Row = Row>(text: string, params?: readonly unknown[]) {
         const rows = await query<R>(text, params);
-        const backend = (rows[0] as Row | undefined)?.backend;
-        if (text.includes('pg_try_advisory_xact_lock')) {
-          await platform.query('select pg_terminate_backend($1::int, 5000)', [backend]);
+        if (text.includes(last)) {
+          cuts += 1;
+          await platform.query('select pg_terminate_backend($1::int, 5000)', [own?.backend]);
           // The driver sees the end of the connection at its next statement or before it.
           await query('select 1').catch(() => {});
         }
@@ -193,6 +199,7 @@ describe('setState', () => {
       },
     };
     await expect(setState(cut, moveId, 'scheduled', 'copying')).rejects.toThrow();
+    expect(cuts).toBe(1);
     expect((await load(moveId)).state).toBe('scheduled');
   });
 

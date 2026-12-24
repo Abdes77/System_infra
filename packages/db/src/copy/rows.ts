@@ -115,14 +115,14 @@ export async function setState(
     // Read committed, so the update sees what was committed before the lock was taken.
     await platform.query('begin isolation level read committed');
     try {
-      const [lock] = await platform.query<{ free: boolean; backend: number }>(
+      const [lock] = await platform.query<{ free: boolean; began: string }>(
         `select pg_try_advisory_xact_lock(${toolLockKey('m.tenant_id::text')}) as free,
-                pg_backend_pid() as backend
+                now()::text as began
            from platform.tenant_moves m where m.id = $1::uuid`,
         [id],
       );
       if (lock?.free !== false) {
-        await writeState(platform, id, from, to, fields, lock?.backend ?? null);
+        await writeState(platform, id, from, to, fields, lock?.began ?? null);
       }
       await platform.query('commit');
       return lock?.free !== false;
@@ -135,16 +135,20 @@ export async function setState(
   if (!stored) throw new MoveBusyError(id);
 }
 
-/** The update of `setState`; with `backend` only there, where the lock was taken. */
+/**
+ * The update of `setState`; with `began`, the start of the transaction that took the lock, only in
+ * that one. A driver that replaced a lost connection goes on outside any transaction, where the lock
+ * ends with its own statement; `now()` is then another one for each statement.
+ */
 async function writeState(
   platform: SqlRunner,
   id: string,
   from: MoveState,
   to: MoveState,
   fields: MoveFields,
-  backend: number | null,
+  began: string | null,
 ): Promise<void> {
-  const params: unknown[] = [id, from, to, backend];
+  const params: unknown[] = [id, from, to, began];
   const sets = ['state = $3', 'updated_at = now()'];
   for (const key of Object.keys(FIELDS) as (keyof MoveFields)[]) {
     if (fields[key] === undefined) continue;
@@ -155,7 +159,7 @@ async function writeState(
   const changed = await platform.query(
     `update platform.tenant_moves set ${sets.join(', ')}
       where id = $1::uuid and state = $2 ${unlessAborted}
-        and ($4::int is null or pg_backend_pid() = $4)
+        and ($4::text is null or now()::text = $4)
       returning id`,
     params,
   );

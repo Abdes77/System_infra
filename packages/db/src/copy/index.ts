@@ -52,6 +52,7 @@ export { databaseRefusals, type Refusal, type RefusalCode } from './preflight.ts
 export { type ReportingCopySight, reportingCopySees } from './reporting-copy.ts';
 export {
   loadMove,
+  MoveBusyError,
   type MoveFields,
   type MoveRow,
   MoveStateError,
