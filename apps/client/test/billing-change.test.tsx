@@ -4,6 +4,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { formatMoney } from '@erp/blocks';
+import { getI18n } from '@erp/i18n';
+import { onlineManager } from '@tanstack/react-query';
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -123,6 +125,7 @@ beforeEach(() => {
   vi.spyOn(window.location, 'assign').mockImplementation(assign as never);
 });
 afterEach(() => {
+  onlineManager.setOnline(true);
   page?.unmount();
   page = undefined;
   queryClient.clear();
@@ -346,6 +349,47 @@ describe('which case the page offers', () => {
   });
 });
 
+describe('what a card and the untouched form say', () => {
+  it('without a subscription the seats start at those in use', async () => {
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    await open();
+    expect(seatsField()?.value).toBe('3');
+    await click(button(en.billing.page.continue));
+    expect(calls('billing.checkout')).toEqual([{ planKey: 'standard', seats: 3 }]);
+  });
+
+  it('a price in thousandths, a plan without a name', async () => {
+    const price = { unitAmount: 12500, currency: 'kwd', interval: 'month' };
+    stub['billing.plans'].mockResolvedValue(
+      plansOf(5, 'standard', [plan('standard', { price, name: '' })]),
+    );
+    await open();
+    expect(card('standard')).toContain(`${money(12500, 'KWD')} per seat and month`);
+    expect(card('standard')).toContain('standard');
+    await toConfirm();
+    expect(row('planBefore')).toBe('standard');
+    expect(row('planAfter')).toBe('standard');
+  });
+
+  it("the description in the page's language, else in English", async () => {
+    const list = [
+      plan('standard', { description: { en: 'In English.', 'ar-XB': 'In the other one.' } }),
+      plan('small'),
+    ];
+    stub['billing.plans'].mockResolvedValue(plansOf(5, 'standard', list));
+    await open();
+    expect(card('standard')).toContain('In English.');
+    const i18n = getI18n();
+    await act(async () => i18n.changeLanguage('ar-XB'));
+    try {
+      expect(card('standard')).toContain('In the other one.');
+      expect(card('small')).toContain('About small.');
+    } finally {
+      await act(async () => i18n.changeLanguage('en'));
+    }
+  });
+});
+
 describe('plans that cannot be chosen, and seat ranges', () => {
   it('a plan without a price says so and cannot be chosen', async () => {
     await open();
@@ -453,6 +497,41 @@ describe('the confirm step', () => {
     expect(statuses()).toContain(words.unchanged);
     expect(statuses()).not.toContain(words.done);
     expect(calls('billing.preview')).toHaveLength(1);
+  });
+
+  it('says that it asks, and while it changes that it is at work', async () => {
+    const figures = later<typeof PREVIEW>();
+    stub['billing.preview'].mockReturnValue(figures.promise);
+    stub['billing.change'].mockReturnValue(new Promise(() => {}));
+    await open();
+    await type('7');
+    await click(see());
+    expect(statuses()).toContain(words.looking);
+    await act(async () => figures.answer(PREVIEW));
+    await settle();
+    await click(confirm());
+    expect(dialog()?.querySelector('[role="status"]')?.textContent).toBe(words.changing);
+  });
+
+  it('done: the page has the new plan at once, reads it again, and its fields follow it', async () => {
+    await open();
+    await click(radio('team'));
+    await toConfirm('8');
+    const again = later<ReturnType<typeof plansOf>>();
+    stub['billing.change'].mockImplementation(async () => {
+      stub['billing.plans'].mockReturnValue(again.promise);
+      return { planKey: 'team', seats: 8 };
+    });
+    const read = calls('billing.plans').length;
+    await click(confirm());
+    expect(statuses()).toContain(words.done);
+    expect(card('team')).toContain(words.yourPlan);
+    // Once before the change, and once after it.
+    expect(calls('billing.plans')).toHaveLength(read + 2);
+    await act(async () => again.answer(plansOf(9, 'standard')));
+    await settle();
+    expect(radio('standard')?.checked).toBe(true);
+    expect(seatsField()?.value).toBe('9');
   });
 
   it('two clicks on "See what changes" ask once', async () => {
@@ -589,6 +668,19 @@ describe('refusals', () => {
     expect(accessProblems(host())).toEqual([]);
   });
 
+  // The wire has two more answers that say that nothing was changed.
+  it.each(['RATE_LIMITED', 'NOT_FOUND'])(
+    'change refused with %s: not a lost answer',
+    async (code) => {
+      stub['billing.change'].mockRejectedValue(refusal(code));
+      await open();
+      await toConfirm();
+      await click(confirm());
+      expect(dialog()).toBeNull();
+      expect(alerts()).toEqual([problems.other]);
+    },
+  );
+
   it.each([
     ['plan_not_available', problems.planNotAvailable],
     ['seats_out_of_range', problems.seatsOutOfRange],
@@ -653,6 +745,18 @@ describe('a lost answer', () => {
     expect(see()?.getAttribute('aria-disabled')).toBeNull();
   });
 
+  it('another plan with the same seats is not taken for the change; the status is read too', async () => {
+    stub['billing.change'].mockRejectedValue(new TypeError('Failed to fetch'));
+    await open();
+    await click(radio('team'));
+    await click(see());
+    const read = calls('billing.status').length;
+    await click(confirm());
+    expect(alerts()).toEqual([words.notShown]);
+    expect(statuses()).not.toContain(words.done);
+    expect(calls('billing.status').length).toBeGreaterThan(read);
+  });
+
   it('when the state cannot be read: no new try, "Check again" reads', async () => {
     await lose(() => stub['billing.plans'].mockRejectedValue(new TypeError('Failed to fetch')));
     await click(confirm());
@@ -677,6 +781,44 @@ describe('a lost answer', () => {
     expect(statuses()).toContain(words.done);
     expect(alerts()).toEqual([]);
     expect(calls('billing.change')).toHaveLength(1);
+  });
+});
+
+describe('without a connection', () => {
+  it('a preview fails at once and is said, and is not asked by itself later', async () => {
+    stub['billing.preview'].mockRejectedValue(new TypeError('Failed to fetch'));
+    await open();
+    await type('7');
+    await act(async () => onlineManager.setOnline(false));
+    await click(see());
+    expect(alerts()).toEqual([problems.other]);
+    expect(statuses()).not.toContain(words.looking);
+    await act(async () => onlineManager.setOnline(true));
+    await settle();
+    expect(calls('billing.preview')).toHaveLength(1);
+    expect(dialog()).toBeNull();
+  });
+
+  it('a change is never kept to be sent later: its loss is said, the state read', async () => {
+    await open();
+    await toConfirm();
+    // The connection goes between the last look at the workspace and the change.
+    stub['billing.plans'].mockImplementationOnce(async () => {
+      onlineManager.setOnline(false);
+      stub['billing.plans'].mockRejectedValue(new TypeError('Failed to fetch'));
+      stub['billing.change'].mockRejectedValue(new TypeError('Failed to fetch'));
+      return plansOf();
+    });
+    await click(confirm());
+    expect(dialog()).toBeNull();
+    expect(alerts()).toEqual([words.unknown]);
+    page?.unmount();
+    page = undefined;
+    stub['billing.change'].mockResolvedValue({ planKey: 'standard', seats: 7 });
+    const sent = calls('billing.change').length;
+    await act(async () => onlineManager.setOnline(true));
+    await settle();
+    expect(calls('billing.change')).toHaveLength(sent);
   });
 });
 
@@ -707,6 +849,28 @@ describe('the workspace, the plans or the feature change meanwhile', () => {
       },
     ]);
     expect(statuses()).toContain(words.done);
+  });
+
+  it('another tab changed only the plan: nothing is sent, the step names the new one', async () => {
+    await open();
+    await toConfirm();
+    stub['billing.plans'].mockResolvedValue(plansOf(5, 'team'));
+    await click(confirm());
+    expect(calls('billing.change')).toEqual([]);
+    expect(dialog()?.textContent).toContain(words.newFigures);
+    expect(row('planBefore')).toBe('Team');
+  });
+
+  it('the chosen plan is no longer offered: nothing is sent or asked, and it is said', async () => {
+    await open();
+    await click(radio('team'));
+    await toConfirm('8');
+    stub['billing.plans'].mockResolvedValue(plansOf(5, 'standard', [plan('standard')]));
+    await click(confirm());
+    expect(calls('billing.change')).toEqual([]);
+    expect(calls('billing.preview')).toHaveLength(1);
+    expect(dialog()).toBeNull();
+    expect(alerts()).toEqual([problems.planNotAvailable]);
   });
 
   it('another price of the chosen plan: nothing is sent, new figures', async () => {
@@ -789,6 +953,8 @@ describe('the workspace, the plans or the feature change meanwhile', () => {
     const read = calls('billing.status').length;
     await click(confirm());
     expect(dialog()?.textContent).toContain(words.changedMeanwhile);
+    // Stripe may have made the first change: no sentence of the step says that nothing was.
+    expect(dialog()?.textContent).not.toMatch(/nothing (is|was|has been) (changed|charged)/i);
     expect(row('seatsBefore')).toBe('9');
     expect(row('dueNow')).toBe(money(1100));
     expect(calls('billing.change')).toHaveLength(1);
@@ -803,6 +969,22 @@ describe('the workspace, the plans or the feature change meanwhile', () => {
       dueNow: renewed.dueNow,
     });
     expect(statuses()).toContain(words.done);
+  });
+
+  it('changed_meanwhile and the user left: no new figures are asked for', async () => {
+    const state = later<ReturnType<typeof plansOf>>();
+    await open();
+    await toConfirm();
+    stub['billing.change'].mockImplementationOnce(async () => {
+      stub['billing.plans'].mockReturnValue(state.promise);
+      throw invalid('changed_meanwhile');
+    });
+    await click(confirm());
+    page?.unmount();
+    page = undefined;
+    await act(async () => state.answer(plansOf(9)));
+    await settle();
+    expect(calls('billing.preview')).toHaveLength(1);
   });
 
   it('changed_meanwhile and the subscription ended: says so, and offers the payment', async () => {
@@ -938,7 +1120,14 @@ describe('amounts', () => {
     expect(row('credit')).toBe(money(500, 'KWD'));
     expect(row('next')).toBe(money(0, 'KWD'));
     expect(row('nextDate')).toBe('Feb 1, 2027');
-    for (const said of [words.creditEnds, words.endsOn, words.ends, words.openInvoice, words.tax]) {
+    for (const said of [
+      words.creditEnds,
+      words.lastInvoice,
+      words.endsOn,
+      words.ends,
+      words.openInvoice,
+      words.tax,
+    ]) {
       expect(dialog()?.textContent).toContain(said);
     }
     expect(dialog()?.textContent).not.toContain(words.nextDate);

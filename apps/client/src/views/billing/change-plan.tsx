@@ -126,8 +126,14 @@ export function ChangePlan({
     };
   }, []);
 
-  const preview = useMutation({ mutationFn: (terms: Terms) => api.billing.preview(terms) });
+  // `always`: without a connection a call fails now and is said. By default TanStack Query would keep
+  // it, and send it, a charge too, whenever the connection is back.
+  const preview = useMutation({
+    networkMode: 'always',
+    mutationFn: (terms: Terms) => api.billing.preview(terms),
+  });
   const change = useMutation({
+    networkMode: 'always',
     mutationFn: (request: Terms & { prorationDate: number; dueNow: Preview['dueNow'] }) =>
       api.billing.change(request),
     // Also when the user has left the page: what is kept of the workspace is old now.
