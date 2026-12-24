@@ -5,7 +5,7 @@ Written 24 December 2026, 18:58 UTC. Branch `claude/final-build-tws11`; everythi
 ## Where it stands
 - Done, reviewed, pushed (13 of 27): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06. Last review commit 5bdc82cea.
 - Issued: S07b (build, attempt 1), a builder is on it. Its work is NOT on the branch until its gate has passed. If it is lost, build it again from its brief.
-- Last full `pnpm verify`: S06, exit 0 in 2,252 s, before its review (which changed `brand-pictures.ts`, the staff export and tests; the gate's checks ran on those). S07b's covers it.
+- Last full `pnpm verify`: S06, exit 0 in 2,252 s, before its review (which changed `brand-pictures.ts`, the staff export and tests; the gate's checks ran on those). **S06: not yet proven by a full run after its review**; S07b's run proves it only when green on a pruned or rebuilt database.
 
 ## What comes next, in order
 1. S07b: gate, independent review, gate.
@@ -34,13 +34,15 @@ Written 24 December 2026, 18:58 UTC. Branch `claude/final-build-tws11`; everythi
 - Main moved the tenant export to `packages/server-admin/src/lifecycle/export.ts`: carry over what S06's review added to the old `procedures/export.ts` (the bytes of `tenant.knowledge_images` as `knowledge_images/<id>`, hidden ones too, counted as files) with its case in `export-delete.test.ts`.
 
 ## Owed
+- TWS11-S06-1 and TWS11-S06-5 are owned by TWS1's picture step (hide or remove pictures; clear away hidden ones; count them in `storage_bytes`).
+- For the pull request: how large a staff export can grow by the website's pictures (at most 60 shown a website, plus hidden ones), and that another tenant's files cannot come in: the store builds the key from the exported tenant. The review did NOT plant that fault; plant it at closing (read by the row's `object_key`), see the test red, name it.
 - Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a to S06); add each later step's commits.
 - For TWS5, told to the chain session: TWS11-S05d-1 (`restore.ts` reads audit rows by the start of their transaction; before the first internal file).
 - Told to others already: TWS5 places `public` facts after `website` (TWS11-S05a-1; TWS5 S14a does it); the `555` test (S05a-6, keeper); the half character pair in main's `crawl-job.ts` (board order 294, our commit 4ca1d7f2d).
 
 ## Traps
 - Red by chance, known: the list "Unsteady" in `TWS11-common.md`; also `profile.test.ts` "writes the first profile" (`555` in random ids). A red verify is never written as passed: one row in FINDINGS, run again.
-- Before a full verify rebuild the local `erp_test` (`.tmp/session/fresh-db.sh`, not in git: drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`). None after 23:15 UTC. One at a time.
+- Before a full verify or K1/K2 (rule since 16:30 UTC): prune (`pnpm exec tsx tools/db/prune-test-tenants.mjs --all`) or rebuild, then `vacuum analyze`; CPU count and tenant count before and after stand beside the result. KINB9 red: which line (166: a missing answer, not time; board order 398). Rebuild the local `erp_test` (`.tmp/session/fresh-db.sh`, not in git: drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`). None after 23:15 UTC. One at a time.
 - After a container restart: `pg_ctlcluster 16 main start`.
 - The report needs a line that starts exactly `Verify: exit 0 in <n> s`.
 - The pull request: titled `Final build, TWS11: <name>`; after "ready" no merge of main and no push until the chain session writes "at the head, merge main". Never merge it yourself.
