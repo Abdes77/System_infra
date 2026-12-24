@@ -2753,6 +2753,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |
 | `ai` (feature `ai.chat`) | `ask` |
 | `ai` (feature `ai.history`) | `converse`, `conversationList`, `conversationGet`, `conversationRemove` (T13D. `converse`: a question inside a stored conversation of the user, `conversationId` null starts one; checks `ai.chat` in the handler; effect `spend`; refused for a support session or a preview; a `messageId` already asked answers the stored answer without the model; one `commitChange` after the model answered, the conversation row locked. `conversationList` (T13DS03b): `{ cursor?, limit? 1 to 50 }` → `{ items: { id, title, updatedAt, closed }[], nextCursor }`, the caller's own conversations by `updated_at desc, id desc` on the cursor of `email/log.ts`, `closed` as stored; effect `read`. `conversationRemove` (T13DS03b): `{ id }` → `{ ok: true }`, one `commitChange` deleting the caller's conversation and its messages, audit `ai.conversation_remove`; another user's or an unknown id is `NOT_FOUND`; effect `change`. Both new ones refuse `feature_off`, `support_session` and `preview` as `converse` does. `conversationGet` (T13DS04): `{ id }` → `{ id, title, closed, closedReason: 'access_changed' | null, messages: { seq, role, parts, stopped, withheld, createdAt }[] }`; effect `read`; refuses `feature_off`, `support_session` and `preview` before anything is read or closed; another user's or an unknown id is `NOT_FOUND`; `Get` and `converse` compare `accessDigest(heldRoleIds, policy)` with the stored one and close a conversation whose digest differs for good (`commitChange`, audit `ai.conversation_close`, no text), after which `Get` returns no messages and `converse` refuses `conversation_closed`; an answer whose grounds do not all come back from the caller's store (`getMany`, slices of 200) or that overflowed is `withheld` with no parts, and `converse` gives the model neither it nor its question) |
+| `ai` (feature `ai.actions`) | `actionConfirm`, `actionDismiss` (T13BS03B, docs/design/part-13.md §4.5; both `{ proposalId }`, effect `change`, may be sent again. `actionConfirm`: performs the change an answer of `converse` proposed to the caller, once, through the caller's own record store (`confirmProposal`) → `{ state: 'confirmed', typeId?, recordId?, version?, runId? }`, only `state` when the conversation is no longer open to the caller. `actionDismiss`: turns it down (`dismissProposal`) → `{ state: 'dismissed' }`. Another user's or an unknown id is `NOT_FOUND`; `feature_off`, `support_session`, `preview`, `conversation_closed`, `answer_withheld`, `not_open` and `expired` are `VALIDATION` issues at `proposalId`; `TENANT_READ_ONLY` in the read-only stage; `QUOTA_EXCEEDED` when `records.count` is used up (the proposal stays open); what the record store refuses is `FORBIDDEN` (also a record or type that is gone), `CONFLICT` `{ current, fields? }` or `VALIDATION` with its issues, and the proposal is then `failed`) |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
 | `assistantFiles` (feature `assistant.files`) | `add`, `get`, `remove` (track TAS9: the caller's own upload that no record holds, handed to the assistant for 24 hours from its upload; everything else, a support session, a preview and a tenant without `files.attachments` answer `NOT_FOUND`; `add` and `get` read the file once it is `clean`, outside any transaction, and store its lines in `tenant.assistant_files`; at most 20 per user; `remove` deletes that row, the daily job `assistant.files.sweep` the expired ones) |
@@ -10684,3 +10685,120 @@ unit changed; KTB2 no unit lost, doubled or with two versions, with processes ki
 pages cost nothing; KTB4 asking takes at most 10 ms at 10 million units. KTB4 is met
 without a safe margin (8.68 ms, a day earlier 10.61 ms; `docs/BUILD_REPORT.md`). At 5,000 tenants the
 tick steps `closing` and `mend-index` take longer than 2 s (finding TAB1-F5, repaired in track TAB2).
+
+## 29. The assistant proposes, the person confirms (track T13B)
+
+With the feature `ai.actions` (off unless granted; needs `ai.history`, and so `ai.chat`) an answer
+of `ai.converse` can propose a create of a record, an update of a record or the start of a button
+workflow. A proposal writes nothing. The server keeps the command it checked and performs exactly
+that command, as the person, when the person confirms (decision 023; `docs/design/part-13.md`
+§2.27, §2.28, §4.5). No delete, and one record or one run per proposal. The threats are in
+`docs/THREAT_MODEL.md`; the card is deferred (`autobuild/UI_DEFERRED.md`).
+
+**Table** `tenant.ai_proposals` (migration `1330_ai_proposals.sql`, protected by
+`tenant_fn.protect`; staff may only read; restore kind `keep`). A row holds the conversation and
+`message_seq`, `user_id`, `kind`, the action (`type_id`, `record_id`, `expected_version`, `values`,
+or `workflow_id`, `workflow_record_id`), `command_id` (fixed at the proposal, unique in the
+tenant), `state`, `result`, `decided_at` and `expires_at` (now plus 60 minutes,
+`PROPOSAL_MINUTES`). It goes with its conversation (cascade). The two named checks are
+`ai_proposals_kind_check` (`create`, `update`, `workflow`) and `ai_proposals_state_check`
+(`proposed`, `confirmed`, `dismissed`, `failed`, `expired`); no check ties columns to a kind.
+`expired` is never written: it is worked out from `expires_at` by the database's clock when a row
+is read. `proposed` with `decided_at` set means that Confirm was pressed.
+
+**Tools** (`packages/server/src/ai/actions.ts`). `proposalTools({ workflows })` gives
+`propose_create` and `propose_update`, and with `workflows.core` also `list_workflows` and
+`propose_workflow`; `ai.converse` offers them only with `ai.actions`, `ai.ask` never.
+`runProposalTool` runs one call. The limit is a parameter of it (`so.max`), which `ai.converse`
+sets to `PROPOSALS_PER_ANSWER` (3); a further call gets `too_many_proposals`, and a call equal to a
+draft already made answers that draft's id. `list_workflows` only reads.
+
+**Checks** (`proposeChecks`; a failure is a tool error and makes no draft).
+
+- A record: `checkWrite` of `@erp/records` checks the create or update as the record store would,
+  without writing: the type, the person's right, hidden and read-only fields, the values. A
+  value of a `legalEntity` field is checked as the store checks it, and a `required` one sent
+  without a value holds the tenant's default entity of that moment, which the person is then shown. An update
+  also needs the record's current version (`version`, which `list_records` rows now carry:
+  `version_conflict`) and may not send back a text the model was given cut (`cut_value`). An issue
+  at a field the person may not read is not named.
+  A hidden field the call itself sent is `unknown_field`, as an unknown one.
+- A workflow: the feature `workflows.core`, then `checkButtonStart` of
+  `packages/server/src/procedures/workflows.ts` (the conditions of `workflows.start`, without
+  starting), then the month's run limit (`limit_runs`). Every other reason is `forbidden`.
+
+The checks, the tools and `performAction` take only the caller's `TenantContext` and know no
+conversation. So they need a signed-in member: `ai.actionConfirm` and `ai.actionDismiss` are not
+`publicApi`, a request with an API key reaches neither, the device's offline queue carries only
+writes of records, and no automatic turn (inbox replies, workflows, jobs) has a propose tool.
+The loop (`runAsk`) adds the bound of the grounds: a draft with values is refused
+(`too_many_records`) once the answer and its history drew on more records than the 200 the grounds
+hold, and after such a draft no read, total or workflow record that would pass that bound is given.
+A declined or `step_limit` answer keeps no proposal.
+
+**Stored with the answer.** The drafts are written to `tenant.ai_proposals` in the transaction
+that writes the answer. The message holds only `{ kind: 'proposal', proposalId }`, so it holds no
+values (permissions §5.5). `showParts` (`packages/server/src/ai/proposals.ts`) makes the part each
+time the answer is given out: from the caller's own row (no row, no part), with the state of now,
+and only values of fields the person may write now. A create's `recordId` appears once it is
+confirmed, and a confirmed record's values and id only while the person's store returns it. A
+workflow is named only while it is an enabled button workflow of the person's roles. A begun
+proposal whose action was carried out is shown `confirmed`; a proposal past its hour `expired`.
+The part also carries `expiresAt`, `workflowName`, `runId`, `code` (why it failed) and `begun`.
+
+**Confirm.** `ai.actionConfirm({ proposalId })` calls `confirmProposal(ctx, id)`, in this order:
+
+1. Refused before anything is read: `feature_off` (`ai.chat`, `ai.history`, `ai.actions`),
+   `support_session`, `preview`, `read_only` (billing stage `restricted` or `shut`). Then the
+   caller's own row (`not_found`).
+2. **Settle**: a `confirmed` proposal, or a begun one whose action was carried out (it is marked
+   now), answers what it gave, also past its hour; only `{}` when its conversation is closed.
+3. **Closed**: `conversation_closed` (the conversation is gone or closed, or the access digest is
+   not the caller's).
+4. **Grounds**: the grounds of the answer are checked again (`answer_withheld`). Grounds that
+   overflowed hold only for a proposal without `values`.
+5. **Open** (`not_open`), then the **hour** (`expired`).
+6. **Quota** `records.count`, for a create only (`quota`).
+7. **Begin** (`beginProposal`): locks the conversation, then the proposal, checks again, sets
+   `decided_at`.
+8. **Perform** (`performAction`), with no transaction of the proposal open: the check of the
+   proposal again (`checkWrite`), then `store.create` or `store.update` with the stored
+   `command_id`, or `startButton` with it. The store's merge rule applies to an update
+   (records.md §6.9): a change of other fields since the proposal merges, one of the same fields is
+   `conflict`.
+9. **Finish** (`finishProposal`): `confirmed` with what it gave, or `failed` with the code.
+
+Codes of the action itself are `forbidden`, `not_found`, `conflict`, `invalid`, `limit_runs` and
+`command_used`; they leave the proposal `failed`. `read_only` marks nothing. Any other error marks
+nothing either. The handler's mapping to HTTP errors is `refusalError` in `procedures/ai.ts` and is
+listed in the contract. Each mark is one `commitChange` with ids only; the audit actions are
+`ai.action_start`, `ai.action_confirm`, `ai.action_fail` and `ai.action_dismiss`, the events
+`ai.action_started`, `ai.action_confirmed`, `ai.action_failed` and `ai.action_dismissed`.
+After `read_only` from the action, or any other error, the proposal therefore stays begun. A
+workflow start without `workflows.core` is told as `forbidden` and keeps the code `feature_off`.
+
+**After a crash** between begin and finish the row is begun (`isBegun`). `carriedOut` asks the
+history of the record for the version written with the proposal's `command_id`, or the workflow
+runs for the run that command started for this person. Found: the proposal is shown `confirmed`,
+and the next confirm marks it. Not found: within its hour it can be confirmed again with the same
+`command_id`, so it is performed once; it cannot be dismissed.
+`isBegun` also holds for a `failed` row, because a call may have marked it while another, which then
+died, did the write: when the action is found it counts as `confirmed`, otherwise it stays `failed`
+(`not_open`).
+
+**Dismiss.** `ai.actionDismiss` calls `dismissProposal(ctx, id)`: the same first refusals; a
+dismissed one answers the same; then `conversation_closed`, `answer_withheld`, `not_open` (also a
+begun or confirmed one) and `expired`.
+
+**Browser side.** `AskRunner.confirm` and `dismiss` (`packages/blocks/src/hooks.ts`,
+`RuntimeDataProvider.tsx`) exist only with `ai.actions`, `ai.history` and `ai.chat` and outside a
+support session. The browser sends the proposal's id only. After a confirm with a `typeId` the
+lists, records and totals of that type are read again; on `CONFLICT` the current row goes into the
+cache. A confirm is not repeated by itself.
+
+**What TAS1 builds on:** `proposalTools`, `runProposalTool`, `performAction` (throws
+`ProposalRefusal` with `from: 'action'`), `confirmProposal(ctx, id)`, `dismissProposal(ctx, id)`
+(all in `actions.ts`); `scopeOf`, `isBegun`, `carriedOut`, `beginProposal`, `finishProposal` and
+the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
+`ai_proposals_kind_check` and `ai_proposals_state_check`, which an additive migration replaces
+(`docs/HOWTO.md`, "Add a proposal kind").

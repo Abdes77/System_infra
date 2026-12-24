@@ -62,6 +62,7 @@ import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { storeFile } from '../../src/adapters/files.ts';
+import { type MockFixture, setMockFixtures } from '../../src/adapters/model.ts';
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { addOrganizationMember, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
@@ -797,6 +798,28 @@ interface TenantPlan {
   manualRate: { day: string; rate: string };
 }
 
+/** The question of the tenant's stored chat conversation. */
+const aiQuestion = (sentinel: string): string =>
+  `${sentinel} question: how many records are there?`;
+
+/** What the stand-in model does with `aiQuestion`: it proposes two records of the shared type. */
+function proposalFixture(shared: World['shared'], sentinel: string): MockFixture {
+  const proposeRecord = (name: string) => ({
+    name: 'propose_create',
+    input: {
+      typeId: shared.sharedTypeId,
+      values: { [shared.nameFieldId]: `${sentinel} ${name}` },
+    },
+  });
+  return {
+    match: aiQuestion(sentinel),
+    steps: [
+      { toolCalls: [proposeRecord('proposed'), proposeRecord('spare proposed')] },
+      { text: 'Proposed.' },
+    ],
+  };
+}
+
 async function buildTenant(
   app: TestApp,
   shared: World['shared'],
@@ -1516,17 +1539,26 @@ async function buildTenant(
     ],
   });
   // A stored chat conversation of the owner (T13DS03a), asked through the real `ai.converse`
-  // (the scripted stand-in model answers); its title is the question, which names the sentinel.
+  // (the scripted stand-in model answers); its title is the question, which names the sentinel. The
+  // answer proposes two records of the shared type (`proposalFixture`), for `ai.actionConfirm` and
+  // `ai.actionDismiss`.
   const aiMessageId = newId();
   const asked = await as.call('ai.converse', {
     conversationId: null,
     messageId: aiMessageId,
-    text: `${sentinel} question: how many records are there?`,
+    text: aiQuestion(sentinel),
   });
   if (asked.status !== 200) {
     throw new Error(`world: ai.converse answered ${asked.status} ${JSON.stringify(asked.data)}`);
   }
-  const aiConversationId = (asked.data as { conversationId: string }).conversationId;
+  const { conversationId: aiConversationId, message } = asked.data as {
+    conversationId: string;
+    message: { parts: { kind: string; proposalId?: string }[] };
+  };
+  const [aiProposalId, aiSpareProposalId] = message.parts.flatMap((p) => p.proposalId ?? []);
+  if (!aiProposalId || !aiSpareProposalId) {
+    throw new Error(`world: ai.converse proposed nothing: ${JSON.stringify(message.parts)}`);
+  }
   // A second one for `ai.conversationRemove` (T13DS03b): removing it leaves the first in place.
   const askedSpare = await as.call('ai.converse', {
     conversationId: null,
@@ -1652,6 +1684,8 @@ async function buildTenant(
     aiConversationId,
     aiMessageId,
     aiSpareConversationId,
+    aiProposalId,
+    aiSpareProposalId,
     scheduleCalendarConnectionId: schedule.calendarConnectionId,
     scheduleCalendarId: `calendar@${sentinel}.example.test`,
     ssoConnectionId: ssoConnection.id,
@@ -1744,6 +1778,8 @@ async function buildTenant(
       ids.aiConversationId,
       ids.aiMessageId,
       ids.aiSpareConversationId,
+      ids.aiProposalId,
+      ids.aiSpareProposalId,
       ids.scheduleCalendarConnectionId,
       ids.ssoConnectionId,
       ids.scimTokenId,
@@ -2192,22 +2228,25 @@ export async function createWorld(app: TestApp): Promise<World> {
   const crm = await crmPin();
   const dualEmail = `dual.k1${run}@example.test`;
   const dualId = await dualUser(dualEmail);
+  const sentinels = { a: `k1a${run}`, b: `k1b${run}` };
+  // The stand-in model's fixtures are one list for the process: set for both before either.
+  setMockFixtures(Object.values(sentinels).map((s) => proposalFixture(shared, s)));
   const [a, b] = await Promise.all([
     buildTenant(app, shared, {
-      sentinel: `k1a${run}`,
+      sentinel: sentinels.a,
       extraVersions: 0,
       crm,
       dualId,
       manualRate: { day: '2026-01-05', rate: '10.5' },
     }),
     buildTenant(app, shared, {
-      sentinel: `k1b${run}`,
+      sentinel: sentinels.b,
       extraVersions: 2,
       crm,
       dualId,
       manualRate: { day: '2026-01-06', rate: '99' },
     }),
-  ]);
+  ]).finally(() => setMockFixtures([]));
   const [onA, outsider] = await Promise.all([
     signInAs(dualEmail, a.ids.host),
     signInAs(`outsider.k1${run}@example.test`, b.ids.host),

@@ -606,6 +606,32 @@
         "closed": "This conversation ended because your access changed. Start a new one.",
         "full": "This conversation is full. Start a new one."
       },
+      "proposal": {
+        "create": "Create {{type}}",
+        "update": "Update {{type}}",
+        "workflow": "Start {{name}}",
+        "confirm": "Confirm",
+        "dismiss": "Dismiss",
+        "current": "Current value",
+        "proposed": "Proposed value",
+        "state": {
+          "proposed": "Waiting for you to confirm.",
+          "confirmed": "Confirmed.",
+          "dismissed": "Dismissed. Nothing was changed.",
+          "failed": "Failed.",
+          "expired": "Expired. Ask again."
+        },
+        "error": {
+          "conflict": "The record changed in the meantime. Ask again.",
+          "forbidden": "You may not make this change, or what it is about no longer exists.",
+          "invalid": "This change is not valid, so it was not made. Ask again.",
+          "limit": "A limit of this workspace is reached, so this cannot be done now.",
+          "expired": "This proposal expired. Ask again.",
+          "notOpen": "This proposal can no longer be confirmed or dismissed.",
+          "withheld": "This answer uses records you may no longer read. Ask again.",
+          "failed": "This did not work. Try again."
+        }
+      },
       "settings": {
         "title": "Title",
         "placeholder": "Input hint"

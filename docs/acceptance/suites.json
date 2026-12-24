@@ -802,5 +802,14 @@
     "seconds": 19.8,
     "at": "2026-12-23T16:37:58.402Z",
     "tail": "\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 6.1 s (closed 0, deleted 14 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  16 passed (16)\n   Start at  16:37:39\n   Duration  8.58s (tests 70%, import 27%, transform 2%)\n\nclose timed out after 10000ms\nTests closed successfully but something prevents 4 Vite servers from exiting\nYou can try to identify the cause by enabling \"hanging-process\" reporter. See https://vitest.dev/guide/reporters.html#hanging-process-reporter"
+  },
+  {
+    "id": "ai:actions",
+    "command": "pnpm test packages/server/test/ai/actions.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 30.1,
+    "at": "2026-12-24T03:01:21.234Z",
+    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 7.2 s (closed 168, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  74 passed (74)\n   Start at  03:00:53\n   Duration  28.05s (tests 75%, import 16%, transform 9%)"
   }
 ]

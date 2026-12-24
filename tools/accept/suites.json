@@ -621,6 +621,12 @@
       "timeout": 30
     },
     {
+      "id": "ai:actions",
+      "command": "pnpm test packages/server/test/ai/actions.test.ts",
+      "step": "T13BS03A",
+      "timeout": 46
+    },
+    {
       "id": "blocks:chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "T13DS07",

@@ -1158,6 +1158,50 @@ export const aiMessages = tenantSchema.table(
 );
 
 /**
+ * An action the assistant suggests (migration 1330, docs/design/part-13.md §3), done only when
+ * `userId` confirms, under the `commandId` fixed at the proposal. `state` 'proposed' with
+ * `decidedAt` set: the command may be running; 'expired' is worked out from `expiresAt` at read.
+ */
+export const aiProposals = tenantSchema.table(
+  'ai_proposals',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    messageSeq: integer('message_seq').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    expectedVersion: integer('expected_version'),
+    values: jsonb('values'),
+    workflowId: uuid('workflow_id'),
+    workflowRecordId: uuid('workflow_record_id'),
+    commandId: uuid('command_id').notNull(),
+    state: text('state').notNull().default('proposed'),
+    result: jsonb('result'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    decidedAt: at('decided_at'),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ai_proposals_command_key').on(t.tenantId, t.commandId),
+    foreignKey({
+      name: 'ai_proposals_conversation_fkey',
+      columns: [t.tenantId, t.conversationId],
+      foreignColumns: [aiConversations.tenantId, aiConversations.id],
+    }).onDelete('cascade'),
+    check('ai_proposals_kind_check', sql`${t.kind} in ('create', 'update', 'workflow')`),
+    check(
+      'ai_proposals_state_check',
+      sql`${t.state} in ('proposed', 'confirmed', 'dismissed', 'failed', 'expired')`,
+    ),
+    index('ai_proposals_conversation_idx').on(t.tenantId, t.conversationId),
+  ],
+);
+
+/**
  * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
  * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
  * `mode` (migration 3830): `light` or `dark` fixes the mode the pack is shown in; null shows it in

@@ -545,6 +545,26 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // T13B (migration 1330): a proposal to create a record, in a conversation of its own.
+  ai_proposals: (tenantId) => {
+    const conversation = aiConversationRow(tenantId);
+    return {
+      parents: [{ table: 'ai_conversations', row: conversation }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        conversation_id: conversation.id,
+        message_seq: 2,
+        user_id: String(conversation.user_id),
+        kind: 'create',
+        type_id: newId(),
+        record_id: newId(),
+        values: { [newId()]: 'Proposed name' },
+        command_id: newId(),
+        expires_at: '2020-01-01T01:00:00Z',
+      },
+    };
+  },
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   // Sign-in by company (T12E, tenant migration 1210): the connection, link and replay rows and
   // the directory feed. No foreign keys, so no parents.
