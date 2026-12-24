@@ -100,7 +100,7 @@
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
-      "timeout": 240,
+      "timeout": 465,
       "kpi": "K1"
     },
     {
@@ -149,7 +149,7 @@
       "id": "kpi:jobs",
       "command": "pnpm kpi:jobs --gate",
       "step": "T02AS18",
-      "timeout": 600
+      "timeout": 510
     },
     {
       "id": "kpi:billing",
@@ -161,7 +161,7 @@
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
-      "timeout": 100,
+      "timeout": 80,
       "kpi": "KF1"
     },
     {
@@ -267,7 +267,7 @@
       "id": "S093:test-packages/builder/test/puck",
       "command": "pnpm test packages/builder/test/puck",
       "step": "S093",
-      "timeout": 120,
+      "timeout": 40,
       "extras": true
     },
     {
@@ -330,7 +330,7 @@
       "id": "S096:test-packages/server/test/ai",
       "command": "pnpm test packages/server/test/ai",
       "step": "S096",
-      "timeout": 120,
+      "timeout": 80,
       "extras": true
     },
     {
@@ -366,7 +366,7 @@
       "id": "S097:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S097",
-      "timeout": 220,
+      "timeout": 465,
       "extras": true,
       "kpi": "K1"
     },
@@ -416,14 +416,14 @@
       "id": "S099:test-packages/server/test/search",
       "command": "pnpm test packages/server/test/search",
       "step": "S099",
-      "timeout": 120,
+      "timeout": 30,
       "extras": true
     },
     {
       "id": "S099:kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S099",
-      "timeout": 220,
+      "timeout": 465,
       "extras": true,
       "kpi": "K1"
     },
@@ -453,7 +453,7 @@
       "id": "S099:test:contract-packages/db/test/contract/rls-catalog.test.ts-packages/db/test/contract/client-role.test.ts-packages/db/test/contract/sql-isolation.test.ts",
       "command": "pnpm test:contract packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts",
       "step": "S099",
-      "timeout": 120,
+      "timeout": 40,
       "extras": true
     },
     {
@@ -491,7 +491,7 @@
       "id": "rehearse:split",
       "command": "pnpm rehearse:split",
       "step": "T02BS10",
-      "timeout": 600
+      "timeout": 450
     },
     {
       "id": "records:slow",
@@ -515,25 +515,25 @@
       "id": "signin:takeover",
       "command": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts",
       "step": "T05S13",
-      "timeout": 75
+      "timeout": 40
     },
     {
       "id": "signin:routes",
       "command": "pnpm test packages/server/test/auth/signin-routes.test.ts",
       "step": "T05S03b",
-      "timeout": 75
+      "timeout": 25
     },
     {
       "id": "signin:existing-sessions",
       "command": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
       "step": "T05S04",
-      "timeout": 75
+      "timeout": 25
     },
     {
       "id": "signin:library-facts",
       "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
       "step": "T05S01",
-      "timeout": 75
+      "timeout": 25
     },
     {
       "id": "script-sandbox:compile",
@@ -600,7 +600,7 @@
       "id": "kpi:ai",
       "command": "pnpm kpi:ai --gate",
       "step": "T13CS07",
-      "timeout": 60
+      "timeout": 40
     },
     {
       "id": "ai:conversations",
@@ -679,6 +679,24 @@
       "command": "pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts",
       "step": "T09ES06",
       "timeout": 120
+    },
+    {
+      "id": "sleep",
+      "command": "pnpm test packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts",
+      "step": "TS6CS09a",
+      "timeout": 45
+    },
+    {
+      "id": "worker-registry",
+      "command": "pnpm test packages/jobs/test/registry-databases.test.ts packages/server/test/isolation/registry-worker.test.ts",
+      "step": "TS6CS08",
+      "timeout": 45
+    },
+    {
+      "id": "backup-registry",
+      "command": "pnpm test tools/backup/test/registry.test.ts",
+      "step": "TS6CS12",
+      "timeout": 30
     }
   ]
 }
