@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T04:03:44Z",
   "runner": "016VpDmosLwthCZdon2to58N",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS18S13c",
+    "phase": "build",
+    "attempt": 1,
+    "base": "08664e42d6ae18b0ef37d14f148efa92088e045b",
+    "issued": true,
+    "issued_at": "2026-12-24T07:36:13Z"
+  },
   "steps": {
     "TWS18S01": {
       "status": "done",
@@ -173,7 +180,7 @@
     },
     "TWS18S13c": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },
@@ -210,5 +217,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS18S13a.md) says:\nThe one counted run is **not measured**: the interval of \"code entered\" reaches 0.031 to one side, and 0.03 is the most. Its ratio, 1.060, is also over 1.05. The run recorded nothing and was not repeated. The method, the three verdicts, the tests and all proofs of point 5 are done.\n\nVerify: exit 0 in 1142 s\n\n**What is missing:** a counted run that is met. For that somebody must choose one of these, and none is this step's to choose:\n\n1. More time. The reach falls with the root of the time in turns: 32 minutes gave 0.031, so 0.025 needs about 50 minutes, and the whole run about 67. The brief allows 50. In the code: `PAIRS_PER_MINUTE` in `kws9-load-plan.mjs` and `RUN_MAX_MS` in `kws9.mjs`.\n2. A machine whose speed wanders less, or with more cores.\n3. A look at the door. If the true ratio of \"code entered\" is near 1.06, a surer reading ends as *missed*. This run does not settle that: its interval holds 1.05.\n\n## Done when\n\n| Item | Result |\n| --- | --- |\n| `KWS_STEP=TWS18S13a node tools/kpi/sites.mjs --only KWS9 --gate` | **exit 1**, once, whole, 2,911 s: not measured. (a) to (d), the rate, the marks and the rows left all met |\n| `tws18-checks load`, `tws18-checks kpi KWS9` | both exi",
     "log": null,
     "at": "2026-12-24T07:35:48Z"
-  }
+  },
+  "reason": "account pause until 29 December 2026; see autobuild/HANDOVER.md"
 }
