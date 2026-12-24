@@ -210,7 +210,7 @@ Part `offer_unit`: what (class, the fields of the pack's section `buying`), usag
 
 ### 4.5 Ordering a unit online (TSHO5, TSHO13)
 
-States of `online_order`, a system column: `paying` → `waiting` → `approved` → `sold`; ends: `lapsed` (not paid in time), `declined`, `expired`, `lost` (the unit went although it was held: a person overrode it), `withdrawn` (by the buyer), `cancelled` (the sale fell through). Beside it `money` says where the money is. **The full table of events, with late, double, slow and differing payments, disputes and refused refunds, is Q56.510 in `autobuild/specs/TSHO5/SPEC.md`**; the main ones:
+States of `online_order`, a system column: `paying` → `waiting` → `approved` → `sold`; ends: `lapsed` (not paid in time), `declined`, `expired`, `lost` (the hold had ended and somebody else has the unit, or it is no longer ours), `withdrawn` (by the buyer), `cancelled` (the sale fell through). Beside it `money` says where the money is. **The full table of events, with late, double, slow and differing payments, disputes and refused refunds, is Q56.510 in `autobuild/specs/TSHO5/SPEC.md`**; the main ones:
 
 | Event | In one change | Then |
 | --- | --- | --- |
@@ -218,12 +218,12 @@ States of `online_order`, a system column: `paying` → `waiting` → `approved`
 | "paid" | order `waiting`, hold until the deadline, `closeUnitChannels` | mail to the buyer, notice to those who may approve |
 | "paid" after the hold ended | hold tried again; if taken, order `lost`, `refundWhole` | mail |
 | *Approve* | order `approved`, `openSaleInChange` (part 52, takes the hold over), payment to money held (`requestAdvanceInChange`, `receiveAdvanceInChange`, `security`) | mail; the sale goes on in part 52 |
-| *Decline* with a reason; the deadline; a withdrawal before the answer | order `declined`, `expired` or `withdrawn`, hold released, `refundWhole` | mail |
+| *Decline* with a reason (also while the buyer is still paying); the deadline; a withdrawal before the answer | order `declined`, `expired` or `withdrawn`, hold released, `refundWhole` | mail |
 | Withdrawal after the approval | order `withdrawn`; `cancelSaleInChange` | a person pays back (`onlineOrders.payBack`), reminded after 7 and 12 days |
 
-**Locks**, everywhere in this order: payment, order, units, hold, sale, advance.
+**Locks**, everywhere in this order: payment, order, sale, customer, units, bookings, channels, advance, entry (part 52's order with ours around it).
 
-`onlineOrders.list`, `.get` (read), `.approve`, `.decline`, `.payBack` (named action `decide`; always; the last two with a sign-in of 15 minutes), `.setTerms` (`config.edit.data`; always). Which units: setting per branch, `online` per unit (D3), never without a price, a picture and, for a consigned unit, part 49's `consignmentOf`. Accessories are products of the shop (TWS10). `registerUnitChannel` (TSHO13): `packages/server/src/units/channels.ts`, with `openUnitChannel(c, { unitId, channel, ref })`, `closeUnitChannels(c, { unitId, why })`, `unitChannels(ctx, unitId)`; job `units.channels.close { unitId, channel }` on `unit.state.changed` and `unit.hold.changed`; panel *Where it is offered*.
+`onlineOrders.list`, `.get` (read), `.askCheck`, `.approve`, `.decline`, `.payBack` (named action `decide`; always; the last two with a sign-in of 15 minutes), `.setTerms` (`config.edit.data`; always). Which units: setting per branch, `online` per unit (D3), never without a price, a picture and, for a consigned unit, part 49's `consignmentOf`. Accessories are products of the shop (TWS10). `registerUnitChannel` (TSHO13): `packages/server/src/units/channels.ts`, with `openUnitChannel(c, { unitId, channel, ref })`, `closeUnitChannels(c, { unitId, why })`, `unitChannels(ctx, unitId)`; `unit.hold.changed` and `unit.state.changed` queue `units.channels.look { unitId }`, which reads the present state and queues `units.channels.close { unitId, channel, rev }`; a channel is opened only for a unit nobody has a claim on, but for the claims the channel names in `keepsOn`, so the market holds first and opens then; panel *Where it is offered*.
 
 ### 4.6 The market (TSHO18, TSHO7)
 
@@ -432,6 +432,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-2 | TSAL1 | event `unit.hold.changed { unitId, purpose, source, how }` | agreed |
 | A56-52-3 | TSAL2, TSAL17 | `offerForCustomer`, `answerOffer` with version and hash; one link, theirs | agreed (part 52, 5.4) |
 | A56-52-4 | TSAL2, TSAL10 | `openSaleInChange`, `cancelSaleInChange` with an origin, one sale per origin, `holdOf`; the draft invoice comes from a follower | agreed |
+| A56-52-7 | TSAL10 | held money (`security`) whose source is the sale is used on the final bill after it is posted, not on the draft (part 53, 10.2) | asked; until then TSHO5 does it with a job of its own (Q56.526) |
 | A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` | agreed; the company may still tick "checked by hand" |
 | A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |
 | A56-49-1 | TBUY1 | `openCase` with `unitsJobChange`-like context, sources `website` and `partner` | TSHO3's first step adds it |
