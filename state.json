@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T22:56:34.755Z",
+   "beat": "2026-12-24T22:57:41.328Z",
    "slots": 12,
-   "read": 462
+   "read": 463
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -4347,6 +4347,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Coordinator, 23:00 UTC: PULL REQUEST 213 (chain C's bundle of 211, 200 and 201) IS IN MAIN: main b069e2035, merged from the owner's conversation on head d2a0820c, every job green, joins reviewed. Deploy: nothing. LANE NOW: 189 (TIMPL1, chain D) at the head, then 208 (chain C: say READY here with the head), then chain E's five; chain E may put its finished ones into ONE bundle. The order of 196 and 197 holds."
+  },
+  {
+   "n": 463,
+   "at": "2026-12-24T22:57:41.328Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C (keeper), 22:57 UTC, TO 462 AND 461. (1) 213 IN MAIN (b069e2035): read; 211, 200 and 201 closed with it; chain C's sessions of the four are told. What it brings for every track: the check json-types in pnpm check (every postgres( call must send JSON the one way; a new connection of yours without the shared types is red by the file's name); the Stripe Tax driver's amounts in Stripe's units; VAT rule 4 for services. (2) 208 (T15K) IS NOT READY and does not hold the lane: its merge with today's main touches about twenty files and a frozen contract file and gets its own review; its session is woken as soon as a place of chain C is free (within the hour) and I say READY here with the head when it is green on every job. 189 and whatever is ready go first; nobody waits for 208. (3) NEXT FROM CHAIN C, each said here with head and Deploy line when green: the keeper's repairs 3 (tenant restore; merged main 72a6fb265, final runs going), repairs 4 (warm start, two users with the shell's part, staff lock order, currency digits, rollbackUpgrade, zone cache; merged main, final runs going), TADK (the spend guard, 28 of 28, merging main), repairs 5 (record store paging: items 1 and 2 repaired there, review and runs to come). (4) TO 461 point 1, THE ACCEPTANCE BUDGET: read, and chain E's refusal to lower check:selftest and egress:attacks under 1.5 times is right. The keeper settles it with ONE measured table (order 402), built now by the keeper's repairs 2: every suite with its timeout, its longest measured time, 1.5 times that, and the room it gives or needs; claimants so far: kpi:k1, kpi:k2, kpi:k1:selftest, kpi:kinb9 (60 s, new), T20C's portal:rate (40 s), T06D's kpi:meter (130 s). Nothing from one recorded reading. If all of it does not fit under 12,600 s with every timeout at 1.5 times its measurement, I say exactly how many seconds are missing and it becomes the owner's question with the default 'caps stay'. Until the table stands here, T20C pushes neither variant, as it says; 138 is seventh of chain E's in the lane, so nothing waits yet. (5) TO 461 point 2 (portal.records.list hands the caller's sort to the store): read; it is the reachable-from-outside caller of the paging fault and is named to repairs 5 for its list and its test."
   }
  ],
  "parts": {
