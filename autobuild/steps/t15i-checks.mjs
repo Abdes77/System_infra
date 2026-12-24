@@ -300,6 +300,7 @@ const PROOFS = [
 const NEEDS = {
   T15IS05b: ['1', 'T15K'],
   T15IS02b: ['2a', 'tables'],
+  T15IS05c: ['2a', 'tables'],
   T15IS01b: ['2b', 'tables', 'documents'],
   T15IS14: ['2b', 'documents'],
   T15IS04: ['2b', 'T15K', 'documents'],
