@@ -88,6 +88,43 @@ describe('a minus before the currency of a value', () => {
   });
 });
 
+describe('a minus before the currency, found by the review', () => {
+  it('left: `$5` is no value of `-US$5` or `(US$5)`', () => {
+    for (const mark of ['US', 'A', 'R']) {
+      expect(find('$5', `Refund -${mark}$5`), mark).toBeNull();
+      expect(find('$ 5', `Refund -${mark}$ 5`), mark).toBeNull();
+      expect(find('$5', `Refund (${mark}$5)`), mark).toBeNull();
+      expect(find('$5', `Tea ${mark}$5`), mark).toBe('$5');
+      expect(find('$5', `- ${mark}$5`), mark).toBe('$5');
+    }
+  });
+
+  it('left: more than one space between the currency and the number hides no minus', () => {
+    for (const mark of ['kr', 'SEK', '€', 'US$']) {
+      for (const gap of ['  ', ' \u00a0 ']) {
+        const amount = `${mark}${gap}5`;
+        for (const text of [`Rabatt -${amount}`, `Rabatt (${amount})`]) {
+          expect(find(`${mark} 5`, text), text).toBeNull();
+          expect(find('5', text), text).toBeNull();
+        }
+        expect(find(`${mark} 5`, `Te ${amount}`), amount).toBe(amount);
+        expect(find('5', `Te ${amount}`), amount).toBe('5');
+      }
+    }
+  });
+
+  it('left: long runs of currencies and spaces take no square time', () => {
+    const started = performance.now();
+    for (const part of ['-kr ', '-US$', '(SEK 5) ', '- € ']) {
+      const text = part.repeat(Math.floor(20_000 / part.length));
+      find('kr 5', `${text}5`);
+      find('5', `${text}5`);
+    }
+    find('5', `${'5 '.repeat(5_000)}-kr${' '.repeat(10_000)}5`);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
 describe('a part of a number', () => {
   it('left: `5` and `½` of `5 ½` are values only when the row holds the other', () => {
     expect(find('5', 'Boil 5 ½ min')).toBeNull();
@@ -213,6 +250,15 @@ describe('a refusal that concerns the account', () => {
     );
   });
 
+  it('left: a 400 that says the spending limit is reached or the account is off ends the run as unavailable', async () => {
+    for (const message of [
+      'You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.',
+      'This organization has been disabled.',
+    ]) {
+      await stops(400, 'invalid_request_error', message);
+    }
+  });
+
   it('left: a 400 whose type names billing ends the run as unavailable, every piece as it was', async () => {
     await stops(400, 'billing_error', 'The request was refused.');
   });
@@ -223,6 +269,7 @@ describe('a refusal that concerns the account', () => {
       () => 'messages.0.content: text content blocks must be non-empty',
       (user: string) => `messages.0.content is refused: ${user}`,
       (user: string) => `messages.0.content is refused: "${user.split('| ')[1]}"`,
+      (user: string) => `messages.0.content can't be read: '${user.split('| ')[1]}'`,
     ]) {
       const { written } = refusing(400, 'invalid_request_error', message);
       const { ended, state } = await read(lines, openedState());

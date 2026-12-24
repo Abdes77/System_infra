@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T13:20:45Z",
   "runner": "01Mqro95M3DWyr8BuQuc3c5j",
   "lean": true,
-  "current": {
-    "id": "TIMPU2S08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "cc480155225256ecd46f34caef2df10a340d8390",
-    "issued": false,
-    "issued_at": "2026-12-24T00:20:15Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPU2S01": {
       "status": "done",
@@ -85,8 +76,12 @@
       "review": "applied"
     },
     "TIMPU2S08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:20:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TIMPU2S08B": {
       "status": "todo",
@@ -122,5 +117,6 @@
     "TIMPU2S09"
   ],
   "watchdog": "trig_01WqzZNzRJmDqectPnxU7iex",
-  "runner_started_at": "2026-12-23T13:20:47Z"
+  "runner_started_at": "2026-12-23T13:20:47Z",
+  "reason": "waits for TIMPU1's final head before S08B"
 }

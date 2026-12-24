@@ -281,8 +281,12 @@ type Outcome = {
 const told = (usage: ModelUsage, worst: ModelUsage): ModelUsage =>
   usage.input + usage.output > 0 ? usage : worst;
 
-/** What the provider says of an account that cannot pay. */
-const ACCOUNT = /\b(?:credit balance|billing|(?:insufficient|out of|no) (?:credits?|funds))\b/i;
+/** What the provider says of an account that cannot pay, has reached its spending limit or is
+ * switched off. */
+const ACCOUNT =
+  /\b(?:credit balance|billing|(?:insufficient|out of|no) (?:credits?|funds)|API usage limits?|organization has been disabled)\b/i;
+/** Where the words of a document can begin in a message; the apostrophe of `don't` is no quote. */
+const QUOTED = /["`<\n]|(?<!\w)'/;
 
 /**
  * Whether a refused request is refused for our account and not for what it asks: an account without
@@ -292,7 +296,7 @@ const ACCOUNT = /\b(?:credit balance|billing|(?:insufficient|out of|no) (?:credi
 function isAboutAccount({ data, message }: APICallError): boolean {
   const type = (data as { error?: { type?: unknown } } | null | undefined)?.error?.type;
   if (typeof type === 'string' && /billing|credit/i.test(type)) return true;
-  return ACCOUNT.test(message.split(/["`<\n]/, 1)[0] as string);
+  return ACCOUNT.test(message.split(QUOTED, 1)[0] as string);
 }
 
 /** What an error of a turn means. Of it only its kind, status and usage are looked at, and of a

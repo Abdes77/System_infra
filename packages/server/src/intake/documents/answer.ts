@@ -222,7 +222,8 @@ const DECIMALS_END = new RegExp(`\\p{Nd}${SEPARATOR}\\p{Nd}{1,2}$`, 'u');
 /** What stands before the number of an amount: a sign (also `US$`), an ISO code or the `kr` of the
  * Nordic countries, as the core reads them. */
 const CURRENCY_MARK = '(?:\\p{Lu}{0,2}\\p{Sc}|(?<code>[A-Z]{3})|[Kk][Rr]\\.?)';
-const MAY_GAP = `${UNSEEN}*(?:${BLANK}${UNSEEN}*)?`;
+/** Any number of spaces: the search takes `kr  5` for `kr 5`. */
+const MAY_GAP = `(?:${UNSEEN}|${BLANK})*`;
 /** The currency at the start of an amount: `kr` of `kr 5`. */
 const MARK_AHEAD = new RegExp(`${CURRENCY_MARK}${MAY_GAP}\\p{Nd}`, 'uy');
 /** The currency at the end of what stands before a number. */
@@ -391,12 +392,17 @@ function amountStarts(text: string, at: number): boolean {
   return isMarkOf(MARK_AHEAD.exec(text));
 }
 
-/** Where the currency before the number at `at` starts, or `at` when there is none. */
-function amountStart(text: string, at: number): number {
-  const beside = seenBefore(text, at);
-  const { end } = SPACE_SIGN.test(beside.char) ? seenBefore(text, beside.start) : beside;
+/** Where the currency that ends at `end` starts, or null when there is none. */
+function markStart(text: string, end: number): number | null {
   const match = MARK_BEHIND.exec(text.slice(Math.max(0, end - MARK_CHARS), end));
-  return isMarkOf(match) ? end - match[0].length : at;
+  return isMarkOf(match) ? end - match[0].length : null;
+}
+
+/** Where the currency before the number at `at` starts, or null when there is none. */
+function amountStart(text: string, at: number): number | null {
+  let beside = seenBefore(text, at);
+  while (SPACE_SIGN.test(beside.char)) beside = seenBefore(text, beside.start);
+  return markStart(text, beside.end);
 }
 
 function judgeOpening(line: Prepared, from: number): number {
@@ -404,10 +410,12 @@ function judgeOpening(line: Prepared, from: number): number {
   const { char: opening, start: shows } = seenAfter(sent, from);
   if (inWord(opening, seenBefore(sent, from).char)) return REFUSED;
   if (!isDigit(opening)) {
-    // `£5` of `-£5`, `kr 5` of `-kr 5` and `½` of `1½` are parts too.
-    if (CURRENCY.test(opening) || (isWord(opening) && amountStarts(sent, shows))) {
-      if (signedAt(sent, from)) return REFUSED;
-      return seenBefore(sent, from).char === '(' ? AMOUNT_BRACKET : WHOLE;
+    // `£5` of `-£5`, `$5` of `-US$5`, `kr 5` of `-kr 5` and `½` of `1½` are parts too.
+    const isSign = CURRENCY.test(opening);
+    if (isSign || (isWord(opening) && amountStarts(sent, shows))) {
+      const mark = (isSign ? markStart(sent, shows + opening.length) : null) ?? from;
+      if (signedAt(sent, mark)) return REFUSED;
+      return seenBefore(sent, mark).char === '(' ? AMOUNT_BRACKET : WHOLE;
     }
     if (!FRACTION.test(opening)) return WHOLE;
     if (isDigit(seenBefore(sent, from).char)) return REFUSED;
@@ -419,7 +427,7 @@ function judgeOpening(line: Prepared, from: number): number {
   if (signedAt(sent, from)) return REFUSED;
   if (left === '(') return BRACKET;
   const amount = amountStart(sent, from);
-  if (amount !== from) {
+  if (amount !== null) {
     if (signedAt(sent, amount)) return REFUSED;
     if (seenBefore(sent, amount).char === '(') return AMOUNT_BRACKET;
   }
