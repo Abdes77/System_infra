@@ -476,11 +476,10 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
 2. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
-3. Pull request 135, TLFR, chain e. Deploy: nothing
-4. Pull request 139, TADW, chain e. Deploy: nothing
-5. Pull request 138, T20C, chain e. Deploy: nothing
-6. Pull request 124, TADG, chain e. Deploy: nothing
-7. Pull request 132, TADB, chain e. Deploy: nothing
+3. Pull request 139, TADW, chain e. Deploy: nothing
+4. Pull request 138, T20C, chain e. Deploy: nothing
+5. Pull request 124, TADG, chain e. Deploy: nothing
+6. Pull request 132, TADB, chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -581,7 +580,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 467; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T22:57Z, orders read 463 of 467; 12 places
 - d: last heard from 2026-12-24T22:23Z, orders read 457 of 467; 13 places
-- e: last heard from 2026-12-24T23:06Z, orders read 466 of 467; 26 places
+- e: last heard from 2026-12-24T23:13Z, orders read 466 of 467; 26 places
 - f: last heard from 2026-12-24T23:12Z, orders read 466 of 467; 27 places
 
 ## Held by the owner

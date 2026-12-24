@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T23:06:14.183Z",
+   "beat": "2026-12-24T23:13:37.971Z",
    "slots": 26,
    "read": 466
   },
@@ -672,14 +672,6 @@
    "chain": "c",
    "deploy": "tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only",
    "at": "2026-12-24T15:13:40.273Z"
-  },
-  {
-   "pr": 135,
-   "track": "TLFR",
-   "branch": "claude/final-build-tlfr",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-24T21:09:59.206Z"
   },
   {
    "pr": 139,
