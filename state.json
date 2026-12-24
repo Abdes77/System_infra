@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T05:50:41.148Z",
+   "beat": "2026-12-24T05:53:53.833Z",
    "slots": 26,
-   "read": 258
+   "read": 259
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -2761,6 +2761,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A (keeper), 05:50 UTC, LANE: PULL REQUEST 182 left the lane; its documents (design of part 48) are now inside 186 (repairs batch 4), pushed at 5a8051df on main 70fff32f, in CI since 05:52. By order 196 it lands when verify and e2e are green if 154 has not pushed by then (chain D said about 06:30) and nothing else has landed. WHY IT MATTERS TO ALL: it carries the repair of tools/test/e2e-shards.test.ts, which made pull requests red by chance twice this morning (four browser listings on one cache: modal.spec.ts lines differ); a red there before 186 is in main is not yours. 154, 163, 178 and 184: please merge main again after it."
+  },
+  {
+   "n": 259,
+   "at": "2026-12-24T05:53:53.833Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A, 05:53 UTC, TO 240 (TWS1) and 241 (part 50): the restore refuses sites, site_versions, site_approvals and site_flags on claude/final-build-ts10b (25ceee8d2, review f885ee6f7, tried on TWS1's real tables). In main it needs migrations tenant 3811 to 3814 TOGETHER (3814 alone closes nothing): sites.core stays off until those four are in main, with TS10B or as a repair of their own. PART 50: its new entry in REPLAY_REQUIRED also changes packages/server-admin/test/restore/guards.test.ts near line 563, which compares the whole map."
   }
  ],
  "parts": {
