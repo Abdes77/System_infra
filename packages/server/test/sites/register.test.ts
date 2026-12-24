@@ -5,7 +5,8 @@
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { passEveryLook, riskCheckSet } from '../../src/sites/index.ts';
 
 const root = resolve(__dirname, '../../../..');
 
@@ -40,22 +41,31 @@ const unnamed = (folders: readonly string[], processes: readonly SeamProcess[]):
 
 const SPAWN_TIMEOUT = 60_000;
 
-/** The keys a process prints, from a child process of its own. */
-function keysOf({ name, loads }: SeamProcess): string[] {
+/** What a process prints, its keys and its log, from a child process of its own. */
+function runOf(
+  { name, loads }: SeamProcess,
+  env: Record<string, string> = {},
+): { keys: string[]; log: string } {
   const code = `${loads}
     const { siteSeamKeys } = await import('./packages/server/src/sites/index.ts');
     process.stdout.write('\\nkeys ' + JSON.stringify(siteSeamKeys()) + '\\n', () => process.exit(0));`;
   const run = spawnSync(
     process.execPath,
     ['--import', 'tsx', '--input-type=module', '--eval', code],
-    { cwd: root, encoding: 'utf8', timeout: SPAWN_TIMEOUT },
+    {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: SPAWN_TIMEOUT,
+      env: { ...process.env, SITES_RISK_CHECK: '', ...env },
+    },
   );
   const line = run.stdout.split('\n').find((l) => l.startsWith('keys '));
   if (run.status !== 0 || line === undefined) {
     throw new Error(`${name} printed no keys (exit ${run.status}): ${run.stderr}`);
   }
-  return JSON.parse(line.slice('keys '.length)) as string[];
+  return { keys: JSON.parse(line.slice('keys '.length)) as string[], log: run.stderr };
 }
+const keysOf = (process: SeamProcess): string[] => runOf(process).keys;
 
 /** What is wrong with the keys: a process without any, and a key one has and another lacks. */
 function differences(keys: Record<string, readonly string[]>): string[] {
@@ -92,6 +102,44 @@ describe('the seams of the websites in every process', () => {
     },
     4 * SPAWN_TIMEOUT,
   );
+
+  it(
+    'the look: the stand-in in every process that is told so, and in production in none',
+    () => {
+      for (const process of PROCESSES) {
+        expect(runOf(process).keys, process.name).not.toContain('look');
+        const told = runOf(process, { SITES_RISK_CHECK: 'stand-in' });
+        expect(told.keys, process.name).toContain('look');
+        expect(told.log).not.toContain('SITES_RISK_CHECK');
+      }
+      // The registration itself: a whole process in production asks for more than this test has.
+      const registers: SeamProcess = {
+        name: 'the registration',
+        app: 'client',
+        loads: `(await import('./packages/server/src/sites/index.ts')).registerSites();`,
+      };
+      for (const env of [{ APP_ENV: 'production' }, { APP_ENV: '', VERCEL_ENV: 'production' }]) {
+        const { keys, log } = runOf(registers, { ...env, SITES_RISK_CHECK: 'stand-in' });
+        expect(keys).toEqual(['consent:outcomes', 'erase:outcomes']);
+        expect(log.match(/SITES_RISK_CHECK/g)).toHaveLength(1);
+      }
+      const other = runOf(registers, { SITES_RISK_CHECK: 'yes' });
+      expect(other.keys).toEqual(['consent:outcomes', 'erase:outcomes']);
+    },
+    8 * SPAWN_TIMEOUT,
+  );
+
+  it('the stand-in refuses to be set in production', () => {
+    for (const [name, value] of [
+      ['APP_ENV', 'production'],
+      ['VERCEL_ENV', 'production'],
+    ] as const) {
+      vi.stubEnv(name, value);
+      expect(() => passEveryLook()).toThrow('not in production');
+      expect(riskCheckSet()).toBe(false);
+      vi.unstubAllEnvs();
+    }
+  });
 
   it('no app is left out: apps/site is red here until the list names it', () => {
     const folders = readdirSync(resolve(root, 'apps'), { withFileTypes: true })

@@ -82,6 +82,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { SITE_LIMIT_DEFAULTS, type SiteLimits, siteLimitsOf } from './site-limits.ts';
 export {
   checkerFor,
   resetWorkflowCheckCache,

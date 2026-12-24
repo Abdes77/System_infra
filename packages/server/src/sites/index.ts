@@ -1,5 +1,6 @@
 // @erp/server/sites: the tenants' websites (track TWS1, docs/design/part-45.md). Which site a
 // hostname means, whether it may be shown, its names (`domains.ts`), its pictures (`images.ts`),
+// the one way to change it (`store.ts`), private links to a version (`preview.ts`),
 // and the seams other tracks use (`outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts`,
 // `erase.ts`), all set in `register.ts`. It loads nothing of the member path (`auth/`, `billing/`,
 // `procedures/`).
@@ -54,6 +55,13 @@ export {
   SiteOutcomeError,
 } from './outcomes.ts';
 export { pickVersion, setVersionPicker, type VersionPicker } from './pick.ts';
+export {
+  makePreview,
+  openPreview,
+  PREVIEW_PATH,
+  PREVIEW_TTL_MS,
+  previewUrl,
+} from './preview.ts';
 export { registerSites, siteSeamKeys } from './register.ts';
 export {
   createSiteGate,
@@ -68,6 +76,30 @@ export {
   type SiteGate,
   siteMode,
 } from './serve.ts';
+export { passEveryLook } from './stand-in.ts';
+export {
+  approveVersion,
+  createSite,
+  flagVersion,
+  giveFeedback,
+  goBack,
+  pauseSite,
+  type RiskCheck,
+  renameSite,
+  resumeSite,
+  riskCheckSet,
+  type SiteState,
+  type SiteStatus,
+  SiteStoreError,
+  type SiteStoreErrorCode,
+  type SiteVersionOrigin,
+  type SiteYes,
+  type SiteYesPurpose,
+  saveVersion,
+  setRiskCheck,
+  stopSite,
+  withdrawApproval,
+} from './store.ts';
 export {
   type ClearVisitor,
   consentTakenBack,

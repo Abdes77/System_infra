@@ -3,10 +3,13 @@
 // `registerServerJobs` (the job runner: apps/worker and the cron route) and, once it exists,
 // apps/site. A track adds its line here and nowhere else, so that no process has a seam another
 // one lacks (packages/server/test/sites/register.test.ts compares them).
+import { refusalApplies } from '../domain.ts';
 import { eraseKeys, onSitePersonErased } from './erase.ts';
 import { loaderKeys } from './loaders.ts';
 import { clearOutcomeVisitor, eraseOutcomePerson } from './outcomes.ts';
 import { pickerSet } from './pick.ts';
+import { passEveryLook } from './stand-in.ts';
+import { riskCheckSet } from './store.ts';
 import { consentKeys, onConsentBack, visitorSeams } from './visitor.ts';
 
 let registered = false;
@@ -17,18 +20,26 @@ export function registerSites(): void {
   // In the order of the keys.
   onConsentBack('outcomes', clearOutcomeVisitor);
   onSitePersonErased('outcomes', eraseOutcomePerson);
+  if (process.env.SITES_RISK_CHECK === 'stand-in') {
+    // The process goes on: its other work does not depend on it, and no site goes online.
+    if (refusalApplies())
+      console.error('sites: SITES_RISK_CHECK=stand-in is ignored in production');
+    else passEveryLook();
+  }
   registered = true;
 }
 
 /**
- * What is registered in this process, sorted: `consent:<key>`, `erase:<key>`, `loader:<key>`,
- * `picker` and `visitor` (when both the reader and the check under the lock are set).
+ * What is registered in this process, sorted: `consent:<key>`, `erase:<key>`, `loader:<key>`, `look`
+ * (somebody looks at suspicious websites), `picker` and `visitor` (when both the reader and the check
+ * under the lock are set).
  */
 export function siteSeamKeys(): string[] {
   return [
     ...consentKeys().map((key) => `consent:${key}`),
     ...eraseKeys().map((key) => `erase:${key}`),
     ...loaderKeys().map((key) => `loader:${key}`),
+    ...(riskCheckSet() ? ['look'] : []),
     ...(pickerSet() ? ['picker'] : []),
     ...(visitorSeams().set ? ['visitor'] : []),
   ].sort();

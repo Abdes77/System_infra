@@ -1,0 +1,775 @@
+// The store of the websites (TWS1S07, packages/server/src/sites/store.ts; autobuild/SPEC.md
+// Q45.104): every function with what it writes, its event and its refusals; a site is made with its
+// address or not at all; a version reads the same after the database; numbers without a gap or a
+// double. Who may say yes, and what is online when two act at once, is in yes.test.ts. Tenants of
+// this file only.
+
+import { FEATURE_KEYS, SITE_LIMIT_DEFAULTS, siteLimitsOf } from '@erp/config';
+import { getTenantDb, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { canonicalSite, checkSite, type SiteDoc } from '@erp/site';
+import { EXAMPLE_SITES } from '@erp/site/examples';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  addSiteImage,
+  approveVersion,
+  createSite,
+  flagVersion,
+  giveFeedback,
+  goBack,
+  passEveryLook,
+  pauseSite,
+  putSitePicture,
+  renameSite,
+  resumeSite,
+  saveVersion,
+  setRiskCheck,
+  stopSite,
+  withdrawApproval,
+} from '../../src/sites/index.ts';
+import { changeSite } from '../../src/sites/store.ts';
+import { bytesOf, sha256Hex, useLocalStore } from '../files/support.ts';
+import { inChange } from './seams-support.ts';
+import {
+  docOf,
+  emptySite,
+  person,
+  rowsOf,
+  save,
+  staff,
+  system,
+  tracesOf,
+} from './store-support.ts';
+import { platformSql } from './support.ts';
+
+/** What becomes of the next commits: `before`, they fail; `after`, their answer is lost. */
+const commits = vi.hoisted(() => ({ fail: null as null | 'before' | 'after' }));
+vi.mock('@erp/db', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...original,
+    commitChange: async (...args: Parameters<typeof original.commitChange>) => {
+      if (commits.fail === 'before') throw new Error('the change fails');
+      const result = await original.commitChange(...args);
+      if (commits.fail === 'after') throw new Error('the connection is lost');
+      return result;
+    },
+  };
+});
+
+const run = newId().replaceAll('-', '').slice(-10);
+const DOMAIN = `st${run}.example.test`;
+let t: TestTenant;
+let other: TestTenant;
+const db = () => getTenantDb(t.tenantId);
+const admin = () => getTenantDb(t.tenantId, 'admin');
+
+beforeAll(async () => {
+  [t, other] = await Promise.all([createTestTenant(), createTestTenant()]);
+});
+afterAll(async () => {
+  for (const one of [t, other]) {
+    if (!one) continue;
+    await platformSql('delete from platform.site_domains where tenant_id = $1::uuid', [
+      one.tenantId,
+    ]);
+    await purgeTenant(one.tenantId);
+  }
+});
+beforeEach(() => {
+  vi.stubEnv('SITES_DOMAIN', DOMAIN);
+  passEveryLook();
+  commits.fail = null;
+});
+afterEach(() => {
+  setRiskCheck(null);
+  vi.unstubAllEnvs();
+});
+
+const code = (value: string) => expect.objectContaining({ name: 'SiteStoreError', code: value });
+const notFound = expect.objectContaining({ code: 'NOT_FOUND' });
+const issues = (...found: { path: string; code: string }[]) =>
+  expect.objectContaining({ code: 'VALIDATION', issues: found });
+const sitesOf = (one: TestTenant) =>
+  rowsOf<{ id: string }>(
+    one,
+    'select id::text as id from tenant.sites where tenant_id = $1::uuid order by id',
+    [one.tenantId],
+  );
+const addressesOf = async (one: TestTenant) =>
+  (await platformApi().site_domain_list(one.tenantId)).map((d) => ({
+    siteId: d.siteId,
+    hostname: d.hostname,
+  }));
+
+describe('createSite', () => {
+  it('makes a site with its free address, one audit row and one event', async () => {
+    const actor = person();
+    const made = await createSite(
+      db(),
+      actor,
+      { name: '  Example Joinery ', wanted: 'Müller' },
+      {},
+    );
+    expect(made).toEqual({
+      siteId: expect.any(String),
+      address: `muller.${DOMAIN}`,
+      status: 'new',
+      rev: 1,
+      liveApprovalId: null,
+      previousApprovalId: null,
+    });
+    const [row] = await rowsOf(
+      t,
+      `select name, status, rev, created_by::text as created_by from tenant.sites
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [t.tenantId, made.siteId],
+    );
+    expect(row).toEqual({
+      name: 'Example Joinery',
+      status: 'new',
+      rev: 1,
+      created_by: actor.userId,
+    });
+    expect(await addressesOf(t)).toEqual([{ siteId: made.siteId, hostname: made.address }]);
+    expect(await tracesOf(t, made.siteId)).toEqual({
+      audit: [{ action: 'site.create', detail: {} }],
+      events: [{ topic: 'site.state.changed', payload: { siteId: made.siteId } }],
+    });
+  });
+
+  it('refuses a name that is none, and nothing is made', async () => {
+    const before = [await sitesOf(t), await addressesOf(t)];
+    for (const [name, what] of [
+      ['   ', 'required'],
+      ['x'.repeat(121), 'too_long'],
+      ['Example\u0000', 'invalid_format'],
+      ['Example \u202egnp.exe', 'invalid_format'],
+    ] as const) {
+      await expect(createSite(db(), person(), { name, wanted: 'x' }, {}), what).rejects.toEqual(
+        issues({ path: 'name', code: what }),
+      );
+    }
+    expect([await sitesOf(t), await addressesOf(t)]).toEqual(before);
+  });
+
+  it('without a fit SITES_DOMAIN throws SiteDomainMissingError and leaves no row', async () => {
+    const before = [await sitesOf(t), await addressesOf(t)];
+    for (const domain of ['', 'no hostname']) {
+      vi.stubEnv('SITES_DOMAIN', domain);
+      await expect(
+        createSite(db(), person(), { name: 'Example', wanted: 'example' }, {}),
+      ).rejects.toMatchObject({ name: 'SiteDomainMissingError' });
+    }
+    expect([await sitesOf(t), await addressesOf(t)]).toEqual(before);
+  });
+
+  it('gives the address back when the change fails, and keeps it when only the answer was lost', async () => {
+    const before = [await sitesOf(t), await addressesOf(t)];
+    commits.fail = 'before';
+    await expect(
+      createSite(db(), person(), { name: 'Example', wanted: 'lost' }, {}),
+    ).rejects.toThrow('the change fails');
+    expect([await sitesOf(t), await addressesOf(t)]).toEqual(before);
+
+    commits.fail = 'after';
+    await expect(
+      createSite(db(), person(), { name: 'Example', wanted: 'lost' }, {}),
+    ).rejects.toThrow('the connection is lost');
+    const sites = (await sitesOf(t)).map((s) => s.id);
+    expect(sites).toHaveLength(2);
+    expect((await addressesOf(t)).map((a) => a.siteId).sort()).toEqual(sites);
+  });
+
+  it('ten at once make three, and the fourth is refused; a raised limit makes more', async () => {
+    expect(siteLimitsOf({}).max).toBe(3);
+    const input = { name: 'Example Bakery', wanted: 'bakery' };
+    const theirs = getTenantDb(other.tenantId);
+    const tried = await Promise.allSettled(
+      Array.from({ length: 10 }, () => createSite(theirs, person(), input, {})),
+    );
+    expect(tried.filter((r) => r.status === 'fulfilled')).toHaveLength(3);
+    for (const one of tried)
+      if (one.status === 'rejected') expect(one.reason).toEqual(code('site_limit'));
+    const sites = (await sitesOf(other)).map((s) => s.id);
+    expect(sites).toHaveLength(3);
+    // No address is left of the seven.
+    expect((await addressesOf(other)).map((a) => a.siteId).sort()).toEqual(sites);
+
+    await expect(createSite(theirs, person(), input, {})).rejects.toEqual(code('site_limit'));
+    await createSite(theirs, person(), input, { 'sites.max': 4 });
+    await expect(createSite(theirs, person(), input, { 'sites.max': 4 })).rejects.toEqual(
+      code('site_limit'),
+    );
+    expect(await sitesOf(other)).toHaveLength(4);
+  }, 30_000);
+});
+
+describe('siteLimitsOf', () => {
+  it('takes a positive whole number, else the default', () => {
+    expect(SITE_LIMIT_DEFAULTS).toEqual({ 'sites.max': 3 });
+    for (const value of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(siteLimitsOf({ 'sites.max': value }).max, String(value)).toBe(3);
+    }
+    expect(siteLimitsOf({ 'sites.max': 50, 'other.max': 7 }).max).toBe(50);
+  });
+});
+
+describe('saveVersion', () => {
+  /** The example with pictures of this site in place of its made-up ids. */
+  async function withPictures(siteId: string, doc: SiteDoc, imageIds: readonly string[]) {
+    let text = JSON.stringify(doc);
+    for (const word of imageIds) {
+      const stored = await putSitePicture(db(), siteId, {
+        sha256: sha256Hex(bytesOf(word)),
+        width: 480,
+        height: 320,
+        files: [{ width: 480, bytes: bytesOf(word) }],
+      });
+      const { id } = await inChange(t, (tx) =>
+        addSiteImage(tx, siteId, stored, { source: 'upload', url: null }),
+      );
+      text = text.replaceAll(`"${word}"`, `"${id}"`);
+    }
+    return JSON.parse(text) as SiteDoc;
+  }
+
+  it.each(EXAMPLE_SITES.map((site) => [site.key, site] as const))(
+    'saves the example %s, and the stored one has the same hash',
+    async (_key, { doc, imageIds }) => {
+      useLocalStore();
+      const siteId = await emptySite(t);
+      const mine = await withPictures(siteId, doc, imageIds);
+      const saved = await saveVersion(
+        db(),
+        person(),
+        { siteId, doc: mine, origin: 'automation', basedOn: null },
+        FEATURE_KEYS,
+      );
+      const [row] = await rowsOf<{ doc: SiteDoc; sha256: string; origin: string }>(
+        t,
+        'select doc, sha256, origin from tenant.site_versions where tenant_id = $1::uuid and id = $2::uuid',
+        [t.tenantId, saved.versionId],
+      );
+      expect(row?.origin).toBe('automation');
+      expect(row?.doc).toEqual(mine);
+      expect(row?.sha256).toBe(saved.sha256);
+      expect(sha256Hex(bytesOf(canonicalSite(row?.doc as SiteDoc)))).toBe(saved.sha256);
+    },
+    30_000,
+  );
+
+  it('stores what checkSite answered, not what was handed in, with its notes, audit row and event', async () => {
+    const siteId = await emptySite(t);
+    let reads = 0;
+    const doc = {
+      ...docOf('one'),
+      // Another name each time it is read.
+      get name() {
+        reads += 1;
+        return `Example ${reads}`;
+      },
+    };
+    const saved = await saveVersion(
+      db(),
+      person(),
+      { siteId, doc, origin: 'person', basedOn: null },
+      [],
+    );
+    expect(saved).toMatchObject({ number: 1, flagged: false });
+    expect(saved.notes).toEqual(
+      (
+        checkSite(docOf('one'), { features: [], entitlements: [], imageIds: new Set() }) as {
+          notes: unknown;
+        }
+      ).notes,
+    );
+    const [row] = await rowsOf<{ doc: SiteDoc }>(
+      t,
+      'select doc from tenant.site_versions where tenant_id = $1::uuid and id = $2::uuid',
+      [t.tenantId, saved.versionId],
+    );
+    expect(sha256Hex(bytesOf(canonicalSite(row?.doc as SiteDoc)))).toBe(saved.sha256);
+    const { versionId } = saved;
+    expect(await tracesOf(t, siteId)).toEqual({
+      audit: [{ action: 'site.version.save', detail: { versionId, origin: 'person', codes: [] } }],
+      events: [{ topic: 'site.version.saved', payload: { siteId, versionId } }],
+    });
+  });
+
+  it('reads the same after the database: signs, numbers and writings that look alike', async () => {
+    const siteId = await emptySite(t);
+    // Composed and decomposed, a zero width joiner, a character of two halves.
+    for (const name of [
+      'Caf\u00e9',
+      'Cafe\u0301',
+      'a\u200db',
+      'Example \u{1f3e0}',
+      '\\u0041 "x"',
+    ]) {
+      const saved = await saveVersion(
+        db(),
+        person(),
+        { siteId, doc: { ...docOf(1), name }, origin: 'person', basedOn: null },
+        [],
+      );
+      const [row] = await rowsOf<{ doc: SiteDoc }>(
+        t,
+        'select doc from tenant.site_versions where tenant_id = $1::uuid and id = $2::uuid',
+        [t.tenantId, saved.versionId],
+      );
+      expect(row?.doc.name).toBe(name);
+      expect(sha256Hex(bytesOf(canonicalSite(row?.doc as SiteDoc)))).toBe(saved.sha256);
+    }
+    const doubles = await rowsOf(
+      t,
+      'select sha256 from tenant.site_versions where tenant_id = $1::uuid and site_id = $2::uuid group by sha256',
+      [t.tenantId, siteId],
+    );
+    expect(doubles).toHaveLength(5);
+  });
+
+  it('gives the problems of checkSite back as they are and saves nothing', async () => {
+    const siteId = await emptySite(t);
+    const [craftsman] = EXAMPLE_SITES;
+    const poisoned = JSON.parse(
+      JSON.stringify(docOf(1)).replace('{', '{"__proto__":{"name":"another"},'),
+    );
+    for (const doc of [craftsman?.doc, null, { format: 2 }, { ...docOf(1), extra: 1 }, poisoned]) {
+      const answer = checkSite(doc, { features: [], entitlements: [], imageIds: new Set() });
+      if (answer.ok) throw new Error('the document has no problem');
+      await expect(
+        saveVersion(db(), person(), { siteId, doc, origin: 'person', basedOn: null }, []),
+      ).rejects.toEqual(issues(...answer.problems));
+    }
+    expect((await tracesOf(t, siteId)).audit).toEqual([]);
+  });
+
+  it('numbers eight saved at once from 1 to 8', async () => {
+    const siteId = await emptySite(t);
+    const saved = await Promise.all(Array.from({ length: 8 }, (_, i) => save(t, siteId, i)));
+    expect(saved.map((s) => s.number).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect((await save(t, siteId, 'ninth')).number).toBe(9);
+  });
+
+  it('keeps what a version is based on when it is this site’s, else nothing', async () => {
+    const siteId = await emptySite(t);
+    const elsewhere = await save(t, await emptySite(t), 1);
+    const first = await save(t, siteId, 1);
+    const basedOn = async (id: string) => {
+      const { versionId } = await saveVersion(
+        db(),
+        person(),
+        { siteId, doc: docOf(2), origin: 'person', basedOn: id },
+        [],
+      );
+      const [row] = await rowsOf<{ based_on: string | null }>(
+        t,
+        'select based_on::text as based_on from tenant.site_versions where tenant_id = $1::uuid and id = $2::uuid',
+        [t.tenantId, versionId],
+      );
+      return row?.based_on;
+    };
+    expect(await basedOn(first.versionId)).toBe(first.versionId);
+    expect(await basedOn(elsewhere.versionId)).toBeNull();
+    expect(await basedOn(newId())).toBeNull();
+  });
+
+  it('writes a flag for what the look finds; a look that fails saves nothing', async () => {
+    const siteId = await emptySite(t);
+    const seen: unknown[] = [];
+    setRiskCheck(async (doc, site) => {
+      seen.push([doc.name, site]);
+      return ['fake_bank', 'asks_for_code', 'fake_bank'];
+    });
+    const saved = await save(t, siteId, 'bank');
+    expect(seen).toEqual([['Example Consulting bank', { tenantId: t.tenantId, siteId }]]);
+    expect(saved.flagged).toBe(true);
+    expect(
+      await rowsOf(
+        t,
+        'select codes, source, version_id::text as version_id from tenant.site_flags where tenant_id = $1::uuid and site_id = $2::uuid',
+        [t.tenantId, siteId],
+      ),
+    ).toEqual([
+      { codes: ['fake_bank', 'asks_for_code'], source: 'saved', version_id: saved.versionId },
+    ]);
+    const { events } = await tracesOf(t, siteId);
+    expect(events.map((e) => e.topic).sort()).toEqual(['site.state.changed', 'site.version.saved']);
+
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const check of [
+      () => {
+        throw new Error('it read "Example Consulting"');
+      },
+      () => 'fake_bank' as unknown as string[],
+      () => ['Not a code: Example Consulting'],
+    ]) {
+      setRiskCheck(check);
+      await expect(save(t, siteId, 'next')).rejects.toEqual(code('site_check_missing'));
+    }
+    expect(JSON.stringify(said.mock.calls)).not.toContain('Example Consulting');
+    expect(said).toHaveBeenCalledTimes(3);
+    said.mockRestore();
+    setRiskCheck(() => []);
+    expect((await save(t, siteId, 'next')).number).toBe(2);
+  });
+});
+
+describe('a site’s life', () => {
+  it('goes through every function, with its audit rows and events, which hold ids and codes only', async () => {
+    const siteId = await emptySite(t);
+    const actor = person();
+    const one = await save(t, siteId, 'first');
+    const two = await save(t, siteId, 'second');
+    const yes = (v: typeof one, expectedRev: number, purpose: 'go_live' | 'test' = 'go_live') =>
+      approveVersion(db(), actor, {
+        siteId,
+        versionId: v.versionId,
+        sha256: v.sha256,
+        purpose,
+        expectedRev,
+      });
+
+    const tested = await yes(one, 1, 'test');
+    expect(tested).toMatchObject({ status: 'new', rev: 1, liveApprovalId: null });
+    const live = await yes(one, 1);
+    expect(live).toEqual({
+      siteId,
+      status: 'live',
+      rev: 2,
+      liveApprovalId: live.approvalId,
+      previousApprovalId: null,
+      approvalId: live.approvalId,
+    });
+    const next = await yes(two, 2);
+    expect(next).toMatchObject({
+      status: 'live',
+      rev: 3,
+      liveApprovalId: next.approvalId,
+      previousApprovalId: live.approvalId,
+    });
+    // The same version once more: "back" still leads to the first.
+    const again = await yes(two, 3);
+    expect(again).toMatchObject({
+      rev: 4,
+      liveApprovalId: again.approvalId,
+      previousApprovalId: live.approvalId,
+    });
+    expect(await goBack(db(), actor, { siteId, expectedRev: 4 })).toMatchObject({
+      status: 'live',
+      rev: 5,
+      liveApprovalId: live.approvalId,
+      previousApprovalId: again.approvalId,
+    });
+    expect(await pauseSite(db(), actor, { siteId })).toMatchObject({ status: 'paused', rev: 6 });
+    expect(await pauseSite(db(), actor, { siteId })).toMatchObject({ status: 'paused', rev: 6 });
+    await expect(
+      withdrawApproval(db(), actor, { siteId, versionId: one.versionId }),
+    ).rejects.toEqual(code('site_version_live'));
+    expect(await resumeSite(db(), actor, { siteId })).toMatchObject({ status: 'live', rev: 7 });
+    expect(await resumeSite(db(), actor, { siteId })).toMatchObject({ status: 'live', rev: 7 });
+    const said = await giveFeedback(db(), actor, {
+      siteId,
+      versionId: two.versionId,
+      text: ' The phone number is wrong ',
+    });
+    expect(await withdrawApproval(db(), actor, { siteId, versionId: two.versionId })).toMatchObject(
+      { status: 'live', rev: 8, previousApprovalId: null },
+    );
+    expect(await withdrawApproval(db(), actor, { siteId, versionId: two.versionId })).toMatchObject(
+      { rev: 8 },
+    );
+    await expect(goBack(db(), actor, { siteId, expectedRev: 8 })).rejects.toEqual(
+      code('site_no_previous'),
+    );
+    expect(await renameSite(db(), actor, { siteId, name: ' Example Two ' })).toMatchObject({
+      rev: 9,
+    });
+    const stopper = staff();
+    expect(await stopSite(admin(), stopper, { siteId, code: 'fake_bank' })).toEqual({
+      siteId,
+      status: 'stopped',
+      rev: 10,
+      liveApprovalId: live.approvalId,
+      previousApprovalId: null,
+    });
+
+    const decisions = await rowsOf(
+      t,
+      `select decision, purpose, feedback, user_id::text as user_id from tenant.site_approvals
+        where tenant_id = $1::uuid and site_id = $2::uuid order by at`,
+      [t.tenantId, siteId],
+    );
+    const by = { user_id: actor.userId, feedback: null, purpose: null };
+    expect(decisions).toEqual([
+      { ...by, decision: 'yes', purpose: 'test' },
+      ...Array(3).fill({ ...by, decision: 'yes', purpose: 'go_live' }),
+      { ...by, decision: 'feedback', feedback: 'The phone number is wrong' },
+      ...Array(2).fill({ ...by, decision: 'withdrawn' }),
+    ]);
+    const [row] = await rowsOf(
+      t,
+      'select name, stopped_code from tenant.sites where tenant_id = $1::uuid and id = $2::uuid',
+      [t.tenantId, siteId],
+    );
+    expect(row).toEqual({ name: 'Example Two', stopped_code: 'fake_bank' });
+
+    const { audit, events } = await tracesOf(t, siteId);
+    expect(audit.map((a) => a.action)).toEqual([
+      'site.version.save',
+      'site.version.save',
+      ...Array(4).fill('site.approve'),
+      'site.back',
+      'site.pause',
+      'site.pause',
+      'site.resume',
+      'site.resume',
+      'site.feedback',
+      'site.withdraw',
+      'site.withdraw',
+      'site.rename',
+      'site.stop',
+    ]);
+    expect(audit.at(-1)?.detail).toEqual({ code: 'fake_bank' });
+    expect(events.map((e) => e.topic)).toEqual([
+      'site.version.saved',
+      'site.version.saved',
+      ...Array(9).fill('site.state.changed'),
+      'site.feedback.given',
+      ...Array(2).fill('site.state.changed'),
+      'site.renamed',
+      'site.state.changed',
+    ]);
+    expect(events.find((e) => e.topic === 'site.feedback.given')?.payload).toEqual({
+      siteId,
+      approvalId: said.approvalId,
+    });
+    for (const event of events.filter((e) => e.topic === 'site.state.changed')) {
+      expect(event.payload).toEqual({ siteId });
+    }
+    const text = JSON.stringify([audit, events]);
+    for (const word of ['phone number', 'Example Two', 'Example Consulting']) {
+      expect(text).not.toContain(word);
+    }
+  });
+
+  it('refuses in a stopped site everything that puts something online', async () => {
+    const siteId = await emptySite(t);
+    const one = await save(t, siteId, 1);
+    const two = await save(t, siteId, 2);
+    const yes = (v: typeof one, expectedRev: number) =>
+      approveVersion(db(), person(), {
+        siteId,
+        versionId: v.versionId,
+        sha256: v.sha256,
+        purpose: 'go_live',
+        expectedRev,
+      });
+    await yes(one, 1);
+    await yes(two, 2);
+    const { rev } = await stopSite(admin(), staff(), { siteId, code: 'fake_bank' });
+    for (const [what, act] of [
+      ['yes', () => yes(one, rev)],
+      ['pause', () => pauseSite(db(), person(), { siteId })],
+      ['resume', () => resumeSite(db(), person(), { siteId })],
+      ['back', () => goBack(db(), person(), { siteId, expectedRev: rev })],
+      // Another reason, by the tenant's own role: the trigger refuses.
+      ['stop', () => stopSite(db(), staff(), { siteId, code: 'mistake' })],
+    ] as const) {
+      await expect(act(), what).rejects.toEqual(code('site_stopped'));
+    }
+    // Taking back is always possible; staff may write another reason.
+    await withdrawApproval(db(), person(), { siteId, versionId: one.versionId });
+    expect(await stopSite(admin(), staff(), { siteId, code: 'phishing' })).toMatchObject({
+      status: 'stopped',
+      previousApprovalId: null,
+    });
+  });
+
+  it('stopSite is for staff, with a code', async () => {
+    const siteId = await emptySite(t);
+    for (const actor of [person(), system()]) {
+      await expect(stopSite(admin(), actor, { siteId, code: 'fake_bank' })).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+      });
+    }
+    await expect(
+      stopSite(admin(), staff(), { siteId, code: 'It looks like a bank' }),
+    ).rejects.toEqual(issues({ path: 'code', code: 'invalid_format' }));
+  });
+
+  it('a site without a live version is neither paused, resumed nor taken back', async () => {
+    const siteId = await emptySite(t);
+    await expect(pauseSite(db(), person(), { siteId })).rejects.toEqual(code('site_no_version'));
+    await expect(resumeSite(db(), person(), { siteId })).rejects.toEqual(code('site_no_version'));
+    await expect(goBack(db(), person(), { siteId, expectedRev: 1 })).rejects.toEqual(
+      code('site_no_previous'),
+    );
+    await expect(goBack(db(), person(), { siteId, expectedRev: 2 })).rejects.toEqual(
+      code('site_changed'),
+    );
+  });
+
+  it('refuses a feedback that is empty, too long or broken', async () => {
+    const siteId = await emptySite(t);
+    const { versionId } = await save(t, siteId, 1);
+    for (const [text, what] of [
+      [' \n ', 'required'],
+      ['x'.repeat(4001), 'too_long'],
+      ['a\u0000b', 'invalid_format'],
+      ['half \ud83c', 'invalid_format'],
+    ] as const) {
+      await expect(giveFeedback(db(), person(), { siteId, versionId, text }), what).rejects.toEqual(
+        issues({ path: 'text', code: what }),
+      );
+    }
+    await giveFeedback(db(), person(), { siteId, versionId, text: 'x'.repeat(4000) });
+  });
+
+  it('answers NotFoundError for a site or version that is not there, or is another site’s', async () => {
+    const siteId = await emptySite(t);
+    const mine = await save(t, siteId, 1);
+    const { versionId, sha256 } = await save(t, await emptySite(t), 1);
+    for (const [site, version] of [
+      [siteId, versionId],
+      [siteId, newId()],
+      [newId(), mine.versionId],
+    ] as const) {
+      for (const purpose of ['go_live', 'test'] as const) {
+        await expect(
+          approveVersion(db(), person(), {
+            siteId: site,
+            versionId: version,
+            sha256,
+            purpose,
+            expectedRev: 1,
+          }),
+        ).rejects.toEqual(notFound);
+      }
+      const both = { siteId: site, versionId: version };
+      await expect(withdrawApproval(db(), person(), both)).rejects.toEqual(notFound);
+      await expect(giveFeedback(db(), person(), { ...both, text: 'x' })).rejects.toEqual(notFound);
+    }
+    const gone = newId();
+    for (const act of [
+      () => save(t, gone, 1),
+      () => pauseSite(db(), person(), { siteId: gone }),
+      () => resumeSite(db(), person(), { siteId: gone }),
+      () => goBack(db(), person(), { siteId: gone, expectedRev: 1 }),
+      () => renameSite(db(), person(), { siteId: gone, name: 'x' }),
+      () => stopSite(admin(), staff(), { siteId: gone, code: 'x' }),
+      () => inChange(t, (tx) => flagVersion(tx, newId(), ['fake_bank'])),
+    ]) {
+      await expect(act()).rejects.toEqual(notFound);
+    }
+  });
+});
+
+describe('flagVersion', () => {
+  it('writes the flag and its event in the caller’s change, and leaves the site as it is', async () => {
+    const siteId = await emptySite(t);
+    const { versionId, sha256 } = await save(t, siteId, 1);
+    await approveVersion(db(), person(), {
+      siteId,
+      versionId,
+      sha256,
+      purpose: 'go_live',
+      expectedRev: 1,
+    });
+    const before = (await tracesOf(t, siteId)).events.length;
+    await inChange(t, (tx) => flagVersion(tx, versionId, []));
+    expect((await tracesOf(t, siteId)).events).toHaveLength(before);
+    await inChange(t, (tx) => flagVersion(tx, versionId, ['bad_link'], 'nightly'));
+    expect((await tracesOf(t, siteId)).events.at(-1)).toEqual({
+      topic: 'site.state.changed',
+      payload: { siteId },
+    });
+    const [row] = await rowsOf(
+      t,
+      `select s.status, s.rev, f.codes, f.source from tenant.sites s
+         join tenant.site_flags f on f.tenant_id = s.tenant_id and f.site_id = s.id
+        where s.tenant_id = $1::uuid and s.id = $2::uuid`,
+      [t.tenantId, siteId],
+    );
+    expect(row).toEqual({ status: 'live', rev: 2, codes: ['bad_link'], source: 'nightly' });
+    for (const codes of [['Bad link'], [''], 'bad_link' as unknown as string[]]) {
+      await expect(inChange(t, (tx) => flagVersion(tx, versionId, codes))).rejects.toThrow(
+        TypeError,
+      );
+    }
+    // More than a flag may hold: cut, never refused, else nothing would be flagged at all.
+    const many = Array.from({ length: 900 }, (_, i) => `c${i}_${'x'.repeat(55)}`);
+    await inChange(t, (tx) => flagVersion(tx, versionId, many));
+  });
+});
+
+describe('a refusal of the triggers', () => {
+  it('comes out as its code; a missing right stays the error it is', async () => {
+    const siteId = await emptySite(t);
+    const { versionId, sha256 } = await save(t, siteId, 1);
+    const { approvalId } = await approveVersion(db(), person(), {
+      siteId,
+      versionId,
+      sha256,
+      purpose: 'go_live',
+      expectedRev: 1,
+    });
+    const says = (text: string, params: unknown[]) =>
+      changeSite(db(), person(), siteId, {
+        action: 'test.site',
+        apply: async (tx) => {
+          await tx.query(text, params);
+        },
+      });
+    const ids = [t.tenantId, siteId];
+    await expect(
+      says(
+        'update tenant.sites set live_approval_id = $3::uuid where tenant_id = $1::uuid and id = $2::uuid',
+        [...ids, newId()],
+      ),
+    ).rejects.toEqual(code('site_changed'));
+    await expect(
+      says('delete from tenant.sites where tenant_id = $1::uuid and id = $2::uuid', ids),
+    ).rejects.toEqual(code('site_changed'));
+    await expect(
+      says(
+        `insert into tenant.site_approvals (tenant_id, id, site_id, version_id, decision)
+         values ($1::uuid, $3::uuid, $2::uuid, $4::uuid, 'withdrawn')`,
+        [...ids, newId(), versionId],
+      ),
+    ).rejects.toEqual(code('site_version_live'));
+    await expect(
+      says(
+        `insert into tenant.site_approvals (tenant_id, id, site_id, version_id, decision)
+         values ($1::uuid, $3::uuid, $2::uuid, $4::uuid, 'staff_cleared')`,
+        [...ids, newId(), versionId],
+      ),
+    ).rejects.toEqual(code('site_stopped'));
+    await inChange(t, (tx) => flagVersion(tx, versionId, ['bad_link']));
+    await expect(
+      says(
+        'update tenant.sites set previous_approval_id = $3::uuid where tenant_id = $1::uuid and id = $2::uuid',
+        [...ids, approvalId],
+      ),
+    ).rejects.toEqual(code('site_waits_for_staff'));
+    await stopSite(admin(), staff(), { siteId, code: 'fake_bank' });
+    await expect(
+      says(
+        'update tenant.sites set previous_approval_id = $3::uuid where tenant_id = $1::uuid and id = $2::uuid',
+        [...ids, approvalId],
+      ),
+    ).rejects.toEqual(code('site_stopped'));
+
+    // Another tenant's row: SQLSTATE 42501 too, and no word of ours.
+    await expect(
+      says(`insert into tenant.sites (tenant_id, id, name) values ($1::uuid, $2::uuid, 'x')`, [
+        other.tenantId,
+        newId(),
+      ]),
+    ).rejects.toSatisfy(
+      (e: { name: string; code: string }) => e.code === '42501' && e.name !== 'SiteStoreError',
+    );
+  });
+});

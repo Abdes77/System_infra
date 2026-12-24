@@ -10740,3 +10740,12 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TWS1S06: `dropStoredPicture` is also the caller's way out of an add that answered `repeated` (two adds of one picture at once each write files; no network call may be made in the change); it never removes a file that a `site_images` row names, and never rejects.
 - TWS1S06: a stored file also carries the SHA-256 of its bytes (`StoredFile`, and in `site_images.sizes` beside `width`, `fileId` and `bytes`), which its `file_objects` row needs.
 - TWS1S06 (review): adding and dropping a stored picture take one advisory lock of that very picture (keyed by its first file id, which every put makes anew), so a drop waits for a change that is still being committed instead of deleting the files its row will name; and a picture that was dropped is refused by `addSiteImage` (`gone`), so a repeated change has to put it again.
+- TWS1S07: the look is taken again at the yes, else a version saved before TWS12 would never have been looked at.
+- TWS1S07: a flagged version is not deleted after 180 days: it is the evidence of a stop.
+- TWS1S07: entitlements are empty: the owner's own parts come with TWS15.
+- TWS1S07: `createSite` takes the tenant's limits and `saveVersion` the tenant's features as a fourth argument (`ctx.limits`, `ctx.features`); the store reads neither by itself.
+- TWS1S07: a site or version that is not there, or is another site's or tenant's, is `NotFoundError`, and a value of a wrong form, the problems of `checkSite` included (its issues are the problems as they are), is `ValidationError`; the brief names no code of `SiteStoreError` for them.
+- TWS1S07: when the look fails while a version is saved, nothing is saved (`site_check_missing`): saved unlooked at, it could be shown by a private link. Without any check set, a version is saved and only the go-live is refused.
+- TWS1S07: a yes to the version that is live already keeps the previous one as it was, so that "back" does not lead to the same content.
+- TWS1S07: every change of a site's row or of what may be shown (made, yes for a test, withdrawal too) gives `site.state.changed`; only the name (`site.renamed`), a feedback, a saved version and a private link have events of their own.
+- TWS1S07: `makePreview` refuses a stopped site (`site_stopped`), whose addresses answer nothing; `previewUrl` is `https`, and on a local stack `http` with the port of `SITES_DOMAIN`, as the portal's addresses.

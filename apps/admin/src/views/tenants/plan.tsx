@@ -2,7 +2,7 @@
 // on, an override off) and the limits. Changes need `plans.write`; every change is one call of
 // `overrides.*` and reaches the client server within its 30 s cache time.
 import type { Overrides } from '@erp/api-contract-admin';
-import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS } from '@erp/config';
+import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS, SITE_LIMIT_DEFAULTS } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -23,15 +23,21 @@ import { overridesQuery } from './overrides-query';
 type Feature = Overrides['features'][number];
 type Limit = Overrides['limits'][number];
 
-/** The fair-use limits of the configuration with the default each one has (configuration.md §6.7). */
-const DEFAULTS: Record<string, number> = Object.fromEntries(
-  (Object.keys(CONFIG_LIMIT_KEYS) as (keyof typeof CONFIG_LIMIT_KEYS)[]).map((member) => [
-    CONFIG_LIMIT_KEYS[member],
-    DEFAULT_CONFIG_LIMITS[member],
-  ]),
-);
+/**
+ * The fair-use limits of the configuration (configuration.md §6.7) and of the websites, with the
+ * default each one has.
+ */
+const DEFAULTS: Record<string, number> = {
+  ...Object.fromEntries(
+    (Object.keys(CONFIG_LIMIT_KEYS) as (keyof typeof CONFIG_LIMIT_KEYS)[]).map((member) => [
+      CONFIG_LIMIT_KEYS[member],
+      DEFAULT_CONFIG_LIMITS[member],
+    ]),
+  ),
+  ...SITE_LIMIT_DEFAULTS,
+};
 
-/** The limits the answer lists and, always, the four configuration ones at their default. */
+/** The limits the answer lists and, always, those of `DEFAULTS`. */
 function withDefaults(limits: readonly Limit[]): Limit[] {
   const known = new Set(limits.map((l) => l.key));
   const added: Limit[] = Object.entries(DEFAULTS)
@@ -40,7 +46,7 @@ function withDefaults(limits: readonly Limit[]): Limit[] {
   const shown = limits.map((l) => {
     const fallback = DEFAULTS[l.key];
     const set = l.override ?? l.plan;
-    // A configuration limit that is not a positive whole number counts as unset (`configLimitsOf`).
+    // One of these that is not a positive whole number counts as unset (`configLimitsOf`).
     return fallback !== undefined && !(Number.isInteger(set) && (set as number) > 0)
       ? { ...l, effective: fallback }
       : l;

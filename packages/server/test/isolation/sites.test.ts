@@ -3,11 +3,15 @@
 // them (a name for B's site, a site with the id of B's site, pointers and decisions that name B's
 // rows), with both asked through one gate, whose kept answers must not mix, and with a preview name
 // sent (`x-tenant`, `__tenant`), which counts for nothing here. What a visit led to (step S05) is
-// written, withdrawn, erased and forgotten in its own tenant only. Tenants of this file only.
+// written, withdrawn, erased and forgotten in its own tenant only. Every function of the store and
+// every private link (step S07), called in A with B's ids, finds nothing and changes nothing of B.
+// Tenants of this file only.
+import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { EXAMPLE_SITES } from '@erp/site/examples';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   listDomainsOn,
@@ -26,24 +30,40 @@ import {
   siteImageIds,
 } from '../../src/sites/images.ts';
 import {
+  approveVersion,
   changeSiteOutcome,
   claimSiteSubdomain,
+  createSite,
   createSiteGate,
   eraseSitePerson,
+  flagVersion,
+  giveFeedback,
+  goBack,
   isActiveSiteAddress,
   type LiveSite,
+  makePreview,
+  openPreview,
+  passEveryLook,
+  pauseSite,
   recordSiteOutcome,
   releaseSiteSubdomain,
+  renameSite,
   resolveSiteHost,
+  resumeSite,
   type SiteGate,
+  saveVersion,
+  setRiskCheck,
   siteDomainRules,
   siteDomainsOn,
   siteHostResolver,
+  stopSite,
+  withdrawApproval,
 } from '../../src/sites/index.ts';
 import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 import { inChange, outcome, outcomeById, outcomesOf } from '../sites/seams-support.ts';
+import { docOf, emptySite, person, rowsOf, save, staff } from '../sites/store-support.ts';
 import {
   decisionStatement,
   liveStatement,
@@ -446,5 +466,154 @@ describe("K1: a site's pictures are its own", () => {
     ).rejects.toMatchObject({ code: 'gone' });
     await dropStoredPicture(a.t.tenantId, theirs.stored);
     expect((await siteImage(ref(b, only.siteId), theirs.id, 480))?.width).toBe(480);
+  });
+});
+
+describe('K1: a site is changed by its own tenant only', () => {
+  beforeAll(() => {
+    passEveryLook();
+  });
+  afterAll(() => {
+    setRiskCheck(null);
+  });
+
+  /** Everything B has of its websites, and what was written about it. */
+  const everythingOf = async (s: Side) => {
+    const read = (table: string) =>
+      rowsOf(
+        s.t,
+        `select to_jsonb(x) as row from tenant.${table} x where tenant_id = $1::uuid order by 1`,
+        [s.t.tenantId],
+      );
+    return {
+      sites: await read('sites'),
+      versions: await read('site_versions'),
+      approvals: await read('site_approvals'),
+      flags: await read('site_flags'),
+      previews: await read('site_previews'),
+      images: await read('site_images'),
+      audit: [await read('audit_log'), await read('audit_log_v2')],
+      outbox: [(await read('outbox')).length, (await read('outbox_v2')).length],
+      names: await platformSql(
+        'select hostname, site_id from platform.site_domains where tenant_id = $1::uuid order by 1',
+        [s.t.tenantId],
+      ),
+    };
+  };
+
+  it("every function of the store, in A with B's ids, finds nothing", async () => {
+    const siteId = await emptySite(b.t);
+    const version = await save(b.t, siteId, 'of B');
+    const next = await save(b.t, siteId, 'of B, second');
+    const { versionId, sha256 } = version;
+    const yes = { siteId, versionId, sha256, purpose: 'go_live', expectedRev: 1 } as const;
+    await approveVersion(getTenantDb(b.t.tenantId), person(), yes);
+    const second = { ...yes, versionId: next.versionId, sha256: next.sha256, expectedRev: 2 };
+    await approveVersion(getTenantDb(b.t.tenantId), person(), second);
+    const { token } = await makePreview(getTenantDb(b.t.tenantId), person(), versionId);
+
+    const db = getTenantDb(a.t.tenantId);
+    const mine = await emptySite(a.t);
+    const own = await save(a.t, mine, 'of A');
+    const doc = docOf('of A');
+    const before = await everythingOf(b);
+    const calls: [string, () => Promise<unknown>][] = [
+      [
+        'save',
+        () => saveVersion(db, person(), { siteId, doc, origin: 'person', basedOn: null }, []),
+      ],
+      ['approve', () => approveVersion(db, person(), { ...yes, expectedRev: 3 })],
+      ['approve, own site', () => approveVersion(db, person(), { ...yes, siteId: mine })],
+      [
+        'approve, own version',
+        () => approveVersion(db, person(), { ...yes, ...own, expectedRev: 3 }),
+      ],
+      ['test', () => approveVersion(db, person(), { ...yes, siteId: mine, purpose: 'test' })],
+      ['withdraw', () => withdrawApproval(db, person(), { siteId, versionId })],
+      ['withdraw, own site', () => withdrawApproval(db, person(), { siteId: mine, versionId })],
+      ['feedback', () => giveFeedback(db, person(), { siteId, versionId, text: 'x' })],
+      [
+        'feedback, own site',
+        () => giveFeedback(db, person(), { siteId: mine, versionId, text: 'x' }),
+      ],
+      ['pause', () => pauseSite(db, person(), { siteId })],
+      ['resume', () => resumeSite(db, person(), { siteId })],
+      ['back', () => goBack(db, person(), { siteId, expectedRev: 3 })],
+      ['rename', () => renameSite(db, person(), { siteId, name: 'Taken' })],
+      ['stop', () => stopSite(getTenantDb(a.t.tenantId, 'admin'), staff(), { siteId, code: 'x' })],
+      ['flag', () => inChange(a.t, (tx) => flagVersion(tx, versionId, ['fake_bank']))],
+      ['preview', () => makePreview(db, person(), versionId)],
+    ];
+    for (const [what, call] of calls) {
+      await expect(call(), what).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    }
+    for (const id of [siteId, mine]) {
+      expect(
+        await openPreview({ tenantId: a.t.tenantId, siteId: id, host: a.free }, token),
+      ).toBeNull();
+    }
+
+    // B's version as what A's is based on is not written down; B's sites do not count in A.
+    const based = await saveVersion(
+      db,
+      person(),
+      { siteId: mine, doc, origin: 'person', basedOn: versionId },
+      [],
+    );
+    nothingOfB(based);
+    const [stored] = await rowsOf(
+      a.t,
+      'select to_jsonb(x) as row from tenant.site_versions x where tenant_id = $1::uuid and id = $2::uuid',
+      [a.t.tenantId, based.versionId],
+    );
+    expect(JSON.stringify(stored)).not.toContain(versionId);
+    const count = (
+      await rowsOf(a.t, 'select 1 from tenant.sites where tenant_id = $1::uuid', [a.t.tenantId])
+    ).length;
+    vi.stubEnv('SITES_DOMAIN', `st${run}.example.test`);
+    const input = { name: 'Example Joinery', wanted: 'joinery' };
+    const made = await createSite(db, person(), input, { 'sites.max': count + 1 });
+    await expect(createSite(db, person(), input, { 'sites.max': count + 1 })).rejects.toMatchObject(
+      { code: 'site_limit' },
+    );
+    await releaseSiteSubdomain(a.t.tenantId, made.siteId);
+
+    expect(await everythingOf(b)).toEqual(before);
+    expect(
+      (await openPreview({ tenantId: b.t.tenantId, siteId, host: b.free }, token))?.versionId,
+    ).toBe(versionId);
+  });
+
+  it("a picture of B in A's document is refused like one that is not there", async () => {
+    useLocalStore();
+    const stored = await putSitePicture(getTenantDb(b.t.tenantId), b.siteId, {
+      sha256: 'd'.repeat(64),
+      width: 480,
+      height: 320,
+      files: [{ width: 480, bytes: bytesOf('a picture of B') }],
+    });
+    const { id } = await inChange(b.t, (tx) =>
+      addSiteImage(tx, b.siteId, stored, { source: 'upload', url: null }),
+    );
+    const example = EXAMPLE_SITES.find((site) => site.imageIds.length > 0);
+    const withPicture = (imageId: string) =>
+      JSON.parse(
+        (example?.imageIds ?? []).reduce(
+          (text, word) => text.replaceAll(`"${word}"`, `"${imageId}"`),
+          JSON.stringify(example?.doc),
+        ),
+      );
+    const siteId = await emptySite(a.t);
+    const problems = async (imageId: string) => {
+      const input = { siteId, doc: withPicture(imageId), origin: 'person', basedOn: null } as const;
+      const refused = saveVersion(getTenantDb(a.t.tenantId), person(), input, FEATURE_KEYS);
+      return refused.then(
+        () => 'saved',
+        (e: { issues: unknown }) => e.issues,
+      );
+    };
+    const found = await problems(id);
+    expect(found).toContainEqual(expect.objectContaining({ code: 'image_unknown' }));
+    expect(found).toEqual(await problems(newId()));
   });
 });
