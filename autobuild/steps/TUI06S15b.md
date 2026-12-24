@@ -83,6 +83,7 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
   the log ends with `verify: ok in ... s`. A scratch folder is shared with earlier steps and holds their old files (S03's first report quoted the run of the step before). Never copy a file from there into the tree unless you wrote it in this step. You wait for the end of verify yourself: when you end, it is killed.
 - Learned in S03's review: a dialog stays open while its call runs, so that a refusal is seen; it never stays on "Loading…" after a refusal; after each change the list is read again.
 - If main is merged by now (order 198): tests that call the audit or schedule procedures give `calendarBusy`; our lists of limits, field types, restore kinds and connection uses have main's new entries; a fake a test closes gives the shared one back; the whole of `packages/server` runs on a rebuilt `erp_test`. The menu entries stand in one place, since TUI01's part A may come later than this step.
+- First load (order 213): main 3dc414200 had 331.47 kB of 350.
 
 ## Out of scope
 

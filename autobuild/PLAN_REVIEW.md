@@ -44,3 +44,8 @@ the like, name the bytes of a newly used `@erp/ui` part. S15b and the merge at c
 
 The open briefs say that the `Verify:` line comes from the step's own files only (S03's first report quoted an older run and was sent back; the
 true run took 1,845 s), how a dialog behaves while its call runs, which members an import line may have, and what the merge of main needs.
+
+## Order 213
+
+Every path in every `protect` list of this plan exists, and no commit of a closed step touched a protected path (checked 24 December 2026). The open
+briefs ask for the first load's size in each report.
