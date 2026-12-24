@@ -356,13 +356,15 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
     for (const s of attempts) {
       // The candidates are ids of the index; each record is read from its table by its id, and
       // the whole condition of the page is tested on it, before the page is cut. In the order of
-      // the ids alone the candidates are sorted and `c.n` is that order.
+      // the ids alone the candidates are sorted, only those after the cursor go in, and `c.n` is
+      // that order.
       const byId = page.order === 'r.id asc';
       const from =
-        /unnest\(array\(select (plan_\w+)\.record_id from \1( order by 1)?\)\) with ordinality as c\(id, n\) cross join lateral \(select r\.\* from (\S+) r where r\.id = c\.id offset 0\) r where /.exec(
+        /unnest\(array\((?:select r\.id from \()?select (plan_\w+)\.record_id from \1(?:\) as r\(id\) where (r\.id > \$\d+::uuid))?( order by 1)?\)\) with ordinality as c\(id, n\) cross join lateral \(select r\.\* from (\S+) r where r\.id = c\.id offset 0\) r where /.exec(
           s.text,
         );
-      expect(from?.slice(2)).toEqual([byId ? ' order by 1' : undefined, table]);
+      const after = byId ? /(?<= and )r\.id > \$\d+::uuid/.exec(page.where)?.[0] : undefined;
+      expect(from?.slice(2)).toEqual([after, byId ? ' order by 1' : undefined, table]);
       const rest = s.text.slice((from?.index ?? 0) + (from?.[0].length ?? 0));
       expect(rest.startsWith(`${page.where} and `)).toBe(true);
       expect(rest).toContain(` order by ${byId ? 'c.n' : page.order} limit ${page.limit}))`);

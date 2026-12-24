@@ -36,6 +36,8 @@ const SETTINGS = ['hashjoin', 'mergejoin', 'material', 'memoize', 'hashagg', 'so
 
 interface PlanNode {
   'Node Type': string;
+  'Index Name'?: string;
+  'Sort Key'?: string[];
   'Actual Rows': number;
   'Actual Loops': number;
   'Rows Removed by Filter'?: number;
@@ -51,11 +53,17 @@ function mostRows(node: PlanNode): number {
   return Math.max(each * node['Actual Loops'], ...(node.Plans ?? []).map(mostRows));
 }
 
+const nodesOf = (node: PlanNode): PlanNode[] => [node, ...(node.Plans ?? []).flatMap(nodesOf)];
+
 /** A handle that also explains each statement that reads a page, and keeps the row counts. */
-function explaining(db: TenantDb, settings = SETTINGS): { db: TenantDb; rows: number[] } {
+function explaining(db: TenantDb, settings = SETTINGS) {
   const rows: number[] = [];
+  const plans: PlanNode[] = [];
+  const texts: string[] = [];
   return {
     rows,
+    plans,
+    texts,
     db: {
       tenantId: db.tenantId,
       read: (fn) =>
@@ -69,7 +77,11 @@ function explaining(db: TenantDb, settings = SETTINGS): { db: TenantDb; rows: nu
                   `explain (analyze, format json) ${text}`,
                   params,
                 );
-                for (const { Plan } of row?.['QUERY PLAN'] ?? []) rows.push(mostRows(Plan));
+                texts.push(text);
+                for (const { Plan } of row?.['QUERY PLAN'] ?? []) {
+                  rows.push(mostRows(Plan));
+                  plans.push(Plan);
+                }
               }
               return tx.query(text, params);
             },
@@ -163,6 +175,94 @@ describe.each(STORAGES)('list reads its records once, on %s storage', (storage) 
       expect(seen.rows[0]).toBeLessThanOrEqual(2 * COUNT);
     });
   });
+
+  // The cursor bounds the candidates themselves: a later page looks up its own records, not also
+  // those of every page before it.
+  it('a later page of a filter looks up no record of the pages before', async () => {
+    vi.stubEnv('RECORD_INDEX', '');
+    const query = { typeId: type.id, limit: LIMIT, filter: parentIs(PARENT) };
+    const plain = createRecordStore({ db, schema: flagged, policy, actor });
+    let cursor: string | null = null;
+    for (let i = 0; i < 5; i++) {
+      cursor = (await plain.list({ ...query, ...(cursor === null ? {} : { cursor }) })).nextCursor;
+    }
+    const seen = explaining(db);
+    const store = createRecordStore({ db: seen.db, schema: flagged, policy, actor });
+    const got = await store.list({ ...query, cursor: cursor as string });
+    expect(got.rows).toHaveLength(LIMIT);
+    const loops = seen.plans.flatMap(nodesOf).map((n) => n['Actual Loops']);
+    expect(Math.max(...loops)).toBeLessThanOrEqual(2 * LIMIT);
+  });
+
+  it('a hidden field is not read from the table', async () => {
+    vi.stubEnv('RECORD_INDEX', 'off');
+    const seen = explaining(db);
+    const rule = policy.types[type.id] as NonNullable<AccessPolicy['types'][string]>;
+    const hiding: AccessPolicy = { types: { [type.id]: { ...rule, hidden: [f('number')] } } };
+    const store = createRecordStore({ db: seen.db, schema: flagged, policy: hiding, actor });
+    const { rows } = await store.list({ typeId: type.id, limit: LIMIT });
+    expect(rows).toHaveLength(LIMIT);
+    for (const row of rows) expect(Object.keys(row.values)).not.toContain(f('number'));
+    // A typed column is not even named; a json document is read whole and the value taken out.
+    expect(seen.texts).toHaveLength(1);
+    const column = type.fields.find((x) => x.id === f('number'))?.column;
+    if (storage === 'table') expect(seen.texts[0]).not.toContain(column);
+  });
+});
+
+// The comparison and the order of a list by `createdAt` name the bare column, so its index gives
+// the order: with sorts switched off a statement that hides the column still has to sort.
+it('a list sorted by createdAt takes the order from the index, also after a cursor', async () => {
+  const type = sampleType('json');
+  const tenant = await createTestTenant();
+  try {
+    const db = getTenantDb(tenant.tenantId);
+    for (let i = 0; i < 30; i++) await insertRawRecord(db, type.id, {});
+    const seen = explaining(db);
+    const store = createRecordStore({
+      db: seen.db,
+      schema: sampleSchema(),
+      policy: systemPolicy(),
+      actor,
+    });
+    const query: ListQuery = {
+      typeId: type.id,
+      sort: [{ field: 'createdAt', dir: 'asc' }],
+      limit: 5,
+    };
+    const first = await store.list(query);
+    await store.list({ ...query, cursor: first.nextCursor as string });
+    expect(seen.plans).toHaveLength(2);
+    for (const plan of seen.plans) {
+      const nodes = nodesOf(plan);
+      // One sort is there: the page's own rows by their place (`plan_pos`).
+      const sorts = nodes.filter((n) => /Sort/.test(n['Node Type']));
+      expect(sorts.every((n) => /plan_pos/.test(String(n['Sort Key'])))).toBe(true);
+      const indexes = nodes.map((n) => n['Index Name'] ?? '');
+      expect(indexes.some((name) => /created_(at|idx)/.test(name))).toBe(true);
+    }
+  } finally {
+    await purgeTenant(tenant.tenantId);
+  }
+});
+
+// Each record of a page is looked up by its id with the tenant's own condition. Were there another
+// index over all rows that starts with `tenant_id`, a planner that does not know the tenant could
+// take that one and read every record of the tenant for each id (seconds at 50,000 records). An
+// index of a record table therefore has a condition (`where deleted_at is null`), which the lookup
+// does not meet.
+it('no record table has a second index over all its rows', async () => {
+  const found = await withConn('migrator', 'tenant', (c) =>
+    c.query(
+      `select i.relname from pg_index x
+         join pg_class i on i.oid = x.indexrelid join pg_class t on t.oid = x.indrelid
+         join pg_attribute a on a.attrelid = t.oid and a.attnum = x.indkey[0]
+        where t.relnamespace = 'tenant'::regnamespace
+          and t.relname ~ '^(records|records_v2(_p[0-9]+)?|rt_.*)$'
+          and a.attname = 'tenant_id' and x.indpred is null and not x.indisprimary`,
+    ),
+  );
+  expect(found).toEqual([]);
 });
 
 /** `n` records in one statement; the seventh points to RARE, all others to PARENT. */

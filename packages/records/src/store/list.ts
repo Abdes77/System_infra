@@ -237,6 +237,8 @@ interface ListParts {
   atoms: Atom[];
   fingerprint: string;
   cursor: WalkCursor | null;
+  /** The condition of `where` that keeps the rows after the cursor; null without a cursor. */
+  after: string | null;
 }
 
 function listParts(
@@ -280,6 +282,7 @@ function listParts(
   const fingerprint = queryFingerprint(type.id, filter, keys, listAction(q.action));
 
   let cursor: WalkCursor | null = null;
+  let after: string | null = null;
   if (q.cursor !== undefined) {
     const at = decodeCursor(q.cursor, fingerprint, keys.length);
     const values: unknown[] = [];
@@ -288,11 +291,12 @@ function listParts(
       if (v === undefined) throw invalidCursor();
       values.push(...v);
     }
-    where.push(afterSql(atoms, values, at.id, params));
+    after = afterSql(atoms, values, at.id, params);
+    where.push(after);
     cursor = { value: values[0] ?? null, id: at.id };
   }
   where.push(...readCondition);
-  return { params, where, filter, keys, atoms, fingerprint, cursor };
+  return { params, where, filter, keys, atoms, fingerprint, cursor, after };
 }
 
 /** records.md §6.2 to §6.5. */
@@ -344,8 +348,9 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     // The page is chosen by ids first and its rows are built after: the sort then carries only
     // the id and its keys, and the row columns (times as text, typed columns as JSON) are
     // computed for the rows of the page, not for every row that passes the filter (K3,
-    // docs/KPI_LOG.md). The ids are an array and each is looked up by the primary key (`offset 0`
-    // keeps it so): the inner query runs once whatever the planner expects. As `r.id in (...)` it
+    // docs/KPI_LOG.md). The ids are an array and each is looked up by its id (`offset 0` keeps
+    // the lookup apart; the primary key serves it, as the only index of a record table that also
+    // holds deleted rows, `test/list-one-read.test.ts`): the inner query runs once whatever the planner expects. As `r.id in (...)` it
     // was joined, and where the planner expects one row on both sides (a workspace that is not in
     // the statistics yet) it ran again for every row of the tenant.
     const pageOver = (conditions: readonly string[], from = `${table} r`, by = order) =>
@@ -379,13 +384,18 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     const base: AttemptBase = {
       tenantId: ctx.db.tenantId,
       params,
-      // Each candidate is looked up by its id (`offset 0` keeps it so): joined freely, a planner
-      // that expects one candidate compares every record with all of them. In the order of the
-      // ids alone the candidates go in sorted, so the lookups stop with the page.
+      // Each candidate is looked up by its id, as above: joined freely, a planner that expects
+      // one candidate compares every record with all of them. In the order of the ids alone the
+      // candidates go in sorted and only those after the cursor (whose condition names only `r.id`
+      // then), so the lookups start and stop with the page.
       rows: (candidates, extra) => {
         const byId = atoms.length === 0;
+        const some = byId && parts.after !== null;
+        const ids = some
+          ? `select r.id from (${candidates}) as r(id) where ${parts.after}`
+          : candidates;
         const from =
-          `unnest(array(${candidates}${byId ? ' order by 1' : ''})) with ordinality as c(id, n) ` +
+          `unnest(array(${ids}${byId ? ' order by 1' : ''})) with ordinality as c(id, n) ` +
           `cross join lateral (select r.* from ${table} r where r.id = c.id offset 0) r`;
         const page = pageOver([...where, ...extra], from, byId ? 'c.n' : order);
         return `select x.*, p.plan_pos from ${page}`;
