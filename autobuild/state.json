@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T15US04b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "d23102559405dfdb5c9ad62fec000c690ec3e1ca",
-    "issued": true,
-    "issued_at": "2026-12-23T19:09:33Z"
+    "issued": false,
+    "issued_at": "2026-12-23T19:09:33Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T15US01": {
@@ -133,5 +135,5 @@
   ],
   "watchdog": "trig_01FBcqCoCdZn1PcxesXBgfqG",
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "reason": "parked for the chain session"
+  "reason": "between build and review: helper"
 }
