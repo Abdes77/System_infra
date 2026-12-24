@@ -1,0 +1,96 @@
+# TAS1S02e · One call of a turn
+
+Covers Q46.22, Q46.33, Q46.34. Build: opus, high. Needs: TAS1S02a, TAS1S02c, TAS1S02d.
+
+## Outcome
+
+`packages/server/src/assistant/turns/call.ts`: works on a turn whose lease the caller holds, until there is an answer or the time of one hosted function is used.
+
+```ts
+export type AssistantMode = 'on' | 'ask_always' | 'read_only' | 'off';
+export interface TurnDeps {
+  /** May the assistant go on now? The staff's stop and the tenant's features, read again; TAS1S04 fills it. */
+  state(): Promise<{ mode: AssistantMode; featuresOn: boolean }>;
+  text(key: 'stopped'): Promise<string>;   // a catalog text in the user's language; TAS1S04 fills it
+  now?: () => number;                      // tests
+}
+export type CallOutcome =
+  | { kind: 'working'; why: 'time' | 'slow' | 'busy' | 'declined'; retryAfterMs?: number }   // the next call goes on
+  | { kind: 'answer'; text: string; stopped: 'done' | 'step_limit' | 'declined'; model: string; code?: string }
+  | { kind: 'stopped'; code: string }                                                        // assistant_off, slow, calls_full, limit_…
+  | { kind: 'failed'; code: string } | { kind: 'lost' } | { kind: 'cancelled' };
+export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; messages: SdkMessage[]; grounds: GroundsCollector; startedAt: number; lastStepOnly?: boolean }, deps: TurnDeps): Promise<CallOutcome>;
+```
+
+- **One `runModelSteps`**: task `assistant`, `route: routeOf(ctx.features)`, `maxSteps` = 12 less the steps the turn has had (1 with `lastStepOnly`), `stepTimeoutMs` and `timeoutMs` from the clock, `toolCallConcurrency: 1`, `maxRetries: 0` (the next call is the retry; the SDK's own waits up to 60 seconds and would start a request after the stop, P12), `onRefusal: 'return'`, `lastStepNote: ASSISTANT_LAST_STEP`, `abortSignal` of one controller that `ToolRun.end` fires. No transaction is open while the model runs.
+- **The one place between two steps is `stopWhen`** (it is waited for). In this order: `run.ended` is set: stop; write `run.waiting` with the counters and grounds so far in **one** write (which also tells of a cancel or a lost lease); `deps.state()`; the four limits; the clock. The same look happens once before the first step, whatever the state of the turn. So the entries of all reads of a step are stored before the next request, with one audit row for them all (P15).
+- **After the run, returned or thrown, read `run.ended` first**: our own reasons decide, never the name of an error. `lost` and `cancelled` write nothing more. `off`: `stopped`, code `assistant_off`; features gone: the same code.
+- **A step cut off by time** counts as slow only if it had at least 15 seconds: the first time `working`/`slow` (the row keeps `code = 'slow'`), when the row has that code already `stopped`, code `slow`. Any finished step clears it. Cut with less time: `working`/`time`. Its tokens are counted by estimate from `onCutStep` (a quarter of the characters).
+- **Busy** (`TenantBusyError`, an overloaded provider, a 429 with any `retry-after`): `working`/`busy` with `retryAfterMs` (at most 10,000). Route missing or a request the provider refuses for good: `failed` (`ai_route`, `ai_request`). A provider that is down: the lease is given back, the turn stays `working`, and the `ModelUnavailableError` is thrown on.
+- **How a run ended** (P24): text with stop `end`: `done`; `max_tokens`: the text with `step_limit`; past a limit: the text if there is one, with `step_limit` and the limit's code, else `stopped`; a tool call in the last step (the SDK throws): `stopped`.
+- **Declined** (S23, P10): when `calls` is empty and time is left, once more with `attempt: 'fallback'`; otherwise `working`/`declined`, the row keeps `code = 'declined'`, and the next round goes on from what is done with `attempt: 'fallback'`. Declined again, or no fallback model: `answer` with `stopped: 'declined'`.
+- `countModelUsage(ctx.usage, 'assistant', turn)` for every step, also after a lost lease and for a `ModelUnavailableError` that carries usage.
+
+## Read
+
+- `packages/server/src/adapters/model.ts`: `runModelSteps`, `ModelUnavailableError`, `modelHooks`, `setMockFixtures`; `packages/server/src/assistant/turns/{store,budget,tools,prompt}.ts`; `ai/builder-help.ts` near its `runModelSteps`; `ai/{usage,route}.ts`
+
+## Owns
+
+- `packages/server/src/assistant/turns/call.ts`; new `packages/server/test/assistant/turns.test.ts`; small repairs in the four files above, named in the report
+- Can run beside: TAS1S11a, S09a, S12a
+
+## Do not change
+
+- `adapters/model.ts`, `ai/**`, the limits.
+
+## Interfaces
+
+- `TurnDeps` is all that is missing from TAS8: typed, required, filled in TAS1S04. Write no stand-in for it outside the tests.
+- Tests use `modelHooks.languageModel` with a scripted model of their own; `setMockFixtures` picks its step by the tool messages after the last user message.
+
+## Done when
+
+- With a scripted model and clock: an answer after three reads (one write for them); no request after second 13; a step of 21 seconds cut; nothing past second 25; slow once, then stopped; a cut with 12 seconds is not slow
+- **Lost lease, cancel, `off`, busy, each found in a tool, between tool and step, and before the first step: the model is asked 0 more times and nothing is written after it**
+- A 429 with `retry-after: 30` leaves the turn `working` with `retryAfterMs`, after one request; provider down; refused route
+- Declined with an empty turn, declined after a tool, declined twice; each of the four limits; a model without a price; `max_tokens`
+- Thirty tool calls in one step run one after the other and the 31st is refused by the limit
+- While the model runs no transaction is open (a test that looks at the pool or `pg_stat_activity`)
+- The commands below pass and the report has its `Verify: exit 0` line
+
+## Commands
+
+Start the database first: `pg_ctlcluster 16 main start`. While you work run only this step's own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (the gate
+runs them again). Last, when every file is final, one full `pnpm verify` to its end, in the background, nothing edited and nothing else running meanwhile (17 to 27 minutes):
+
+```sh
+mkdir -p .tmp/tas1; cat > .tmp/tas1/verify.sh <<'SH'
+L=.tmp/tas1/verify-$1; rm -f $L.log; s=$(date +%s)
+pnpm verify > $L.log 2>&1; c=$?
+echo "VERIFY-END exit $c in $(( $(date +%s) - s )) s" >> $L.log
+SH
+nohup setsid bash .tmp/tas1/verify.sh TAS1S02e > /dev/null 2>&1 &
+timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tas1/verify-TAS1S02e.log 2>/dev/null; do sleep 10; done'; tail -n 3 .tmp/tas1/verify-TAS1S02e.log
+```
+
+Repeat the last line until `VERIFY-END` shows. Only `exit 0` counts; more than 1,000 s is no failure of this step. After a later edit of code run it again: the gate refuses a log older
+than a changed file. A red test caused by an earlier step of this track is repaired here (unless its file is protected) and named under `Deviations:`; one that has nothing to do with the track and is
+red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for stand alone, from the first character: `Verify: exit 0 in <n> s`. The report also has `Rule 14:` and `Reuse:`.
+
+## For the reviewer
+
+You did not see the work. Follow every error from where it is thrown to the state it leaves, and every path to a second request after the stop. Compare the clock with the spec: earlier is allowed, later is not. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
+acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+
+## Out of scope
+
+Going on after a call (S03b), writing the answer (S03c), procedures (S04).
+
+## Rules for this step
+
+- **Rule 14 and 15:** this is special to the product (rights, asking, limits, audit), so no package search is needed; the loop is the AI SDK through `runModelSteps`, never one of our own. Reuse the functions named here; never write a second copy. Copy nothing from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub, Medusa or n8n; allowed: MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense, PostgreSQL. A copied file gets a row in `THIRD_PARTY.md`.
+- Tenant data only through `getTenantDb`; writes only through `commitChange` (at least one event); records only through the caller's store; ids from `newId()`; no model call inside a transaction; no `eval`.
+- No screens (TAS7 builds them). Never raise a limit, skip or loosen a test or a check. No text of a user, a record or a model in a log, an error text or an audit row.
+- Nobody can be asked. An open point takes the simplest safe reading (in doubt: ask the user, do not save) and one line `- TAS1S02e: ...` in `docs/DECISIONS.md` under `## Final build, track TAS1` (add the heading at the end of the file when it is missing). Write at least one, for the choice that mattered most.
+- Marks like (S3) or (P7) name points of `autobuild/reviews/TAS1-security-reading.md` and `TAS1-turn-protocol.md`: background only, the brief says what to do. Stop every server and program you started.

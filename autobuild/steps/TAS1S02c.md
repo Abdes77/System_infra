@@ -1,0 +1,110 @@
+# TAS1S02c · The stored turn: lease, entries, cancel, time and limits
+
+Covers Q46.22, Q46.23, Q46.33. Build: opus, high. Needs: TAS1S01.
+
+## Outcome
+
+The reads and writes of `tenant.assistant_turns` and the arithmetic of one call. No model here.
+
+**`packages/server/src/assistant/turns/store.ts`**
+
+```ts
+export const LEASE_SECONDS = 40; export const TURN_DAYS = 1; export const CALLS_MAX_BYTES = 262_144; export const MODEL_CALLS = 7; // send and 6 times going on
+export interface TurnCall { n: number; name: string; input: unknown; outcome: 'read' | 'shown' | 'yes' | string } // else a proposal id or an error code; never a result
+export interface TurnRow { … every column in camelCase; permit: unknown }
+export interface Lease { turnId: string; userId: string; leaseId: string }
+export class TurnLostError extends Error { why: 'lease' | 'cancelled' | 'ended' }
+export function insertTurn(db, actor, turn, o: { lease: boolean }): Promise<{ row: TurnRow; lease: Lease | null; created: boolean }>;
+export function readTurn(db, userId, turnId): Promise<TurnRow | null>;                      // own turns only
+export function takeLease(db, actor, turnId): Promise<{ lease: Lease; row: TurnRow } | null>;
+export function lockTurn(tx, lease): Promise<TurnRow>;                                      // `for update`; throws TurnLostError
+export function saveTurn(tx, lease, patch): Promise<TurnRow>;                               // inside a commitChange of the caller
+export function addCalls(tx, lease, calls: Omit<TurnCall, 'n'>[], more: { counters?; grounds?; parts? }): Promise<TurnRow>;
+export function releaseTurn(db, actor, lease, last: { calls; counters; grounds; parts; code: 'slow' | 'declined' | null }): Promise<void>;
+export function cancelTurn(db, actor, turnId): Promise<TurnRow | null>;
+export function leftTurns(db, userId, o: { olderThanMs: number; limit: number }): Promise<TurnRow[]>; // `working`, free or its lease over for that long
+```
+
+1. **One statement takes the lease**: `update … set lease_id = $new, lease_until = now() + interval '40 seconds', attempts = attempts + 1 where … state = 'working' and expires_at > now() and (lease_until is null or lease_until <= now()) returning …`. `insertTurn` is `on conflict do nothing` and puts the first lease into the same insert. The clock is the database's.
+2. **Every write of the row first locks it and needs `state = 'working' and lease_id = mine`, exactly one row** (P2): the lease alone is not enough, because after a cancel it is still mine. Otherwise `TurnLostError`, and the transaction rolls back: a call that outlived its lease leaves no trace. A lease past its time that nobody took is still mine.
+3. **The last write of a call that goes on gives the lease back** (P1): `releaseTurn` sets both lease columns to null, in the same write as its last entries and counters. Else the browser's next call finds the turn taken for up to 40 seconds.
+4. `cancelTurn` sets `cancelled` and empties the lease in one statement, whoever holds it.
+5. **One lock order in all code of this track: conversation, turn, proposal** (P7). Write it at the top of the file.
+6. `addCalls` joins `grounds` with those stored (at most 200 ids, then `grounds_overflow`; overflow never goes back) and adds steps, tokens and cost used so far, so a killed call loses neither (P20). Past `CALLS_MAX_BYTES` it throws the code `calls_full`; a caller that is about to save asks for room **before** the save.
+7. Every write is a `commitChange` of actor and object `{ kind: 'assistant_turn', id }`; audit detail of ids, state, code and numbers, never text, input or parts; one event `assistant.turn` with `{ turnId, userId, state }`. Several entries go in one write, because each write costs an audit row and an outbox row (P15).
+
+**`packages/server/src/assistant/turns/budget.ts`**, pure:
+
+```ts
+export const NO_NEW_STEP_AFTER_MS = 13_000; export const STEP_MS = 20_000; export const CALL_MS = 25_000; export const NO_SAVE_AFTER_MS = 22_000; export const READS_AGAIN_MS = 6_000; export const SLOW_STEP_MS = 15_000;
+export const TURN_LIMITS = { steps: 12, toolCalls: 30, tokens: 200_000, costMicroUsd: 500_000 } as const;
+export function callClock(startedAt: number, now?: () => number): { mayStart(): boolean; maySave(): boolean; stepTimeoutMs(): number; leftMs(): number };
+export function overLimit(row: Counters): 'limit_steps' | 'limit_calls' | 'limit_tokens' | 'limit_cost' | null;
+export function microUsdOf(model: string, usage: ModelUsage): number;
+```
+
+The spec's limits are "no new step after 14 seconds, a step at most 20, never past second 28", and a hosted function is stopped at 30. Our numbers are **earlier, never later**, because the write at the end needs up to 2 seconds for a place and 5 for its transaction (P11; DECISIONS line). `costOf` (`ai/prices.ts`) is null for an unknown model: then count the dearest price of `MODEL_PRICES`, rounded up. 200,000 tokens count every step's whole input, the cached part too, so about five steps of large reads (P25; say so in DECISIONS).
+
+## Read
+
+- `packages/server/src/ai/proposals.ts` (`decide`, `lockProposal`), `ai/conversations.ts` (`createConversation`), `ai/{prices,usage,grounds}.ts`; `assistant/files/store.ts`; `packages/db/src/contract.ts` (`Change`); migration `4610`
+- `packages/server/test/ai/actions-support.ts` (`contextOf`), `packages/server/test/procedures/support.ts`
+
+## Owns
+
+- `packages/server/src/assistant/turns/{store,budget}.ts`; new `packages/server/test/assistant/{turns-support.ts,turn-store.test.ts,turn-budget.test.ts}`
+- Can run beside: TAS1S02d, S11a, S09a, S12a
+
+## Do not change
+
+- `packages/server/src/assistant/*.ts` and `assistant/files/**` (TAS8, TAS9, TAS10; TAS8 also has a `packages/server/test/assistant/support.ts`, so our helpers are in `turns-support.ts`). Migrations.
+
+## Interfaces
+
+- Used by every later server step. A name may be made better; then name it in the report under `Names:`.
+
+## Done when
+
+- Ten `takeLease` at once on two connections: exactly one gets it and `attempts` rises by one; after its time another gets it, and the first one's writes change nothing and throw
+- **Cancel between a look and the write** (a hook in the test): the write throws, nothing is stored; a call right after `releaseTurn` gets the lease at once
+- The same `turnId` inserted twice at once is one row; a colleague's id and another tenant's answer as an unknown one; an expired row gives no lease
+- An `addCalls` in a transaction that rolls back leaves neither entry, counter nor ground; grounds of two writes are joined, 201 ids overflow; `calls_full` at its limit
+- The budget at each edge (12,999 and 13,000 ms; 24 seconds used leaves 1; each limit at and past its number; an unknown model); no constant later than the spec's
+- No audit row or event holds the text or an input (a test with a marker)
+- The commands below pass and the report has its `Verify: exit 0` line
+
+## Commands
+
+Start the database first: `pg_ctlcluster 16 main start`. While you work run only this step's own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (the gate
+runs them again). Last, when every file is final, one full `pnpm verify` to its end, in the background, nothing edited and nothing else running meanwhile (17 to 27 minutes):
+
+```sh
+mkdir -p .tmp/tas1; cat > .tmp/tas1/verify.sh <<'SH'
+L=.tmp/tas1/verify-$1; rm -f $L.log; s=$(date +%s)
+pnpm verify > $L.log 2>&1; c=$?
+echo "VERIFY-END exit $c in $(( $(date +%s) - s )) s" >> $L.log
+SH
+nohup setsid bash .tmp/tas1/verify.sh TAS1S02c > /dev/null 2>&1 &
+timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tas1/verify-TAS1S02c.log 2>/dev/null; do sleep 10; done'; tail -n 3 .tmp/tas1/verify-TAS1S02c.log
+```
+
+Repeat the last line until `VERIFY-END` shows. Only `exit 0` counts; more than 1,000 s is no failure of this step. After a later edit of code run it again: the gate refuses a log older
+than a changed file. A red test caused by an earlier step of this track is repaired here (unless its file is protected) and named under `Deviations:`; one that has nothing to do with the track and is
+red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for stand alone, from the first character: `Verify: exit 0 in <n> s`. The report also has `Rule 14:` and `Reuse:`.
+
+## For the reviewer
+
+You did not see the work. Try to make two calls write one turn, by pausing one past its lease at each statement. Check that no write is without lock, state and lease (`cancelTurn` aside), and what the audit rows hold. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
+acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+
+## Out of scope
+
+Asking the model (S02e), proposals (S03a), ending a turn (S03c), the clean-up (S03d).
+
+## Rules for this step
+
+- **Rule 14 and 15:** this is special to the product (rights, asking, limits, audit), so no package search is needed; the loop is the AI SDK through `runModelSteps`, never one of our own. Reuse the functions named here; never write a second copy. Copy nothing from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub, Medusa or n8n; allowed: MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense, PostgreSQL. A copied file gets a row in `THIRD_PARTY.md`.
+- Tenant data only through `getTenantDb`; writes only through `commitChange` (at least one event); records only through the caller's store; ids from `newId()`; no model call inside a transaction; no `eval`.
+- No screens (TAS7 builds them). Never raise a limit, skip or loosen a test or a check. No text of a user, a record or a model in a log, an error text or an audit row.
+- Nobody can be asked. An open point takes the simplest safe reading (in doubt: ask the user, do not save) and one line `- TAS1S02c: ...` in `docs/DECISIONS.md` under `## Final build, track TAS1` (add the heading at the end of the file when it is missing). Write at least one, for the choice that mattered most.
+- Marks like (S3) or (P7) name points of `autobuild/reviews/TAS1-security-reading.md` and `TAS1-turn-protocol.md`: background only, the brief says what to do. Stop every server and program you started.

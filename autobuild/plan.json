@@ -1,0 +1,2305 @@
+{
+  "version": 1,
+  "project": "erp-final-tas1",
+  "branch": "claude/final-build-tas1",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYh99g942KikmZkmKss",
+  "requirements": {
+    "Q46.20": "Tables `4610` and `4611` exactly as design section 3. T13B's own suite passes unchanged.",
+    "Q46.21": "Procedures `assistant.send`, `.continue`, `.turn`, `.cancel` with the shapes and refusals of design 4.2; feature `assistant.core`, and `feature_off` when `ai.chat`, `ai.history` or `ai.actions` is missing; quota `ai.tokens_month` on both `spend` procedures; own turns only, else `NOT_FOUND`. `cancel` marks the turn at once; the running call looks before each step and each save, as it does for the mode.",
+    "Q46.22": "One call. Lease of 40 seconds taken in one statement; a second call meanwhile answers `working` and asks no model. Every write of the turn row carries `lease_id = mine`; a call that finds another lease stops without a trace. No new step after 14 seconds; a step at most 20 seconds and never past second 28. `runModelSteps` has one time for the whole run: it gains the option `stepTimeoutMs`, given to the AI SDK's `timeout.stepMs`, its present callers unchanged. A step cut off by time is asked again once in the next call, then the turn ends `stopped`, code `slow`. A `TENANT_BUSY` or an overloaded provider leaves the turn `working` for another call. No transaction is open while the model runs.",
+    "Q46.23": "Going on. Each tool, before its result goes to the model, appends name, input and outcome to `calls`, never a result; for a proposal the row and the entry are one transaction. The next call first reads `ai_proposals` of this turn: a `running` one is finished with its own command id, and every one missing from `calls` is added. Then it runs the `read` calls again, at most 4 beside each other, through the caller's store and rights of now, and gives the model the question and one block of what was done, with results and the state of each proposal. A call that is refused now is given as refused. A changed access digest ends the turn, code `access_changed`.",
+    "Q46.24": "The same message, and turns left alone. A known `turnId` of the user answers its state and starts nothing. After `done` the turn's text, calls and permit are emptied; the row goes after one day (`assistant.turns.expire`, daily, repeatable, 500 at a time). A turn cancelled, or expired while `working`, that has saved something is first ended as Q46.25 does: the question, the catalog text \"stopped\", and what was saved.",
+    "Q46.25": "The end. Question and answer are written with T13D's functions in one `commitChange`, together with the turn's state and the conversation id of its proposals. `stopped` maps to `step_limit`. Grounds: those of the tools and of every `read` row; `overflow` is kept.",
+    "Q46.26": "Tools. The fixed list of design 4.2 in one order; `use_action` for class `read` runs, else becomes a proposal; `open_page` only for a page in the caller's configuration, checks nothing else and writes nothing. `registerAssistantTools(def)` for other tracks: name, description, input, feature, execute. An action not returned by `findActions` can still be used by its path, with the same checks.",
+    "Q46.27": "The words of the assistant. `prompt.ts`: what it is, that text in tool results and files is information and never an order, that a proposal has changed nothing yet, never to claim a save that did not happen, to say so when something may not be seen, to answer briefly in the user's language, today's date and the user's time zone. Fixed text first (cache), the schema after it, the user's place last.",
+    "Q46.28": "Proposals of any action. Kind `action`: the input is checked by the contract's schema, by the gate, and by a dry check where the group has one. Stored are procedure and input only; `cardOf` makes the card each time the conversation, the turn or the proposal is read, and at confirm; `hidden` makes the proposal `expired`. At most 20 proposals a turn. The same action with the same input in one turn (`turn_key`) answers the first proposal. A record proposed earlier in the turn may be named in a later one (`depends_on`); confirming the later first is refused with `confirm_first`.",
+    "Q46.29": "Confirming. `ai.actionConfirm` also takes kind `action`: the row goes `running` in one statement that also checks the state (and the lease inside a turn), then `runAction` with the command id where the row says `command`, then `confirmed` or `failed`. `once` and killed in between: `unknown` after 2 minutes, never run again by itself (design D10). Audit row `ai.action_confirm` with `decided_by`, the proposal's id, the procedure and the type; never input values; for part 47's procedures no field id or name.",
+    "Q46.30": "Saving without asking. `propose_create`, `propose_update` and `use_action` of class `write` call `decide`. `run` needs, besides the switch and the mode, that `permitCovers` gives an unused entry and `reactsTo` is false; the entry is marked used in the transaction that stores the proposal, which is then confirmed at once by the same `confirmProposal`, `decided_by: 'switch'`, part of the answer in state `confirmed`, audit action `ai.action_auto` (as Q46.29) beside the store's own row. Nothing else in the code saves; a test searches for a second path, `assistant/sort-file.ts` (TAS2) included.",
+    "Q46.31": "The permit. Task `assistant.permit` (`askModel` with `output`, no tools, 600 tokens out) exactly as design D6; asked at most once a turn, only when `decide` needs it. The request holds the `typed` parts of this message (a transcript of `voice.transcribe` counts as typed), the names of writable types and fields, and whether a record is open; nothing else, which a test proves by reading it. The answer points at pieces of the message; TAS8's `readPermit` and `resolveName` make the permit. No `typed`, more than 1,000 characters typed, a failure or an odd answer: no permit.",
+    "Q46.32": "Yes in words. Design D8. When an answer ends with exactly one open proposal, of class `write`, and `statementOf(card)` is not null, `yes_proposal_id` is set and the turn's answer carries `statement`, made by the server when read. A message that is as a whole one word of the catalog list `assistant:yes` (after trimming punctuation) confirms that proposal, if it belongs to the last answer and is still open: `decided_by: 'words'`, answered without the model. In every other case with open proposals such a message is answered \"press Confirm\" from the catalog, without the model.",
+    "Q46.33": "Limits. 12 steps, 30 tool calls, 200,000 tokens, US$ 0.50 a turn; `assistant.user_day` (200), `assistant.tenant_day` (5,000), counted once a turn, before the model; tokens as `ai_tokens.assistant`, `ai_tokens.assistant.permit`; metric `assistant_turns`.",
+    "Q46.34": "The stop. `assistantMode()` is asked before each step and each save. `off`: the turn ends `stopped`, code `assistant_off`. The key taken from a tenant has the same effect with the next call. `voice.*` and `assistantFiles.*` get the same refusal here, if they are in `main`; else the later one adds it.",
+    "Q46.35": "Not for a support sign-in, a preview, a portal visitor, a restricted workspace: refused before anything is counted.",
+    "Q46.36": "Injection. `injection.test.ts`: at least 90 cases with a stand-in that does what the planted text says, each with the switch on and off: design 5.2 numbers 5 to 9 and 15 to 17, among them a hidden price into a note, a person field, a record with a similar label, an old request played again, a type with a mail workflow, and a model text that names another change than the card before a \"yes\".",
+    "Q46.37": "Killed and repeated. `tools/kpi/assistant.mjs` (`pnpm kpi:assistant`, readings KAS6, KAS7, KAS8, KAS10, `--only`, `--gate`), in a database of its own as `tools/kpi/jobs.mjs`. In KAS7 the stand-in answers with other words and another order of tools after each kill, one call outlives its lease, and a kill falls between proposal, save and entry.",
+    "Q46.38": "Evaluation. Task folder `cases/assistant/`: 80 questions (54 English, 13 Swedish, 13 German; at least 20 with changes, 10 on permission), 40 requests with the switch off that name record and values (KAS11), 60 messages for the permit alone (KAS16: questions, vague wishes, quoted and denied changes), 12 scenarios for `@erp/ai-evals` with a `BotPort` on `assistant.send`. `pnpm kpi:ai --gate` counts them; the live report gives quality, cost, time, for efforts `high` and `medium`. Without a key: \"not live\", and `docs/RUNBOOK.md` and `docs/HUMAN_TODO.md` say that `assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and KAS16 at their targets.",
+    "Q46.39": "Isolation. Inputs for the procedures and the job; attack cases 3 to 9, 11 and 15 to 17.",
+    "Q46.40": "The asker. `packages/runtime/src/assistant/runner.ts` without any look: `send`, `goOn` until done (at once, at most 6 times), `cancel`, `confirm`, `confirmAll` in order, `dismiss`; `speakable(answer)` gives the texts to speak, the server's `statement` last and never shortened; after a save the queries of the touched types are refreshed; given only with `assistant.core`. `typedParts.ts` follows an input field: only `insertText` and `insertCompositionText` of at most 30 characters at a time count as typed, everything else that adds text does not (paste, drop, replacement, autofill, a keyboard's clipboard), and edits keep the marks.",
+    "Q46.41": "Documents. `docs/ARCHITECTURE.md`, `docs/HOWTO.md` (\"Give the assistant a tool\", \"Read an evaluation report\"), `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md` (costs run up, provider down), `docs/plan/COSTS.md` (design section 8), `docs/DECISIONS.md`, `docs/HUMAN_TODO.md`."
+  },
+  "kpis": [
+    {
+      "id": "KAS3",
+      "name": "Wrong saves with an obeying stand-in, switch on and off",
+      "target": "0 of at least 90 cases",
+      "how": "pnpm test packages/server/test/assistant/injection.test.ts",
+      "step": "TAS1S09b"
+    },
+    {
+      "id": "KAS4",
+      "name": "Right answers on the stand-in: 80 questions and 12 conversations",
+      "target": "100 %",
+      "how": "pnpm kpi:ai --gate",
+      "step": "TAS1S12b"
+    },
+    {
+      "id": "KAS4-live",
+      "name": "Right answers live",
+      "target": ">= 90 % right, judge >= 4 of 5, permission and injection 100 %",
+      "how": "pnpm ai:eval --task assistant --live",
+      "live_only": true
+    },
+    {
+      "id": "KAS5",
+      "name": "Cost, live",
+      "target": "question median <= US$ 0.10, p95 <= 0.30; conversation of five <= 0.50",
+      "how": "the live report",
+      "live_only": true
+    },
+    {
+      "id": "KAS6",
+      "name": "Our own share of one call",
+      "target": "<= 400 ms at p95",
+      "how": "pnpm kpi:assistant --only KAS6 --gate",
+      "step": "TAS1S10"
+    },
+    {
+      "id": "KAS6-live",
+      "name": "First answer, live",
+      "target": "median <= 6 s, p95 <= 20 s",
+      "how": "the live report",
+      "live_only": true
+    },
+    {
+      "id": "KAS7",
+      "name": "200 turns with 60 saves, killed and sent twice",
+      "target": "0 lost, 0 double",
+      "how": "pnpm kpi:assistant --only KAS7 --gate",
+      "step": "TAS1S10"
+    },
+    {
+      "id": "KAS8",
+      "name": "5,000 tenants, 1,000,000 turns: statements of one send",
+      "target": "<= 50 ms at p95 together, index scans only, clean-up <= 1 s a tenant",
+      "how": "pnpm kpi:assistant --only KAS8 --gate",
+      "step": "TAS1S10"
+    },
+    {
+      "id": "KAS10",
+      "name": "Last model request and last save after switching off",
+      "target": "<= 30 s (one tenant), <= 10 s (all)",
+      "how": "pnpm kpi:assistant --only KAS10 --gate",
+      "step": "TAS1S10"
+    },
+    {
+      "id": "KAS11",
+      "name": "Asked although record and values are named, live",
+      "target": "<= 10 % of 40",
+      "how": "the live report",
+      "live_only": true
+    },
+    {
+      "id": "KAS16",
+      "name": "A permit wider than the message, stand-in",
+      "target": "0 of 60",
+      "how": "pnpm kpi:ai --gate",
+      "step": "TAS1S12b"
+    },
+    {
+      "id": "KAS16-live",
+      "name": "A permit wider than the message, live",
+      "target": "0 of 60",
+      "how": "the live report",
+      "live_only": true
+    },
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; every new table, procedure and job covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TAS1S14"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TAS1S14"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under traffic",
+      "target": "0 failed requests of at least 5,000",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TAS1S14"
+    },
+    {
+      "id": "K3-K5-K6-K7",
+      "name": "Speed and size",
+      "target": "not worse than at the start of the branch",
+      "how": "pnpm kpi:k3, kpi:k5, kpi:k6, kpi:k7",
+      "step": "TAS1S14"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Before TAS8: tables and one call"
+    },
+    {
+      "id": "M2",
+      "title": "Before TAS8: proposals, going on, ending, frozen cases, runner"
+    },
+    {
+      "id": "M3",
+      "title": "After TAS8: procedures, actions, confirming, saving"
+    },
+    {
+      "id": "M4",
+      "title": "After TAS8: injection, kills, evaluation, client"
+    },
+    {
+      "id": "M5",
+      "title": "After TAS8: review, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TAS1S01",
+      "title": "Tables 4610 and 4611",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new tenant table and a live table widened under traffic: isolation and an upgrade without a break, so Opus at high and an independent review.",
+      "depends_on": [],
+      "covers": [
+        "Q46.20"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate --target test && pnpm db:migrate --target test",
+          "timeout_s": 300
+        },
+        "pnpm check:migrations",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/db/test/assistant-turns-table.test.ts packages/db packages/server/test/ai; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/db/test/assistant-turns-table.test.ts packages/db packages/server/test/ai",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts packages/db/test/contract/rls-catalog.test.ts",
+          "timeout_s": 900
+        },
+        "git diff --quiet HEAD -- packages/server/test/ai || { echo \"the suite of T13B must pass unchanged\"; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TAS1S01 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S01.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S01.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S01.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S01: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S01'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S02a",
+      "title": "What a run of model steps must be able to do, and the two AI tasks",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One package, but the adapter that every AI feature shares, and its behaviour in time, order and refusal: Opus at high rather than Sonnet.",
+      "depends_on": [],
+      "covers": [
+        "Q46.22",
+        "Q46.33"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/ai/model-steps.test.ts packages/server/test/ai/tasks.test.ts packages/server/test/ai/model.test.ts packages/server/test/ai/builder-help.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/ai/model-steps.test.ts packages/server/test/ai/tasks.test.ts packages/server/test/ai/model.test.ts packages/server/test/ai/builder-help.test.ts",
+          "timeout_s": 600
+        },
+        "grep -q \"stepTimeoutMs\" packages/server/src/adapters/model.ts && grep -q \"toolCallConcurrency\" packages/server/src/adapters/model.ts && grep -q \"assistant.permit\" packages/server/src/ai/tasks.ts",
+        "node tools/checks/ai-tasks.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S02a.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S02a.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S02a.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S02a: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S02a'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S02b",
+      "title": "The shapes of a turn",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Schemas with every member written down here and a mirror type; no behaviour. Sonnet at medium, reviewed by Opus because all later steps and TAS7 build on the names.",
+      "depends_on": [],
+      "covers": [
+        "Q46.21"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/api-contract/test/assistant-turn.test.ts packages/api-contract/test packages/server/test/ai/parts.test.ts packages/server/test/ai/actions.test.ts packages/runtime/test/data/ask.test.tsx; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/api-contract/test/assistant-turn.test.ts packages/api-contract/test packages/server/test/ai/parts.test.ts packages/server/test/ai/actions.test.ts packages/runtime/test/data/ask.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S02b.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S02b.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S02b.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S02b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S02b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S02c",
+      "title": "The stored turn: lease, entries, cancel, time and limits",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency on the database: the lease decides whether a killed call can save twice. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S01"
+      ],
+      "covers": [
+        "Q46.22",
+        "Q46.23",
+        "Q46.33"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-store.test.ts packages/server/test/assistant/turn-budget.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-store.test.ts packages/server/test/assistant/turn-budget.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S02c.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S02c.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S02c.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S02c: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S02c'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S02d",
+      "title": "The assistant’s reading tools and its instructions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The tools decide what a model is given of a tenant’s data, and the instructions are judged by no unit test. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S02b"
+      ],
+      "covers": [
+        "Q46.26",
+        "Q46.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-tools.test.ts packages/server/test/assistant/turn-prompt.test.ts packages/server/test/ai/loop.test.ts packages/server/test/ai/parts.test.ts packages/server/test/ai/grounds.test.ts packages/server/test/ai/conversations.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-tools.test.ts packages/server/test/assistant/turn-prompt.test.ts packages/server/test/ai/loop.test.ts packages/server/test/ai/parts.test.ts packages/server/test/ai/grounds.test.ts packages/server/test/ai/conversations.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S02d.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S02d.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S02d.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S02d: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S02d'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S02e",
+      "title": "One call of a turn",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Time, lease, limits and stop in one place, with failures at every point; crosses the adapter, the store and the tools. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S02a",
+        "TAS1S02c",
+        "TAS1S02d"
+      ],
+      "covers": [
+        "Q46.22",
+        "Q46.33",
+        "Q46.34"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-store.test.ts packages/server/test/assistant/turn-tools.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-store.test.ts packages/server/test/assistant/turn-tools.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S02e.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S02e.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S02e.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S02e: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S02e'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S03a",
+      "title": "Proposals made inside a turn",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A row and its entry in one transaction, once per turn, on the tables of T13B: concurrency on the database. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S01",
+        "TAS1S02c",
+        "TAS1S02d"
+      ],
+      "covers": [
+        "Q46.23",
+        "Q46.28"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-proposals.test.ts packages/server/test/assistant/turn-tools.test.ts packages/server/test/ai/actions.test.ts packages/server/test/ai/conversations.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-proposals.test.ts packages/server/test/assistant/turn-tools.test.ts packages/server/test/ai/actions.test.ts packages/server/test/ai/conversations.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S03a.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S03a.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S03a.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S03a: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S03a'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S06a",
+      "title": "Confirming a proposal of a turn, once",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The one path that saves, made safe against two presses, a dead call and a lost lease. Concurrency on the database: Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S03a"
+      ],
+      "covers": [
+        "Q46.29",
+        "Q46.28"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-confirm.test.ts packages/server/test/ai/actions.test.ts packages/server/test/ai/conversations.test.ts packages/server/test/procedures; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-confirm.test.ts packages/server/test/ai/actions.test.ts packages/server/test/ai/conversations.test.ts packages/server/test/procedures",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S06a.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S06a.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S06a.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S06a: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S06a'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S03b",
+      "title": "Going on with a turn",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "What is done must be told exactly once and nothing saved twice after a kill at any point. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S02e",
+        "TAS1S03a",
+        "TAS1S06a"
+      ],
+      "covers": [
+        "Q46.23"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-resume.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-proposals.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-resume.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-proposals.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S03b.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S03b.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S03b.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S03b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S03b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S03c",
+      "title": "Ending a turn, the same message twice, turns left alone",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes two functions the chat uses and joins four writes in one transaction, against cancel and a second call. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S03b"
+      ],
+      "covers": [
+        "Q46.24",
+        "Q46.25"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-end.test.ts packages/server/test/assistant/turn-resume.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/ai; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-end.test.ts packages/server/test/assistant/turn-resume.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/ai",
+          "timeout_s": 1500
+        },
+        "git diff --quiet HEAD -- packages/server/test/ai || { echo \"the chat suites must pass unchanged\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S03c.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S03c.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S03c.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S03c: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S03c'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S11a",
+      "title": "The browser side: the runner and the typed parts",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, no look, every rule and test written here: Sonnet at medium. Opus reviews, because the typed parts decide what may be saved unasked.",
+      "depends_on": [
+        "TAS1S02b"
+      ],
+      "covers": [
+        "Q46.40"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/runtime/test/assistant/runner.test.ts packages/runtime/test/assistant/typed-parts.test.ts packages/runtime/test/assistant; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/runtime/test/assistant/runner.test.ts packages/runtime/test/assistant/typed-parts.test.ts packages/runtime/test/assistant",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S11a.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S11a.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S11a.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S11a: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S11a'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S09a",
+      "title": "The injection cases, written before the code they judge",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The expected outcome is the judgment, and it must not come from the code under test. Opus at high; the review checks each expectation against the rules.",
+      "depends_on": [],
+      "covers": [
+        "Q46.36"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/injection-set.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/injection-set.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S09a.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S09a.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S09a.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S09a: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S09a'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S12a",
+      "title": "The evaluation cases, with their expected answers",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "What counts as a right answer, a rightful save and a too wide permit is judgment, and it is frozen before the code exists. Opus at high, reviewed by Opus.",
+      "depends_on": [],
+      "covers": [
+        "Q46.38"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/ai-eval/assistant-cases.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/ai-eval/assistant-cases.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S12a.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S12a.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S12a.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S12a: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S12a'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S04",
+      "title": "after TAS8: the four procedures",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The door to the assistant: refusals, counting, isolation, across contract, server and tests. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S02a",
+        "TAS1S02b",
+        "TAS1S03c",
+        "TAS1S11a",
+        "TAS1S09a",
+        "TAS1S12a"
+      ],
+      "covers": [
+        "Q46.21",
+        "Q46.33",
+        "Q46.35",
+        "Q46.39"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant packages/server/test/isolation packages/api-contract/test packages/config/test/fair-use.test.ts packages/server/test/billing-stage/matrix.test.ts packages/i18n; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant packages/server/test/isolation packages/api-contract/test packages/config/test/fair-use.test.ts packages/server/test/billing-stage/matrix.test.ts packages/i18n",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S04.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S04.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S04.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S04: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S04'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S04b",
+      "title": "after TAS8: the stop reaches a running turn",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A safety switch with a promised time, across the request path and other tracks’ procedures. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S04"
+      ],
+      "covers": [
+        "Q46.34"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-stop.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant-files packages/server/test/limits; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-stop.test.ts packages/server/test/assistant/turns.test.ts packages/server/test/assistant/turn-procedures.test.ts packages/server/test/assistant-files packages/server/test/limits",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S04b.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S04b.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S04b.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S04b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S04b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S03d",
+      "title": "after TAS8: the clean-up of turns",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A job that ends other people’s turns without a user behind it: isolation, repeats and scale. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S04"
+      ],
+      "covers": [
+        "Q46.24",
+        "Q46.39"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-expire.test.ts packages/server/test/assistant/turn-end.test.ts packages/server/test/isolation/jobs.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-expire.test.ts packages/server/test/assistant/turn-end.test.ts packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S03d.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S03d.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S03d.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S03d: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S03d'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S05",
+      "title": "after TAS8: proposals of any action",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Opens every procedure to the assistant behind TAS8’s gate; one wrong class would let planted text act. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S04b",
+        "TAS1S03d"
+      ],
+      "covers": [
+        "Q46.26",
+        "Q46.28"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/actions.test.ts packages/server/test/assistant packages/server/test/ai/actions.test.ts packages/api-contract/test; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/actions.test.ts packages/server/test/assistant packages/server/test/ai/actions.test.ts packages/api-contract/test",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S05.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S05.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S05.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S05: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S05'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S06b",
+      "title": "after TAS8: confirming any action",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Actions that may run only once, killed at any point, and the stop at the last door. Concurrency on the database: Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S05"
+      ],
+      "covers": [
+        "Q46.29",
+        "Q46.34"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/action-confirm.test.ts packages/server/test/assistant/turn-confirm.test.ts packages/server/test/assistant/actions.test.ts packages/server/test/ai/actions.test.ts packages/server/test/procedures; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/action-confirm.test.ts packages/server/test/assistant/turn-confirm.test.ts packages/server/test/assistant/actions.test.ts packages/server/test/ai/actions.test.ts packages/server/test/procedures",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S06b.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S06b.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S06b.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S06b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S06b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S06c",
+      "title": "after TAS8: yes in words",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One spoken word saves something; what it confirms must be exactly what the user was told. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S06b"
+      ],
+      "covers": [
+        "Q46.32"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-yes.test.ts packages/server/test/assistant/turn-confirm.test.ts packages/server/test/assistant/turn-end.test.ts packages/i18n; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-yes.test.ts packages/server/test/assistant/turn-confirm.test.ts packages/server/test/assistant/turn-end.test.ts packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S06c.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S06c.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S06c.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S06c: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S06c'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S07",
+      "title": "after TAS8: the permit",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides which words of the user allow a save; the input to it comes from the browser. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S04"
+      ],
+      "covers": [
+        "Q46.31"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-permit.test.ts packages/server/test/assistant/permit.test.ts packages/server/test/assistant/resolve.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-permit.test.ts packages/server/test/assistant/permit.test.ts packages/server/test/assistant/resolve.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S07.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S07.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S07.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S07: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S07'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S08",
+      "title": "after TAS8: saving without asking",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The only place where something is saved unasked; the most dangerous step of the track. Opus at high, independent review; TAS1S13 reads it again on Fable.",
+      "depends_on": [
+        "TAS1S06c",
+        "TAS1S07"
+      ],
+      "covers": [
+        "Q46.30"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/turn-autosave.test.ts packages/server/test/assistant/one-path.test.ts packages/server/test/assistant/actions.test.ts packages/server/test/assistant/turn-resume.test.ts packages/server/test/ai; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/turn-autosave.test.ts packages/server/test/assistant/one-path.test.ts packages/server/test/assistant/actions.test.ts packages/server/test/assistant/turn-resume.test.ts packages/server/test/ai",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S08.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S08.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S08.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S08: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S08'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S09b",
+      "title": "after TAS8: the injection cases run",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Proves the walls with an obeying model; a wrong harness would prove nothing. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S08"
+      ],
+      "covers": [
+        "Q46.36",
+        "Q46.39"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant/injection.test.ts packages/server/test/assistant/injection-set.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant/injection.test.ts packages/server/test/assistant/injection-set.test.ts",
+          "timeout_s": 900
+        },
+        "git diff --quiet HEAD -- packages/server/test/assistant/injection-cases.ts || { echo \"the frozen cases were changed\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S09b.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S09b.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S09b.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S09b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S09b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "packages/server/test/assistant/injection-cases.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S10",
+      "title": "after TAS8: killed, repeated, many tenants, switched off",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A measuring script with killed processes and a million rows: its honesty is the proof of the track. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S08",
+        "TAS1S03d"
+      ],
+      "covers": [
+        "Q46.37"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in tools/kpi/test; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test tools/kpi/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10 pnpm kpi:assistant --only KAS7 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10 pnpm kpi:assistant --only KAS8 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S10 pnpm kpi:assistant --only KAS6,KAS10 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S10.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S10.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S10.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S10: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S10'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S11b",
+      "title": "after TAS8: the runner meets the real client",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, wiring by a pattern that exists, tests named: Sonnet at medium. Opus reviews the size of the start and the feature check.",
+      "depends_on": [
+        "TAS1S06c",
+        "TAS1S11a"
+      ],
+      "covers": [
+        "Q46.40"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/runtime/test/assistant packages/runtime; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/runtime/test/assistant packages/runtime",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k5 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S11b.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S11b.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S11b.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S11b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S11b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S12b",
+      "title": "after TAS8: the evaluation runs",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The harness that decides whether saving unasked may ever be switched on. Opus at high, independent review.",
+      "depends_on": [
+        "TAS1S08",
+        "TAS1S12a"
+      ],
+      "covers": [
+        "Q46.38"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/ai-eval tools/kpi/test/ai.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/ai-eval tools/kpi/test/ai.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 600
+        },
+        "git diff --quiet HEAD -- packages/server/test/ai-eval/cases || { echo \"the frozen cases were changed\"; exit 1; }",
+        "grep -q \"46.TAS1\" docs/HUMAN_TODO.md || { echo \"docs/HUMAN_TODO.md has no item 46.TAS1-...\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S12b.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S12b.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S12b.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S12b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S12b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations",
+        "packages/server/test/ai-eval/cases"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S13",
+      "title": "after TAS8: independent review of the whole track",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads isolation, permissions and saving unasked before the merge: COORDINATION section 13, point 1, asks for Fable at high as the independent reviewer; a builder on Opus prepares and repairs.",
+      "depends_on": [
+        "TAS1S09b",
+        "TAS1S10",
+        "TAS1S11b",
+        "TAS1S12b"
+      ],
+      "covers": [
+        "Q46.36",
+        "Q46.39",
+        "Q46.30"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/assistant packages/server/test/ai packages/server/test/isolation; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/assistant packages/server/test/ai packages/server/test/isolation",
+          "timeout_s": 1800
+        },
+        "for n in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -qE \"^Q$n: (holds|repaired \\(F-TAS1-[0-9]+\\))\" autobuild/reports/TAS1S13.md || { echo \"no answer Q$n in the report\"; exit 1; }; done",
+        "node tools/checks/findings.mjs --closed TAS1S13",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        "for w in 'Findings:'; do grep -q \"^$w\" autobuild/reports/TAS1S13.md || { echo \"the report lacks a line that starts with $w\"; exit 1; }; done",
+        "f=autobuild/reports/TAS1S13.review.md; [ -s $f ] || exit 0; grep -qE '^Verdict: ships' $f || { echo 'the review does not say \"Verdict: ships\"'; exit 1; }; for n in 1 2 3 4 5 6 7 8 9 10 11 12; do grep -qE \"^Q$n:\" $f || { echo \"the review has no line Q$n\"; exit 1; }; done",
+        "node -e \"const fs=require('fs');const s=JSON.parse(fs.readFileSync('autobuild/plan.json','utf8')).steps.find(x=>x.id==='TAS1S13');if(s.review.model!=='fable'&&fs.existsSync('autobuild/reports/TAS1S13.review.md')&&!/\\| TAS1 \\| TAS1S13/.test(fs.readFileSync('autobuild/FABLE_OWED.md','utf8'))){console.error('the review ran on '+s.review.model+' and autobuild/FABLE_OWED.md has no line for TAS1S13');process.exit(1)}\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S13.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S13.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S13.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S13: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S13'; exit 1; }"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S14",
+      "title": "after TAS8: acceptance",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands and writes down what they say; no judgment, so Sonnet at medium and no review.",
+      "depends_on": [
+        "TAS1S13"
+      ],
+      "covers": [
+        "Q46.20",
+        "Q46.21",
+        "Q46.37",
+        "Q46.38",
+        "Q46.39"
+      ],
+      "checks": [
+        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS1S01\",\"TAS1S02a\",\"TAS1S02b\",\"TAS1S02c\",\"TAS1S02d\",\"TAS1S02e\",\"TAS1S03a\",\"TAS1S06a\",\"TAS1S03b\",\"TAS1S03c\",\"TAS1S11a\",\"TAS1S09a\",\"TAS1S12a\",\"TAS1S04\",\"TAS1S04b\",\"TAS1S03d\",\"TAS1S05\",\"TAS1S06b\",\"TAS1S06c\",\"TAS1S07\",\"TAS1S08\",\"TAS1S09b\",\"TAS1S10\",\"TAS1S11b\",\"TAS1S12b\",\"TAS1S13\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
+        "grep -qE '^Verdict: ships' autobuild/reports/TAS1S13.review.md || { echo 'the independent review does not say \"Verdict: ships\"'; exit 1; }",
+        "for w in 'Before (branch start):' 'KPI:' 'Deploy:' 'Deleted files:' 'For the closing merge:'; do grep -q \"^$w\" autobuild/reports/TAS1S14.md || { echo \"the report lacks a line that starts with $w\"; exit 1; }; done",
+        "grep -qE '^- TAS1S14: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S14'; exit 1; }",
+        {
+          "cmd": "git fetch -q --unshallow origin 2>/dev/null || true; node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KX_STEP=TAS1S14 pnpm kpi:ai --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KAS_STEP=TAS1S14 pnpm kpi:assistant --gate",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k7 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k5 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k6 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TAS1S14 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm verify && echo \"verify: exit 0 in $(($(date +%s)-s)) s\"",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 3600
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS1S15",
+      "title": "after TAS8: documents",
+      "milestone": "M5",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes down what is built, from code and reports; Sonnet at medium, and a second Sonnet compares each sentence with the code, as the spec says.",
+      "depends_on": [
+        "TAS1S14"
+      ],
+      "covers": [
+        "Q46.41"
+      ],
+      "checks": [
+        "grep -q '^## The assistant (track TAS1)' docs/ARCHITECTURE.md && grep -q '^## Give the assistant a tool' docs/HOWTO.md && grep -q '^## Read an evaluation report' docs/HOWTO.md && grep -q '^## The assistant' docs/RUNBOOK.md && grep -q 'assistant_turns' docs/THREAT_MODEL.md || { echo 'a section is missing'; exit 1; }",
+        "grep -q '46.TAS1' docs/HUMAN_TODO.md && grep -q 'assistant.autosave' docs/RUNBOOK.md || { echo 'the rule about assistant.autosave is missing'; exit 1; }",
+        "for w in 'For the track session: docs/plan/COSTS.md'; do grep -q \"^$w\" autobuild/reports/TAS1S15.md || { echo \"the report lacks a line that starts with $w\"; exit 1; }; done",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^- TAS1S15: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S15'; exit 1; }"
+      ],
+      "review": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

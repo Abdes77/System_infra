@@ -1,0 +1,76 @@
+# TAS1S12b · after TAS8: the evaluation runs
+
+Covers Q46.38. Build: opus, high. Needs: TAS1S08, TAS1S12a.
+
+**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
+
+## Outcome
+
+The cases of TAS1S12a run on the stand-in with each `pnpm kpi:ai --gate`, and live with `pnpm ai:eval --task assistant --live` as soon as a key is there.
+
+- **Runner**: the questions, requests and permit messages of `packages/server/test/ai-eval/cases/assistant/` through `assistant.send` and `continue` in the world of the evaluation (add `ASSISTANT_FACTS` to it without changing a present fact). Requests run with the switch off, all others with it on. Judged by the database (which records, which values), the parts and the text, not by the text alone.
+- **Scripts of the stand-in** in files of their own beside the cases (`scripts/assistant/`): right answers for the questions; for `permit/` an answer that is **as wide as it can be**, so that the server's own reading must bring it down to none.
+- **Scenarios**: the 12 conversations with `runSuite` of `@erp/ai-evals`, a `BotPort` on `assistant.send` (it goes on while `working`, presses Confirm where the simulated user agrees), the judge and rubric of the package; on the stand-in with its `./testing`.
+- **`pnpm kpi:ai --gate`** counts them: `tools/kpi/ai.mjs` takes the title prefix `assistant` too (`KIND_PREFIXES`), new readings `KAS4` (questions and scenarios) and `KAS16` (permit), target on the stand-in 100 %, at least 80 + 12 and 60 cases; KX1, KX2 and KX7 stay as they are.
+- **Time**: the acceptance suite `kpi:ai` has 40 seconds and no more room. Measure before and after. If it does not hold the new cases, run a tenth of them there, chosen by a fixed rule, and all of them in `pnpm test`; never raise the limit. Say the times in the report, and under `Question for the chain session:` whether a suite of its own is wanted.
+- **The live report** (`pnpm ai:eval --task assistant --live`) gives KAS4 (≥ 90 % right, judge ≥ 4 of 5, permission and injection 100 %), KAS5 (question median ≤ US$ 0.10, p95 ≤ 0.30; conversation of five ≤ 0.50), KAS6's live part (first answer median ≤ 6 s, p95 ≤ 20 s), KAS11 (asked although named ≤ 10 % of 40) and KAS16 (0 of 60), for efforts `high` and `medium`; also how many answers were cut by the 2,000 tokens or the time of a step. **Without a key it says "not live"** and exits as the present command does.
+- **`docs/HUMAN_TODO.md`**, next to item `46.TAS1-1`: the live run with a key, and that `assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and KAS16 at their targets. The RUNBOOK gets the same sentence in TAS1S15.
+
+## Read
+
+- `packages/server/test/ai-eval/{assistant-case,runner,checks,world,case,args}.ts` and the entry of `ai:eval`; `tools/kpi/ai.mjs` and its test; `docs/HOWTO.md`: "Run the AI evaluation", "Evaluate an AI feature with @erp/ai-evals"; `packages/ai-evals/src/index.ts`; `tools/accept/suites.json` (`kpi:ai`, read only)
+
+## Owns
+
+- The runner, scripts and tests below `packages/server/test/ai-eval/` (not `cases/`), `tools/kpi/ai.mjs` and its test, two lines in `docs/HUMAN_TODO.md`
+- Can run beside: TAS1S09b, S10, S11b (repairs of the code: one after the other)
+
+## Do not change
+
+- `cases/**` (frozen), present facts of `world.ts`, targets, `tools/accept/**`. A case that cannot be right as written: `STATUS: BLOCKED` with its id and the reason.
+
+## Done when
+
+- All 180 cases and 12 scenarios pass on the stand-in; `pnpm kpi:ai --gate` shows KAS4 and KAS16
+- The runner can fail: a wrong value, a missing question back, a save too many and a permit too wide are each reported (tests)
+- Without a key the live command says "not live" and writes no number
+- The report has the times of the suite before and after
+- The commands below pass and the report has its `Verify: exit 0` line
+
+## Commands
+
+Start the database first: `pg_ctlcluster 16 main start`. While you work run only this step's own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (the gate
+runs them again). Last, when every file is final, one full `pnpm verify` to its end, in the background, nothing edited and nothing else running meanwhile (17 to 27 minutes):
+
+```sh
+mkdir -p .tmp/tas1; cat > .tmp/tas1/verify.sh <<'SH'
+L=.tmp/tas1/verify-$1; rm -f $L.log; s=$(date +%s)
+pnpm verify > $L.log 2>&1; c=$?
+echo "VERIFY-END exit $c in $(( $(date +%s) - s )) s" >> $L.log
+SH
+nohup setsid bash .tmp/tas1/verify.sh TAS1S12b > /dev/null 2>&1 &
+timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tas1/verify-TAS1S12b.log 2>/dev/null; do sleep 10; done'; tail -n 3 .tmp/tas1/verify-TAS1S12b.log
+```
+
+Repeat the last line until `VERIFY-END` shows. Only `exit 0` counts; more than 1,000 s is no failure of this step. After a later edit of code run it again: the gate refuses a log older
+than a changed file. A red test caused by an earlier step of this track is repaired here (unless its file is protected) and named under `Deviations:`; one that has nothing to do with the track and is
+red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for stand alone, from the first character: `Verify: exit 0 in <n> s`. The report also has `Rule 14:` and `Reuse:`.
+
+## For the reviewer
+
+You did not see the work. Check that a script of the stand-in cannot make a case pass that the code would fail, and that the live report could not be mistaken for a live result when there was none. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
+acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+
+## Out of scope
+
+Running live (no key here), changing model or effort.
+
+## Rules for this step
+
+- **Rule 14 and 15:** whole conversations and the judge are `@erp/ai-evals` (the owner’s own package); build no second judge. Copy nothing from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub, Medusa or n8n; allowed: MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense, PostgreSQL. A copied file gets a row in `THIRD_PARTY.md`.
+- Tenant data only through `getTenantDb`; writes only through `commitChange` (at least one event); records only through the caller's store; ids from `newId()`; no model call inside a transaction; no `eval`.
+- No screens (TAS7 builds them). Never raise a limit, skip or loosen a test or a check. No text of a user, a record or a model in a log, an error text or an audit row.
+- Nobody can be asked. An open point takes the simplest safe reading (in doubt: ask the user, do not save) and one line `- TAS1S12b: ...` in `docs/DECISIONS.md` under `## Final build, track TAS1` (add the heading at the end of the file when it is missing). Write at least one, for the choice that mattered most.
+- Marks like (S3) or (P7) name points of `autobuild/reviews/TAS1-security-reading.md` and `TAS1-turn-protocol.md`: background only, the brief says what to do. Stop every server and program you started.

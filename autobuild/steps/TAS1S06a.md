@@ -1,0 +1,83 @@
+# TAS1S06a · Confirming a proposal of a turn, once
+
+Covers Q46.29, Q46.28. Build: opus, high. Needs: TAS1S03a.
+
+## Outcome
+
+`confirmProposal` and `dismissProposal` (`packages/server/src/ai/actions.ts`) also decide proposals made in a turn, for T13B's three kinds. Kind `action` follows in TAS1S06b on the same path.
+
+```ts
+export function confirmProposal(ctx: TenantContext, id: string, by?: { decidedBy: 'user' | 'words' | 'switch'; lease?: Lease; begun?: 'now' | 'before' }): Promise<…as today…>;
+// default: { decidedBy: 'user' }. `begun`: the row is `running` already: 'now' by this very call (its first run), 'before' by an earlier one (a repeat)
+```
+
+- **Two ways to begin, one meaning** (P5). T13B's row stays `proposed` with `decided_at` set; new code writes `running` for proposals with a `turn_id`. `isBegun` = `running`, or `proposed`/`failed` with `decided_at`. Every place that compares states uses it: `showParts`, `settle`, `lockOpen`, `refuseUnlessProposed`, `markFailed` (which today marks only `proposed`), `markConfirmed`, `markDismissed`. Rows and running servers of the old form keep working.
+- **To `running` in one statement** that checks the state, the hour and, inside a turn, `state = 'working' and lease_id = mine` under the turn's lock. After a cancel nothing new starts; what was `running` before it is finished. A caller whose statement changed no row reads what it finds.
+- **Who may decide a proposal without a conversation** (S16): only the call that holds the turn's lease, with the turn's `access_digest` compared under the lock. From `ai.actionConfirm` such a row is refused with `not_open`, whether the turn works, was cancelled or ended `access_changed`; nothing is closed. A plain "no conversation means open" would let anyone confirm without digest and grounds.
+- **Grounds inside a turn** are those of the turn's row, not of a message.
+- **`failed` only for a refusal of a first run** (P6). `INTERNAL` and `TENANT_BUSY` leave the row `running`. On a repeat: first look for evidence (`carriedOut`: the version by command id, or the run by its trigger key): found: `confirmed`; not found: run again with the **same** command id; refused then (role, feature or quota gone): the row goes `failed` only because the evidence says that nothing was written. Marking it `confirmed` needs no lease: a late finisher may always do that. The hour counts at the start, not for a begun one.
+- **Order**: every id of `depends_on` must be `confirmed`, read under lock: else the new code `confirm_first` (also while it is `running`), and the proposal stays `proposed`. When one of them is `dismissed`, `failed` or expired, the later one is **shown** as `expired`; `expired` is worked out when read, never written.
+- The audit row `ai.action_confirm` gains `decidedBy` and `turnId`; ids, kind and type as today, never values. Lock order: conversation, turn, proposal.
+
+## Read
+
+- `packages/server/src/ai/actions.ts` from "confirm and dismiss", `ai/proposals.ts` whole, `procedures/ai.ts` (`refusalError`), `packages/server/src/assistant/turns/{store,proposals}.ts`; `packages/server/test/ai/actions.test.ts` (how two presses and a crash are tried)
+
+## Owns
+
+- `ai/{actions,proposals}.ts`; `refusalError` in `procedures/ai.ts` if it needs the new code; new `packages/server/test/assistant/turn-confirm.test.ts`
+- Can run beside: TAS1S02e, S11a, S09a, S12a
+
+## Do not change
+
+- `packages/server/test/ai/**` passes unchanged. The way a chat proposal is stored, shown and confirmed.
+
+## Interfaces
+
+- TAS1S03b finishes `running` rows with `begun: 'before'`; TAS1S08 saves with `decidedBy: 'switch'`, the lease and `begun: 'now'`; TAS1S06c confirms with `'words'`. **No other function may carry out a stored proposal.** The staff's stop is asked here from TAS1S06b on (it needs TAS8).
+
+## Done when
+
+- Two confirms at once, ten times over, for each kind: one record or run, one audit row, both get the same answer
+- **Killed at begin, after the save, and before the mark, for create, update and workflow**: the next confirm ends in `confirmed` with one record; a row begun by the old code too
+- **Saved, killed, then the role is taken away: the repeat says `confirmed`, not `failed`**; an `INTERNAL` after the commit never says `failed`
+- Cancel between the look and `running`: nothing starts; a lease another call took: nothing starts
+- Through `ai.actionConfirm`, proposals of a working, a cancelled and an `access_changed` turn: `not_open`; a colleague's id: `NOT_FOUND`
+- `confirm_first` while the first is open or `running`; shown `expired` when it is dismissed, failed or over; after confirming it the second works and the link is there
+- The chat's suites pass with no file changed; the commands below pass and the report has its `Verify: exit 0` line
+
+## Commands
+
+Start the database first: `pg_ctlcluster 16 main start`. While you work run only this step's own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (the gate
+runs them again). Last, when every file is final, one full `pnpm verify` to its end, in the background, nothing edited and nothing else running meanwhile (17 to 27 minutes):
+
+```sh
+mkdir -p .tmp/tas1; cat > .tmp/tas1/verify.sh <<'SH'
+L=.tmp/tas1/verify-$1; rm -f $L.log; s=$(date +%s)
+pnpm verify > $L.log 2>&1; c=$?
+echo "VERIFY-END exit $c in $(( $(date +%s) - s )) s" >> $L.log
+SH
+nohup setsid bash .tmp/tas1/verify.sh TAS1S06a > /dev/null 2>&1 &
+timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tas1/verify-TAS1S06a.log 2>/dev/null; do sleep 10; done'; tail -n 3 .tmp/tas1/verify-TAS1S06a.log
+```
+
+Repeat the last line until `VERIFY-END` shows. Only `exit 0` counts; more than 1,000 s is no failure of this step. After a later edit of code run it again: the gate refuses a log older
+than a changed file. A red test caused by an earlier step of this track is repaired here (unless its file is protected) and named under `Deviations:`; one that has nothing to do with the track and is
+red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for stand alone, from the first character: `Verify: exit 0 in <n> s`. The report also has `Rule 14:` and `Reuse:`.
+
+## For the reviewer
+
+You did not see the work. Two begin mechanisms live side by side: look for a reader that knows only one. Try every pair of confirm, dismiss, cancel, expiry and a dead call. Look for a save that ends as `failed`. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
+acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+
+## Out of scope
+
+`unknown` and kind `action` (S06b), "yes" in words (S06c), saving without asking (S08).
+
+## Rules for this step
+
+- **Rule 14 and 15:** this is special to the product (rights, asking, limits, audit), so no package search is needed; the loop is the AI SDK through `runModelSteps`, never one of our own. Reuse the functions named here; never write a second copy. Copy nothing from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub, Medusa or n8n; allowed: MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense, PostgreSQL. A copied file gets a row in `THIRD_PARTY.md`.
+- Tenant data only through `getTenantDb`; writes only through `commitChange` (at least one event); records only through the caller's store; ids from `newId()`; no model call inside a transaction; no `eval`.
+- No screens (TAS7 builds them). Never raise a limit, skip or loosen a test or a check. No text of a user, a record or a model in a log, an error text or an audit row.
+- Nobody can be asked. An open point takes the simplest safe reading (in doubt: ask the user, do not save) and one line `- TAS1S06a: ...` in `docs/DECISIONS.md` under `## Final build, track TAS1` (add the heading at the end of the file when it is missing). Write at least one, for the choice that mattered most.
+- Marks like (S3) or (P7) name points of `autobuild/reviews/TAS1-security-reading.md` and `TAS1-turn-protocol.md`: background only, the brief says what to do. Stop every server and program you started.

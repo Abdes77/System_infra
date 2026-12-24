@@ -1,0 +1,78 @@
+# TAS1S06b · after TAS8: confirming any action
+
+Covers Q46.29, Q46.34. Build: opus, high. Needs: TAS1S05.
+
+**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
+
+## Outcome
+
+`ai.actionConfirm` and `ai.actionDismiss` take kind `action`, through the same `confirmProposal`.
+
+- To `running` in one statement as TAS1S06a built it, then `runAction(ctx, procedure, input, 'confirmed')` with the command id where the action's row says `repeat: 'command'`, then `confirmed` or `failed`.
+- **`once` runs once** (S5). T13B's `beginProposal` lets a second caller through when the first has begun; that is right for a write with a command id and wrong here. **Only the caller whose own `update … where state = 'proposed'` changed a row may run the action.** Everybody else gets the state it finds. `running` for more than 2 minutes is **shown** as `unknown` (worked out when read) and never runs again by itself; `running` and `unknown` can be neither confirmed nor dismissed. When the first caller finishes after all, `confirmed` wins.
+- **`command` and `safe`**: a `running` row younger than 40 seconds answers "being saved" (code `running`) and runs nothing; older, the next press or the next call of the turn runs it again with the same command id.
+- **A save that was made never ends as `failed`** (P6). On a repeat the gate may refuse (role, feature, quota, mode) before the procedure can give its first answer. So `failed` only for a refusal of a **first** run; `INTERNAL` and `TENANT_BUSY` leave the row `running`. A repeat: `ok` gives `confirmed`; otherwise look for the command id of this user in `tenant.command_log`: found: `confirmed`; else `unknown`.
+- **The stop is asked here** (S14): `runAction` asks it for kind `action` only, while `create`, `update` and `workflow` go straight to the store. So `confirmProposal` asks `assistantMode()` for **every** row with a `turn_id`, before `running`: `off` and `read_only` refuse with `assistant_off`; the row stays `proposed`, never `failed`. Proposals of the old chat keep their behaviour.
+- **The card at the press** (S13): `ai.actionConfirm` takes an optional `cardHash`. The card is made again before `running`; another hash: the new code `card_changed`, nothing saved, the answer shows the new card. **For class `always` the hash is required** (missing: `card_changed`), because there the press is the only wall; for the others it is compared when given. `hidden`: `expired`.
+- Audit `ai.action_confirm`: `decidedBy`, proposal, turn, procedure, type; never input values; for the user's own fields and layout (part 47) neither field id nor name.
+
+## Read
+
+- `packages/server/src/ai/{actions,proposals}.ts` (TAS1S06a); `assistant/{run,card,mode}.ts`, `assistant/rules/types.ts` (`repeat`); `packages/db/src/command-log.ts`; `procedures/ai.ts`; `packages/api-contract/src/contract/ai.ts`
+
+## Owns
+
+- `ai/{actions,proposals}.ts`; `procedures/ai.ts`; the input of `ai.actionConfirm` in the contract (one optional member); new `packages/server/test/assistant/action-confirm.test.ts`
+- Can run beside: TAS1S07, S11b
+
+## Do not change
+
+- `packages/server/test/ai/**` passes unchanged. `runAction`, the command log.
+
+## Done when
+
+- **20 confirms at once of a `once` action: the handler ran once**, all answers are truthful; killed after the handler, pressed again after 3 minutes: `unknown`, ran once
+- `command`: killed after the save, then in turn role taken, feature gone, mode `off`, quota used up: shown `confirmed`, never `failed`; `INTERNAL` after the commit the same
+- 4 modes × 4 kinds by a press: refused or done as above, the row still `proposed` where refused
+- `card_changed`: a renamed record, a changed option label, a missing hash for `always`; the right hash saves
+- Dismiss against confirm at once; a deleted record; a colleague's id: `NOT_FOUND`
+- An own field changed by asking (attack 19): no field name and no value in the audit log
+- The commands below pass and the report has its `Verify: exit 0` line
+
+## Commands
+
+Start the database first: `pg_ctlcluster 16 main start`. While you work run only this step's own tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (the gate
+runs them again). Last, when every file is final, one full `pnpm verify` to its end, in the background, nothing edited and nothing else running meanwhile (17 to 27 minutes):
+
+```sh
+mkdir -p .tmp/tas1; cat > .tmp/tas1/verify.sh <<'SH'
+L=.tmp/tas1/verify-$1; rm -f $L.log; s=$(date +%s)
+pnpm verify > $L.log 2>&1; c=$?
+echo "VERIFY-END exit $c in $(( $(date +%s) - s )) s" >> $L.log
+SH
+nohup setsid bash .tmp/tas1/verify.sh TAS1S06b > /dev/null 2>&1 &
+timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tas1/verify-TAS1S06b.log 2>/dev/null; do sleep 10; done'; tail -n 3 .tmp/tas1/verify-TAS1S06b.log
+```
+
+Repeat the last line until `VERIFY-END` shows. Only `exit 0` counts; more than 1,000 s is no failure of this step. After a later edit of code run it again: the gate refuses a log older
+than a changed file. A red test caused by an earlier step of this track is repaired here (unless its file is protected) and named under `Deviations:`; one that has nothing to do with the track and is
+red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for stand alone, from the first character: `Verify: exit 0 in <n> s`. The report also has `Rule 14:` and `Reuse:`.
+
+## For the reviewer
+
+You did not see the work. For each `repeat` kind kill between every two statements and press again. Look for a second way into `runAction` with `confirmed`, and for a row that says `failed` although something was saved. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
+acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+
+## Out of scope
+
+"Yes" in words (S06c), the switch (S08).
+
+## Rules for this step
+
+- **Rule 14 and 15:** this is special to the product (rights, asking, limits, audit), so no package search is needed; the loop is the AI SDK through `runModelSteps`, never one of our own. Reuse the functions named here; never write a second copy. Copy nothing from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub, Medusa or n8n; allowed: MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense, PostgreSQL. A copied file gets a row in `THIRD_PARTY.md`.
+- Tenant data only through `getTenantDb`; writes only through `commitChange` (at least one event); records only through the caller's store; ids from `newId()`; no model call inside a transaction; no `eval`.
+- No screens (TAS7 builds them). Never raise a limit, skip or loosen a test or a check. No text of a user, a record or a model in a log, an error text or an audit row.
+- Nobody can be asked. An open point takes the simplest safe reading (in doubt: ask the user, do not save) and one line `- TAS1S06b: ...` in `docs/DECISIONS.md` under `## Final build, track TAS1` (add the heading at the end of the file when it is missing). Write at least one, for the choice that mattered most.
+- Marks like (S3) or (P7) name points of `autobuild/reviews/TAS1-security-reading.md` and `TAS1-turn-protocol.md`: background only, the brief says what to do. Stop every server and program you started.

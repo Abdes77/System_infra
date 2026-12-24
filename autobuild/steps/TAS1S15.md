@@ -1,0 +1,59 @@
+# TAS1S15 · after TAS8: documents
+
+Covers Q46.41. Build: sonnet, medium. Needs: TAS1S14.
+
+**Precondition: TAS8 is merged into this branch (packages/server/src/assistant/ has decide, runAction, cardOf). If it is not, report STATUS: BLOCKED at once and change nothing.**
+Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit 826cfceab, before its final
+review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
+
+## Outcome
+
+Somebody who has read none of the plan can use, extend, run and judge the assistant. Short sentences, English, only added lines in shared documents. Write what the code does, not what a brief said; name a file for each claim.
+
+- **`docs/ARCHITECTURE.md`**, new section `## The assistant (track TAS1)`: a turn and its states; one call, its clock and its lease; going on; proposals and the one path that saves; permit, "yes" and the stop; what is stored and for how long.
+- **`docs/HOWTO.md`**: `## Give the assistant a tool` (`registerAssistantTools`: name, input, feature, `kind`, grounds; a missing `grounds` withholds the answer later; a tool never saves; which tests to add) and `## Read an evaluation report` (KAS4, KAS5, KAS11, KAS16, "not live", what decides about `assistant.autosave`). One paragraph for the screens (TAS7): `loadAssistantRunner`, `lastSeq` is the last answer on the screen, `cardHash` goes back with a press, text and marks from one `snapshot`.
+- **`docs/THREAT_MODEL.md`**: rows for the turn, the permit, the switch and the job, each with a test as proof (the form `findings.mjs --schema` checks). And what is accepted: the browser's `typed` marks protect the user from other people's text in their own message; they are **no authorisation**: a signed-in user who forges them can do nothing they could not do directly, only the audit word "switch" is then untrue. A keyboard that inserts its clipboard as typed text of up to 30 characters passes as typed. The permit request can misread the user; KAS16 measures it.
+- **`docs/RUNBOOK.md`**, new section `## The assistant`: costs run up (where to read `ai_tokens.assistant`, the limits of a day and a month, `ask_always` and `off` and how fast they act); the provider is down (turns stay `working`, the user goes on later); turns stuck in `working`; `assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and KAS16 at their targets; before limits are enforced (`LIMITS_ENFORCE=1`) item 12.T06C-3 must be settled, because thinking turns count as requests in flight.
+- **`docs/HUMAN_TODO.md`**: items `46.TAS1-<n>`: the live evaluation with a key, the check of the message form of going on, the monthly allowance `ai.tokens_month` priced before the key goes into a plan.
+- **`docs/plan/COSTS.md`** may not be edited by a step (`docs/plan/**` belongs to the owner's plan). Put the figures into the RUNBOOK section, and the finished text into the report under the line `For the track session: docs/plan/COSTS.md`; the session adds it. The figures of the design, calculated from `ai/prices.ts` and not measured: a question of 3 steps about US$ 0.07, the first of a conversation 0.045 more, a conversation of five about 0.40, a permit about 0.005; the model's own thinking may add half; 10 questions on 21 days about US$ 15 a user and month. Work them out again with the prices in the code and say so where they differ.
+- `docs/BUILD_REPORT.md` and the map `docs/README.md`: as the last tracks did.
+
+## Read
+
+- `packages/server/src/assistant/turns/**`, the reports of the steps, `docs/DECISIONS.md` under `## Final build, track TAS1`; how track TAS9's sections in the same documents look
+
+## Owns
+
+- The documents named; `autobuild/reports/TAS1S15.md`
+- Can run beside: nothing
+
+## Do not change
+
+- Code, `docs/design/**`, `docs/plan/**`, `docs/REQUIREMENTS.md`, `CLAUDE.md`.
+
+## Commands
+
+`node tools/checks/findings.mjs --schema`, `--report`, then `node tools/verify.mjs --only check`. No full `pnpm verify`: no code changes here.
+
+## Done when
+
+- Each section above is there; every name of a function, file, limit and code in it exists (searched for one by one)
+- The rows of the threat model name tests that exist; `node tools/verify.mjs --only check` passes
+- The report has the text for `docs/plan/COSTS.md`
+
+## For the reviewer
+
+You did not see the work. Take every sentence that states a number, a name or a behaviour and find it in the code. Correct what is wrong; do not soften it. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify` (the
+acceptance step runs it on the final code). Flag as MUST a second implementation of something the repository already has.
+
+## Out of scope
+
+Screens’ help texts (TAS7), prices of plans.
+
+## Rules for this step
+
+- **Rule 14 and 15:** nothing is built here. Copy nothing from Twenty, NocoBase, ERPNext, Odoo, Budibase, ToolJet, Plane, Midday, IDURAR, Directus, HyperFormula, Teable, Baserow, Dub, Medusa or n8n; allowed: MIT, MIT-0, Apache-2.0, BSD, ISC, Unlicense, PostgreSQL. A copied file gets a row in `THIRD_PARTY.md`.
+- Tenant data only through `getTenantDb`; writes only through `commitChange` (at least one event); records only through the caller's store; ids from `newId()`; no model call inside a transaction; no `eval`.
+- No screens (TAS7 builds them). Never raise a limit, skip or loosen a test or a check. No text of a user, a record or a model in a log, an error text or an audit row.
+- Nobody can be asked. An open point takes the simplest safe reading (in doubt: ask the user, do not save) and one line `- TAS1S15: ...` in `docs/DECISIONS.md` under `## Final build, track TAS1` (add the heading at the end of the file when it is missing). Write at least one, for the choice that mattered most.
+- Marks like (S3) or (P7) name points of `autobuild/reviews/TAS1-security-reading.md` and `TAS1-turn-protocol.md`: background only, the brief says what to do. Stop every server and program you started.
