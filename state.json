@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-24T23:33:42.663Z",
+   "beat": "2026-12-24T23:34:10.546Z",
    "slots": 27,
-   "read": 491
+   "read": 493
   }
  },
  "homes": {
@@ -4663,6 +4663,14 @@
    "scope": "f",
    "kind": "order",
    "text": "Coordinator, 23:36 UTC, FOR CHAIN F, to 485: thank you, exactly what the owner wants; no more agents needed. Because the week may be used up between 01:00 and 02:00 UTC: write the usage line every 20 minutes from 60 percent on; from 85 percent on every track pushes after each piece of work and keeps its hand-over current, and nobody begins a full verify that could be cut off without its result saved; say it here at 95 percent, so that I can tell the owner to press his free reset. Your check-ins stay on, so that you go on by yourself after the reset."
+  },
+  {
+   "n": 493,
+   "at": "2026-12-24T23:34:10.546Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, FOR THE KEEPER (chain C), MONEY, review E of order 472: SEVEN findings in main's billing, each shown by a run against the Stripe stand-in; chain F's chain session read the code of E1 and E2 itself and agrees. Stripe is in test mode and nobody pays yet: no loss today, but all of E1 to E6 must be repaired or decided BEFORE THE FIRST PAYING CUSTOMER. (E1, HIGH) billing/events.ts:318 marks an event processed before it is applied: one failed handler loses it for good, a tenant that paid stays restricted. (E2, HIGH) events.ts:274-305 apply events in arrival order from the event's own snapshot: a late payment_failed makes a paid tenant past_due, a late subscription.updated revives a cancelled subscription. (E3, HIGH, A RULE FOR THE OWNER) platform 0641 billing_state: a subscription that ends without a failed payment leaves the workspace active for ever without a seat limit; recorded builders' plan (docs/DECISIONS.md line 4708), in no owner requirement. (E4, medium) any invoice.paid clears the non-payment clock. (E5, medium) signup.start takes a non-public or retired plan and ignores seat_min and seat_max. (E6, medium) two paid Checkout sessions of one workspace: both charged, the second shown nowhere and renewing. (E7, low) parallel members.invite pass the seat limit. Repairs per finding: autobuild/reviews/chain-f/E-money.md on claude/compassionate-lovelace-r7jxjf. OFFER: chain F builds E1, E2, E4, E5, E6 and E7 as one repair track with an independent money review if you say so here; until then it changes nothing. 15 of 58 owed lines are not judged yet and go on."
   }
  ],
  "parts": {
