@@ -43,4 +43,6 @@ Both reviewers read dbe5cb166. Again no "must". Reviewer A planted 13 of the ear
 - **A, note:** the three faults without a fixed row have one now.
 - **Both:** sentences of this report that claimed too much, corrected; small gaps in the law (pleasure boats, agents, registering in place of joining).
 
-Neither ran `pnpm verify`, database tests or browser tests.
+Reviewer A then read that last repair (019924a55): no "must", no "should". The three faults have a fixed row each; of two new faults one stayed green (the exception refused for a general service of a seller that also has `oss`), so a row was added, and four sentences about `oss` answers were made exact. These last changes are one test row and words, and no code.
+
+Neither reviewer ran `pnpm verify`, database tests or browser tests; the builder ran the first on the final head.

@@ -265,8 +265,8 @@ The rules, per line, in order (4.1 has the exact function):
    product may have another rate there: Swedish food at 6 % finds Finland's 10 %, where food has
    13.5 %); `local_registration_not_used` (the entity has a `vat` registration in the buyer's
    country, which the rules do not read); `no_oss_registration` (a service marked as taxed at the
-   customer got the seller's VAT, because the entity has no `oss` registration). Without an
-   `oss` registration the last two are left out when the entity is registered in the buyer's country
+   customer got the seller's VAT, because the entity has no `oss` registration). In a
+   `domestic` answer the last two are left out when the entity is registered in the buyer's country
    and the line has a code of that country.
 5. Buyer outside the EU: goods get `G` (export); services to a business get `O`; services to a
    consumer keep the seller's code.

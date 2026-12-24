@@ -241,6 +241,9 @@ describe('point 3: a registration in the buyer country that the rules do not use
   it('with OSS such a line keeps them: the answer still goes to the one-stop shop', () => {
     const input = ask('SE', [oss('SE'), vat('DE')], 'DE', 'goods', 'DE-S19');
     expectAnswer(input, 'DE-S19', 'oss', [RATE, LOCAL]);
+    // A general service does not go there, so its line is settled as without OSS.
+    const general = ask('SE', [oss('SE'), vat('DE')], 'DE', 'services', 'DE-S19');
+    expectAnswer(general, 'DE-S19', 'domestic');
   });
 
   it('goods to a consumer in Northern Ireland carry it as in a member state', () => {
