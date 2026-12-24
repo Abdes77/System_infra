@@ -20,6 +20,7 @@ import {
   dialog,
   dialogs,
   field,
+  i18n,
   mount,
   press,
   refusal,
@@ -137,12 +138,14 @@ const overrides = (): Overrides => ({
 });
 
 let permissions: string[];
+/** Who is signed in now, also in another tab of the browser. */
+let staffId: string;
 let writes = 0;
 
 async function answer(path: string, input: unknown): Promise<unknown> {
   switch (path) {
     case 'staff.me':
-      return { staffId: 's1', roleKey: 'owner', permissions };
+      return { staffId, roleKey: 'owner', permissions };
     case 'staffUsers.list':
       return { users: [{ staffId: 's2', name: 'Robin Vale' }] };
     case 'tenants.get':
@@ -205,6 +208,7 @@ beforeEach(() => {
   policies = POLICIES;
   planPolicy = 'default';
   permissions = ['tenants.read', 'billing.override'];
+  staffId = 's1';
   link.sent = [];
   link.answer = answer;
 });
@@ -228,7 +232,10 @@ const sent = (path: string) => link.sent.filter((s) => s.path === path).map((s) 
 const stages = () => sent('overrides.setStage');
 const extensions = () => sent('trials.extend');
 const openForm = () => click(button(host(), tx('billingTab.change')));
-const openTrial = () => click(button(host(), tx('billingTab.extendTrial')));
+const openTrial = async (days = '7') => {
+  await click(button(host(), tx('billingTab.extendTrial')));
+  await fill('trialDays', days);
+};
 const input = (key: string) => field(dialog(), tx(`billingTab.${key}`));
 const fill = (key: string, value: string) => type(input(key), value);
 const because = (why = 'Agreed by phone') => fill('reason', why);
@@ -304,6 +311,20 @@ describe('what the tab says', () => {
     await draw();
     expect(slot('billing-state')).toBe('Trial ended, read-only');
     expect(slot('billing-past-due')).toBe('–');
+  });
+
+  it('takes the sign for "no value" from the catalog', async () => {
+    const dash = tx('pageParts.none');
+    i18n.addResource('en', 'admin', 'pageParts.none', 'no value');
+    try {
+      await draw();
+      expect([slot('billing-past-due'), slot('billing-days-left')]).toEqual([
+        'no value',
+        'no value',
+      ]);
+    } finally {
+      i18n.addResource('en', 'admin', 'pageParts.none', dash);
+    }
   });
 
   it('names the zone of its dates', async () => {
@@ -1153,6 +1174,21 @@ describe('a trial', () => {
     expect(slot('billing-said')).toBe(tx('billingTab.saved'));
   });
 
+  it('opens empty: no end is said and nothing can be sent before somebody typed one', async () => {
+    trial(5);
+    await draw();
+    await click(button(host(), tx('billingTab.extendTrial')));
+    expect([input('trialDays').value, input('newEndInput').value]).toEqual(['', '']);
+    const told = () => dialog().querySelector('[data-slot="trial-new-end"]')?.textContent;
+    expect(told()).toBe(tx('billingTab.noNewEnd'));
+    await because();
+    const confirm = button(dialog(), tx('billingTab.extendTrial'));
+    expect(confirm.disabled).toBe(true);
+    await fill('trialDays', '3');
+    expect(told()).toContain('The new end is');
+    expect(confirm.disabled).toBe(false);
+  });
+
   it('shows the new end after it, and names no way to leave the end empty', async () => {
     trial(5);
     await draw();
@@ -1382,6 +1418,8 @@ describe('without a pointer', () => {
     const opener = button(host(), tx('billingTab.extendTrial'));
     await tabTo(opener);
     await press('Enter');
+    await tabTo(input('trialDays'));
+    await fill('trialDays', '7');
     await tabTo(input('reason'));
     await because();
     await tabTo(button(dialog(), tx('billingTab.extendTrial')));
@@ -1390,5 +1428,88 @@ describe('without a pointer', () => {
     expect(extensions()).toHaveLength(1);
     expect(dialogs()).toBe(0);
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe('somebody else signed in since, in another tab', () => {
+  const alerts = () => [...dialog().querySelectorAll('[role="alert"]')].map((el) => el.textContent);
+  const other = tx('pageParts.issue.other_staff');
+
+  it('the rules are not sent as theirs, and are when the first one is back', async () => {
+    overdue(3);
+    await draw();
+    await openForm();
+    await fill('graceDays', '20');
+    await because();
+    staffId = 's2';
+    await save();
+    expect(formProblem()).toBe(other);
+    // The page knows them by now, and what was typed still belongs to who opened the form.
+    await save();
+    expect(formProblem()).toBe(other);
+    expect(stages()).toEqual([]);
+    staffId = 's1';
+    await save();
+    expect(stages()).toHaveLength(1);
+  });
+
+  it('nor when the question was answered by them', async () => {
+    overdue(20);
+    server.graceDays = 30;
+    await draw();
+    await openForm();
+    await fill('graceDays', '5');
+    await because();
+    await save();
+    staffId = 's2';
+    await click(confirmButton());
+    await settle();
+    expect(stages()).toEqual([]);
+    expect(formProblem()).toBe(other);
+  });
+
+  it('a trial is not extended as them; the dialog they open themselves is theirs', async () => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    staffId = 's2';
+    const confirm = () => click(button(dialog(), tx('billingTab.extendTrial')));
+    await confirm();
+    expect(alerts()).toEqual([other]);
+    expect(extensions()).toEqual([]);
+    await click(button(dialog(), 'Cancel'));
+    await openTrial();
+    await because();
+    await confirm();
+    expect(extensions()).toHaveLength(1);
+  });
+
+  it('nothing is sent when it cannot be read who is signed in', async () => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    link.answer = async (path, value) => {
+      if (path === 'staff.me') throw new Error('connection reset');
+      return answer(path, value);
+    };
+    await click(button(dialog(), tx('billingTab.extendTrial')));
+    expect(alerts()).toEqual([tx('pageParts.issue.who_unread')]);
+    expect(extensions()).toEqual([]);
+  });
+
+  it('it is asked last, right before the change', async () => {
+    trial(5);
+    await draw();
+    await openTrial();
+    await because();
+    link.sent = [];
+    await click(button(dialog(), tx('billingTab.extendTrial')));
+    expect(link.sent.map((s) => s.path).slice(0, 3)).toEqual([
+      'overrides.get',
+      'staff.me',
+      'trials.extend',
+    ]);
   });
 });

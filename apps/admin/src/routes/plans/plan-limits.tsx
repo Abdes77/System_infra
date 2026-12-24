@@ -17,6 +17,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, issuesOf } from '../../api';
 import { EmptyBox, Field, issueKeys, TableBox } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { KNOWN_LIMIT_KEYS, limitDefault, limitName, zeroHelp, zeroValue } from './limit-names';
 import { LiveQuestion } from './live-question';
 import { planScope, storePlan, wholeNumber } from './queries';
@@ -50,7 +51,7 @@ export function PlanLimits({
   onStart: () => void;
   onSaved: () => void;
   /** Refused, and not for a field that is drawn here. */
-  onFailed: () => void;
+  onFailed: (error: unknown) => void;
 }) {
   const { t, i18n } = useTranslation('admin');
   const queryClient = useQueryClient();
@@ -65,13 +66,18 @@ export function PlanLimits({
   const [back, setBack] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
 
+  const sameStaff = useSameStaff(
+    editing !== null || question !== null || chosen !== null || `${typedKey}${value}` !== '',
+  );
   /** True from the click on: `isPending` is drawn a turn later, after a second click. */
   const sending = useRef(false);
 
   const save = useMutation({
     scope: planScope(plan.key),
-    mutationFn: ({ limitKey, value }: Sent) =>
-      api.plans.setLimit({ key: plan.key, limitKey, value }),
+    mutationFn: async ({ limitKey, value }: Sent) => {
+      await sameStaff();
+      return api.plans.setLimit({ key: plan.key, limitKey, value });
+    },
     onSuccess: (answer, sent) => {
       storePlan(queryClient, answer);
       setErrors(null);
@@ -95,7 +101,7 @@ export function PlanLimits({
       // A row has no field for its key, and a removal has none at all.
       const placed = sent.value !== null && (found.value || (sent.from === 'add' && found.key));
       setErrors(placed ? found : null);
-      if (!placed) onFailed();
+      if (!placed) onFailed(error);
     },
   });
 

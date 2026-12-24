@@ -47,6 +47,8 @@ import {
 
 const fake = vi.hoisted(() => ({
   permissions: [] as string[],
+  /** Who is signed in now, also in another tab of the browser. */
+  staffId: 's1',
   list: vi.fn(),
   save: vi.fn(),
   end: vi.fn(),
@@ -61,7 +63,7 @@ vi.mock('../src/api', async (original) => ({
   },
   meQuery: () => ({
     queryKey: ['me'],
-    queryFn: async () => ({ staffId: 's1', permissions: fake.permissions }),
+    queryFn: async () => ({ staffId: fake.staffId, permissions: fake.permissions }),
   }),
 }));
 
@@ -178,6 +180,7 @@ beforeEach(() => {
   stored = [CAMPAIGN, PERSON, OLD];
   retired = [];
   fake.permissions = ['tenants.read', 'plans.write'];
+  fake.staffId = 's1';
   fake.plans.mockReset().mockImplementation(async () => structuredClone({ plans: PLANS }));
   fake.list
     .mockReset()
@@ -1116,5 +1119,63 @@ describe('accessProblems finds nothing', () => {
     await draw();
     await click(button(page.host, tx('trialsPage.endName', { who: 'spring-24' })));
     expect(accessProblems(dialog())).toEqual([]);
+  });
+});
+
+describe('what is not sent', () => {
+  const GUARDED = offer({ limits: { ...TRIAL_DEFAULTS.limits, 'records.count': 500 } });
+
+  it('an offer that was not changed: the drawer says so; a change is sent', async () => {
+    stored = [GUARDED];
+    await draw();
+    await openOffer('spring-24');
+    await save();
+    expect(problem()).toBe(label('issue.nothing'));
+    expect(fake.save).not.toHaveBeenCalled();
+    await type(field(dialog(), named('days')), '31');
+    await save();
+    expect(lastSaved()).toMatchObject({ id: 'o1', days: 31 });
+  });
+
+  it('an old offer without the guards is: the untouched save fills them in, once', async () => {
+    await draw();
+    await openOffer('spring-24');
+    await save();
+    expect(fake.save).toHaveBeenCalledTimes(1);
+    expect(stored[0]?.limits).toMatchObject(TRIAL_DEFAULTS.limits);
+    await openOffer('spring-24');
+    await save();
+    expect(problem()).toBe(label('issue.nothing'));
+    expect(fake.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('an unchanged offer is sent after a save without an answer, which may be stored', async () => {
+    stored = [GUARDED];
+    await draw();
+    await openOffer('spring-24');
+    fake.save.mockRejectedValueOnce(new Error('connection reset'));
+    await type(field(dialog(), named('days')), '31');
+    await save();
+    await type(field(dialog(), named('days')), '30');
+    await save();
+    expect(fake.save).toHaveBeenCalledTimes(2);
+  });
+
+  it('what one person opened, as somebody else who signed in since in another tab', async () => {
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '31');
+    fake.staffId = 's2';
+    await save();
+    expect(problem()).toBe(tx('pageParts.issue.other_staff'));
+    expect(fake.save).not.toHaveBeenCalled();
+    fake.staffId = 's1';
+    await save();
+    expect(fake.save).toHaveBeenCalledTimes(1);
+    await click(button(page.host, tx('trialsPage.endName', { who: 'spring-24' })));
+    fake.staffId = 's2';
+    await click(button(dialog(), label('end')));
+    expect(dialog().textContent).toContain(tx('pageParts.issue.other_staff'));
+    expect(fake.end).not.toHaveBeenCalled();
   });
 });

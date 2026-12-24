@@ -112,9 +112,9 @@ export function stageToAsk(
   return RANK[worst] > RANK[billing.stage] ? worst : null;
 }
 
-/** A moment in the reader's language and zone, with the zone named; "–" where there is none. */
+/** A moment in the reader's language and zone, with the zone named; a dash where there is none. */
 export function useMoment(): (iso: string | null) => string {
-  const { i18n } = useTranslation('admin');
+  const { t, i18n } = useTranslation('admin');
   const format = new Intl.DateTimeFormat(i18n.language, {
     year: 'numeric',
     month: 'short',
@@ -123,7 +123,7 @@ export function useMoment(): (iso: string | null) => string {
     minute: '2-digit',
     timeZoneName: 'short',
   });
-  return (iso) => (iso ? format.format(new Date(iso)) : '–');
+  return (iso) => (iso ? format.format(new Date(iso)) : t('pageParts.none'));
 }
 
 /** An instant as the value of a `datetime-local` field, to the minute, in the reader's zone. */
@@ -174,7 +174,7 @@ export function BillingFacts({
     ['restrictedAt', 'billing-restricted-at', when(billing.restrictedAt)],
     ['shutAt', 'billing-shut-at', when(billing.shutAt)],
     ['lockAt', 'billing-lock-at', when(billing.lockAt)],
-    ['daysLeft', 'billing-days-left', billing.daysLeft ?? '–'],
+    ['daysLeft', 'billing-days-left', billing.daysLeft ?? t('pageParts.none')],
     ['graceDays', 'billing-grace-days', billing.graceDays],
     ['graceUntil', 'billing-grace-until', when(billing.graceUntil)],
     ['shutDays', 'billing-shut-days', billing.shutDays],

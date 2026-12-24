@@ -1,14 +1,15 @@
 // The drawer of `/trials`: a new offer or an existing one. A change is sent with the `version` of
 // the values the form was opened with, never one that was answered or read since: when someone else
 // saved or ended the offer in between (`stale`) nothing is overwritten, what was typed stays, every
-// other field gets the newest value, and a typed field that they changed too shows theirs.
+// other field gets the newest value, and a typed field that they changed too shows theirs. An offer
+// that was not changed is not sent, unless the save fills in limits that it lacks.
 import type { TrialOffer, TrialOfferSaveInput } from '@erp/api-contract-admin';
-import { FEATURES, TRIAL_DEFAULTS } from '@erp/config';
+import { FEATURES } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button, Checkbox, Input } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { api, issuesOf } from '../../api';
+import { api, errorCode, issuesOf } from '../../api';
 import {
   ChoiceRow,
   changedFields,
@@ -21,11 +22,14 @@ import {
   issueText,
   mergeNewest,
   ProblemText,
+  REFUSALS,
 } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { KNOWN_LIMIT_KEYS, limitName, zeroHelp } from '../plans/limit-names';
 import { plansListQuery } from '../plans/queries';
 import {
   limitField,
+  missingGuards,
   type OfferValues,
   offersQuery,
   openedWith,
@@ -76,8 +80,15 @@ export function OfferForm({
   const planName = (key: string): string =>
     plans.data?.plans.find((plan) => plan.key === key)?.name || key;
 
+  /** A save got no answer: it may be stored all the same, so an untouched form is sent again. */
+  const unsure = useRef(false);
+  const sameStaff = useSameStaff(open);
+
   const save = useMutation({
-    mutationFn: (input: TrialOfferSaveInput) => api.trials.offers.save(input),
+    mutationFn: async (input: TrialOfferSaveInput) => {
+      await sameStaff();
+      return api.trials.offers.save(input);
+    },
     onSuccess: (saved) => {
       storeOffer(queryClient, saved);
       onSaved(
@@ -86,6 +97,7 @@ export function OfferForm({
     },
     onError: async (error, input) => {
       const reason = conflictReason(error);
+      if (!REFUSALS.has(errorCode(error) ?? '')) unsure.current = true;
       const refused = issueText(NS, fieldPaths(error), drawn(input));
       const at =
         reason === 'code_taken' ? 'code' : reason === 'plan_offer_exists' ? 'planKey' : null;
@@ -107,6 +119,7 @@ export function OfferForm({
       setMine((last) => [...last, ...changedFields(values, from.values)]);
       setTheirs((last) => [...last, ...changedFields(next.values, from.values)]);
       setFrom(next);
+      unsure.current = false;
       setNewestHere(true);
     },
   });
@@ -119,6 +132,13 @@ export function OfferForm({
     if ('codes' in read || Object.keys(codes).length > 0) {
       const fields = Object.entries(codes).map(([f, code]) => [f, issueKeys(NS, code, f)]);
       setIssues({ fields: Object.fromEntries(fields), problem: ['pageParts.issue.check'] });
+      return undefined;
+    }
+    // `mine`: typed before a `stale`; also where it equalled the newest it is still what is wanted.
+    const same = mine.length === 0 && changedFields(values, from.values).length === 0;
+    // An old offer without the guards is still sent untouched: the save fills them in.
+    if (offer && same && !unsure.current && missingGuards(values.limits).length === 0) {
+      setIssues({ fields: {}, problem: issueKeys(NS, 'nothing') });
       return undefined;
     }
     setIssues(NO_ISSUES);
@@ -442,8 +462,7 @@ function TrialLimits({
   const [focus, setFocus] = useState<string | null>(null);
   const box = useRef<HTMLFieldSetElement>(null);
   const free = KNOWN_LIMIT_KEYS.filter((key) => !Object.hasOwn(value, key));
-  const filled = Object.entries(TRIAL_DEFAULTS.limits)
-    .filter(([key]) => !Object.hasOwn(value, key))
+  const filled = missingGuards(value)
     .map(([key, amount]) => `${limitName(t, key)}: ${number.format(amount)}`)
     .join(', ');
   const choice = free.includes(chosen) ? chosen : (free[0] ?? '');

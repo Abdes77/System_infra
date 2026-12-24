@@ -1,13 +1,16 @@
 // The drawer that sets one value of a preset. It keeps the value it was opened with: a read in
 // between changes nothing under the typing. The procedure keeps no version, the last writer wins.
 // When a save gets no answer, the preset is read again and tells whether it arrived (`outcomeOf`).
+// An untouched value is not sent. Where nothing is stored that is the built-in one: stored, it would
+// no longer follow a later version. Who wants just that says so with the button beside the refusal.
 import { useTranslation } from '@erp/i18n';
-import { Label } from '@erp/ui';
+import { Button, Label } from '@erp/ui';
 import { SettingField, type SettingProblem } from '@erp/ui/setting-field';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, errorCode, issuesOf, meQuery } from '../../api';
-import { FormDrawer, issueKeys, issueText } from '../../views/page-parts';
+import { FormDrawer, issueKeys, issueText, REFUSALS } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { currencyDigits, fieldOf, shownAs, useFieldTexts } from './field';
 import {
   type Declaration,
@@ -26,8 +29,6 @@ export type Target = {
 };
 
 const NS = 'presetsPage';
-/** Answers that say the server did not store the value. */
-const REFUSED = new Set(['FORBIDDEN', 'NOT_FOUND', 'CONFLICT', 'UNAUTHENTICATED']);
 
 export function ValueForm({
   open,
@@ -57,6 +58,13 @@ export function ValueForm({
   const [shape, setShape] = useState<readonly SettingProblem[]>([]);
   const [refused, setRefused] = useState<readonly SettingProblem[]>([]);
   const [problem, setProblem] = useState<string[] | null>(null);
+  /** The refusal is that of the built-in value, which may be stored on purpose. */
+  const [builtIn, setBuiltIn] = useState(false);
+  /** The next save is that of the built-in value on purpose. */
+  const keep = useRef(false);
+  /** A save got no answer and could not be looked up: what is stored is no longer known. */
+  const unsure = useRef(false);
+  const sameStaff = useSameStaff(open);
   const id = 'preset-value';
   const name = t(setting.labelKey);
 
@@ -80,6 +88,7 @@ export function ValueForm({
     // As typed; the read that follows says when, who and what the server made of it.
     let written: SettingPresetRow = { preset, ...at, value: sent, updatedAt: '', updatedBy: null };
     try {
+      await sameStaff();
       await api.staff.settingPresets.set({ preset, ...at, value: sent });
     } catch (error) {
       const code = errorCode(error) ?? '';
@@ -89,7 +98,7 @@ export function ValueForm({
         setRefused([{ path: [], code: 'too_large' }]);
         return setProblem(['pageParts.issue.check']);
       }
-      if (REFUSED.has(code)) {
+      if (REFUSALS.has(code)) {
         if (code === 'FORBIDDEN') {
           void client.invalidateQueries({ queryKey: meQuery().queryKey });
         }
@@ -97,11 +106,15 @@ export function ValueForm({
       }
       // No answer that says anything: the value may have arrived all the same.
       const now = await readAgain(client, preset).catch(() => null);
-      if (!now) return setProblem(issueKeys(NS, 'unchecked'));
+      if (!now) {
+        unsure.current = true;
+        return setProblem(issueKeys(NS, 'unchecked'));
+      }
       const stored = now.rows.find((r) => r.module === module && r.key === setting.key);
       const me = client.getQueryData(meQuery().queryKey)?.staffId;
       const outcome = outcomeOf(sent, row, stored, me);
       if (!stored || outcome !== 'saved') {
+        unsure.current = outcome === 'unchecked';
         return setProblem(issueKeys(NS, outcome === 'unchecked' ? 'unchecked' : 'unknown'));
       }
       written = stored;
@@ -110,20 +123,53 @@ export function ValueForm({
     onSaved();
   };
 
+  const submit = () => {
+    const onPurpose = keep.current;
+    keep.current = false;
+    setRefused([]);
+    setBuiltIn(false);
+    if (shape.length > 0) return setProblem(['pageParts.issue.check']);
+    if (!unsure.current && !onPurpose) {
+      if (row && sameValue(value, row.value)) return setProblem(issueKeys(NS, 'nothing'));
+      if (!row && sameValue(value, setting.default)) {
+        setBuiltIn(true);
+        return setProblem(issueKeys(NS, 'built_in'));
+      }
+    }
+    setProblem(null);
+    return save();
+  };
+
   return (
     <FormDrawer
       open={open}
       title={t(canWrite ? 'presetsPage.setTitle' : 'presetsPage.viewTitle', { name })}
-      onSubmit={() => {
-        setRefused([]);
-        if (shape.length > 0) return setProblem(['pageParts.issue.check']);
-        setProblem(null);
-        return save();
-      }}
+      onSubmit={submit}
       onClose={onClose}
       dirty={shape.length > 0 || !sameValue(value, opened)}
       busy={false}
-      problem={problem ? <p className="m-0">{t(problem)}</p> : undefined}
+      problem={
+        problem ? (
+          <>
+            <p className="m-0">{t(problem)}</p>
+            {builtIn ? (
+              // No submit button: as the first one of the form, Enter in the field would press it.
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-foreground"
+                onClick={(event) => {
+                  keep.current = true;
+                  event.currentTarget.form?.requestSubmit();
+                }}
+              >
+                {t('presetsPage.keepBuiltIn')}
+              </Button>
+            ) : null}
+          </>
+        ) : undefined
+      }
       readOnly={canWrite ? undefined : t('presetsPage.readOnly')}
     >
       {canWrite ? (

@@ -216,6 +216,10 @@ test('the owner works the staff pages for plans, trials and billing', async ({ p
       const question = page.getByRole('dialog', {
         name: `Extend the trial of ${workspace.name}`,
       });
+      // The dialog opens empty: how long is always typed.
+      await question
+        .getByRole('textbox', { name: 'Days to add to the trial', exact: true })
+        .fill('7');
       const reason = `Asked for by ${workspace.name}`;
       await question.getByRole('textbox', { name: 'Reason', exact: true }).fill(reason);
       await sizePhone(page, 'extend dialog');

@@ -1,14 +1,15 @@
 // The drawer of `/billing-policies`: a new policy (it starts with the values of `default`) or an
 // existing one. A change is sent with the `updatedAt` the form was opened with. When someone else
 // saved in between (`stale`) nothing is overwritten: what was typed stays, every other field gets
-// the newest value, and a typed field that they changed too shows theirs below it.
+// the newest value, and a typed field that they changed too shows theirs below it. A policy that
+// was not changed is not sent.
 import type { BillingPolicy, BillingPolicySaveInput } from '@erp/api-contract-admin';
 import { FEATURES } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button, Checkbox, Input } from '@erp/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { api } from '../../api';
+import { api, errorCode } from '../../api';
 import {
   ChoiceRow,
   changedFields,
@@ -20,7 +21,9 @@ import {
   issueText,
   mergeNewest,
   ProblemText,
+  REFUSALS,
 } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { type PolicyValues, policiesQuery, readValues, storePolicy, valuesOf } from './queries';
 
 const NS = 'policiesPage';
@@ -77,14 +80,22 @@ export function PolicyForm({
   /** The last save was `stale` and the newest values were read after it. */
   const [newestHere, setNewestHere] = useState(false);
 
+  /** A save got no answer: it may be stored all the same, so an untouched form is sent again. */
+  const unsure = useRef(false);
+  const sameStaff = useSameStaff(open);
+
   const save = useMutation({
-    mutationFn: (input: BillingPolicySaveInput) => api.billingPolicies.save(input),
+    mutationFn: async (input: BillingPolicySaveInput) => {
+      await sameStaff();
+      return api.billingPolicies.save(input);
+    },
     onSuccess: (saved) => {
       storePolicy(queryClient, saved);
       onSaved(saved);
     },
     onError: async (error, input) => {
       const reason = conflictReason(error);
+      if (!REFUSALS.has(errorCode(error) ?? '')) unsure.current = true;
       const refused = issueText(NS, error, DRAWN);
       setIssues(
         reason === 'policy_exists'
@@ -103,6 +114,7 @@ export function PolicyForm({
       setMine((last) => [...last, ...changedFields(values, from.values)]);
       setTheirs((last) => [...last, ...changedFields(next, from.values)]);
       setFrom({ values: next, updatedAt: newest.updatedAt });
+      unsure.current = false;
       setNewestHere(true);
     },
   });
@@ -113,6 +125,12 @@ export function PolicyForm({
     if ('codes' in read) {
       const fields = Object.entries(read.codes).map(([f, code]) => [f, issueKeys(NS, code, f)]);
       setIssues({ fields: Object.fromEntries(fields), problem: ['pageParts.issue.check'] });
+      return;
+    }
+    // `mine`: typed before a `stale`; also where it equalled the newest it is still what is wanted.
+    const same = mine.length === 0 && changedFields(values, from.values).length === 0;
+    if (policy && same && !unsure.current) {
+      setIssues({ fields: {}, problem: issueKeys(NS, 'nothing') });
       return;
     }
     setIssues(NO_ISSUES);
