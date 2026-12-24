@@ -3,7 +3,7 @@
 // total, and that every rule, line and limit the brief names has its cases.
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import type { DayInput, Finding } from '../../../src/advertising/policies/day.ts';
+import type { DayCampaign, DayInput, Finding } from '../../../src/advertising/policies/day.ts';
 import { paramsOf, varsOf } from '../../../src/advertising/policies/format.ts';
 import { POLICY_KEYS, type PolicyKey } from '../../../src/advertising/policies/types.ts';
 import { cases } from './cases/cases.ts';
@@ -202,6 +202,48 @@ const partOf = (c: DayCase, policyKey: PolicyKey, subjectId?: string) =>
   c.expect.findings.filter(
     (f) => f.policyKey === policyKey && (subjectId === undefined || f.subjectId === subjectId),
   );
+/** What a rule may judge or change (Q41.1314, 4), read anew from the input. */
+const isFree =
+  (input: DayInput, minAgeDays: number) =>
+  (o: Pick<DayCampaign, 'ours' | 'active' | 'openChange' | 'since'>) =>
+    o.ours && o.active && !o.openChange && addDays(o.since, minAgeDays) <= input.day;
+/** The campaigns the budget step may change. */
+const changeable = ({ input }: DayCase) =>
+  input.campaigns.filter(
+    isFree(input, paramsOf(input.rules.rules.move_budget.rule).own.minAgeDays ?? 0),
+  );
+/** Has the account campaigns, and are all of them for visits? */
+const onlyVisits = ({ input }: DayCase) =>
+  input.campaigns.length > 0 && input.campaigns.every((c) => !c.countsLeads);
+const PLACE = { noLead: 0, visits: 1, leads: 2 };
+/** Where line 5 of Q41.1316 has a campaign (TADPS02d): its group, then leads or clicks per unit in 28 days. */
+const strengthOf = (input: DayInput, { countsLeads, days }: DayCampaign) => {
+  const rows = days.filter((d) => d.day >= addDays(input.settledThrough, -27));
+  const sum = (name: 'spendMinor' | 'clicks' | 'leads') => rows.reduce((n, d) => n + d[name], 0);
+  const hits = sum(countsLeads ? 'leads' : 'clicks');
+  const group = countsLeads ? (hits > 0 ? 'leads' : 'noLead') : 'visits';
+  return { place: PLACE[group], value: hits === 0 ? 0 : hits / sum('spendMinor') };
+};
+/** Below 0: `a` is the weaker one. */
+const compared = (input: DayInput, a: DayCampaign, b: DayCampaign) => {
+  const [x, y] = [strengthOf(input, a), strengthOf(input, b)];
+  return x.place - y.place || x.value - y.value;
+};
+/** The campaigns line 5 paused, those it could have paused as well, those it started and those it left. */
+const lineFive = (c: DayCase) => {
+  const ids = (kind: string) =>
+    c.expect.decisions.flatMap((d) =>
+      d.policyKey === 'keep_course' && d.proposal?.do === kind ? [d.subjectId] : [],
+    );
+  const [paused, started] = [ids('pause'), ids('start')];
+  const waiting = c.input.campaigns.filter((x) => x.pausedByCourse && !x.active);
+  return {
+    paused: c.input.campaigns.filter((x) => paused.includes(x.id)),
+    kept: changeable(c).filter((x) => !paused.includes(x.id)),
+    started: waiting.filter((x) => started.includes(x.id)),
+    left: waiting.filter((x) => !started.includes(x.id)),
+  };
+};
 
 describe('dayInput', () => {
   it('without a patch: rule set 1, USD, a search campaign of two groups of two ads and two keywords, 60 read days', () => {
@@ -383,11 +425,12 @@ describe('the day cases', () => {
 
   it('for TADPS08a, TADPS09 and TADPS11a: every finding of the rules it reads, one per subject', () => {
     /** The objects the rule may judge (Q41.1314, 4), read anew from the input. */
-    const subjects = ({ input }: DayCase, policyKey: PolicyKey): string[] => {
+    const subjects = (c: DayCase, policyKey: PolicyKey): string[] => {
+      const { input } = c;
       const { enabled, rule: held } = input.rules.rules[policyKey];
       if (!enabled) return [];
       const { minAgeDays = 0, minDay = 0 } = paramsOf(held).own;
-      if (policyKey === 'move_budget') return [input.accountId];
+      if (policyKey === 'move_budget') return onlyVisits(c) ? [] : [input.accountId];
       if (policyKey === 'keep_course') {
         const month = input.settledThrough.slice(0, 7);
         const dayOfMonth = Number(input.settledThrough.slice(8));
@@ -398,8 +441,7 @@ describe('the day cases', () => {
         const asked = input.day.startsWith(month) && dayOfMonth >= minDay && !unread;
         return asked ? [input.accountId] : [];
       }
-      const free = (o: { ours: boolean; active: boolean; openChange: boolean; since: string }) =>
-        o.ours && o.active && !o.openChange && addDays(o.since, minAgeDays) <= input.day;
+      const free = isFree(input, minAgeDays);
       return input.campaigns
         .filter((c) => free(c) && c.countsLeads)
         .flatMap((c) => c.groups.filter(free))
@@ -414,6 +456,42 @@ describe('the day cases', () => {
       const given = c.expect.findings.map((f) => `${f.policyKey} ${f.subjectId}`).sort();
       const parts = c.expect.findings.filter((f) => !isWhole(f));
       return JSON.stringify(wanted) === JSON.stringify(given) ? parts : [{ wanted, given }];
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it('count for `move_budget` only campaigns whose leads count, and have no finding of it without one', () => {
+    const wrong = broken((c) => {
+      const campaigns = changeable(c).filter((x) => x.countsLeads).length;
+      return partOf(c, 'move_budget').filter((f) =>
+        onlyVisits(c)
+          ? f.holds !== null
+          : f.vars.campaigns !== campaigns || f.holds !== campaigns >= 2,
+      );
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it('pause the weakest campaign first and start the strongest first, by the order of TADPS02d', () => {
+    const wrong = broken((c) => {
+      const { paused, kept, started, left } = lineFive(c);
+      const order = (a: DayCampaign, b: DayCampaign) => compared(c.input, a, b);
+      const name = (what: string, a: DayCampaign, b: DayCampaign) => `${what} ${a.id}, not ${b.id}`;
+      return [
+        ...(paused.length > 0 && kept.length === 0 ? ['the last campaign is paused'] : []),
+        ...paused.flatMap((p) =>
+          kept
+            .filter((k) => (order(p, k) || (p.id < k.id ? -1 : 1)) > 0)
+            .map((k) => name('paused', p, k)),
+        ),
+        // One that is left may have been too large for the room.
+        ...started.flatMap((s) =>
+          left
+            .filter((l) => (l.dailyMinor ?? 0) <= (s.dailyMinor ?? 0))
+            .filter((l) => (order(l, s) || (s.id < l.id ? -1 : 1)) > 0)
+            .map((l) => name('started', s, l)),
+        ),
+      ];
     });
     expect(wrong).toEqual([]);
   });
@@ -645,6 +723,91 @@ describe('what the day cases cover', () => {
           partOf(c, 'keep_course').length === 0,
       },
       budgets,
+    );
+  });
+
+  it('campaigns for visits: the days TADPS02d names', () => {
+    const visits = (c: DayCase) => c.input.campaigns.filter((x) => !x.countsLeads);
+    const mixed = (c: DayCase) => visits(c).length > 0 && !onlyVisits(c);
+    const monday = (c: DayCase) => isMonday(c.input.day);
+    const counted = (c: DayCase) => partOf(c, 'move_budget')[0]?.vars.campaigns;
+    const budgetOf = (c: DayCase, x: DayCampaign, policyKey: string) =>
+      proposals(c).find(
+        (d) => d.p.do === 'set_budget' && d.subjectId === x.id && d.policyKey === policyKey,
+      );
+    /** Money moves between the campaigns for leads, and no budget of one for visits changes. */
+    const split = (c: DayCase) =>
+      monday(c) &&
+      mixed(c) &&
+      c.input.campaigns.every(
+        (x) => (budgetOf(c, x, 'move_budget') !== undefined) === x.countsLeads,
+      );
+    const spent = (list: readonly DayCampaign[]) =>
+      list.flatMap((x) => x.days).reduce((n, d) => n + d.spendMinor, 0);
+    const places = (c: DayCase, list: DayCampaign[]) =>
+      list
+        .map((x) => strengthOf(c.input, x).place)
+        .sort()
+        .join();
+    const { noLead, visits: forVisits, leads } = PLACE;
+    const pauses = (paused: number[], kept: number[]) => (c: DayCase) => {
+      const five = lineFive(c);
+      return places(c, five.paused) === paused.join() && places(c, five.kept) === kept.join();
+    };
+    const starts = (started: number[], left: number[]) => (c: DayCase) => {
+      const five = lineFive(c);
+      return places(c, five.started) === started.join() && places(c, five.left) === left.join();
+    };
+    /** One for visits is paused and another one stays; `tie`: they have equal clicks per unit. */
+    const between = (tie: boolean) => (c: DayCase) => {
+      const { paused, kept } = lineFive(c);
+      return paused.some(
+        (p) =>
+          !p.countsLeads &&
+          kept.some((k) => !k.countsLeads && (compared(c.input, p, k) === 0) === tie),
+      );
+    };
+    occur(
+      {
+        'a mixed account on a Monday': split,
+        'visits spend most of the money, on a Monday': (c) =>
+          split(c) && spent(visits(c)) * 2 > spent(c.input.campaigns),
+        'on a Monday one for visits keeps what line 3 gives it': (c) =>
+          monday(c) &&
+          counted(c) === 2 &&
+          visits(c).some((x) => budgetOf(c, x, 'move_budget') !== undefined),
+        'only visits on a Monday': (c) =>
+          monday(c) && onlyVisits(c) && visits(c).length > 1 && counted(c) === undefined,
+        'one for leads beside visits on a Monday': (c) =>
+          monday(c) && counted(c) === 1 && visits(c).some((x) => budgetOf(c, x, 'keep_course')),
+        'too small: the one without a lead goes before visits': pauses(
+          [noLead],
+          [forVisits, leads, leads],
+        ),
+        'too small: visits go before those with leads': pauses([noLead, forVisits], [leads, leads]),
+        'two for visits, by clicks per unit': between(false),
+        'two for visits, a tie by id': between(true),
+        'the last one is for visits': (c) =>
+          pauses([noLead], [forVisits])(c) && c.expect.decisions.some((d) => d.outcome === 'noted'),
+        'started again: the one with leads first': starts([leads], [noLead, forVisits, forVisits]),
+        'started again: then one for visits': starts([forVisits, leads], [noLead, forVisits]),
+        'started again: the one without a lead last': starts(
+          [forVisits, forVisits, leads],
+          [noLead],
+        ),
+      },
+      of('B'),
+    );
+    occur(
+      {
+        'a mixed Monday as a whole, with one weekly note': (c) =>
+          split(c) && has(c, 'results_not_measured'),
+        'a Monday with visits only as a whole, with one alarm': (c) =>
+          monday(c) &&
+          onlyVisits(c) &&
+          c.expect.decisions.map((d) => d.alarm).join() === ',rule_note',
+      },
+      of('H'),
     );
   });
 

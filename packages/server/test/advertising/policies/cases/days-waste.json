@@ -1018,7 +1018,7 @@
       "id": "DW-10",
       "title": "a campaign for visits alone, on a Monday",
       "step": "TADPS08b",
-      "why": "\"The same for campaigns of a plan with goal visits\" (Q41.1315): not judged, and one row with its alarm on a Monday. One campaign is no split (1 is below 2).",
+      "why": "\"The same for campaigns of a plan with goal visits\" (Q41.1315): not judged, and one row with its alarm on a Monday. No campaign has leads that count, so the split has no finding at all.",
       "input": {
         "day": "2026-06-01",
         "campaigns": [
@@ -1061,10 +1061,8 @@
           {
             "policyKey": "move_budget",
             "subjectId": "acc",
-            "holds": false,
-            "vars": {
-              "campaigns": 1
-            }
+            "holds": null,
+            "vars": {}
           }
         ],
         "decisions": [
