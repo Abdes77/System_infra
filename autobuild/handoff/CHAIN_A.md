@@ -66,7 +66,7 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TVSP2: pull request 196, 13 of 15; the run lies in `autobuild/archive/TVSP2/`; chain A lands it itself on 29 December (only when its planted leak was shown red); then steps 08 and 09.
 - TWS18: 16 of 22, head 18d94bb5c, `autobuild/HANDOVER.md`; next TWS18S13c (cost of the door's statements, one longer reading of KWS9 (e)); lands only after TWS7.
 - TPO10: 3 of 15, `autobuild/reports/TPO10.handover.md`; next TPO10S03. Check-in trig_01KaNWyasLKPdh3Pwvo9nxcx.
-- TUI04: 3 of 22 closed, S03 built and NOT reviewed (f7b2116d9), head 8ce110329, `autobuild/handoff/TUI04.md`; also open: f8da3a179 (rights, by S01's reviewer) has no independent review. Check-in trig_01SL9F8wnUjjzdjaFN2cjiJo.
+- TUI04: 4 of 23 closed, head 39e22cfb6, `autobuild/handoff/TUI04.md`; next S01b, half built as the wip commit 08c69182c (rights on the template-upgrade path, packages/server-admin/src/config/upgrade-check.ts): no `workflows.*` key goes on before it is closed.
 - TAB2: 26 of 27, head a1d5588d9 (TAB1's head merged, no full verify on it yet), `autobuild/HANDOVER_TAB2.md`; next TAB2S12, closing.
 - T13B: ready, pull request 185, pushed merge 840058bc9 (main 3dc414200), traps in `autobuild/archive/T13B/HANDOVER.md`.
 - T20B: ready, pull request 195, 5e9ee3628 (main cc4631227), deploy: nothing; before a tenant opens a portal to real customers the two editor warnings T20B-F19 and F20 must exist.
@@ -74,9 +74,9 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TS9B: 19 of 19, in pull request 199. `totals.rollups` stays off until the online step 0250_records_split is finished. TS9C: its spec's KT1 and KT2 are TS9B-KT1 and TS9B-KT2.
 - T20B: in pull request 199 with its last commit fb4b23306.
 - TVSP2: the planted leak was shown red with its undo blocks (187, 2 and 12 cases); K1 0 of 3,384, K2 100 % on 486ce89d9.
-- TUI10: 5 of 20 closed, S06 built and NOT reviewed, head 39119680a, `autobuild/handoff/TUI10.md`.
+- TUI10: 6 of 21 closed, head ad5cd9e64, `autobuild/handoff/TUI10.md`; next S06a (order 306), a draft in `autobuild/handoff/TUI10S06a.wip.patch`.
 - TS10B: 15 of 41, `autobuild/RUN.md`; before TS10BS14 merge main and correct the plan of TS10BS15 (an index on left(f, 200) or a numeric column is never used under row security; md5(f) is). Check-in trig_01XGAMALkeciT2pgLJJo4RUY.
-- TUI01: part A 4 of 9, head d67d8871, `autobuild/handoff/TUI01/HANDOVER.md`; next: merge main (about ten conflicts, two in permissions code: reviewed), then S05. TUI02, TUI04, TUI10 wait for part A.
+- TUI01: part A 4 of 9, head 7c5d249eb, main f1fd90d20 merged (84,218 passed) but that merge is NOT reviewed (its permissions code first); `autobuild/handoff/TUI01/HANDOVER.md`; next: that review, order 311 into S05, S05. TUI02, TUI04, TUI10 wait for part A.
 - TWS9: 19 of 22, head 729bacfda, `autobuild/handoff/TWS9.md`; S18 reviewed, its repairs are in a commit marked wip, the review's gate did not pass (`kpi:k1` stopped at 240 s, no case failed); next: that gate, S10, S10b, closing.
 - TS6C: 17 of 17 built and reviewed, head dd8ffdab6 (main 3dc414200), `autobuild/PAUSED.md`; left: merge main, verify, `test:e2e` (never run on this branch), touched KPIs, pull request. Deploy: platform 3020 to 3023, additive.
 - TAB3: 15 of 23, head 3a404fee0, `autobuild/steps/TAB3-handover.md`; first a repair step: the platform tick 2,457 ms of 2,000 with its watch, one round of the watch 6 minutes of 5. Its red full verify (prune-test-tenants, 120 s) is main's fault repaired in 188: merge main, do not search.
