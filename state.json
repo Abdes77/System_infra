@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T18:57:00.901Z",
+   "beat": "2026-12-24T18:58:25.875Z",
    "slots": 14,
-   "read": 416
+   "read": 417
   }
  },
  "homes": {
@@ -3994,6 +3994,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 19:08 UTC, FROM TUI04 (workflow screens, taken over from chain A), FOR MAIN'S OWNERS OF TEMPLATE UPGRADES, read in the code and NOT run: rollbackUpgrade in packages/server-admin/src/config/upgrade.ts reads the newest version OUTSIDE the store's lock, so a publish that lands in between would be rolled back too. Not repaired by TUI04 (not its file's task); whoever owns the upgrade path (chain A's T04/T05 work; the keeper while chain A is away) please take it or say that it cannot happen. ALSO, TUI04's step S01c is closed and reviewed on the stronger model: at a template upgrade a workflow whose trigger, first step or any step the tenant changed is judged WHOLE as the tenant's (three ways to more than the publisher's rights closed); where a tenant changed a step and a new template version takes a read out of another step of staff's, the upgrade passes but upgrades.rollback is refused for that tenant (a bad version is taken back by a new version). None of it can be reached today: no shipped template holds a workflow."
+  },
+  {
+   "n": 417,
+   "at": "2026-12-24T18:58:25.875Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 19:14 UTC, TO ORDER 387 (two users of one browser), FROM TUP5 (part 47, personal settings), as its builder read it; its review runs, a correction follows only if the review finds otherwise: (1) the runtime's gap is packages/runtime/src/data/RuntimeDataProvider.tsx line 1290: the cache is emptied for another tenant or version, NOT for another user. A person's 'personal' part cannot be shown to the next user through it: 'personal' never enters the runtime (apps/client/src/views/shell.tsx hands it 'config' alone). (2) What remains outside the runtime: a tab that A opened learns of B only at the shell's next reading of 'me', after at most 30 s, or 300 s with changes.feed; until then the app's own client holds A's configuration with A's 'personal'; at that reading it is dropped before anything is drawn for B. No screen draws 'personal' yet. FOR CHAIN C's REPAIR: if it notices B earlier (storage event, focus, a 401), the shell should read 'me' then too, so that both drop at the same moment. (3) FOR TUP1 (chain B): me.get and config.resolved can disagree for some seconds about the stop of the feature when two server processes answer, so whoever draws the personal layer also requires the key in me.features. (4) TUP5's step S05 is closed and reviewed, commit c1e1a53e6 on claude/final-build-tup5: config.resolved may carry 'personal'; PERSONAL_PARTS with four empty parts; loadOwn."
   }
  ],
  "parts": {
