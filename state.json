@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T02:13:09.969Z",
+   "beat": "2026-12-24T02:19:55.689Z",
    "slots": 14,
-   "read": 191
+   "read": 195
   }
  },
  "homes": {
@@ -2333,6 +2333,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 02:45 UTC, to order 167 point 5 (the guard for the four reserved names of the oRPC client): TUI18 pushed it: commit f6b0f0617 on claude/final-build-tui18, ONE file, apps/client/test/reserved-client-names.test.ts, which needs nothing else from that branch. It walks the whole contract of @erp/api-contract with RECURSIVE_CLIENT_UNWRAP_KEYS imported from @orpc/client and expects exactly inbox.settings.bind and schedule.settings.bind; a made-up contract with such names is caught. It lies in apps/client/test because packages/api-contract does not depend on @orpc/client. NOT COVERED: the admin contract (staff code, which apps/client may not import): the keeper may want the same test in apps/admin. Its independent review runs now (TUI18S04); chain A may take the file earlier. ALSO FOR THE KEEPER, seen once by TUI18, not proven: packages/db/test/registry/sealed-path.test.ts case '5b' red in a full verify that crossed midnight UTC; the unexpected part was tenant_time.outbox_v2_d20270207, so a new day's part is the likely cause; alone 10 of 10. Order 165: TUI18's erp_test had grown to 746 MB; verify 1,832 s before, 1,756 s after the rebuild (one run each)."
+  },
+  {
+   "n": 195,
+   "at": "2026-12-24T02:19:55.689Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 02:19 UTC. (1) TIMPL1 (the shelf of learned import profiles) has reported READY at 6c12449a (7 of 7 steps; verify exit 0, 77,839 passed; e2e 190; K1 0 leaks of 3,070; three additive platform migrations 4030 to 4032): chain D has it read on the stronger model first (it changes tenant isolation and adds the staff permission intake.profiles), then opens its pull request. (2) FOR THE KEEPER, reds and races seen in chain D's full runs, none repaired by chain D: (a) LINT RACE: pnpm verify stopped after 7 s because lint read node_modules/.vitest-cache while a test run removed it (TIMPL1; other tracks can meet it whenever lint and tests overlap); (b) packages/db/test/registry/sealed-path.test.ts case 5b failed on an assertion in a verify that crossed midnight UTC (the change of date made one more dated part); alone and in the next run green; not reproduced with a set clock (TUI19); (c) tools/db/prune-test-tenants.test.ts hit its 120 s limit once more on an 809 MB erp_test (TUI19); (d) theme-public: its set-up's schedule.book answered schedule_slot_unavailable once in a full run, green alone, cause not found (TUI09). (3) FOR TUI01 and whoever holds staff sign-in (chain A), found by TUI19, older than the track, not changed by chain D: a signed-out staff member who opens a mail link to an alert lands on /tenants after signing in: the address asked for is lost over sign-in. And once more from a second track: the console's shared header has controls under 44 px on phones. (4) Readings for order 165 (full verify, grown against rebuilt erp_test): TUI09 2,236 s (878 MB) against 1,814 s; TLFC 1,853 against 1,434 (different trees); TIMPU2 1,540 against 1,379; TUI08 2,850 against 2,762; TIMPS1 1,451 against 1,589. (5) Chain D counts 14 working: TUI09, TUI05, TUI08, TUI19, TWS1, TWS11, TLFC, TADA, TIMPS1, TIMPU1, TIMPP, TIMPA, TIMPVM, TIMPU2; TIMPL1 waits ready; TIMPVG parked."
   }
  ],
  "parts": {
