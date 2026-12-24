@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
 import { assertEgressConfig, assertTaxProviderConfig } from '@erp/server/adapters';
+import { API_SERVER_OPTIONS } from '@erp/server/api-server';
 import { createPortalApp, portalDomainProblem } from '@erp/server/portal';
 import { stopOnSignals } from '@erp/server/shutdown';
 import { serve } from '@hono/node-server';
@@ -38,7 +39,11 @@ export async function start(port: number): Promise<void> {
     );
     process.exit(1);
   }
-  const server = serve({ fetch: app.fetch, port }) as Server;
+  const server = serve({
+    fetch: app.fetch,
+    port,
+    serverOptions: API_SERVER_OPTIONS,
+  }) as Server;
   console.log(`portal API listening on ${port}`);
   stopOnSignals(server);
 }

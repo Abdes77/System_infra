@@ -182,10 +182,88 @@ export function wantedBy(all) {
 }
 
 /**
+ * Refuses what a chain may not claim (throws `Refused`), and changes nothing. The one rule for
+ * `claim` and for what `next` offers.
+ */
+function checkClaim(state, { chain, track, branch, early, order }, view) {
+  const t = view.catalog.find((x) => x.id === track);
+  if (!t) refuse(`${track} is not in the catalog (autobuild/tracks.json on main)`);
+  if (view.merged.has(track)) refuse(`${track} is already in main`);
+  const hold = holdOf(state, t);
+  if (hold) refuse(`${track} is held by order ${hold.order}; the owner lifts it (unhold)`);
+  if (t.owner_answer && order === undefined)
+    refuse(
+      `${track} waits for the owner's answer: ${t.owner_answer}. It starts with the order that answers it (--order <n>)`,
+    );
+  const cur = state.claims[track];
+  const handed = state.handed[track];
+  // Work another chain wrote is continued on a copy of its branch: a session of that chain that
+  // wakes up (after its limit resets) then cannot collide with the new one.
+  const copyOf = (old, whose) => {
+    if (!branch || branch === old)
+      refuse(
+        `${track} has work of chain ${whose} on ${old}: continue it on a copy, --branch ${old}-${chain} (start that branch from ${old})`,
+      );
+  };
+  if (cur && cur.chain !== chain) {
+    const old = cur.branch ?? t.branch;
+    if (order === undefined) {
+      if (live(state, cur.chain, view.now))
+        refuse(
+          `${track} is claimed by chain ${cur.chain}, heard from ${age(state.chains[cur.chain].beat, view.now)} ago`,
+        );
+      if (!gone(state, cur.chain, view.now))
+        refuse(
+          `${track} is claimed by chain ${cur.chain}, which is silent, but ${waitsFor(state, cur.chain, view.now)}: its work waits for it`,
+        );
+      const last = view.branches[old];
+      if (!marked(state, cur.chain, view.now) && last && hours(last, view.now) < AWAY_H)
+        refuse(
+          `${track} is claimed by chain ${cur.chain}; its branch had a commit ${age(last, view.now)} ago`,
+        );
+    }
+    if (view.branches[old]) copyOf(old, cur.chain);
+  }
+  const row = rows(state, view).find((r) => r.id === track);
+  if (!cur) {
+    const home = homeOf(state, t);
+    const base = handed?.branch ?? t.branch;
+    if (home !== chain) {
+      if (order === undefined) {
+        if (!known(state, home, view.now))
+          refuse(
+            `${track} belongs to chain ${home}, which has not joined the board: an owner order is needed (--order <n>), or the owner marks it away (away ${home} --until <time> --order <n>)`,
+          );
+        if (live(state, home, view.now)) {
+          const own = rows(state, view).filter((r) => r.home === chain && r.status === 'free');
+          if (own.length)
+            refuse(
+              `${track} belongs to chain ${home}; start your own free tracks first: ${own
+                .slice(0, 8)
+                .map((r) => r.id)
+                .join(', ')}`,
+            );
+        } else if (!gone(state, home, view.now))
+          refuse(
+            `${track} belongs to chain ${home}, which is silent, but ${waitsFor(state, home, view.now)}: its work waits for it`,
+          );
+      }
+      if (view.branches[base]) copyOf(base, handed?.from ?? home);
+    } else if (handed?.copy && view.branches[base]) copyOf(base, handed.from);
+    if (row.open.length && !early)
+      refuse(
+        `${track} needs ${row.open.join(', ')} in main or in the lane first (--early starts it before that)`,
+      );
+  }
+  return { cur, handed, row };
+}
+
+/**
  * What a chain may start now, best first: what another chain waits for; work an away chain left
  * at least half done; its own free tracks; the rest of what away chains left; and, only when
- * nothing of its own is free, free tracks of chains that are working. `claim` allows exactly
- * these. `base` is set when the work continues on a copy of a branch another chain wrote.
+ * nothing of its own is free, free tracks of chains that are working. It offers only what
+ * `claim` allows (`checkClaim`): nothing an order holds, whoever left it. `base` is set when the
+ * work continues on a copy of a branch another chain wrote.
  */
 export function next(state, view, chain) {
   const all = rows(state, view);
@@ -207,11 +285,18 @@ export function next(state, view, chain) {
       else if (live(state, r.home, view.now) && !ownFree) kind = 'help';
     }
     if (!kind) continue;
+    const copy =
+      Boolean(view.branches[r.branch]) && (kind !== 'own' || Boolean(state.handed[r.id]?.copy));
+    const branch = copy ? `${r.branch}-${chain}` : r.branch;
+    try {
+      checkClaim(state, { chain, track: r.id, ...(copy ? { branch } : {}) }, view);
+    } catch (error) {
+      if (error instanceof Refused) continue;
+      throw error;
+    }
     const left = r.progress ? r.progress.total - r.progress.done : r.steps;
     const half = kind === 'left' && r.progress && r.progress.done * 2 >= r.progress.total;
     const group = wanted.has(r.id) ? 0 : half ? 1 : kind === 'own' ? 2 : kind === 'left' ? 3 : 4;
-    const copy =
-      Boolean(view.branches[r.branch]) && (kind !== 'own' || Boolean(state.handed[r.id]?.copy));
     list.push({
       id: r.id,
       kind,
@@ -220,7 +305,7 @@ export function next(state, view, chain) {
       left,
       owner: r.claim?.chain ?? state.handed[r.id]?.from ?? r.home,
       from: r.from,
-      branch: copy ? `${r.branch}-${chain}` : r.branch,
+      branch,
       base: copy ? r.branch : null,
     });
   }
@@ -301,75 +386,7 @@ export const ops = {
     notOwner(chain);
     touch(state, chain, view.now);
     needOrder(state, order);
-    const t = view.catalog.find((x) => x.id === track);
-    if (!t) refuse(`${track} is not in the catalog (autobuild/tracks.json on main)`);
-    if (view.merged.has(track)) refuse(`${track} is already in main`);
-    const hold = holdOf(state, t);
-    if (hold) refuse(`${track} is held by order ${hold.order}; the owner lifts it (unhold)`);
-    if (t.owner_answer && order === undefined)
-      refuse(
-        `${track} waits for the owner's answer: ${t.owner_answer}. It starts with the order that answers it (--order <n>)`,
-      );
-    const cur = state.claims[track];
-    const handed = state.handed[track];
-    // Work another chain wrote is continued on a copy of its branch: a session of that chain that
-    // wakes up (after its limit resets) then cannot collide with the new one.
-    const copyOf = (old, whose) => {
-      if (!branch || branch === old)
-        refuse(
-          `${track} has work of chain ${whose} on ${old}: continue it on a copy, --branch ${old}-${chain} (start that branch from ${old})`,
-        );
-    };
-    if (cur && cur.chain !== chain) {
-      const old = cur.branch ?? t.branch;
-      if (order === undefined) {
-        if (live(state, cur.chain, view.now))
-          refuse(
-            `${track} is claimed by chain ${cur.chain}, heard from ${age(state.chains[cur.chain].beat, view.now)} ago`,
-          );
-        if (!gone(state, cur.chain, view.now))
-          refuse(
-            `${track} is claimed by chain ${cur.chain}, which is silent, but ${waitsFor(state, cur.chain, view.now)}: its work waits for it`,
-          );
-        const last = view.branches[old];
-        if (!marked(state, cur.chain, view.now) && last && hours(last, view.now) < AWAY_H)
-          refuse(
-            `${track} is claimed by chain ${cur.chain}; its branch had a commit ${age(last, view.now)} ago`,
-          );
-      }
-      if (view.branches[old]) copyOf(old, cur.chain);
-    }
-    const row = rows(state, view).find((r) => r.id === track);
-    if (!cur) {
-      const home = homeOf(state, t);
-      const base = handed?.branch ?? t.branch;
-      if (home !== chain) {
-        if (order === undefined) {
-          if (!known(state, home, view.now))
-            refuse(
-              `${track} belongs to chain ${home}, which has not joined the board: an owner order is needed (--order <n>), or the owner marks it away (away ${home} --until <time> --order <n>)`,
-            );
-          if (live(state, home, view.now)) {
-            const own = rows(state, view).filter((r) => r.home === chain && r.status === 'free');
-            if (own.length)
-              refuse(
-                `${track} belongs to chain ${home}; start your own free tracks first: ${own
-                  .slice(0, 8)
-                  .map((r) => r.id)
-                  .join(', ')}`,
-              );
-          } else if (!gone(state, home, view.now))
-            refuse(
-              `${track} belongs to chain ${home}, which is silent, but ${waitsFor(state, home, view.now)}: its work waits for it`,
-            );
-        }
-        if (view.branches[base]) copyOf(base, handed?.from ?? home);
-      } else if (handed?.copy && view.branches[base]) copyOf(base, handed.from);
-      if (row.open.length && !early)
-        refuse(
-          `${track} needs ${row.open.join(', ')} in main or in the lane first (--early starts it before that)`,
-        );
-    }
+    const { cur, handed, row } = checkClaim(state, { chain, track, branch, early, order }, view);
     const mine = cur?.chain === chain ? cur : null;
     const on = branch ?? mine?.branch ?? (!cur && !handed?.copy ? handed?.branch : undefined);
     state.claims[track] = {
@@ -680,7 +697,8 @@ export function board(state, view) {
       let detail = '';
       if (r.status === 'claimed' || r.status === 'lane')
         detail = `${r.claim?.from ? `taken over from ${r.claim.from}; ` : ''}${steps}${last}`;
-      else if (r.status === 'stranded') detail = `${steps}${last}; its chain is away`;
+      else if (r.status === 'stranded')
+        detail = `${steps}${last}; its chain is away${r.hold ? `; held by order ${r.hold.order}` : ''}`;
       else if (r.status === 'held') detail = `order ${r.hold.order}`;
       else if (r.status === 'answer') detail = `waits for the owner's answer: ${r.answer}`;
       else if (r.status === 'waiting')
