@@ -1,0 +1,359 @@
+// @vitest-environment node
+// What `src/errors.ts` makes of an answer: every row of the table of docs/research/posting-meta.md, the
+// rules around it in their order, the wait, and that nothing of an answer gets into an error.
+import type { WireErrorClass, WireRequest, WireResponse } from '@erp/posts';
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { errorOf, failed, readAnswer } from '../src/errors.ts';
+import { del, post } from '../src/request.ts';
+
+const encoder = new TextEncoder();
+const answer = (
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+): WireResponse => ({
+  status,
+  headers,
+  body: encoder.encode(typeof body === 'string' ? body : JSON.stringify(body)),
+});
+const meta = (code: number, subcode?: number, more: object = {}, status = 400) =>
+  answer(status, {
+    error: {
+      message: 'Text',
+      type: 'OAuthException',
+      code,
+      ...(subcode === undefined ? {} : { error_subcode: subcode }),
+      ...more,
+    },
+  });
+const REMOVAL = del('/3001_9001', '3001');
+const is = (kind: WireErrorClass, code: string, retryAfterMs: number | null = null) => ({
+  class: kind,
+  code,
+  retryAfterMs,
+});
+const UNKNOWN = is('unclear', 'unknown');
+
+/** `code/subcode`, class, our code, then what a `DELETE` gets where it differs, then the wait. */
+type Line = [string, WireErrorClass, string, ([WireErrorClass, string] | null)?, number?];
+const BY_HAND: [WireErrorClass, string] = ['refused', 'by_hand'];
+const STANDS: [WireErrorClass, string] = ['refused', 'gone_or_no_right'];
+const lines = (codes: string, kind: WireErrorClass, ours: string, onDelete?: typeof BY_HAND) =>
+  codes.split(' ').map((c): Line => [c, kind, ours, onDelete]);
+
+const TABLE: Line[] = [
+  ...lines('4 4/1 17 32 613 613/1996 80001 80002', 'later', 'rate'),
+  ...lines('4/2207051', 'refused', 'blocked'),
+  ...lines('9/2207042', 'later', 'quota'),
+  ['9007/2207027', 'later', 'not_ready', null, 60_000],
+  ...lines('102 190 459 463 464 467 483 102/458 102/460', 'sign_in', 'signed_out'),
+  ...lines('102/492 190/458 190/460 190/492 102/2069032', 'sign_in', 'signed_out'),
+  ...lines('190/2069032', 'refused', 'wrong_token'),
+  ...lines('104', 'refused', 'wrong_proof'),
+  ...lines('3 10 200 201 210 299 200/1 1/2853006', 'refused', 'no_right', BY_HAND),
+  ...lines('200/2069030 200/2069031 200/2069033', 'refused', 'not_supported', BY_HAND),
+  ...lines('25/2207050', 'refused', 'account_restricted'),
+  ...lines('368', 'refused', 'blocked'),
+  ...lines('506', 'refused', 'duplicate'),
+  ...lines('1609005', 'refused', 'link'),
+  ...lines('324 352 352/2207026 382 389 6000 9004 9004/2207052', 'refused', 'media'),
+  ...lines('36000/2207004 36001/2207005 36003/2207009', 'refused', 'media'),
+  ...lines('36000 1363040 1363127 1363128 1363129', 'refused', 'media'),
+  ...lines('36004/2207010 100/2207040', 'refused', 'text'),
+  ...lines('-1/2207073', 'refused', 'not_supported', BY_HAND),
+  ['803', 'not_found', 'gone', STANDS],
+  ['100/33', 'not_found', 'gone_or_no_right', STANDS],
+  ...lines('-2/2207020', 'not_found', 'draft_gone'),
+  ...lines('100 100/2207023 100/2207028 2500 3001 3001/1504028', 'refused', 'invalid'),
+  ...lines('2874008 2932001 2932004 2932010', 'refused', 'no_figures'),
+  ...lines('1 1/2207057 2 341 1705 6001 24 24/2207006 24/2207008', 'unclear', 'unknown'),
+  ...lines('-1 -1/2207001 -1/2207032 -2 -2/2207003 -7', 'unclear', 'unknown'),
+  // Rows that hold with their subcode alone, and codes that no row names.
+  ...lines('9 9007 25 458 460 492 36002 80000 80003 105 7', 'unclear', 'unknown'),
+];
+
+describe('the table', () => {
+  it.each(TABLE)('%s is %s %s', (pair, kind, ours, onDelete, wait) => {
+    const [code = 0, subcode] = pair.split('/').map(Number);
+    for (const status of [400, 403]) {
+      const r = meta(code, subcode, {}, status);
+      expect(errorOf(r)).toStrictEqual(is(kind, ours, wait ?? null));
+      const [removed, removedCode] = onDelete ?? [kind, ours];
+      expect(errorOf(r, REMOVAL)).toStrictEqual(is(removed, removedCode, wait ?? null));
+    }
+  });
+
+  it('100 without a subcode is refused whatever its text says, on a removal too', () => {
+    const message =
+      'Unsupported get request. Object with ID 3001_9001 does not exist, cannot be loaded due to missing permissions, or does not support this operation.';
+    const r = meta(100, undefined, { message });
+    expect(errorOf(r)).toStrictEqual(is('refused', 'invalid'));
+    expect(errorOf(r, REMOVAL)).toStrictEqual(is('refused', 'invalid'));
+  });
+
+  it.each([401, 404, 400])('a status %i with a code of no row or no code is unclear', (status) => {
+    expect(errorOf(meta(424242, undefined, {}, status))).toStrictEqual(UNKNOWN);
+    expect(errorOf(answer(status, { error: { message: 'x' } }))).toStrictEqual(UNKNOWN);
+    expect(errorOf(answer(status, {}))).toStrictEqual(UNKNOWN);
+  });
+
+  it('a code or a subcode that is no number is not believed', () => {
+    expect(errorOf(answer(400, { error: { code: '190' } }))).toStrictEqual(UNKNOWN);
+    expect(errorOf(answer(400, { error: 'code 190' }))).toStrictEqual(UNKNOWN);
+    const text = { error: { code: 4, error_subcode: '2207051' } };
+    expect(errorOf(answer(400, text))).toStrictEqual(UNKNOWN);
+    const none = { error: { code: 190, error_subcode: null } };
+    expect(errorOf(answer(400, none))).toStrictEqual(is('sign_in', 'signed_out'));
+  });
+});
+
+describe('is_transient', () => {
+  it.each([
+    [100, undefined],
+    [352, undefined],
+    [100, 33],
+    [803, undefined],
+  ])('makes %i/%s unclear', (code, subcode) => {
+    const r = meta(code, subcode, { is_transient: true });
+    expect(errorOf(r)).toStrictEqual(UNKNOWN);
+    expect(errorOf(r, REMOVAL)).toStrictEqual(UNKNOWN);
+  });
+
+  it('leaves later and sign_in', () => {
+    expect(errorOf(meta(4, undefined, { is_transient: true }))).toStrictEqual(is('later', 'rate'));
+    expect(errorOf(meta(190, undefined, { is_transient: true }))).toStrictEqual(
+      is('sign_in', 'signed_out'),
+    );
+  });
+
+  it('false changes nothing', () => {
+    expect(errorOf(meta(352, undefined, { is_transient: false }))).toStrictEqual(
+      is('refused', 'media'),
+    );
+  });
+});
+
+describe('the status comes first', () => {
+  it('429 is later, whatever the body says', () => {
+    for (const r of [meta(190, undefined, {}, 429), answer(429, '<html>'), answer(429, {})]) {
+      expect(errorOf(r)).toStrictEqual(is('later', 'rate'));
+    }
+  });
+
+  it.each([100, 101, 199, 301, 302, 399, 408, 500, 502, 503, 599])(
+    '%i is unclear, whatever the body says',
+    (status) => {
+      for (const code of [4, 190, 100, 803]) {
+        expect(errorOf(meta(code, undefined, {}, status))).toStrictEqual(UNKNOWN);
+      }
+      const upload = { debug_info: { retriable: false } };
+      expect(errorOf(answer(status, upload))).toStrictEqual(UNKNOWN);
+      expect(errorOf(answer(status, { success: true }), REMOVAL)).toStrictEqual(UNKNOWN);
+    },
+  );
+
+  it('half a body of a 400 is unclear', () => {
+    expect(errorOf(answer(400, '{"error":{"code":190,"mess'))).toStrictEqual(UNKNOWN);
+  });
+});
+
+describe('a 2xx', () => {
+  const HIDE = post('/3001_77', { is_hidden: true }, { account: '3001' });
+
+  it('with an error or without JSON is unclear', () => {
+    for (const body of [{ error: { code: 190 } }, { id: '1', error: null }, '', 'OK', '{"id":']) {
+      expect(errorOf(answer(200, body))).toStrictEqual(UNKNOWN);
+      expect(errorOf(answer(200, body), HIDE)).toStrictEqual(UNKNOWN);
+    }
+    expect(errorOf(answer(200, { success: true, error: {} }), REMOVAL)).toStrictEqual(UNKNOWN);
+  });
+
+  it('else is a success, without a request and for one that has a reader', () => {
+    expect(errorOf(answer(200, {}))).toBeNull();
+    expect(errorOf(answer(201, { success: false }))).toBeNull();
+    for (const sent of [
+      post('/3001/feed', { message: 'Hi' }),
+      post('/3001_9001/comments', { message: 'Hi' }, { account: '3001' }),
+      post('/3001_9001', { is_published: true }, { account: '3001' }),
+    ]) {
+      expect(errorOf(answer(200, { id: '5' }), sent)).toBeNull();
+    }
+  });
+
+  const UNREAD: [string, WireRequest][] = [
+    ['a DELETE', REMOVAL],
+    ['a changed message', post('/3001_9001', { message: 'Hi' }, { account: '3001' })],
+    ['a changed description', post('/9001', { description: '' }, { account: '3001' })],
+    ['a hidden comment', HIDE],
+    ['hide in the query', post('/77', null, { account: '3001', query: { hide: true } })],
+    ['the fields', post('/3001/subscribed_apps', null, { query: { subscribed_fields: 'feed' } })],
+  ];
+
+  it.each(UNREAD)('%s needs success', (_, sent) => {
+    expect(errorOf(answer(200, { success: true }), sent)).toBeNull();
+    expect(errorOf(answer(200, { success: 'true' }), sent)).toBeNull();
+    for (const body of [{}, { success: false }, { success: 'false' }, { success: 1 }, true, null]) {
+      expect(errorOf(answer(200, body), sent)).toStrictEqual(UNKNOWN);
+    }
+  });
+});
+
+describe('the upload host', () => {
+  const debug = (info: object) =>
+    ({ debug_info: { type: 'ProcessingFailedError', message: 'x', ...info } }) as const;
+
+  it('retriable false with a 4xx is refused', () => {
+    expect(errorOf(answer(400, debug({ retriable: false })))).toStrictEqual(
+      is('refused', 'upload'),
+    );
+  });
+
+  it.each([{ retriable: true }, {}, { retriable: 'false' }])('%o is unclear', (info) => {
+    expect(errorOf(answer(400, debug(info)))).toStrictEqual(UNKNOWN);
+  });
+
+  it('an error beside it decides', () => {
+    const body = { ...debug({ retriable: false }), error: { code: 190 } };
+    expect(errorOf(answer(400, body))).toStrictEqual(is('sign_in', 'signed_out'));
+  });
+});
+
+describe('the wait', () => {
+  const usage = (...minutes: unknown[]) =>
+    JSON.stringify({
+      '3001': minutes.map((m) => ({ type: 'pages', estimated_time_to_regain_access: m })),
+    });
+  const waited = (headers: Record<string, string>, code = 80001, subcode?: number) =>
+    errorOf({ ...meta(code, subcode), headers })?.retryAfterMs;
+
+  it('is retry-after in seconds, before all else', () => {
+    expect(waited({ 'retry-after': '30', 'x-business-use-case-usage': usage(5) })).toBe(30_000);
+    expect(waited({ 'retry-after': '30' }, 9007, 2207027)).toBe(30_000);
+  });
+
+  it('is the longest time of the usage header', () => {
+    expect(waited({ 'x-business-use-case-usage': usage(2, 0, 7) })).toBe(420_000);
+    expect(waited({ 'x-business-use-case-usage': usage(3) }, 9007, 2207027)).toBe(180_000);
+  });
+
+  it('a time of 0 says nothing', () => {
+    expect(waited({ 'x-business-use-case-usage': usage(0) })).toBeNull();
+    expect(waited({ 'x-business-use-case-usage': usage(0) }, 9007, 2207027)).toBe(60_000);
+  });
+
+  it('is null where nothing readable is said', () => {
+    const unread: Record<string, string>[] = [
+      {},
+      { 'retry-after': 'Thu, 24 Dec 2026 18:00:00 GMT' },
+      { 'retry-after': '-5' },
+      { 'x-business-use-case-usage': '{' },
+      { 'x-business-use-case-usage': usage('soon', null) },
+    ];
+    for (const headers of unread) expect(waited(headers)).toBeNull();
+  });
+
+  it('is at most a day', () => {
+    expect(waited({ 'retry-after': '9'.repeat(400) })).toBe(86_400_000);
+    expect(waited({ 'x-business-use-case-usage': usage(100_000) })).toBe(86_400_000);
+  });
+
+  it('stands also beside a 429 and a 503', () => {
+    const headers = { 'retry-after': '2' };
+    expect(errorOf(answer(429, '', headers))).toStrictEqual(is('later', 'rate', 2000));
+    expect(errorOf(answer(503, '', headers))).toStrictEqual(is('unclear', 'unknown', 2000));
+  });
+});
+
+describe('readAnswer and failed', () => {
+  const id = (json: unknown) => (json as { id?: string }).id ?? null;
+
+  it('gives what the reader takes from a success', () => {
+    expect(readAnswer(answer(200, { id: '5' }), id)).toStrictEqual({ ok: true, value: '5' });
+  });
+
+  it('asks errorOf first and never the reader then', () => {
+    const never = () => {
+      throw new Error('was asked');
+    };
+    expect(readAnswer(meta(190), never)).toStrictEqual(failed('sign_in', 'signed_out'));
+  });
+
+  it('is unclear where the reader finds nothing or throws', () => {
+    expect(readAnswer(answer(200, {}), id)).toStrictEqual(failed('unclear', 'unknown'));
+    expect(readAnswer(answer(200, 'null'), id)).toStrictEqual(failed('unclear', 'unknown'));
+  });
+
+  it('failed writes the error', () => {
+    expect(failed('later', 'rate', 5)).toStrictEqual({ ok: false, error: is('later', 'rate', 5) });
+  });
+});
+
+describe('whatever comes back', () => {
+  const PLANTED = 'EAAplantedtoken';
+  const CODES = [...new Set(TABLE.map(([, , code]) => code)), 'by_hand', 'upload'];
+  const codeOf = fc.oneof(
+    fc.constantFrom(...TABLE.map(([pair]) => Number(pair.split('/')[0]))),
+    fc.integer(),
+    fc.string(),
+  );
+  const shaped = fc.record(
+    {
+      error: fc.record(
+        {
+          code: codeOf,
+          error_subcode: fc.oneof(fc.constantFrom(33, 2069032, 2207027, 2207051), fc.jsonValue()),
+          is_transient: fc.jsonValue(),
+          message: fc.constant(PLANTED),
+          error_user_title: fc.constant(PLANTED),
+          href: fc.constant(`https://example.test/?access_token=${PLANTED}`),
+        },
+        { requiredKeys: ['message'] },
+      ),
+      debug_info: fc.record({ retriable: fc.boolean(), message: fc.constant(PLANTED) }),
+      success: fc.jsonValue(),
+    },
+    { requiredKeys: [] },
+  );
+  const body = fc.oneof(
+    shaped.map((x) => encoder.encode(JSON.stringify(x))),
+    fc.jsonValue().map((x) => encoder.encode(JSON.stringify([PLANTED, x]))),
+    fc.uint8Array(),
+  );
+  const header = fc.oneof(fc.string(), fc.json(), fc.nat().map(String));
+  const response = fc.record({
+    status: fc.integer({ min: 100, max: 599 }),
+    headers: fc.record(
+      { 'retry-after': header, 'x-business-use-case-usage': header },
+      { requiredKeys: [] },
+    ),
+    body,
+  });
+  const sent = fc.constantFrom(
+    undefined,
+    REMOVAL,
+    post('/77', { hide: true }, { account: '3001' }),
+  );
+
+  it('5,000 answers: no throw, a code of ours, nothing of the answer', () => {
+    void fc.assert(
+      fc.property(response, sent, (r, request) => {
+        const found = errorOf(r, request);
+        if (found === null) return r.status >= 200 && r.status < 300;
+        expect(Object.keys(found)).toStrictEqual(['class', 'code', 'retryAfterMs']);
+        expect(found.code).toMatch(/^[a-z][a-z0-9_]{0,39}$/);
+        expect([...CODES, 'unknown', 'rate']).toContain(found.code);
+        expect(JSON.stringify(found)).not.toContain(PLANTED);
+        const wait = found.retryAfterMs;
+        expect(wait === null || (Number.isSafeInteger(wait) && wait >= 0)).toBe(true);
+        if (r.status >= 500) expect(found.class).toBe('unclear');
+        return true;
+      }),
+      { numRuns: 5000, seed: 20261224 },
+    );
+  });
+
+  it('a request that cannot be read is unclear, not a throw', () => {
+    expect(errorOf(answer(200, {}), { method: 'POST' } as WireRequest)).toStrictEqual(UNKNOWN);
+  });
+});
