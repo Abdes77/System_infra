@@ -2620,6 +2620,60 @@
     "saved": "{{name}} was saved.",
     "added": "{{name}} was added.",
     "removed": "{{name}} was removed.",
+    "oauth": {
+      "connect": "Connect with {{vendor}}",
+      "again": "Connect again",
+      "opening": "Opening …",
+      "loading": "Checking the sign-in…",
+      "loadFailed": "The state of the sign-in could not be loaded.",
+      "retry": "Try again",
+      "connectedTo": "Connected to {{vendor}}",
+      "finished": "The sign-in is finished. The state of your connections is shown below.",
+      "account": {
+        "none": "Not connected",
+        "byItself": "The sign-in happens by itself when the connection is first used.",
+        "since": "Connected since {{day}}. Renewed by itself.",
+        "until": "Access until {{time}}",
+        "lost": "The connection to {{vendor}} was lost"
+      },
+      "reason": {
+        "oauth_no_refresh_token": "{{vendor}} gave no way to renew the access.",
+        "oauth_refresh_failed": "The access could not be renewed.",
+        "oauth_bad_answer": "{{vendor}} sent an answer that could not be read.",
+        "oauth_not_connected": "The sign-in was not finished.",
+        "oauth_refresh_busy": "Another renewal was still running.",
+        "oauth_not_configured": "{{product}} has not set this up yet.",
+        "secrets_unavailable": "The stored sign-in cannot be read right now.",
+        "refused": "{{vendor}} refused to renew the access.",
+        "unreachable": "{{vendor}} could not be reached."
+      },
+      "start": {
+        "oauth_not_configured": "{{product}} has not set this up yet",
+        "connection_disabled": "This connection is disabled. Set it to active first.",
+        "connector_off": "This connector is not available for this workspace.",
+        "oauth_off": "This connector has no sign-in of this kind.",
+        "oauth_flow": "This connector signs in by itself; there is nothing to connect.",
+        "secrets_unavailable": "Secrets cannot be stored right now. Ask your administrator.",
+        "oauth_state_limit": "Too many sign-ins were started. Wait ten minutes."
+      },
+      "failed": {
+        "oauth_not_signed_in": "You were not signed in any more when you came back. Sign in and connect again.",
+        "oauth_wrong_user": "Another person started this sign-in. Start it yourself.",
+        "oauth_no_grant": "You may not manage connections.",
+        "tenant_locked": "This workspace is locked, so nothing was connected.",
+        "connector_off": "This connector is not available for this workspace.",
+        "oauth_state_invalid": "This sign-in was already used or took too long. Connect again.",
+        "oauth_bad_code": "The answer of the other system was not complete. Connect again.",
+        "oauth_off": "This connector has no sign-in of this kind.",
+        "oauth_not_configured": "{{product}} has not set this up yet",
+        "connection_missing": "The connection no longer exists.",
+        "connection_disabled": "This connection is disabled. Set it to active first.",
+        "secrets_unavailable": "Secrets cannot be stored right now. Ask your administrator.",
+        "oauth_vendor_error": "The other system answered with an error. Connect again.",
+        "oauth_error": "The sign-in could not be finished. Connect again.",
+        "oauth_access_denied": "You did not allow the access"
+      }
+    },
     "errors": {
       "generic": "Something went wrong. Try again.",
       "forbidden": "You may not manage connections.",

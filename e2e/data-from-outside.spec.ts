@@ -1,7 +1,8 @@
 // Data from outside, on `gallery`: from a connection to a data source that is tried in the
 // builder, to a published page that shows its rows, and then to a scheduled import that writes
-// records of that connection. One journey, lengthened leg by leg; the outside answers come from
-// the file fake, under a path of this run.
+// records of that connection; last, what the connections page says when a vendor sends the browser
+// back. One journey, lengthened leg by leg; the outside answers come from the file fake, under a
+// path of this run.
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { removeRecordsStarting } from './db';
@@ -224,6 +225,21 @@ test('a data source is tried, published on a page, and its connection feeds an i
           .map((r) => r.values[note?.body as string])
           .sort(),
       ).toEqual(notes);
+    });
+
+    await test.step('back from a vendor with a failure: said once, the address cleaned', async () => {
+      // `connectors.oauth` is off here: what the address says is shown all the same.
+      const connections = `http://${GALLERY}/settings/connections`;
+      await page.goto(`${connections}?oauth=failed&code=oauth_wrong_user`);
+      const returned = page.locator('[data-slot="oauth-return"]');
+      const row = page.locator(`[data-connection="${connection.key}"]`);
+      await expect(returned).toHaveText('Another person started this sign-in. Start it yourself.');
+      await expect(page).toHaveURL(connections);
+      await expect(row).toBeVisible();
+      await scanState(page, 'connections: back from a vendor with a failure');
+      await page.reload();
+      await expect(row).toBeVisible();
+      await expect(returned).toHaveCount(0);
     });
   } finally {
     const draft = await draftOf(page);

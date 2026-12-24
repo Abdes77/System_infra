@@ -46,6 +46,7 @@ import { api, errorCode, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
+import { AccountState, useOAuthReturn } from './oauth-accounts';
 import { SELECT_CLASS } from './parts/controls';
 import { type Issue, issuesOf } from './parts/problem';
 
@@ -872,6 +873,20 @@ export function ConnectionsPage() {
   const [viewing, setViewing] = useState<Connection | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
 
+  // The connected accounts (TUI06S14a). Coming back from a vendor is said whatever the feature.
+  const oauth = me.data?.features.includes('connectors.oauth') === true;
+  const vendorOf = (key: string) => {
+    const nameKey = typesQuery.data?.types.find((x) => x.key === key)?.nameKey;
+    return nameKey === undefined ? key : t(nameKey);
+  };
+  const returned = useOAuthReturn({
+    allowed,
+    statuses: oauth,
+    connections: listing.data?.items,
+    listFailed: listing.isError,
+    vendorOf,
+  });
+
   const refresh = () => refreshConnections(client);
   const test = useMutation({
     mutationFn: (c: Connection) => api.connections.test({ id: c.id }),
@@ -908,6 +923,7 @@ export function ConnectionsPage() {
         <p className="text-sm text-muted-foreground">{t('intro')}</p>
       </div>
 
+      {returned}
       {notice?.kind === 'error' ? (
         <Alert variant="destructive">
           <AlertDescription>{t(`errors.${problemOf(notice.error)}`)}</AlertDescription>
@@ -969,7 +985,12 @@ export function ConnectionsPage() {
                 const set = c.secrets.filter((s) => s.set).length;
                 return (
                   <TableRow key={c.id} data-connection={c.key}>
-                    <TableCell>{c.name}</TableCell>
+                    <TableCell>
+                      {c.name}
+                      {oauth ? (
+                        <AccountState id={c.id} name={c.name} vendor={vendorOf(c.connector)} />
+                      ) : null}
+                    </TableCell>
                     <TableCell dir="ltr">{c.key}</TableCell>
                     <TableCell>{kind ? t(kind.nameKey) : c.connector}</TableCell>
                     <TableCell dir="ltr" className="break-all">

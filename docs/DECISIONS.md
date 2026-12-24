@@ -7962,3 +7962,9 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S13: the browser leg imports into `note` (no other test counts notes) and removes its records with `removeRecordsStarting`.
 - TUI06S13: the S12 case "shows one sentence, and no way to add, without a schedule" of `imports.test.tsx` now expects "Add an import" in the empty state, as this step's brief asks.
 - TUI06S13 review: when the connection of an import is gone, another one with the same operation keeps its stored inputs (they were emptied before); changed and changed back counts as untouched, so nothing is written and the owner stays.
+- TUI06S14a: the account of a connection is a second part of its name cell, not a new column, so the table is as before without `connectors.oauth` or a connector with OAuth.
+- TUI06S14a: each row says "Checking the sign-in…" until its status is in, also for a connector without OAuth (the types do not say which sign in), then shows nothing; a failed status has "Try again" in its row.
+- TUI06S14a: the errors a token endpoint answers (`oauth_invalid_grant` and the others of RFC 6749 5.2, and `oauth_vendor_error`) share one reason text, "<vendor> refused to renew the access", because these are what a refused refresh stores; other codes outside the brief's list give the general text.
+- TUI06S14a: client credentials whose first token was refused says "Not connected" with the reason, not "lost": there never was a connection.
+- TUI06S14a: `oauth=ok` shows its sentence once the statuses are read; "the last ten minutes" allows the device's clock to be off by ten minutes either way, and of several fresh ones the newest is named.
+- TUI06S14a: the address is cleaned only when it has `oauth` (then `oauth` and `code` go); a value other than `ok` or `failed` says nothing.

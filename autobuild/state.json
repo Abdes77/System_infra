@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI06S14a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ef4401f9188b2866f8894bed3385bde64bbac4a2",
+    "issued": false,
+    "issued_at": "2026-12-24T17:25:45Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -126,7 +135,7 @@
     },
     "TUI06S14a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI06S14b": {
       "status": "todo",
@@ -182,5 +191,6 @@
     "TUI06S17"
   ],
   "watchdog": "trig_01FhgpWdUhHwoDhnSHDiDizK",
-  "runner_started_at": "2026-12-23T21:03:28Z"
+  "runner_started_at": "2026-12-23T21:03:28Z",
+  "reason": "S13's point goes into S15a"
 }
