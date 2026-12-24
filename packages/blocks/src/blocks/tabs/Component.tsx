@@ -23,9 +23,7 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
   const { scope, setVariable } = usePageScope();
   const { features } = useBlockRuntime();
   const { variable } = settings;
-  const tabs = settings.tabs.filter(
-    (tab) => !tab.feature || features.includes(tab.feature),
-  );
+  const tabs = settings.tabs.filter((tab) => !tab.feature || features.includes(tab.feature));
   const ids = tabs.map((tab) => tab.id);
   const held = scope.vars?.[variable];
   const active = typeof held === 'string' && ids.includes(held) ? held : (ids[0] as string);

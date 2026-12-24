@@ -4,21 +4,21 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 
 ## Where it stands (24 December 2026)
 
-- Closed, reviewed, pushed: S01 form look, S02 detail look, S03 `copyFrom`/`createLabel`, S04 detail delete and tab feature (2588982a0, given to TUI02, TUI05, TUI06), S05 calendar look (654461f2c), S05a calendar on a phone (ab69fe82d).
-- Issued now: S05b, the builder.
+- Closed, reviewed, pushed: S01 form look, S02 detail look, S03 `copyFrom`/`createLabel`, S04 detail delete and tab feature (2588982a0, given to TUI02, TUI05, TUI06), S05 calendar look (654461f2c), S05a calendar on a phone (ab69fe82d), S05b money in the form's save (7730be662, sent to the chain session).
+- Main 615c860cc is merged after S05b (e7149a28e; typecheck, lint, check and the unit tests of blocks, config, print, runtime pass; no full verify on the merge alone).
+- Issued now: S06, the builder.
 - `node autobuild/ab.mjs status` and `autobuild/plan.json` say the rest; briefs in `autobuild/steps/TUI09S*.md`, reports in `autobuild/reports/`.
 
 ## What comes next, in order
 
-1. S05b: money in the form's save (orders 286, 290). In main the input never asks `money.context`, so EVERY new amount typed into an empty money field is stored in USD. When closed: send the chain session the step id and the reviewed commit at once.
-2. S06 to S11 timeline (hook, reading, composer, reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
-3. Close: archive to `autobuild/archive/TUI09/`, delete `autobuild/specs/TUI09/`, merge main, checks, pull request "Final build, TUI09: ...", "ready" to the chain session, wait for "at the head, merge main".
+1. S06 to S11 timeline (hook, reading, composer, reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
+2. Close: archive to `autobuild/archive/TUI09/`, delete `autobuild/specs/TUI09/`, merge main, checks, pull request "Final build, TUI09: ...", "ready" to the chain session, wait for "at the head, merge main".
 
 ## Rulings not built yet
 
-- Order 284: cherry-pick TUI01's reviewed Dialog repair 65177944218422b56aa13be2183b597cff0c46c0 unchanged between two steps, before S16. Never change its four files; at the merge of main keep it once. DONE: taken after S05a.
 - S12: take TUI10's commits 390a0ad54 and e6914b700 for the `print` block; build none.
 - S17: `packages/print/src/walk.ts` still prints a tab whose `feature` is off (our own gap from S04); repair it there.
+- At TUI06's merge one test of `packages/blocks/test/form/money.test.tsx` ("asks again for an amount refused in the guessed currency ...") must expect 12505 KWD to be saved; the form needs no change.
 - S11, S16: browser tests of this track take at most 60 s together (timeline 15, calendar-phone 5, CRM 40).
 - Orders 132/139: a whole local `test:e2e` may not be possible; look at what main says before S17; else the proof is GitHub's `e2e` plus our own specs, reported as "not run whole locally".
 - At closing, only if TUI01's part A is in main: buttons of form and detail move to MainAction/PageAction.
@@ -26,14 +26,14 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 
 ## Owed to other tracks
 
-- The reviewed commit of S05b, to the chain session (TUI05 and TUI06 build on `blocks/form/Component.tsx`).
-- Calendar findings of order 274 (a source nobody may read; a phone that scrolls sideways): S05a repaired the phone. The hidden source is confirmed and OPEN, and not ours to build (ruling of 24 Dec: do not touch `packages/config/src/resolve.ts` or `solo-settings.ts`): it is one row, `calendar: { needed: 'sources', tied: [] }`, in TUI10's `packages/config/src/setting-ties.ts` (step TUI10S03, branch `claude/final-build-tui10`, not in main); the same for list `columns`, detail `sections`, form `sections`. To test once it is in main: a member for whom the calendar's only source is hidden gets no block and no box "settings could not be upgraded"; as the page's root, page and menu item go and the home page passes it over; an admin still sees it.
+- Calendar findings of order 274 (a source nobody may read; a phone that scrolls sideways): S05a repaired the phone. The hidden source is confirmed and OPEN, and not ours to build (ruling of 24 Dec: do not touch `packages/config/src/resolve.ts` or `solo-settings.ts`): it is one row, `calendar: { needed: 'sources', tied: [] }`, in TUI10's `packages/config/src/setting-ties.ts` (TUI10S03 on `claude/final-build-tui10`; the rows are its step TUI10S06a, interrupted until 29 December, order 316); the same for list `columns`, detail `sections`, form `sections`. To test once it is in main: a member for whom the calendar's only source is hidden gets no block and no box "settings could not be upgraded"; as the page's root, page and menu item go and the home page passes it over; an admin still sees it.
 
 ## Not verified
 
 - `test:e2e` and `test:a11y` were never run whole on this branch.
 - On a phone the calendar's month and week open at the first weekday, today can be out of view (S05 review; for S15).
 - At 768 px the calendar page scrolls sideways by 162 to 256 px (S05a review). Likely `packages/ui/src/layout/app-shell.tsx:568` (`min-w-0` only without a sidebar), TUI01's file; told the chain session, not proven.
+- A block first shown through the lazy path is mounted again (`Boundary.tsx`), so typed text could be lost: met in a test only (S05b review).
 
 ## Traps
 
