@@ -227,6 +227,30 @@ describe.each(STORAGES)('allowsInChange, %s storage', (storage) => {
     expect(await asked({ types: {} }, 'read', [id('C1')])).toBe(false);
   });
 
+  it('a rule on the user and on the time takes the actor and the clock it is given', async () => {
+    const own = { op: 'eq', left: { field: 'createdBy' }, right: { var: 'user.id' } };
+    const past = { op: 'lte', left: { field: 'createdAt' }, right: { var: 'now' } };
+    const when = (root: unknown) =>
+      policy({ create: { allow: true, when: { v: 1, root } as AccessRule['when'] } });
+    const held = (p: AccessPolicy, userId: string | null, now?: () => Date) =>
+      inChange(db, (tx) =>
+        allowsInChange(
+          { tx, schema, actor: { ...actor, userId }, ...(now ? { now } : {}) },
+          p,
+          contact.id,
+          'create',
+          [id('C1')],
+        ),
+      );
+    expect(await held(when(own), USER)).toBe(true);
+    expect(await held(when(own), newId())).toBe(false);
+    expect(await held(when(own), null)).toBe(false);
+    expect(await held(when(past), USER, () => new Date(Date.now() + 60_000))).toBe(true);
+    expect(await held(when(past), USER, () => new Date(0))).toBe(false);
+    // Without a clock, the real time.
+    expect(await held(when({ ...past, op: 'gte' }), USER)).toBe(false);
+  });
+
   it('sees the rows of its own transaction, inserted and changed', async () => {
     const p = policy({ create: num('lte', 10) });
     const [fine, refused] = [newId(), newId()];
