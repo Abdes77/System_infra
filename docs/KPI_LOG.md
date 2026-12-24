@@ -1758,3 +1758,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T06DS04 | KS2 | split of 2000000 records in 5.3 min; longest lock 21 ms | target met; 1001 tenants moved |
 | 2026-12-23 | T06DS04 | K3 | list p95 51.5 ms; total 667.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | T06DS04 | K3 vs base | branch median total 713.6 ms, base 706.6 ms (ratio 1.01); list p95 median 57.2 ms | not worse than a33e2fd5; 3 rounds each; absolute 1000 ms met |
+| 2026-12-23 | S083 | K4 | 1 failed of 5105; old session worked; jobs 1530 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 64 ms, p95 3173 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-23 | T06BS12 | KB1 | 30.75 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 192.6 s) |
+| 2026-12-23 | T06BS12 | KB2 | 100 % (473 of 473 cases pass) | target met; pnpm kpi:billing (whole run 192.6 s) |
+| 2026-12-23 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 192.6 s) |
+| 2026-12-23 | T06BS12 | KB-trial | card-less trial signup 0.16 s (signup.start, code, signup.verify, hand-off), provisioning 0.11 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-23 | T06DS03 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 1148508765, whole run 60.9 s |
+| 2026-12-23 | T06D | K5 | signup 6.38 s; provisioning 1.26 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | T06D | K6 | navigation p95 67.2 ms; shell 319.71 kB gzip | target met; visited p95 67.2 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | T06D | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 49 ms, p95 2399 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |

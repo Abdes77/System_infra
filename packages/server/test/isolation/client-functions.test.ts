@@ -481,6 +481,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'text[]': 'text[]',
       text: 'text',
       int: 'int4',
+      bigint: 'int8',
       jsonb: 'jsonb',
       timestamptz: 'timestamptz',
       boolean: 'bool',

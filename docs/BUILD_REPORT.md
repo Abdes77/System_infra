@@ -4583,6 +4583,11 @@ a33e2fd5):
 | test:e2e | all pass | | 190 passed, 0 failed, 0 skipped | pass |
 | verify | exit 0 | | 1,516 s, 57,804 tests passed, 48 skipped | pass |
 
+Closing run on the merge of main 869ea4c4 (head 4cfdbe97, 23 December 2026): `pnpm verify` exit 0 in 1,610 s, 62,483 tests
+passed, 48 skipped; `pnpm test:e2e` passed; K1, K2, K7, KB1 to KB3 and KM1-T06D at target; K5 6.38 s and K6 67.2 ms, so the
+slower readings above were the machine's. **K4 missed:** 1 of 5,105 requests failed (`autobuild/FINDINGS.md`, T06D-F4); a second
+reading on 24 December, same product code, lost 0 of 5,114. Both stay in `docs/KPI_LOG.md`; it is read again at the head of the lane.
+
 Open: the suite `kpi:k1:selftest` no longer fits its 300 s (`autobuild/FINDINGS.md`, T06D-F3; not
 caused by this track).
 
