@@ -6176,6 +6176,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS09b, chosen, the word of the file for an option the workspace lacks is looked for among the first 200 words of the column that begin as a missing word does; beyond them the new option has the spelling of the profile. It changes a label, never which rows get the option.
 - TIMPPS09b, chosen, the word `__proto__` alone as a choice that further columns decide is an issue (`unknown_option`) and counts as a lost combination, because `planSchema` keeps no such key: beside rows without a word it was dropped without one.
 - TIMPPS09b, kept, a choice that further columns decide makes a new option of an unknown own word whatever the `other` of the profile's field says: rule 3 of TIMPPS02b says so, and every profile we ship has `other: 'new'`.
+- TIMPPS09b review, chosen, a header of over 10,000 signs as written, blanks counted, is no name for the three functions: no group has it, the rules do not see it and it is open (`column_unmatched`). The readers keep the blanks of a header up to 100,000 signs, and a plan holds it as written: eight of them left no room for the fields of the other tables.
+- TIMPPS09b review, chosen, a cell of over 200 signs is no spelling of an option the workspace lacks: no option can have it as its label. The new option has the next spelling found, else the profile's.
 
 ## Final build, track TADL
 

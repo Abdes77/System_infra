@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T12:23:30Z",
   "runner": "01Mqro99SZDWfXDwid4Cu8oW",
   "lean": true,
-  "current": {
-    "id": "TIMPPS09b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b80a411c26524a9fe9a410bf5a21fc8d3ac202cb",
-    "issued": false,
-    "issued_at": "2026-12-24T00:06:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPPS01": {
       "status": "done",
@@ -130,8 +121,12 @@
       "review": "applied"
     },
     "TIMPPS09b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:09:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPPS10": {
       "status": "todo",
@@ -167,5 +162,6 @@
   ],
   "watchdog": "trig_01Vmxn8FATkPMLvUM4za5U18",
   "runner_started_at": "2026-12-22T12:23:33Z",
-  "taken_over_at": "2026-12-23T12:50:42Z"
+  "taken_over_at": "2026-12-23T12:50:42Z",
+  "reason": "merge main with both packages"
 }

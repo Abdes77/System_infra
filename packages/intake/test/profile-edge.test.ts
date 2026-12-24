@@ -341,6 +341,54 @@ describe('names', () => {
   });
 });
 
+describe('headers as long as a reader gives them', () => {
+  /** The readers cut a header at 100,000 signs and keep its blanks. */
+  const padded = (header: string) => header.padEnd(100_000);
+  const others = ['organisations', 'sales'];
+  const fieldsOf = (plan: IntakePlan) =>
+    others.map((source) => keysOf(plan, source).filter((key) => key !== 'person'));
+
+  it('edge: known headers padded to 100,000 signs take no room from the other tables', () => {
+    const whole = fieldsOf(run(ledgerProfile()).plan);
+    const optional = ledgerTables();
+    const [people] = optional as [SourceTable];
+    people.columns = people.columns.map((column, c) => (c < 3 ? column : padded(column)));
+    const some = run(ledgerProfile(), { tables: optional });
+    expect(keysOf(some.plan, 'people')).toEqual(['first_name', 'last_name']);
+    expect(openOf(some.open, 'people')).toEqual(
+      people.columns.slice(3).map((column) => `column_unmatched ${column}`),
+    );
+    expect(fieldsOf(some.plan)).toEqual(whole);
+
+    const all = ledgerTables();
+    const [first] = all as [SourceTable];
+    first.columns = first.columns.map(padded);
+    const none = run(ledgerProfile(), { tables: all });
+    expect(openOf(none.open, 'people')).toEqual(['type_unknown']);
+    expect(fieldsOf(none.plan)).toEqual(whole);
+  });
+
+  it('edge: unknown headers padded to 100,000 signs are asked for and take no room', () => {
+    const whole = fieldsOf(run(ledgerProfile()).plan);
+    const own = times(8, (n) => padded(`Shoe size ${n}`));
+    const tables = ledgerTables();
+    const [people] = tables as [SourceTable];
+    people.columns.push(...own);
+    people.rows = people.rows.map((row, r) => [...row, ...own.map((_, n) => `${30 + r + n}`)]);
+    // A table of the customer's own, which goes to the rules whole.
+    tables.push({
+      name: 'members',
+      columns: ['First name', 'Last name', 'Email', ...own],
+      rows: people.rows.map((row) => [row[1] ?? '', row[2] ?? '', row[3] ?? '', ...own]),
+    });
+    const { plan, open } = run(ledgerProfile(), { tables });
+    expect(fieldsOf(plan)).toEqual(whole);
+    const asked = own.map((column) => `column_unmatched ${column}`);
+    expect(openOf(open, 'people')).toEqual(expect.arrayContaining(asked));
+    expect(openOf(open, 'members')).toEqual(expect.arrayContaining(asked));
+  });
+});
+
 describe('profiles and workspaces that make no sense', () => {
   const linked = (id: string, to: string, sourceId?: string): RecordTable => ({
     id,
@@ -521,6 +569,36 @@ describe('profiles and workspaces that make no sense', () => {
   });
 });
 
+describe('an option the workspace no longer has', () => {
+  it('edge: cells of 100,000 signs are no spelling of it and cost no time', () => {
+    const targets = profileTargets().map((type) => ({
+      ...type,
+      fields: type.fields.map((one) => (one.key === 'stage' ? { ...one, options: [] } : one)),
+    }));
+    const long = times(500, (r) => [`s${r}`, 'x', `${LIGATURE.repeat(100_000)}${r}`]);
+    const table: SourceTable = {
+      name: 'sales',
+      columns: ['Sale ID', 'Title', 'Stage'],
+      rows: [...long, ['s', 'x', 'NEW'], ['t', 'x', `Won${'!'.repeat(300)}`]],
+    };
+    const profiles = detectColumns(table);
+    const match = matchProfile([table], [ledgerProfile()]);
+    if (!match) throw new Error('not recognised');
+    const start = performance.now();
+    const { plan } = planFromProfile(ledgerProfile(), match, [{ table, profiles }], targets, {
+      dictionary: DICTIONARY,
+      hints: HINTS,
+    });
+    expect(performance.now() - start).toBeLessThan(4_000); // before: 44 s
+    expect(fieldOf(plan, 'sales', 'stage')?.transform).toEqual(
+      choice({ new: { newOption: 'NEW' }, won: { newOption: 'won' } }),
+    );
+    // A longer spelling took the option out of the map, and its rows were without a stage.
+    const [row] = applied(plan, { ...table, rows: table.rows.slice(-1) });
+    expect(row?.values.stage).toEqual({ option: { newOption: 'won' } });
+  });
+});
+
 describe('a choice that further columns decide', () => {
   /** The rule read plainly: won, else lost, else the row's own word. */
   function meant([stage, won, closed]: (string | null)[]): OptionRef | null {
@@ -641,6 +719,12 @@ describe('a choice that further columns decide', () => {
     );
     expect(performance.now() - start).toBeLessThan(4_000); // before: three minutes
     expect(openOf(open, 'sales')).toEqual(['column_unmatched Stage', 'column_unmatched Is won']);
+    // Written out it would be longer than a text can be: `normalize` throws.
+    const one = sales([['New', LIGATURE.repeat(32_000_000), null]]);
+    expect(openOf(run(ledgerProfile(), { tables: [one] }).open, 'sales')).toEqual([
+      'column_unmatched Stage',
+      'column_unmatched Is won',
+    ]);
   });
 
   it('edge: 500 combinations up to the last byte of a plan are kept, one more of either is not', () => {

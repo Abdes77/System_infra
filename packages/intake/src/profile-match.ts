@@ -1,7 +1,7 @@
 // Which profile the tables of an upload belong to, and which table is which (design part 40, 14.3
 // and M15; rules C1 to C3). A wrong guess would load records into wrong fields, so doubt is no
 // answer. Pure: the answer depends on the arguments alone.
-import { normalizeName } from './headers.ts';
+import { MAX_NAME, normalizeName } from './headers.ts';
 import type { Profile, ProfileTable } from './profile.ts';
 
 export interface ProfileMatch {
@@ -12,11 +12,17 @@ export interface ProfileMatch {
   tables: { table: string; profileTable: string }[];
 }
 
+/**
+ * The normalized header. One that only blanks make longer than a name is none either: a plan holds
+ * a header as it is written, and a few of 100,000 signs would take the room of every other table.
+ */
+const nameOf = (header: string) => (header.length > MAX_NAME ? '' : normalizeName(header));
+
 /** The columns by their normalized header; of two that are equal the first. */
 function byNormalized(columns: readonly string[]): Map<string, string> {
   const headers = new Map<string, string>();
   for (const column of columns) {
-    const normalized = normalizeName(column);
+    const normalized = nameOf(column);
     if (!headers.has(normalized)) headers.set(normalized, column);
   }
   return headers;
@@ -175,7 +181,7 @@ export function matchProfile(
   const number = (column: string) => {
     let known = numberOfColumn.get(column);
     if (known === undefined) {
-      const normalized = normalizeName(column);
+      const normalized = nameOf(column);
       known = numberOf.get(normalized) ?? numberOf.size;
       numberOf.set(normalized, known);
       numberOfColumn.set(column, known);

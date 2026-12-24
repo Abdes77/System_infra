@@ -254,7 +254,8 @@ function writtenWords(
     const cell = cellText(row, at);
     for (const piece of separator === undefined ? [cell] : cell.split(separator)) {
       const text = piece.trim();
-      if (seen.has(text)) continue;
+      // What is too long for the label of an option is no spelling of one.
+      if (text.length > LIMITS.label || seen.has(text)) continue;
       seen.add(text);
       const first = text.charAt(0).toLowerCase();
       if (/^[a-z0-9]$/.test(first) && !beginnings.has(first)) continue;
@@ -375,6 +376,8 @@ function combined(
     if (key === '' || seen.has(combination)) continue;
     if (seen.size === MAX_COMBINATIONS) return null;
     seen.add(combination);
+    // First as it is: written out, the longest texts are longer than a text can be.
+    if (length + key.length > LIMITS.bytes) return null;
     length += key.normalize('NFKD').length;
     if (length > LIMITS.bytes) return null;
     // No plan holds the key `__proto__`: `planSchema` drops it.
@@ -651,7 +654,8 @@ function proposeUnknown(
   const { table, profiles, type, headers } = draft;
   const known = new Set(headers.values());
   const unknown = profiles.filter(
-    ({ name, kind }) => kind !== 'empty' && !known.has(name) && name !== '',
+    ({ name, kind }) =>
+      kind !== 'empty' && !known.has(name) && name !== '' && name.length <= MAX_NAME,
   );
   if (unknown.length === 0) return;
 
@@ -748,7 +752,11 @@ function proposeOthers(
 ): void {
   if (others.length === 0) return;
   const { plan, open } = proposePlan({
-    tables: [...others],
+    // A header too long for a name stays open here too: the plan would hold it as it is written.
+    tables: others.map(({ table, profiles }) => ({
+      table,
+      profiles: profiles.filter(({ name }) => name.length <= MAX_NAME),
+    })),
     targets: context.targets,
     dictionary,
     hints,
