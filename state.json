@@ -36,7 +36,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T14:26:22.187Z",
+   "beat": "2026-12-24T15:13:40.273Z",
    "slots": 12,
    "read": 371
   },
@@ -676,6 +676,14 @@
    "chain": "owner",
    "deploy": "nothing",
    "at": "2026-12-24T14:33:10.220Z"
+  },
+  {
+   "pr": 208,
+   "what": "T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off",
+   "branch": "claude/final-build-t15k",
+   "chain": "c",
+   "deploy": "tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only",
+   "at": "2026-12-24T15:13:40.273Z"
   }
  ],
  "laneHeadSince": "2026-12-24T09:03:14.345Z",

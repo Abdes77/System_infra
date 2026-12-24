@@ -397,6 +397,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 6. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
 7. Pull request 205, TIMPP, chain d. Deploy: nothing: no migration, no variable, no start-up check; lands after 204 (TIMPA), which it carries
 8. Pull request 207, The owner's order 372: new order of the groups, priority values only (documents and catalog, no code), chain owner. Deploy: nothing
+9. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
 
 ## Who builds what
 
@@ -481,7 +482,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 382; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 382; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T14:26Z, orders read 371 of 382; 12 places
+- c: last heard from 2026-12-24T15:13Z, orders read 371 of 382; 12 places
 - d: last heard from 2026-12-24T15:13Z, orders read 382 of 382; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 382; marked away until 2026-12-24T21:00Z; 20 places
 
