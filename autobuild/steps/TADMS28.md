@@ -78,3 +78,4 @@ Try it for three. A reviewer does not run the full `pnpm verify` (contract secti
 ## From steps that were built before
 
 - TADMS20b: in this repository's fast-check (5.0.1) `fc.assert` returns a promise: every property test awaits it.
+- TADMS05c (review): a model of "which accounts are open" must take the computed billing state, not the stored one.
