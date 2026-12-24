@@ -1,6 +1,6 @@
 # Track TLFC (part 39, the catalogue of businesses): handover
 
-Written 24 December 2026, 10:55 UTC, with TLFCS23 closed. Branch `claude/final-build-tlfc-d`, pull request 197.
+Written 24 December 2026, 20:00 UTC, with main 41cc376f6 merged. Branch `claude/final-build-tlfc-d`, pull request 197.
 
 ## Where it stands
 
@@ -10,12 +10,11 @@ Written 24 December 2026, 10:55 UTC, with TLFCS23 closed. Branch `claude/final-b
 
 ## What comes next
 
-1. TLFCS23 is closed; nothing is left to build.
-2. At "at the head, merge main": a real merge commit, no squash, no rebase. Lists to which both sides added keep both. Then, before any run: for every file that was in conflict read `git diff origin/main HEAD -- <file>` for lines REMOVED from main's side (order 250). `fingerprint` in `packages/server/test/isolation/world.ts` is main's, whole; TLFC never changed it (order 255).
-   Seen in a trial merge: conflicts in THIRD_PARTY.md, FABLE_OWED.md, kpi.json, DECISIONS.md, HUMAN_TODO.md, KPI_LOG.md, THREAT_MODEL.md, suites.json, package.json, pnpm-lock.yaml.
-   To look at after it: audit and schedule tests need the input `calendarBusy`; main's entries in the lists of limits, field types, restore kinds and connection uses; a fake that is closed gives the shared one back; the ids of the actions in `finder-catalogue.yml` against those of main's `ci.yml`; the number 3902 still free; the lint rule for promises nobody waits for.
-   K1 gets stricter with pull request 184 (order 338): `whole.ts` refuses a platform or auth table with a column `tenant_id`, `organization_id` or `reference_id` that `readFingerprint` does not read. TLFC's four tables (`finder_catalogues`, `finder_changes`, `finder_identity`, `finder_removals`) have none of the three, so no entry is expected.
-3. **Not run since TLFCS21, 22 and 23, so run after the merge:** `pnpm kpi:k1 --gate` (without `--gate` it exits 0 even when red), K2, K4, the whole `pnpm test:e2e`, `node tools/kpi/finder-catalogue.mjs --gate`, and a full `pnpm verify`. Push once. The chain that lands it merges when every job is green.
+1. Nothing is left to build. Main is merged twice: fe0b917db (dac0fdf77, reviewed: `TLFCmerge.review.md`, two repairs) and 41cc376f6 (0486455cc; conflicts only in FINDINGS, DECISIONS and kpi.json).
+2. On befc10767 (the first merge) GitHub's nine jobs were green, K1, K2 and K4 exit 0. On the second merge: typecheck, lint, check, both `--reviewed`, 9,543 tests of the files concerned and K1 `--gate` (0 leaks in 3,664 cases) exit 0; K2 and K4 were not repeated.
+3. The chain session lands it on nine green jobs with main unmoved. If main moves: merge once more (real merge commit, both sides of a list kept, read the lines removed from main's side, order 250), the same checks, K1 after a prune, push at its word.
+   K1 gets stricter with pull request 184 (order 338): TLFC's four tables have no `tenant_id`, `organization_id` or `reference_id`, so no entry is expected.
+4. Not run since the merges: `node tools/kpi/finder-catalogue.mjs --gate`.
 
 ## Deploy line of pull request 197
 

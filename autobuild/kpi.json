@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "3804 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
+    "detail": "3664 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
   },
   "K2": {
     "value": 100,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5101 requests (60/s over 85 s; A 582, B 4519; latency p50 17 ms, p95 230 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 3 open request(s) in 78 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows"
+    "detail": "0 failed of 5112 requests (60/s over 85 s; A 1710, B 3402; latency p50 2876 ms, p95 6779 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1083 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows; migrations held to step 4 and applied under load: platform/3900_finder_catalogues.sql, platform/3901_finder_changes.sql, platform/3902_finder_import_role.sql (release before: main at fe0b917db6ea)"
   },
   "K5": {
     "value": 7.86,
@@ -206,6 +206,18 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KLF13": {
+    "value": 412,
+    "target": "count and first page of a search: p95 <= 2000 ms, warm, 4 at once, every read of the store 40 ms",
+    "pass": true,
+    "detail": "p95 412 ms, p50 141 ms, slowest 483 ms over 300 searches, 4 at once; p95 by kind: city 419 ms (200), postal 412 ms (50), radius 379 ms (50); files read per search: 3.5 on average, at most 8; the first search with nothing in memory 358 ms; 11 first pages without a place; seed 3917. The catalogue is INVENTED (five small countries and one of 400,000 places, 241 squares, one city with 60,000 of them); the 40 ms of each read are ASSUMED, S3 was not measured; no target: index and parts of the size of the US (9,573 squares, 7 city parts, index 1.1 MiB, small squares, invented): p95 500 ms, p50 177 ms, slowest 512 ms over 20 searches, 2.4 files read per search, the first 247 ms; no target: 10 searches of 7 cities there, one in each city part, 8 files before the first square and so one square a page, one search at a time: count and first page p95 1035 ms, p50 835 ms, slowest 1035 ms, 7.9 files read; each later page p95 920 ms, p50 844 ms, slowest 921 ms, 8 files read; places with a website / a telephone number (release 2026-12-16.0, no target): SE 58.1% / 68.3%, FI 71.2% / 80.9%, NO 70.0% / 81.0%, FR 61.2% / 90.9%, IE 63.3% / 85.5%, GB 66.0% / 91.5%, US 71.9% / 87.0%, CA 66.9% / 88.8%"
+  },
+  "KLF13b": {
+    "value": 0,
+    "target": "an import killed 20 times: 0 files differ from an undisturbed run, 0 times in use or ready too early",
+    "pass": true,
+    "detail": "0 of 70 files differ after 20 kills with SIGKILL; 0 times in use or ready too early; the last run ended ready, its row the same; last point before each kill: marked 9, entry-removed 2, square-before 8, country 1; 0 runs ended before their signal and do not count; 1 unfinished .part files left behind; an undisturbed run took 2.1 s; seed 3917; invented release, folder in place of the bucket"
   },
   "KIMP2a": {
     "value": 100,

@@ -10996,6 +10996,13 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TIMPCO sixth merge (main 09b89123d: TIMPP, profiles of known exports; 24 December 2026): `docs/DECISIONS.md` and `docs/KPI_LOG.md` keep both sides, main's first. No code file and no frozen contract was in conflict.
 - TIMPCO, independent review of the fifth and sixth merge (24 December 2026): the same reviewer approved 999ad4f5e and c96ea7818 with the commits between them (same report, last section): no must, three notes. The readings promised at the second merge: K2, K3 and K6 were measured on the code of the fourth merge and stand in `autobuild/kpi.json` (K2 100 %, 23,830 cases); `docs/acceptance/suites.json` stays main's and was not measured again.
 
+## Keeper's repairs 1 (24 December 2026)
+
+- A test that calls `feed.expire()` calls it in a database of its own (`packages/db/test/feed-copy.ts`), never in the shared one: no retry and no lock can make a reader that does not know of it let go, and a longer lock timeout in the product would only hide the race. The retry `feed-lock.ts` is gone. The K1 files compare the function of every tenant database with the one they call, to the letter. Owners, grants and what else the catalog shows of what the call depends on are compared in every tenant database too, by a read of the catalog that no reader of the feed can hold up; the call is not made there, also not in a split run, because no moment without a reader can be guaranteed.
+- A test drops a scratch database with `dropDatabase` (`tools/db/lib.mjs`), which lets the process go on. What a file's hook tidies up does not decide the file's result: `scratchDatabases` waits 5 s at most, and a later run takes what a killed one left. No hook limit was raised.
+- CI's database image comes from Google's public mirror, pinned by digest. Amazon's, which order 291 gave as an example, limits by address and refused more than half of our requests.
+- The finding that a restore lets a record's version come back stays out of the suite, as a patch in `autobuild/wip`: the repository has no agreed way to commit a known open fault, and a red or skipped test is never committed.
+
 ## Final build, track TLFC
 
 Settled while planning (23 December 2026); the steps add their lines below as `- TLFCS<nn>: ...`.
@@ -11138,10 +11145,3 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - 2026-12-24 TLFCmerge: `finder-catalogue.yml` is the third workflow on the list of check `ci-workflow`, with a reviewed copy, a literal of every key and rules of its own. The workflow took the plain form the copies are read in (the cron value without quotes, `''` for the empty default, the version above each pinned action), so the parser of the test stays as it was.
 - 2026-12-24 TLFCmerge review: `erp_finder_import` gets no `EXECUTE` on `databases_list` and `database_endpoint` of main's registry: `docs/contracts/tenancy.md` 1.10 gives it three functions and nothing else. `packages/db/test/registry/grants.test.ts` asked for both from every new login role; it now names this role beside `erp_dispatch` and holds that both exist and may run neither.
 - 2026-12-24 TLFCmerge review: the `rules` part of the fleet tick evaluates eleven rules: five of T11D, the canary of TLFC and five of T11F. `packages/server-admin/test/lifecycle/alert-rules.test.ts` counted ten, before the two tracks met.
-
-## Keeper's repairs 1 (24 December 2026)
-
-- A test that calls `feed.expire()` calls it in a database of its own (`packages/db/test/feed-copy.ts`), never in the shared one: no retry and no lock can make a reader that does not know of it let go, and a longer lock timeout in the product would only hide the race. The retry `feed-lock.ts` is gone. The K1 files compare the function of every tenant database with the one they call, to the letter. Owners, grants and what else the catalog shows of what the call depends on are compared in every tenant database too, by a read of the catalog that no reader of the feed can hold up; the call is not made there, also not in a split run, because no moment without a reader can be guaranteed.
-- A test drops a scratch database with `dropDatabase` (`tools/db/lib.mjs`), which lets the process go on. What a file's hook tidies up does not decide the file's result: `scratchDatabases` waits 5 s at most, and a later run takes what a killed one left. No hook limit was raised.
-- CI's database image comes from Google's public mirror, pinned by digest. Amazon's, which order 291 gave as an example, limits by address and refused more than half of our requests.
-- The finding that a restore lets a record's version come back stays out of the suite, as a patch in `autobuild/wip`: the repository has no agreed way to commit a known open fault, and a red or skipped test is never committed.
