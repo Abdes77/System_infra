@@ -8845,3 +8845,10 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 - D11. No files are sent by this client.
 
 **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+
+## Org units in blocks (track TUI02)
+
+`BlockRuntime.orgUnits` carries `org.unitsList` (any member, feature `org.units`) to the blocks; it is absent without the feature or when the client has no `org`. `useUnits()` gives the units in tree order with depth and path in the reader's language, `hasUnits()` says whether there is a lookup; `unitOptions` and `searchUnits` (`packages/blocks/src/fields/units.ts`) are the pure functions behind them.
+
+- One query per tenant, key `['orgUnits', tenantId]`, serves every unit field on screen and is asked only when a component that uses the hook is drawn. It is fresh for 30 s and never polled (`packages/runtime/src/data/org-units.ts`). The device copy does not store it.
+- The lookup can go or come while a page is open. A component that shows both cases asks `hasUnits()` in its parent and draws a component of its own for each.

@@ -3,7 +3,7 @@
 // (fake-indexeddb). Timers are fake except `setImmediate`, which fake-indexeddb schedules with.
 import { QueryClient, type QueryKey } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { labelsKey, listKey, recordKey, totalsKey } from '../../src/data/keys.ts';
+import { labelsKey, listKey, orgUnitsKey, recordKey, totalsKey } from '../../src/data/keys.ts';
 import type { ListPage } from '../../src/data/optimistic.ts';
 import {
   DEVICE_INDEX_AAD,
@@ -247,6 +247,21 @@ describe('persistQueries: what is written', () => {
       expect((queryKey as unknown[]).includes('totals')).toBe(false);
     }
     expect(JSON.stringify(await stored())).not.toContain('987654321');
+  });
+
+  it('the units of the workspace are never written, whatever else is', async () => {
+    start();
+    await client.fetchQuery({
+      queryKey: orgUnitsKey(TENANT),
+      queryFn: async () => [{ id: 'unit-1', parentId: null, name: { en: MARKER }, version: 1 }],
+    });
+    await fetchRecord(DEAL, row(DEAL, 'deal-1'));
+    await flush();
+
+    expect(await storedKeys()).toEqual([keyText(recordKey(TENANT, DEAL, 'deal-1'))]);
+    const dump = JSON.stringify([await stored(), await rawRows(), calls.put]);
+    expect(dump).not.toContain(MARKER);
+    expect(dump).not.toContain('orgUnits');
   });
 
   it('writes me and config with null type, no items and the versions at the flush', async () => {

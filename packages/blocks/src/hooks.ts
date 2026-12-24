@@ -5,7 +5,7 @@ import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/
 import type { Plan } from '@erp/formula';
 import type { Expr, Scope as ExprScope } from '@erp/records/expr';
 import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import type {
   Action,
   EventPayload,
@@ -348,6 +348,34 @@ export interface PeopleLookup {
   useNames(ids: readonly string[]): Record<string, string>;
 }
 
+/** One org unit of the workspace, as the unit fields show it. */
+export interface UnitOption {
+  id: string;
+  /** The name by language. */
+  name: Record<string, string>;
+  /** The names from the top of the tree down to this unit's own, in the reader's language. */
+  path: string[];
+  /** How many units stand above it: 0 at the top. */
+  depth: number;
+  archived: boolean;
+}
+/** The units of the workspace in tree order, archived ones too (`org.unitsList`). */
+export interface UnitsState {
+  /** `error` only while there are no units to show: a failed re-read keeps the last ones. */
+  status: LoadStatus;
+  units: UnitOption[];
+  /** Asks again (after an error). */
+  refetch(): void;
+}
+/**
+ * The tenant's unit lookup; absent without the feature `org.units` or when the runtime's client
+ * cannot call `org.unitsList`.
+ */
+export interface UnitsLookup {
+  /** One request serves every component that calls it. */
+  useUnits(): UnitsState;
+}
+
 /** A member as a timeline names them. */
 export interface TimelinePerson {
   id: string;
@@ -600,6 +628,8 @@ export interface BlockRuntime {
   useMoney?(opts?: { rates?: boolean }): MoneyState;
   /** Members by name (mentions, the `user` field, pickers). */
   people?: PeopleLookup;
+  /** The units of the workspace (the `orgUnit` field); absent without the feature `org.units`. */
+  orgUnits?: UnitsLookup;
   /** Comments and activity of a record; absent without the feature `records.comments`. */
   timeline?: TimelineAccess;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
@@ -777,6 +807,30 @@ export function usePeopleNames(ids: readonly string[]): Record<string, string> {
 /** Whether the runtime can look people up (the picker of the `user` field needs it). */
 export function hasPeople(): boolean {
   return useBlockRuntime('hasPeople').people !== undefined;
+}
+const NO_UNITS: UnitsState = Object.freeze({
+  status: 'success',
+  units: [],
+  refetch: () => {},
+}) as UnitsState;
+
+/**
+ * The units of the workspace in tree order; empty when the runtime has no unit lookup. The lookup
+ * comes and goes with the feature `org.units` while blocks stay on screen, and a component must
+ * call the same hooks on every render. So one that was drawn with the lookup keeps calling it and
+ * gets no units once it is gone; one that was drawn without it gets units only when it is drawn
+ * anew: let the parent ask `hasUnits()` and draw a component of its own for each case.
+ */
+export function useUnits(): UnitsState {
+  const lookup = useBlockRuntime('useUnits').orgUnits;
+  const [first] = useState(lookup);
+  const called = first && (lookup ?? first);
+  const state = called ? called.useUnits() : NO_UNITS;
+  return lookup ? state : NO_UNITS;
+}
+/** Whether the runtime can look units up (the `orgUnit` field needs it). */
+export function hasUnits(): boolean {
+  return useBlockRuntime('hasUnits').orgUnits !== undefined;
 }
 /** What `useTimeline` gives: the loaded timeline, the writes, and whether the runtime has one. */
 export type TimelineHook = TimelineState & {

@@ -2,7 +2,8 @@
 // `BlockRuntimeContext` and implements `useRecords`, `useRecord`, `useTotals` and `useLabels` on
 // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
-// people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
+// people lookup (`usePeople`, `useNames`); with `org.unitsList` and the feature `org.units` the
+// unit lookup of `org-units.ts`; with `comments` in its client and the feature
 // `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
 // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
 // `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
@@ -34,6 +35,7 @@ import {
   type TimelineState,
   type TotalsQuery,
   type TotalsState,
+  type UnitsLookup,
   type ViewRecordsQuery,
   type ViewTotalsQuery,
 } from '@erp/blocks';
@@ -88,6 +90,7 @@ import {
   type Snapshot,
   snapshotType,
 } from './optimistic.ts';
+import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
 import {
   CURRENCIES_FEATURE,
@@ -129,6 +132,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   >;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
   people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
+  /**
+   * The org units (`org.unitsList`); with the feature `org.units` the runtime offers a unit
+   * lookup, a client without it offers none.
+   */
+  org?: OrgUnitsApi;
   /** Starts a button workflow (`workflows.start`); a client without it cannot run one. */
   workflows?: Pick<ContractRouterClient<TenantContract>['workflows'], 'start'>;
   /**
@@ -586,6 +594,16 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
 
 const peopleLookup: PeopleLookup = { usePeople: usePeopleImpl, useNames: useNamesImpl };
 
+// ---------- org units ----------
+
+/** One object for every provider; `features` may lose the key while a component still calls it. */
+const unitsLookup: UnitsLookup = {
+  useUnits() {
+    const { api, tenantId, features } = useData();
+    return useOrgUnits(api.org, tenantId, features.includes(ORG_UNITS_FEATURE));
+  },
+};
+
 // ---------- timeline ----------
 
 function useTimelineImpl(
@@ -1020,6 +1038,10 @@ function MeGate({
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
+  // The unit lookup exists for a tenant with `org.units` when the client can call `org.unitsList`;
+  // nothing is asked until a component calls `useUnits`.
+  const hasOrgUnits =
+    (features?.includes(ORG_UNITS_FEATURE) ?? false) && api.org?.unitsList !== undefined;
   // The timeline exists for a tenant with `records.comments` when the client can call `comments`.
   const comments = api.comments;
   const hasTimeline = (features?.includes('records.comments') ?? false) && comments !== undefined;
@@ -1080,6 +1102,7 @@ function MeGate({
             ...(views ? { views } : {}),
             ...(csv ? { csv } : {}),
             ...(hasPeopleList ? { people: peopleLookup } : {}),
+            ...(hasOrgUnits ? { orgUnits: unitsLookup } : {}),
             ...(timeline ? { timeline } : {}),
             ...(printer ? { print: printer } : {}),
             ...(reporter ? { reports: reporter } : {}),
@@ -1129,6 +1152,7 @@ function MeGate({
       hasChat,
       asker,
       hasPeopleList,
+      hasOrgUnits,
       timeline,
       printer,
       formulasAccess,

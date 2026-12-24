@@ -12,6 +12,7 @@ export {
 export { andExpr, bindScope, knownSort } from './blocks/list/query.ts';
 export * from './contract.ts';
 export * from './fields/index.ts';
+export { searchUnits, type UnitNode, unitOptions } from './fields/units.ts';
 export * from './hooks.ts';
 export * from './registry.ts';
 export { registerStandardBlocks } from './standard.ts';
