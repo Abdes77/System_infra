@@ -112,6 +112,25 @@ export const ENGINE_LIMITS: readonly LimitSpec[] = Object.freeze([
   engineLimit('tests_at_once_most', 'test.start', 'openTests', 100, 3),
 ]);
 
+const isNotTheAi = (who: unknown): boolean => who === 'staff' || who === 'kind' || who === 'watch';
+
+/**
+ * Whether `ENGINE_LIMITS` hold for the start or a new stage of a test: the engine watches it, and the AI wrote it
+ * down or moves it now. Said as who is let off: a kind that watches itself, and a test that neither was written
+ * nor is moved by the AI. An origin nobody knows is held to them.
+ */
+export function engineLimitsHold(input: {
+  watchedBy: 'engine' | 'kind';
+  /** Who wrote the test down, as it is stored. */
+  origin: Origin;
+  /** Who starts it or begins the stage. */
+  by: Origin;
+}): boolean {
+  const { watchedBy, origin, by } = input;
+  if (watchedBy === 'kind') return false;
+  return !(isNotTheAi(origin) && isNotTheAi(by));
+}
+
 /** The values with 2,000 (20 %) and 3 where staff wrote none. For the check of a start or a stage only, never for `limitsComplete`. */
 export function withEngineValues(limits: StaffLimits): StaffLimits {
   // A list that is not there would else become the defaults, which may be wider than what staff wrote.

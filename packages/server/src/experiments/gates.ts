@@ -3,7 +3,14 @@
 // reads in its own transaction (`GateRun`). A refusal is an answer, so the home writes nothing; what
 // cannot be read is thrown, and nothing starts either. There is no way round a gate, also not in a
 // software test.
-import { checkFacts, ENGINE_LIMITS, missingCodes, withEngineValues } from '@erp/experiment-rules';
+import {
+  checkFacts,
+  ENGINE_LIMITS,
+  engineLimitsHold,
+  heldTo,
+  missingCodes,
+  withEngineValues,
+} from '@erp/experiment-rules';
 import type { Goal, Json, Scope, Stage, TestVersion } from '@erp/experiments';
 import { canonicalJson } from '@erp/workflow';
 import type { By } from './by.ts';
@@ -87,7 +94,7 @@ function kindRefusal(kind: TestKind | undefined): Refused | null {
 
 /** Whether the engine's own two limits hold for the test: the AI wrote it down, or moves it now. */
 const isOfAi = ({ origin, watchedBy }: GateTest, by: By): boolean =>
-  watchedBy === 'engine' && (origin === 'ai' || by.origin === 'ai');
+  engineLimitsHold({ watchedBy, origin, by: by.origin });
 
 /** What one of the engine's own two limits says. */
 function engineRefusal(limits: Limits, act: string, facts: Record<string, number>): Refused | null {
@@ -126,7 +133,9 @@ async function versionRefusal(
       () => null,
     );
     if (!facts) return { ok: false, code: 'fact_missing', detail: { version: key } };
-    const answer = checkFacts(kind.limits, limits, USE, facts, key === 'a' ? 'skip' : { waived });
+    // The rules say which version is held to a limit without a value; the test runs once it starts.
+    const missing = heldTo({ state: 'running', winner: null, waived }, key);
+    const answer = checkFacts(kind.limits, limits, USE, facts, missing);
     if (!answer.ok) return { ok: false, code: answer.code, detail: { version: key } };
   }
   return null;

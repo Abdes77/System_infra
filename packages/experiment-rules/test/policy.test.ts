@@ -17,6 +17,7 @@ import {
   applyRefusal,
   checkFacts,
   ENGINE_LIMITS,
+  engineLimitsHold,
   heldTo,
   limitsComplete,
   missingCodes,
@@ -318,6 +319,44 @@ describe('ENGINE_LIMITS and withEngineValues', () => {
     for (const other of [undefined, null, 1, []]) {
       expect(() => withEngineValues(as({ rev: 1, values: other }))).toThrow(TypeError);
     }
+  });
+});
+
+describe('engineLimitsHold', () => {
+  const ORIGINS: readonly Origin[] = ['ai', 'kind', 'staff', 'watch'];
+
+  it('holds a test the engine watches when the AI wrote it down or moves it now, and no other', () => {
+    for (const origin of ORIGINS) {
+      for (const by of ORIGINS) {
+        const holds = engineLimitsHold({ watchedBy: 'engine', origin, by });
+        expect(holds, `${origin} by ${by}`).toBe(origin === 'ai' || by === 'ai');
+      }
+    }
+  });
+
+  it('holds no test of a kind that watches itself, whoever wrote or moves it', () => {
+    for (const origin of ORIGINS) {
+      for (const by of ORIGINS) {
+        expect(engineLimitsHold({ watchedBy: 'kind', origin, by })).toBe(false);
+      }
+    }
+  });
+
+  it('holds whatever it cannot read: only a known watcher or two known others are let off', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...junk, 'engine', 'kind'),
+        fc.constantFrom(...junk, ...ORIGINS),
+        fc.constantFrom(...junk, ...ORIGINS),
+        (watchedBy, origin, by) => {
+          const others: readonly unknown[] = ['kind', 'staff', 'watch'];
+          const isLetOff = watchedBy === 'kind' || (others.includes(origin) && others.includes(by));
+          const input = as<Parameters<typeof engineLimitsHold>[0]>({ watchedBy, origin, by });
+          expect(engineLimitsHold(input)).toBe(!isLetOff);
+        },
+      ),
+      SEED,
+    );
   });
 });
 

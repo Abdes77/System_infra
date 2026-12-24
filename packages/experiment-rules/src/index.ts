@@ -29,6 +29,7 @@ export { nextMove } from './move.ts';
 export {
   applyRefusal,
   ENGINE_LIMITS,
+  engineLimitsHold,
   heldTo,
   modeInForce,
   recheckEffect,

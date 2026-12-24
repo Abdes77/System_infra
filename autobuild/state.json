@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "016VpDmmoYh1MG3Pqa9udGgg",
   "lean": true,
-  "current": {
-    "id": "TAB3S07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3e220a52097112d90fbb7acca601705a640a60af",
-    "issued": false,
-    "issued_at": "2026-12-23T21:20:14Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB3S02a": {
       "status": "done",
@@ -96,8 +87,12 @@
       "review": "none"
     },
     "TAB3S07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:12:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB3S08a": {
       "status": "todo",
@@ -175,5 +170,5 @@
   ],
   "watchdog": "trig_01V74FcvLWnHNbPN43wxprXj",
   "runner_started_at": "2026-12-23T07:50:22Z",
-  "reason": "required review of TAB3S07: switch to fable"
+  "reason": "after the required review of TAB3S07: fable off, merge TAB1 064940c68"
 }

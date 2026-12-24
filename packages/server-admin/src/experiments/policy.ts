@@ -11,6 +11,7 @@ import {
   checkFacts,
   ENGINE_LIMITS,
   type FactValue,
+  heldTo,
   type Mode,
   missingCodes,
   type StaffLimits,
@@ -21,6 +22,7 @@ import {
   type By,
   ExperimentError,
   type Family,
+  isOpen,
   limitsOf,
   modeKeyOf,
   policyFrom,
@@ -244,8 +246,10 @@ async function versionsInUse(
   }
   for (const { subject, state, winner, versions } of tests) {
     for (const version of versions) {
-      const isWinner = state === 'watching' && version.key === winner;
-      if (version.key === 'a' || isWinner) found.push({ subject, version });
+      // In use are the versions the rules hold to no limit without a value.
+      const isInUse =
+        isOpen(state) && heldTo({ state, winner, waived: [] }, version.key) === 'skip';
+      if (isInUse) found.push({ subject, version });
     }
   }
   return found;
@@ -260,7 +264,9 @@ async function broken(
 ): Promise<{ subject: string; ref: string; code: string }[]> {
   const read = readerOn(tx);
   const engineActs = new Set(ENGINE_LIMITS.map(({ act }) => act));
-  const acts = kind.acts.filter((act) => !engineActs.has(act));
+  // Also an act the kind does not list but a limit names, `use` first of all: a value stops it too.
+  const named = new Set([...kind.acts, ...kind.limits.map(({ act }) => act)]);
+  const acts = [...named].filter((act) => !engineActs.has(act));
   const breaks = new Map<string, { subject: string; ref: string; code: string }>();
   for (const { subject, version } of inUse) {
     const name = JSON.stringify([subject, version.ref]);

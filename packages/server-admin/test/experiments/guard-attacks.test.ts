@@ -1157,3 +1157,27 @@ it('TAB3 attack 16: what was read of the company longer than 10 seconds ago give
   takes = 1_001;
   expect(given(await home.ask(test, visitorOf(test)))).toEqual(PAUSED);
 });
+
+// ---- found by the review ----
+
+it('TAB3 attack 17: a list that stops what is in use in the act `use` is refused, also when the kind does not name that act', async () => {
+  // Every version is given out, so `use` is an act of every kind; this one names only `charge`.
+  const kind = gateKind('platform', {
+    acts: ['charge'],
+    subjects: async () => ['plan'],
+    limits: [FLOOR, { ...FLOOR, code: 'charge_floor', act: 'charge' }],
+  });
+  // What is in use costs 900.
+  const stopped = await refusal(saveList(kind.key, { price_floor: 950 }));
+  expect([stopped.code, stopped.detail]).toEqual([
+    'in_use_breaks',
+    [{ subject: 'plan', ref: 'old', code: 'price_floor' }],
+  ]);
+  expect(await code(saveList(kind.key, { charge_floor: 950 }))).toBe('in_use_breaks');
+  // So signup goes on: nothing was saved, and what is in use is given.
+  const about = { kind: kind.key, subject: 'plan' };
+  expect(given(await homes.platform.ask(about, null))).toEqual(['a', null, 'no_test']);
+  await saveList(kind.key, { price_floor: 900, charge_floor: 900 });
+  newProcess();
+  expect(given(await homes.platform.ask(about, null))).toEqual(['a', null, 'no_test']);
+});
