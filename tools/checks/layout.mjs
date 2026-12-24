@@ -50,6 +50,7 @@ const expected = {
     'ads-wire-tiktok',
     'inbox-widget-client',
     'site',
+    'posts',
   ],
 };
 
