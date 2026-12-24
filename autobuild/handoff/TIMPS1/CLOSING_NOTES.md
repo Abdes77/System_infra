@@ -23,3 +23,4 @@ before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows
 - Verifies of S08: 3,194.3 s, 3,178.8 s (second run; the first had one red outside this track, `packages/records/test/rollup/store-answer.test.ts`, 5 s timeout, passes alone, cause not found), review 3,065.8 s.
 - S08's review repaired one fault: the 8 MB limit of a turn was an estimate, 38.5 MB were read in a skewed case. Left: a later turn may turn round a day/month order a person agreed to; it is then in `taken` and a screen should show it.
 - S08's attempts 1 and 2 failed on our own wrong `fences` check, not on the code.
+- Verify on merge 72e8e203a (main 41cc376f6): exit 0 in 3,085.3 s, 94,050 passed, 63 skipped.

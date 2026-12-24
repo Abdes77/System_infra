@@ -2149,6 +2149,14 @@
         "label": "Manage staff",
         "description": "Create and change staff roles and staff users."
       },
+      "advertising.read": {
+        "label": "Read advertising",
+        "description": "See manager accounts, advertising funds and fees."
+      },
+      "advertising.manage": {
+        "label": "Manage advertising",
+        "description": "Change how advertising and lead finding run."
+      },
       "totals.manage": {
         "label": "Manage pre-computed totals",
         "description": "Add, rebuild and switch on or off the pre-computed totals of a tenant."
