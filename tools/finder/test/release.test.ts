@@ -277,7 +277,8 @@ describe('the rows of a release', () => {
     ]);
     expect(places.map((p) => p.id)).toEqual(['a']);
     expect(report).toMatchObject({ rows: 7, kept: 1, dropped: { ...none, dataset: 6 } });
-    expect(Object.entries(report.unknownDatasets).sort()).toEqual([
+    // The most frequent first, whatever order the rows came in.
+    expect(Object.entries(report.unknownDatasets)).toEqual([
       ['(none)', 3],
       ["New 'one'", 2],
       ['__proto__', 1],
@@ -328,6 +329,25 @@ describe('the rows of a release', () => {
         'd Once',
       ]);
       expect(report).toMatchObject({ rows: 9, kept: 4, dropped: { ...none, twice: 5 } });
+    }
+  });
+
+  it('are of the folder that was named, whatever characters its name has', async () => {
+    const parent = newFolder('named');
+    // As a pattern the first is the folder `a`; as a column the last is the confidence of every row.
+    await writeParquet(join(parent, 'a'), [goodRow('other')]);
+    for (const name of ['[a]', '*', "it's", 'confidence=0.1']) {
+      const source = join(parent, name);
+      renameSync(await writeParquet(newFolder('rows'), [goodRow('own')]), source);
+      const { places, report } = await opened(source, ['SE'], async (release) => ({
+        places: (await squaresOf(release, 'SE')).flatMap((s) => s.places),
+        report: await release.report('SE'),
+      }));
+      expect(
+        places.map((p) => p.id),
+        name,
+      ).toEqual(['own']);
+      expect(report, name).toMatchObject({ rows: 1, kept: 1 });
     }
   });
 

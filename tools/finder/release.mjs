@@ -17,6 +17,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 import {
+  compareText,
   indexFileKey,
   MAX_ZOOM,
   squareFileKey,
@@ -51,7 +52,10 @@ import { cutSquares, packSquare, squareEntry, tileOf } from './squares.mjs';
 /** A file takes 11 to 20 s; one that has not answered after this long is interrupted. */
 export const FILE_TIME_MS = 10 * 60_000;
 export const FILE_TRIES = 3;
-/** An interrupt that falls between two statements is lost, so it is given again until it holds. */
+/**
+ * An interrupt that falls between two statements is lost, so it is given again until it holds. A read
+ * from a dead connection ends only after DuckDB's own tries: 4 to 7 minutes more, when it was tried.
+ */
 const INTERRUPT_AGAIN_MS = 1000;
 const LIST_TIME_MS = 60_000;
 const UNMAPPED_SHOWN = 50;
@@ -142,6 +146,13 @@ function tilesBeneath({ z, x, y }) {
 // ---------- the rows of a file ----------
 
 /**
+ * One file as SQL. DuckDB takes a path as a pattern (`[a]` would read the folder `a`) and a folder
+ * `name=value` as a column, which would stand in the place of the file's own.
+ */
+const fileSql = (file) =>
+  `read_parquet(${text(file.replace(/[*?[]/g, '[$&]'))}, hive_partitioning = false)`;
+
+/**
  * The rows of the wanted countries. Of a row without the confidence only what counts it is copied, so
  * that one reading of the file gives both. (NaN is above every number in SQL: `toPlace` drops it.)
  */
@@ -171,7 +182,7 @@ function copySql(file, countries, hasStatus) {
       ${Object.entries(fields)
         .map(([name, value]) => `case when ${confident} then ${value} end as "${name}"`)
         .join(',\n      ')}
-    from read_parquet(${text(file)})
+    from ${fileSql(file)}
     where addresses[1].country in (${countries.map(text).join(', ')})`;
 }
 
@@ -334,12 +345,12 @@ async function readFiles({ files, countries, reader, writer, ask, after, run, lo
   /** Copies one file into `raw`; gives the number of all its rows, or the columns it lacks. */
   const copy = async (file) => {
     const rowsOf = async (sql) => (await run(writer, sql)).getRowObjectsJS();
-    const found = await rowsOf(`describe select * from read_parquet(${text(file)})`);
+    const found = await rowsOf(`describe select * from ${fileSql(file)}`);
     const has = new Set(found.map((column) => column.column_name));
     const missing = REQUIRED.filter((name) => !has.has(name));
     if (missing.length > 0) return { missing };
     await run(writer, copySql(file, countries, has.has('operating_status')));
-    const [{ rows }] = await rowsOf(`select count(*) as rows from read_parquet(${text(file)})`);
+    const [{ rows }] = await rowsOf(`select count(*) as rows from ${fileSql(file)}`);
     return { missing, rows: Number(rows) };
   };
 
@@ -551,7 +562,10 @@ function answers({ release, totals, ask }) {
       rows,
       kept: Number(sums.kept),
       dropped,
-      unknownDatasets: Object.fromEntries(unknown),
+      // The rows come in the order of DuckDB's threads; the report does not.
+      unknownDatasets: Object.fromEntries(
+        [...unknown].sort((a, b) => b[1] - a[1] || compareText(a[0], b[0])),
+      ),
       unmapped: Object.fromEntries(unmapped.map((u) => [u.value, Number(u.places)])),
       withSite: Number(sums.sites),
       withPhone: Number(sums.phones),

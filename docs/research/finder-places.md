@@ -148,7 +148,7 @@ From `DESCRIBE` on the first file; the columns that are used were found in all 1
 | GB | 3,353,171 | 1,781 | 1 | 1 | 4 | 1,788 | 4.0 | 0.2 | 273.7 | 325.8 | 835,215 | 83.6 |
 | US | 16,733,769 | 9,573 | 1 | 1 | 7 | 9,583 | 4.0 | 1.2 | 1303.0 | 1660.8 | 68,883 | 412 |
 | CA | 1,623,218 | 2,512 | 1 | 1 | 2 | 2,517 | 4.0 | 0.3 | 128.7 | 152.4 | 33,731 | 48.6 |
-| All | 25,184,788 | 16,096 | 8 | 8 | 23 | 16,143 | 4.0 | | 1985.1 | 2461.7 | 2,697,317 | |
+| All | 25,184,788 | 16,096 | 8 | 8 | 23 | 16,143 | 4.0 | | 1985.1 | 2461.7 | 2,697,337 | |
 
 - **Within every bound.** Peak memory of the whole process, DuckDB included: 3.2 GiB (bound 6). Work folder: 3.8 GiB at most, looked at twice a
   second (bound 12). Largest file unpacked: 4,194,294 bytes (bound 4,194,304; lists are filled up to it on purpose). Reading took 13 minutes, all of it 24.
