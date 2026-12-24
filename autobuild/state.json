@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TUI17S19",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "3e7e1e7302ab3efc07a1bb1cca2d97e25c9a9cf5",
-    "issued": true,
-    "issued_at": "2026-12-24T16:28:33Z"
+    "issued": false,
+    "issued_at": "2026-12-24T16:28:33Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI17S01": {
