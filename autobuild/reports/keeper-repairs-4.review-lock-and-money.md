@@ -92,3 +92,37 @@ A2b was red twice in `export-delete.test.ts` at the 5 s test limit while the mac
 - The search for other money code in packages, apps, templates and tools. Nothing else in product code assumes two digits or asks `Intl` for them. The ads packages, the ledger and the e-invoice writer are given the digits by their caller.
 - The TUI08 branch.
 - Not run: `pnpm verify` as a whole, the slow suites, browser suites.
+
+## Second look, at a139fbdb7
+
+| Commit | Second verdict |
+| --- | --- |
+| A, lock order | PASS; A-2 stays open as K4-F5, and one small gap in a comment |
+| B, currency digits | PASS; K4-F6 stays open |
+
+**Run**
+
+- `node tools/checks/imports.mjs`: exit 0 (5395 files).
+- `test/trials` (with `lock-order.test.ts`) and `test/email-ops.test.ts`, together with 7 probes of mine: 44 of 44. `test/email` does not exist; the file is `test/email-ops.test.ts`. Runs used 2 workers and a 60 s test limit.
+- `tsc --noEmit` in `packages/server-admin` and biome on the touched folders: clean.
+- Faults, each alone and restored, against `lock-order.test.ts` and `email-ops.test.ts`. All six are red, each caught by the one case in `lock-order.test.ts` meant for it:
+
+| Fault | Result |
+| --- | --- |
+| A2 lock after the deletes of billing and overrides | red, `deadlock detected` |
+| A5b default strength `no key update` | red |
+| A6 preset without a lock | red |
+| A7 `setRetention` without a lock | red |
+| E1 `emailOps.pause` without a lock | red |
+| E2 `emailOps.resume` without a lock | red |
+
+- `emailOps.pause` and `resume` against `platform_api.email_tenant_pause`: no deadlock. With the function first (its row uncommitted), pause waits and answers 200; resume does not wait and answers 200. The other way round was played with the two locks taken by hand, with and without a stored row: both end well. Why: the function writes one row, and its foreign key check passes next to `no key update`.
+- A deletion against `email_tenant_pause`: no deadlock, the deletion succeeds. With no stored row the function fails with 23503, as the header says.
+
+**The texts**
+
+- Header of `tenant-lock.ts`: true. That a failed deletion is run again is true too (`lifecycle/tick.ts`, up to 5 attempts; read). One gap, low: the insert of a run in `restore/engine.ts:452` also takes no tenant lock first and is not named.
+- K4R3 and K4R4: true. Two limits: what Chromium 159 answers for RSD was again not checked, and the table test does not compare the 12 withdrawn codes.
+- K4-F5 and K4-F6: true as written. K4-F6 rightly says that Stripe's list has still to be checked.
+
+**Left**: K4-F5 (needs a migration), K4-F6 (check Stripe's list), the restore line in the header. B-5 (`currencyDigits(null)` throws) was not changed; no caller passes null. `pnpm verify` as a whole was not run by me.
