@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c)"
+    "detail": "0 failed of 5115 requests (60/s over 85 s; A 1343, B 3772; latency p50 2705 ms, p95 6266 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1365 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/4300_experiments.sql, platform/4302_experiments_staff_permissions.sql, platform/4303_experiments_functions.sql, platform/4304_experiments_repairs.sql, tenant/4301_tenant_experiments.sql, tenant/4305_tenant_experiments_repairs.sql (release before: main at dac7efae568f)"
   },
   "K5": {
     "value": 6.11,
@@ -198,13 +198,13 @@
     "value": 0,
     "target": "0 of 1,000,000 units change; at most 5 of 1,000 tests fail a chi-square at 0.001 (random shares, >= 5,000 units each)",
     "pass": true,
-    "detail": "0 of 1,000,000 units of 200 tests changed (318,776, 358,557, 322,667 drawn in the three stages; 353,427 would get another version if drawn anew), 0 of 10,000 asked through the database; 1 of 1,000 splits fail at 0.001 (at least 5,003 units each)"
+    "detail": "0 of 1,000,000 units of 200 tests changed (323,486, 354,008, 322,506 drawn in the three stages; 350,260 would get another version if drawn anew), 0 of 10,000 asked through the database; 2 of 1,000 splits fail at 0.001 (at least 5,021 units each)"
   },
   "KTB2": {
     "value": 0,
     "target": "0 lost, 0 doubled, 0 with two versions in 1,000 histories of two processes at once, >= 200 of them with a kill inside a call",
     "pass": true,
-    "detail": "0 lost, 0 doubled, 0 with two versions in 1,000 histories (0 broken); 40,153 acknowledged units compared, 83,655 answers, 24,940 units asked by both processes at the same moment, 3,718 visitors became persons, 2,017 new stages; 396 kills, one inside a call in 298 histories (4 units stored without an answer)"
+    "detail": "0 lost, 0 doubled, 0 with two versions in 1,000 histories (0 broken); 40,521 acknowledged units compared, 84,145 answers, 25,107 units asked by both processes at the same moment, 3,836 visitors became persons, 1,977 new stages; 394 kills, one inside a call in 299 histories (7 units stored without an answer)"
   },
   "KTB3": {
     "value": 1.0171,

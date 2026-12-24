@@ -127,8 +127,12 @@
       "review": "applied"
     },
     "TAB1S13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:47:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TAB1S08c": {
       "status": "done",
@@ -169,5 +173,5 @@
   ],
   "watchdog": "trig_012kL3smjorSjQSGsTPjNvrW",
   "runner_started_at": "2026-12-23T02:36:44Z",
-  "reason": "brief of S13"
+  "reason": "closing"
 }

@@ -34,6 +34,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
+| `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 
 ## 2. Dependency rules
 
@@ -51,6 +52,7 @@ ads-signals   -> (none)
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
+experiments   -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -65,6 +67,7 @@ runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model)
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print
               + tax (T15T), einvoice (T15X)
+              + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
@@ -7848,3 +7851,81 @@ page, day and open points of each member. Nothing imports the package yet.
 added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
 `/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
 `tools/ads/live-tiktok.mjs`.
+
+## Tests of everything (track TAB1)
+
+The engine for tests with real visitors, companies or cases (design part 43). No real kind of test
+uses it yet, there is no screen, and no page of the app asks it.
+
+**Words.** In code a test is an **experiment**. A **kind** is a sort of thing that can be tested,
+registered in code. A test is about one **subject**, and one test per kind and subject is open at a
+time. **Versions** `a` to `d` (`a` is what is in use at the start). A **unit** is who keeps a version.
+A **stage** is a stretch of time with fixed shares, in parts of 10,000. A **goal** is a figure with
+measure, direction and time; exactly one is `winner`.
+
+**Two homes, three places of code.** Tests about things of the platform are rows of schema `platform`;
+tests about a tenant's own things are rows of schema `tenant`. No SQL names tables of both.
+- `packages/experiments`: the deciding code, pure and without dependency.
+- `@erp/server/experiments` (`packages/server/src/experiments/`): kinds, gates, the moves, the tenant
+  home (every write through `commitChange`), units, reading open tests, the tenant's hourly job.
+- `packages/server-admin/src/experiments/` and `procedures/experiments.ts`: the platform home, the
+  fleet part `experiments`, the record of a look, the staff procedures `experiments.list`, `get`,
+  `events`, `create`, `start`, `setShares`, `stop` and `switch`.
+
+**States and moves.** `draft` -> `running` -> (`waits` ->) `watching` -> `ended`; `running` -> `ended`
+is always possible. Open means `running`, `waits` or `watching`. A move reads its row under a lock,
+writes by compare-and-set on `rev` and writes one event in the same transaction. A start needs the
+`rev` the caller saw; new shares and a stop take it optionally. Database guards fix what is tested
+after the start; events are only added; no app role deletes a test.
+
+**The draw** (`drawArm`): FNV-1a over the UTF-8 bytes of `<test id>:<stage>:<unit>`, then the
+MurmurHash3 finaliser, modulo 10,000; the versions take their parts in the order `a` to `d`. **It may
+never change**: another result would give the units of running tests another version, also between
+two processes during a deploy. Examples are pinned in `packages/experiments/test/draw-run.ts`.
+
+**Who got what.** The stored row wins over a later draw. `drawUnit` (platform, only the future guard
+`arm.ts` may import it) stores through `platform_api.experiment_unit_note`; the database's clock
+decides whether a test still takes units. When a visitor becomes a person, the person takes the
+visitor's row over and the visitor no longer counts. One gap: if both are noted at the very same
+moment, both can count, so a caller notes the visitor first and awaits it. `noteTenantUnits` notes a
+tenant's units inside the tenant's own change and answers what is stored.
+
+**Reading open tests.** `openTests` and `openTenantTests` keep a list for 10 seconds per process (for
+the platform and per tenant). Every list carries `readAt`, so a caller sees how old it is; a failed
+read answers the list before it. `fresh` answers a list whose read began after the call; callers share
+it and wait at most 1 second for another read.
+
+**Gates.** `startGate` and `stageGate` refuse every real kind (`no_guard`) until track TAB3 puts its
+limits there. Only a software test can open one.
+
+**Switches and feature key.** A tenant's own tests need `experiments.core` (starts off) to be created
+or started; staff can switch testing off for all, one kind or one tenant (`experiments.switch`,
+`platform_api.experiment_off`). Nothing asks the switch yet: the guard of TAB3 is to. A tenant that
+loses the feature, or is closed, has its open tests ended (`feature_off`) by the platform's tick.
+
+**Ticks.** Platform, fleet part `experiments`, under one lease: `closing`, `purge-units` (units of
+tests ended more than 30 days ago), `upkeep` (daily, tenants without the feature), `mend-index`
+(daily, index rows put right). Tenant, job `experiments.tenant-tick`, hourly: `resend-index`,
+`purge-units`. TAB2 adds due units and verdicts, TAB3 returns wanted and watch and confirm, each as a
+file and one line in `PLATFORM_TICK_STEPS` or `TENANT_TICK_STEPS`.
+
+**Staff looking at a tenant's test** leaves, before anything is shown, an audit row in the tenant
+(`experiments.staff_read`) with a notification `staff.read_tests` to its administrators (needs
+`notifications.inbox`), and a row in `platform.staff_audit`; once per staff member and UTC day. The
+list over all tenants reads `platform.experiment_index`, which holds ids and codes only, so it leaves
+no such record. Nobody who decides trusts an index row: the tenant's own rows are the truth.
+
+**The import rule.** Check `experiments-imports` lists who may import `@erp/server/experiments`; a
+procedure of a page is never added. The rule `experiment-units-only-guard` keeps `units.ts` to
+`arm.ts`, tests and `tools/kpi`.
+
+**Tables** (migrations 4300 to 4305): `tenant.experiments`, `experiment_units`, `experiment_events`
+(restore `keep`); `platform.experiments`, `experiment_units`, `experiment_events`; and
+`platform.experiment_switches` and `experiment_index`, which name a tenant (`keep`; `deleteTenant`
+removes their rows). The client role reaches platform tables only through the four functions
+`experiments_open`, `experiment_unit_note`, `experiment_index_put` and `experiment_off`.
+
+**Measurements** (`tools/kpi/experiments.mjs`, rows in `docs/KPI_LOG.md`): KTB1 an even draw and no
+unit changed; KTB2 no unit lost, doubled or with two versions, with processes killed; KTB3 normal
+pages cost nothing; KTB4 asking takes at most 10 ms at 10 million units. KTB4 is missed
+(`docs/BUILD_REPORT.md`).
