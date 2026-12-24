@@ -113,7 +113,8 @@ export function doorClient(options: {
 
   return {
     touch() {
-      if (!kept()) fresh();
+      // Never rejects: `ask` catches whatever fails and answers undefined (door-touch.test.ts).
+      if (!kept()) void fresh();
     },
     async send(values) {
       if (!globalThis.crypto?.subtle) return { state: 'plain' };
