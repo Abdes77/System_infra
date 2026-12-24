@@ -180,6 +180,51 @@ const escapeKey = async () => {
   await settle();
 };
 
+describe('one main action', () => {
+  const filled = () =>
+    [...host().querySelectorAll('button[data-variant="default"]')].map((b) => b.textContent);
+  const PORTAL_BUTTON = en.billing.page.portal as string;
+  const PAY = en.billing.page.continue as string;
+
+  it('a trial without a customer: "Continue to payment" and no payment page', async () => {
+    stub['billing.status'].mockResolvedValue({ ...trial(), portal: false });
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    await open();
+    expect(button(PORTAL_BUTTON)).toBeUndefined();
+    expect(filled()).toEqual([PAY]);
+  });
+
+  it('a subscription: "See what changes" is filled, the payment page is not', async () => {
+    stub['billing.status'].mockResolvedValue({ ...paid, portal: true });
+    await open();
+    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(filled()).toEqual([words.see]);
+  });
+
+  it('a payment overdue: the payment page is filled, "See what changes" is not', async () => {
+    const since = new Date(Date.now() - 2 * DAY).toISOString();
+    stub['billing.status'].mockResolvedValue({
+      ...paid,
+      state: 'past_due',
+      stage: 'past_due',
+      pastDueSince: since,
+      lockAt: new Date(Date.now() + 28 * DAY).toISOString(),
+      portal: true,
+    });
+    await open();
+    expect(see()).toBeDefined();
+    expect(filled()).toEqual([PORTAL_BUTTON]);
+  });
+
+  it('a subscription that ended: "Continue to payment" is filled, the payment page is not', async () => {
+    stub['billing.status'].mockResolvedValue({ ...paid, portal: true });
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    await open();
+    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(filled()).toEqual([PAY]);
+  });
+});
+
 describe('which case the page offers', () => {
   it('not the billing user: the plans are not asked for', async () => {
     stub['billing.status'].mockResolvedValue({ ...paid, billingUser: false, payer: null });

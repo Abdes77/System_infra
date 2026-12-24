@@ -73,6 +73,7 @@ export function ChangePlan({
   paysNow,
   paying,
   payProblem,
+  lesser,
   onPay,
   onEdit,
   seatsField,
@@ -87,6 +88,8 @@ export function ChangePlan({
   /** A payment page is being asked for, or the browser is on its way to it. */
   paying: boolean;
   payProblem: BillingProblem | undefined;
+  /** The page's main action is elsewhere: the button here is not filled. */
+  lesser: boolean;
   onPay: (planKey: string, seats: number) => void;
   /** The form changed: what was said about its old content goes. */
   onEdit: () => void;
@@ -432,6 +435,7 @@ export function ChangePlan({
           <Button
             ref={seeButton}
             type="submit"
+            variant={lesser ? 'outline' : 'default'}
             className="aria-disabled:opacity-50"
             aria-disabled={busy || undefined}
             aria-describedby={!subscribed && paysNow ? 'billing-pays-now' : undefined}

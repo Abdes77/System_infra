@@ -131,7 +131,11 @@ describe('a card-less trial pays from inside the workspace', () => {
   it('restricted trial → billing.checkout → Pay → webhook → active, without a new tenant or signup', async () => {
     const app = client(endedSession, ended.host);
     expect(await stateOf(ended.tenantId)).toBe('restricted');
-    expect((await app.call('billing.status')).data).toMatchObject({ state: 'restricted' });
+    // No payment customer yet: there is no payment page to offer.
+    expect((await app.call('billing.status')).data).toMatchObject({
+      state: 'restricted',
+      portal: false,
+    });
     const before = await madeFor(ended);
     expect(before).toEqual({ signups: 1, tenants: 1 });
 
@@ -170,6 +174,7 @@ describe('a card-less trial pays from inside the workspace', () => {
       plan: { key: plans.paid },
       seats: { limit: 1 },
       trialEndsAt: null,
+      portal: true,
     });
     // Nothing was marked paid or provisioned: the same tenant, the same one signup.
     expect(rig.paid).toEqual([]);
