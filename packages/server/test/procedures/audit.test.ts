@@ -10,6 +10,8 @@
 // an offline working set and nothing of a payment (TWS9S18), and nobody a count of records of a type
 // they cannot read, or can read only in part.
 import { createHash, randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft } from '@erp/config/server';
 import { type Actor, commitChange, uuid7Floor } from '@erp/db';
@@ -51,6 +53,8 @@ import {
 } from './support.ts';
 
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+/** The code of tenant payments (TWS9), whose audit rows only `customize` reads. */
+const PAYMENTS_SRC = new URL('../../src/tenant-payments/', import.meta.url).pathname;
 const BOOKING_START = bookingField(2);
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;
@@ -806,6 +810,17 @@ describe('audit.list: payments only `customize` reads', () => {
       { action: 'payments.revive', kind: 'payments', detail: { count: 7654321, stuck: 0 } },
       { action: 'payments.account_connect', kind: 'payment_account', detail: { state: 'limited' } },
     ];
+    // These are all the kinds the payments code writes rows of: a later one is added here too.
+    const written = readdirSync(PAYMENTS_SRC, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts'))
+      .flatMap((f) => [
+        ...readFileSync(join(PAYMENTS_SRC, f), 'utf8').matchAll(
+          /\bobject(?::| =) \{ kind: '(\w+)'/g,
+        ),
+      ])
+      .map((found) => found[1]);
+    expect(written.length).toBeGreaterThanOrEqual(15);
+    expect([...new Set(written)].sort()).toEqual(rows.map((r) => r.kind).sort());
     const ids = await seedRows(rows.map((r) => ({ table: 'tenant.audit_log_v2' as const, ...r })));
     const details = async (member: Member) => {
       const seen = await Promise.all(

@@ -9,7 +9,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { platformApi, registerPreCommitCheck } from '@erp/db';
+import { inspect } from 'node:util';
+import { DatabaseMismatchError, platformApi, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -607,6 +608,36 @@ describe('Stripe fails', () => {
     expect((await opened(p)).status).toBe(303);
   });
 
+  it('or the tenant may only be read for its move: Stripe makes one page, and the same one is used after it', async () => {
+    const t = await payingTenant(rig);
+    const p = await made(t);
+    const setState = (state: string | null) =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query('select hosting.set_state($1::uuid, $2::text, null)', [t.tenantId, state]),
+      );
+    await setState('read_only');
+    try {
+      // The row is read and Stripe is asked, then the page cannot be stored: twice.
+      for (const visitNo of [1, 2]) {
+        const { res } = await open(p.token, t.host);
+        expect(res.headers.get('retry-after'), `visit ${visitNo}`).toBe('30');
+        expect(await answerOf(res), `visit ${visitNo}`).toEqual(says('unavailable', 503, null));
+      }
+      expect(await stored(p)).toMatchObject({ session_id: null, alarm_code: null });
+      expect(await trace(p)).toEqual(NOTHING);
+    } finally {
+      await setState(null);
+    }
+    const [page] = pagesOf(p);
+    expect(await opened(p)).toEqual(to(page?.url));
+    expect(pagesOf(p)).toHaveLength(1);
+    expect(creates()).toHaveLength(3);
+    expect(new Set(creates().map((r) => r.body)).size).toBe(1);
+    expect(await trace(p)).toEqual(OPENED(p));
+    // A move is no failure: nothing of it is logged.
+    expect(logged.join('\n')).not.toContain('/api/pay/');
+  });
+
   it('or the database cannot be reached: 503 as everywhere, and the token stays inside', async () => {
     const p = await made(shop);
     const openCheckout = async () => {
@@ -617,6 +648,36 @@ describe('Stripe fails', () => {
     const { status, res } = await open(p.token, shop.host);
     expect(status).toBe(503);
     expect(await res.text()).not.toContain(p.token);
+    // What goes to the operators: the route by its pattern, the code of the failure, no token.
+    const reported: unknown[] = [];
+    const reporting = testApp({ reportError: (error) => void reported.push(error) });
+    const again = await reporting.fetch(new Request(`https://${shop.host}/api/pay/${p.token}`));
+    expect(again.status).toBe(503);
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toMatchObject({ code: 'ECONNREFUSED', syscall: 'connect' });
+    expect(inspect(reported[0])).toContain('/api/pay/:token: ');
+    expect(inspect(reported[0])).not.toContain(p.token);
+  });
+
+  it('or the database is not the one it was routed to: 500, reported, and the one line of database ids', async () => {
+    const p = await made(shop);
+    const openCheckout = async () => {
+      throw new DatabaseMismatchError('routed-db', 'own-db');
+    };
+    setPaymentProviderForTests({ openCheckout } as unknown as PaymentProvider);
+    const reported: unknown[] = [];
+    const reporting = testApp({ reportError: (error) => void reported.push(error) });
+    const res = await reporting.fetch(new Request(`https://${shop.host}/api/pay/${p.token}`));
+    expect(res.status).toBe(500);
+    expect(res.headers.get('retry-after')).toBeNull();
+    expect(await res.text()).not.toContain(p.token);
+    // As on every other route (docs/RUNBOOK.md, "What TENANT_MOVING and db.mismatch mean").
+    expect(logged.filter((line) => line.startsWith('db.'))).toEqual([
+      'db.mismatch {"routed":"routed-db","own":"own-db"}',
+    ]);
+    expect(reported).toHaveLength(1);
+    expect(inspect(reported[0])).toContain('/api/pay/:token: ');
+    expect(inspect(reported[0])).not.toContain(p.token);
   });
 
   it('or our database after it: the next opening gets the same page', async () => {

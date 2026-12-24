@@ -16,7 +16,7 @@ import { authSecret } from '../auth/instance.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
 import { clientIp } from '../middleware/client-ip.ts';
 import { fail } from '../middleware/errors.ts';
-import { hostingRefusal } from '../middleware/hosting.ts';
+import { hostingRefusal, logDatabaseMismatch } from '../middleware/hosting.ts';
 import { addressKey } from '../middleware/route-limiter.ts';
 import type { WindowRule } from '../sites/door/index.ts';
 import { openPayment, PAY_ROUTE } from '../tenant-payments/open.ts';
@@ -149,6 +149,9 @@ export const paymentsPayRoute: RouteModule = {
         const withoutToken = (text: string) =>
           isPayToken(token) ? text.replaceAll(token, ':token') : text;
         console.error(`${PAY_ROUTE}: request ${requestId}: ${withoutToken(scrubError(error))}`);
+        // A database that is not the one it was routed to: the line of its ids, as everywhere.
+        // The app cannot write it, because the error it gets has another name.
+        logDatabaseMismatch(error);
         // The app answers 500, or 503 for a lost database, and reports it.
         throw namedError(error, withoutToken);
       }

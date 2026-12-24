@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
@@ -10,9 +10,10 @@
     "attempt": 1,
     "base": "22443240ca403284853466d761ea0eae4629079f",
     "issued": false,
-    "issued_at": "2026-12-24T05:19:41Z",
+    "issued_at": "2026-12-24T06:56:37Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 2,
+    "built": "b8629ad02cc9137fcdda92cc6e41edef19590b35"
   },
   "steps": {
     "TWS9S01": {
@@ -221,11 +222,14 @@
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
   "runner_started_at": "2026-12-23T04:38:35Z",
   "last_failure": {
-    "id": "TWS9S10",
-    "phase": "build",
-    "attempt": 3,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS9S10.md) says:\nWritten by the orchestrating track session, not by a builder: no builder was started for this step and none of its suites has run. Its first two attempts were used up by the session's own merge and plan files, not by work on the step.\n\nThe step was issued by the gate of TWS9S09 before `main` was merged. The merged tree (3,648 commits of `main`) has to be proven first, by the new step TWS9S18, so that the acceptance measures the code that ships. The replan puts TWS9S18 before this step; the step itself stays as it is.",
-    "log": null,
-    "at": "2026-12-24T05:19:31Z"
-  }
+    "id": "TWS9S18",
+    "phase": "review",
+    "attempt": 1,
+    "review_try": 1,
+    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,kpi:k2,kpi:payments --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only kpi:k1,kpi:k2,kpi:payments --strict\n\nfail        240.2 s  kpi:k1\npass           88 s  kpi:k2\npass        213.8 s  kpi:payments\naccept: not passed: kpi:k1\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/TWS9S18.review.1.r1.log",
+    "no_report": false,
+    "at": "2026-12-24T07:49:29Z"
+  },
+  "reason": "Account pause of 24 December 2026, about 08:30 UTC (chain A); resumes on 29 December after 16:00 UTC"
 }

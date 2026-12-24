@@ -83,20 +83,20 @@
     "command": "pnpm kpi:k1",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 189.4,
-    "at": "2026-12-24T06:51:31.286Z",
+    "seconds": 229.7,
+    "at": "2026-12-24T07:53:42.071Z",
     "kpi": "K1",
-    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.9 s (closed 83, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-HGwsK4/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (3469 cases, 0 failed; tenant tables covered 126 of 126; tenant procedures covered 297 of 297; tenant jobs covered 69 of 69)"
+    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.0 s (closed 130, deleted 3 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-saLLeH/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (3469 cases, 0 failed; tenant tables covered 126 of 126; tenant procedures covered 297 of 297; tenant jobs covered 69 of 69)"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 63.9,
-    "at": "2026-12-24T06:52:35.167Z",
+    "seconds": 88,
+    "at": "2026-12-24T07:45:55.021Z",
     "kpi": "K2",
-    "tail": "migrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.9 s (closed 64, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC3 cases=154 hidden=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-MDUaH4/report.json\nK2: 100% (19895 of 19895 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 11594))"
+    "tail": "migrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.0 s (closed 45, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC3 cases=154 hidden=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-B6HcrD/report.json\nK2: 100% (19895 of 19895 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 11594))"
   },
   {
     "id": "kpi:k3",
@@ -790,9 +790,9 @@
     "command": "node tools/kpi/payments.mjs --only KWS20 --gate",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 180.6,
-    "at": "2026-12-24T06:55:35.737Z",
+    "seconds": 213.8,
+    "at": "2026-12-24T07:49:28.843Z",
     "kpi": "KWS20",
-    "tail": "     23 refund of what came back\n     28 a look overtaken by a later one\n     20 a look from before a refund stored after it\n      8 a look that failed between two others\n   1504 event in order\n    104 event swapped\n    474 event repeated\n    329 event late\n   1231 event lost\n    145 event of this payment with another tenant's account\n    145 event of this account with another tenant's payment\n     45 payment on another tenant's account that names ours\n     74 refund of another tenant's payment\n     51 opened after the feature was switched off\n      1 access taken away with a page open\n      1 access taken away while money is on its way\n      1 access taken away with a refund under way\nnever met: nothing\nKWS20: {\"paidWithoutEffect\":0,\"effectWithoutPayment\":0,\"foreignAccount\":0,\"refundedBeyond\":0,\"wrongState\":0}\nkpi:payments: recorded (180.5 s)"
+    "tail": "     33 refund of what came back\n     35 a look overtaken by a later one\n     27 a look from before a refund stored after it\n      8 a look that failed between two others\n   1464 event in order\n     99 event swapped\n    466 event repeated\n    313 event late\n   1253 event lost\n    152 event of this payment with another tenant's account\n    136 event of this account with another tenant's payment\n     45 payment on another tenant's account that names ours\n     64 refund of another tenant's payment\n     54 opened after the feature was switched off\n      1 access taken away with a page open\n      1 access taken away while money is on its way\n      1 access taken away with a refund under way\nnever met: nothing\nKWS20: {\"paidWithoutEffect\":0,\"effectWithoutPayment\":0,\"foreignAccount\":0,\"refundedBeyond\":0,\"wrongState\":0}\nkpi:payments: recorded (213.7 s)"
   }
 ]
