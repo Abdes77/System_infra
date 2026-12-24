@@ -1526,3 +1526,24 @@ it('no apply of a tenant names two tests, and none is left without its audit row
   expect(row?.applies).toBe(applied.length);
   expect(row?.tests).toBe(applied.length);
 });
+
+it('every content and detail of a tenant stands as a document, never as a text that holds one', async () => {
+  for (const [table, column, type] of [
+    ['experiments', 'versions', 'array'],
+    ['experiments', 'stages', 'array'],
+    ['experiments', 'goals', 'array'],
+    ['experiment_events', 'detail', 'object'],
+    ['experiment_applies', 'before', 'object'],
+    ['experiment_applies', 'after', 'object'],
+  ] as const) {
+    const types = await asTenantOwner<{ type: string }>(
+      t,
+      // The bare text `old` is what one kind here has in use: a value of its own, no document.
+      `select distinct jsonb_typeof(${column}) as type from tenant.${table}
+        where tenant_id = $1::uuid and ${column} is not null and ${column} <> '"old"'
+          and ${column} <> '"new"'`,
+      [t.tenantId],
+    );
+    expect(types, `${table}.${column}`).toEqual([{ type }]);
+  }
+});

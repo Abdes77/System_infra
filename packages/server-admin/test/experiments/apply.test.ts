@@ -1462,3 +1462,28 @@ describe('the figures', () => {
     expect(await verdictOfTest(db, one.id, new Date())).toEqual(WINS);
   });
 });
+
+it('every list, content and detail stands as a document, never as a text that holds one', async () => {
+  const typesOf = async (table: string, column: string, where: string, value: string[]) =>
+    (
+      await db.query<{ type: string }>(
+        `select distinct jsonb_typeof(${column}) as type from platform.${table}
+          where ${where} and ${column} is not null`,
+        [value],
+      )
+    ).map((row) => row.type);
+  const ofTests = 'id = any($1::uuid[])';
+  for (const column of ['versions', 'stages', 'goals']) {
+    expect(await typesOf('experiments', column, ofTests, tests), column).toEqual(['array']);
+  }
+  const ofKinds = 'kind = any($1::text[])';
+  for (const [table, column, where, value] of [
+    ['experiment_events', 'detail', 'test_id = any($1::uuid[])', tests],
+    ['experiment_applies', 'before', ofKinds, kinds],
+    ['experiment_applies', 'after', ofKinds, kinds],
+    ['experiment_kinds', 'limits', ofKinds, kinds],
+    ['experiment_limit_history', 'limits', ofKinds, kinds],
+  ] as const) {
+    expect(await typesOf(table, column, where, value), `${table}.${column}`).toEqual(['object']);
+  }
+});
