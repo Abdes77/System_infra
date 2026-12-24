@@ -10,6 +10,8 @@ const WORKER = fileURLToPath(new URL('./worker.ts', import.meta.url));
 const HEAP_MB = 448;
 /** What a worker does besides reading, such as making an input, takes far less. */
 const MOST_IDLE_MS = 60_000;
+/** What Node says before it ends itself. */
+const HEAP_IS_FULL = /heap out of memory|heap limit/i;
 
 export interface Reading extends End {
   n: number;
@@ -32,6 +34,7 @@ function run(what: string, from: number, to: number, killMs: number): Promise<Ru
     const result: Run = { ends: new Map(), late: new Map() };
     let started: number | undefined;
     let isKilled = false;
+    let isFull = false;
     let timer: NodeJS.Timeout | undefined;
     const killIn = (ms: number) => {
       clearTimeout(timer);
@@ -65,6 +68,13 @@ function run(what: string, from: number, to: number, killMs: number): Promise<Ru
     let errors = '';
     worker.stderr.setEncoding('utf8').on('data', (text: string) => {
       errors = (errors + text).slice(-20_000);
+      // Its heap is full, and that was the end of the read. The system may now write the memory of the
+      // process to a file, which takes seconds on GitHub's machines and is no time of the read.
+      if (!isKilled && !isFull && HEAP_IS_FULL.test(errors)) {
+        isFull = true;
+        clearTimeout(timer);
+        worker.kill('SIGKILL');
+      }
     });
 
     worker.on('error', reject);
@@ -72,11 +82,8 @@ function run(what: string, from: number, to: number, killMs: number): Promise<Ru
       clearTimeout(timer);
       if (started !== undefined) {
         // Node ends itself with SIGABRT when its heap is full; a SIGKILL not ours is the system's.
-        const isFull =
-          /heap out of memory|heap limit/i.test(errors) ||
-          signal === 'SIGABRT' ||
-          signal === 'SIGKILL';
-        const by = isKilled ? 'time' : isFull ? 'memory' : 'exception';
+        const isOutOfMemory = isFull || signal === 'SIGABRT' || signal === 'SIGKILL';
+        const by = isKilled ? 'time' : isOutOfMemory ? 'memory' : 'exception';
         result.died = { n: started, by, why: `the process ended by ${signal ?? `exit ${code}`}` };
       } else if (code !== 0 || !result.ends.size) {
         const why = isKilled ? 'did nothing for a minute' : `ended by ${signal ?? `exit ${code}`}`;
