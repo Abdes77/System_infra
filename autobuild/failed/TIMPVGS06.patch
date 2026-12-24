@@ -1,0 +1,764 @@
+diff --git a/packages/server/src/intake/sources/google-sheets-cells.ts b/packages/server/src/intake/sources/google-sheets-cells.ts
+new file mode 100644
+index 000000000..a87f96451
+--- /dev/null
++++ b/packages/server/src/intake/sources/google-sheets-cells.ts
+@@ -0,0 +1,327 @@
++// The pure part of the source `google_sheets` (step TIMPVGS06): a pasted link to an id, the header
++// of a tab, the columns with their types, and a cell of Google's answer to our text. No call is made
++// here and nothing throws: every value comes from outside. What is lost is counted, never guessed.
++import { isValidTimeZone, zonedInstant } from '@erp/scheduling';
++import { columnLetters, type SheetCell } from '../../connectors/types/google.ts';
++import { cellOf, cleanText, isoTime } from './cells.ts';
++import { SOURCE_LIMITS, type SourceField, type SourceNotice } from './define.ts';
++import type { Cell } from './table.ts';
++
++/** A row of a sheet as the connector gives it; `null` (or a hole) is an empty cell. */
++export type SheetRow = readonly (SheetCell | null)[];
++
++const rowOf = (row: unknown): SheetRow => (Array.isArray(row) ? (row as SheetRow) : []);
++
++/** A cell as it really is, or `null` for anything that is not a cell. */
++const objectCell = (cell: unknown): SheetCell | null =>
++  typeof cell === 'object' && cell !== null ? (cell as SheetCell) : null;
++
++const isError = (cell: SheetCell): cell is Extract<SheetCell, { e: unknown }> => 'e' in cell;
++
++/** Filled: a value that is not empty, or an error. */
++function isFilled(cell: unknown): boolean {
++  const known = objectCell(cell);
++  return known !== null && (isError(known) || cellOf(known.v) !== null);
++}
++
++// Links
++
++const BARE_ID = /^[A-Za-z0-9_-]{20,128}$/;
++const SHEET_LINK =
++  /^(?:https?:\/\/)?docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,128})(?:[/?#][\s\S]*)?$/;
++
++/** The id of the spreadsheet of a pasted link or a bare id, else `null`. */
++export function readLink(text: string): string | null {
++  if (typeof text !== 'string') return null;
++  const trimmed = text.trim();
++  if (BARE_ID.test(trimmed)) return trimmed;
++  return SHEET_LINK.exec(trimmed)?.[1] ?? null;
++}
++
++// The header
++
++/** The row that names the columns. `sure` is false when it has only one filled cell. */
++export function headerOf(rows: readonly SheetRow[]): { index: number; sure: boolean } | null {
++  if (!Array.isArray(rows)) return null;
++  let single: number | null = null;
++  for (let index = 0; index < rows.length; index += 1) {
++    const filled = rowOf(rows[index]).filter(isFilled).length;
++    if (filled >= 2) return { index, sure: true };
++    if (filled === 1) single ??= index;
++  }
++  return single === null ? null : { index: single, sure: false };
++}
++
++/** What the sheet shows in a header cell, trimmed; empty for none. */
++export function headerText(cell: SheetCell | null | undefined): string {
++  const known = objectCell(cell);
++  if (known === null || isError(known)) return '';
++  const shown = typeof known.f === 'string' ? known.f : (cellOf(known.v) ?? '');
++  return cleanText(shown).trim();
++}
++
++// Currency
++
++const CURRENCY_CODES: ReadonlySet<string> = new Set(Intl.supportedValuesOf('currency'));
++/** Signs that belong to one currency. */
++const OWN_SIGNS: readonly (readonly [string, string])[] = [
++  ['€', 'EUR'],
++  ['£', 'GBP'],
++  ['zł', 'PLN'],
++  ['₹', 'INR'],
++  ['₺', 'TRY'],
++  ['₴', 'UAH'],
++  ['₪', 'ILS'],
++  ['₩', 'KRW'],
++];
++/** A shared sign, told apart by the Windows language number Google writes behind it. */
++const SHARED_SIGNS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
++  kr: { '41D': 'SEK', '414': 'NOK', '814': 'NOK', '406': 'DKK', '40F': 'ISK' },
++  $: { '409': 'USD', '1009': 'CAD', C09: 'AUD', '1409': 'NZD', '80A': 'MXN' },
++  '¥': { '411': 'JPY', '804': 'CNY' },
++};
++/** `[$symbol-language]`. Neither part takes a bracket, so that the search stays linear. */
++const BRACKET = /\[\$([^\][-]*)(?:-([^\][]*))?\]/g;
++const QUOTED = /"([^"]*)"/g;
++const CODE = /(?<!\p{L})[A-Z]{3}(?!\p{L})/gu;
++
++/** The one value of a list whose entries all agree, else `null`. */
++const onlyOne = (values: readonly string[]): string | null =>
++  new Set(values).size === 1 ? (values[0] as string) : null;
++
++/** The ISO code of a currency cell, only where its pattern or shown form makes it clear. */
++export function currencyOf(pattern?: string, shown?: string): string | null {
++  const format = typeof pattern === 'string' ? pattern : '';
++  const text = typeof shown === 'string' ? shown : '';
++  const brackets = [...format.matchAll(BRACKET)];
++  const places = [
++    ...brackets.map((found) => found[1] ?? ''),
++    ...[...format.matchAll(QUOTED)].map((found) => found[1] ?? ''),
++    text,
++  ];
++  const codes = places
++    .flatMap((place) => place.match(CODE) ?? [])
++    .filter((code) => CURRENCY_CODES.has(code));
++  if (codes.length > 0) return onlyOne(codes);
++  const signs = OWN_SIGNS.filter(([sign]) => format.includes(sign) || text.includes(sign));
++  if (signs.length > 0) return onlyOne(signs.map(([, code]) => code));
++  const shared = brackets.flatMap(([, symbol = '', language = '']) => {
++    // Danish and Icelandic kroner are written `kr.`.
++    const sign = symbol.trim().replace(/^kr\.$/, 'kr');
++    if (!Object.hasOwn(SHARED_SIGNS, sign)) return [];
++    const known = SHARED_SIGNS[sign] as Readonly<Record<string, string>>;
++    const number = language.toUpperCase().replace(/^0+/, '');
++    return Object.hasOwn(known, number) ? [known[number] as string] : [];
++  });
++  return onlyOne(shared);
++}
++
++// Numbers, dates and times
++
++const DAY_SECONDS = 86_400;
++const DAY_MS = DAY_SECONDS * 1000;
++/** Days from 1899-12-30, the day 0 of a sheet, to 1970-01-01. */
++const EPOCH_DAY = 25_569;
++/** Days since 1970 of the first and the last day a date may be. */
++const FIRST_DAY = Date.parse('0001-01-01T00:00:00Z') / DAY_MS;
++const LAST_DAY = Date.parse('9999-12-31T00:00:00Z') / DAY_MS;
++
++/** `YYYY-MM-DDTHH:mm:ss` of seconds since 1970, a wall clock without a zone. */
++const wallClock = (seconds: number): string => new Date(seconds * 1000).toISOString().slice(0, 19);
++
++interface Made {
++  text: Cell;
++  notice?: 'time_cut' | 'time_zone_unknown';
++}
++
++/** `null` for a date outside the years 1 to 9999: the number stays. */
++function dateOf(serial: number): Made | null {
++  const days = Math.floor(serial);
++  const since1970 = days - EPOCH_DAY;
++  if (!(since1970 >= FIRST_DAY && since1970 <= LAST_DAY)) return null;
++  const text = wallClock(since1970 * DAY_SECONDS).slice(0, 10);
++  return serial === days ? { text } : { text, notice: 'time_cut' };
++}
++
++const CUSTOM_ZONE = /^GMT([+-])([01]\d|2[0-3]):([0-5]\d)$/;
++
++/** `null` for a local date outside 0001-01-02 to 9999-12-30, where a zone could leave the years. */
++function dateTimeOf(serial: number, zone: string): Made | null {
++  const seconds = Math.round(serial * DAY_SECONDS) - EPOCH_DAY * DAY_SECONDS;
++  const day = Math.floor(seconds / DAY_SECONDS);
++  if (!(day >= FIRST_DAY + 1 && day <= LAST_DAY - 1)) return null;
++  const local = wallClock(seconds);
++  const custom = typeof zone === 'string' ? CUSTOM_ZONE.exec(zone) : null;
++  if (custom !== null) {
++    const [, sign, hours, minutes] = custom;
++    const offset = (sign === '-' ? -1 : 1) * (Number(hours) * 3600 + Number(minutes) * 60);
++    return { text: isoTime(`${wallClock(seconds - offset)}Z`) };
++  }
++  if (typeof zone !== 'string' || !isValidTimeZone(zone)) {
++    return { text: local, notice: 'time_zone_unknown' };
++  }
++  // `zonedInstant` takes hours and minutes; the seconds are added to what it gives.
++  const minute = zonedInstant(local.slice(0, 10), local.slice(11, 16), zone);
++  const at = new Date(minute.getTime() + Number(local.slice(17, 19)) * 1000);
++  return { text: isoTime(at.toISOString()) };
++}
++
++/** A time of day; a number that is not one (a duration) is `null`. */
++function timeOfDay(serial: number): string | null {
++  if (!(serial >= 0 && serial < 1)) return null;
++  const seconds = Math.min(Math.round(serial * DAY_SECONDS), DAY_SECONDS - 1);
++  return wallClock(seconds).slice(11);
++}
++
++const SEPARATORS = /[ \u00a0\u2007\u202f\u2010\u2011()./-]/g;
++const DIGITS = /^\d+$/;
++
++/** The shown form of a number when the number would lose a leading zero or `+` of it. */
++function keptForm(n: number, shown: unknown): string | null {
++  if (typeof shown !== 'string') return null;
++  let digits = shown.replace(SEPARATORS, '');
++  const plus = digits.startsWith('+');
++  if (plus) digits = digits.slice(1);
++  if (!DIGITS.test(digits) || Number(digits) !== n || n === 0) return null;
++  return digits.startsWith('0') || (plus && digits.length >= 7) ? shown : null;
++}
++
++// Cells
++
++export interface CellText {
++  text: Cell;
++  /** Of a `CURRENCY` cell only; `null` when it is not clear. */
++  currency?: string | null;
++  notice?: 'error_cells' | 'loading_cells' | 'currency_not_read' | 'time_cut' | 'time_zone_unknown';
++}
++
++/** One cell as our text. `zone` is the time zone of the spreadsheet. */
++export function sheetCell(cell: SheetCell | null | undefined, zone: string): CellText {
++  const known = objectCell(cell);
++  if (known === null) return { text: null };
++  if (isError(known)) {
++    return { text: null, notice: known.e === 'LOADING' ? 'loading_cells' : 'error_cells' };
++  }
++  const { v } = known;
++  if (typeof v !== 'number' || !Number.isFinite(v)) return { text: cellOf(v) };
++  switch (known.t) {
++    case 'CURRENCY': {
++      const currency = currencyOf(known.p, known.f);
++      return currency === null
++        ? { text: cellOf(v), currency, notice: 'currency_not_read' }
++        : { text: cellOf(v), currency };
++    }
++    case 'PERCENT':
++      return { text: cellOf(v) };
++    case 'DATE':
++      return dateOf(v) ?? { text: cellOf(v) };
++    case 'DATE_TIME':
++      return dateTimeOf(v, zone) ?? { text: cellOf(v) };
++    case 'TIME':
++      return { text: cellOf(timeOfDay(v) ?? v) };
++    default:
++      return { text: cellOf(keptForm(v, known.f) ?? v) };
++  }
++}
++
++// Columns
++
++type FieldType = SourceField['type'];
++
++/** Longer text than this, or a line break, makes a column long text. */
++const SHORT_CHARS = 255;
++const EMAIL_CHARS = 254;
++/** No part of the domain holds a dot, so that the search stays linear. */
++const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
++const URL_TEXT = /^https?:\/\/\S+$/i;
++const LINE_BREAK = /[\r\n]/;
++const TEXT_TYPES: ReadonlySet<FieldType> = new Set(['text', 'longText', 'email', 'url']);
++
++/** The type of one value; `null` for a cell that says nothing about it (empty or an error). */
++function typeOf(cell: unknown): FieldType | null {
++  const known = objectCell(cell);
++  if (known === null || isError(known) || cellOf(known.v) === null) return null;
++  const { v } = known;
++  if (typeof v === 'boolean') return 'boolean';
++  if (typeof v === 'number') {
++    switch (known.t) {
++      case 'CURRENCY':
++        return 'money';
++      case 'PERCENT':
++        return 'number';
++      case 'DATE':
++        return dateOf(v) === null ? 'number' : 'date';
++      case 'DATE_TIME':
++        // Whether it is a date and time does not depend on the zone.
++        return dateTimeOf(v, 'UTC') === null ? 'number' : 'dateTime';
++      case 'TIME':
++        return timeOfDay(v) === null ? 'number' : 'text';
++      default:
++        return keptForm(v, known.f) === null ? 'number' : 'text';
++    }
++  }
++  const text = String(v);
++  if (text.length > SHORT_CHARS || LINE_BREAK.test(text)) return 'longText';
++  if (text.length <= EMAIL_CHARS && EMAIL.test(text)) return 'email';
++  return URL_TEXT.test(text) ? 'url' : 'text';
++}
++
++/** One type for the types found in a column. */
++function columnType(found: ReadonlySet<FieldType> | undefined): FieldType {
++  if (found === undefined) return 'text';
++  const types = [...found];
++  if (types.length === 1) return types[0] as FieldType;
++  // One long text among short ones makes the column long: a short type would not hold it.
++  return found.has('longText') && types.every((type) => TEXT_TYPES.has(type)) ? 'longText' : 'text';
++}
++
++const field = (key: string, label: string, type: FieldType, custom = true): SourceField => ({
++  key,
++  column: label,
++  label,
++  custom,
++  type,
++});
++
++/**
++ * The columns of a tab from its header row and the rows below it: one field per column of the sheet,
++ * a currency after each money column, the row number last.
++ */
++export function sheetFields(
++  header: SheetRow,
++  below: readonly SheetRow[],
++): { fields: SourceField[]; notices: SourceNotice[] } {
++  const head = rowOf(header);
++  let width = 0;
++  const found: (Set<FieldType> | undefined)[] = [];
++  head.forEach((cell, i) => {
++    if (isFilled(cell)) width = Math.max(width, i + 1);
++  });
++  for (const row of Array.isArray(below) ? below : []) {
++    rowOf(row).forEach((cell, i) => {
++      if (!isFilled(cell)) return;
++      width = Math.max(width, i + 1);
++      const type = typeOf(cell);
++      if (type === null) return;
++      found[i] ??= new Set();
++      found[i].add(type);
++    });
++  }
++  const fields: SourceField[] = [];
++  // One place is kept for the row number.
++  const room = SOURCE_LIMITS.fields - 1;
++  let taken = 0;
++  for (; taken < width; taken += 1) {
++    const type = columnType(found[taken]);
++    if (fields.length + (type === 'money' ? 2 : 1) > room) break;
++    const letters = columnLetters(taken + 1);
++    const label = headerText(head[taken]) || `column_${taken + 1}`;
++    fields.push(field(letters, label, type));
++    if (type === 'money') {
++      fields.push(field(`${letters}:currency`, `${label}_currency`, 'currency'));
++    }
++  }
++  fields.push(field('row_number', 'row_number', 'number', false));
++  const left = width - taken;
++  return { fields, notices: left > 0 ? [{ code: 'too_many_columns', count: left }] : [] };
++}
+diff --git a/packages/server/test/intake/sources/google-sheets-cells.test.ts b/packages/server/test/intake/sources/google-sheets-cells.test.ts
+new file mode 100644
+index 000000000..771cb68fc
+--- /dev/null
++++ b/packages/server/test/intake/sources/google-sheets-cells.test.ts
+@@ -0,0 +1,425 @@
++// The pure part of the source `google_sheets`, as tables. The expected values are written out by
++// hand; nothing here is computed by the code under test.
++import { describe, expect, it } from 'vitest';
++import type { SheetCell } from '../../../src/connectors/types/google.ts';
++import {
++  currencyOf,
++  headerOf,
++  headerText,
++  readLink,
++  sheetCell,
++  sheetFields,
++} from '../../../src/intake/sources/google-sheets-cells.ts';
++
++const ID = '1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123456789abcd';
++const STOCKHOLM = 'Europe/Stockholm';
++
++const text = (v: string): SheetCell => ({ v });
++const num = (v: number, f?: string, t?: string, p?: string): SheetCell => ({
++  v,
++  ...(f !== undefined && { f }),
++  ...(t !== undefined && { t }),
++  ...(p !== undefined && { p }),
++});
++/** Values no caller should pass, for "none throws on any input". */
++const ODD: unknown[] = [undefined, null, 0, 7n, {}, [], [null], 'x', Symbol('x')];
++/** Milliseconds one call takes. */
++const took = (run: () => unknown): number => {
++  const from = performance.now();
++  run();
++  return performance.now() - from;
++};
++
++describe('links', () => {
++  it.each([
++    ['a bare id', ID],
++    ['a bare id with spaces around', `  ${ID}\n`],
++    ['https', `https://docs.google.com/spreadsheets/d/${ID}`],
++    ['http', `http://docs.google.com/spreadsheets/d/${ID}/`],
++    ['no scheme', `docs.google.com/spreadsheets/d/${ID}`],
++    ['the edit page with a tab', `https://docs.google.com/spreadsheets/d/${ID}/edit#gid=12`],
++    ['a query', `https://docs.google.com/spreadsheets/d/${ID}?usp=sharing`],
++    ['a fragment', `https://docs.google.com/spreadsheets/d/${ID}#gid=0`],
++    ['a second account', `https://docs.google.com/spreadsheets/u/1/d/${ID}/edit`],
++  ])('takes %s', (_name, link) => {
++    expect(readLink(link)).toBe(ID);
++  });
++
++  it('takes an id of 20 and of 128 characters', () => {
++    expect(readLink('a'.repeat(20))).toBe('a'.repeat(20));
++    expect(readLink('a'.repeat(128))).toBe('a'.repeat(128));
++  });
++
++  it.each([
++    ['nothing', ''],
++    ['an id of 19 characters', 'a'.repeat(19)],
++    ['an id of 129 characters', 'a'.repeat(129)],
++    ['an id of 129 characters in a link', `docs.google.com/spreadsheets/d/${'a'.repeat(129)}`],
++    ['a published sheet', `https://docs.google.com/spreadsheets/d/e/2PACX-${ID}/pubhtml`],
++    ['a Drive link', `https://drive.google.com/file/d/${ID}/view`],
++    ['a Drive open link', `https://drive.google.com/open?id=${ID}`],
++    ['a document', `https://docs.google.com/document/d/${ID}`],
++    ['another host', `https://example.com/spreadsheets/d/${ID}`],
++    ['a user name in the address', `https://docs.google.com@evil.example/spreadsheets/d/${ID}`],
++    ['a user name before the host', `https://me@docs.google.com/spreadsheets/d/${ID}`],
++    ['a longer host', `https://docs.google.com.evil.example/spreadsheets/d/${ID}`],
++    ['a look-alike host', `https://docs.g00gle.com/spreadsheets/d/${ID}`],
++    ['a host that ends alike', `https://evildocs.google.com/spreadsheets/d/${ID}`],
++    ['the link in another', `https://example.com/?u=https://docs.google.com/spreadsheets/d/${ID}`],
++    ['another scheme', `ftp://docs.google.com/spreadsheets/d/${ID}`],
++    ['text after the id', `docs.google.com/spreadsheets/d/${ID} and more`],
++  ])('refuses %s', (_name, link) => {
++    expect(readLink(link)).toBeNull();
++  });
++
++  it('never throws and is quick on long text', () => {
++    for (const odd of ODD.filter((one) => one !== 'x')) {
++      expect(readLink(odd as string)).toBeNull();
++    }
++    for (const long of [
++      'a'.repeat(100_000),
++      `docs.google.com/spreadsheets/u/${'1'.repeat(100_000)}`,
++      `docs.google.com/spreadsheets/d/${ID}/${'\n'.repeat(100_000)}`,
++    ]) {
++      expect(took(() => readLink(long))).toBeLessThan(50);
++    }
++  });
++});
++
++describe('header', () => {
++  const two = [text('Namn'), text('E-post')];
++
++  it.each([
++    ['the first row', [two, [text('a'), text('b')]], { index: 0, sure: true }],
++    ['a row below a title', [[text('Kunder')], [], two], { index: 2, sure: true }],
++    ['a row with an error and a value', [[{ e: 'N_A' }, num(0)]], { index: 0, sure: true }],
++    ['false and 0', [[{ v: false }, num(0)]], { index: 0, sure: true }],
++    ['the only column', [[null], [text('Namn')], [text('Anna')]], { index: 1, sure: false }],
++    ['empty text is not filled', [[text(''), text('')], [text('a')]], { index: 1, sure: false }],
++    ['no filled cell', [[], [null, text('')]], null],
++    ['no rows', [], null],
++  ])('finds %s', (_name, rows, expected) => {
++    expect(headerOf(rows as (SheetCell | null)[][])).toEqual(expected);
++  });
++
++  it.each([
++    ['the shown form', num(5, ' 5 kr '), '5 kr'],
++    ['text without a shown form', text('  Namn '), 'Namn'],
++    ['a number without a shown form', num(2026), '2026'],
++    ['a boolean', { v: true }, 'true'],
++    ['text to be cleaned', { v: 'x', f: 'Na\u0000mn' }, 'Namn'],
++    ['an error', { e: 'REF' }, ''],
++    ['nothing', null, ''],
++  ])('reads %s', (_name, cell, expected) => {
++    expect(headerText(cell as SheetCell | null)).toBe(expected);
++  });
++
++  it('never throws', () => {
++    for (const odd of ODD) {
++      expect(() => headerOf(odd as never)).not.toThrow();
++      expect(() => headerText(odd as never)).not.toThrow();
++    }
++  });
++});
++
++describe('fields', () => {
++  const rowNumber = {
++    key: 'row_number',
++    column: 'row_number',
++    label: 'row_number',
++    custom: false,
++    type: 'number',
++  };
++  const custom = (key: string, label: string, type: string) => ({
++    key,
++    column: label,
++    label,
++    custom: true,
++    type,
++  });
++
++  it('gives one field per column, a currency after money and the row number last', () => {
++    const header = [text('Namn'), text('Belopp'), null, text('Namn')];
++    const below = [
++      [text('Anna'), num(10, '10 kr', 'CURRENCY', '[$kr-41D]'), null, text('b'), text('x')],
++    ];
++    expect(sheetFields(header, below)).toEqual({
++      fields: [
++        custom('A', 'Namn', 'text'),
++        custom('B', 'Belopp', 'money'),
++        custom('B:currency', 'Belopp_currency', 'currency'),
++        custom('C', 'column_3', 'text'),
++        custom('D', 'Namn', 'text'),
++        custom('E', 'column_5', 'text'),
++        rowNumber,
++      ],
++      notices: [],
++    });
++  });
++
++  it.each([
++    ['booleans', [{ v: true }, { v: false }], 'boolean'],
++    ['dates', [num(46_083, '', 'DATE'), num(-30, '', 'DATE')], 'date'],
++    ['dates and times', [num(46_083.5, '', 'DATE_TIME')], 'dateTime'],
++    ['money', [num(1, '', 'CURRENCY')], 'money'],
++    ['numbers', [num(1), num(0.25, '25 %', 'PERCENT'), num(2.5, '', 'TIME')], 'number'],
++    ['a date outside the years', [num(1e9, '', 'DATE')], 'number'],
++    ['times of day', [num(0.375, '09:00', 'TIME')], 'text'],
++    ['e-mail addresses', [text('a@example.com'), text('b.c@d.example.se')], 'email'],
++    ['addresses', [text('https://example.com/a'), text('HTTP://example.com')], 'url'],
++    ['text of 255 characters', [text('a'.repeat(255))], 'text'],
++    ['text of 256 characters', [text('a'.repeat(256))], 'longText'],
++    ['a line break', [text('a\nb')], 'longText'],
++    ['one long text among short ones', [text('a'), text('a\r\nb')], 'longText'],
++    ['long text and a number', [text('a\nb'), num(1)], 'text'],
++    ['phone numbers', [text('08-465 004 00')], 'text'],
++    ['a number that keeps its shown form', [num(701_234_567, '0701234567')], 'text'],
++    ['a shown form among numbers', [num(701_234_567, '0701234567'), num(5)], 'text'],
++    ['a mix', [num(1), text('a')], 'text'],
++    ['dates and numbers', [num(46_083, '', 'DATE'), num(1)], 'text'],
++    ['errors among numbers', [{ e: 'N_A' }, num(1)], 'number'],
++    ['errors only', [{ e: 'LOADING' }], 'text'],
++    ['no cell', [null, text('')], 'text'],
++  ])('types %s', (_name, cells, type) => {
++    const { fields } = sheetFields(
++      [text('K')],
++      (cells as (SheetCell | null)[]).map((cell) => [cell]),
++    );
++    expect(fields[0]?.type).toBe(type);
++  });
++
++  it('takes the width from the header and the rows, not from empty cells', () => {
++    const { fields } = sheetFields([text('a'), null, text('')], [[null, null, null, text('')]]);
++    expect(fields.map((one) => one.key)).toEqual(['A', 'row_number']);
++  });
++
++  it('gives only the row number for an empty tab', () => {
++    expect(sheetFields([], [])).toEqual({ fields: [rowNumber], notices: [] });
++  });
++
++  it('keeps at most 500 fields and counts the columns left out', () => {
++    const header = Array.from({ length: 502 }, (_, i) => text(`h${i}`));
++    const { fields, notices } = sheetFields(header, []);
++    expect(fields).toHaveLength(500);
++    expect(fields[498]?.key).toBe('SE');
++    expect(fields[499]?.key).toBe('row_number');
++    expect(notices).toEqual([{ code: 'too_many_columns', count: 3 }]);
++  });
++
++  it('never parts a money column from its currency', () => {
++    const header = Array.from({ length: 500 }, (_, i) => text(`h${i}`));
++    const row: (SheetCell | null)[] = [];
++    row[498] = num(1, '', 'CURRENCY');
++    const { fields, notices } = sheetFields(header, [row]);
++    expect(fields).toHaveLength(499);
++    expect(fields[497]?.key).toBe('SD');
++    expect(notices).toEqual([{ code: 'too_many_columns', count: 2 }]);
++  });
++
++  it('never throws and types long text quickly', () => {
++    for (const odd of ODD) {
++      expect(() => sheetFields(odd as never, odd as never)).not.toThrow();
++      expect(() => sheetFields([odd as never], [[odd as never]])).not.toThrow();
++    }
++    for (const long of [
++      `a@${'a.'.repeat(50_000)} `,
++      `${'@'.repeat(100_000)}`,
++      `https://${'a'.repeat(100_000)} b`,
++      ' '.repeat(100_000),
++    ]) {
++      expect(took(() => sheetFields([text('K')], [[text(long)]]))).toBeLessThan(50);
++    }
++  });
++});
++
++describe('cells', () => {
++  it.each<[string, SheetCell | null, object]>([
++    ['text', text(' Anna '), { text: ' Anna ' }],
++    ['empty text', text(''), { text: null }],
++    ['no cell', null, { text: null }],
++    ['true', { v: true, f: 'SANT' }, { text: 'true' }],
++    ['false', { v: false, f: 'FALSKT' }, { text: 'false' }],
++    ['an error', { e: 'N_A' }, { text: null, notice: 'error_cells' }],
++    ['a cell still loading', { e: 'LOADING' }, { text: null, notice: 'loading_cells' }],
++    [
++      'money',
++      num(1250.5, '1 250,50 kr', 'CURRENCY', '#,##0.00 [$kr-41D]'),
++      { text: '1250.5', currency: 'SEK' },
++    ],
++    [
++      'money of no clear currency',
++      num(1023, '1 023,00 kr', 'CURRENCY', '#,##0.00 "kr"'),
++      { text: '1023', currency: null, notice: 'currency_not_read' },
++    ],
++    ['25 %', num(0.25, '25 %', 'PERCENT', '0%'), { text: '0.25' }],
++    ['a number', num(1250, '1.250', 'NUMBER', '#,##0'), { text: '1250' }],
++    ['a small number', num(1e-7), { text: '0.0000001' }],
++    ['a time of day', num(0.375, '09:00', 'TIME'), { text: '09:00:00' }],
++    ['midnight', num(0, '00:00', 'TIME'), { text: '00:00:00' }],
++    ['a duration', num(1.5, '36:00', 'TIME'), { text: '1.5' }],
++    ['a negative time', num(-0.5, '', 'TIME'), { text: '-0.5' }],
++    ['text in a currency column', { v: 'n/a', t: 'CURRENCY' }, { text: 'n/a' }],
++  ])('writes %s', (_name, cell, expected) => {
++    expect(sheetCell(cell, STOCKHOLM)).toEqual(expected);
++  });
++
++  it('never throws', () => {
++    for (const odd of ODD) {
++      expect(() => sheetCell(odd as never, odd as never)).not.toThrow();
++      expect(() => sheetCell({ v: 1.5, t: 'DATE_TIME' }, odd as never)).not.toThrow();
++      expect(() => sheetCell({ v: odd as never }, STOCKHOLM)).not.toThrow();
++    }
++    for (const v of [Number.NaN, Number.POSITIVE_INFINITY, 1e300, -1e300]) {
++      for (const t of ['DATE', 'DATE_TIME', 'TIME']) {
++        expect(() => sheetCell({ v, t }, STOCKHOLM)).not.toThrow();
++      }
++    }
++  });
++});
++
++describe('dates and zones', () => {
++  it.each([
++    ['a date', 46_083, { text: '2026-03-02' }],
++    ['day 0', 0, { text: '1899-12-30' }],
++    ['day 1', 1, { text: '1899-12-31' }],
++    ['day 60', 60, { text: '1900-02-28' }],
++    ['a negative day', -30, { text: '1899-11-30' }],
++    ['a hidden time', 46_083.25, { text: '2026-03-02', notice: 'time_cut' }],
++    ['23:59:59.7', 46_083.999996528, { text: '2026-03-02', notice: 'time_cut' }],
++    ['the first day', -693_593, { text: '0001-01-01' }],
++    ['the last day', 2_958_465, { text: '9999-12-31' }],
++    ['the day before year 1', -693_594, { text: '-693594' }],
++    ['the day after 9999', 2_958_466, { text: '2958466' }],
++  ])('reads %s', (_name, serial, expected) => {
++    expect(sheetCell({ v: serial, t: 'DATE' }, STOCKHOLM)).toEqual(expected);
++  });
++
++  it.each([
++    ['winter time', 46_083.5625, STOCKHOLM, '2026-03-02T12:30:00.000Z'],
++    ['summer time', 46_204.5, STOCKHOLM, '2026-07-01T10:00:00.000Z'],
++    ['seconds', 46_083.521354167, STOCKHOLM, '2026-03-02T11:30:45.000Z'],
++    ['23:59:59.7', 46_083.999996528, STOCKHOLM, '2026-03-02T23:00:00.000Z'],
++    ['a skipped hour', 46_110.104166667, STOCKHOLM, '2026-03-29T01:30:00.000Z'],
++    ['an hour that comes twice', 46_320.104166667, STOCKHOLM, '2026-10-25T00:30:00.000Z'],
++    ['a custom zone behind', 46_083.5625, 'GMT-07:00', '2026-03-02T20:30:00.000Z'],
++    ['a custom zone ahead', 46_083.5625, 'GMT+05:30', '2026-03-02T08:00:00.000Z'],
++    ['day 0', 0, 'UTC', '1899-12-30T00:00:00.000Z'],
++    ['the first day', -693_592, 'UTC', '0001-01-02T00:00:00.000Z'],
++    ['the last day', 2_958_464.5, 'UTC', '9999-12-30T12:00:00.000Z'],
++  ])('reads a date and time in %s', (_name, serial, zone, expected) => {
++    expect(sheetCell({ v: serial, t: 'DATE_TIME' }, zone)).toEqual({ text: expected });
++  });
++
++  it.each(['Mars/Olympus', '', 'GMT+99:00'])('says when the zone %j is not known', (zone) => {
++    expect(sheetCell({ v: 46_083.5625, t: 'DATE_TIME' }, zone)).toEqual({
++      text: '2026-03-02T13:30:00',
++      notice: 'time_zone_unknown',
++    });
++  });
++
++  it.each([
++    ['before 0001-01-02', -693_593, '-693593'],
++    ['after 9999-12-30', 2_958_465, '2958465'],
++    ['after rounding', 2_958_464.9999999, '2958464.9999999'],
++    ['far outside', 1e12, '1000000000000'],
++  ])('keeps the number of a date and time %s', (_name, serial, expected) => {
++    for (const zone of [STOCKHOLM, 'GMT-07:00', 'Mars/Olympus']) {
++      expect(sheetCell({ v: serial, t: 'DATE_TIME' }, zone)).toEqual({ text: expected });
++    }
++  });
++});
++
++describe('shown form', () => {
++  it.each([
++    ['a leading zero', 701_234_567, '0701234567', '0701234567'],
++    ['a phone number', 701_234_567, '070-123 45 67', '070-123 45 67'],
++    ['a postal code', 1234, '012 34', '012 34'],
++    ['no-break spaces', 1234, '012\u00a034', '012\u00a034'],
++    ['brackets, dots and slashes', 812_345, '(08) 12.34/5', '(08) 12.34/5'],
++    ['a plus', 46_701_740_606, '+46 70 174 06 06', '+46 70 174 06 06'],
++    ['a plus and 7 digits', 4_670_174, '+4670174', '+4670174'],
++    ['a plus and 6 digits', 467_017, '+467017', '467017'],
++    ['two pluses', 4_670_174, '++4670174', '4670174'],
++    ['a postal code without a zero', 45_134, '451 34', '45134'],
++    ['a thousands dot', 1250, '1.250', '1250'],
++    ['zero with decimals', 0, '0.00', '0'],
++    ['a decimal', 0.5, '0.50', '0.5'],
++    ['another value', 5, '012', '5'],
++    ['letters', 7, '007 kr', '7'],
++    ['a negative number', -12, '-012', '-12'],
++    ['a zero the sheet does not show', 701_234_567, '701234567', '701234567'],
++  ])('of %s', (_name, v, shown, expected) => {
++    expect(sheetCell(num(v, shown, 'NUMBER'), STOCKHOLM)).toEqual({ text: expected });
++    expect(sheetCell(num(v, shown), STOCKHOLM)).toEqual({ text: expected });
++  });
++
++  it('does not apply to a percentage or a duration', () => {
++    expect(sheetCell(num(7, '007', 'PERCENT'), STOCKHOLM)).toEqual({ text: '7' });
++    expect(sheetCell(num(7, '007', 'TIME'), STOCKHOLM)).toEqual({ text: '7' });
++  });
++
++  it('is quick on long text', () => {
++    for (const long of [
++      '0'.repeat(100_000),
++      ' -('.repeat(33_334),
++      `${'1 '.repeat(50_000)}x`,
++      '+'.repeat(100_000),
++    ]) {
++      expect(took(() => sheetCell(num(5, long), STOCKHOLM))).toBeLessThan(50);
++    }
++  });
++});
++
++describe('currency', () => {
++  it.each([
++    ['a code in the brackets', '[$SEK] #,##0', '', 'SEK'],
++    ['a code with a language', '#,##0 [$NOK-414]', '', 'NOK'],
++    ['a code in quotes', '#,##0.00 "DKK"', '', 'DKK'],
++    ['a code in the shown form', '#,##0', '1 250 CHF', 'CHF'],
++    ['a code before a shared sign', '[$$-409]#,##0 "CAD"', '', 'CAD'],
++    ['a euro', '#,##0 €', '', 'EUR'],
++    ['a euro in the brackets', '[$€-x-euro2] #,##0', '', 'EUR'],
++    ['a pound', '', '£5', 'GBP'],
++    ['a zloty', '#,##0 "zł"', '', 'PLN'],
++    ['a rupee', '[$₹-4009]#,##0', '', 'INR'],
++    ['a lira', '', '5 ₺', 'TRY'],
++    ['a hryvnia', '', '5 ₴', 'UAH'],
++    ['a shekel', '', '₪5', 'ILS'],
++    ['a won', '', '₩5', 'KRW'],
++    ['Swedish kronor', '#,##0.00 [$kr-41D]', '5 kr', 'SEK'],
++    ['Norwegian kroner', '[$kr-414] #,##0', '', 'NOK'],
++    ['Danish kroner', '#,##0 [$kr.-406]', '', 'DKK'],
++    ['Danish kroner without a dot', '#,##0 [$kr-406]', '', 'DKK'],
++    ['Icelandic kronur', '#,##0 [$kr-40F]', '', 'ISK'],
++    ['US dollars', '[$$-409]#,##0.00', '$5.00', 'USD'],
++    ['yen', '[$¥-411]#,##0', '¥5', 'JPY'],
++    ['yuan', '[$¥-804]#,##0', '¥5', 'CNY'],
++    ['bare kronor', '#,##0 "kr"', '5 kr', null],
++    ['a bare dollar', '"$"#,##0', '$5', null],
++    ['a dollar of an unknown language', '[$$-FFFF]#,##0', '', null],
++    ['another dollar', '[$R$-416] #,##0', '', null],
++    ['two codes', '"SEK" #,##0', '5 NOK', null],
++    ['two signs', '€#,##0', '£5', null],
++    ['no code that is known', '"ABC" #,##0', '', null],
++    ['a code inside a word', '"SEKEL" #,##0', '', null],
++    ['nothing', '', '', null],
++  ])('reads %s', (_name, pattern, shown, expected) => {
++    expect(currencyOf(pattern, shown)).toBe(expected);
++  });
++
++  it('never throws and is quick on long text', () => {
++    for (const odd of ODD) {
++      expect(() => currencyOf(odd as never, odd as never)).not.toThrow();
++    }
++    for (const long of [
++      '[$'.repeat(50_000),
++      '[$-'.repeat(33_334),
++      `[$${'-'.repeat(100_000)}`,
++      '"'.repeat(100_001),
++      'SEK'.repeat(33_334),
++      'SEK '.repeat(25_000),
++    ]) {
++      expect(took(() => currencyOf(long, long))).toBeLessThan(50);
++    }
++  });
++});

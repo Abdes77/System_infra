@@ -1577,10 +1577,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/google-verify-TIMPVGS06.json','utf8'));const bad=[];if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/google-sheets-cells.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVGS06.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
-          "timeout_s": 60
         }
       ],
       "protect": [
@@ -1907,7 +1903,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/google-verify-TIMPVGS07.json','utf8'));const bad=[];if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/google-sheets.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVGS07.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/google-verify-TIMPVGS07.json','utf8'));const bad=[];if((j.numTotalTests>=45000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/google-sheets.test.ts','packages/server/test/intake/sources/google-sheets-cells.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVGS07.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         }
       ],

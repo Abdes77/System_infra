@@ -9,16 +9,13 @@ under "Done when", none failed, skipped or todo, a type check, and the three pha
 The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
 `mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-sheets-cells.test.ts"]}' > .tmp/google-ts-TIMPVGS06.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS06.json`
 
-When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
-40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS06.json` and
-write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
-whole suite, none failed, this step's tests in it. If only tests outside the track fail, by time or load, run
-`pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `taskset -c 0-2 pnpm verify` (one CPU stays free), and name both runs. Raise no
-limit and change no other test for it. Stop what you started.
+**The code exists.** The first attempt finished it (170 tests, type check and phases passed) and stopped only because no full `pnpm verify` was green: time-outs outside
+the track on a machine half as fast as before. Its work is in `autobuild/failed/TIMPVGS06.patch`: `git apply` it, read it against this brief as a critic and repair what is wrong.
+**No full `pnpm verify` in this step**: the full run of TIMPVGS07, which owns other files, covers this step too and its gate looks for this step's test file in it (one full run for steps with
+different files). Say so in your report, with the table of the earlier runs from the old report in the same patch. Stop what you started.
 
-**Reviewer.** Rerun only what your own change touches. No change: no run. A change only under `intake/sources` (src or test):
-the step's tests and the three phases. A change to `connectors/types`, features.ts, the catalogs, contract.test.ts or
-registry.test.ts: also a new full run, with a new copy and a new line in the step's report.
+**Reviewer.** Try to break it: run the step's tests yourself, feed each rule an input it was not written for (a throwaway test, deleted after), and look first for text that is lost or
+guessed. Say in your report what you ran, read and tried. After a change of yours: the step's tests and the three phases again.
 
 ## Outcome
 
@@ -90,7 +87,7 @@ sure of). A bare `kr` or `$` is not clear: null. The person chooses the currency
 - google-sheets-cells.test.ts is table tests, expected texts typed by hand, in describes `links`, `header`, `fields`, `cells`, `dates and zones`, `shown form`, `currency`; each line
   of the table and each example above is a case, and so are day 0, day 60, a negative day, 23:59:59.7, a skipped hour, 0 shown as `0.00` (stays `0`), 1250 shown as `1.250`
 - each regular expression takes under 50 ms on 100,000 characters
-- the three phases pass; last, the full run of the gate note
+- the three phases pass
 
 ## Out of scope
 

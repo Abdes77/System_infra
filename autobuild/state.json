@@ -48,7 +48,8 @@
     },
     "TIMPVGS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TIMPVGS07": {
       "status": "todo",
@@ -85,5 +86,13 @@
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z"
+  "runner_started_at": "2026-12-22T22:08:31Z",
+  "last_failure": {
+    "id": "TIMPVGS06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPVGS06.md) says:\nThe step's code and tests are complete and pass. The one item that does not hold is the full `pnpm verify`: no run ended with exit 0.\nEvery finished run failed only in tests outside this step, by time-outs (the first by a lock timeout). There is no\n`.tmp/google-verify-TIMPVGS06.json`.\n\n## Built\n\n- `packages/server/src/intake/sources/google-sheets-cells.ts`: `readLink`, `headerOf`, `headerText`, `sheetFields`, `sheetCell`, `currencyOf`.\n- `packages/server/test/intake/sources/google-sheets-cells.test.ts`: 170 tests.\n- `docs/DECISIONS.md`: four `TIMPVGS06:` lines.\n\n## Done when\n\n1. Table tests in `links`, `header`, `fields`, `cells`, `dates and zones`, `shown form`, `currency`, with the brief's extra cases:\n   `pnpm exec vitest run packages/server/test/intake/sources/google-sheets-cells.test.ts` gave `Test Files 1 passed (1)`, `Tests 170 passed (170)`.\n   The file also passed inside each of the last three full runs. It has no fast-check assertion.\n2. Each regular expression under 50 ms on 100,000 characters: the timing tests in `links`, `fields`, `shown form`, `currency`, in the same run.\n3. Type check of the test file (`pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS06.json`): exit ",
+    "log": null,
+    "at": "2026-12-24T07:44:12Z"
+  }
 }
