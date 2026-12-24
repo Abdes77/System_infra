@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T04:11:16Z",
-  "runner": "016VpDmnSoJXPSEh7RCBsuvM",
+  "runner": "01LiNex1x3CZtFyqE5GYmP5Q",
   "lean": true,
   "current": {
     "id": "TAS3S08",
@@ -124,8 +124,8 @@
     "TAS3S09",
     "TAS3S10"
   ],
-  "watchdog": "trig_016aN2F9ndvW7GfLZcbcxY1W",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T04:11:18Z",
-  "taken_over_at": "2026-12-23T21:50:25Z",
+  "taken_over_at": "2026-12-24T21:39:05Z",
   "reason": "account pause until 29 December 2026 16:00 UTC (chain A, order 257); next: the review of TAS3S08"
 }
