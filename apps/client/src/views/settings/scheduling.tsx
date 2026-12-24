@@ -1,9 +1,11 @@
 // `/settings/scheduling`: when meetings can be booked, and setting the module up (TUI17S15a,
 // autobuild/SPEC.md QU17.22 and QU17.23). Only for a member with the grant `customize` in a
 // workspace with the feature `schedule.core`; everyone else gets the not-found page, and nothing is
-// read. Data comes only from `schedule.settings.*`
-// (`bind` through `bindSchedule` of `api.ts`, which says why). A save sends the version it read, so
-// somebody else's save is never overwritten; what was typed stays at every refusal.
+// read. Data comes from `schedule.settings.*`
+// (`bind` through `bindSchedule` of `api.ts`, which says why) and, in the Calendly section
+// (`scheduling/Calendly.tsx`), `schedule.calendly.*` and `connections.list`. A save sends the
+// version it read, so somebody else's save is never overwritten; what was typed stays at every
+// refusal.
 import type { ScheduleRules } from '@erp/api-contract/schedule';
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button } from '@erp/ui';
@@ -13,6 +15,8 @@ import { api, bindSchedule, errorCode, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
+import { Calendly, CONNECTIONS_KEY, connectionsQuery } from './scheduling/Calendly';
+import { mayListConnections } from './scheduling/calendly-model';
 import { fieldId, Section } from './scheduling/fields';
 import { WeekHours } from './scheduling/hours';
 import { LeaveGuard } from './scheduling/leave';
@@ -51,7 +55,12 @@ const mayOpen = (me: PageMe): boolean =>
 /** The route's data loader (`pageChunk`): the fresh settings for the user the page lets in. */
 export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
   if (!mayOpen(me)) return;
-  await loadFresh(KEY, () => client.prefetchQuery(settingsQuery()));
+  await Promise.all([
+    loadFresh(KEY, () => client.prefetchQuery(settingsQuery())),
+    me.features.includes('schedule.calendly') && mayListConnections(me)
+      ? loadFresh(CONNECTIONS_KEY, () => client.prefetchQuery(connectionsQuery()))
+      : undefined,
+  ]);
 }
 
 export function SchedulingPage() {
@@ -66,7 +75,7 @@ export function SchedulingPage() {
 
   if (!me.data) return null;
   if (!allowed) return <NotFound />;
-  if (listing.data) return <SchedulingForm settings={listing.data} />;
+  if (listing.data) return <SchedulingForm me={me.data} settings={listing.data} />;
 
   return (
     <section
@@ -195,7 +204,11 @@ async function save(
   }
 }
 
-function SchedulingForm({ settings }: { settings: Settings }) {
+/** Only the Calendly part changes: the rules and the version a save sends stay as they are. */
+const cacheCalendly = (calendly: Settings['calendly']) =>
+  queryClient.setQueryData<Settings>(KEY, (old) => old && { ...old, calendly });
+
+function SchedulingForm({ me, settings }: { me: PageMe; settings: Settings }) {
   const { t } = useTranslation('meetings');
   const [held, setHeld] = useState<Held>(() => heldOf(settings));
   const [submitted, setSubmitted] = useState(false);
@@ -391,7 +404,10 @@ function SchedulingForm({ settings }: { settings: Settings }) {
   const notSetUp = !settings.binding.bound || settings.binding.issues.length > 0;
 
   return (
-    <section className="w-full max-w-[1000px]" aria-labelledby="scheduling-title">
+    <section
+      className="flex w-full max-w-[1000px] flex-col gap-6"
+      aria-labelledby="scheduling-title"
+    >
       <form noValidate onSubmit={submit} className="flex flex-col gap-6">
         <div className="flex items-end justify-between gap-4">
           <Heading />
@@ -470,6 +486,9 @@ function SchedulingForm({ settings }: { settings: Settings }) {
           {saveButton('h-11 w-full')}
         </div>
       </form>
+      {me.features.includes('schedule.calendly') ? (
+        <Calendly me={me} calendly={settings.calendly} onState={cacheCalendly} />
+      ) : null}
       <LeaveGuard dirty={dirty} />
     </section>
   );
