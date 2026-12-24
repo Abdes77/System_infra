@@ -9,6 +9,7 @@
 import { newId } from '@erp/db/id';
 import { CORE_CATEGORIES, KNOWLEDGE_CATEGORIES } from '@erp/knowledge';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { lookUpFactsTool, type PromptFact } from '../../src/knowledge/look-up.ts';
 import { saveProfile } from '../../src/knowledge/profile.ts';
 import { type KnowledgeAsk, readKnowledge } from '../../src/knowledge/read.ts';
 import { KNOWLEDGE_READERS, type KnowledgeReader } from '../../src/knowledge/readers.ts';
@@ -21,6 +22,7 @@ import {
   knowledgeTenant,
   type SeedFact,
   seedFacts,
+  setAiSends,
 } from './support.ts';
 
 type Given = 'nothing' | 'public' | 'all';
@@ -168,17 +170,7 @@ beforeAll(async () => {
 }, 120_000);
 
 async function setSends(value: AiSends): Promise<void> {
-  for (const { t } of [a, b]) {
-    await inChange(t.db, (tx) =>
-      tx.query(
-        `insert into tenant.module_settings (tenant_id, module, key, value)
-         values ($1::uuid, 'knowledge', 'ai.sends', $2::text::jsonb)
-         on conflict (tenant_id, module, key)
-           do update set value = excluded.value, cleared_at = null`,
-        [tx.tenantId, JSON.stringify(value)],
-      ),
-    );
-  }
+  for (const { t } of [a, b]) await setAiSends(t, value);
 }
 
 // ---------- what may and may not be there ----------
@@ -288,6 +280,56 @@ describe.each(KNOWLEDGE_READERS.map((reader) => [reader.key, reader] as const))(
     });
   },
 );
+
+// ---------- the tool look_up_facts ----------
+
+/** One look-up as `reader`: what the model reads back, and what the run may state. */
+async function lookUp(reader: KnowledgeReader, question: string) {
+  const seen: PromptFact[] = [];
+  const tool = lookUpFactsTool(a.t.tenantId, seen, { reader, limit: 20 });
+  const call = { toolCallId: newId(), messages: [] };
+  return { output: String(await tool.execute?.({ question } as never, call)), seen };
+}
+
+describe.each(KNOWLEDGE_READERS.filter((reader) => reader.toModel).map((r) => [r.key, r] as const))(
+  'the tool look_up_facts as %s',
+  (key, reader) => {
+    it.each(AI_SENDS_VALUES)('at %s: finds what it may have and nothing else', async (sends) => {
+      await setSends(sends);
+      const may = allowed(reader, sends);
+      const ask = async (question: string) => {
+        const found = await lookUp(reader, question);
+        expectNoLeak([found.output, found.seen], may, `${key} at ${sends}: look up ${question}`);
+        // No id of any fact reaches the model.
+        expect(a.facts.filter((f) => found.output.includes(f.id))).toEqual([]);
+        return found;
+      };
+      const { output, seen } = await ask('roof note');
+      expect(seen).toHaveLength(Math.min(factsOf(may).length, 20));
+      for (const fact of seen) expect(output).toContain(fact.content);
+      for (const mark of forbiddenMarks(may)) {
+        const none = await ask(mark);
+        expect(none.seen, mark).toEqual([]);
+        expect(none.output, mark).toMatch(/^status: ok\nNo fact of the business matches/);
+      }
+      for (const fact of factsOf(may).filter((f) => f.mark !== '')) {
+        expect((await ask(fact.mark)).seen, fact.mark).toEqual([
+          { category: fact.category, title: fact.title, content: fact.content },
+        ]);
+      }
+    });
+  },
+);
+
+describe('the tool look_up_facts for a reader without toModel', () => {
+  it('cannot be built', () => {
+    const others = KNOWLEDGE_READERS.filter((reader) => !reader.toModel);
+    expect(others.length).toBeGreaterThan(0);
+    for (const reader of others) {
+      expect(() => lookUpFactsTool(a.t.tenantId, [], { reader }), reader.key).toThrow(TypeError);
+    }
+  });
+});
 
 // ---------- the old names and the search procedure ----------
 

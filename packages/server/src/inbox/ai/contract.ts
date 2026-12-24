@@ -62,7 +62,7 @@ export interface TurnInput {
   /** True when no AI or member reply was sent in this conversation yet. */
   readonly firstReply: boolean;
   /**
-   * The business's core facts (`coreFacts` of the knowledge base) when knowledge is on for the
+   * The business's core facts (the ask `core` of `readKnowledge`) when knowledge is on for the
    * turn (`knowledge.core`); absent or null: knowledge off, and the prompt, the tools and the
    * guard are what they are without it (TKNW2S01).
    */

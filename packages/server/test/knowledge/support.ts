@@ -7,6 +7,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { KnowledgeAudience } from '../../src/knowledge/items.ts';
+import type { AiSends } from '../../src/knowledge/settings.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { grantFeatures, inChange, unique } from '../inbox/support.ts';
 import type { SetFact } from './retrieval-set.ts';
@@ -75,11 +76,27 @@ export function asMigrator<R>(
   });
 }
 
+/** Sets `ai.sends` of the tenant as the settings store leaves it. */
+export async function setAiSends(t: Pick<KnowledgeTenant, 'db'>, value: AiSends): Promise<void> {
+  await inChange(t.db, (tx) =>
+    tx.query(
+      `insert into tenant.module_settings (tenant_id, module, key, value)
+       values ($1::uuid, 'knowledge', 'ai.sends', $2::text::jsonb)
+       on conflict (tenant_id, module, key)
+         do update set value = excluded.value, cleared_at = null`,
+      [tx.tenantId, JSON.stringify(value)],
+    ),
+  );
+}
+
 /** A fact to seed; without an audience it is `public`, as the column's default. */
 export type SeedFact = SetFact & { audience?: KnowledgeAudience };
 
 /** Inserts facts as rows of the tenant (plain SQL in one change); returns their ids in order. */
-export async function seedFacts(t: KnowledgeTenant, facts: readonly SeedFact[]): Promise<string[]> {
+export async function seedFacts(
+  t: Pick<KnowledgeTenant, 'db'>,
+  facts: readonly SeedFact[],
+): Promise<string[]> {
   const ids = facts.map(() => newId());
   await inChange(t.db, (tx) =>
     tx.query(

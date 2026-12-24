@@ -5,7 +5,8 @@
 // fact; at `all` internal facts only for a reader that speaks to members.
 //
 // `askModel` turns are seen by its turn listener, the extraction's by `extractHooks.ask`, several
-// steps through the adapter by the stand-in model of `modelHooks.languageModel`.
+// steps through the adapter by the stand-in model of `modelHooks.languageModel`. A whole reply turn
+// of the inbox (TWS5S13) runs with a scripted model that looks facts up and then answers.
 import { createHash } from 'node:crypto';
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -23,17 +24,20 @@ import {
 } from '../../src/adapters/model.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { extractHooks, KNOWLEDGE_EXTRACT_JOB } from '../../src/knowledge/extract.ts';
+import { LOOK_UP_FACTS } from '../../src/knowledge/look-up.ts';
 import { saveProfile } from '../../src/knowledge/profile.ts';
 import { readKnowledge } from '../../src/knowledge/read.ts';
 import { KNOWLEDGE_READERS, type KnowledgeReader } from '../../src/knowledge/readers.ts';
 import { AI_SENDS_VALUES, type AiSends } from '../../src/knowledge/settings.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { dropReplyJobs, type ReplyTenant, replyTenant, replyTurn } from './reply-support.ts';
 import {
   inChange,
   type KnowledgeTenant,
   knowledgeTenant,
   type SeedFact,
   seedFacts,
+  setAiSends,
 } from './support.ts';
 
 // ---------- the world ----------
@@ -190,16 +194,7 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 
-const setSends = (value: AiSends) =>
-  inChange(a.db, (tx) =>
-    tx.query(
-      `insert into tenant.module_settings (tenant_id, module, key, value)
-       values ($1::uuid, 'knowledge', 'ai.sends', $2::text::jsonb)
-       on conflict (tenant_id, module, key)
-         do update set value = excluded.value, cleared_at = null`,
-      [tx.tenantId, JSON.stringify(value)],
-    ),
-  );
+const setSends = (value: AiSends) => setAiSends(a, value);
 
 /** What a request may hold, by this test's own table of `speaksTo` and the setting. */
 function expectRequest(request: string, speaksTo: KnowledgeReader['speaksTo'], sends: AiSends) {
@@ -324,5 +319,74 @@ describe('the job knowledge.extract, with public and internal facts already know
     expect(request).toContain(PAGE_TEXT);
     for (const f of PUBLIC) expect(request).toContain(f.title);
     expect(charactersOf(request, [...INTERNAL_TEXTS, ...NEVER_TEXTS])).toBe(0);
+  });
+});
+
+// ---------- a reply turn of the inbox ----------
+
+describe('a whole reply turn, the core facts in its prompt and look_up_facts in its run', () => {
+  /** Held by every fact, so the look-up asks for all of them; it names none. */
+  const question = 'content of the business, what does it cost?';
+  let t: ReplyTenant;
+
+  beforeAll(async () => {
+    t = await replyTenant('kwlr', [...PUBLIC, ...INTERNAL, ...GONE]);
+  }, 60_000);
+  afterAll(() => dropReplyJobs(t.tenantId));
+
+  /** Looks the question up in its first step, answers in its second; keeps each request whole. */
+  const replyModel = () => {
+    const usage = {
+      inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 1, text: 1, reasoning: 0 },
+    };
+    return new MockLanguageModelV4({
+      doGenerate: async (options) => {
+        requests.push(JSON.stringify([options.prompt, options.tools ?? []]));
+        return requests.length === 1
+          ? {
+              content: [
+                {
+                  type: 'tool-call',
+                  toolCallId: newId(),
+                  toolName: LOOK_UP_FACTS,
+                  input: JSON.stringify({ question }),
+                },
+              ],
+              finishReason: { unified: 'tool-calls', raw: 'tool_use' },
+              usage,
+              warnings: [],
+            }
+          : {
+              content: [{ type: 'text', text: 'Thanks for asking. The team will confirm it.' }],
+              finishReason: { unified: 'stop', raw: 'end_turn' },
+              usage,
+              warnings: [],
+            };
+      },
+    });
+  };
+
+  it.each(AI_SENDS_VALUES)('at %s', async (sends) => {
+    await setAiSends(t, sends);
+    modelHooks.languageModel = replyModel();
+    expect(await replyTurn(t, 'What does it cost?')).toBe('drafted');
+    expect(requests).toHaveLength(2);
+    for (const request of requests) {
+      expect(request).toContain(LOOK_UP_FACTS);
+      expect(charactersOf(request, [...INTERNAL_TEXTS, ...NEVER_TEXTS])).toBe(0);
+    }
+    const [first, second] = requests as [string, string];
+    if (sends === 'off') {
+      expect(charactersOf(first + second, EVERY_TEXT), 'characters at off').toBe(0);
+      expect(second).toContain('No fact of the business matches this question.');
+      return;
+    }
+    // The prompt holds the core and pinned facts, the tool's result the others too.
+    const looked = 'zzpubtwotitle';
+    for (const text of textsOf(PUBLIC)) expect(second).toContain(text);
+    expect(first).toContain('zzpubonecontent');
+    expect(first).toContain('zzpubpincontent');
+    expect(first).not.toContain(looked);
   });
 });

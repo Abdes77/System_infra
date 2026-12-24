@@ -17,6 +17,8 @@
 // - Playbooks (TKNW2S07): with `knowledge.playbooks` the prompt carries the published playbook of
 //   the tenant's trade with its own sections, and the guard allows a price norm of that same
 //   playbook exactly when `usePriceNorms` is on; switched off, the placeholder, the same prompt.
+// - Who may know a fact (TWS5S13): an internal fact reaches neither the system text nor a tool
+//   result at any setting of `ai.sends`; at `off` no fact does.
 // - Facts that try to close the block or open a tag stay inside one `<facts>` block.
 import { createHash } from 'node:crypto';
 import { commitChange, type Json } from '@erp/db';
@@ -50,6 +52,7 @@ import {
   retrieveKnowledge,
 } from '../../../src/knowledge/index.ts';
 import { setOverride } from '../../../src/knowledge/playbooks.ts';
+import { AI_SENDS_VALUES } from '../../../src/knowledge/settings.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import {
   newSegment,
@@ -57,6 +60,7 @@ import {
   removePlaybooks,
   storePlaybook,
 } from '../../knowledge/playbook-support.ts';
+import { type SeedFact, seedFacts as seedMarked, setAiSends } from '../../knowledge/support.ts';
 import {
   addChannel,
   grantFeatures,
@@ -437,6 +441,64 @@ describe('tenant isolation of look_up_facts', () => {
     // Read-only: the turn records no action of the tool.
     expect((await turnOf(a, conversationId))?.outcome).toBe('drafted');
   });
+});
+
+describe('who may know a fact (TWS5S13)', () => {
+  const fact = { category: 'services', origin: 'manual' } as const;
+  const SHOWN: SeedFact[] = [
+    { ...fact, title: 'Deck repair', content: 'Deck repair in spring (zqshown).' },
+    {
+      ...fact,
+      category: 'pricing',
+      title: 'Deck visit',
+      content: 'A deck visit is $95 (zqasked).',
+    },
+  ];
+  /** Core, pinned, and one only the tool could find. */
+  const INTERNAL: SeedFact[] = [
+    { ...fact, title: 'Deck crew', content: 'The deck crew is overbooked (zqinner).' },
+    { ...fact, category: 'faq', title: 'Deck margin', content: 'zqinner margin.', pinned: true },
+    { ...fact, category: 'pricing', title: 'Deck cost', content: 'A deck costs us $40 (zqinner).' },
+  ].map((f) => ({ ...f, audience: 'internal' }));
+  let w: World;
+
+  beforeAll(async () => {
+    w = await setUp({ ...OTHER, facts: [] }, true);
+    await seedMarked(w.t, [...SHOWN, ...INTERNAL]);
+  }, 60_000);
+
+  it.each(AI_SENDS_VALUES)(
+    'at %s: no internal fact in the prompt or a tool result',
+    async (sends) => {
+      await setAiSends(w.t, sends);
+      const { calls } = await turn(w, 'What is a deck visit?', [
+        toolStep(LOOK_UP_FACTS, { question: 'deck visit cost' }),
+        toolStep(LOOK_UP_FACTS, { question: 'zqinner overbooked margin' }),
+        textStep(ANSWER),
+      ]);
+      expect(calls).toHaveLength(3);
+      const { system, results } = received(calls);
+      expect(results).toHaveLength(2);
+      for (const { title, content } of INTERNAL) {
+        for (const text of [system, ...results]) {
+          expect(text).not.toContain(title);
+          expect(text).not.toContain(content);
+        }
+      }
+      const none = `status: ok\n${LOOK_UP_FACTS_OPTIONS.noMatch}`;
+      // Words that only internal facts hold: the answer says nothing of them.
+      expect(results[1]).toBe(none);
+      if (sends === 'off') {
+        expect(system).toContain('(No facts have been entered for this business yet.)');
+        expect(system).not.toMatch(/zqshown|zqasked/);
+        expect(results[0]).toBe(none);
+      } else {
+        expect(system).toContain('zqshown');
+        expect(system).not.toContain('zqasked');
+        expect(results[0]).toContain('zqasked');
+      }
+    },
+  );
 });
 
 describe('the guard and the facts', () => {
