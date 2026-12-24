@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkzSGCBLeHyPxxnwRJ",
   "notes": {
@@ -109,7 +108,8 @@
     ],
     "full_verify_at_closing": "The track session runs pnpm verify, pnpm test:e2e, KTB10 and KTB2 results again on the merge with main.",
     "review_f_ran_on_fable": [
-      "TAB2S10b"
+      "TAB2S10b",
+      "TAB2S09"
     ]
   },
   "requirements": {
@@ -2107,7 +2107,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "protect": [
