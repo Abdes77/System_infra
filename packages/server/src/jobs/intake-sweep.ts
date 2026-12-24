@@ -38,6 +38,7 @@ import { objectStore } from '../adapters/object-store.ts';
 import { commitInSlice } from '../intake/collect.ts';
 import { settleRun } from '../intake/settle.ts';
 import {
+  COUNTS_AT_END,
   change,
   deleteRows,
   projectChanged,
@@ -211,7 +212,8 @@ const endRun = (
 ) =>
   tx.query(
     `update tenant.intake_runs
-        set state = $3, error_code = $4, finished_at = $5::timestamptz, asked_at = null
+        set state = $3, error_code = $4, finished_at = $5::timestamptz, asked_at = null,
+            counts = ${COUNTS_AT_END}
       where tenant_id = $1::uuid and id = $2::uuid`,
     [tx.tenantId, runId, state, code, now],
   );

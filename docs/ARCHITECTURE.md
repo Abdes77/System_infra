@@ -2396,10 +2396,15 @@ and 100,000,000 unpacked bytes, chosen so that one read and a page stay inside a
 memory of a small worker. Before the first row is written all tables of the file are counted with what
 stays in the project, less what they replace (`too_many_rows`, `too_many_bytes`); a row over 50,000,000
 bytes is `row_too_large`. Pages have at most 5,000 rows and 5,000,000 bytes and are saved with the
-`cursor` in one commit; the end of a table is a commit of its own. A table takes the key of its own
-name, or else of the one table with its columns, never one this collect already gave or a later table of
-the file bears (`placeOf` in `intake/stage.ts`). A page or an end that finds another number of rows in
-the table than the run has written (a run cut off at 20 s that still wrote) reads the table again from
+`cursor` in one commit; the end of a table is a commit of its own. Which table of the project a new one
+is, `placeOf` in `intake/stage.ts` decides (TIMPS1S06e): the table of its name, or one numbered after
+it, when it has the same columns, or when it came from a file of the same name and at least half of its
+columns are in the new one; for a name the project does not know, the one table with the same columns;
+else a new table, `Sheet1_2` when the name is taken, and shown so. Of several the one from a file of the
+same name wins, then the oldest; never one this collect already gave or a later table of the file bears.
+The run names each table it replaced, with its rows before and after (`RunView.replaced`, kept in
+`progress` and at the end in `counts`). A page or an end that finds another number of rows in the table
+than the run has written (a run cut off at 20 s that still wrote) reads the table again from
 its first row. A file that fails is `failed` with a code, its tables
 `stale`, and the others go on; none read ends the run with `no_source_read`. Notices carry codes, counts
 and table names, never a name of a JSON key or a zip entry.

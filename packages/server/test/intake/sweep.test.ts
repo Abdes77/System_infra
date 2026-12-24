@@ -413,6 +413,9 @@ describe('paused runs', () => {
     const projectId = await project();
     await stage(projectId);
     const id = await run(projectId, 'paused');
+    const table = { objectNo: 1, table: 'a', by: 'signature', rowsBefore: 2, rowsAfter: 0 };
+    const replaced = { tables: [table], more: [] };
+    await set('runs', id, 'progress = $3::jsonb', [JSON.stringify({ replaced })]);
     await idle(29);
     const touched = await project();
     const kept = await run(touched, 'paused');
@@ -420,6 +423,13 @@ describe('paused runs', () => {
     await sweep(31);
     expect(await runOf(id)).toMatchObject({ state: 'cancelled', code: null, ended: true });
     expect(await rowsOf(projectId)).toEqual({ projects: 1, runs: 1 });
+    // Its progress went with the staging; what it replaced is still told.
+    const [left] = await sql(
+      ws,
+      'select progress, counts from tenant.intake_runs where tenant_id = $1::uuid and id = $2::uuid',
+      [id],
+    );
+    expect(left).toEqual({ progress: {}, counts: { replaced } });
     expect(await runOf(kept)).toMatchObject({ state: 'paused', ended: false });
   });
 });

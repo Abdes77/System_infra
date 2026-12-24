@@ -38,7 +38,12 @@ import {
   deleteRows,
   IntakeConflictError,
   type IntakeObject,
+  progressOf,
   projectChanged,
+  REPLACED_SHOWN,
+  type ReplacedTable,
+  replacedIn,
+  saveProgress,
   touchStaging,
 } from './store.ts';
 
@@ -87,6 +92,9 @@ function keyOf(name: string): string {
   return cut(clean, NAME_MAX - end.length) + end;
 }
 
+/** A name as a person sees it: clean, and as long as its column holds; the key when nothing is left. */
+const shownName = (name: string, key: string): string => cut(cleanText(name), NAME_MAX) || key;
+
 /**
  * The column names, clean; one that is empty or the same as an earlier one after that is named as
  * the readers name it (`column_<n>`, `<name>_2`). A name depends on the earlier ones only, so a
@@ -116,41 +124,121 @@ const refuseColumns = (): never => {
 interface Known {
   objectNo: number;
   key: string;
+  name: string;
   signature: string;
   rows: number;
   bytes: number;
+  /** Whether it comes from the very file the new table does (2), from one of the same name (1), or not (0). */
+  near: number;
+  /** Its columns; null where `near` is 0, when nobody asks for them. */
+  columns: string[] | null;
 }
-const knownIn = (tx: TenantReadTx | TenantWriteTx, projectId: string): Promise<Known[]> =>
+/** The tables of the project, seen from a table of the file `sourceId`. */
+const knownIn = (
+  tx: TenantReadTx | TenantWriteTx,
+  projectId: string,
+  sourceId?: string,
+): Promise<Known[]> =>
   tx.query<Known & Row>(
-    `select object_no as "objectNo", object_key as key, signature, rows, bytes::float8 as bytes
-       from tenant.intake_objects where tenant_id = $1::uuid and project_id = $2::uuid`,
-    [tx.tenantId, projectId],
+    `select o.object_no as "objectNo", o.object_key as key, o.name, o.signature, o.rows,
+            o.bytes::float8 as bytes, n.near, case when n.near > 0 then o.columns end as columns
+       from tenant.intake_objects o
+       left join tenant.intake_sources s
+         on s.tenant_id = o.tenant_id and s.project_id = o.project_id and s.id = o.source_id
+       left join tenant.intake_sources mine
+         on mine.tenant_id = o.tenant_id and mine.project_id = o.project_id and mine.id = $3::uuid
+      cross join lateral (
+        select case when s.id = mine.id then 2 when s.name = mine.name then 1 else 0 end as near) n
+      where o.tenant_id = $1::uuid and o.project_id = $2::uuid`,
+    [tx.tenantId, projectId, sourceId ?? null],
   );
 
+/** Whether at least half of `old` are among `columns`, each name compared as the signature does. */
+function holdsHalf(columns: readonly string[], old: readonly string[]): boolean {
+  const nameOf = (column: string) => tableSignature({ columns: [column] });
+  const left = new Map<string, number>();
+  for (const name of columns.map(nameOf)) left.set(name, (left.get(name) ?? 0) + 1);
+  let shared = 0;
+  for (const name of old.map(nameOf)) {
+    const n = left.get(name) ?? 0;
+    if (n === 0) continue;
+    left.set(name, n - 1);
+    shared++;
+  }
+  return 2 * shared >= old.length;
+}
+
+/** Of several tables that could be the one: from the nearest file, then the oldest. */
+const nearest = (tables: readonly Known[]): Known | undefined =>
+  tables.toSorted((a, b) => b.near - a.near || a.objectNo - b.objectNo)[0];
+
+interface Sought {
+  key: string;
+  columns: readonly string[];
+  signature: string;
+  bySignature: boolean;
+  taken: readonly string[];
+}
+interface Found {
+  key: string;
+  /** The table it replaces, with what `bySignature` found it by. */
+  known: Known | undefined;
+  by?: ReplacedTable['by'];
+  /** Whether the key is one of `<name>_2`, `<name>_3`, given to a table whose own name was another's. */
+  isNumbered: boolean;
+}
 /**
  * The key a table goes by in a project that holds `all`, and the table that has it already. A key
- * of `taken` is never the answer: neither by its name nor by its columns does a table then replace
- * another one, and one whose own name is taken is called `<name>_2`, `<name>_3`.
+ * of `taken` is never the answer. A caller that names its keys gets its own, or the next number.
+ *
+ * With `bySignature` a name alone makes no two tables one. Asked in this order, among the table of
+ * that name and those numbered after it:
+ * 1. one with the same columns;
+ * 2. one from a file of the same name, when the new table has at least half of its columns;
+ * 3. for a name the project does not know, the one table with the same columns, whatever its name;
+ * 4. none: a new table, under its name or the next number that is free.
+ * Of several the one from the same file wins, then from a file of the same name, then the oldest.
+ * So a table that was begun is found again when its reading was cut before that was noted.
  */
-function placeOf(
-  all: readonly Known[],
-  table: { key: string; signature: string; bySignature: boolean; taken: readonly string[] },
-): { key: string; known: Known | undefined } {
+function placeOf(all: readonly Known[], table: Sought): Found {
   const taken = new Set(table.taken.map(keyOf));
-  const at = (key: string) => ({ key, known: all.find((known) => known.key === key) });
-  const named = at(table.key);
-  const isFree = !taken.has(table.key);
-  if (isFree && named.known) return named;
-  if (table.bySignature) {
-    // The one table with these columns; none when there are two.
-    const [like, second] = all.filter(({ signature }) => signature === table.signature);
-    if (like && !second && !taken.has(like.key)) return { key: like.key, known: like };
+  const named = (n: number) => (n === 1 ? table.key : keyOf(`${table.key}_${n}`));
+  const at = (key: string) => all.find((known) => known.key === key);
+  if (!table.bySignature) {
+    let n = 1;
+    while (taken.has(named(n))) n++;
+    return { key: named(n), known: at(named(n)), isNumbered: n > 1 };
   }
-  if (isFree) return named;
-  for (let n = 2; ; n++) {
-    const key = keyOf(`${table.key}_${n}`);
-    if (!taken.has(key)) return at(key);
+
+  const alike: Known[] = [];
+  let free = 1;
+  for (; ; free++) {
+    const key = named(free);
+    const known = at(key);
+    if (known && !taken.has(key)) alike.push(known);
+    // A number is also not free while a table is shown under it.
+    const isShown = free > 1 && all.some(({ name }) => name === key);
+    if (!known && !taken.has(key) && !isShown) break;
   }
+  const found = (known: Known, by: ReplacedTable['by'], isNumbered: boolean): Found => ({
+    key: known.key,
+    known,
+    by,
+    isNumbered,
+  });
+  const hasColumns = ({ signature }: Known) => signature === table.signature;
+  const same = nearest(alike.filter(hasColumns));
+  if (same) return found(same, 'signature', same.key !== table.key);
+  const corrected = nearest(
+    alike.filter(({ columns }) => columns !== null && holdsHalf(table.columns, columns)),
+  );
+  if (corrected) return found(corrected, 'file_name', corrected.key !== table.key);
+  if (!at(table.key)) {
+    // None when there are two.
+    const [like, second] = all.filter(hasColumns);
+    if (like && !second && !taken.has(like.key)) return found(like, 'signature', false);
+  }
+  return { key: named(free), known: undefined, isNumbered: free > 1 };
 }
 
 const signatureOf = (columns: readonly string[]): string =>
@@ -186,35 +274,46 @@ export interface Size {
 
 /**
  * What the project holds, and for each of `tables` what it replaces when they are begun one after
- * the other with `bySignature` and `takenAt`: what `beginObject` will do, without doing it.
+ * the other with `bySignature` and `takenAt` from the file `sourceId`: what `beginObject` will do,
+ * without doing it.
  */
 export async function replacedBy(
   tx: TenantReadTx | TenantWriteTx,
   projectId: string,
   tables: readonly FoundTable[],
   given: readonly string[],
+  sourceId?: string,
 ): Promise<{ held: Size; replaced: Size[] }> {
-  const all = await knownIn(tx, projectId);
+  const all = await knownIn(tx, projectId, sourceId);
   const held = { rows: 0, bytes: 0 };
   for (const { rows, bytes } of all) {
     held.rows += rows;
     held.bytes += bytes;
   }
   const taken = [...given];
-  const replaced = tables.map(({ name, columns }, i): Size => {
-    const signature = signatureOf(columnsOf(columns));
-    const { key, known } = placeOf(all, {
-      key: keyOf(name),
+  let last = Math.max(0, ...all.map(({ objectNo }) => objectNo));
+  const replaced = tables.map((table, i): Size => {
+    const columns = columnsOf(table.columns);
+    const signature = signatureOf(columns);
+    const { key, known, isNumbered } = placeOf(all, {
+      key: keyOf(table.name),
+      columns,
       signature,
       bySignature: true,
       taken: takenAt(tables, i, taken),
     });
     taken.push(key);
+    const now = {
+      name: isNumbered ? key : shownName(table.name, keyOf(table.name)),
+      columns,
+      signature,
+      near: sourceId === undefined ? 0 : 2,
+    };
     if (!known) {
-      all.push({ objectNo: 0, key, signature, rows: 0, bytes: 0 });
+      all.push({ objectNo: ++last, key, rows: 0, bytes: 0, ...now });
       return { rows: 0, bytes: 0 };
     }
-    known.signature = signature;
+    Object.assign(known, now);
     return { rows: known.rows, bytes: known.bytes };
   });
   return { held, replaced };
@@ -264,8 +363,9 @@ export interface BeginObject {
   name: string;
   columns: readonly string[];
   /**
-   * For the reader of tables alone: a name the project does not know yet takes the key of the one
-   * table with the same columns, so that the file of December replaces the one of November.
+   * For the reader of tables alone: which table it is follows from its name, its columns and the name
+   * of its file (`placeOf`), so that the file of December replaces the one of November and two
+   * workbooks with a `Sheet1` stay two tables. The run notes what is replaced (`Replaced`).
    */
   bySignature?: boolean | undefined;
   /**
@@ -280,6 +380,38 @@ export interface BeginObject {
 }
 
 /**
+ * Notes in the run that it begins a table, in the commit that begins it: a `known` one is replaced,
+ * named once with the rows it had before the collect, unless the collect made it itself.
+ */
+async function noteBegun(
+  tx: TenantWriteTx,
+  run: { projectId: string; runId: string },
+  objectNo: number,
+  known?: ReplacedTable & { isGoingOn: boolean },
+): Promise<void> {
+  const progress = await progressOf(tx, run.runId);
+  const save = (more: JsonObject) =>
+    saveProgress(tx, { ...run, progress: { ...progress, ...more } });
+  if (!known) {
+    // Numbers only go up: every table from this one on is the collect's own.
+    if (progress.firstNew === undefined) await save({ firstNew: objectNo });
+    return;
+  }
+  if (objectNo >= Number(progress.firstNew ?? Number.POSITIVE_INFINITY)) return;
+  const { isGoingOn, ...table } = known;
+  const { tables, more } = replacedIn(progress);
+  const noted = tables.find((t) => t.objectNo === objectNo);
+  if (noted) {
+    // Its new columns stand there already, so by now it is always found by them.
+    if (isGoingOn || noted.by === table.by) return;
+    noted.by = table.by;
+  } else if (more.includes(objectNo)) return;
+  else if (tables.length < REPLACED_SHOWN) tables.push({ objectNo, ...table });
+  else more.push(objectNo);
+  await save({ replaced: { tables, more } });
+}
+
+/**
  * Finds or makes a table and opens it for `stagePage`. `done: false`: more old rows are left than
  * one commit deletes, call again with the same. Use the key it answers from then on. A table that
  * keeps its rows keeps its columns too; `columns` may only name more of them at the end.
@@ -290,7 +422,7 @@ export async function beginObject(
   { projectId, runId, ...given }: BeginObject,
 ): Promise<{ objectKey: string; objectNo: number; done: boolean }> {
   const ownKey = keyOf(given.objectKey ?? given.name);
-  const name = cut(cleanText(given.name), NAME_MAX) || ownKey;
+  const bySignature = given.bySignature ?? false;
   const columns = columnsOf(given.columns);
   const signature = signatureOf(columns);
   const { deleted: _, ...begun } = await commitChange(db, {
@@ -299,15 +431,19 @@ export async function beginObject(
     apply: async (tx) => {
       await touchStaging(tx, projectId, runId);
       const at = [tx.tenantId, projectId];
-      const { key } = placeOf(await knownIn(tx, projectId), {
+      const { key, known, by, isNumbered } = placeOf(await knownIn(tx, projectId, given.sourceId), {
         key: ownKey,
+        columns,
         signature,
-        bySignature: given.bySignature ?? false,
+        bySignature,
         taken: given.taken ?? [],
       });
+      // Two tables of one name are shown under two; a caller that names its key names it as it likes.
+      const name = bySignature && isNumbered ? key : shownName(given.name, ownKey);
       const found = await objectOf(tx, projectId, key);
       if (!found) {
         const objectNo = await nextObjectNo(tx, projectId);
+        if (bySignature) await noteBegun(tx, { projectId, runId }, objectNo);
         await tx.query(
           `insert into tenant.intake_objects (tenant_id, project_id, object_no, object_key, name,
                   source_id, columns, signature, profiles, state)
@@ -318,6 +454,16 @@ export async function beginObject(
       }
 
       const { objectNo } = found;
+      if (by) {
+        const rowsBefore = found.state === 'ready' ? found.rows : 0;
+        await noteBegun(tx, { projectId, runId }, objectNo, {
+          table: key,
+          by,
+          rowsBefore,
+          rowsAfter: 0,
+          isGoingOn: known?.near === 2,
+        });
+      }
       const empties = given.empty || found.state === 'stale';
       let deleted = 0;
       if (empties) {

@@ -28,6 +28,9 @@ import {
   cancelRun,
   createProject,
   markStagingStale,
+  moveRun,
+  ownRun,
+  REPLACED_SHOWN,
   startCollect,
 } from '../../src/intake/store.ts';
 import { addSource } from '../../src/intake/uploads.ts';
@@ -228,17 +231,20 @@ describe('beginObject', () => {
         state: 'staging',
       },
     ]);
-    // A name that is known is that table, whatever another one looks like.
+    // A known name with other columns, from no file of the same name, is a table of its own.
     await begin(at, 'things', { columns: ['Thing'] });
-    expect(await begin(at, 'things', { bySignature: true })).toMatchObject({ objectNo: 2 });
+    expect(await begin(at, 'things', { bySignature: true })).toMatchObject({
+      objectKey: 'things_2',
+      objectNo: 3,
+    });
     // Two tables have these columns now: neither is taken.
     expect(await begin(at, 'january', { bySignature: true })).toMatchObject({
       objectKey: 'january',
-      objectNo: 3,
+      objectNo: 4,
     });
     expect(await begin(at, 'new', { columns: ['Other'], bySignature: true })).toMatchObject({
       objectKey: 'new',
-      objectNo: 4,
+      objectNo: 5,
     });
   });
 
@@ -305,13 +311,22 @@ describe('beginObject', () => {
         )
       )[0];
     const half = { objectKey: 'large', objectNo: 1, done: false };
-    expect(await begin(at, 'large')).toEqual(half);
+    const replaced = async () =>
+      (await ownRun(db, ws.members.admin.userId, at.projectId, at.runId)).replaced;
+    const said = { table: 'large', by: 'signature', rowsBefore: EMPTY_ROWS, rowsAfter: 0 };
+    // The table is of a run before this one.
+    await set('runs', at.runId, `progress = '{}'`);
+    expect(await begin(at, 'large', { bySignature: true })).toEqual(half);
+    expect(await replaced()).toEqual({ count: 1, tables: [said] });
     expect(await stateNow()).toEqual({ state: 'stale', rows: 0, keys: 1 });
     await expect(page(at, 'large', [['1']])).rejects.toMatchObject({ reason: 'object_stale' });
     // Also a call that would keep the rows goes on with it: they count no more.
     expect(await begin(at, 'large', { empty: false })).toEqual({ ...half, done: true });
     expect(await stateNow()).toEqual({ state: 'staging', rows: 0, keys: 0 });
     await stagedIn(at.projectId);
+    // Begun once more when nothing is left of the old rows: said once, with the rows of before.
+    await begin(at, 'large', { bySignature: true });
+    expect(await replaced()).toEqual({ count: 1, tables: [said] });
   }, 30_000);
 
   it('goes on with a table that keeps its rows and columns', async () => {
@@ -348,6 +363,9 @@ describe('beginObject', () => {
     expect([keys[0], keys[4]]).toEqual([long, 'ab']);
     expect(keys.every((key) => [...key].length <= 200)).toBe(true);
     await expect(begin(at, '')).rejects.toThrow();
+    // A caller that names the key may leave the table without a name.
+    await begin(at, '', { objectKey: 'key' });
+    expect((await stagedIn(at.projectId)).at(-1)).toMatchObject({ key: 'key', name: 'key' });
   });
 });
 
@@ -420,8 +438,103 @@ describe('a collect of several tables', () => {
       begun.push({ rows: old?.rows ?? 0, bytes: old?.bytes ?? 0 });
       taken.push(key);
     }
-    expect(taken).toEqual(['november', 'january', 'deck', 'third_2', 'twin', 'third', 'cards']);
+    expect(taken).toEqual(['november', 'january', 'deck', 'third_2', 'twin_2', 'third', 'cards']);
     expect(replaced).toEqual(begun);
+  });
+
+  it('a number is free when no table has it as its key or is shown under it', async () => {
+    const at = await reading();
+    await begin(at, 'cards', { columns: ['Card'] });
+    // Shown as `S_2` from here on, under the key `cards`.
+    expect(await beginNew(at, 'S_2', [], ['Card'])).toBe('cards');
+    await begin(at, 'S', { columns: ['A'] });
+    expect(await beginNew(at, 'S', [], ['B'])).toBe('S_3');
+    expect(await beginNew(at, 'S', [], ['C'])).toBe('S_4');
+    // Also not one that a later table of the file bears.
+    expect(await beginNew(at, 'S', ['S_5'], ['D'])).toBe('S_6');
+    // `cards` alone has these columns, but `S` is a known name: it is no new name for that table.
+    expect(await beginNew(at, 'S', [], ['Card'])).toBe('S_5');
+    expect((await stagedIn(at.projectId)).map(({ key, name }) => [key, name])).toEqual([
+      ['cards', 'S_2'],
+      ['S', 'S'],
+      ['S_3', 'S_3'],
+      ['S_4', 'S_4'],
+      ['S_6', 'S_6'],
+      ['S_5', 'S_5'],
+    ]);
+  });
+
+  it('of several tables with these columns: the file of the same name, then the oldest', async () => {
+    const at = await reading();
+    const file = async (name: string) => {
+      const given = { projectId: at.projectId, name, bytes: bytesOf('a'), limits: {} };
+      return (await addSource(db, actor(), given)).sourceId;
+    };
+    // `S` of a.xlsx, `S_2` of b.xlsx and `S_3` of c.xlsx, all with the same columns.
+    const taken: string[] = [];
+    for (const name of ['a.xlsx', 'b.xlsx', 'c.xlsx']) {
+      const from = { bySignature: true, taken, sourceId: await file(name) };
+      taken.push((await begin(at, 'S', from)).objectKey);
+    }
+    expect(taken).toEqual(['S', 'S_2', 'S_3']);
+    const next = async (name: string, columns = COLUMNS, not: string[] = []) => {
+      const from = { columns, bySignature: true, taken: not, sourceId: await file(name) };
+      return (await begin(at, 'S', from)).objectKey;
+    };
+    expect(await next('b.xlsx')).toBe('S_2');
+    expect(await next('d.xlsx')).toBe('S');
+    expect(await next('d.xlsx', COLUMNS, ['S'])).toBe('S_2');
+    expect(await next('c.xlsx', ['Id', 'Other'])).toBe('S_3');
+    // The same columns come before the name of the file.
+    expect(await next('c.xlsx')).toBe('S');
+  });
+
+  it('names at most 200 replaced tables and counts all, each once, also after the run ended', async () => {
+    const at = await reading();
+    for (const name of ['one', 'two', 'three']) {
+      await begin(at, name, { columns: [name] });
+      await page(at, name, [['1']], { columns: [name] });
+      await end(at, name);
+    }
+    const noted = Array.from({ length: REPLACED_SHOWN - 1 }, (_, i) => ({
+      objectNo: 1000 + i,
+      table: `t${i}`,
+      by: 'signature',
+      rowsBefore: 1,
+      rowsAfter: 1,
+    }));
+    await sql(
+      ws,
+      `update tenant.intake_runs set progress = $3::jsonb
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [at.runId, JSON.stringify({ kept: 1, replaced: { tables: noted, more: [] } })],
+    );
+    for (const name of ['one', 'two', 'three', 'two', 'one', 'new']) {
+      await beginNew(at, name, [], [name]);
+    }
+    const replaced = async () =>
+      (await ownRun(db, ws.members.admin.userId, at.projectId, at.runId)).replaced;
+    const before = await replaced();
+    expect(before.count).toBe(REPLACED_SHOWN + 2);
+    expect(before.tables).toHaveLength(REPLACED_SHOWN);
+    const one = { table: 'one', by: 'signature', rowsBefore: 1, rowsAfter: 0 };
+    expect(before.tables.at(-1)).toEqual(one);
+    await inChange(ws, (tx) => moveRun(tx, at, { state: 'done' }));
+    await set('runs', at.runId, `progress = '{}'`);
+    expect(await replaced()).toEqual(before);
+  });
+
+  it('a paused run that is cancelled keeps what it replaced', async () => {
+    const at = await reading();
+    await begin(at, 'one');
+    await end(at, 'one');
+    await beginNew(at, 'one', []);
+    await set('runs', at.runId, `state = 'paused'`);
+    const user = ws.members.admin.userId;
+    const run = await cancelRun(db, actor(), user, at.projectId, at.runId);
+    await set('runs', at.runId, `progress = '{}'`);
+    expect(run).toMatchObject({ state: 'cancelled', replaced: { count: 1 } });
+    expect(await ownRun(db, user, at.projectId, at.runId)).toEqual(run);
   });
 });
 

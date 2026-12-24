@@ -38,12 +38,14 @@ import {
   takenAt,
 } from './stage.ts';
 import {
+  activeRunOf,
   change,
   IntakeConflictError,
   type IntakeProject,
   type IntakeRun,
   type IntakeSource,
   nextSource,
+  progressOf,
   projectChanged,
   runAtWork,
   runChanged,
@@ -51,6 +53,7 @@ import {
   saveCursor,
   saveProgress,
   touch,
+  withRowsAfter,
 } from './store.ts';
 import {
   dropSourceFile,
@@ -169,11 +172,19 @@ async function failSource(ctx: JobContext, source: Source, code: string): Promis
         [tx.tenantId, source.id, code],
       );
       if (failed.length === 0) throw new NotFoundError();
-      await tx.query(
+      const stale = await tx.query<{ no: number }>(
         `update tenant.intake_objects set state = 'stale'
-          where tenant_id = $1::uuid and project_id = $2::uuid and source_id = $3::uuid`,
+          where tenant_id = $1::uuid and project_id = $2::uuid and source_id = $3::uuid
+          returning object_no as no`,
         [tx.tenantId, source.projectId, source.id],
       );
+      const run = stale.length > 0 && (await activeRunOf(tx, source.projectId));
+      if (run) {
+        // What they replaced is gone all the same, and nothing stands in its place.
+        const numbers = stale.map(({ no }) => no);
+        const progress = withRowsAfter(await progressOf(tx, run.id), numbers, 0);
+        await saveProgress(tx, { projectId: source.projectId, runId: run.id, progress });
+      }
       await dropSourceFile(tx, source.fileId, code === 'infected' ? 'infected' : 'failed');
     },
     code,
@@ -501,7 +512,8 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
   const { taken, held, replaced } = await ctx.db.read(async (tx) => {
     const keys = await keysOf(tx, ids.projectId, written);
     const all = place.objectKey === null ? keys : [...keys, place.objectKey];
-    return { taken: keys, ...(await replacedBy(tx, ids.projectId, tables.slice(next), all)) };
+    const later = await replacedBy(tx, ids.projectId, tables.slice(next), all, source.id);
+    return { taken: keys, ...later };
   });
   if (isNew) {
     const old = sumOf(replaced);
@@ -577,12 +589,15 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
       const { state, rows } = await endObject(tx, { projectId: ids.projectId, objectKey });
       if (state === 'stale' || rows !== table.rows.length)
         throw new IntakeConflictError('object_stale');
+      // As it is now: `beginObject` notes in it what a table replaces.
+      const begun = await progressOf(tx, ids.runId);
+      const progress = { ...withRowsAfter(begun, [place.objectNo], rows), tables: tablesNow };
       if (isLast) {
         const notices = noticesOf(result.notices, cleaned);
-        await sourceStaged(tx, at, { ...progress, tables: tablesNow }, notices);
+        await sourceStaged(tx, at, progress, notices);
         return null;
       }
-      await saveProgress(tx, { ...ids, progress: { ...progress, tables: tablesNow } });
+      await saveProgress(tx, { ...ids, progress });
       return {
         ...place,
         table: place.table + 1,
@@ -597,8 +612,6 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
     taken.push(objectKey);
   };
 
-  /** The key of a table that has to be begun again. */
-  let known: string | undefined;
   while (place.table < tables.length) {
     const table = tables[place.table] as SourceTable;
     if (place.objectKey === null) {
@@ -610,14 +623,12 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
         columns: table.columns,
         sourceId: source.id,
         empty: true,
-        ...(known === undefined
-          ? { bySignature: true, taken: takenAt(tables, place.table, taken) }
-          : { objectKey: known }),
+        // One that was begun already, by this slice or one before, is found again by the same.
+        bySignature: true,
+        taken: takenAt(tables, place.table, taken),
       });
-      if (done) {
-        known = undefined;
-        place = { ...place, objectKey, objectNo };
-      } else if (passed() >= sliceMs) return again;
+      if (done) place = { ...place, objectKey, objectNo };
+      else if (passed() >= sliceMs) return again;
       // At least one page or a part of the old rows in every slice, so that each one moves on.
       continue;
     }
@@ -627,7 +638,6 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
     } catch (error) {
       if (error instanceof Refused) return { state: 'failed', code: error.message };
       if (!isStale(error)) throw error;
-      known = place.objectKey;
       place = {
         ...place,
         rowNo: 0,

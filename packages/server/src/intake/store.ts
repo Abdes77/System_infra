@@ -129,6 +129,33 @@ export type RunCounts = {
   undo?: { removed: number; restored: number; kept: Record<string, number> };
 };
 
+/**
+ * A table whose rows a collect put others in place of. `signature`: the same columns; `file_name`:
+ * other columns in a file of the same name.
+ */
+export type ReplacedTable = {
+  /** Its key, which it keeps. */
+  table: string;
+  by: 'signature' | 'file_name';
+  /** Its rows before the collect; 0 when it was not `ready`, since those counted no more. */
+  rowsBefore: number;
+  /** Its rows now; 0 until the new ones are read to their end, and when their file failed. */
+  rowsAfter: number;
+};
+/** What a collect replaced: the number of all tables, and the first `REPLACED_SHOWN` of them. */
+export interface Replaced {
+  count: number;
+  tables: ReplacedTable[];
+}
+/** The same as a run keeps it: in `progress` while it is active, in `counts` once it has ended. */
+export type StoredReplaced = {
+  tables: (ReplacedTable & { objectNo: number })[];
+  /** The numbers of the tables beyond the first `REPLACED_SHOWN`. */
+  more: number[];
+};
+/** The most replaced tables a run names. */
+export const REPLACED_SHOWN = 200;
+
 export interface IntakeRun {
   id: string;
   projectId: string;
@@ -137,6 +164,7 @@ export interface IntakeRun {
   phase: string;
   cancelRequested: boolean;
   counts: RunCounts;
+  replaced: Replaced;
   /** The whole numbers `done` and `total` of the cursor, null when it holds none. */
   cursorDone: number | null;
   cursorTotal: number | null;
@@ -156,6 +184,7 @@ export interface RunView {
   done: number;
   total: number;
   counts: RunCounts;
+  replaced: Replaced;
   errorCode: string | null;
   createdAt: string;
   startedAt: string | null;
@@ -199,9 +228,14 @@ const PROJECT_COLUMNS = `id::text as id, name, owner_user_id::text as owner_user
 const cursorNumber = (key: 'done' | 'total') =>
   `case when jsonb_typeof(cursor->'${key}') = 'number' then (cursor->>'${key}')::float8 end`;
 const RUN_COLUMNS = `id::text as id, project_id::text as project_id, kind, state, phase,
-  cancel_requested, counts, ${cursorNumber('done')} as cursor_done,
+  cancel_requested, counts, coalesce(counts->'replaced', progress->'replaced') as replaced,
+  ${cursorNumber('done')} as cursor_done,
   ${cursorNumber('total')} as cursor_total, error_code, undone_by_run_id::text as undone_by_run_id,
   created_at, started_at, finished_at`;
+
+/** `counts` as an ended run keeps them: with what it replaced, since `progress` is cleared later. */
+export const COUNTS_AT_END = `counts || case when progress->'replaced' is null then '{}'::jsonb
+  else jsonb_build_object('replaced', progress->'replaced') end`;
 
 type Time = Date | string;
 interface ProjectRow extends Row {
@@ -226,6 +260,7 @@ interface RunRow extends Row {
   phase: string;
   cancel_requested: boolean;
   counts: { objects?: Record<string, Partial<ObjectCounts>> } & Partial<Omit<RunCounts, 'objects'>>;
+  replaced: StoredReplaced | null;
   cursor_done: number | null;
   cursor_total: number | null;
   error_code: string | null;
@@ -289,6 +324,11 @@ function countsOf(stored: RunRow['counts']): RunCounts {
   };
 }
 
+const replacedOf = ({ tables, more }: StoredReplaced): Replaced => ({
+  count: tables.length + more.length,
+  tables: tables.map(({ objectNo: _, ...table }) => table),
+});
+
 const runOf = (row: RunRow): IntakeRun => ({
   id: row.id,
   projectId: row.project_id,
@@ -297,6 +337,7 @@ const runOf = (row: RunRow): IntakeRun => ({
   phase: row.phase,
   cancelRequested: row.cancel_requested,
   counts: countsOf(row.counts),
+  replaced: replacedOf(row.replaced ?? { tables: [], more: [] }),
   cursorDone: row.cursor_done,
   cursorTotal: row.cursor_total,
   errorCode: row.error_code,
@@ -315,9 +356,9 @@ const whole = (n: number | null): number | null =>
   n !== null && Number.isSafeInteger(n) && n >= 0 ? n : null;
 
 /**
- * A run as the procedures answer it, without its cursor or progress. `total` is the cursor's
- * number of that name, else the rows the counts name; `done` the cursor's, else all of them once
- * the run is done and none before.
+ * A run as the procedures answer it, without its cursor, and of its progress only what it replaced.
+ * `total` is the cursor's number of that name, else the rows the counts name; `done` the cursor's,
+ * else all of them once the run is done and none before.
  */
 export function runView(run: IntakeRun): RunView {
   const rows = Object.values(run.counts.objects).reduce((sum, o) => sum + o.rows, 0);
@@ -331,6 +372,7 @@ export function runView(run: IntakeRun): RunView {
     done,
     total: Math.max(total, done),
     counts: run.counts,
+    replaced: run.replaced,
     errorCode: run.errorCode,
     createdAt: run.createdAt.toISOString(),
     startedAt: run.startedAt?.toISOString() ?? null,
@@ -550,8 +592,8 @@ export async function startIntakeRun(tx: TenantWriteTx, run: NewRun): Promise<st
 
 // What may stand in `cursor`, `progress` and `counts` of a run: a JSON object of ids, numbers,
 // codes, a vendor's cursors and marks, and names of tables and columns; never a value of a row or
-// a text of a document. No procedure answers `cursor` or `progress`; of the cursor `RunView` takes
-// the whole numbers `done` and `total`, when a job keeps them there.
+// a text of a document. No procedure answers `cursor` or `progress`; `RunView` takes of the cursor
+// the whole numbers `done` and `total`, and of the progress `replaced`, when a job keeps them there.
 
 /**
  * Writes one of the two states of an active run and moves `progress_at` and `touched_at`; the run
@@ -590,6 +632,35 @@ export const saveProgress = (
   tx: TenantWriteTx,
   run: { projectId: string; runId: string; progress: JsonObject },
 ): Promise<void> => saveState(tx, 'progress', run, run.progress);
+
+/** What `saveProgress` wrote last, for a caller that holds the project and changes a part of it. */
+export async function progressOf(tx: TenantWriteTx, runId: string): Promise<JsonObject> {
+  const [run] = await tx.query<{ progress: JsonObject }>(
+    'select progress from tenant.intake_runs where tenant_id = $1::uuid and id = $2::uuid',
+    [tx.tenantId, runId],
+  );
+  if (!run) throw new NotFoundError();
+  return run.progress;
+}
+
+/** What the run has replaced so far. */
+export const replacedIn = (progress: JsonObject): StoredReplaced =>
+  (progress.replaced as StoredReplaced | undefined) ?? { tables: [], more: [] };
+
+/** `progress` with `rowsAfter` of the tables with these numbers, where they replaced one. */
+export function withRowsAfter(
+  progress: JsonObject,
+  objectNos: readonly number[],
+  rowsAfter: number,
+): JsonObject {
+  if (progress.replaced === undefined) return progress;
+  const { tables, more } = replacedIn(progress);
+  const replaced = {
+    tables: tables.map((t) => (objectNos.includes(t.objectNo) ? { ...t, rowsAfter } : t)),
+    more,
+  };
+  return { ...progress, replaced };
+}
 
 /** Saves where a run of the core goes on. */
 export const saveCursor = (
@@ -756,7 +827,8 @@ export async function moveRun(
     `update tenant.intake_runs
         set state = $3, error_code = $4, progress_at = now(), asked_at = null,
             started_at = case when $5 then coalesce(started_at, now()) else started_at end,
-            finished_at = case when $6 then now() end
+            finished_at = case when $6 then now() end,
+            counts = case when $6 then ${COUNTS_AT_END} else counts end
       where tenant_id = $1::uuid and id = $2::uuid
       returning ${RUN_COLUMNS}`,
     [
@@ -1093,7 +1165,8 @@ export async function cancelRun(
       const [row] = await tx.query<RunRow>(
         `update tenant.intake_runs
             set cancel_requested = true, state = case when $3 then 'cancelled' else state end,
-                finished_at = case when $3 then now() end
+                finished_at = case when $3 then now() end,
+                counts = case when $3 then ${COUNTS_AT_END} else counts end
           where tenant_id = $1::uuid and id = $2::uuid
           returning ${RUN_COLUMNS}`,
         [tx.tenantId, run.id, ends],

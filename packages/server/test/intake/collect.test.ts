@@ -28,7 +28,7 @@ import {
   readLimitsOf,
   registerReader,
 } from '../../src/intake/collect.ts';
-import { beginObject, rowBytes, STAGE_PAGE_ROWS } from '../../src/intake/stage.ts';
+import { beginObject, replacedBy, rowBytes, STAGE_PAGE_ROWS } from '../../src/intake/stage.ts';
 import { COLLECT_JOB, markStagingStale, SHOWN_CELL_MAX } from '../../src/intake/store.ts';
 import { addSource } from '../../src/intake/uploads.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
@@ -636,6 +636,9 @@ describe('which table of the project it is', () => {
     expect(await tablesOf(projectId)).toMatchObject([
       { key: 'november', name: 'december', rows: [['20', 'Person 20']] },
     ]);
+    expect(await saidOf(projectId)).toEqual([
+      { table: 'november', by: 'signature', rowsBefore: 2, rowsAfter: 1 },
+    ]);
     // Its columns are all that finds it: with one more it is a table of its own.
     await add(projectId, ['december.csv', 'Id,Name,City\n1,Ada,Paris\n']);
     await collect(projectId);
@@ -684,6 +687,280 @@ describe('which table of the project it is', () => {
     await add(projectId, ['year.zip', months('december', 'november')]);
     await collect(projectId, { sliceMs: 0 });
     expect(await rowsByKey(projectId)).toEqual({ november: person(200), december: person(100) });
+  });
+});
+
+/** What the newest run of the project says it replaced. */
+async function saidOf(projectId: string) {
+  const { runs } = ok(await as('projects.get', { projectId }));
+  const [{ id, replaced }] = runs;
+  expect(ok(await as('runs.get', { projectId, runId: id })).replaced).toEqual(replaced);
+  expect(replaced.count).toBe(replaced.tables.length);
+  return replaced.tables;
+}
+
+describe('two tables of one name', () => {
+  const CONTACTS = ['Id', 'Name', 'Phone', 'Mail'];
+  const COMPANIES = ['Id', 'Company', 'City', 'Tax no'];
+  /** `n` rows as wide as `columns`, told apart by `what`. */
+  const cells = (what: string, columns: string[], n: number): string[][] =>
+    Array.from({ length: n }, (_, i) => columns.map((_, c) => `${what} ${i} ${c}`));
+
+  /**
+   * Collects `file`, a workbook with one sheet, and answers what the run says it replaced. The limit
+   * of rows is what the project holds in the end by `replacedBy`: had the collect replaced less than
+   * that says, it would be over the limit, had it replaced more, fewer rows would be there.
+   */
+  async function collectBook(
+    projectId: string,
+    file: string,
+    columns: string[],
+    given: string[][],
+    sheet = 'Sheet1',
+  ) {
+    const [sourceId] = await add(projectId, [file, book([sheet, columns, ...given])]);
+    const { held, replaced } = await getTenantDb(ws.tenantId).read((tx) =>
+      replacedBy(tx, projectId, [{ name: sheet, columns }], [], sourceId),
+    );
+    const rowsLeft = held.rows - (replaced[0]?.rows ?? 0) + given.length;
+    await setLimits({ 'intake.rows': rowsLeft });
+    expect(await collect(projectId)).toMatchObject(DONE);
+    await setLimits({});
+    const all = Object.values(await rowsByKey(projectId));
+    expect(all.reduce((sum, table) => sum + table.length, 0)).toBe(rowsLeft);
+    return saidOf(projectId);
+  }
+
+  it('of two files: both kept whole, told apart, and each found again', async () => {
+    const projectId = await project();
+    const contacts = cells('contact', CONTACTS, 3);
+    const companies = cells('company', COMPANIES, 2);
+    expect(await collectBook(projectId, 'contacts.xlsx', CONTACTS, contacts)).toEqual([]);
+    expect(await collectBook(projectId, 'companies.xlsx', COMPANIES, companies)).toEqual([]);
+    expect(await rowsByKey(projectId)).toEqual({ Sheet1: contacts, Sheet1_2: companies });
+    expect(ok(await as('projects.get', { projectId })).objects).toMatchObject([
+      { key: 'Sheet1', name: 'Sheet1', columns: CONTACTS, rows: 3, state: 'ready' },
+      { key: 'Sheet1_2', name: 'Sheet1_2', columns: COMPANIES, rows: 2, state: 'ready' },
+    ]);
+    // Read again, and once more with a column more: its own table each time.
+    const fewer = cells('new', COMPANIES, 1);
+    expect(await collectBook(projectId, 'companies.xlsx', COMPANIES, fewer)).toEqual([
+      { table: 'Sheet1_2', by: 'signature', rowsBefore: 2, rowsAfter: 1 },
+    ]);
+    const more = [...COMPANIES, 'Web'];
+    const wider = cells('wide', more, 4);
+    expect(await collectBook(projectId, 'companies.xlsx', more, wider)).toEqual([
+      { table: 'Sheet1_2', by: 'file_name', rowsBefore: 1, rowsAfter: 4 },
+    ]);
+    expect(await rowsByKey(projectId)).toEqual({ Sheet1: contacts, Sheet1_2: wider });
+    expect((await tablesOf(projectId)).map(({ name }) => name)).toEqual(['Sheet1', 'Sheet1_2']);
+    // Found by its columns, whatever the file is called; the same file again is said too.
+    for (const file of ['people.xlsx', 'people.xlsx']) {
+      expect(await collectBook(projectId, file, CONTACTS, contacts)).toEqual([
+        { table: 'Sheet1', by: 'signature', rowsBefore: 3, rowsAfter: 3 },
+      ]);
+    }
+  });
+
+  it('a corrected file with one more column replaces the first one, and it is said', async () => {
+    const projectId = await project();
+    await collectBook(projectId, 'contacts.xlsx', CONTACTS, cells('old', CONTACTS, 3));
+    const columns = ['Title', ...CONTACTS];
+    const corrected = cells('new', columns, 2);
+    expect(await collectBook(projectId, 'contacts.xlsx', columns, corrected)).toEqual([
+      { table: 'Sheet1', by: 'file_name', rowsBefore: 3, rowsAfter: 2 },
+    ]);
+    expect(await rowsByKey(projectId)).toEqual({ Sheet1: corrected });
+  });
+
+  it('two different files of one name are both kept', async () => {
+    const projectId = await project();
+    const [first, second] = [cells('one', CONTACTS, 2), cells('two', COMPANIES, 2)];
+    await collectBook(projectId, 'export.xlsx', CONTACTS, first);
+    expect(await collectBook(projectId, 'export.xlsx', COMPANIES, second)).toEqual([]);
+    expect(await rowsByKey(projectId)).toEqual({ Sheet1: first, Sheet1_2: second });
+  });
+
+  it('exactly half of the columns is enough in a file of the same name, one fewer is not', async () => {
+    const half = ['E-MAIL', 'x', 'y', 'z', 'phone'];
+    const files: [file: string, columns: string[], key: string][] = [
+      ['export.xlsx', half, 'Sheet1'],
+      ['Export.xlsx', half, 'Sheet1_2'],
+      ['export.xlsx', half.slice(0, -1), 'Sheet1_2'],
+    ];
+    for (const [file, columns, key] of files) {
+      const projectId = await project();
+      await collectBook(projectId, 'export.xlsx', ['Id', 'Name', 'Phone', 'e mail'], [['1']]);
+      expect(await collectBook(projectId, file, columns, [['2']])).toEqual(
+        key === 'Sheet1' ? [{ table: key, by: 'file_name', rowsBefore: 1, rowsAfter: 1 }] : [],
+      );
+      expect((await rowsByKey(projectId))[key]?.[0]?.[0]).toBe('2');
+    }
+    // Signs alone are all one name to the signature: it counts as often as both have it.
+    const projectId = await project();
+    await collectBook(projectId, 'signs.xlsx', ['#', '%', '$', 'Id'], [['1']]);
+    expect(await collectBook(projectId, 'signs.xlsx', ['#', 'a', 'b'], [['2']])).toEqual([]);
+  });
+
+  it('a `Sheet1_2` that is already there is left alone', async () => {
+    const projectId = await project();
+    await collectBook(projectId, 'other.xlsx', ['Other'], [['o']], 'Sheet1_2');
+    await collectBook(projectId, 'contacts.xlsx', CONTACTS, cells('contact', CONTACTS, 1));
+    const companies = cells('company', COMPANIES, 2);
+    expect(await collectBook(projectId, 'companies.xlsx', COMPANIES, companies)).toEqual([]);
+    expect(await collectBook(projectId, 'companies.xlsx', COMPANIES, companies)).toMatchObject([
+      { table: 'Sheet1_3', rowsBefore: 2 },
+    ]);
+    const all = await rowsByKey(projectId);
+    expect(Object.keys(all)).toEqual(['Sheet1_2', 'Sheet1', 'Sheet1_3']);
+    expect([all.Sheet1_2, all.Sheet1_3]).toEqual([[['o']], companies]);
+  });
+
+  it('a table of a removed file has no file name, but still its columns', async () => {
+    const removed = async () => {
+      const projectId = await project();
+      await collectBook(projectId, 'contacts.xlsx', CONTACTS, cells('old', CONTACTS, 3));
+      const { sources } = ok(await as('projects.get', { projectId }));
+      ok(await as('files.remove', { projectId, sourceId: sources[0].id }));
+      return projectId;
+    };
+    const wider = [...CONTACTS, 'Web'];
+    const one = await removed();
+    expect(await collectBook(one, 'contacts.xlsx', wider, cells('new', wider, 1))).toEqual([]);
+    expect((await tablesOf(one)).map(({ key, state }) => [key, state])).toEqual([
+      ['Sheet1', 'stale'],
+      ['Sheet1_2', 'ready'],
+    ]);
+    // Its rows counted no more, so none are lost.
+    const two = await removed();
+    expect(await collectBook(two, 'contacts.xlsx', CONTACTS, cells('new', CONTACTS, 1))).toEqual([
+      { table: 'Sheet1', by: 'signature', rowsBefore: 0, rowsAfter: 1 },
+    ]);
+  });
+
+  it.each(['cancelled', 'failed'])(
+    'after a run that was %s, the next one keeps both',
+    async (end) => {
+      const contacts = cells('contact', CONTACTS, 2);
+      const companies = cells('company', COMPANIES, 2);
+      const projectId = await project([
+        ['contacts.xlsx', book(['Sheet1', CONTACTS, ...contacts])],
+        ['companies.xlsx', book(['Sheet1', COMPANIES, ...companies])],
+      ]);
+      const runId = await start(projectId);
+      // The first workbook is through; of the second the table is begun and its page written.
+      for (let n = 0; n < 3; n++) await slice(runId, { sliceMs: 0 });
+      expect(await endsOf(projectId)).toEqual([
+        ['contacts.xlsx', 'staged'],
+        ['companies.xlsx', 'uploaded'],
+      ]);
+      expect((await tablesOf(projectId)).map(({ state }) => state)).toEqual(['ready', 'staging']);
+      if (end === 'cancelled') {
+        ok(await as('runs.cancel', { projectId, runId }));
+        await slice(runId);
+      } else {
+        reader.before = async () => {
+          throw new Error('broken');
+        };
+        const last = { ...contextOf(runId), lastAttempt: true };
+        await expect(runIntakeCollect(last)).rejects.toThrow('broken');
+        reader.before = undefined;
+      }
+      expect((await runNow(runId)).state).toBe(end);
+      expect(await saidOf(projectId), 'both tables were new').toEqual([]);
+      expect(await collect(projectId)).toMatchObject(DONE);
+      expect(await rowsByKey(projectId)).toEqual({ Sheet1: contacts, Sheet1_2: companies });
+      // Half a table that no import could use yet.
+      expect(await saidOf(projectId)).toEqual([
+        { table: 'Sheet1_2', by: 'signature', rowsBefore: 0, rowsAfter: 2 },
+      ]);
+    },
+  );
+
+  it('a run killed before any commit says each replacement once, with the rows of before', async () => {
+    const old = cells('old', CONTACTS, 3);
+    const projectId = await project([
+      ['contacts.xlsx', book(['Sheet1', CONTACTS, ...old], ['Notes', ['Note'], ['n'], ['m']])],
+    ]);
+    await collect(projectId);
+    const wider = [...CONTACTS, 'Web'];
+    const corrected = cells('new', wider, 4);
+    const companies = cells('company', COMPANIES, 1);
+    await add(
+      projectId,
+      ['contacts.xlsx', book(['Notes', ['Note'], ['k']], ['Sheet1', wider, ...corrected])],
+      // A new table, which a second begin finds: it replaces nothing.
+      ['companies.xlsx', book(['Sheet1', COMPANIES, ...companies])],
+    );
+    const runId = await start(projectId);
+    const states = new Set<string>();
+    let commits = 0;
+    let kills = 0;
+    let dies = 0;
+    const undo = registerPreCommitCheck(async (change) => {
+      if (change.actor.requestId.startsWith('job:') && ++commits === dies)
+        throw new Error('killed');
+    });
+    try {
+      // The first, second or third commit of a slice dies, in turns: a begin alone is lost too.
+      for (let isOver = false; !isOver; ) {
+        dies = commits + (kills % 3) + 1;
+        try {
+          isOver = !(await slice(runId, {}));
+        } catch (error) {
+          expect(error).toMatchObject({ message: 'killed' });
+          kills++;
+        }
+        const said = await saidOf(projectId);
+        states.add(said.map((s: Record<string, unknown>) => Object.values(s).join(' ')).join());
+      }
+      expect(kills).toBeGreaterThan(5);
+    } finally {
+      undo();
+    }
+    expect(await runNow(runId)).toMatchObject(DONE);
+    expect(await saidOf(projectId)).toEqual([
+      { table: 'Notes', by: 'signature', rowsBefore: 2, rowsAfter: 1 },
+      { table: 'Sheet1', by: 'file_name', rowsBefore: 3, rowsAfter: 4 },
+    ]);
+    expect(
+      [...states].some((s) => s.includes('3 0')),
+      'seen while it was read',
+    ).toBe(true);
+    const all = await rowsByKey(projectId);
+    expect(all.Sheet1).toEqual(corrected);
+    expect(all.Sheet1_2).toEqual(companies);
+  });
+
+  it('a file that fails halfway leaves nothing in the place of what it replaced', async () => {
+    const projectId = await project();
+    const sheets = (n: number) =>
+      book(['A', ['x'], ...cells('a', ['x'], n)], ['B', ['y'], ...cells('b', ['y'], n)]);
+    await add(projectId, ['book.xlsx', sheets(2)]);
+    await collect(projectId);
+    await add(projectId, ['book.xlsx', sheets(3)], ['last.xlsx', book(['C', ['y'], ['c']])]);
+    const runId = await start(projectId);
+    let isFailed = false;
+    await drive(runId, { sliceMs: 0 }, async (n) => {
+      // `A` is through, of `B` its page is still to come.
+      if (n === 2) await setLimits({ 'intake.rows': 3 });
+      isFailed ||= (await endsOf(projectId))[1]?.[1] === 'too_many_rows';
+      if (isFailed) await setLimits({});
+    });
+    expect(await endsOf(projectId)).toEqual([
+      ['book.xlsx', 'staged'],
+      ['book.xlsx', 'too_many_rows'],
+      ['last.xlsx', 'staged'],
+    ]);
+    // `B` was free again, and the last file has its columns: named once, with its rows of before.
+    expect(await saidOf(projectId)).toEqual([
+      { table: 'A', by: 'signature', rowsBefore: 2, rowsAfter: 0 },
+      { table: 'B', by: 'signature', rowsBefore: 2, rowsAfter: 1 },
+    ]);
+    expect((await tablesOf(projectId)).map(({ name, state }) => [name, state])).toEqual([
+      ['A', 'stale'],
+      ['C', 'ready'],
+    ]);
   });
 });
 

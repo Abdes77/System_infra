@@ -109,6 +109,26 @@ export const intakeCountsSchema = z.object({
   undo: z.object({ removed: count, restored: count, kept: z.record(z.string(), count) }).optional(),
 });
 
+/**
+ * The tables whose rows a `collect` put others in place of; none for every other kind of run.
+ * `count` is the number of all, `tables` names the first 200.
+ */
+export const intakeReplacedSchema = z.object({
+  count,
+  tables: z.array(
+    z.object({
+      /** The key of the table, which it keeps; `intake.projects.get` tells what it is called now. */
+      table: z.string(),
+      /** `signature`: the same columns; `file_name`: other columns in a file of the same name. */
+      by: z.enum(['signature', 'file_name']),
+      /** Its rows before the run; 0 when they counted no more, for example after its file was removed. */
+      rowsBefore: count,
+      /** Its rows from the run; 0 until they are read to their end, and when their file failed. */
+      rowsAfter: count,
+    }),
+  ),
+});
+
 export const intakeRunSchema = z.object({
   id: z.string(),
   kind: intakeRunKindSchema,
@@ -118,6 +138,7 @@ export const intakeRunSchema = z.object({
   done: count,
   total: count,
   counts: intakeCountsSchema,
+  replaced: intakeReplacedSchema,
   errorCode: z.string().nullable(),
   createdAt: z.string(),
   startedAt: z.string().nullable(),
