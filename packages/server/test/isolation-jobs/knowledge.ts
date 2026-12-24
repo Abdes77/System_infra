@@ -15,15 +15,28 @@
 // tenant id beside them, carrying B's mark in its text) and C's tenant id finds no source in A:
 // no model call, no write. `produced` is what the model was asked and the usage written; it must
 // hold nothing of B or C.
+//
+// `knowledge.pictures` runs on its queued topic `job.knowledge.pictures`, which names only a source
+// id. A and B each hold a confirmed website whose page names a picture, both served by one local
+// server. A's event is the control: its picture must be asked for and stored in A. The same event
+// naming B's source (alone and with B's tenant id beside it) and C's tenant id finds no source in A.
+// `produced` is what was asked for, with the rows of A and the names of all stored files.
 import { createHash } from 'node:crypto';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import { extractHooks } from '../../src/knowledge/extract.ts';
+import { pngOfRaster, quarters } from '../images/files.ts';
 import type { JobCaseEvent, JobInputs } from './types.ts';
 
 const CRAWL_TOPIC = 'job.knowledge.crawl';
 const CHANGED_TOPIC = 'knowledge.page.changed';
+const PICTURES_TOPIC = 'job.knowledge.pictures';
 
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -96,6 +109,42 @@ const seeded = () => {
   if (pages === null) throw new Error('knowledge.extract: setup did not run');
   return pages;
 };
+
+/** The website of the pictures case, made in `setup`. */
+let site: { server: TestServer; objects: string; filesDir: string | undefined } | null = null;
+let shown: { a: SeededPage; b: SeededPage } | null = null;
+
+/** Writes a tenant's confirmed website with a page that names one picture, as the migrator. */
+async function seedPicture(tenantId: string, page: SeededPage): Promise<void> {
+  await seed(tenantId, page);
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `update tenant.knowledge_sources set confirmed_at = now()
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenantId, page.sourceId],
+    );
+    await c.query(
+      `update tenant.knowledge_crawl_pages set pictures = $3::jsonb
+        where tenant_id = $1::uuid and source_id = $2::uuid`,
+      [
+        tenantId,
+        page.sourceId,
+        JSON.stringify([
+          {
+            src: `https://${page.host}/roof.png`,
+            alt: page.host,
+            role: 'logo',
+            state: 'new',
+            code: null,
+          },
+        ]),
+      ],
+    );
+    await c.query('commit');
+  });
+}
 
 export const jobs: JobInputs = {
   'knowledge.crawl': {
@@ -172,6 +221,72 @@ export const jobs: JobInputs = {
       });
       if (stored !== 1) throw new Error(`knowledge.extract: ${stored} facts stored for A's page`);
       return { asked: asked.map((input) => input.messages), usage };
+    },
+  },
+  'knowledge.pictures': {
+    setup: async ({ a, b }) => {
+      // Hosts of their own: the tenants have the websites of the case above already.
+      shown = { a: pageFor(`p.${a.subdomain}`), b: pageFor(`p.${b.subdomain}`) };
+      const picture = pngOfRaster(quarters(64, 48));
+      const server = await startTestServer((req) =>
+        req.path === '/robots.txt' ? { status: 404 } : { status: 200, body: picture },
+      );
+      const objects = mkdtempSync(join(tmpdir(), 'k1-knowledge-pictures-'));
+      site = { server, objects, filesDir: process.env.FILES_DIR };
+      process.env.FILES_DIR = objects;
+      const hosts = [shown.a.host, shown.b.host];
+      const local = { address: '127.0.0.1', port: server.port };
+      setEgressForTests(
+        createTestEgress({
+          resolve: Object.fromEntries(hosts.map((host) => [host, ['127.0.0.1']])),
+          allowAddresses: ['127.0.0.1'],
+          connect: Object.fromEntries(hosts.map((host) => [host, local])),
+        }),
+      );
+      await seedPicture(b.tenantId, shown.b);
+    },
+    prepare: async ({ a }) => {
+      if (shown !== null) await seedPicture(a.tenantId, shown.a);
+    },
+    events: ({ b, c }) => {
+      if (shown === null) throw new Error('knowledge.pictures: setup did not run');
+      return [
+        { topic: PICTURES_TOPIC, payload: { sourceId: shown.a.sourceId } },
+        { topic: PICTURES_TOPIC, payload: { sourceId: shown.b.sourceId } },
+        { topic: PICTURES_TOPIC, payload: { sourceId: shown.b.sourceId, tenantId: b.tenantId } },
+        { topic: PICTURES_TOPIC, payload: { sourceId: c.tenantId } },
+      ];
+    },
+    // A run that is slow to begin leaves the rest to the next one.
+    outcomes: ['done', 'again'],
+    produced: async ({ a }) => {
+      if (site === null) throw new Error('knowledge.pictures: setup did not run');
+      const { server, objects, filesDir } = site;
+      site = null;
+      setEgressForTests(null);
+      if (filesDir === undefined) delete process.env.FILES_DIR;
+      else process.env.FILES_DIR = filesDir;
+      const requests = server.requests.map((req) => `${req.headers.host}${req.path}`);
+      await server.close();
+      const files = readdirSync(objects, { recursive: true }).map(String);
+      rmSync(objects, { recursive: true, force: true });
+      const rows = await withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+        const images = await c.query(
+          `select id::text, page_url, object_key, alt from tenant.knowledge_images
+            where tenant_id = $1::uuid and source = 'website'`,
+          [a.tenantId],
+        );
+        await c.query('commit');
+        return images;
+      });
+      // The control: A's picture was asked for once and stored in A.
+      const asks = requests.filter((one) => one.endsWith('/roof.png'));
+      if (asks.length !== 1 || rows.length !== 1) {
+        throw new Error(`knowledge.pictures: ${asks.length} requests, ${rows.length} rows for A`);
+      }
+      return { requests, files, rows };
     },
   },
 };

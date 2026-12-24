@@ -32,6 +32,10 @@
       "reason": "What the pages of confirmed sources gave for the profile: reads the finds of their rows and hands them to saveProfile."
     },
     {
+      "file": "packages/server/src/knowledge/brand-pictures.ts",
+      "reason": "The pictures job: reads the candidates of the website's pages, writes what became of them and the rows of the stored pictures."
+    },
+    {
       "file": "packages/server/src/knowledge/extract.ts",
       "reason": "The extraction job: reads the source, its pages and the facts it already holds, and writes website facts."
     },

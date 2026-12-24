@@ -3,9 +3,16 @@
 // its own topic `job.knowledge.crawl { sourceId }`, which `addSource` and `requestCrawl` write;
 // `knowledge.extract` takes the crawl's `knowledge.page.changed` events, one page each, and
 // first makes the facts of a file that is internal now internal too, whatever becomes of the run
-// (narrow.ts), then asks the setting `ai.sends` (extract-gate.ts).
+// (narrow.ts), then asks the setting `ai.sends` (extract-gate.ts). `knowledge.pictures` is started
+// by its own topic `job.knowledge.pictures { sourceId }`, which the end of a website's reading writes.
 import { defineJob, jobByName, onEvent } from '@erp/jobs';
-import { KNOWLEDGE_PAGE_CHANGED, runKnowledgeCrawl } from './crawl-job.ts';
+import { runKnowledgePictures } from './brand-pictures.ts';
+import {
+  KNOWLEDGE_PAGE_CHANGED,
+  KNOWLEDGE_PICTURES_JOB,
+  PROFILE_FEATURE,
+  runKnowledgeCrawl,
+} from './crawl-job.ts';
 import { changedPageOf, KNOWLEDGE_EXTRACT_JOB } from './extract.ts';
 import { runKnowledgeExtractIfAllowed } from './extract-gate.ts';
 import { narrowForPage } from './narrow.ts';
@@ -32,5 +39,13 @@ export function registerKnowledgeJobs(): void {
       },
     });
     onEvent(KNOWLEDGE_PAGE_CHANGED, job);
+  }
+  if (!jobByName(KNOWLEDGE_PICTURES_JOB)) {
+    defineJob({
+      name: KNOWLEDGE_PICTURES_JOB,
+      queue: 'bulk',
+      feature: PROFILE_FEATURE,
+      handler: (ctx) => runKnowledgePictures(ctx),
+    });
   }
 }

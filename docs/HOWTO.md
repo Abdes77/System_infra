@@ -1444,6 +1444,7 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 4. Re-crawl with `knowledge.sources.crawl` (`knowledge_crawl_running` while one is queued or under way). A page whose text did not change is not read by the model again. A fact a person edited or archived is never changed by a crawl.
 5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` and read again by the next crawl.
 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
+7. With the feature `knowledge.profile` the website must be confirmed as the business's own, and its pictures are kept too: the end of a reading queues `knowledge.pictures` (`packages/server/src/knowledge/brand-pictures.ts`), which stores at most 60 as new WebP files with a row in `tenant.knowledge_images`. It needs the object store; the codes are in `docs/RUNBOOK.md`, "Knowledge: a picture of the website is missing".
 
 ## Read the knowledge base
 

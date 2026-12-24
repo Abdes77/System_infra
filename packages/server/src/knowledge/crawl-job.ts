@@ -19,10 +19,11 @@
 // the page says of the business (`found`) and its candidate pictures (`pictures`), and before the
 // change that ends the run `saveFinds` joins them into the profile. Neither may fail a reading: an
 // error leaves the page without finds, or the audit row of the finish with `finds: "failed"`, and
-// one line in the log.
+// one line in the log. That last change also queues `knowledge.pictures` when a page of a website
+// names a picture nobody tried yet.
 import type { Change, Json, OutboxEvent, TenantDb, TenantWriteTx } from '@erp/db';
 import { commitChange } from '@erp/db';
-import type { JobContext, JobResult } from '@erp/jobs';
+import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import { styleSheetsOf } from '@erp/knowledge';
 import { egress } from '../adapters/egress.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
@@ -57,13 +58,18 @@ export const KNOWLEDGE_PAGE_RECORDED = 'knowledge.page.recorded';
  * text, origin, audience, fileId, page }`. Taken by the extraction (TKNWS07).
  */
 export const KNOWLEDGE_PAGE_CHANGED = 'knowledge.page.changed';
+/**
+ * The job that stores the pictures the pages name (./brand-pictures.ts), started by its own topic
+ * `job.knowledge.pictures { sourceId }`, which the finish of a website's reading writes.
+ */
+export const KNOWLEDGE_PICTURES_JOB = 'knowledge.pictures';
 /** The crawl's user agent; robots.txt groups address it as `VanyreBot`. */
 export const CRAWL_USER_AGENT = 'VanyreBot/1.0';
 /** The source's code when a run failed for good. */
 export const CRAWL_FAILED = 'knowledge_crawl_failed';
 
 /** The feature that reads the business profile off the website, and wants it confirmed. */
-const PROFILE_FEATURE = 'knowledge.profile';
+export const PROFILE_FEATURE = 'knowledge.profile';
 
 const sharedRuntime = runtimeReader();
 
@@ -78,7 +84,7 @@ export function crawlUserAgent(info = process.env.KNOWLEDGE_CRAWL_INFO_URL): str
   return url === '' ? CRAWL_USER_AGENT : `${CRAWL_USER_AGENT} (+${url})`;
 }
 
-type SourceRow = {
+export type SourceRow = {
   id: string;
   kind: 'website' | 'public_page';
   url: string;
@@ -88,13 +94,13 @@ type SourceRow = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function sourceIdOf(payload: Json | undefined): string | null {
+export function sourceIdOf(payload: Json | undefined): string | null {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
   const id = (payload as { sourceId?: unknown }).sourceId;
   return typeof id === 'string' && UUID.test(id) ? id.toLowerCase() : null;
 }
 
-async function readSourceRow(db: TenantDb, id: string): Promise<SourceRow | null> {
+export async function readSourceRow(db: TenantDb, id: string): Promise<SourceRow | null> {
   const [row] = await db.read((tx) =>
     tx.query<SourceRow>(
       `select id::text, kind, url, status, confirmed_at is not null as confirmed
@@ -107,15 +113,15 @@ async function readSourceRow(db: TenantDb, id: string): Promise<SourceRow | null
 }
 
 /** `commitChange(ctx.db, …)`, refused once the run is cut off: the next run goes on. */
-function commitOf(ctx: JobContext) {
+export function commitOf(ctx: JobContext) {
   return <T>(change: Change<T>): Promise<T> => {
-    if (ctx.signal.aborted) return Promise.reject(new Error('knowledge.crawl: run cut off'));
+    if (ctx.signal.aborted) return Promise.reject(new Error(`${ctx.job}: run cut off`));
     return commitChange(ctx.db, change);
   };
 }
 
 /** Holds the source row for the rest of the change; not found once it was removed. */
-async function holdSource(tx: TenantWriteTx, id: string): Promise<void> {
+export async function holdSource(tx: TenantWriteTx, id: string): Promise<void> {
   const [row] = await tx.query<{ id: string }>(
     `select id::text from tenant.knowledge_sources
       where tenant_id = $1::uuid and id = $2::uuid for share`,
@@ -218,12 +224,22 @@ function findsOf(
   }
 }
 
-/** The pictures of a page read again, with what became of those that were there before. */
-function withStates(pictures: PictureCandidate[], before: PictureCandidate[] | null) {
+/**
+ * The pictures of a page read again, with what became of those that were there before. A refused
+ * one is new again once the page has another content (`changed`); how often one was tried counts for
+ * one reading only.
+ */
+function withStates(
+  pictures: PictureCandidate[],
+  before: PictureCandidate[] | null,
+  changed: boolean,
+): PictureCandidate[] {
   const known = new Map(before?.map((picture) => [picture.src, picture]));
   return pictures.map((picture) => {
-    const { state, code } = known.get(picture.src) ?? picture;
-    return { ...picture, state, code };
+    const old = known.get(picture.src);
+    if (old === undefined || (changed && old.state === 'refused')) return picture;
+    const { state, code, image } = old;
+    return { ...picture, state, code, ...(image === undefined ? {} : { image }) };
   });
 }
 
@@ -233,6 +249,7 @@ async function writeFinds(
   sourceId: string,
   urlHash: string,
   finds: PageFinds | null,
+  changed: boolean,
 ): Promise<void> {
   const [row] = await tx.query<{ pictures: PictureCandidate[] | null }>(
     `select pictures from tenant.knowledge_crawl_pages
@@ -247,7 +264,9 @@ async function writeFinds(
       sourceId,
       urlHash,
       finds === null ? null : JSON.stringify(storedFound(finds)),
-      finds === null ? null : JSON.stringify(withStates(finds.pictures, row?.pictures ?? null)),
+      finds === null
+        ? null
+        : JSON.stringify(withStates(finds.pictures, row?.pictures ?? null, changed)),
     ],
   );
 }
@@ -350,7 +369,9 @@ function pageChange(
           code,
         ],
       );
-      if (finds !== undefined) await writeFinds(tx, sourceId, page.urlHash, finds);
+      if (finds !== undefined) {
+        await writeFinds(tx, sourceId, page.urlHash, finds, outcome.state === 'read');
+      }
       if (links.length === 0) return 0;
       const added = await tx.query<{ url_hash: string }>(
         `insert into tenant.knowledge_crawl_pages (tenant_id, source_id, url_hash, url, state, depth)
@@ -412,6 +433,19 @@ async function pagesFound(db: TenantDb, sourceId: string): Promise<number> {
     ),
   );
   return Number(row?.n ?? 0);
+}
+
+/** Whether a page of the reading holds a picture nobody tried yet. */
+async function hasNewPictures(db: TenantDb, sourceId: string): Promise<boolean> {
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select 1 as there from tenant.knowledge_crawl_pages
+        where tenant_id = $1::uuid and source_id = $2::uuid and state in ('read', 'unchanged')
+          and pictures @> '[{"state":"new"}]'::jsonb limit 1`,
+      [tx.tenantId, sourceId],
+    ),
+  );
+  return rows.length > 0;
 }
 
 /**
@@ -507,21 +541,28 @@ export async function runKnowledgeCrawl(
       const finds = profile ? await profileOfRun(ctx, sourceId) : undefined;
       const found = await pagesFound(ctx.db, sourceId);
       const code = (await mayLeave(ctx.db, extractReader)) === 'nothing' ? AI_OFF : null;
-      await commit(
-        sourceChange(
-          ctx,
-          sourceId,
-          'knowledge.crawl.finish',
-          `status = 'ready', pages_found = $3, last_crawl_at = now(), last_error_code = $4`,
-          [found, code],
-          {
-            status: 'ready',
-            pagesFound: found,
-            ...(code === null ? {} : { code }),
-            ...(finds === undefined ? {} : { finds }),
-          },
-        ),
+      const pictures =
+        profile && source.kind === 'website' && (await hasNewPictures(ctx.db, sourceId));
+      const finish = sourceChange(
+        ctx,
+        sourceId,
+        'knowledge.crawl.finish',
+        `status = 'ready', pages_found = $3, last_crawl_at = now(), last_error_code = $4`,
+        [found, code],
+        {
+          status: 'ready',
+          pagesFound: found,
+          ...(code === null ? {} : { code }),
+          ...(finds === undefined ? {} : { finds }),
+        },
       );
+      await commit({
+        ...finish,
+        events: (result) => [
+          ...finish.events(result),
+          ...(pictures ? [jobEvent(KNOWLEDGE_PICTURES_JOB, { sourceId })] : []),
+        ],
+      });
       return;
     }
     // A last attempt has closed the source already: what it read stays, the rest waits for a

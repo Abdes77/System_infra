@@ -76,7 +76,8 @@ const CALL_MARGIN_MS = 1000;
 const GATE_DEFAULT_TIMEOUT_MS = 10_000;
 const GATE_DEFAULT_MAX_BYTES = 1_048_576;
 
-const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+/** The statuses that send a caller to their `Location`. */
+export const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 /** The gate's codes of a call that may end after part of the answer was read. */
 const BYTES_READ_ON_ERROR: ReadonlySet<string> = new Set([
   'response_too_large',
@@ -242,7 +243,7 @@ function isCss(type: string | undefined): boolean {
 }
 
 /** The next hop of a redirect, as `https:`, without a fragment; null when it does not parse. */
-function nextHop(location: string, from: string): string | null {
+export function nextHop(location: string, from: string): string | null {
   try {
     const url = new URL(location, from);
     url.hash = '';
@@ -332,6 +333,52 @@ function twinOf(host: string): string {
   return host.startsWith('www.') ? host.slice(4) : `www.${host}`;
 }
 
+/**
+ * What a host answers when it is asked for its robots.txt: its rules and their text (null: it has
+ * none), the other host of the pair that keeps them, or why they could not be read.
+ */
+export type RobotsAnswer =
+  | { rules: RobotsRules; text: string | null }
+  | { twin: string }
+  | { failed: string };
+
+/** Asks a host for its robots.txt, once. An `EgressError` is `failed`; any other error is thrown on. */
+export async function askRobots(
+  gate: Egress,
+  host: string,
+  policy: EgressPolicy,
+  userAgent: string,
+): Promise<RobotsAnswer> {
+  let res: EgressResponse;
+  try {
+    res = await gate.request(
+      {
+        method: 'GET',
+        url: `https://${host}/robots.txt`,
+        headers: { 'user-agent': userAgent, accept: 'text/plain' },
+      },
+      policy,
+    );
+  } catch (error) {
+    if (error instanceof EgressError) return { failed: error.code };
+    throw error;
+  }
+  if (res.status >= 200 && res.status < 300) {
+    const text = textOf(res);
+    return { rules: robotsRules(text), text };
+  }
+  if (REDIRECTS.has(res.status)) {
+    // The common case: one host of the pair sends robots.txt to the other. Any other redirect
+    // reaches no robots.txt of this host, which RFC 9309 lets a crawler read as none.
+    const twin = twinOf(host);
+    const next = nextHop(res.headers.location ?? '', `https://${host}/robots.txt`);
+    if (next !== null && next === `https://${twin}/robots.txt`) return { twin };
+    return { rules: ALLOW_ALL, text: null };
+  }
+  if (res.status >= 400 && res.status < 500) return { rules: ALLOW_ALL, text: null };
+  return { failed: ROBOTS_UNAVAILABLE };
+}
+
 /** Those of these addresses that may join the frontier at `depth`, each once, `max` at most. */
 function crawlLinks(
   site: Site,
@@ -416,39 +463,16 @@ export async function crawlSlice(
     follow: boolean,
     p: EgressPolicy,
   ): Promise<RobotsVerdict> {
-    let res: EgressResponse;
-    try {
-      res = await gate.request(
-        {
-          method: 'GET',
-          url: `https://${host}/robots.txt`,
-          headers: { 'user-agent': userAgent, accept: 'text/plain' },
-        },
-        p,
-      );
-    } catch (error) {
-      if (error instanceof EgressError) return { failed: error.code };
-      throw error;
+    const said = await askRobots(gate, host, p, userAgent);
+    if ('failed' in said) return said;
+    if ('twin' in said) {
+      if (!follow) return ALLOW_ALL;
+      const rules = await rulesOf(said.twin, false, p);
+      robotsTexts.set(host, robotsTexts.get(said.twin) ?? '');
+      return rules;
     }
-    if (res.status >= 200 && res.status < 300) {
-      const text = textOf(res);
-      robotsTexts.set(host, text);
-      return robotsRules(text);
-    }
-    if (REDIRECTS.has(res.status)) {
-      // The common case: one host of the pair sends robots.txt to the other. Any other redirect
-      // reaches no robots.txt of this host, which RFC 9309 lets a crawler read as none.
-      const twin = twinOf(host);
-      const next = nextHop(res.headers.location ?? '', `https://${host}/robots.txt`);
-      if (follow && next !== null && next === `https://${twin}/robots.txt`) {
-        const rules = await rulesOf(twin, false, p);
-        robotsTexts.set(host, robotsTexts.get(twin) ?? '');
-        return rules;
-      }
-      return ALLOW_ALL;
-    }
-    if (res.status >= 400 && res.status < 500) return ALLOW_ALL;
-    return { failed: ROBOTS_UNAVAILABLE };
+    if (said.text !== null) robotsTexts.set(host, said.text);
+    return said.rules;
   }
 
   function rulesOf(host: string, follow: boolean, p = policy): Promise<RobotsVerdict> {

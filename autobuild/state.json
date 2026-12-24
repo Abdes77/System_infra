@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS11S06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "28964389b8836eaf27f3d4bf156f267ed64a400f",
+    "issued": false,
+    "issued_at": "2026-12-24T14:54:31Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -91,7 +100,7 @@
     },
     "TWS11S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS11S07": {
       "status": "todo",
@@ -177,6 +186,5 @@
     "TWS11S11b"
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
-  "runner_started_at": "2026-12-23T16:59:53Z",
-  "reason": "carry findings of S05c into the briefs of S09, S10b, S11b"
+  "runner_started_at": "2026-12-23T16:59:53Z"
 }

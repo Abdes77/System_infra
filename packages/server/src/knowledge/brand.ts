@@ -51,6 +51,12 @@ export interface PictureCandidate {
   role: 'logo' | 'photo';
   state: 'new' | 'stored' | 'refused';
   code: string | null;
+  /** Written by the job `knowledge.pictures` (./brand-pictures.ts): how often it was asked for. */
+  tries?: number;
+  /** How often the picture maker had no turn for it. */
+  busy?: number;
+  /** Once stored: the id of its row of `tenant.knowledge_images`. */
+  image?: string;
 }
 export interface PageFinds {
   found: PageFound;
@@ -74,7 +80,7 @@ const MAX_PICTURES = 20;
 /** The checks `found_size` and `pictures_size` of `tenant.knowledge_crawl_pages`. */
 const MAX_FOUND_BYTES = 65_536;
 const MAX_PICTURES_BYTES = 32_768;
-/** Kept free for each picture: what the loading of the pictures writes as `state` and `code`. */
+/** Kept free for each picture: what ./brand-pictures.ts writes (`state`, `code`, `tries`, `image`). */
 const PICTURE_ROOM = 70;
 /** Entries of the JSON-LD, and of one `sameAs`, that are looked at for `outside`. */
 const MAX_NODES = 200;

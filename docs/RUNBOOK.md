@@ -1909,6 +1909,21 @@ Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `last
 
 Two rows above, as the code has them (review of TKNWS13b): `knowledge_crawl_failed` is set only when a run of the job `knowledge.crawl` starts its last attempt (the earlier attempts threw); a source left `queued` or `crawling` for more than 30 minutes (`CRAWL_STALE_MINUTES`) keeps its status and gets no code, and "Read the site now" (`knowledge.sources.crawl`) may start it again. A link or a redirect that leaves the site's two hosts is recorded as page state `off_site` with no code; `host_not_allowed` is the gate's own refusal: on `knowledge.sources.add` as the message of `knowledge_url_refused`, on the source when the start host's robots.txt call was refused, or on a page whose call the gate refused. A source whose address no longer reads as a website ends `failed` with `knowledge_url_refused`. Other page codes: `timeout`, `http_error`, `not_html`, `too_many_redirects` and the gate's codes (such as `connect_failed` or `response_too_large`).
 
+## Knowledge: a picture of the website is missing
+
+`tenant.knowledge_crawl_pages.pictures` (through the tenant's own connection) lists what each page names, with `state` (`new`, `stored`, `refused`) and `code`. The audit actions `knowledge.pictures.try`, `.store`, `.refuse`, `.wait` and `.stop` show what the job `knowledge.pictures` did; they name an address by its SHA-256 only.
+
+| Code | Meaning and what to do |
+| --- | --- |
+| `too_small` | The smaller side is under 400 pixels (a logo: 32). |
+| `picture_kind`, `picture_animated`, `picture_broken`, other `picture_...` | No picture we can make safe (`docs/HOWTO.md`, "Make a foreign picture safe"). |
+| `disallowed`, `robots_unavailable` | The site's robots.txt forbids it or could not be read. |
+| `http_<status>`, `timeout`, a code of the outgoing-call gate | The site did not give it, or its address is not one of the site. |
+| `cut_off` | Two runs ended in the middle of this picture. Many of them: the worker has too little memory (it needs 1 GB). |
+| `no_store`, `picture_unavailable` (audit action `.stop`) | The server has no object store, or lacks the files of the picture maker. Set it right, then read the website again. |
+
+A refused address is tried again when a reading finds the text of its page changed. A `new` one that stays waits for the next reading: the tenant shows 60 pictures of its website already, 120 were tried in this reading, or the picture maker was busy three times.
+
 ## Dated parts: the hourly warnings
 
 The admin cron route looks at the parts of `tenant.outbox_v2` and `tenant.audit_log_v2` once per

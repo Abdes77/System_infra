@@ -11,7 +11,8 @@
 // (Q45.1107); `confirmed_at` and `confirmed_by` keep that for as long as the source is there.
 // The table also holds public pages about the business (`public_page`): every function here is for
 // one kind, the website unless told otherwise, and a source of the other kind is not there.
-// Removing a source deletes its pages and archives the website facts no person edited.
+// Removing a source deletes its pages, archives the website facts no person edited and hides the
+// website's pictures but the logo a person chose.
 // Adapted from `requestWebsiteCrawl` of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md): the open-run check reads the source row, not an import run.
 import {
@@ -317,9 +318,26 @@ export async function requestCrawl(
 
 // ---------- remove ----------
 
+/** Hides the website's pictures but the one a person chose as the logo; resolves to their number. */
+async function hidePictures(tx: TenantWriteTx): Promise<number> {
+  const rows = await tx.query(
+    `update tenant.knowledge_images i
+        set hidden = true, version = i.version + 1, updated_at = now()
+      where i.tenant_id = $1::uuid and i.source = 'website' and not i.hidden
+        and not exists (select 1 from tenant.knowledge_profile p
+                         where p.tenant_id = i.tenant_id
+                           and p.fields #>> '{logoId,from}' = 'person'
+                           and lower(p.fields #>> '{logoId,value}') = i.id::text)
+      returning i.id`,
+    [tx.tenantId],
+  );
+  return rows.length;
+}
+
 /**
  * Removes the source at its expected version: its pages are deleted and the facts read there that
- * no person edited (`edited_by is null`) are archived; facts a person edited stay as they are. An
+ * no person edited (`edited_by is null`) are archived; facts a person edited stay as they are. The
+ * pictures of a website are hidden, but for the one a person chose as the logo. An
  * unknown id is `KnowledgeNotFoundError`, a stale version `KnowledgeConflictError`. A crawl still
  * under way finds the source gone and ends without a write.
  */
@@ -331,6 +349,7 @@ export async function removeSource(
   const id = idOf(input?.id);
   const kind = input.kind ?? 'website';
   let archived: string[] = [];
+  let hidden = 0;
   return commitChange(db, {
     actor,
     action: 'knowledge.source.remove',
@@ -354,13 +373,17 @@ export async function removeSource(
         [tx.tenantId, id, kind === 'public_page' ? 'public' : 'website'],
       );
       archived = items.map((r) => r.id);
+      if (kind === 'website') hidden = await hidePictures(tx);
       await tx.query(
         `delete from tenant.knowledge_sources where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, id],
       );
       return { id, archivedItems: archived.length };
     },
-    audit: (result) => ({ archivedItems: result.archivedItems }),
+    audit: (result) => ({
+      archivedItems: result.archivedItems,
+      ...(hidden > 0 ? { hiddenPictures: hidden } : {}),
+    }),
     events: () => [
       { topic: KNOWLEDGE_SOURCE_UPDATED, payload: { id } },
       ...archived.map((itemId) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id: itemId } })),
