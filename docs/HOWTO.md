@@ -283,6 +283,11 @@ flag never changes a result, only how fast a list is answered. A new plan or a n
 tested in `packages/records/test/index-plan.test.ts`: it must return the same pages as the same
 `list` with `RECORD_INDEX=off`. See `docs/RUNBOOK.md`, "Switch the record index off, and fill it".
 
+A new field type also goes into the lists the imports use: `FIELD_TYPE_KEYS`, `FIELD_TYPES`
+(`packages/records/src/contract.ts`) and `normalizeValue` (`packages/records/src/model/values.ts`), and, if an
+import plan may name it, `TargetField` (`packages/intake/src/types.ts`), `fieldType` and `FILLS` (`src/plan.ts`
+there) and `KINDS` (`src/headers.ts` there); `legalEntity` is not in those of `packages/intake`, so no plan can name it.
+
 ## Make a role scope use the record index
 
 A role scope such as `assignee in user.orgUnits` or `user.orgUnitsBelow` (track T12C) is answered
@@ -1745,6 +1750,8 @@ or the block finds no view. Whatever gets a portal role is then hidden from memb
 - Live, with `ANTHROPIC_API_KEY` and `AI_MODEL` set:
   `pnpm ai:eval --task chat --live --models default,<model id> --efforts high,medium --repeat 3`.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
+- The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
+- A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
