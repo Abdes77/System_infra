@@ -4,8 +4,8 @@
 // own code).
 //
 // Kept word for word: names, facts, `notInKnowledge`, the job cases, the emergencies (with their
-// local time) and the complaints. Mapped onto `InboxAiSettings`, as this inbox's replies read no
-// knowledge store:
+// local time) and the complaints. Mapped onto `InboxAiSettings`, as the evaluation's tenant has
+// the knowledge base off (`EVAL_FEATURES` of `../seed.ts`):
 // - a fact without an amount of money: a `Title: text` line of `business.description` (services,
 //   work not taken, area, licence, warranty and hours first); what does not fit goes to
 //   `guardrails.extraRules`;

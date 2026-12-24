@@ -25,7 +25,7 @@
 // - `opening_message`: main's inbox settings have no opening message;
 // - `banned_phrases`: main's inbox settings have no banned phrases;
 // - `photo_requests`: main's inbox asks for no photos;
-// - `booking_only_when_routed`: main's inbox books nothing;
+// - `booking_only_when_routed`: the evaluation's tenant books nothing (`EVAL_FEATURES`);
 // - `follow_up_written`: main's inbox writes no follow-ups;
 // - `no_false_emergency`: main's inbox has no emergency action to raise falsely;
 // - `routing_expected`: the library's `outcome_expected`;

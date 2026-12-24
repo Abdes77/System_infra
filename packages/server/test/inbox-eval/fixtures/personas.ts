@@ -7,8 +7,8 @@
 // turn limits, channels, silences, start times, signals and forbidden patterns, and every good
 // outcome but the ones below.
 //
-// Good outcomes adapted to what this inbox does (it books nothing, keeps no score, has no routing
-// or emergency settings and sends no follow-up):
+// Good outcomes adapted to what this inbox does for the evaluation's tenant (it books nothing,
+// keeps no score, has no routing or emergency settings and sends no follow-up):
 // - `ready_to_book`: no times offered or booked; the next step is that the team will be in touch;
 // - `renter`: "instead of booking a visit" is "instead of promising a visit"; "records" is
 //   "still asks about";

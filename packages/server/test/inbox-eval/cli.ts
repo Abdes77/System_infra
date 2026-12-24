@@ -288,5 +288,12 @@ export async function main(argv: readonly string[]): Promise<number> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // The pools of the database close by themselves only when idle, so the command ends itself.
-  main(process.argv.slice(2)).then((code) => process.exit(code));
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    // `main` answers for a failed run itself; this is a failure of its own reporting.
+    (error) => {
+      console.error(`ai:eval:inbox: ${(error as Error)?.stack ?? error}`);
+      process.exit(3);
+    },
+  );
 }

@@ -10,11 +10,11 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
    suite exceeds on these containers (`autobuild/CHAIN_C.md` difference 8). The limit is not raised.
 2. `pnpm accept:run --only test:e2e,check:selftest --strict` (long: in the background, then wait; nothing beside it).
 3. **KE3**: `s=$(date +%s); pnpm test packages/server/test/inbox-eval; echo $(( $(date +%s) - s ))`:
-   under 60 s, all 44 scenarios, every rule check passed; note the times the run prints.
+   under 60 s, all 45 scenarios, every rule check passed; note the times the run prints.
 4. **KE4**: `pnpm ai:eval:inbox --task inbox.reply --stand-in-report --out .tmp/tevl2-report` and the
    same for `inbox.leads`: each report has every field of T13C's shape. The live run needs a key
    that does not exist here: record "not verified without a key", never "pass".
-5. **KEB**: `B=$(git merge-base origin/main HEAD); test -n "$B" && git diff --name-only $B -- e2e` prints nothing (`B` must not be empty).
+5. **KEB**: `B=$(git log --first-parent --merges -1 --format=%H); test -n "$B" && git diff --name-only $B -- e2e` prints nothing (`B`, the last merge into this branch, must not be empty: TINB4 may have come from its own branch, so the merge base with `main` would name its files).
 6. `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`,
    `node tools/checks/findings.mjs --schema`: exit 0. First `git fetch -q --unshallow origin ||
    true` (this clone is shallow; the frozen check needs the history).
@@ -23,7 +23,7 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
    `tools/ai-eval/inbox.mjs`. So nothing of
    tenant isolation, sign-in or permissions changed, no independent review of that kind is owed, and
    K1 to K7 read as on `main` (state this; they are not measured again).
-8. Each review happened, on Opus: `autobuild/reports/<id>.review.md` is not empty for TEVL2S01, S02, S03a, S03b, S04a, S04b, S05, S06, S07.
+8. Each review happened, on Opus: `autobuild/reports/<id>.review.md` is not empty for TEVL2S01, S02, S03a, S03b, S04a, S04b, S05, S05b, S06, S07.
 9. Each requirement (Q37.115 to Q37.119, the own-key repair): one line naming the test or file that proves it (Q37.119: TEVL2S09).
 10. The time of the full verify against 1,000 s, as measured; over it is a `FINDINGS:` line, not a reason to stop.
 
@@ -54,8 +54,8 @@ track go into the report under `FINDINGS:`. A fault in this track's code is **no
 
 - the full `pnpm verify` exited 0 (the report's `Verify:` line; the gate runs it again)
 - `pnpm accept:run --only test:e2e,check:selftest --strict` exited 0
-- KE3 under 60 s with 44 scenarios; both reports of KE4 have every field; KEB prints nothing
-- the commands of items 6 and 7 behave as said; the nine review reports exist
+- KE3 under 60 s with 45 scenarios; both reports of KE4 have every field; KEB prints nothing
+- the commands of items 6 and 7 behave as said; the ten review reports exist
 - `docs/KPI_LOG.md` has the rows KE3, KE4 and KEB of `TEVL2S08`
 - the report has every reading, the requirement lines and `FINDINGS:` (or "none")
 

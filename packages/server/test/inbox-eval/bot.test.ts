@@ -11,6 +11,7 @@ import {
   type Scenario,
   type ScriptedBeat,
 } from '@erp/ai-evals';
+import { platformApi } from '@erp/db';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { modelHooks, runModelSteps } from '../../src/adapters/model.ts';
@@ -23,7 +24,7 @@ import type { TenantState } from '../../src/middleware/context.ts';
 import { callTools, say } from '../inbox/ai/conversations.ts';
 import { settingsWith } from '../inbox/ai/fixtures.ts';
 import { createInboxBot, withInboxEval } from './bot.ts';
-import { seedInboxEvalTenant } from './seed.ts';
+import { EVAL_FEATURES, seedInboxEvalTenant } from './seed.ts';
 import { type StandInTurn, standInBotModel } from './stand-in.ts';
 import { currentTurn, newTurn, runInTurn } from './turn-store.ts';
 
@@ -105,6 +106,17 @@ function scriptedScenario(turns: readonly (readonly string[])[], overrides?: Par
     instance: { ...base.instance, opening: turns[0] ?? [], beats, probes: [], fullyScripted: true },
   };
 }
+
+describe('the tenant of the evaluation', () => {
+  it('has the features the turn is told of, and none that gives a turn facts, a playbook or bookings', async () => {
+    const runtime = await platformApi().tenant_runtime(tenantId);
+    expect(runtime?.status).toBe('active');
+    expect(runtime?.features).toEqual(expect.arrayContaining([...EVAL_FEATURES]));
+    for (const key of ['knowledge.core', 'knowledge.playbooks', 'schedule.core']) {
+      expect(runtime?.features, key).not.toContain(key);
+    }
+  });
+});
 
 describe('the turn of the inbox', () => {
   it('a plain answer reaches the text, with tokens, usage and model', async () => {

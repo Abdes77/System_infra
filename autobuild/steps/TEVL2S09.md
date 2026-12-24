@@ -38,7 +38,7 @@ The documents describe what was built, as added sections and lines only (`autobu
   the spec; `--live` needs `AI_MODEL` too; a skipped live run exits 0; builders run on sonnet or
   opus, every review on opus at high, none on fable (haiku is in the plan's list but no step uses it);
   the full `pnpm verify` is the acceptance step's own check instead of the accept suite `verify`; the
-  34 and 10 scenarios are the library's core selection of ported and new customers.
+  35 and 10 scenarios are the library's core selection of ported and new customers.
 
 ## Read
 

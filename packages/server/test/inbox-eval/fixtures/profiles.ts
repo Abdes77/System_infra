@@ -3,8 +3,8 @@
 // packages/evals/src/scenarios/profiles.ts at 5e75fe36b576617e6b0c1c77781239d5c18196c1; owner's
 // own code). Changes: a profile is a partial `InboxAiSettings` on top of the business's part,
 // parsed by `parseAiSettings`, instead of registry overrides resolved in layers (no segment
-// preset, no booking slots); `booking_with_ranges` is `price_ranges` (this inbox books nothing);
-// `after_hours` is new; the order is fixed, as the scenarios rotate through it.
+// preset, no booking slots); `booking_with_ranges` is `price_ranges` (the evaluation's tenant books
+// nothing); `after_hours` is new; the order is fixed, as the scenarios rotate through it.
 //
 // Overrides whose setting this inbox lacks are left out: voice (tone, reply length, characters and
 // messages per turn, emoji, banned phrases, opening message), photo requests, routing (mode, warm

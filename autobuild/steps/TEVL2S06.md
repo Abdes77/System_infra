@@ -1,75 +1,120 @@
-# TEVL2S06 · Needs TINB4 in main: the lead assessment in the bot port
+# TEVL2S06 · Needs TINB4's code in this branch: the lead assessment in the bot port
 
 ## Check first
 
-This step needs track TINB4 in `main` and `main` merged into this branch. The orchestrator pauses
-the run before this step and merges `main` itself; you merge nothing. Before anything else:
+This step calls the lead code of track TINB4. It comes into this branch by a merge of `main` with TINB4 in it,
+or of TINB4's reviewed branch head without its run files. The orchestrator pauses the run before this step and
+merges; you merge nothing. Before anything else, from the repository root:
 
-`git fetch -q origin main && git cat-file -e origin/main:autobuild/archive/TINB4 && test -d autobuild/archive/TINB4 && test -d packages/server/src/inbox/leads && echo ok`
+```bash
+m=0; L=packages/server/src/inbox/leads; R=packages/server/src/inbox/ai/reply
+for f in $L/fields.ts $L/contract.ts $L/settings.ts $L/job.ts $L/assess/assess.ts $L/assess/merge.ts \
+  $R/generate.ts $R/cannot-answer.ts packages/server/test/inbox/leads/labelled.ts; do
+  test -f "$f" || { echo "missing: $f"; m=1; }; done
+grep -q leadFactsNoted $R/generate.ts || { echo "generate.ts knows no lead facts"; m=1; }
+test $m = 0 && echo ok
+```
 
 Without `ok`, change nothing and report `STATUS: BLOCKED` with what is missing.
 
-(For the orchestrator: how to pause and merge is in TEVL2S05's brief. If this step reports BLOCKED only
-because TINB4 is missing: `node autobuild/ab.mjs pause "waits for TINB4 in main"`, never `block` (it would
-skip every later step). Once `main` with TINB4 is merged and committed: `replan` with the plan unchanged,
-which issues the step afresh from the merged commit (`retry` would keep the old base), then `resume` and `next`.)
+TINB4's reports are in `autobuild/archive/TINB4/reports/` when TINB4 came through `main`; else:
+`git fetch -q origin claude/final-build-tinb4-e; git show origin/claude/final-build-tinb4-e:autobuild/reports/<file>`.
 
-**Then compare the names.** This brief was written from TINB4's briefs, before its code existed.
-Read the code as built and put a table in your report (name here, name in the code, file):
+(For the orchestrator: how to pause and merge is in TEVL2S05's brief. BLOCKED only because the code is missing:
+`node autobuild/ab.mjs pause "waits for TINB4's code"`, never `block` (it would skip every later step). Once merged and
+committed: `replan` with the plan unchanged (a fresh issue; `retry` would keep the old base), then `resume` and `next`.)
 
-| Assumed (TINB4 step) | In |
-| --- | --- |
-| `extractLeadFacts({ tenantId, history, settings, signal, route })` → `{ facts, keys, tokens, modelId, promptVersion }`, forced tool `record_lead_facts` (S06) | `packages/server/src/inbox/leads/fields.ts` |
-| `assessLead({ facts, settings, notAFit? })` → `LeadAssessment { facts, score, qualified, status, reasons, missing, disqualifyCode }`, `status` `qualified`, `not_a_fit` or null (S05) | `leads/assess/assess.ts`, `leads/contract.ts` |
-| `mergeFields` on `LeadFact { key, value, confidence, quote }`, `LEAD_FACT_KEYS` (S05) | `leads/assess/merge.ts`, `leads/contract.ts` |
-| `parseLeadSettings(value)`, `InboxLeadSettings` (S02) | `leads/settings.ts` |
-| `decideTurn` told that the lead feature is on, tool `update_lead_fields`, `TurnDecision.leadFactsNoted` (S06) | `inbox/ai/reply/generate.ts` |
-| `labelled.ts`, the labelled conversations of KINB10 (S06) | `packages/server/test/inbox/leads/` |
+**Then compare the names.** This table was read from TINB4's code on 24 December 2026 (head `7c77e4878`, 14 of 18
+steps). Compare it with the code in this branch and put it in your report (name here, name in the code, file):
 
-Where the code differs, the code is right: build against it, and write the correction for
-TEVL2S07's brief under `Plan changes needed:`. The outcome below does not change.
+| Name as built | In (`packages/server/`) | Still open in TINB4 |
+| --- | --- | --- |
+| `extractLeadFacts({ tenantId, history, settings, signal, route, channelKind })` → `ExtractedLeadFacts { facts, keys, tokens, modelId, promptVersion }`. One forced step; its tool is named `record_lead_facts`, input `{ facts: [{ key, value: string or null, confidence, quote }] }`. The tool's name and schema are not exported | `src/inbox/leads/fields.ts` | S09 (repairs) |
+| `LeadFactsMissingError` (no usable call); `LEAD_HISTORY_MAX` (200 messages), `LEAD_HISTORY_MAX_CHARACTERS` (400,000) | `src/inbox/leads/fields.ts` | S09 |
+| `assessLead({ facts, settings, notAFit? })` → `LeadAssessment { facts, score, qualified, status, reasons, missing, disqualifyCode, area }`; `status` is `qualified`, `not_a_fit` or null; `missing` holds catalog labels, not keys | `src/inbox/leads/assess/assess.ts`, `leads/contract.ts` | S09 |
+| `mergeFields(existing, incoming)` → `{ fields, changed, kept }`: `extractLeadFacts` calls it, the port does not | `src/inbox/leads/assess/merge.ts` | S09 |
+| `LeadFact { key, value, confidence, quote }`; `LEAD_FACT_KEYS`: `name`, `phone`, `email`, `address`, `service`, `urgency`, `budget`, `decisionMaker`; `MAX_QUOTE_CHARACTERS` (300) | `src/inbox/leads/contract.ts` | S09 |
+| `parseLeadSettings(value)`, `InboxLeadSettings`, `assessedFacts(settings)` (the facts this business uses), `URGENCY_LEVELS`, `DECISION_ROLES` | `src/inbox/leads/settings.ts` | S09 |
+| `decideTurn(tenantId, context, mode, signal, route, reach, run?)`, `run: TurnRun { leads?, lastAttempt?, asked?, onEmergency? }`; the tool `update_lead_fields` is offered when `run.leads` holds the settings; `TurnDecision` has also `leadFactsNoted`, `notAFit`, `cannotAnswer`, `safetyNotice` | `src/inbox/ai/reply/generate.ts` | S08d changes `readContext` there (contact details nobody confirmed), which the port does not call; S09 |
+| `REPLY_MODEL_BUDGET_MS`: the budget of the extraction too; `assess` in `leads/job.ts`: the order of the steps, read and never called | `src/inbox/ai/reply/job.ts`, `leads/job.ts` | S08d (what the job writes to the record), S09 |
+| `LABELLED`, `recordedFacts(case)`, `isQualified(case)`: the labelled conversations of KINB10 | `test/inbox/leads/labelled.ts` | no |
+
+Where the code differs, the code is right: build against it, and write the correction for TEVL2S07's
+brief under `Plan changes needed:`. The outcome below does not change.
 
 ## Outcome
 
 `createInboxBot` also assesses the lead (Q37.115, second half), as the job `inbox.leads.assess`
 would, without the job, the record or the 60-second fold:
 
-- A new option `leads?: { settingsOf(scenario): InboxLeadSettings }`. Without it nothing changes:
-  same calls, same actions, and `bot.test.ts` and `inbox-eval.test.ts` pass as they are (adapt the
-  `decideTurn` call to its new form with the lead feature off).
-- With it the label is `inbox.leads`. The reply turn runs with the lead feature on (the extra tool
-  offered; when the model used it, action `lead_facts_noted`). Then one extraction over the whole
-  conversation so far, oldest first, as `TurnHistoryItem`s, then `assessLead` with the facts and,
-  when this conversation had `mark_not_a_fit`, its category (from the tool calls in the turn store).
+- A new option `leads?: { settingsOf(scenario): InboxLeadSettings }`. Without it the turn runs as
+  before: `decideTurn` without its last argument, no second model call, no `facts` and no `outcome`.
+- With it the label is `inbox.leads`. The reply turn runs with `{ leads: settingsOf(scenario) }` as
+  its `run` (the extra tool offered; `decision.leadFactsNoted` gives the action `lead_facts_noted`).
+  Then one extraction over the whole conversation so far (not cut to `historyMessages`, only to the two
+  limits of the table), oldest first, as `TurnHistoryItem`s, with the scenario's channel as
+  `channelKind` and the bot's `route`; then `assessLead` with the facts and `decision.notAFit`. That
+  field, not the tool calls of the turn store: a mark made in a turn after hours counts for nothing.
   The pieces are TINB4's functions, called; no rule, prompt or merge is written here.
 - `BotReply.facts`: each fact the assessment kept, by key (a budget as its amount in minor units
   and currency); `outcome`: the assessment's `status`; an action `assessed` whose detail says score and missing facts.
-  `tokens` and `usage` add both calls. The extraction's
-  signal carries the budget the job as built gives it.
-- The turn also assesses when the reply is empty (opt-out, spam, silent), as production does for
-  every inbound message. `InboxAiLimitError` in the extraction gives the action `limit` and keeps the facts of the turn before.
-- The port keeps no state between turns: the same conversation gives the same answer.
+  `tokens` and `usage` add both calls. The extraction's signal is the caller's with a fresh
+  `REPLY_MODEL_BUDGET_MS` of its own, as the job gives it.
+- The turn also assesses when the reply is empty or made without the model (opt-out, spam, silent, after
+  hours), as production does for every inbound message. While the customer is quiet nothing is assessed.
+  When no customer message holds a word, the rules run on no facts, without a call.
+- `InboxAiLimitError` in the extraction gives the action `limit` and keeps the facts of the turn before: the
+  reply then has neither `facts` nor `outcome`, and `runConversation` keeps the last ones. Every other error,
+  `LeadFactsMissingError` too, passes up as the bot's failure: it never means "no facts".
+- The port keeps no state between turns: the same conversation gives the same answer. (After a mark
+  the conversation ends, so no later turn needs an earlier one.)
 - `stand-in.ts`: in the extraction the scripted model answers the forced tool with the facts of the
   scenario's truth that the customer has already written word for word, each with that line as its
-  quote; a script may give its own answer for a turn (a guessed fact without a quote, for example).
+  quote (over 300 characters: whole words around the value); only keys in `assessedFacts(settings)`.
+  `urgency` and `decisionMaker` are recorded as a level or a role, which nobody writes: one exported pure
+  function gives the value for the customer's words ("this week if possible" is `high`, "we own the house" is
+  `homeowner`) and throws for words it does not know; TEVL2S07 uses it too. A script may give its own answer for a
+  turn (a guessed fact without a quote, for example).
   The turn store says whether a step belongs to the reply or to the extraction.
+
+### What TINB4 changed in the turn, and the port respects
+
+- **The reach of the turn.** `bot.ts` already gives `decideTurn` the tenant's connection and
+  `EVAL_FEATURES`, with `lead: null`: no booking tool and no core facts. That stays. `update_lead_fields`
+  depends on `run.leads` only, so no feature is added.
+- **Proven senders (S08c).** Whose words count is decided in `readContext`, `wordsThatCount` and
+  `leadHistory`, on stored rows. The port calls none of them: its one customer is the proven writer of
+  every message. Say so in the header of `bot.ts`; imitate nothing.
+- **After hours (S06b).** `decideTurn` now asks the model after hours too, to find an emergency (a
+  `handoff_to_human` with urgency `high`), which is answered as in office hours; else the business's own message or
+  silence stands, now with tokens. Leave `run.asked` and `run.lastAttempt` out: every turn of the port is a new message,
+  and a failed call is the bot's failure. In an emergency the guard puts the safety sentence before the disclosure.
+- **When the AI cannot answer (S06d).** Past the limit the decision has `author: 'system'` and
+  `cannotAnswer: 'limit'`. So the action `notice` is given only when `cannotAnswer` is null: the
+  answer past the limit stays `{ text: '', actions: [limit] }`, as `bot.test.ts` says. The safety notice itself is added
+  by the job (`withNotice`), which reads the stored conversation: for the port's it finds none and would take the
+  closing message away. Do not call it and do not write its text; name it in the header among what is left out.
 
 ## Read
 
-- `autobuild/steps/TEVL2-common.md` (all of it); the files of the table above; `autobuild/archive/TINB4/reports/TINB4S06.md`, `TINB4S07b.md`
-- `packages/server/src/inbox/leads/job.ts` (the order of the steps, what goes to the model)
-- `packages/server/test/inbox-eval/{bot,turn-store,stand-in,seed,run}.ts`, `bot.test.ts`; `packages/server/test/inbox/leads/lead-fields.test.ts` (test names)
+- `autobuild/steps/TEVL2-common.md` (all of it); the files of the table above; TINB4's reports `TINB4S06.md`, `TINB4S06b.md`, `TINB4S06d.md`, `TINB4S07b.md` (where: "Check first")
+- `packages/server/src/inbox/leads/job.ts` (its head and `assess`: the order of the steps, what goes to the model)
+- `packages/server/test/inbox-eval/{bot,turn-store,stand-in,seed,run}.ts`, `bot.test.ts`; `packages/ai-evals/src/simulate/conversation.ts` (`botTurn`); `packages/server/test/inbox/leads/lead-fields.test.ts` (test names)
 
 ## Owns
 
 - `packages/server/test/inbox-eval/{bot,turn-store,stand-in,seed}.ts`; `run.ts` only where the option passes through; `leads.test.ts` (new); `docs/DECISIONS.md` (lines at the end)
+- `bot.test.ts`: an import or a call TINB4 renamed, and one case, red since the merge because it says that the
+  model is not asked after hours: "after hours: auto_reply sends the message once, silent sends nothing". Its texts and
+  actions stay exactly; the replies now carry tokens, usage and model, and the model is asked once in each of the
+  three turns instead of never. Nothing else in it changes; name the old and new assertions in the report.
 
 ## Do not change
 
 - `packages/server/src/**` (a missing export or a function that cannot be called this way is
   reported, not changed), `packages/server/test/inbox/**`, `packages/ai-evals/**`,
-  `inbox-eval.test.ts`, `cli.test.ts`, `checks.test.ts`, `world.test.ts`, `scenarios.test.ts`, `e2e/`. `bot.test.ts` keeps its cases;
-  only an import or a call TINB4 renamed may be adapted.
+  `inbox-eval.test.ts`, `cli.test.ts`, `checks.test.ts`, `world.test.ts`, `scenarios.test.ts`, `e2e/`,
+  and every other case and assertion of `bot.test.ts`.
 
 ## Interfaces
 
@@ -81,19 +126,20 @@ would, without the job, the record or the 60-second fold:
 - the check of "Check first" prints `ok`; the report holds the table of names
 - `pnpm test packages/server/test/inbox-eval/leads.test.ts` passes: a customer who states every
   required fact ends `qualified` with those facts; one with a missing fact ends without a decision
-  and names it; one outside the area, and one the model marked not a fit, end `not_a_fit`; a fact
-  whose quote the customer never wrote is not recorded; STOP is still assessed and still not
-  answered; the limit; two conversations at once keep their facts apart; exactly one extraction per
-  turn, with only message texts and platforms in its input
-- `pnpm test packages/server/test/inbox-eval` passes in under 60 s with `inbox-eval.test.ts` and `bot.test.ts` as they were
+  and names it; one outside the area, and one the model marked not a fit (a category the rules
+  decide, such as `solicitation`; `other` gives no decision), end `not_a_fit`; a fact
+  whose quote the customer never wrote is not recorded; a role is recorded only for a business that uses
+  `decisionMaker`; STOP is still assessed and still not answered; the limit; two conversations at once
+  keep their facts apart; exactly one extraction per turn, with only message texts and platforms in its input
+- `pnpm test packages/server/test/inbox-eval` passes in under 60 s, with `inbox-eval.test.ts` as it was and
+  `bot.test.ts` as it was but for what "Owns" allows
 - `docs/DECISIONS.md` ends with `- TEVL2S06: reuse existing extractLeadFacts and assessLead of inbox/leads (TINB4) instead of port …`
 
 ## Out of scope
 
-- The qualification scenarios, the task in the command and in CI (TEVL2S07); writing leads (TINB4).
+- The qualification scenarios, the task in the command and in CI, an emergency scenario after hours (TEVL2S07); writing leads (TINB4).
 
 ## Rules
 
-Common file sections 2 and 3: slow commands side by side, `pg_ctlcluster 16 main start` before
-database commands, every server stopped, no `e2e/` change, no screen, existing code first, nothing
-from n8n, no model identifier in comments.
+Common file sections 2 and 3: slow commands side by side, `pg_ctlcluster 16 main start` before database commands,
+every server stopped, no `e2e/` change, no screen, existing code first, nothing from n8n, no model identifier in comments.

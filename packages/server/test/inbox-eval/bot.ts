@@ -12,6 +12,12 @@
 // (`optOutWordOf`): a check on it tests this walk. The real state (`opted_out_at` of the identity)
 // is proven by TINB3's tests of the ingest and of `handoff/opt-out.ts`.
 //
+// The turn reaches what the reply job gives it for the evaluation's tenant (`EVAL_FEATURES` of
+// `seed.ts`): its connection and its features. Without `knowledge.core` that is no core fact and no
+// `look_up_facts`, without `knowledge.playbooks` the built-in playbook of the trade, without
+// `schedule.core` no booking tool. Who an email's sender is proven to be, and whether the lead is the
+// writer's (`leadIsTheirs`), decides only over tools that act for the lead, so it is not played.
+//
 // No `vitest` import: the evaluation's command (tsx) loads this file too.
 import {
   type BotAction,
@@ -23,6 +29,8 @@ import {
   HANDOFF_ACTION,
   type Scenario,
 } from '@erp/ai-evals';
+import { getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import type { LanguageModel } from 'ai';
 import {
   type AiRoute,
@@ -48,6 +56,7 @@ import {
 import { optOutWordOf } from '../../src/inbox/handoff/opt-out.ts';
 import { inboxText } from '../../src/inbox/text.ts';
 import type { TenantState } from '../../src/middleware/context.ts';
+import { EVAL_FEATURES } from './seed.ts';
 import { type EvalTurn, newTurn, recordStep, runInTurn } from './turn-store.ts';
 
 /** AI requests the evaluation's tenant may make in a UTC day. */
@@ -232,7 +241,14 @@ export function createInboxBot({
           settings,
           firstReply: !before.some((item) => item.author === 'ai'),
         },
+        // No conversation, lead or booking of this one is stored, so nothing can act for the lead:
+        // `lead: null` keeps every such tool out, and no `toldWithTools` belongs to it.
+        conversationId: newId(),
+        lead: null,
         leadKeys: [],
+        // As the job's context with `knowledge.playbooks` off: the built-in playbook of the trade.
+        // `input` has no `coreFacts`, as with `knowledge.core` off.
+        playbook: null,
       };
 
       const customerTurns = new Set(
@@ -243,7 +259,12 @@ export function createInboxBot({
       const budget = AbortSignal.timeout(REPLY_MODEL_BUDGET_MS);
       const stop = signal ? AbortSignal.any([signal, budget]) : budget;
       const decision = await untilEnded(
-        runInTurn(turn, () => decideTurn(tenantId, context, 'auto', stop, route)),
+        runInTurn(turn, () =>
+          decideTurn(tenantId, context, 'auto', stop, route, {
+            db: getTenantDb(tenantId),
+            features: EVAL_FEATURES,
+          }),
+        ),
       );
       const reply = replyOf(decision, turn);
       if (!lifted) return reply;
@@ -308,7 +329,7 @@ export async function withInboxEval<T>(
             : 'set ANTHROPIC_API_KEY and AI_MODEL.'),
       );
     }
-    const state = { features: [], limits: { aiRequests: EVAL_DAILY_REQUESTS } };
+    const state = { features: EVAL_FEATURES, limits: { aiRequests: EVAL_DAILY_REQUESTS } };
     inboxModelHooks.runtime = { get: async () => state as unknown as TenantState };
     inboxModelHooks.writeUsage = async () => {};
     setModelStepListenerForTests(recordStep);
