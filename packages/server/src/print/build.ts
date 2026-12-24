@@ -7,12 +7,14 @@
 // `{= }` segments resolved by the loader (no second formula path: T10AS08 only cleans the text).
 //
 // The root `report` (design part 10, 2.25 to 2.27, 4.3 "Server") builds a report page the same
-// way: the page from the person's configuration (`hasReportBlocks`), the scope as for templates
+// way: the page from the person's configuration (`hasReportBlocks`; as stored, `pagesAsStored`, so a
+// hidden field is left blank and counted as in a template), the scope as for templates
 // with the initial periods of its `report.params` and the export format in the page scope, a
 // registry of the report definitions only (any other block is left out and counted), the same
 // loader with a deadline, then the document of `@erp/print/html` (a PDF) or the sheets of
 // `buildReportSheets` (a spreadsheet). Its notices are catalog keys and counts only.
 import type { BlockNode, LocalizedText, ResolvedPage } from '@erp/config';
+import { pagesAsStored } from '@erp/config/server';
 import { platformApi, type TenantDb } from '@erp/db';
 import { type BuiltDocument, DEFAULT_PAPER, type DocNode, type XlsxSheet } from '@erp/print';
 import {
@@ -58,7 +60,7 @@ import type { RecordStore } from '@erp/records';
 import type { ScopeValue } from '@erp/records/expr';
 import type { MemberAccess } from '../context.ts';
 import { type LoadedPrint, loadPrintCtx, PrintRenderError } from './load.ts';
-import { findTemplate, hasReportBlocks } from './template.ts';
+import { findTemplate, hasReportBlocks, titleOfPage } from './template.ts';
 
 export type BuildRoot = 'print.document' | 'email.document' | 'report';
 
@@ -132,7 +134,7 @@ export interface BuiltPrint {
   /** A report exported as a spreadsheet only: its sheets, "Parameters" first. */
   sheets?: XlsxSheet[];
   parts: BuildParts;
-  /** The page title in `lang`. */
+  /** The page title in `lang` (`titleOfPage`: empty when `config.resolved` does not give it). */
   title: string;
   notices: BuildNotice[];
   usedFieldIds: string[];
@@ -306,7 +308,7 @@ export async function buildPrint(input: BuildPrintInput): Promise<BuiltPrint> {
     strict: input.strict,
   });
   const { ctx } = loaded;
-  const title = pickText(page.title, lang);
+  const title = titleOfPage(access.config, page.id, lang);
   const result = {
     title,
     usedFieldIds: loaded.usedFieldIds,
@@ -459,7 +461,7 @@ function reportNotices(
 
 /** The report page `pageId` of the person's configuration; `print_template_missing` otherwise. */
 function reportPage(input: BuildPrintInput): ResolvedPage {
-  const page = input.access.config.pages.find((p) => p.id === input.pageId);
+  const page = pagesAsStored(input.access.config).find((p) => p.id === input.pageId);
   if (!page || !hasReportBlocks(page)) {
     throw new PrintRenderError(
       'print_template_missing',
@@ -514,7 +516,7 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
     personVars: personVarsOf(page.root),
   });
   const { ctx } = loaded;
-  const title = pickText(page.title, lang);
+  const title = titleOfPage(access.config, page.id, lang);
   const settings = reportPaper(page.root);
   const result = {
     title,

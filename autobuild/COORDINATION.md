@@ -71,7 +71,9 @@ alone what to start, and their decisions never collide.
 - Every track has a **home** chain: chain B the tracks the owner gave it on 17 December 2026,
   chain C accounting (parts 14 to 18), chain D part 40, chain E part 41, chain A the rest. Of the
   owner's plan of 22 December 2026 (`docs/plan/OWNER_PLAN_2026-12-22.md`): parts 42 and 47 chain B,
-  parts 43 and 46 chain A, parts 39 and 44 chain E, part 45 chain D. A new part's home is the chain that
+  parts 43 and 46 chain A, parts 39 and 44 chain E, part 45 chain D. Of the plan of 23 December 2026
+  (`docs/plan/OWNER_PLAN_2026-12-23.md`): parts 48, 52, 56 and 58 chain A, parts 49, 53, 55 and 57
+  chain C, parts 50, 51 and 54 chain D. A new part's home is the chain that
   designs it. The home says who builds a track first, not who builds it at all.
 - **What to start** is what `node autobuild/coord.mjs next --chain <c>` prints, from the top:
   what another chain waits for; work an away chain left at least half done; the chain's own free
@@ -354,8 +356,15 @@ figures. It needs no chain and changes nothing.
   before its weekly reset on Tuesday 16:00 GMT.
 - **No account runs out of Fable usage** (section 13).
 
-- **No part comes first** (the owner, 22 December 2026: "just do everything at once [...] regardless
-  of what gets built first"). `priority` in the catalog only breaks a tie between two free tracks.
+- **The order of starting** (the owner, 24 December 2026, order 372 of the board: "this is the new
+  order I want after the screens: the rest, money, AI, getting customers then industry modules";
+  it replaces the order of groups of 23 December, order 75). Nothing that runs is stopped or
+  moved; the order decides only which track takes a place that becomes free. It is the
+  `priority` of the catalog: 1 the missing screens (part 59); 2 the rest (parts 0 to 12, 19 to
+  21, 30 to 38, 40, 42, 47); 3 money (parts 14 to 18); 4 AI (parts 46, 43, 44, 13); 5 getting
+  customers (parts 41, 45, 39, 58); 6 industry modules (parts 48 to 57). No place stays idle
+  waiting for a higher group: when nothing of a higher group is free, the next group's free
+  track starts.
 
 ## 13. Which model does what
 

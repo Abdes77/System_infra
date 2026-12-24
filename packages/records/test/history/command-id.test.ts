@@ -3,6 +3,8 @@
 // with is given back for its version and null for a version saved without one; the actor of a
 // version is its user id; a version, record or type the tenant does not have, a malformed id or
 // version, and another tenant's record give null.
+// `versionOfCommand` (docs/design/part-13.md 4.5; step T13BS03A) goes the other way: the version a
+// command wrote, for its user only, and also once the command log was swept.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
@@ -12,6 +14,7 @@ import {
   createRecordStore,
   type RecordStore,
   versionActorOf,
+  versionOfCommand,
 } from '../../src/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { byId, ruleSchema, STORAGES, typeIn } from '../links/delete-rules-fixture.ts';
@@ -97,5 +100,42 @@ describe.each(STORAGES)('commandIdOf and versionActorOf on %s storage', (storage
       expect(await commandIdOf(otherDb, t, r, v)).toBeNull();
       expect(await versionActorOf(otherDb, t, r, v)).toBeNull();
     }
+  });
+
+  it('gives the version a command wrote, for its user and record only', async () => {
+    const s = storeOf(db, USER);
+    const [created, updated, unused] = [newId(), newId(), newId()];
+    const row = await s.create(type.id, {
+      values: byId(type, { text: 'one' }),
+      commandId: created,
+    });
+    await s.update(type.id, row.id, { expectedVersion: 1, values: byId(type, { text: 'two' }) });
+    await s.update(type.id, row.id, {
+      expectedVersion: 2,
+      values: byId(type, { text: 'three' }),
+      commandId: updated,
+    });
+    const write = { typeId: type.id, recordId: row.id, userId: USER };
+    const ask = (d: TenantDb, writes: Parameters<typeof versionOfCommand>[1]) =>
+      d.read((tx) => versionOfCommand(tx, writes));
+    // Several in one call, one of them never sent.
+    expect(
+      await ask(
+        db,
+        [created, updated, unused].map((commandId) => ({ ...write, commandId })),
+      ),
+    ).toEqual(
+      new Map([
+        [created, 1],
+        [updated, 3],
+      ]),
+    );
+    const one = { ...write, commandId: created };
+    for (const other of [{ userId: newId() }, { recordId: newId() }, { typeId: newId() }]) {
+      expect(await ask(db, [{ ...one, ...other }])).toEqual(new Map());
+    }
+    expect(await ask(getTenantDb(other.tenantId), [one])).toEqual(new Map());
+    expect(await ask(db, [{ ...one, recordId: 'x' }])).toEqual(new Map());
+    expect(await ask(db, [])).toEqual(new Map());
   });
 });

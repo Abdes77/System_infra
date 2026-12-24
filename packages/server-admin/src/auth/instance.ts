@@ -25,8 +25,10 @@ import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { scrubSecrets, sendEmail } from '@erp/server/adapters';
 import { authAdapter } from '@erp/server/auth/adapter';
+import { sameCodeRefusal } from '@erp/server/auth/code-refusal';
 import { limitCodeRequests, rateLimitStorage } from '@erp/server/auth/rate-limit';
 import { widenTwoFactorAfter } from '@erp/server/auth/two-factor';
+import { notingAuthDb, surfacingUnavailable } from '@erp/server/auth/unavailable';
 import { adminHost, deployModeTest } from '@erp/server/domain';
 import { signInCodeMessage } from '@erp/server/emails';
 import { betterAuth } from 'better-auth';
@@ -144,7 +146,7 @@ function build(deps: StaffAuthDeps) {
       }));
 
   // The staff tables, and the counts of the rate limits in staff.verification (F-03).
-  const db = authDb('admin');
+  const db = notingAuthDb(authDb('admin'), 'counters');
 
   return betterAuth({
     appName: 'ERP admin',
@@ -156,7 +158,7 @@ function build(deps: StaffAuthDeps) {
       fallback: staffFallbackBaseUrl(),
     },
     trustedOrigins: (request) => (request ? [new URL(request.url).origin] : []),
-    database: authAdapter({ schema: 'staff', db }),
+    database: authAdapter({ schema: 'staff', db: notingAuthDb(authDb('admin')) }),
     telemetry: { enabled: false },
     logger: {
       level: 'error',
@@ -297,9 +299,11 @@ const instances = new WeakMap<StaffAuth, StaffAuthInstance>();
 
 /** Builds the staff instance; throws when ADMIN_AUTH_SECRET is unset or equals AUTH_SECRET. */
 export function createStaffAuthInstance(deps: StaffAuthDeps = {}): StaffAuth {
-  const instance = build(deps);
+  const instance = surfacingUnavailable(build(deps));
   const auth: StaffAuth = {
-    handler: (request: Request) => instance.handler(request),
+    // A staff code goes to staff addresses only: one refusal, staff address or not.
+    handler: async (request: Request) =>
+      sameCodeRefusal(request, SIGN_IN_PATH, await instance.handler(request)),
     api: instance.api as unknown as Record<string, StaffAuthEndpoint>,
   };
   instances.set(auth, instance);

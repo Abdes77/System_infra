@@ -1,0 +1,203 @@
+{
+ "about": "The tracks of part 58, posting on a company's channels (docs/REQUIREMENTS.md section 25; the owner's plan of 23 December 2026). Home: chain A. Design: docs/design/part-58.md; specs in autobuild/specs/<id>/SPEC.md. TPO1 to TPO8 keep the subjects of the first cut; TPO9 to TPO17 were cut out of them so that several can be built side by side. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TPO9",
+   "part": 58,
+   "name": "The pure package of posting (@erp/posts): what each network allows as data with its source, the kinds of post, the check before sending, fitting, the states, and the pretended networks everything is proven on",
+   "needs": [],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tpo9",
+   "priority": 5
+  },
+  {
+   "id": "TPO1",
+   "part": 58,
+   "name": "Connecting a company's channels with one sign-in each, reusing the sign-in code and connections of advertising; the one sender for all vendors; staff's switches and the ceiling of costs",
+   "needs": [
+    "TPO9",
+    "TADH"
+   ],
+   "steps_estimate": 20,
+   "branch": "claude/final-build-tpo1",
+   "priority": 5
+  },
+  {
+   "id": "TPO10",
+   "part": 58,
+   "name": "Wire: Facebook Pages and Instagram (posts, pictures, reels, look, delete, comments, figures) as a pure package",
+   "needs": [
+    "TPO9"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tpo10",
+   "priority": 5
+  },
+  {
+   "id": "TPO11",
+   "part": 58,
+   "name": "Wire: LinkedIn company pages (posts, pictures, video, look, delete, comments read live, figures) as a pure package",
+   "needs": [
+    "TPO9"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tpo11",
+   "priority": 5
+  },
+  {
+   "id": "TPO12",
+   "part": 58,
+   "name": "Wire: Google Business Profile posts (update, offer, event; look, change, delete) as a pure package",
+   "needs": [
+    "TPO9"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tpo12",
+   "priority": 5
+  },
+  {
+   "id": "TPO2",
+   "part": 58,
+   "name": "A post: written once, fitted to each selected channel, published on all of them, never twice, with the state per channel; its pictures; taking it off the channels again; kinds of post as data",
+   "needs": [
+    "TPO1",
+    "TWS18"
+   ],
+   "steps_estimate": 28,
+   "branch": "claude/final-build-tpo2",
+   "priority": 5
+  },
+  {
+   "id": "TPO3",
+   "part": 58,
+   "name": "The AI writes the post from the kind the user ticked and the company's knowledge base, one text per channel; every price, figure and promise needs a fact; checked before it is shown and before it is sent",
+   "needs": [
+    "TPO2",
+    "TWS5",
+    "TADW"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tpo3",
+   "priority": 5
+  },
+  {
+   "id": "TPO13",
+   "part": 58,
+   "name": "New pictures made by the AI for a post, built on a stand-in: no real person, no unit the company does not have; checked, and marked as made by AI",
+   "needs": [
+    "TPO2"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tpo13",
+   "priority": 5
+  },
+  {
+   "id": "TPO17",
+   "part": 58,
+   "name": "New pictures made by the AI: the provider the owner chose, measured on real pictures",
+   "needs": [
+    "TPO13"
+   ],
+   "steps_estimate": 3,
+   "branch": "claude/final-build-tpo17",
+   "priority": 5,
+   "owner_answer": "question C58-1 (docs/OPEN_QUESTIONS.md), 12.TPO-7"
+  },
+  {
+   "id": "TPO4",
+   "part": 58,
+   "name": "Planning a post for a later time on a calendar, as an option; posting at once stays the simple way",
+   "needs": [
+    "TPO2"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tpo4",
+   "priority": 5
+  },
+  {
+   "id": "TPO5",
+   "part": 58,
+   "name": "Automatic mode: the company sets how often, which kinds and which channels; the AI writes and publishes by itself as a versioned automation with the hard limits, one stop switch, the record of every post and taking them back with one action",
+   "needs": [
+    "TPO3",
+    "TPO4",
+    "TSI1",
+    "TAB3"
+   ],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tpo5",
+   "priority": 5
+  },
+  {
+   "id": "TPO6",
+   "part": 58,
+   "name": "Comments on a post arrive in the inbox under the person who wrote them (Facebook, Instagram), and the answer goes back to the channel; LinkedIn and YouTube comments are shown and answered live, as their rules demand",
+   "needs": [
+    "TPO2",
+    "TADI",
+    "TUI17"
+   ],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tpo6",
+   "priority": 5
+  },
+  {
+   "id": "TPO7",
+   "part": 58,
+   "name": "Results per post and channel: reach and clicks as each network gives and allows them, and the leads a post brought, from our own origins",
+   "needs": [
+    "TPO2",
+    "TADI"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tpo7",
+   "priority": 5
+  },
+  {
+   "id": "TPO14",
+   "part": 58,
+   "name": "The writer and the automatic mode in tests: their figures, trials of new versions with the automatic return, and tests of texts inside one company",
+   "needs": [
+    "TPO5",
+    "TPO7",
+    "TSI3"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tpo14",
+   "priority": 5
+  },
+  {
+   "id": "TPO8",
+   "part": 58,
+   "name": "More channels: TikTok (sign-in, wire, a person's choices at every post)",
+   "needs": [
+    "TPO2"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tpo8",
+   "priority": 5
+  },
+  {
+   "id": "TPO15",
+   "part": 58,
+   "name": "More channels: X (sign-in, wire, paid per post under a ceiling)",
+   "needs": [
+    "TPO2"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tpo15",
+   "priority": 5
+  },
+  {
+   "id": "TPO16",
+   "part": 58,
+   "name": "More channels: YouTube (sign-in, wire, video private first and then public, comments read live)",
+   "needs": [
+    "TPO1"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tpo16",
+   "priority": 5
+  }
+ ]
+}
