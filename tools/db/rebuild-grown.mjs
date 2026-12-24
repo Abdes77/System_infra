@@ -25,11 +25,12 @@ const DATABASES = {
 };
 
 /**
- * The size of one database from which its target is rebuilt. Above what one full run leaves in a
- * new database, below the 624 MB at which the suites that read every table were three times slower
- * (docs/DECISIONS.md, order 165).
+ * The size of one database from which its target is rebuilt. A new one has 25 MB; one full
+ * `pnpm verify` leaves 403 MB and 3,000 tenants, about what made the suites that read every table
+ * three times slower (docs/DECISIONS.md, order 165). So a full run is followed by a rebuild, which
+ * takes seconds, and a few files run again and again are not.
  */
-export const REBUILD_ABOVE_MB = 400;
+export const REBUILD_ABOVE_MB = 300;
 
 /** How long the rebuild watches for a session that comes to the databases. */
 export const WATCH_MS = 3_000;
