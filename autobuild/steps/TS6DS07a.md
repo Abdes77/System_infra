@@ -39,7 +39,9 @@ comes with TS6DS07b.
 - **Start**: `scheduled` → `copying`; this step is taken while holding `erp:online:meta`, which `db:online` holds
   for its whole run (TS6DS01b). `setState` waits here for an owner tool that is writing the tenant (TS6DS06d); its
   `tool_running` is no refusal: the move stays `scheduled` with that `error`, never `failed`, and the next run or
-  turn tries again. Nothing of the target is touched before the state is stored. Then, in this order: the target's
+  turn tries again. `setState` opens a transaction of its own, so the connection has none open; a `MoveStateError`
+  whose `found` is the expected state means the connection was replaced and nothing was stored: the run ends as for
+  a lost lock, never `failed`. Nothing of the target is touched before the state is stored. Then, in this order: the target's
   earlier hosting row (none, or `moved`) saved in `stats.targetHostingBefore` and `setHosting(…, 'incoming')`,
   before any row is written; `replayGenerated`; the target's dated parts from the tenant's oldest audit and outbox
   id on (`maintainDatedPartsOn(sql, { from })`, so rows do not land in the default part). Every later run calls
