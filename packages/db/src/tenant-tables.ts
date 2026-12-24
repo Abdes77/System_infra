@@ -137,6 +137,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // expired); the ones that stay are closed or withheld again at read by the digest and the grounds.
   ai_conversations: { restore: 'keep' },
   ai_messages: { restore: 'keep' },
+  // T13B: a restore must not bring back a proposal of a removed conversation, and a confirmed one
+  // says what happened.
+  ai_proposals: { restore: 'keep' },
   // T12E: sign-in by company and the directory feed. Connections, secrets, identity links, link
   // codes, replay protection, feed tokens and the directory's own copy are security settings and
   // personal data: a restore must neither weaken nor rewind them.
@@ -186,6 +189,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TAB1: a test with real visitors or cases and who saw which version are a record of what
+  // happened outside; rewound, a unit would be drawn anew and see another version.
+  experiments: { restore: 'keep' },
+  experiment_units: { restore: 'keep' },
+  experiment_events: { restore: 'keep' },
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },
