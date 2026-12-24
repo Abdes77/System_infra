@@ -221,7 +221,8 @@ const HEALTH = `>-
 --health-retries 20`;
 const SERVICES = {
   postgres: {
-    image: 'postgres:16',
+    image:
+      'mirror.gcr.io/library/postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084',
     env: { POSTGRES_PASSWORD: 'postgres' },
     ports: ['5432:5432'],
     options: HEALTH,
