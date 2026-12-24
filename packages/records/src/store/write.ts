@@ -27,7 +27,7 @@ import {
   type Values,
   type ValuesPatch,
 } from '../contract.ts';
-import { typedTableOf } from '../model/typed-tables.ts';
+import { typedTableOf, withDefaults } from '../model/typed-tables.ts';
 import { validateValues } from '../model/values.ts';
 import { isLongText } from '../sql/field-sql.ts';
 import {
@@ -615,8 +615,9 @@ export async function update(
       // An org unit that changes must be a live unit of this tenant; one that stays is kept.
       const stored = (step.state.raw as RawRow).vals ?? {};
       await checkOrgUnitValues(tx, type, result.values, stored);
-      // So must a legal entity that changes; an update never fills one.
-      values = await checkEntityValues(tx, type, result.values, stored);
+      // So must a legal entity that changes; an update never fills one. An emptied value of a column
+      // that is never empty is the table's default.
+      values = await checkEntityValues(tx, type, withDefaults(type, result.values), stored);
     },
     apply: async (tx) => {
       const before = step.state.raw as RawRow;

@@ -598,6 +598,12 @@ export const ALONE_FILES: Record<string, string> = {
   // file takes about 37 s alone.
   'packages/jobs/test/tenant-drain.test.ts':
     'a speed measurement pushed over its target by a full run',
+  // A measurement of speed (Q40.614: deciding 100,000 import rows under 2 s of CPU time, best of
+  // three runs), pure CPU: 1,448 to 1,727 ms alone, 1,422 ms in a full `pnpm verify` on four
+  // CPUs. Alone for the room to its target, which a slower or busier machine would use up
+  // (docs/DECISIONS.md, TIMPD1S04).
+  'packages/server/test/intake/decide/speed.test.ts':
+    'a speed measurement close to its target, kept from the load of a full run',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 
@@ -622,7 +628,13 @@ const isolatedGlobs = [...ISOLATED_SUITES, ...isolatedFiles.map(literalGlob)];
 export class SlowFirstSequencer implements TestSequencer {
   constructor(private readonly ctx: Vitest) {}
 
-  /** Vitest's own sharding (`--shard`), loaded only when asked for. */
+  /**
+   * Vitest's own sharding (`--shard`), loaded only when asked for. GitHub runs every shard on a
+   * machine of its own, and each works out the split by itself: it must depend only on the list of
+   * files and their paths, as Vitest's does (a hash of the path). Never on anything that can differ
+   * between machines, such as the durations of earlier runs (`sort` may use those: it orders one
+   * machine's files): a file could then fall between the shards and run nowhere.
+   */
   async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { BaseSequencer } = await import('vitest/node');
     return new BaseSequencer(this.ctx).shard(files);

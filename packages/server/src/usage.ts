@@ -9,7 +9,8 @@
 // meanwhile are summed into the next write, which starts as soon as the one in flight has ended,
 // and each of those requests waits for that next write. So a flood of one tenant costs one round
 // trip at a time on the platform pool instead of one per request, nothing waits on a timer, and
-// once the requests have answered nothing is left unwritten.
+// once the requests have answered nothing is left unwritten. The lanes are general
+// (`coalescedWrites`): the hourly use of an API key (`api-keys/usage.ts`) is written through them too.
 
 import { platformApi, type UsageItem } from '@erp/db';
 import { scrubError } from './adapters/scrub.ts';
@@ -51,76 +52,72 @@ export async function writeUsage(
   return stored ? batch : [];
 }
 
-/** The summed items of one coming write, and how the requests that joined it learn its end. */
-interface Pending {
-  items: Map<string, UsageItem>;
+/** What one coming write of a lane holds: the sum of the items that joined it. */
+export interface LaneBatch<T> {
+  /** Adds an item to the write; called only before `write`. */
+  add(item: T): void;
+  /** Writes what was added; a throw or a rejection is a failed write. */
+  write(): Promise<void>;
+}
+
+/** One coming write, and how the requests that joined it learn its end. */
+interface Pending<T> {
+  batch: LaneBatch<T>;
   done: Promise<boolean>;
   settle(stored: boolean): void;
 }
 
-/** One tenant and day of one writer: whether a write is in flight, and the next one. */
-interface Lane {
-  next: Pending | null;
-}
-
-/** The lanes of each writer (a test's writer never shares one with another's). */
-const lanesOf = new WeakMap<UsageWriter, Map<string, Lane>>();
-
-function pending(): Pending {
-  let settle: (stored: boolean) => void = () => {};
-  const done = new Promise<boolean>((resolve) => {
-    settle = resolve;
-  });
-  return { items: new Map(), done, settle };
-}
-
-/** Adds items to a coming write: the values of one day and metric are summed. */
-function join(target: Pending, items: readonly UsageItem[]): void {
-  for (const item of items) {
-    const key = `${item.day}|${item.metric}`;
-    const found = target.items.get(key);
-    if (found) found.value += item.value;
-    else target.items.set(key, { ...item });
-  }
+/** One key: whether a write is in flight, and the next one. */
+interface Lane<T> {
+  next: Pending<T> | null;
 }
 
 /**
- * Writes `items` (one tenant and day, `key`) with `write`: at once when no write of the lane is in
- * flight, else with the next write of the lane. Answers whether the write that held them stored.
+ * Coalesced writes, one lane per key: the function it answers writes an item at once when no write
+ * of its key is in flight, else with the next write of the key, summed (`LaneBatch.add`) with what
+ * else arrived meanwhile. It answers whether the write that held the item stored; a failed write
+ * is logged and dropped. `open` starts an empty batch.
  */
-function coalesced(write: UsageWriter, key: string, items: readonly UsageItem[]): Promise<boolean> {
-  let lanes = lanesOf.get(write);
-  if (!lanes) {
-    lanes = new Map();
-    lanesOf.set(write, lanes);
-  }
-  const lane = lanes.get(key);
-  if (lane) {
-    lane.next ??= pending();
-    join(lane.next, items);
-    return lane.next.done;
-  }
-  const first = pending();
-  join(first, items);
-  const own: Lane = { next: null };
-  lanes.set(key, own);
-  void drive(write, lanes, key, own, first);
-  return first.done;
+export function coalescedWrites<T>(
+  open: () => LaneBatch<T>,
+): (key: string, item: T) => Promise<boolean> {
+  const lanes = new Map<string, Lane<T>>();
+  const pending = (item: T): Pending<T> => {
+    let settle: (stored: boolean) => void = () => {};
+    const done = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    const batch = open();
+    batch.add(item);
+    return { batch, done, settle };
+  };
+  return (key, item) => {
+    const lane = lanes.get(key);
+    if (lane) {
+      if (lane.next) lane.next.batch.add(item);
+      else lane.next = pending(item);
+      return lane.next.done;
+    }
+    const first = pending(item);
+    const own: Lane<T> = { next: null };
+    lanes.set(key, own);
+    void drive(lanes, key, own, first);
+    return first.done;
+  };
 }
 
 /** Writes a lane's batches one after another until none is waiting, then ends the lane. */
-async function drive(
-  write: UsageWriter,
-  lanes: Map<string, Lane>,
+async function drive<T>(
+  lanes: Map<string, Lane<T>>,
   key: string,
-  lane: Lane,
-  first: Pending,
+  lane: Lane<T>,
+  first: Pending<T>,
 ): Promise<void> {
-  let current: Pending | null = first;
+  let current: Pending<T> | null = first;
   while (current) {
     let stored = false;
     try {
-      await write([...current.items.values()]);
+      await current.batch.write();
       stored = true;
     } catch (error) {
       console.error('usage: the write failed and was dropped', scrubError(error));
@@ -130,6 +127,37 @@ async function drive(
     lane.next = null;
   }
   lanes.delete(key);
+}
+
+/** The items of one coming `usage_add`: the values of one day and metric are summed. */
+function usageBatch(write: UsageWriter): LaneBatch<readonly UsageItem[]> {
+  const sums = new Map<string, UsageItem>();
+  return {
+    add(items) {
+      for (const item of items) {
+        const key = `${item.day}|${item.metric}`;
+        const found = sums.get(key);
+        if (found) found.value += item.value;
+        else sums.set(key, { ...item });
+      }
+    },
+    write: () => write([...sums.values()]),
+  };
+}
+
+type UsageLanes = (key: string, items: readonly UsageItem[]) => Promise<boolean>;
+
+/** The lanes of each writer (a test's writer never shares one with another's). */
+const lanesOf = new WeakMap<UsageWriter, UsageLanes>();
+
+/** Writes `items` (one tenant and day, `key`) with `write`, coalesced with the others of `key`. */
+function coalesced(write: UsageWriter, key: string, items: readonly UsageItem[]): Promise<boolean> {
+  let lanes = lanesOf.get(write);
+  if (!lanes) {
+    lanes = coalescedWrites(() => usageBatch(write));
+    lanesOf.set(write, lanes);
+  }
+  return lanes(key, items);
 }
 
 const countersOf = new WeakMap<Request, UsageCounters>();

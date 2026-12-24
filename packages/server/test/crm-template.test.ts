@@ -796,7 +796,15 @@ describe('invoice types', () => {
   it.each(KEYS)('%s maps every column of its table by one field of a fitting kind', (key) => {
     const table = typedTable(TABLES[key]);
     const type = typeOf(idOf(key));
-    const columns = Object.entries(table?.columns ?? {});
+    const all = Object.entries(table?.columns ?? {});
+    // Columns of T15DS08b no field maps yet (T15IS16b maps `service_place`), each optional.
+    const unmapped = key === 'invoice_line' ? ['service_place'] : [];
+    for (const column of unmapped) {
+      expect(table?.columns[column]?.optional, column).toBe(true);
+      expect(fieldOfColumn(type, column), column).toBeNull();
+    }
+    const columns = all.filter(([column]) => !unmapped.includes(column));
+    expect(columns).toHaveLength(all.length - unmapped.length);
     expect(columns.length).toBeGreaterThan(0);
     for (const [column, declared] of columns) {
       const fields = type.fields.filter((f) => f.column === column);

@@ -79,6 +79,41 @@ export async function syncLinks(
 }
 
 /**
+ * `syncLinks` for several records of one type at once (distinct ids): the same two statements for
+ * each `reference` or `multiReference` field that one of them changed, whatever the number of rows.
+ */
+export async function syncLinksMany(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  rows: readonly { id: string; changes: Changes }[],
+): Promise<void> {
+  for (const field of type.fields.filter((f) => LINK_TYPES.has(f.type))) {
+    const changed = rows.filter((r) => Object.hasOwn(r.changes, field.id));
+    if (changed.length === 0) continue;
+    const pairs = JSON.stringify(
+      changed.flatMap((r) =>
+        idsOf((r.changes[field.id] as Changes[string])[1]).map((to) => ({ id: r.id, to })),
+      ),
+    );
+    await tx.query(
+      `delete from tenant.record_links l
+       where l.tenant_id = $1::uuid and l.from_record_id = any($2::uuid[]) and l.field_id = $3::uuid
+         and not exists (select from jsonb_to_recordset($4::jsonb) as e(id uuid, "to" uuid)
+                          where e.id = l.from_record_id and e."to" = l.to_record_id)`,
+      [tx.tenantId, changed.map((r) => r.id), field.id, pairs],
+    );
+    await tx.query(
+      `insert into tenant.record_links
+         (tenant_id, from_type_id, from_record_id, field_id, to_record_id)
+       select $1::uuid, $2::uuid, e.id, $3::uuid, e."to"
+       from jsonb_to_recordset($4::jsonb) as e(id uuid, "to" uuid)
+       on conflict do nothing`,
+      [tx.tenantId, type.id, field.id, pairs],
+    );
+  }
+}
+
+/**
  * Deletes the link rows of record `id` of `type`: those whose `from_type_id` and `from_record_id`
  * are the record's. A record id is unique within the table of its type only (records.md §6.8), so
  * the type is part of the key (§1.8): the rows of a record of another type that has the same id

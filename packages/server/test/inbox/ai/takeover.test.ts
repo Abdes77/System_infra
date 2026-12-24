@@ -817,7 +817,7 @@ describe('KINB7: no AI message after a member took over', () => {
       outboundHooks.afterStep = null;
       sendHooks.beforeWithhold = null;
       sendHooks.afterWithhold = null;
-      fire();
+      void fire();
       const memberId = await (member as unknown as Promise<string>);
       expect(memberError).toBeNull();
       await sendAll(w.t, conversationId);

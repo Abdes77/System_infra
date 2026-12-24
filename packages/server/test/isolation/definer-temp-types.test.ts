@@ -34,6 +34,7 @@ import {
   withTempObjects,
 } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { pastFeedReaders } from '../../../db/test/feed-lock.ts';
 import { testApp } from '../../src/testing.ts';
 import type { PlatformArg, TenantIds } from '../isolation-inputs/types.ts';
 import { definerInputs, platformInputs } from './registry.ts';
@@ -492,11 +493,28 @@ async function runControls(c: TempConn, form: Form): Promise<Control[]> {
   return out;
 }
 
+/** The one call that waits for a lock another file may hold (packages/db/test/feed-lock.ts). */
+const FEED_EXPIRE = 'feed.expire';
+
+/**
+ * One call. `feed.expire()` gets another turn while a restore capture reads the parts of the change
+ * feed: its outcome would else be the capture's doing, in one session and not in the other.
+ */
+async function attemptCall(c: TempConn, call: Call) {
+  const once = () => c.attempt(call.sql, call.params);
+  if (call.key !== FEED_EXPIRE) return once();
+  return pastFeedReaders(async () => {
+    const r = await once();
+    if (!r.ok && r.code === '55P03') throw Object.assign(new Error(r.message), { code: r.code });
+    return r;
+  });
+}
+
 async function runCalls(c: TempConn, calls: Call[], logged: boolean): Promise<CallResult[]> {
   const out: CallResult[] = [];
   let before = logged ? await counters(c) : { caller: 0, other: 0 };
   for (const call of calls) {
-    const r = await c.attempt(call.sql, call.params);
+    const r = await attemptCall(c, call);
     const outcome: Outcome = r.ok ? { ok: true } : { ok: false, code: r.code, message: r.message };
     let other = 0;
     if (logged) {

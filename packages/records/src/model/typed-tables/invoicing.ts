@@ -1,4 +1,4 @@
-// The invoice tables (docs/design/part-15.md 3.2; migrations 1512 and 1514). The system and the
+// The invoice tables (docs/design/part-15.md 3.2; migrations 1512, 1514 and 1516). The system and the
 // operational columns are those the guard triggers are given: packages/records/test/documents/
 // triggers.test.ts compares both. A column added after a template maps a table is `optional`.
 import type { ColumnKind } from '../../contract.ts';
@@ -85,6 +85,8 @@ export const INVOICING_TABLES: TypedTableDef[] = [
       tax_category: system('text'),
       tax_rate: system('numeric'),
       posted_tax_code: system('text'),
+      /** Where a service is performed: `supplier` or `customer`. */
+      service_place: { kind: 'text', optional: true, default: 'supplier' },
     },
   },
   {

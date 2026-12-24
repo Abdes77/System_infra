@@ -165,6 +165,23 @@ async function claimKey(
   return { ok: false, holder };
 }
 
+/** Those of the changed unique `fields` whose keys are kept now, under the shared lock of the type. */
+async function enforcedAmong(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  fields: readonly FieldDef[],
+): Promise<FieldDef[]> {
+  await typeLock(tx, type.id, true);
+  const rows = await tx.query<{ field_id: string }>(
+    `select field_id::text as field_id from tenant.record_unique_fields
+     where tenant_id = $1::uuid and type_id = $2::uuid and state in ('building', 'active')
+       and field_id in (select jsonb_array_elements_text($3::jsonb)::uuid)`,
+    [tx.tenantId, type.id, JSON.stringify(fields.map((f) => f.id))],
+  );
+  const enforced = new Set(rows.map((r) => r.field_id));
+  return fields.filter((f) => enforced.has(f.id));
+}
+
 /**
  * Brings the unique keys of record `id` of `type` in line with the new values of `changes` (field
  * id to `[old, new]`, stored forms), for the changed fields with `unique` whose state row is
@@ -182,17 +199,8 @@ export async function syncUniqueKeys(
 ): Promise<void> {
   const changed = type.fields.filter((f) => wantsKeys(f) && Object.hasOwn(changes, f.id));
   if (changed.length === 0) return;
-  await typeLock(tx, type.id, true);
-  const rows = await tx.query<{ field_id: string }>(
-    `select field_id::text as field_id from tenant.record_unique_fields
-     where tenant_id = $1::uuid and type_id = $2::uuid and state in ('building', 'active')
-       and field_id in (select jsonb_array_elements_text($3::jsonb)::uuid)`,
-    [tx.tenantId, type.id, JSON.stringify(changed.map((f) => f.id))],
-  );
-  const enforced = new Set(rows.map((r) => r.field_id));
   const issues: ValidationIssue[] = [];
-  for (const field of changed) {
-    if (!enforced.has(field.id)) continue;
+  for (const field of await enforcedAmong(tx, type, changed)) {
     await tx.query(
       `delete from tenant.record_unique_keys
        where tenant_id = $1::uuid and record_id = $2::uuid and field_id = $3::uuid`,
@@ -204,6 +212,54 @@ export async function syncUniqueKeys(
     if (!claim.ok) issues.push({ path: field.id, code: 'not_unique' });
   }
   if (issues.length > 0) throw new ValidationError(issues);
+}
+
+/**
+ * `syncUniqueKeys` for several records of one type at once (distinct ids, their rows written). Two
+ * statements for each such field; only a key that is taken is asked for alone (`claimKey`: a stale
+ * one is taken over). Answers the first of `rows` that is refused with its issues, else null; the
+ * caller refuses the write.
+ */
+export async function syncUniqueKeysMany(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  rows: readonly { id: string; changes: Changes }[],
+): Promise<{ id: string; issues: ValidationIssue[] } | null> {
+  const has = (field: FieldDef) => rows.filter((r) => Object.hasOwn(r.changes, field.id));
+  const changed = type.fields.filter((f) => wantsKeys(f) && has(f).length > 0);
+  if (changed.length === 0) return null;
+  const issues = new Map<string, ValidationIssue[]>();
+  for (const field of await enforcedAmong(tx, type, changed)) {
+    const own = has(field);
+    await tx.query(
+      `delete from tenant.record_unique_keys
+       where tenant_id = $1::uuid and record_id = any($2::uuid[]) and field_id = $3::uuid`,
+      [tx.tenantId, own.map((r) => r.id), field.id],
+    );
+    const keys = own
+      .map((r) => ({
+        id: r.id,
+        hash: uniqueHash(field, (r.changes[field.id] as Changes[string])[1]),
+      }))
+      .filter((k): k is { id: string; hash: string } => k.hash !== null);
+    // In the order of the keys: two writes that take the same ones wait and never lock each other.
+    const claimed = await tx.query<{ id: string }>(
+      `insert into tenant.record_unique_keys (tenant_id, field_id, value_hash, type_id, record_id)
+       select $1::uuid, $2::uuid, e.hash, $3::uuid, e.id
+         from jsonb_to_recordset($4::jsonb) as e(id uuid, hash text)
+        order by e.hash, e.id
+       on conflict do nothing
+       returning record_id::text as id`,
+      [tx.tenantId, field.id, type.id, JSON.stringify(keys)],
+    );
+    const held = new Set(claimed.map((r) => r.id));
+    for (const { id, hash } of keys) {
+      if (held.has(id) || (await claimKey(tx, type, field, id, hash)).ok) continue;
+      issues.set(id, [...(issues.get(id) ?? []), { path: field.id, code: 'not_unique' }]);
+    }
+  }
+  const refused = rows.find((r) => issues.has(r.id));
+  return refused ? { id: refused.id, issues: issues.get(refused.id) ?? [] } : null;
 }
 
 /**

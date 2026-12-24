@@ -16,7 +16,7 @@
 // draft and then its header without `lockDocument`: each holds the document `for share` by then.
 // The fill of the record index locks a page of lines in id order without their documents, so a
 // change that writes several lines calls `readChildren` before it writes the first one; the order
-// in which it writes them is then free.
+// in which it writes them is then free. `writeSystemRows` locks the rows of its list the same way.
 //
 // THE CALLER of these functions runs them in the `apply` of its `commitChange`. Nothing here commits,
 // opens a transaction, asks a policy, writes an audit row or emits an event. For every row written
@@ -46,10 +46,18 @@ import {
   isSystemField,
   type TypedTableDef,
   typedTableOf,
+  withDefaults,
 } from '../model/typed-tables.ts';
 import { normalizeValue } from '../model/values.ts';
 import { fieldSql } from '../sql/field-sql.ts';
-import { afterRemove, afterSave, type WriteChanges } from './after-write.ts';
+import {
+  afterRemove,
+  afterSave,
+  afterSaveMany,
+  ofRow,
+  type SavedRow,
+  type WriteChanges,
+} from './after-write.ts';
 import { changedComputed, computeStored, hasStored, systemRow, txTime } from './computed.ts';
 import { type LockedRow, lockParents, lockWithParents } from './document-locks.ts';
 import { rowColumns, tableOf, toRow, UUID } from './get.ts';
@@ -72,7 +80,7 @@ export interface SystemCtx {
 type StoredValues = Record<string, FieldValue | null>;
 type RawRow = Parameters<typeof toRow>[1];
 
-/** The most rows `readChildren` answers. */
+/** The most rows `readChildren` answers and `writeSystemRows` takes. */
 const CHILDREN_MAX = 1_000;
 /** Rows of one insert: a statement takes at most 65,535 parameters, an invoice about 65. */
 const INSERT_ROWS = 500;
@@ -107,7 +115,8 @@ function parentFieldOf(type: RecordTypeDef, table: TypedTableDef, fieldId: strin
 /**
  * `values` in their stored form, checked as a sent value is: a key that is no field of the type, a
  * computed field, `undefined` and a value of the wrong form are `InvalidChangeError`. The options of
- * a choice are not asked: a tenant may have patched them away, and the table checks its own.
+ * a choice are not asked: a tenant may have patched them away, and the table checks its own. No
+ * value for a column that is never empty is the table's default.
  */
 function storedForm(type: RecordTypeDef, values: StoredValues): StoredValues {
   const out: StoredValues = {};
@@ -123,7 +132,7 @@ function storedForm(type: RecordTypeDef, values: StoredValues): StoredValues {
     if (!result.ok) throw invalid(`${type.key}.${field.key}: ${result.code}`);
     out[id] = result.value;
   }
-  return out;
+  return withDefaults(type, out);
 }
 
 /** The transactions in which a system write runs. */
@@ -261,20 +270,20 @@ function refuseRounded(type: RecordTypeDef, raw: RawRow, given: StoredValues): v
   }
 }
 
-/** The steps after the statement of an update: the history row lists `patch`, old and new values. */
-async function afterUpdate(
+/** What the steps after an update take: the history row lists `patch`, old and new values. */
+function savedRow(
   c: SystemCtx,
   type: RecordTypeDef,
   before: RawRow,
   after: RawRow,
   patch: StoredValues,
-): Promise<void> {
+): SavedRow {
   const changes: WriteChanges = {};
   for (const [id, value] of Object.entries(patch)) {
     changes[id] = [before.vals?.[id] ?? null, value];
   }
   const version = versionOf(c, type, after, 'update', changes);
-  await afterSave(c.tx, type, after.id, after, changes, version);
+  return { id: after.id, raw: after, changes, version };
 }
 
 /** `rows` with an id each and their stored formulas, computed on the row as it is inserted. */
@@ -328,11 +337,24 @@ async function insertAll(
   return out;
 }
 
-/** The steps after an insert: every stored value is in the history row, the table's own too. */
-async function afterInsert(c: SystemCtx, type: RecordTypeDef, raw: RawRow): Promise<void> {
+/** What the steps after an insert take: every stored value is in the history row, the table's own too. */
+function insertedRow(c: SystemCtx, type: RecordTypeDef, raw: RawRow): SavedRow {
   const changes: WriteChanges = {};
   for (const [id, value] of Object.entries(raw.vals ?? {})) changes[id] = [null, value];
-  await afterSave(c.tx, type, raw.id, raw, changes, versionOf(c, type, raw, 'create', changes));
+  return { id: raw.id, raw, changes, version: versionOf(c, type, raw, 'create', changes) };
+}
+
+/** The steps after the statement of a write: `afterSave` for one row, `afterSaveMany` for more. */
+async function afterRows(
+  c: SystemCtx,
+  type: RecordTypeDef,
+  rows: readonly SavedRow[],
+  refusal?: Parameters<typeof afterSaveMany>[3],
+): Promise<void> {
+  const [only] = rows;
+  if (only === undefined) return;
+  if (rows.length > 1) await afterSaveMany(c.tx, type, rows, refusal);
+  else await afterSave(c.tx, type, only.id, only.raw, only.changes, only.version);
 }
 
 /**
@@ -439,6 +461,239 @@ function neverFilled(table: TypedTableDef, field: FieldDef): boolean {
   return chosen || isComputed(field) || isNumbered(field);
 }
 
+/** One row of a system write, as its caller sent it. */
+interface SentRow {
+  id: string;
+  values: StoredValues;
+  expectedVersion?: number;
+}
+
+/** What a row takes, checked as far as it can be without the stored row. */
+function checkSent(type: RecordTypeDef, table: TypedTableDef, row: SentRow, fillEmpty: boolean) {
+  const given = storedForm(type, row.values);
+  const filled = type.fields.filter((f) => Object.hasOwn(given, f.id) && !isSystemField(type, f));
+  for (const field of filled) {
+    if (!fillEmpty || neverFilled(table, field)) {
+      throw invalid(`the system does not write ${type.key}.${field.key}`);
+    }
+  }
+  if (typeof row.id !== 'string' || !UUID.test(row.id)) throw new NotFoundError('record not found');
+  return { given, filled };
+}
+
+/** What `sent` changes on the locked row `before`, whose document has the state `status`. */
+function changesOn(
+  type: RecordTypeDef,
+  table: TypedTableDef,
+  before: LockedRow,
+  status: string | undefined,
+  { given, filled }: ReturnType<typeof checkSent>,
+  expectedVersion: number | undefined,
+): StoredValues {
+  if (expectedVersion !== undefined && Number(before.version) !== expectedVersion) {
+    throw new ConflictError(answer(type, before));
+  }
+  // The document of a system row is a system column too; another one would be locked too late.
+  const parent = table.parent ? fieldOfColumn(type, table.parent.column) : null;
+  if (parent && Object.hasOwn(given, parent.id) && given[parent.id] !== before.doc_parent) {
+    throw invalid(`a row of ${type.key} stays with its document`);
+  }
+  for (const field of filled) {
+    const was = before.vals?.[field.id] ?? '';
+    if (status !== 'draft' || was !== '') {
+      throw invalid(`${type.key}.${field.key} is filled on a draft, when it is empty`);
+    }
+  }
+  return changedComputed(before.vals ?? {}, given);
+}
+
+/** A row that changes: `changed` is what its caller sent, `patch` has the stored formulas too. */
+interface RowWrite {
+  before: LockedRow;
+  changed: StoredValues;
+  patch: StoredValues;
+}
+
+/**
+ * `updateRow` for several rows, in one statement; answers them in the order of `writes`. The values
+ * travel as one JSON array and get the types of their columns; a column that only some of the rows
+ * name stays as it is in the others.
+ */
+async function updateRows(
+  c: SystemCtx,
+  type: RecordTypeDef,
+  writes: readonly RowWrite[],
+  at: string | null,
+): Promise<RawRow[]> {
+  const [first] = writes;
+  if (first && writes.length === 1)
+    return [await updateRow(c, type, first.before, first.patch, at)];
+  const casts = new Map<string, string>();
+  const sent = writes.map(({ before, patch }) => {
+    const { cols, json } = splitValues(type, patch, c.tx.storage.records === 'split');
+    for (const col of cols) casts.set(col.column, col.cast);
+    const named = Object.fromEntries(cols.map((col) => [col.column, col.value]));
+    return { id: before.id, version: Number(before.version), cols: named, json };
+  });
+  // `splitValues` checked the names of the columns.
+  const sets = [...casts].map(
+    ([column, cast]) =>
+      `${column} = case when e.cols ? '${column}' then (e.cols ->> '${column}')::${cast}
+                   else r.${column} end`,
+  );
+  const stored = await c.tx.query<RawRow & Record<string, unknown>>(
+    `update ${tableOf(type)} as r
+        set updated_at = coalesce($2::timestamptz, now()), updated_by = $1::uuid,
+            version = r.version + 1,
+            extra = case when e.json = '{}'::jsonb then r.extra
+                    else jsonb_strip_nulls(r.extra || e.json) end${sets.map((s) => `, ${s}`).join('')}
+       from jsonb_to_recordset($3::jsonb) as e(id uuid, version int, cols jsonb, json jsonb)
+      where r.tenant_id = $4::uuid and r.type_id = $5::uuid and r.id = e.id
+        and r.deleted_at is null and r.version = e.version
+      returning ${rowColumns(type)}`,
+    [c.actor.userId, at, JSON.stringify(sent), c.tx.tenantId, type.id],
+  );
+  const byId = new Map(stored.map((raw) => [raw.id, raw]));
+  return writes.map(({ before }) => {
+    const after = byId.get(before.id);
+    if (!after) throw new Error(`a locked row of ${type.key} was not updated`);
+    return after;
+  });
+}
+
+const ROWS_SAVEPOINT = 'erp_system_rows';
+
+/** Runs `write` in a savepoint: when it fails, nothing of it is left and a statement can follow. */
+async function whole<R>(c: SystemCtx, write: () => Promise<R>): Promise<R> {
+  await c.tx.query(`savepoint ${ROWS_SAVEPOINT}`);
+  try {
+    const result = await write();
+    await c.tx.query(`release savepoint ${ROWS_SAVEPOINT}`);
+    return result;
+  } catch (error) {
+    // A transaction that is over (its time ran out) takes no statement: the first error is the answer.
+    await c.tx.query(`rollback to savepoint ${ROWS_SAVEPOINT}`).catch(() => {});
+    throw error;
+  }
+}
+
+/**
+ * The first of `writes` whose value the table refuses. The database does not say which row of a
+ * statement it refused, so half of them is tried again and taken back, then half of the rest.
+ */
+async function refusedOf(
+  c: SystemCtx,
+  type: RecordTypeDef,
+  writes: readonly RowWrite[],
+  at: string | null,
+): Promise<string> {
+  const passed = new Error('taken back');
+  let left = writes;
+  while (left.length > 1) {
+    const half = left.slice(0, Math.ceil(left.length / 2));
+    const passes = await whole(c, async () => {
+      await asSystem(c, type, () => updateRows(c, type, half, at));
+      throw passed;
+    }).catch((error: unknown) => {
+      if (error !== passed && !(error instanceof ValidationError)) throw error;
+      return error === passed;
+    });
+    left = passes ? left.slice(half.length) : half;
+  }
+  return left[0]?.before.id ?? '';
+}
+
+/**
+ * The write behind `writeSystemColumns` (one row, `batch` false) and `writeSystemRows` (`batch`: in
+ * a savepoint, and the refusal of a row names it).
+ */
+async function writeRows(
+  c: SystemCtx,
+  type: RecordTypeDef,
+  table: TypedTableDef,
+  rows: readonly SentRow[],
+  fillEmpty: boolean,
+  batch: boolean,
+): Promise<RecordRow[]> {
+  /** `check` of each row, in the order given. */
+  const each = <R>(check: (row: SentRow, i: number) => R): R[] =>
+    rows.map((row, i) => {
+      try {
+        return check(row, i);
+      } catch (error) {
+        throw batch ? ofRow(error, row.id) : error;
+      }
+    });
+  const sent = each((row) => checkSent(type, table, row, fillEmpty));
+  const ids = rows.map((row) => row.id);
+  const { rows: locked, parents } = await lockWithParents(c.tx, type, ids);
+  const byId = new Map(locked.map((raw) => [raw.id, raw]));
+  const stored = each(({ id }): LockedRow => {
+    const raw = byId.get(id);
+    if (!raw) throw new NotFoundError('record not found');
+    return raw;
+  });
+  const [first] = stored;
+  if (!first) return [];
+  if (stored.some((raw) => raw.doc_parent !== first.doc_parent)) {
+    throw invalid(`the rows of ${type.key} are not all of one document`);
+  }
+  const status = table.parent ? parents.get(first.doc_parent ?? '') : first.doc_status;
+  const changes = each((row, i) =>
+    changesOn(
+      type,
+      table,
+      stored[i] as LockedRow,
+      status,
+      sent[i] as ReturnType<typeof checkSent>,
+      row.expectedVersion,
+    ),
+  );
+  const at = timeOf(c);
+  // A document that is not a draft, and a line of one, is fixed with its stored formulas.
+  const fixed = (table.document || table.parent) && status !== 'draft';
+  const writes: RowWrite[] = [];
+  let made = at;
+  for (const [i, changed] of changes.entries()) {
+    if (Object.keys(changed).length === 0) continue;
+    const before = stored[i] as LockedRow;
+    // Read once: a stored formula reads its own row and the time, no other record.
+    if (!fixed && hasStored(c.schema, type)) made ??= await txTime(c.tx);
+    const formulas = fixed ? {} : await formulasOf(c, type, before, changed, made);
+    writes.push({ before, changed, patch: { ...changed, ...formulas } });
+  }
+  if (writes.length === 0) return stored.map((raw) => answer(type, raw));
+
+  let refused: unknown;
+  const write = async (): Promise<RawRow[]> => {
+    const after = await asSystem(c, type, () => updateRows(c, type, writes, at)).catch(
+      (error: unknown) => {
+        refused = error;
+        throw error;
+      },
+    );
+    const saved = writes.map(({ before, changed, patch }, i) => {
+      const raw = after[i] as RawRow;
+      try {
+        refuseRounded(type, raw, changed);
+      } catch (error) {
+        throw batch ? ofRow(error, raw.id) : error;
+      }
+      return savedRow(c, type, before, raw, patch);
+    });
+    await afterRows(c, type, saved);
+    return after;
+  };
+  const after = await (batch ? whole(c, write) : write()).catch(async (error: unknown) => {
+    // A refusal at `id` is that of the document, the same for every row.
+    const ofValue = error instanceof ValidationError && error.issues.some((i) => i.path !== 'id');
+    if (!batch || error !== refused || !ofValue) throw error;
+    throw ofRow(error, await refusedOf(c, type, writes, at));
+  });
+  const written = new Map(after.map((raw) => [raw.id, raw]));
+  return stored.map((raw) => answer(type, written.get(raw.id) ?? raw));
+}
+
 /**
  * Writes system columns of one row as the system: the changed `values` (by field id, in stored form,
  * null for none), the stored formulas of a row that is not fixed yet, `version` + 1 and the actor, in
@@ -464,43 +719,46 @@ export async function writeSystemColumns(
 ): Promise<RecordRow> {
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
-    const given = storedForm(type, values);
-    const filled = type.fields.filter((f) => Object.hasOwn(given, f.id) && !isSystemField(type, f));
-    for (const field of filled) {
-      if (opts.fillEmpty !== true || neverFilled(table, field)) {
-        throw invalid(`the system does not write ${type.key}.${field.key}`);
-      }
-    }
-    if (typeof id !== 'string' || !UUID.test(id)) throw new NotFoundError('record not found');
-    const { rows, parents } = await lockWithParents(c.tx, type, [id]);
-    const before: LockedRow | undefined = rows[0];
-    if (!before) throw new NotFoundError('record not found');
-    if (opts.expectedVersion !== undefined && Number(before.version) !== opts.expectedVersion) {
-      throw new ConflictError(answer(type, before));
-    }
-    // The document of a system row is a system column too; another one would be locked too late.
-    const parent = table.parent ? fieldOfColumn(type, table.parent.column) : null;
-    if (parent && Object.hasOwn(given, parent.id) && given[parent.id] !== before.doc_parent) {
-      throw invalid(`a row of ${type.key} stays with its document`);
-    }
-    const status = table.parent ? parents.get(before.doc_parent ?? '') : before.doc_status;
-    for (const field of filled) {
-      const was = before.vals?.[field.id] ?? '';
-      if (status !== 'draft' || was !== '') {
-        throw invalid(`${type.key}.${field.key} is filled on a draft, when it is empty`);
-      }
-    }
-    const changed = changedComputed(before.vals ?? {}, given);
-    if (Object.keys(changed).length === 0) return answer(type, before);
-    const at = timeOf(c);
-    // A document that is not a draft, and a line of one, is fixed with its stored formulas.
-    const fixed = (table.document || table.parent) && status !== 'draft';
-    const formulas = fixed ? {} : await formulasOf(c, type, before, changed, at);
-    const patch = { ...changed, ...formulas };
-    const after = await asSystem(c, type, () => updateRow(c, type, before, patch, at));
-    refuseRounded(type, after, changed);
-    await afterUpdate(c, type, before, after, patch);
-    return answer(type, after);
+    const row = { id, values, expectedVersion: opts.expectedVersion };
+    const [written] = await writeRows(c, type, table, [row], opts.fillEmpty === true, false);
+    if (!written) throw new NotFoundError('record not found');
+    return written;
+  });
+}
+
+/**
+ * `writeSystemColumns` for up to 1,000 rows of one type and one document (lines, or rows only the
+ * system makes; of a document table one row), in a number of statements that does not grow with the
+ * rows: what it checks, writes and leaves of each row is the same. The rows come back in the order
+ * given; one that changes nothing is not written and keeps its version. The document and then all
+ * rows are locked at once, in id order, whatever the order given.
+ *
+ * One refused row refuses the call, and nothing of it is written, also when the caller goes on after
+ * the refusal; what the database itself refused fails the whole change at its commit. No rows: `[]`.
+ * More than 1,000 rows, an id named twice and rows of several documents: `InvalidChangeError`.
+ *
+ * WHICH ROW: the refusal of one row is the error of `writeSystemColumns` with one property more,
+ * `rowId`, the id as the caller gave it. A refusal without `rowId` is not of one row: the list itself,
+ * or the document (`document_posted` and the other codes at the path `id`). For an id of another
+ * tenant it is the `NotFoundError` of an id that does not exist.
+ *
+ * The caller must emit `record.updated` with `{ typeId, id, version }` for each row whose version
+ * rose, and audit the writes as record writes (the head of this file).
+ */
+export async function writeSystemRows(
+  c: SystemCtx,
+  typeId: string,
+  rows: readonly { id: string; values: StoredValues; expectedVersion?: number }[],
+  opts: { fillEmpty?: boolean } = {},
+): Promise<RecordRow[]> {
+  return alone(c, async () => {
+    const { type, table } = typeOn(c, typeId);
+    if (rows.length === 0) return [];
+    const most = table.document ? 1 : CHILDREN_MAX;
+    if (rows.length > most) throw invalid(`more than ${most} rows of ${type.key} in one call`);
+    const ids = new Set(rows.map((row) => row.id));
+    if (ids.size < rows.length) throw invalid(`a row of ${type.key} is named twice`);
+    return writeRows(c, type, table, rows, opts.fillEmpty === true, true);
   });
 }
 
@@ -508,7 +766,9 @@ export async function writeSystemColumns(
  * Inserts rows as the system and answers their ids, in the order of `rows`: rows only the system
  * makes, drafts of a document, lines of a live draft. `values` are by field id, in stored form; a
  * field without one takes the default of its table. The stored formulas are computed, and each row
- * has its history row. The actor owns the rows.
+ * has its history row. The actor owns the rows. The lines of a document go in ONE call: a list is
+ * inserted `INSERT_ROWS` rows in a statement, and the steps after it are taken for all rows at once.
+ * One refused row refuses the call, and nothing of it is written.
  *
  * It is no `create` of the store: the caller gives every value the row needs. Required fields, rules,
  * default formulas, the default company and the numbers of a tenant's own numbered fields are not
@@ -539,9 +799,14 @@ export async function insertSystemRows(
     const at = timeOf(c);
     const made = await newRows(c, type, given, at);
     if (made.length === 0) return [];
-    const raws = await asSystem(c, type, () => insertAll(c, type, made, at));
-    for (const [i, raw] of raws.entries()) refuseRounded(type, raw, given[i] as StoredValues);
-    for (const raw of raws) await afterInsert(c, type, raw);
+    const write = async () => {
+      const raws = await asSystem(c, type, () => insertAll(c, type, made, at));
+      for (const [i, raw] of raws.entries()) refuseRounded(type, raw, given[i] as StoredValues);
+      const saved = raws.map((raw) => insertedRow(c, type, raw));
+      // The caller never saw the ids of these rows, so a refusal does not name one.
+      await afterRows(c, type, saved, (error) => error);
+    };
+    await (made.length > 1 ? whole(c, write) : write());
     return made.map((row) => row.id);
   });
 }
@@ -631,12 +896,12 @@ export async function replaceSystemRows(
     for (const [i, { key, before, changed, patch }] of updates.entries()) {
       const after = done.updated[i] as RawRow;
       check(after, key, changed);
-      await afterUpdate(c, type, before, after, patch);
+      await afterRows(c, type, [savedRow(c, type, before, after, patch)]);
     }
     for (const [i, raw] of done.inserted.entries()) {
       const key = keys[i] as string;
       check(raw, key, wanted.get(key) as StoredValues);
-      await afterInsert(c, type, raw);
+      await afterRows(c, type, [insertedRow(c, type, raw)]);
     }
     return { changed: true };
   });

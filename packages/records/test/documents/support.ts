@@ -143,6 +143,22 @@ export function invoiceSchema(over: Partial<InvoiceTypeIds> = {}): SchemaView {
   };
 }
 
+/**
+ * Maps `service_place` on the lines, as a template of a later version does: the column is optional
+ * (migration 1516), and `invoiceSchema` is the schema from before it.
+ */
+export function withServicePlace(schema: SchemaView): SchemaView {
+  const line = typeByKey(schema, 'invoice_line');
+  line.fields.push({
+    id: fieldId(line.id, 0x100),
+    key: 'service_place',
+    type: 'choice',
+    column: 'service_place',
+    ...choice('supplier', 'customer'),
+  });
+  return schema;
+}
+
 /** An object of a configuration document, as plain JSON. */
 export interface DocObject {
   id: string;
@@ -152,10 +168,13 @@ export interface DocObject {
   body: Record<string, unknown>;
 }
 
-/** The types of `invoiceSchema` as the objects of a configuration document. */
-export function invoiceDoc(ids: Partial<InvoiceTypeIds> = {}): DocObject[] {
+/** The types of `invoiceSchema`, or of `schema`, as the objects of a configuration document. */
+export function invoiceDoc(
+  ids: Partial<InvoiceTypeIds> = {},
+  schema: SchemaView = invoiceSchema(ids),
+): DocObject[] {
   const name = (key: string) => ({ en: key.replaceAll('_', ' ') });
-  return invoiceSchema(ids).types.flatMap(({ id, key, fields, ...type }): DocObject[] => [
+  return schema.types.flatMap(({ id, key, fields, ...type }): DocObject[] => [
     {
       id,
       kind: 'record_type',
@@ -294,6 +313,28 @@ export async function documentWorld(
   };
 }
 export type DocumentWorld = Awaited<ReturnType<typeof documentWorld>>;
+
+/**
+ * `count` lines of a draft as a user wrote them, put in with one statement and without their trail:
+ * the start of a case about many lines. Answers their ids by position, 1 to `count`.
+ */
+export async function plantLines(
+  w: DocumentWorld,
+  invoiceId: string,
+  count: number,
+): Promise<string[]> {
+  const ids = Array.from({ length: count }, () => newId());
+  await w.owner((c) =>
+    c.query(
+      `insert into tenant.rt_invoice_line (tenant_id, id, type_id, invoice_id, position,
+              description, quantity, unit_price, unit_price_currency)
+       select $1::uuid, e.id::uuid, $2::uuid, $3::uuid, e.n, 'Work ' || e.n, 1, 100 + e.n, 'EUR'
+         from jsonb_array_elements_text($4::jsonb) with ordinality as e(id, n)`,
+      [w.tenant.tenantId, w.line.id, invoiceId, JSON.stringify(ids)],
+    ),
+  );
+  return ids;
+}
 
 /** A transaction of the system on a connection of its own, held open between two steps. */
 export async function hold(

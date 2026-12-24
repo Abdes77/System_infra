@@ -83,6 +83,33 @@ export async function writeVersion(tx: TenantWriteTx, row: VersionRow): Promise<
   );
 }
 
+/** `writeVersion` for the rows of one write of several records, in one statement. */
+export async function writeVersions(tx: TenantWriteTx, rows: readonly VersionRow[]): Promise<void> {
+  const sent = rows.map((row) => ({
+    type_id: row.typeId,
+    record_id: row.recordId,
+    version: row.version,
+    action: row.action,
+    changes: row.changes,
+    base_version: row.baseVersion ?? null,
+    cause: row.cause ?? null,
+    actor_user_id: row.actorUserId ?? null,
+    actor_staff_id: row.actorStaffId ?? null,
+    command_id: row.commandId ?? null,
+  }));
+  await tx.query(
+    `insert into tenant.record_versions
+       (tenant_id, type_id, record_id, version, action, changes, base_version, cause,
+        actor_user_id, actor_staff_id, command_id)
+     select $1::uuid, e.type_id, e.record_id, e.version, e.action, e.changes, e.base_version,
+            e.cause, e.actor_user_id, e.actor_staff_id, e.command_id
+       from jsonb_to_recordset($2::jsonb) as e(type_id uuid, record_id uuid, version int,
+              action text, changes jsonb, base_version int, cause jsonb, actor_user_id uuid,
+              actor_staff_id uuid, command_id uuid)`,
+    [tx.tenantId, JSON.stringify(sent)],
+  );
+}
+
 /**
  * Inside a tenant transaction: the ids of `typeIds` under which somebody other than `userId` ever
  * wrote a record, deleted ones too (every write leaves its history row, records.md §6.13, and no
