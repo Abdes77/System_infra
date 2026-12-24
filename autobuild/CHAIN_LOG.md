@@ -496,3 +496,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 07:39 UTC: 193 green and reviewed, waits: 154 (chain D) was passed once already; chain D and the coordinator asked.
 - 2026-12-24 07:39 UTC: TPO10 parked, 3 of 15.
 - 2026-12-24 07:43 UTC: 193 LANDED (main 640ee88df) by the coordinator's yes. Pull request 198 = TS9B on that main; bundle 6 (TAB1 on top) is being merged. Correction of the coordinator: chain C does NOT land our pull requests; what has not landed at the pause leaves the lane until Tuesday.
+- 2026-12-24 07:43 UTC: TUI04 (8ce110329) and TAB2 (a1d5588d9) parked; T20B READY (195, 15 of 15, K1 to K4 good, Fable approved); T13B's merge pushed (840058bc9).
