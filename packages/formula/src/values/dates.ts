@@ -275,8 +275,8 @@ let offsets = 0;
 const refused = new Set<string>();
 const REFUSED_MAX = 1000;
 
-/** No zone name is longer, or has other characters. */
-const ZONE_NAME = /^[\w+\-/:]{1,64}$/;
+/** No zone name is longer, or has other characters; an offset may have the minus sign U+2212. */
+const ZONE_NAME = /^[\w+\-\u2212/:]{1,64}$/;
 
 /** The formatter of a zone, or `undefined` for a zone `Intl` does not know. */
 function formatter(zone: string): Intl.DateTimeFormat | undefined {
@@ -307,7 +307,7 @@ function formatter(zone: string): Intl.DateTimeFormat | undefined {
     refused.add(key);
     return undefined;
   }
-  if (/^[+-]/.test(key)) {
+  if (/^[+\-\u2212]/.test(key)) {
     if (offsets >= OFFSETS_MAX) return f;
     offsets += 1;
   }

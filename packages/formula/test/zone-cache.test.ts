@@ -68,6 +68,18 @@ describe('the remembered time zones', () => {
     expect(tried).toBe(1);
   });
 
+  it('remembers no more than the last thousand refused names', () => {
+    isTimeZone('Nowhere/First');
+    for (let i = 0; i < 1000; i++) isTimeZone(`Nowhere/${i}`);
+    tried = 0;
+    isTimeZone('Nowhere/First');
+    expect(tried).toBe(1);
+  });
+
+  it('takes an offset with either minus sign', () => {
+    for (const zone of ['-05:30', '\u221205:30']) expect(isTimeZone(zone)).toBe(true);
+  });
+
   it('refuses what only looks like a zone, also when that zone is remembered', () => {
     expect(isTimeZone('Asia/Tokyo')).toBe(true);
     // The Kelvin sign, whose small letter is a plain k.
