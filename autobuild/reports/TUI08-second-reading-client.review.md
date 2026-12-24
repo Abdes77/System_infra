@@ -210,3 +210,63 @@ Not run: `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, the whole client suit
 - `/login` and the invitation page have fault 3 too (READ); they are not this step's.
 - Who closes the tab after paying and later opens the app address still reads "no workspaces" until the workspace is made (the picker).
 - After a cancelled payment the offer, plan and seats are back, but the workspace name and subdomain must be typed again, as before.
+
+# Fourth look, sign-in (24 December 2026)
+
+Independent review of commit `35224c975`: the sign-in inside `/signup` and `/signup/done`, and `views/root.tsx`. I read the code before this report.
+
+**Verdict: SHIP.** I found nothing that must be repaired, so no code changed. One condition comes later: do not switch `totp` on (`docs/HUMAN_TODO.md` 12.T05-1)
+before the client has a page for the second step (list, 1).
+
+## 1. Security
+
+- **Same server path as `/login`** (READ). `AccountForm` calls the same `sendCode` and `verifyCode` of `api.ts`, with the same routes, bodies and headers. No server,
+  contract or database file is in the commit. Second factor, enrolment-only and support sessions, methods, the limit on codes and the hand-over are decided on the server.
+  A page address decides nothing there.
+- **Same answers.** Known, unknown and limited addresses get the same two texts as before: "could not be sent" and "code refused".
+- **Nothing newly open.** Both routes were outside the signed-in layout already. After a 401 they now stay, with everything fetched dropped and the device copy
+  still wiped. Every other page still goes to `/login` and drops the kept copy.
+- **No steering.** The page goes only to the `checkoutUrl` and `handoffUrl` the API answers. A foreign signup id gives "not yours". An offer in the address only fills a field, as before.
+- **Code and address** are in the memory of the form only. After a sign-in through the real router and API client, address bar, `sessionStorage` and `localStorage` held neither; no log line writes them.
+
+## 2. Who gets through
+
+| Person | What happens |
+|---|---|
+| with an authenticator | **Not through, and not told why.** The server answers 200 with a challenge, the page takes it for a sign-in and asks again. `/login` does the same, and so did both pages before. Nobody can enrol while `SIGNIN_METHODS` is empty (the default). |
+| on a workspace's own host | "Not found" on both pages, as before. |
+| without cookies | **Not through, and not told why.** `/signup`: "could not be loaded", "Try again", then the email again. `/signup/done`: the email again. Before, `/login` came back the same way. |
+
+## 3. Nothing of A to B, nobody stuck
+
+Holds. Tried through the real router with a faked API: "not yours", sign out, the right person goes on; A's payment page, session over, B signs in: "not yours".
+For a late 401, see list, 3.
+
+## 4. Existing tests
+
+One expectation changed, and rightly: "Sign out" on "not yours" expected `/login`; it now expects the sign-in, no further question and the hand-off. No other
+expectation was lost. The fake API client of `signup-offer-link.test.tsx` is stricter than before.
+
+## Planted faults: 15, of which 13 red
+
+- Security, 7, 6 red: 401 stays on any page; signup pages to `/login`; refused code taken as right; 403 taken as signed in; `SIGNIN_REQUIRED` overlooked; email in the address bar.
+  Green: `root.tsx` without its `appHost` condition. Harmless: on a workspace's host both addresses are "not found" and ask nothing.
+- A and B, 8, 7 red: kept copy given to anybody; no hand-over; the user not asked for; A's payment page left to B; kept copy dropped; late answer used for B; sign-out leading nowhere.
+  Green: `forgetFetched()` taken out of the sign-in on `/signup/done` (list, 2).
+
+## List (nothing of this was changed)
+
+1. **Before `totp` is switched on:** the client needs the second step, on `/login` and in `AccountForm`. Until then somebody who has enrolled cannot sign in with a code. Not new here.
+2. **A guard without a test:** without that `forgetFetched()`, B saw A's payment button after a `SIGNIN_REQUIRED` answer (seen with the fault planted). The code is right. The platform address
+   never requires a second factor today, so that answer does not come there. A test through the real `root.tsx` would hold it.
+3. **New, small:** on `/signup/done`, a 401 to the question asked on coming back to the tab, if it arrives after the sign-in, shows the form again. Looking at the tab again, or signing in again, goes on.
+4. **New, small:** if the server answers the sign-out with an error (not: no answer), `/signup/done` shows the sign-in although the session lives on (READ). `signOut()` does not look at the status;
+   before, `/login` led back to the picker, which showed it.
+5. Without cookies, one sentence ("allow cookies") would help, on all three pages. Not new.
+
+## Run
+
+- All of `apps/client/test`: 43 files, 926 of 926. That includes the signup, sign-out, root, shell, host and api tests.
+- An earlier run of 11 of these files had 10 red, all in `design-switch.test.tsx`, at machine load up to 16. Alone it was 13 of 13, and it was green in the full run; I take it for the load.
+- `tsc` of `apps/client` and biome on the changed files: ok.
+- Not run: `pnpm verify`, `pnpm check`, e2e, `test:a11y`, the server's sign-in tests (no server file changed), a real browser.
