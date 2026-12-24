@@ -506,3 +506,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 07:57 UTC: TS9B stopped; its branch is one records commit further (6cd198a34): close 191 (and 198) by hand once 199 is in main.
 - 2026-12-24 08:01 UTC: TVSP2 READY: 196 green on every job at 486ce89d9 (main cc4631227); needs one merge of main, 29 December.
 - 2026-12-24 08:02 UTC: TAB3 parked (3a404fee0, 15 of 23): tick 2,457 of 2,000 ms, watch round 6 of 5 minutes, both NOT met, repaired first on 29 December. TVSP2: on GitHub no gain seen in one run (three test jobs 47 against 48 minutes): measure before it counts.
+- 2026-12-24 08:07 UTC: TUI02 parked (42590f3c7, 5 of 25 and one unreviewed).
