@@ -1,229 +1,162 @@
-// The billing tab of a tenant: the state of its payments, the lock date and the days left (both
-// computed on the admin server by `overrides.get`), and the grace period. "Extend" moves the lock
-// date by a number of days (a negative number shortens it) by setting `graceUntil`; "grace days"
-// sets the length of the period itself. Changes need `billing.override`.
+// The billing tab of a customer: the state of the payment or the trial, the policy that applies, the
+// dates and the last change with who made it and why. Seen with `tenants.read`; changes need
+// `billing.override` and a reason: the rules in the drawer of `stage-form.tsx`, a trial without a
+// card in the dialog of `extend-trial.tsx`. Without the permission the drawer shows the rules, with
+// every field disabled.
+import type { Overrides } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
-import { Button, Input, Label } from '@erp/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
-import { api } from '../../api';
+import { Button, cn } from '@erp/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { errorCode, staffUsersQuery, tenantQuery } from '../../api';
+import { policiesQuery } from '../../routes/billing-policies/queries';
+import { TOUCH, useMay } from '../page-parts';
+import { BillingFacts, canExtendTrial, isCardTrial, useMoment } from './billing-facts';
+import { ExtendTrial } from './extend-trial';
 import { overridesQuery } from './overrides-query';
+import { StageForm } from './stage-form';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function Fact({
-  label,
-  slot,
-  children,
-}: {
-  label: string;
-  slot: string;
-  children: React.ReactNode;
-}) {
+export function BillingTab({ tenantId, canWrite }: { tenantId: string; canWrite: boolean }) {
+  const { t } = useTranslation('admin');
+  const overrides = useQuery(overridesQuery(tenantId));
+  const box = useRef<HTMLDivElement>(null);
+  const code = overrides.isError ? errorCode(overrides.error) : undefined;
+  const retry = (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={() => {
+        // The button goes away while the page asks again; the focus stays at its place.
+        box.current?.focus();
+        void overrides.refetch();
+      }}
+    >
+      {t('pageParts.retry')}
+    </Button>
+  );
   return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd data-slot={slot}>{children}</dd>
+    <div ref={box} tabIndex={-1} className={cn('flex min-w-0 flex-col gap-4 outline-none', TOUCH)}>
+      {code === 'FORBIDDEN' ? (
+        // Also when there is old data: whoever may no longer read it does not see it.
+        <p role="alert" data-slot="billing-refused" className="m-0 text-sm text-destructive">
+          {t('pageParts.notAllowed')}
+        </p>
+      ) : overrides.data && code !== 'NOT_FOUND' ? (
+        // A customer that is gone takes the old data away; any other failed read keeps it.
+        <>
+          {overrides.isError ? (
+            <div data-slot="refresh-failed" className="flex flex-wrap items-center gap-3">
+              <p role="alert" className="m-0 text-sm text-destructive">
+                {t('billingTab.failed')}
+              </p>
+              <p className="m-0 text-sm">{t('pageParts.refreshFailed')}</p>
+              {retry}
+            </div>
+          ) : null}
+          <BillingView key={tenantId} data={overrides.data} canWrite={canWrite} />
+        </>
+      ) : overrides.isError ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="m-0 text-sm text-destructive">
+            {t('billingTab.failed')}
+          </p>
+          {retry}
+        </div>
+      ) : (
+        <span role="status" className="text-sm text-muted-foreground">
+          {t('common:loading')}
+        </span>
+      )}
     </div>
   );
 }
 
-export function BillingTab({ tenantId, canWrite }: { tenantId: string; canWrite: boolean }) {
-  const { t, i18n } = useTranslation('admin');
-  const queryClient = useQueryClient();
-  const overrides = useQuery(overridesQuery(tenantId));
-  const [extendBy, setExtendBy] = useState('7');
-  const [graceDays, setGraceDays] = useState<string | null>(null);
-  const [shutDays, setShutDays] = useState<string | null>(null);
-  const [shutUntil, setShutUntil] = useState('');
-  const [failed, setFailed] = useState(false);
+/** A drawer or dialog stays drawn after it closed, so the focus goes back; `id` makes it anew. */
+type Opened = { id: number; open: boolean; data: Overrides };
 
-  const setGrace = useMutation({
-    mutationFn: (v: {
-      graceDays?: number;
-      graceUntil?: string | null;
-      shutDays?: number;
-      shutUntil?: string | null;
-    }) => api.overrides.setGrace({ tenantId, ...v }),
-    onSuccess: async () => {
-      setFailed(false);
-      setGraceDays(null);
-      setShutDays(null);
-      setShutUntil('');
-      await queryClient.invalidateQueries({ queryKey: ['tenants'] });
-    },
-    onError: () => setFailed(true),
-  });
+function BillingView({ data, canWrite }: { data: Overrides; canWrite: boolean }) {
+  const { t } = useTranslation('admin');
+  const when = useMoment();
+  const tenantId = data.tenantId;
+  const billing = data.billing;
+  const policies = useQuery(policiesQuery());
+  const tenant = useQuery(tenantQuery(tenantId));
+  const manages = useMay('staff.manage');
+  const by = billing.override?.by ?? null;
+  const staff = useQuery({ ...staffUsersQuery(), enabled: manages && by !== null });
+  const [form, setForm] = useState<Opened | null>(null);
+  const [trial, setTrial] = useState<Opened | null>(null);
+  const [said, setSaid] = useState('');
 
-  const data = overrides.data;
-  if (overrides.isError) {
-    return (
-      <p role="alert" className="text-sm text-destructive">
-        {t('billingTab.failed')}
-      </p>
-    );
-  }
-  if (!data) return null;
-  const b = data.billing;
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(i18n.language) : '–');
+  const name = tenant.data?.name ?? t('billingTab.thisCustomer');
+  const policyName =
+    policies.data?.policies.find((p) => p.key === billing.effectivePolicy)?.name ??
+    billing.effectivePolicy;
+  const who =
+    (manages ? staff.data?.users.find((u) => u.staffId === by)?.name : undefined) ??
+    t('billingTab.staffMember');
 
-  function extend(event: FormEvent) {
-    event.preventDefault();
-    const days = Number(extendBy);
-    if (!b.lockAt || extendBy.trim() === '' || !Number.isInteger(days)) return;
-    setGrace.mutate({
-      graceUntil: new Date(new Date(b.lockAt).getTime() + days * DAY_MS).toISOString(),
-    });
-  }
-  function saveDays(event: FormEvent) {
-    event.preventDefault();
-    const days = Number(graceDays ?? b.graceDays);
-    if (!Number.isInteger(days) || days < 0) return;
-    setGrace.mutate({ graceDays: days });
-  }
-
-  function saveShutDays(event: FormEvent) {
-    event.preventDefault();
-    const days = Number(shutDays ?? b.shutDays);
-    if (!Number.isInteger(days) || days < 0) return;
-    setGrace.mutate({ shutDays: days });
-  }
-  function saveShutUntil(event: FormEvent) {
-    event.preventDefault();
-    const at = new Date(shutUntil);
-    if (shutUntil === '' || Number.isNaN(at.getTime())) return;
-    setGrace.mutate({ shutUntil: at.toISOString() });
-  }
+  const openAnew = (set: typeof setForm) => {
+    setSaid('');
+    set((last) => ({ id: (last?.id ?? 0) + 1, open: true, data }));
+  };
+  const close = (set: typeof setForm) => set((last) => (last ? { ...last, open: false } : last));
+  const done = (set: typeof setForm) => {
+    close(set);
+    setSaid(t('billingTab.saved'));
+  };
 
   return (
-    <div className="flex flex-col gap-6" data-slot="billing-tab">
-      <dl className="grid gap-4 sm:grid-cols-2">
-        <Fact label={t('billingTab.state')} slot="billing-state">
-          {t(`billingTab.states.${b.state}`)}
-        </Fact>
-        <Fact label={t('billingTab.pastDueSince')} slot="billing-past-due">
-          {when(b.pastDueSince)}
-        </Fact>
-        <Fact label={t('billingTab.stage')} slot="billing-stage">
-          {t(`billingTab.stages.${b.stage}`)}
-        </Fact>
-        <Fact label={t('billingTab.restrictedAt')} slot="billing-restricted-at">
-          {when(b.restrictedAt)}
-        </Fact>
-        <Fact label={t('billingTab.shutAt')} slot="billing-shut-at">
-          {when(b.shutAt)}
-        </Fact>
-        <Fact label={t('billingTab.shutDays')} slot="billing-shut-days">
-          {b.shutDays}
-        </Fact>
-        <Fact label={t('billingTab.shutUntil')} slot="billing-shut-until">
-          {when(b.shutUntil)}
-        </Fact>
-        <Fact label={t('billingTab.lockAt')} slot="billing-lock-at">
-          {when(b.lockAt)}
-        </Fact>
-        <Fact label={t('billingTab.daysLeft')} slot="billing-days-left">
-          {b.daysLeft ?? '–'}
-        </Fact>
-        <Fact label={t('billingTab.graceDays')} slot="billing-grace-days">
-          {b.graceDays}
-        </Fact>
-        <Fact label={t('billingTab.graceUntil')} slot="billing-grace-until">
-          {when(b.graceUntil)}
-        </Fact>
-      </dl>
-      {canWrite ? (
-        <div className="flex flex-col gap-6">
-          <form className="flex flex-wrap items-end gap-3" onSubmit={extend}>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="extend-days">{t('billingTab.extendBy')}</Label>
-              <Input
-                id="extend-days"
-                type="number"
-                value={extendBy}
-                disabled={!b.lockAt}
-                onChange={(e) => setExtendBy(e.target.value)}
-              />
-            </div>
-            <Button type="submit" variant="outline" disabled={setGrace.isPending || !b.lockAt}>
-              {t('billingTab.extend')}
-            </Button>
-            {b.graceUntil ? (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={setGrace.isPending}
-                onClick={() => setGrace.mutate({ graceUntil: null })}
-              >
-                {t('billingTab.clearUntil')}
-              </Button>
-            ) : null}
-          </form>
-          {!b.lockAt ? (
-            <p className="m-0 text-sm text-muted-foreground">{t('billingTab.nothingOverdue')}</p>
-          ) : null}
-          <form className="flex flex-wrap items-end gap-3" onSubmit={saveDays}>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="grace-days">{t('billingTab.graceDaysInput')}</Label>
-              <Input
-                id="grace-days"
-                type="number"
-                min={0}
-                value={graceDays ?? String(b.graceDays)}
-                onChange={(e) => setGraceDays(e.target.value)}
-              />
-            </div>
-            <Button type="submit" variant="outline" disabled={setGrace.isPending}>
-              {t('billingTab.saveDays')}
-            </Button>
-          </form>
-          <form className="flex flex-wrap items-end gap-3" onSubmit={saveShutDays}>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="shut-days">{t('billingTab.shutDaysInput')}</Label>
-              <Input
-                id="shut-days"
-                type="number"
-                min={0}
-                value={shutDays ?? String(b.shutDays)}
-                onChange={(e) => setShutDays(e.target.value)}
-              />
-            </div>
-            <Button type="submit" variant="outline" disabled={setGrace.isPending}>
-              {t('billingTab.saveShutDays')}
-            </Button>
-          </form>
-          <form className="flex flex-wrap items-end gap-3" onSubmit={saveShutUntil}>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="shut-until">{t('billingTab.shutUntilInput')}</Label>
-              <Input
-                id="shut-until"
-                type="datetime-local"
-                value={shutUntil}
-                onChange={(e) => setShutUntil(e.target.value)}
-              />
-            </div>
-            <Button type="submit" variant="outline" disabled={setGrace.isPending}>
-              {t('billingTab.saveShutUntil')}
-            </Button>
-            {b.shutUntil ? (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={setGrace.isPending}
-                onClick={() => setGrace.mutate({ shutUntil: null })}
-              >
-                {t('billingTab.clearShutUntil')}
-              </Button>
-            ) : null}
-          </form>
-        </div>
-      ) : null}
-      {failed ? (
-        <p role="alert" className="text-sm text-destructive">
-          {t('billingTab.failed')}
+    <div className="flex min-w-0 flex-col gap-5" data-slot="billing-tab">
+      {canWrite ? null : (
+        <p data-slot="billing-read-only" className="m-0 text-sm text-muted-foreground">
+          {t('billingTab.readOnly')}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="button" onClick={() => openAnew(setForm)}>
+          {t(canWrite ? 'billingTab.change' : 'billingTab.view')}
+        </Button>
+        {canWrite && canExtendTrial(billing) ? (
+          <Button type="button" variant="outline" onClick={() => openAnew(setTrial)}>
+            {t('billingTab.extendTrial')}
+          </Button>
+        ) : null}
+        {/* Beside the buttons, so the answer stays in sight of what was clicked. */}
+        <p role="status" aria-live="polite" data-slot="billing-said" className="m-0 text-sm">
+          {said}
+        </p>
+      </div>
+      {isCardTrial(billing) ? (
+        <p className="m-0 text-sm" data-slot="billing-card-charge">
+          {t('billingTab.cardCharged', { date: when(billing.trialEndsAt) })}
         </p>
       ) : null}
+      <BillingFacts billing={billing} policyName={policyName} who={who} />
       <p className="m-0 text-sm text-muted-foreground">{t('billingTab.delay')}</p>
+      {form ? (
+        <StageForm
+          key={form.id}
+          open={form.open}
+          tenantId={tenantId}
+          data={form.data}
+          name={name}
+          canWrite={canWrite}
+          onClose={() => close(setForm)}
+          onSaved={() => done(setForm)}
+        />
+      ) : null}
+      {trial?.data.billing.trialEndsAt ? (
+        <ExtendTrial
+          key={trial.id}
+          open={trial.open}
+          tenantId={tenantId}
+          trialEndsAt={trial.data.billing.trialEndsAt}
+          name={name}
+          onClose={() => close(setTrial)}
+          onSaved={() => done(setTrial)}
+        />
+      ) : null}
     </div>
   );
 }
