@@ -216,7 +216,7 @@ The three tests of `org-units` and `a11y/org-units` (60, 59 and 60 s) were part 
 No component test runs axe: `axe-core` is installed only inside `@axe-core/playwright`, no package of ours names it, and jsdom has neither colours nor layout, so its contrast and overlap rules would say nothing. No package is added.
 
 **The formula editor before it has a page.** S01, S04 and S06 go to main in a pull request of their own, before any screen shows the editor. In that cut its accessibility is proven twice, and neither is browser time of the suite: names, roles, ARIA and keys by S04's component tests on every run; and once by S06 in a real browser, on a temporary page that is deleted (all rules of axe, both sizes, both languages; line `Scanned once:`). No spec for it is added to the suite, because a page only for tests
-would have to stay in the app. From S11 on the journey scans the editor on its real screen on every run, as its first state, inside S11's 19 s.
+would have to stay in the app. From S11 on the journey scans the editor on its real screen on every run, as its first state, inside S11's 27 s.
 
 **Scanned once.** The temporary picture spec of S11, S19, S25, S26 and S31 (deleted afterwards, not counted) also runs `scanState` on **every** state it takes a picture of, and on those without a picture: the dialog "store the result", the new-view form, the staff's drawer; the field form, the full view and the proposal in all four combinations. The line
 `Scanned once: <n> states, 0 findings` stands in the report, with the names under it. So each state was scanned on the real page when it was built; only the 11 above are scanned again on every run.
