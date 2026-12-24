@@ -2,7 +2,8 @@
 // `knowledge.crawl` on small made-up sites served by the local test server through the real gate.
 // What each page gives stands in its row (`found`, `pictures`) and is joined into the profile
 // before the run ends; the start page's style sheets are asked for within the slice's limits;
-// hostile pages, addresses and sheets; nothing of it without the feature or the confirmation.
+// hostile pages, addresses and sheets; nothing of it without the feature, and no reading at all
+// without the confirmation (more in ./confirm.test.ts; the sitemap in ./sitemap.test.ts).
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -451,13 +452,25 @@ const profileEvents = (t: KnowledgeTenant) =>
   );
 
 describe('without the feature or the confirmation', () => {
-  it.each([
-    ['the feature is off', [] as string[], true],
-    ['the source is not confirmed', ['knowledge.profile'], false],
-  ])('nothing is found, asked for or written: %s', async (_name, features, confirmed) => {
-    const t = await tenant(features);
+  it('the source is not confirmed: nothing is asked for, the reading ends as failed', async () => {
+    const t = await tenant();
     const site = await serve(PAGES);
-    const source = await website(t, confirmed);
+    const source = await website(t, false);
+    await crawl(t, source);
+    expect(site.server.connections).toBe(0);
+    expect(await readSource(t.db, source)).toMatchObject({
+      status: 'failed',
+      lastErrorCode: 'knowledge_confirm_own',
+    });
+    expect(await pagesOf(t)).toEqual({});
+    expect(await profileOf(t)).toEqual({ version: null, fields: {} });
+    expect(await auditOf(t, 'knowledge.crawl.finish')).toEqual([]);
+  });
+
+  it('nothing is found, asked for or written: the feature is off', async () => {
+    const t = await tenant([]);
+    const site = await serve(PAGES);
+    const source = await website(t);
     await crawl(t, source);
     expect(site.pageRequests().sort()).toEqual([`${SITE_HOST}/`, `${SITE_HOST}/kontakt`]);
     const pages = await pagesOf(t);
@@ -933,6 +946,7 @@ describe('the style sheets of the start page', () => {
       `${SITE_HOST}/`,
       `${TWIN_HOST}/robots.txt`,
       `${TWIN_HOST}/ok.css`,
+      `${SITE_HOST}/sitemap.xml`,
     ]);
     expect(await colors(t)).toEqual(['#cc0033']);
   });

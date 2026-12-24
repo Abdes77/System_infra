@@ -12,7 +12,11 @@
 // host (`siteHosts`: `www.` and its twin are one site) and the day, never the source id, so
 // removing and adding the source again does not reset it. It is counted after the checks that
 // refuse the call anyway (an id of another tenant, a crawl under way, an address the gate
-// refuses, a second source) and before the write.
+// refuses, a second source, a website nobody confirmed) and before the write.
+//
+// With the feature `knowledge.profile` a website is read only once an administrator confirmed that
+// it is the business's own (`own: true`, Q45.1107); the source store refuses and keeps it, the
+// handlers only look first so that a refused call costs no reading of the day.
 //
 // Answers carry no person id (`edited` is a boolean), no job payload and no page text.
 import { authDb, ValidationError } from '@erp/db';
@@ -35,6 +39,7 @@ import type { KnowledgeFact } from '../knowledge/retrieve.ts';
 import { siteOf, sitePolicy } from '../knowledge/site.ts';
 import {
   addSource,
+  CONFIRM_OWN,
   CRAWL_STALE_MINUTES,
   type KnowledgeSource,
   listSources,
@@ -49,6 +54,8 @@ import { impl } from './base.ts';
 /** The crawls of one site a tenant may ask for in one UTC day (the first crawl of `add` counts). */
 export const CRAWLS_PER_DAY = 3;
 const DAY_SECONDS = 86_400;
+/** The feature with which a website needs the confirmation that it is the business's own. */
+const CONFIRM_FEATURE = 'knowledge.profile';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -76,11 +83,12 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
 
 const iso = (at: Date | null): string | null => (at === null ? null : at.toISOString());
 
-/** A source as the contract answers it: no person, no crawl start time. */
+/** A website as the contract answers it: no person, no crawl start time. */
 function sourceOut(s: KnowledgeSource) {
   return {
     id: s.id,
-    kind: s.kind,
+    // The store gives these procedures websites only.
+    kind: 'website' as const,
     url: s.url,
     host: s.host,
     status: s.status,
@@ -90,7 +98,15 @@ function sourceOut(s: KnowledgeSource) {
     version: s.version,
     createdAt: s.createdAt.toISOString(),
     updatedAt: s.updatedAt.toISOString(),
+    confirmedAt: iso(s.confirmedAt),
   };
+}
+
+/** Refuses at once what the store would refuse for want of the confirmation. */
+function askConfirmed(mustConfirm: boolean, own: boolean | undefined): void {
+  if (mustConfirm && own !== true) {
+    throw new ValidationError([{ path: 'own', code: CONFIRM_OWN }]);
+  }
 }
 
 /** A fact as the contract answers it: `edited` and `archived` as booleans, no person, no key. */
@@ -173,6 +189,7 @@ export const knowledge = {
 
     add: impl.knowledge.sources.add.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
+      const mustConfirm = t.features.includes(CONFIRM_FEATURE);
       return guarded(errors, async () => {
         // An address `addSource` refuses (no website, the gate's refusal, too long) is refused
         // there without counting; so is a second source.
@@ -185,9 +202,11 @@ export const knowledge = {
           if ((await listSources(t.db)).length > 0) {
             throw new ValidationError([{ path: 'url', code: 'knowledge_one_source' }]);
           }
+          askConfirmed(mustConfirm, input.own);
           await countCrawl(t.db.tenantId, site.host, 'url');
         }
-        return sourceOut(await addSource(t.db, t.actor, { url: input.url }));
+        const { url, own } = input;
+        return sourceOut(await addSource(t.db, t.actor, { url, own, mustConfirm }));
       });
     }),
 
@@ -201,14 +220,17 @@ export const knowledge = {
 
     crawl: impl.knowledge.sources.crawl.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
+      const mustConfirm = t.features.includes(CONFIRM_FEATURE);
       return guarded(errors, async () => {
         const source = await readSource(t.db, input.id);
         if (source === null) throw new KnowledgeNotFoundError();
         if (crawlRunning(source)) {
           throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
         }
+        askConfirmed(mustConfirm && source.confirmedAt === null, input.own);
         await countCrawl(t.db.tenantId, source.host, 'id');
-        return sourceOut(await requestCrawl(t.db, t.actor, { id: source.id }));
+        const { own } = input;
+        return sourceOut(await requestCrawl(t.db, t.actor, { id: source.id, own, mustConfirm }));
       });
     }),
   },

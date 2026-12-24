@@ -12,11 +12,14 @@
 // with the page's text for the extraction (TKNWS07). On its last attempt a run first closes the
 // source as `failed` (`knowledge_crawl_failed`), so a run cut off then still leaves it closed.
 //
-// With the feature `knowledge.profile`, a website whose tenant confirmed it is its own also gives
-// the business profile (./brand.ts): each page's row gets what the page says of the business
-// (`found`) and its candidate pictures (`pictures`), and before the change that ends the run
-// `saveFinds` joins them into the profile. Neither may fail a reading: an error leaves the page
-// without finds, or the audit row of the finish with `finds: "failed"`, and one line in the log.
+// With the feature `knowledge.profile` only a source the tenant confirmed as its own is read
+// (Q45.1107): a run of any other, queued before the feature was on or by an older build, ends as
+// `failed` (`knowledge_confirm_own`) without a request, whatever its attempt. A website's sitemap
+// is asked for too, and its pages give the business profile (./brand.ts): each page's row gets what
+// the page says of the business (`found`) and its candidate pictures (`pictures`), and before the
+// change that ends the run `saveFinds` joins them into the profile. Neither may fail a reading: an
+// error leaves the page without finds, or the audit row of the finish with `finds: "failed"`, and
+// one line in the log.
 import type { Change, Json, OutboxEvent, TenantDb, TenantWriteTx } from '@erp/db';
 import { commitChange } from '@erp/db';
 import type { JobContext, JobResult } from '@erp/jobs';
@@ -45,7 +48,7 @@ import { AI_OFF } from './extract-gate.ts';
 import { mayLeave } from './may-leave.ts';
 import { extractReader } from './readers.ts';
 import { siteOf, sitePolicy } from './site.ts';
-import { KNOWLEDGE_SOURCE_UPDATED } from './sources.ts';
+import { CONFIRM_OWN, KNOWLEDGE_SOURCE_UPDATED } from './sources.ts';
 
 /** One event per page the crawl recorded: `{ sourceId, urlHash }`. */
 export const KNOWLEDGE_PAGE_RECORDED = 'knowledge.page.recorded';
@@ -59,7 +62,7 @@ export const CRAWL_USER_AGENT = 'VanyreBot/1.0';
 /** The source's code when a run failed for good. */
 export const CRAWL_FAILED = 'knowledge_crawl_failed';
 
-/** The feature that reads the business profile off the website. */
+/** The feature that reads the business profile off the website, and wants it confirmed. */
 const PROFILE_FEATURE = 'knowledge.profile';
 
 const sharedRuntime = runtimeReader();
@@ -148,9 +151,35 @@ function sourceChange(
   };
 }
 
-/** Whether this run reads the profile too: the source is confirmed and the tenant has the feature. */
-async function readsProfile(ctx: JobContext, source: SourceRow): Promise<boolean> {
-  if (!source.confirmed) return false;
+/**
+ * Ends the run of a source nobody confirmed. A source confirmed since the run read it (by a new
+ * request, this run being taken for dead) is left alone: the next attempt reads it.
+ */
+function refuseUnconfirmed(ctx: JobContext, sourceId: string): Change<void> {
+  const change = sourceChange(
+    ctx,
+    sourceId,
+    'knowledge.crawl.fail',
+    `status = 'failed', last_error_code = $3`,
+    [CONFIRM_OWN],
+    { status: 'failed', code: CONFIRM_OWN },
+  );
+  return {
+    ...change,
+    validate: async (tx) => {
+      const [row] = await tx.query<{ confirmed: boolean }>(
+        `select confirmed_at is not null as confirmed from tenant.knowledge_sources
+          where tenant_id = $1::uuid and id = $2::uuid for update`,
+        [tx.tenantId, sourceId],
+      );
+      if (row === undefined) throw new KnowledgeNotFoundError();
+      if (row.confirmed) throw new Error('knowledge.crawl: confirmed meanwhile');
+    },
+  };
+}
+
+/** Whether the tenant has the feature: its sources need a confirmation and give the profile. */
+async function hasProfile(ctx: JobContext): Promise<boolean> {
   const state = await sharedRuntime.get(ctx.tenantId);
   return state?.features.includes(PROFILE_FEATURE) === true;
 }
@@ -257,6 +286,16 @@ function pageStore(ctx: JobContext, source: SourceRow, profile: boolean): CrawlP
     },
     fetched: () => count(`and state <> 'queued'`),
     known: () => count(''),
+    async knownOf(urlHashes) {
+      const rows = await ctx.db.read((tx) =>
+        tx.query<{ url_hash: string }>(
+          `select url_hash from tenant.knowledge_crawl_pages
+            where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = any($3::text[])`,
+          [tx.tenantId, sourceId, urlHashes],
+        ),
+      );
+      return new Set(rows.map((r) => r.url_hash));
+    },
     record: (page, outcome, links) => {
       const finds = profile ? findsOf(ctx, source, page, outcome) : undefined;
       return commit(pageChange(ctx, source, page, outcome, links, finds));
@@ -396,7 +435,8 @@ async function profileOfRun(ctx: JobContext, sourceId: string): Promise<Json> {
  * The handler of `knowledge.crawl` for the event `job.knowledge.crawl { sourceId }`: one slice,
  * then `{ again: {} }` while pages remain. The end sets the source `ready` (with `pages_found`,
  * `last_crawl_at`, and no error, or `ai_off` while the setting `ai.sends` lets no page go to the
- * extraction); a blocked run sets it `failed` with the code of its robots.txt.
+ * extraction); a blocked run sets it `failed` with the code of its robots.txt, a run of a source
+ * nobody confirmed, with the feature `knowledge.profile`, with `knowledge_confirm_own`.
  */
 export async function runKnowledgeCrawl(
   ctx: JobContext,
@@ -420,7 +460,13 @@ export async function runKnowledgeCrawl(
           { status: 'failed', code: CRAWL_FAILED },
         ),
       );
-    } else if (source.status === 'queued') {
+    }
+    const profile = await hasProfile(ctx);
+    if (profile && !source.confirmed) {
+      await commit(refuseUnconfirmed(ctx, sourceId));
+      return;
+    }
+    if (!ctx.lastAttempt && source.status === 'queued') {
       await commit(
         sourceChange(ctx, sourceId, 'knowledge.crawl.start', `status = 'crawling'`, [], {
           status: 'crawling',
@@ -428,7 +474,6 @@ export async function runKnowledgeCrawl(
       );
     }
 
-    const profile = await readsProfile(ctx, source);
     const site = siteOf(source.url);
     const result =
       site === null
@@ -439,7 +484,9 @@ export async function runKnowledgeCrawl(
             userAgent: crawlUserAgent(),
             signal: ctx.signal,
             ...(options.limits === undefined ? {} : { limits: options.limits }),
-            ...(profile && source.kind === 'website' ? { styles: styleSheetsOf } : {}),
+            ...(profile && source.kind === 'website'
+              ? { styles: styleSheetsOf, sitemap: true }
+              : {}),
           });
 
     if (result.blocked !== undefined) {

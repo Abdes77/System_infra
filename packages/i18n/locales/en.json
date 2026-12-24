@@ -3117,6 +3117,7 @@
     "error": {
       "knowledge_url_refused": "This address cannot be read. Use the public address of your own website.",
       "knowledge_one_source": "The workspace already has a website. Remove it before adding another.",
+      "knowledge_confirm_own": "Confirm that this website and its pictures belong to your company.",
       "knowledge_crawl_running": "The website is being read already. Wait until it is done.",
       "knowledge_crawl_limit": "The website was read too often today. Try again tomorrow.",
       "knowledge_crawl_failed": "The website could not be read.",

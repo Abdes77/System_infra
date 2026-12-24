@@ -12,6 +12,9 @@
 // (`ready`, same id) when it is gone. `remove` comes last. `knowledge.search` has no id: its valid
 // call asks for A's own fact. `knowledge.profile.*` has no id either: the valid `update`, called
 // once, writes A's first profile.
+//
+// The world has every feature on, `knowledge.profile` too: `add` and `crawl` confirm that the website
+// is the business's own (`own`), without which a valid call is refused `knowledge_confirm_own`.
 import { seedKnowledge } from '../isolation/world.ts';
 import type { PrepareCall, ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
@@ -39,7 +42,7 @@ const byItem = (extra: (t: TenantIds) => Record<string, unknown> = () => ({})): 
 export const procedures: ProcedureInputs = {
   'knowledge.sources.list': { input: () => undefined, swap: {} },
   'knowledge.sources.add': {
-    input: (t) => ({ url: `https://added.${t.subdomain}.example.com/` }),
+    input: (t) => ({ url: `https://added.${t.subdomain}.example.com/`, own: true }),
     swap: {},
     prepare: async (call, t) => {
       await call('knowledge.sources.remove', {
@@ -67,6 +70,6 @@ export const procedures: ProcedureInputs = {
   'knowledge.items.update': byItem((t) => ({ title: `${t.subdomain} roof and gutter repairs` })),
   'knowledge.items.pin': byItem(() => ({ pinned: true })),
   'knowledge.items.archive': byItem(() => ({ archived: true })),
-  'knowledge.sources.crawl': bySource(),
+  'knowledge.sources.crawl': bySource(() => ({ own: true })),
   'knowledge.sources.remove': bySource((t) => ({ expectedVersion: t.knowledgeSourceVersion })),
 };

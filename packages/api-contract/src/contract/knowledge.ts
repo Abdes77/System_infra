@@ -40,7 +40,7 @@ export const knowledgeAudienceSchema = z.enum(['public', 'internal']);
 export const KNOWLEDGE_SEARCH_LIMIT_MAX = 20;
 export const KNOWLEDGE_SEARCH_QUERY_MAX = 500;
 
-/** A website source as the administrator sees it: never who added it nor a page's text. */
+/** A website source as the administrator sees it: never who added or confirmed it nor a page's text. */
 export const knowledgeSourceSchema = z.object({
   id: z.string(),
   kind: z.enum(['website']),
@@ -58,7 +58,15 @@ export const knowledgeSourceSchema = z.object({
   version: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** When an administrator confirmed that the website and its pictures are the business's own. */
+  confirmedAt: z.string().nullable(),
 });
+
+/**
+ * The confirmation that the website and its pictures belong to the business. Needed once per source
+ * in a workspace with the feature `knowledge.profile`; without the feature it is ignored.
+ */
+const ownWebsite = z.literal(true).optional();
 
 /** A fact: `edited` says a person changed it (the crawl leaves it alone), never who. */
 export const knowledgeItemSchema = z.object({
@@ -194,10 +202,11 @@ export const knowledge = {
     /**
      * Adds the workspace's website and queues its first crawl, which counts against the daily
      * cap. `VALIDATION` (path `url`): `knowledge_url_refused` (the gate's code in `message`),
-     * `knowledge_one_source`, `knowledge_crawl_limit` (3 crawls of the site this UTC day).
+     * `knowledge_one_source`, `knowledge_crawl_limit` (3 crawls of the site this UTC day);
+     * (path `own`): `knowledge_confirm_own` without the confirmation the workspace needs.
      */
     add: procedure({ ...sourceAdmin, effect: 'spend' })
-      .input(z.object({ url: z.string() }))
+      .input(z.object({ url: z.string(), own: ownWebsite }))
       .output(knowledgeSourceSchema),
     /**
      * Removes the source at `expectedVersion`: its pages are deleted and its website facts no
@@ -208,10 +217,12 @@ export const knowledge = {
       .output(z.object({ removed: z.literal(true) })),
     /**
      * Reads the website again. `VALIDATION` (path `id`): `knowledge_crawl_running` while a crawl
-     * is queued or under way, `knowledge_crawl_limit` after 3 crawls of the site this UTC day.
+     * is queued or under way, `knowledge_crawl_limit` after 3 crawls of the site this UTC day;
+     * (path `own`): `knowledge_confirm_own` while the workspace needs a confirmation of the source
+     * and has none.
      */
     crawl: procedure({ ...sourceAdmin, effect: 'spend' })
-      .input(z.object({ id: z.string() }))
+      .input(z.object({ id: z.string(), own: ownWebsite }))
       .output(knowledgeSourceSchema),
   },
   profile: {

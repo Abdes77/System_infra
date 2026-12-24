@@ -18,7 +18,9 @@
 //
 // With `styles` the start page's style sheets are asked for before the page is recorded: through
 // the same gate wrapper and robots.txt rules, no redirect followed, all in `START_EXTRAS_MS`. What
-// goes wrong with a sheet gives fewer sheets and nothing else.
+// goes wrong with a sheet gives fewer sheets and nothing else. With `sitemap` the site's sitemap
+// is asked for after them, in the same way and in what is left of that time: the pages it names
+// join the start page's links, under the same rules as a link.
 // Adapted from `readRobots` and `readPage` of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md): the fetch is the gate, the frontier lives in the store.
 import { createHash } from 'node:crypto';
@@ -37,12 +39,15 @@ import {
   MAX_DEPTH,
   MAX_LINKS_PER_PAGE,
   MAX_PAGES,
+  MAX_SITEMAP_FILES,
   MAX_STYLE_SHEETS,
   orderFrontier,
   type PageContent,
   pageKey,
   type RobotsRules,
+  readSitemap,
   robotsRules,
+  sitemapsToAsk,
   toHttps,
 } from '@erp/knowledge';
 import type { Site } from './site.ts';
@@ -63,6 +68,8 @@ export const ROBOTS_UNAVAILABLE = 'robots_unavailable';
  */
 export const START_EXTRAS_MS = 6000;
 const EXTRA_CALL_MS = 5000;
+/** The pages a sitemap adds to a run at most: a run reads `MAX_PAGES`. */
+export const MAX_SITEMAP_PAGES = 100;
 /** A call starts only while elapsed + its timeout + this margin fits the slice. */
 const CALL_MARGIN_MS = 1000;
 /** The gate's own default when a policy names no timeout or size. */
@@ -149,6 +156,11 @@ export interface CrawlPageStore {
   fetched(): Promise<number>;
   /** Every page the source remembers (at most `MAX_SOURCE_PAGES`). */
   known(): Promise<number>;
+  /**
+   * Those of these `urlHash`es the source remembers. Asked with `sitemap` only; without it a
+   * sitemap's pages all count as new, and `record` keeps those it knows as they are.
+   */
+  knownOf?(urlHashes: readonly string[]): Promise<ReadonlySet<string>>;
   record(page: CrawlPage, outcome: PageOutcome, links: CrawlLink[]): Promise<number>;
 }
 
@@ -173,6 +185,11 @@ export interface CrawlSliceOptions {
    * are asked for before it is recorded: at most `MAX_STYLE_SHEETS`, of `MAX_BRAND_CSS` together.
    */
   styles?: (html: string, url: string) => string[];
+  /**
+   * Whether the sitemap is asked for when the start page was read (`MAX_SITEMAP_FILES` files at
+   * most): up to `MAX_SITEMAP_PAGES` pages of it not known yet join the start page's links.
+   */
+  sitemap?: boolean;
 }
 
 export interface CrawlSliceResult {
@@ -213,7 +230,11 @@ function textOf(res: EgressResponse): string {
 /** No type at all is read as a page; otherwise only HTML and XHTML. */
 function isHtml(type: string | undefined): boolean {
   if (type === undefined || type.trim() === '') return true;
-  return /^\s*(?:text\/html|application\/xhtml\+xml)\b/i.test(type);
+  return saysHtml(type);
+}
+
+function saysHtml(type: string | undefined): boolean {
+  return /^\s*(?:text\/html|application\/xhtml\+xml)\b/i.test(type ?? '');
 }
 
 function isCss(type: string | undefined): boolean {
@@ -311,14 +332,18 @@ function twinOf(host: string): string {
   return host.startsWith('www.') ? host.slice(4) : `www.${host}`;
 }
 
-/** The links of a read page that join the frontier, at depth + 1, each once. */
-function linksOf(site: Site, page: CrawlPage, content: PageContent, maxDepth: number) {
-  const depth = page.depth + 1;
-  if (depth > maxDepth) return [];
+/** Those of these addresses that may join the frontier at `depth`, each once, `max` at most. */
+function crawlLinks(
+  site: Site,
+  addresses: readonly string[],
+  depth: number,
+  max: number,
+  skip: Iterable<string>,
+): CrawlLink[] {
   const out: CrawlLink[] = [];
-  const seen = new Set<string>([page.urlHash]);
-  for (const raw of content.links) {
-    if (out.length >= MAX_LINKS_PER_PAGE) break;
+  const seen = new Set<string>(skip);
+  for (const raw of addresses) {
+    if (out.length >= max) break;
     if (!isCrawlable(raw, site.url)) continue;
     const url = toHttps(raw);
     if (url.length > MAX_PAGE_URL) continue;
@@ -330,6 +355,13 @@ function linksOf(site: Site, page: CrawlPage, content: PageContent, maxDepth: nu
     out.push({ url, urlHash, depth });
   }
   return out;
+}
+
+/** The links of a read page that join the frontier, at depth + 1, each once. */
+function linksOf(site: Site, page: CrawlPage, content: PageContent, maxDepth: number) {
+  const depth = page.depth + 1;
+  if (depth > maxDepth) return [];
+  return crawlLinks(site, content.links, depth, MAX_LINKS_PER_PAGE, [page.urlHash]);
 }
 
 /**
@@ -375,6 +407,8 @@ export async function crawlSlice(
 
   const startHost = site.host.toLowerCase();
   const robots = new Map<string, Promise<RobotsVerdict>>();
+  /** The robots.txt behind the rules of a host (its own or its twin's), where one was read. */
+  const robotsTexts = new Map<string, string>();
 
   async function fetchRobots(
     host: string,
@@ -395,14 +429,20 @@ export async function crawlSlice(
       if (error instanceof EgressError) return { failed: error.code };
       throw error;
     }
-    if (res.status >= 200 && res.status < 300) return robotsRules(textOf(res));
+    if (res.status >= 200 && res.status < 300) {
+      const text = textOf(res);
+      robotsTexts.set(host, text);
+      return robotsRules(text);
+    }
     if (REDIRECTS.has(res.status)) {
       // The common case: one host of the pair sends robots.txt to the other. Any other redirect
       // reaches no robots.txt of this host, which RFC 9309 lets a crawler read as none.
       const twin = twinOf(host);
       const next = nextHop(res.headers.location ?? '', `https://${host}/robots.txt`);
       if (follow && next !== null && next === `https://${twin}/robots.txt`) {
-        return rulesOf(twin, false, p);
+        const rules = await rulesOf(twin, false, p);
+        robotsTexts.set(host, robotsTexts.get(twin) ?? '');
+        return rules;
       }
       return ALLOW_ALL;
     }
@@ -452,8 +492,14 @@ export async function crawlSlice(
     }
   }
 
-  /** One style sheet; null when it is not allowed, is none or no time is left for it. */
-  async function readSheet(url: string, until: number, maxBytes: number) {
+  /** One extra file; null when it is not allowed, not of its type or no time is left for it. */
+  async function readExtra(
+    url: string,
+    until: number,
+    maxBytes: number,
+    accept: string,
+    isType: (type: string | undefined) => boolean,
+  ) {
     const checked = gate.check(url, policy);
     if (!checked.ok) return null;
     const rules = await extraRulesFor(checked.host, until);
@@ -461,22 +507,21 @@ export async function crawlSlice(
     if (rules === null || 'failed' in rules || !rules.allows(`${pathname}${search}`)) return null;
     const p = extraPolicy(until, maxBytes);
     if (p === null) return null;
-    const headers = { 'user-agent': userAgent, accept: 'text/css,*/*;q=0.1' };
+    const headers = { 'user-agent': userAgent, accept };
     const res = await gate.request({ method: 'GET', url, headers }, p);
     // A redirect is no 2xx: nobody follows it.
-    if (res.status < 200 || res.status >= 300 || !isCss(res.headers['content-type'])) return null;
+    if (res.status < 200 || res.status >= 300 || !isType(res.headers['content-type'])) return null;
     return { text: textOf(res), bytes: res.body.byteLength };
   }
 
   /** The style sheets of the start page. Whatever goes wrong gives fewer of them. */
-  async function sheetsOf(html: string, url: string): Promise<string[]> {
+  async function sheetsOf(html: string, url: string, until: number): Promise<string[]> {
     const sheets: string[] = [];
     try {
-      const until = performance.now() + START_EXTRAS_MS;
       let left = MAX_BRAND_CSS;
       for (const address of options.styles?.(html, url).slice(0, MAX_STYLE_SHEETS) ?? []) {
         try {
-          const sheet = await readSheet(address, until, left);
+          const sheet = await readExtra(address, until, left, 'text/css,*/*;q=0.1', isCss);
           if (sheet === null) continue;
           sheets.push(sheet.text);
           left -= sheet.bytes;
@@ -489,6 +534,57 @@ export async function crawlSlice(
       // The slice has no room for more, or was cut off: the page is recorded with what came.
     }
     return sheets;
+  }
+
+  /** The addresses the site's sitemaps name, best first. Whatever goes wrong gives fewer of them. */
+  async function sitemapPages(until: number): Promise<string[]> {
+    const pages: string[] = [];
+    const files = sitemapsToAsk(robotsTexts.get(startHost) ?? '', site.url);
+    const named = files.length;
+    const maxBytes = policy.maxResponseBytes ?? GATE_DEFAULT_MAX_BYTES;
+    const accept = 'application/xml,text/xml;q=0.9,text/plain;q=0.8,*/*;q=0.1';
+    try {
+      // `files` grows while it is read, by what an index names.
+      for (let i = 0; i < Math.min(files.length, MAX_SITEMAP_FILES); i++) {
+        const address = files[i] as string;
+        try {
+          const file = await readExtra(address, until, maxBytes, accept, (type) => !saysHtml(type));
+          if (file === null) continue;
+          const read = readSitemap(file.text, address, site.url);
+          pages.push(...read.pages);
+          // Only of a file robots.txt named (or the default): no index inside an index.
+          if (i < named) files.push(...read.sitemaps.filter((next) => !files.includes(next)));
+        } catch (error) {
+          // Refused, too large or too slow: the next one may do.
+          if (!(error instanceof EgressError)) throw error;
+        }
+      }
+    } catch {
+      // The slice has no room for more, or was cut off: what came is enough.
+    }
+    return pages;
+  }
+
+  /** The pages of the sitemap that join the start page's `links`: `room` at most. */
+  async function sitemapLinks(
+    page: CrawlPage,
+    links: readonly CrawlLink[],
+    room: number,
+    until: number,
+  ): Promise<CrawlLink[]> {
+    const depth = page.depth + 1;
+    const max = Math.min(room, MAX_SITEMAP_PAGES);
+    if (depth > limits.maxDepth || max < 1) return [];
+    try {
+      const pages = await sitemapPages(until);
+      const skip = [page.urlHash, ...links.map((link) => link.urlHash)];
+      const found = crawlLinks(site, pages, depth, pages.length, skip);
+      if (found.length === 0) return [];
+      const known = await store.knownOf?.(found.map((link) => link.urlHash));
+      return found.filter((link) => known?.has(link.urlHash) !== true).slice(0, max);
+    } catch {
+      return [];
+    }
   }
 
   let recorded = 0;
@@ -526,8 +622,16 @@ export async function crawlSlice(
       if (outcome.state === 'read' || outcome.state === 'unchanged') {
         const room = Math.max(0, MAX_SOURCE_PAGES - seeded - (await store.known()));
         links = linksOf(site, page, outcome.content, limits.maxDepth).slice(0, room);
-        if (page.depth === 0 && options.styles !== undefined) {
-          outcome = { ...outcome, styles: await sheetsOf(outcome.html, outcome.finalUrl) };
+        if (page.depth === 0) {
+          // One time for both, the sheets first.
+          const until = performance.now() + START_EXTRAS_MS;
+          if (options.styles !== undefined) {
+            const styles = await sheetsOf(outcome.html, outcome.finalUrl, until);
+            outcome = { ...outcome, styles };
+          }
+          if (options.sitemap === true) {
+            links.push(...(await sitemapLinks(page, links, room - links.length, until)));
+          }
         }
       }
       current = undefined;

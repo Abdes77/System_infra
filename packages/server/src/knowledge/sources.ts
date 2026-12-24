@@ -6,7 +6,12 @@
 // domains, IP literals, private names, ports), so a crawl never starts on an address the gate
 // refuses. Adding a source or asking for a crawl queues the job `knowledge.crawl` in the same
 // change; a crawl under way (queued or crawling, started less than 30 minutes ago) is not asked
-// again. Removing a source deletes its pages and archives the website facts no person edited.
+// again. Where the caller says so (`mustConfirm`: the tenant has the feature `knowledge.profile`), a
+// website is only added or read once an administrator said that it is the business's own
+// (Q45.1107); `confirmed_at` and `confirmed_by` keep that for as long as the source is there.
+// The table also holds public pages about the business (`public_page`): every function here is for
+// one kind, the website unless told otherwise, and a source of the other kind is not there.
+// Removing a source deletes its pages and archives the website facts no person edited.
 // Adapted from `requestWebsiteCrawl` of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md): the open-run check reads the source row, not an import run.
 import {
@@ -29,15 +34,19 @@ export const KNOWLEDGE_SOURCE_UPDATED = 'knowledge.source.updated';
 export const KNOWLEDGE_CRAWL_JOB = 'knowledge.crawl';
 /** A crawl queued or under way for longer than this is taken for dead. */
 export const CRAWL_STALE_MINUTES = 30;
+/** The refusal of a source nobody confirmed as the business's own, and the error of its reading. */
+export const CONFIRM_OWN = 'knowledge_confirm_own';
 /** The longest start address the table keeps. */
 export const MAX_SOURCE_URL = 300;
 
 export type KnowledgeSourceStatus = 'idle' | 'queued' | 'crawling' | 'ready' | 'failed';
 
+export type KnowledgeSourceKind = 'website' | 'public_page';
+
 /** One row of `tenant.knowledge_sources`, its columns in camelCase. */
 export interface KnowledgeSource {
   id: string;
-  kind: 'website';
+  kind: KnowledgeSourceKind;
   url: string;
   host: string;
   status: KnowledgeSourceStatus;
@@ -50,15 +59,17 @@ export interface KnowledgeSource {
   updatedAt: Date;
   createdBy: string | null;
   updatedBy: string | null;
+  /** When an administrator said that the source is the business's own; null: nobody did. */
+  confirmedAt: Date | null;
 }
 
 const COLUMNS = `id::text, kind, url, host, status, crawl_started_at, last_crawl_at,
   last_error_code, pages_found, version, created_at, updated_at, created_by::text,
-  updated_by::text`;
+  updated_by::text, confirmed_at`;
 
 type SourceSqlRow = {
   id: string;
-  kind: 'website';
+  kind: KnowledgeSourceKind;
   url: string;
   host: string;
   status: KnowledgeSourceStatus;
@@ -71,6 +82,7 @@ type SourceSqlRow = {
   updated_at: Date;
   created_by: string | null;
   updated_by: string | null;
+  confirmed_at: Date | null;
 };
 
 function toSource(r: SourceSqlRow): KnowledgeSource {
@@ -89,6 +101,7 @@ function toSource(r: SourceSqlRow): KnowledgeSource {
     updatedAt: r.updated_at,
     createdBy: r.created_by,
     updatedBy: r.updated_by,
+    confirmedAt: r.confirmed_at,
   };
 }
 
@@ -105,6 +118,11 @@ function refuseUrl(code: string): never {
   throw new ValidationError([{ path: 'url', code: 'knowledge_url_refused', message: code }]);
 }
 
+/** The refusal of a source nobody confirmed. */
+function refuseUnconfirmed(): never {
+  throw new ValidationError([{ path: 'own', code: CONFIRM_OWN }]);
+}
+
 /** Takes the tenant's source lock for the rest of the write transaction (one source per tenant). */
 async function lockSources(tx: TenantWriteTx): Promise<void> {
   await tx.query(`select pg_advisory_xact_lock(hashtext($1::uuid::text || ':knowledge_sources'))`, [
@@ -112,12 +130,16 @@ async function lockSources(tx: TenantWriteTx): Promise<void> {
   ]);
 }
 
-/** Locks the source row; not found when the tenant has no source of that id. */
-async function lockSource(tx: TenantWriteTx, id: string): Promise<SourceSqlRow> {
+/** Locks the source row; not found when the tenant has no source of that id and kind. */
+async function lockSource(
+  tx: TenantWriteTx,
+  id: string,
+  kind: KnowledgeSourceKind,
+): Promise<SourceSqlRow> {
   const [row] = await tx.query<SourceSqlRow>(
     `select ${COLUMNS} from tenant.knowledge_sources
-      where tenant_id = $1::uuid and id = $2::uuid for update`,
-    [tx.tenantId, id],
+      where tenant_id = $1::uuid and id = $2::uuid and kind = $3 for update`,
+    [tx.tenantId, id, kind],
   );
   if (row === undefined) throw new KnowledgeNotFoundError();
   return row;
@@ -125,25 +147,34 @@ async function lockSource(tx: TenantWriteTx, id: string): Promise<SourceSqlRow> 
 
 // ---------- read ----------
 
-/** The tenant's sources, oldest first. */
-export async function listSources(db: TenantDb): Promise<KnowledgeSource[]> {
+/** The tenant's sources of one kind, oldest first. */
+export async function listSources(
+  db: TenantDb,
+  { kind = 'website' }: { kind?: KnowledgeSourceKind } = {},
+): Promise<KnowledgeSource[]> {
   const rows = await db.read((tx) =>
     tx.query<SourceSqlRow>(
-      `select ${COLUMNS} from tenant.knowledge_sources where tenant_id = $1::uuid
+      `select ${COLUMNS} from tenant.knowledge_sources
+        where tenant_id = $1::uuid and kind = $2
         order by created_at, id`,
-      [tx.tenantId],
+      [tx.tenantId, kind],
     ),
   );
   return rows.map(toSource);
 }
 
-/** One source of the tenant, or null. */
-export async function readSource(db: TenantDb, id: string): Promise<KnowledgeSource | null> {
+/** One source of the tenant, or null; one of the other kind is null too. */
+export async function readSource(
+  db: TenantDb,
+  id: string,
+  { kind = 'website' }: { kind?: KnowledgeSourceKind } = {},
+): Promise<KnowledgeSource | null> {
   if (typeof id !== 'string' || !UUID.test(id)) return null;
   const [row] = await db.read((tx) =>
     tx.query<SourceSqlRow>(
-      `select ${COLUMNS} from tenant.knowledge_sources where tenant_id = $1::uuid and id = $2::uuid`,
-      [tx.tenantId, id.toLowerCase()],
+      `select ${COLUMNS} from tenant.knowledge_sources
+        where tenant_id = $1::uuid and id = $2::uuid and kind = $3`,
+      [tx.tenantId, id.toLowerCase(), kind],
     ),
   );
   return row ? toSource(row) : null;
@@ -154,12 +185,14 @@ export async function readSource(db: TenantDb, id: string): Promise<KnowledgeSou
 /**
  * Adds the tenant's website and queues its first crawl in the same change. Refused with
  * `ValidationError`: `knowledge_url_refused` (message: the gate's code) when the address is no
- * website the gate would call, `knowledge_one_source` when the tenant has a source already.
+ * website the gate would call, `knowledge_one_source` when the tenant has a website already, and
+ * with `mustConfirm` `knowledge_confirm_own` without `own`. Without `mustConfirm`, `own` says
+ * nothing and is not kept.
  */
 export async function addSource(
   db: TenantDb,
   actor: Actor,
-  input: { url: string },
+  input: { url: string; own?: boolean | undefined; mustConfirm?: boolean },
 ): Promise<KnowledgeSource> {
   const raw = typeof input?.url === 'string' ? input.url : '';
   const site = siteOf(raw);
@@ -171,6 +204,7 @@ export async function addSource(
   if ([...site.url].length > MAX_SOURCE_URL) refuseUrl('too_long');
 
   const id = newId();
+  const confirms = input.mustConfirm === true && input.own === true;
   return commitChange(db, {
     actor,
     action: 'knowledge.source.add',
@@ -179,24 +213,31 @@ export async function addSource(
     validate: async (tx) => {
       await lockSources(tx);
       const [row] = await tx.query<{ n: number }>(
-        `select count(*)::int as n from tenant.knowledge_sources where tenant_id = $1::uuid`,
+        `select count(*)::int as n from tenant.knowledge_sources
+          where tenant_id = $1::uuid and kind = 'website'`,
         [tx.tenantId],
       );
       if (Number(row?.n ?? 0) > 0) {
         throw new ValidationError([{ path: 'url', code: 'knowledge_one_source' }]);
       }
+      if (input.mustConfirm === true && !confirms) refuseUnconfirmed();
     },
     apply: async (tx) => {
       const [row] = await tx.query<SourceSqlRow>(
         `insert into tenant.knowledge_sources (tenant_id, id, kind, url, host, status,
-           crawl_started_at, created_by, updated_by)
-         values ($1::uuid, $2::uuid, 'website', $3, $4, 'queued', now(), $5::uuid, $5::uuid)
+           crawl_started_at, created_by, updated_by, confirmed_at, confirmed_by)
+         values ($1::uuid, $2::uuid, 'website', $3, $4, 'queued', now(), $5::uuid, $5::uuid,
+           case when $6::boolean then now() end, case when $6::boolean then $5::uuid end)
          returning ${COLUMNS}`,
-        [tx.tenantId, id, site.url, site.host, actor.userId],
+        [tx.tenantId, id, site.url, site.host, actor.userId, confirms],
       );
       return toSource(row as SourceSqlRow);
     },
-    audit: (source) => ({ host: source.host, status: source.status }),
+    audit: (source) => ({
+      host: source.host,
+      status: source.status,
+      ...(confirms ? { confirmed: true } : {}),
+    }),
     events: () => [
       { topic: KNOWLEDGE_SOURCE_UPDATED, payload: { id } },
       jobEvent(KNOWLEDGE_CRAWL_JOB, { sourceId: id }),
@@ -210,21 +251,29 @@ export async function addSource(
  * Asks for the source's website to be read again: every page back to `queued` (its content hash
  * kept, so an unchanged page is not extracted again) and the job queued in the same change.
  * Refused with `knowledge_crawl_running` while a crawl is queued or under way and started less
- * than `CRAWL_STALE_MINUTES` ago; an older one is taken for dead.
+ * than `CRAWL_STALE_MINUTES` ago; an older one is taken for dead. With `mustConfirm` a source nobody
+ * confirmed yet is refused with `knowledge_confirm_own` without `own`, and with it confirmed in the
+ * same change; one that is confirmed is not asked again.
  */
 export async function requestCrawl(
   db: TenantDb,
   actor: Actor,
-  input: { id: string },
+  input: {
+    id: string;
+    own?: boolean | undefined;
+    mustConfirm?: boolean;
+    kind?: KnowledgeSourceKind;
+  },
 ): Promise<KnowledgeSource> {
   const id = idOf(input?.id);
+  let confirms = false;
   return commitChange(db, {
     actor,
     action: 'knowledge.source.crawl',
     object: { kind: 'knowledge_source', id },
     authorize: async () => {},
     validate: async (tx) => {
-      await lockSource(tx, id);
+      const source = await lockSource(tx, id, input.kind ?? 'website');
       const [row] = await tx.query<{ running: boolean }>(
         `select status in ('queued', 'crawling')
             and coalesce(crawl_started_at, '-infinity'::timestamptz)
@@ -235,6 +284,8 @@ export async function requestCrawl(
       if (row?.running === true) {
         throw new ValidationError([{ path: 'id', code: 'knowledge_crawl_running' }]);
       }
+      confirms = input.mustConfirm === true && source.confirmed_at === null;
+      if (confirms && input.own !== true) refuseUnconfirmed();
     },
     apply: async (tx) => {
       await tx.query(
@@ -245,16 +296,18 @@ export async function requestCrawl(
       const [row] = await tx.query<SourceSqlRow>(
         `update tenant.knowledge_sources
             set status = 'queued', crawl_started_at = now(), last_error_code = null,
-                updated_by = coalesce($3::uuid, updated_by), version = version + 1,
-                updated_at = now()
+                updated_by = coalesce($3::uuid, updated_by),
+                confirmed_at = case when $4::boolean then now() else confirmed_at end,
+                confirmed_by = case when $4::boolean then $3::uuid else confirmed_by end,
+                version = version + 1, updated_at = now()
           where tenant_id = $1::uuid and id = $2::uuid
           returning ${COLUMNS}`,
-        [tx.tenantId, id, actor.userId],
+        [tx.tenantId, id, actor.userId, confirms],
       );
       if (row === undefined) throw new KnowledgeNotFoundError();
       return toSource(row);
     },
-    audit: (source) => ({ status: source.status }),
+    audit: (source) => ({ status: source.status, ...(confirms ? { confirmed: true } : {}) }),
     events: () => [
       { topic: KNOWLEDGE_SOURCE_UPDATED, payload: { id } },
       jobEvent(KNOWLEDGE_CRAWL_JOB, { sourceId: id }),
@@ -265,7 +318,7 @@ export async function requestCrawl(
 // ---------- remove ----------
 
 /**
- * Removes the source at its expected version: its pages are deleted and its website facts that
+ * Removes the source at its expected version: its pages are deleted and the facts read there that
  * no person edited (`edited_by is null`) are archived; facts a person edited stay as they are. An
  * unknown id is `KnowledgeNotFoundError`, a stale version `KnowledgeConflictError`. A crawl still
  * under way finds the source gone and ends without a write.
@@ -273,9 +326,10 @@ export async function requestCrawl(
 export async function removeSource(
   db: TenantDb,
   actor: Actor,
-  input: { id: string; expectedVersion: number },
+  input: { id: string; expectedVersion: number; kind?: KnowledgeSourceKind },
 ): Promise<{ id: string; archivedItems: number }> {
   const id = idOf(input?.id);
+  const kind = input.kind ?? 'website';
   let archived: string[] = [];
   return commitChange(db, {
     actor,
@@ -283,7 +337,7 @@ export async function removeSource(
     object: { kind: 'knowledge_source', id },
     authorize: async () => {},
     validate: async (tx) => {
-      const row = await lockSource(tx, id);
+      const row = await lockSource(tx, id, kind);
       if (Number(row.version) !== input.expectedVersion) throw new KnowledgeConflictError();
     },
     apply: async (tx) => {
@@ -294,10 +348,10 @@ export async function removeSource(
       const items = await tx.query<{ id: string }>(
         `update tenant.knowledge_items
             set archived_at = now(), version = version + 1, updated_at = now()
-          where tenant_id = $1::uuid and source_id = $2::uuid and origin = 'website'
+          where tenant_id = $1::uuid and source_id = $2::uuid and origin = $3
             and edited_by is null and archived_at is null
           returning id::text`,
-        [tx.tenantId, id],
+        [tx.tenantId, id, kind === 'public_page' ? 'public' : 'website'],
       );
       archived = items.map((r) => r.id);
       await tx.query(

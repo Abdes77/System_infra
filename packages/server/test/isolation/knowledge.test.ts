@@ -634,7 +634,7 @@ let siteRun: Promise<SiteRun> | null = null;
 /** Adds A's website through the procedure, crawls it and extracts its pages, once. */
 function crawledSite(): Promise<SiteRun> {
   siteRun ??= (async () => {
-    const added = await asOwner('knowledge.sources.add', { url: `https://${SITE}/` });
+    const added = await asOwner('knowledge.sources.add', { url: `https://${SITE}/`, own: true });
     if (added.status !== 200) throw new Error(`k1 knowledge: add answered ${added.raw}`);
     const sourceId = (added.data as { id: string }).id;
     const from = calls.length;
@@ -747,7 +747,7 @@ describe('K1 knowledge: attacks of tenant A', () => {
   });
 
   it('TKNW attack 4: a public-looking name that resolves to a private address is refused by the gate before any connection, the source ends failed', async () => {
-    const added = await asOwner('knowledge.sources.add', { url: `https://${PRIVATE}/` });
+    const added = await asOwner('knowledge.sources.add', { url: `https://${PRIVATE}/`, own: true });
     expect(added.status, added.raw).toBe(200);
     const id = (added.data as { id: string }).id;
     const from = calls.length;
