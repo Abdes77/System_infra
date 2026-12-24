@@ -50,7 +50,7 @@ However a customer clicks, in however many tabs, one workspace pays for one subs
 ## Do not change
 
 - Who may call `billing.checkout`, any permission, the signature check of the events: if one of them must change, `STATUS: BLOCKED` with the reason.
-- The checkout of a signup (`createCheckout`): look whether it has the same fault and say so in the report, change nothing there. `apps/`, `tools/stripe-mock`.
+- The checkout of a signup (`createCheckout`): look whether it has the same fault and say so in the report, change nothing there. `apps/`. Allowed as wiring: `packages/server-admin/src/fleet/locales/en.json` (the alert's text) and `tools/stripe-mock` (the route that expires a session).
 - What the step's `protect` list holds. An applied migration is never edited.
 
 ## Part 1, prevention (the main thing)
