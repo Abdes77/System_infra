@@ -797,6 +797,12 @@ describe("an address of the runtime that another route draws keeps the open page
     ...more,
   });
 
+  /** A user with "Settings" in the side menu and something in it. */
+  const settingsMe = () =>
+    meOf({
+      shell: shellOf([entry('settings', '/settings')], [entry('members', '/settings/members')]),
+    });
+
   /** The chunk of a page, held from the next `restart` on: the actual module once it is released. */
   function hold(module: string): Gate & { asked: () => number } {
     const held = gate();
@@ -827,6 +833,21 @@ describe("an address of the runtime that another route draws keeps the open page
     const from = app.seen.length;
     return { ...app, since: () => app.seen.slice(from) };
   }
+  /** The next route asks who the user is again, and that answer is held. */
+  async function holdMe(): Promise<void> {
+    const { meQuery, queryClient } = await import('../src/api.ts');
+    await queryClient.invalidateQueries({ queryKey: meQuery().queryKey, refetchType: 'none' });
+    fake.gates['me.get'] = gate();
+  }
+  const releaseMe = async () => {
+    await act(async () => fake.gates['me.get']?.release());
+    await settle();
+  };
+  /** One step back or forward in the browser's history. */
+  const step = async (app: { router: { history: { go: (n: number) => void } } }, n: 1 | -1) => {
+    await act(async () => app.router.history.go(n));
+    await settle();
+  };
   const firstPage = { shell: true, pageId: PAGE_A, title: 'Alpha page', rows: true };
   /** Each state is the first page with its rows, or, from one on, the next page; no gap between. */
   function expectOneChange(states: Seen[], next: (state: Seen) => boolean): void {
@@ -919,14 +940,9 @@ describe("an address of the runtime that another route draws keeps the open page
     let chunk = hold(SETTINGS);
     const app = await onFirstPage(() => {
       chunk = hold(SETTINGS);
-      fake.me = meOf({
-        shell: shellOf([entry('settings', '/settings')], [entry('members', '/settings/members')]),
-      });
+      fake.me = settingsMe();
     });
-    // The next route asks who the user is again, and that answer is held.
-    const { meQuery, queryClient } = await import('../src/api.ts');
-    await queryClient.invalidateQueries({ queryKey: meQuery().queryKey, refetchType: 'none' });
-    fake.gates['me.get'] = gate();
+    await holdMe();
     await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
     await pageWithData(app, PAGE_B);
     expect(app.resolved()).toBe(`/p/${PAGE_A}`);
@@ -946,6 +962,112 @@ describe("an address of the runtime that another route draws keeps the open page
       expect(state.pageId).not.toBe(PAGE_A);
       expect(state.text).not.toContain(en.shell.notFoundTitle);
     }
+  });
+
+  it('a page left with Back before its route loaded does not come back while "Settings" loads', async () => {
+    let chunk = hold(SETTINGS);
+    const app = await onFirstPage(() => {
+      chunk = hold(SETTINGS);
+      fake.me = settingsMe();
+    });
+    await holdMe();
+    await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
+    await pageWithData(app, PAGE_B);
+    await step(app, -1);
+    expect(app.now()).toMatchObject({ ...firstPage, path: `/p/${PAGE_A}` });
+    const from = app.seen.length;
+
+    await act(async () => menuLink(app.host, '/settings')?.click());
+    await settle();
+    expect(app.now()).toMatchObject({ ...firstPage, path: '/settings' });
+    chunk.release();
+    await releaseMe();
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+    expectOneChange(app.seen.slice(from), (s) => s.text.includes('Members'));
+  });
+
+  it('a page left with Back does not come back with another Back, to a page of another route', async () => {
+    const app = await onFirstPage(() => {
+      fake.me = settingsMe();
+    });
+    await app.go('/settings');
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+    await act(async () => menuLink(app.host, `/p/${PAGE_A}`)?.click());
+    await pageWithData(app, PAGE_A);
+    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_A}`));
+    await holdMe();
+    await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
+    await pageWithData(app, PAGE_B);
+    await step(app, -1);
+    expect(app.now()).toMatchObject({ ...firstPage, path: `/p/${PAGE_A}` });
+    const from = app.seen.length;
+
+    await step(app, -1);
+    expect(app.now()).toMatchObject({ ...firstPage, path: '/settings' });
+    await releaseMe();
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+    expectOneChange(app.seen.slice(from), (s) => s.pageId === null);
+  });
+
+  it('a drawer closed with Back does not open again while "Settings" loads', async () => {
+    const app = await onFirstPage(() => {
+      fake.me = settingsMe();
+    });
+    // The drawer is drawn outside the shell's element.
+    const drawer = () => document.body.textContent?.includes('Beta page');
+    await app.go(`/p/${PAGE_A}?drawer=${PAGE_B}`);
+    await vi.waitFor(() => expect(drawer()).toBe(true));
+    expect(app.router.state.resolvedLocation?.href).toContain('drawer=');
+    await holdMe();
+    await step(app, -1);
+    await vi.waitFor(() => expect(drawer()).toBe(false));
+
+    await act(async () => app.router.history.push('/settings'));
+    await settle();
+    expect(app.now()).toMatchObject({ ...firstPage, path: '/settings' });
+    expect(drawer()).toBe(false);
+    await releaseMe();
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+  });
+
+  it('Forward to a page the side menu opened before waits for its route, like any other step', async () => {
+    const app = await onFirstPage(() => {});
+    await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
+    await pageWithData(app, PAGE_B);
+    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_B}`));
+    await step(app, -1);
+    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_A}`));
+    await pageWithData(app, PAGE_A);
+    await holdMe();
+    const from = app.seen.length;
+
+    await step(app, 1);
+    expect(app.now()).toMatchObject({ ...firstPage, path: `/p/${PAGE_B}` });
+    await releaseMe();
+    await pageWithData(app, PAGE_B);
+    expectOneChange(app.seen.slice(from), (s) => s.pageId === PAGE_B && s.rows);
+  });
+
+  it('a page the runtime opens with parameters is drawn with its address, a path under a page once its route is there', async () => {
+    // A slash of the query is no part of the path.
+    const withQuery = `/p/${PAGE_B}?from=a/b`;
+    const under = `/p/${PAGE_B}/more`;
+    const app = await onFirstPage(() => {
+      fake.me = meOf({ shell: shellOf([entry('settings', withQuery), entry('domain', under)]) });
+    });
+    await holdMe();
+    await act(async () => menuLink(app.host, under)?.click());
+    await settle();
+    expect(app.now()).toMatchObject({ ...firstPage, path: under });
+
+    await act(async () => menuLink(app.host, withQuery)?.click());
+    await settle();
+    expect(window.location.search).toBe('?from=a/b');
+    expect(app.resolved()).toBe(`/p/${PAGE_A}`);
+    expect(app.now()).toMatchObject({ pageId: PAGE_B, title: 'Beta page', rows: true });
+    await releaseMe();
+    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_B}`));
+    for (const state of app.since()) expect(state.text).not.toContain(en.shell.notFoundTitle);
   });
 
   it('an address that does not exist, or is not the user\'s, says "Page not found"', async () => {

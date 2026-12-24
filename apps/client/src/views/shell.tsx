@@ -14,7 +14,7 @@ import {
 import { BrandMark, inAppHref, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { lockedModuleOf } from '../gate';
@@ -42,16 +42,14 @@ const drawnByRuntime = (href: string): boolean =>
   lockedModuleOf(cachedMe(), href) === undefined;
 
 /**
- * The address the content area shows: the page a runtime navigation opens once its address is
- * current (`ahead`), the current address once the router has drawn its route (the last drawn
- * match is the address's), else what was on screen before: that page while the router has not
- * finished it either, or the last address the router finished loading. Never an address whose
- * route is still loading, unless the runtime draws it.
+ * The address the content area shows: the current address once the router has drawn its route (the
+ * last drawn match is the address's), else what is on screen (`shown`), whichever clicks and steps
+ * back or forward came before. So never an address whose route is still loading, unless the runtime
+ * itself opened and draws it.
  */
-function shownHref(s: RouterState, ahead: string | null): string {
-  if (ahead === s.location.href) return ahead;
+function shownHref(s: RouterState, shown: string | null): string {
   if (s.matches[s.matches.length - 1]?.pathname === s.location.pathname) return s.location.href;
-  return ahead ?? (s.resolvedLocation ?? s.location).href;
+  return shown ?? (s.resolvedLocation ?? s.location).href;
 }
 
 /** How often the shell asks who the user is and what they may do (permissions.md §7.5). */
@@ -133,13 +131,17 @@ export function TenantShell() {
   }, [stage]);
   const branding = useQuery({ ...brandingQuery(), enabled: open });
   // The runtime follows the address whose route the router has finished loading and drawn: while
-  // the next page's route loads its data, the open page stays on screen (QDSN.8). The runtime's own
-  // navigations load the next page first; the page they open (`ahead`) is drawn with the new
-  // address at once, in the same render. An address another route draws is never `ahead`: the
-  // runtime has no page for it and would say "Page not found" until that route's chunk is there.
-  const ahead = useRef<string | null>(null);
-  useEffect(() => router.subscribe('onResolved', () => (ahead.current = null)), [router]);
-  const href = useRouterState({ select: (s) => shownHref(s, ahead.current) });
+  // the next page's route loads its data, the open page stays on screen (QDSN.8). `shown` is the
+  // address drawn last; the router's resolved address is not that, because a navigation that another
+  // one replaces before it has loaded never resolves. The runtime's own navigations load the next
+  // page first and set `shown` to it, so it is drawn with the new address at once, in the same
+  // render. An address another route draws is never set: the runtime has no page for it and would
+  // say "Page not found" until that route's chunk is there.
+  const shown = useRef<string | null>(null);
+  const href = useRouterState({ select: (s) => shownHref(s, shown.current) });
+  useLayoutEffect(() => {
+    shown.current = href;
+  });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useCallback(
     (to: string) =>
@@ -147,7 +149,7 @@ export function TenantShell() {
         registry,
         to,
         (next) => {
-          if (drawnByRuntime(next)) ahead.current = next;
+          if (drawnByRuntime(next)) shown.current = next;
           router.history.push(next);
           // The address in the browser before the page is drawn, not a moment after.
           router.history.flush();

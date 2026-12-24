@@ -141,7 +141,7 @@ describe('shell.module', () => {
     const told = async (planKey: string, trialOff: string[] | null) => {
       await putInState(ws.tenantId, { planKey, trialOff });
       const answers = [
-        await moduleOf(session, ws.host, 'module'),
+        await ask(session),
         (await shellAnswer(session, ws.host)).menu.find((e) => e.key === 'module') ?? null,
       ];
       const text = JSON.stringify(answers);
