@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T21:15:29Z",
   "runner": "01Mqro99HeRzV6vraUPcnS3H",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI17S02a",
+    "phase": "review",
+    "attempt": 2,
+    "base": "a92529d4f305739fcc910f924f16f6251d85ca1f",
+    "issued": false,
+    "issued_at": "2026-12-24T02:29:07Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI17S01": {
       "status": "done",
@@ -16,7 +25,7 @@
     },
     "TUI17S02a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TUI17S02b": {
       "status": "todo",
@@ -139,5 +148,13 @@
     "TUI17S21"
   ],
   "watchdog": "trig_01RkinAwSuApVnLDa3TqX1TD",
-  "runner_started_at": "2026-12-23T21:15:31Z"
+  "runner_started_at": "2026-12-23T21:15:31Z",
+  "last_failure": {
+    "id": "TUI17S02a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TUI17S02b.md; autobuild/steps/TUI17S04.md; autobuild/steps/TUI17S05.md; autobuild/steps/TUI17S07.md; autobuild/steps/TUI17S09.md; autobuild/steps/TUI17S12.md; autobuild/steps/TUI17S14.md; autobuild/steps/TUI17S15a.md; autobuild/steps/TUI17S16.md; autobuild/steps/TUI17S17b.md; autobuild/steps/TUI17S18.md; autobuild/steps/TUI17S19.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-24T02:29:07Z"
+  }
 }

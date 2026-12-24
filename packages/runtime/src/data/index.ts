@@ -4,6 +4,7 @@ export {
   FEED_ME_POLL_MS,
   FRESH_MS,
   feedPolling,
+  onRuntimeCacheCleared,
   POLL_MS,
   type RuntimeQueryClientOptions,
   setFeedPolling,
