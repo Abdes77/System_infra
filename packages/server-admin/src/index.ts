@@ -1,3 +1,4 @@
+export { API_SERVER_OPTIONS } from '@erp/server/api-server';
 export {
   type AdminDeps,
   createAdminApp,

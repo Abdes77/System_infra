@@ -36,6 +36,7 @@ import {
   testRules,
 } from '../schedule/support.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+import { withoutIds } from '../without-ids.ts';
 import {
   AMOUNT,
   answer,
@@ -491,7 +492,7 @@ describe('audit.list: record values through the record store', () => {
     const changes = dealDetail?.changes as Record<string, unknown>;
     expect(Object.keys(changes)).toContain(NAME);
     expect(Object.keys(changes)).not.toContain(AMOUNT);
-    expect(JSON.stringify(dealDetail)).not.toContain('4200');
+    expect(withoutIds(JSON.stringify(dealDetail))).not.toContain('4200');
     // A type the auditor cannot read, and a record nobody can read now (deleted): `{}`.
     expect(asAuditor(company.data.id)).toEqual({});
     expect(JSON.stringify(await walk({ objectKind: 'record' }, 100, auditor))).not.toContain(
@@ -1200,7 +1201,7 @@ describe('audit.list: counts of records', () => {
       typeId: DEAL,
       changes: { [NAME]: [null, 'By a key'] },
     });
-    expect(JSON.stringify(row(deal)?.detail)).not.toContain('4711');
+    expect(withoutIds(JSON.stringify(row(deal)?.detail))).not.toContain('4711');
     expect(row(company)?.detail).toEqual({});
     expect(row(deal)).toMatchObject({ actorUserId: null, actorStaffId: null });
     expect(row(deal)?.requestId).toMatch(new RegExp(`^apikey:${id}:`));

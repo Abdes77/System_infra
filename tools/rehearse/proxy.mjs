@@ -8,10 +8,11 @@
 // messages `{ type: 'use', build }` and `{ type: 'inFlight', name }` and answers each with
 // `{ type: 'ok', id, ... }`.
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { Agent, createServer } from 'node:http';
+import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { forwardRequest } from '../dev/forward.mjs';
+import { keepAliveAgent } from './lib.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -26,6 +27,9 @@ const TYPES = {
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
+
+/** Shorter than any server of a build keeps an idle connection (Node's default is 5 s). */
+const UPSTREAM_IDLE_MS = 4_000;
 
 /** The file of `urlPath` inside `dir`, or null (no file, or a path that leaves the folder). */
 export function fileOf(dir, urlPath) {
@@ -50,7 +54,7 @@ export function cacheControl(urlPath) {
  * close }`; `server` is not listening yet.
  */
 export function createSwitchProxy() {
-  /** @type {{ name: string, dir: string, apiPort: number, agent: Agent } | null} */
+  /** @type {{ name: string, dir: string, apiPort: number, agent: import('node:http').Agent } | null} */
   let current = null;
   const counts = new Map();
 
@@ -111,7 +115,7 @@ export function createSwitchProxy() {
     /** Sends every later request to `build`; the open requests of the one before finish there. */
     use(build) {
       const previous = current;
-      current = { ...build, agent: new Agent({ keepAlive: true, maxSockets: 256 }) };
+      current = { ...build, agent: keepAliveAgent(256, UPSTREAM_IDLE_MS) };
       if (previous) {
         // Idle sockets of the old build close now, busy ones once their request is answered
         // (`Agent#destroy` would also cut the requests still open, so it is not used).

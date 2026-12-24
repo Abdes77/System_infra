@@ -1,83 +1,162 @@
 {
- "about": "The tracks of part 48, industry packs and the unit record (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain A. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-48.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
- "tracks": [
-  {
-   "id": "TIP1",
-   "part": 48,
-   "name": "Industry pack format and registry: versioned, validated data like the country packs, holding the terms used in built-in texts and AI prompts, the fields and classes of the unit type, and which modules are on; staff make and change packs in the admin app (B: 04.02)",
-   "needs": [],
-   "steps_estimate": 14,
-   "branch": "claude/final-build-tip1",
-   "priority": 4
-  },
-  {
-   "id": "TIP2",
-   "part": 48,
-   "name": "The neutral unit record type with classes: intake by identifier or template, several identifiers, ownership periods, life cycle and moves between branches, links to deals, jobs and files, and a list with picture cards (B: 03.02, 04.01, 04.05, 04.06, 04.07)",
-   "needs": [
-    "TIP1"
-   ],
-   "steps_estimate": 14,
-   "branch": "claude/final-build-tip2",
-   "priority": 4
-  },
-  {
-   "id": "TIP3",
-   "part": 48,
-   "name": "Costs and prices of one unit with its margin, and its list of equipment and options by paste, template or source (B: 04.08, 04.09)",
-   "needs": [
-    "TIP2"
-   ],
-   "steps_estimate": 9,
-   "branch": "claude/final-build-tip3",
-   "priority": 4
-  },
-  {
-   "id": "TIP4",
-   "part": 48,
-   "name": "Choosing a company's industry and changing it later with existing data kept, a preview of what changes and a way back, proven with at least three different packs, one of them for a company without units",
-   "needs": [
-    "TIP2"
-   ],
-   "steps_estimate": 13,
-   "branch": "claude/final-build-tip4",
-   "priority": 4
-  },
-  {
-   "id": "TIP5",
-   "part": 48,
-   "name": "Staff create a signup link for one template: whoever signs up through it gets a workspace with industry, modules, settings, plan and offer already configured",
-   "needs": [
-    "TIP4",
-    "TOF3"
-   ],
-   "steps_estimate": 8,
-   "branch": "claude/final-build-tip5",
-   "priority": 4
-  },
-  {
-   "id": "TIP6",
-   "part": 48,
-   "name": "Working with units on a phone: scanning a code or identifier, reading labels and identity papers by camera into the fields of the class with a person's check, and ordering pictures (B: 04.10, 17.06)",
-   "needs": [
-    "TIP2",
-    "TAS2",
-    "TIMPU3"
-   ],
-   "steps_estimate": 9,
-   "branch": "claude/final-build-tip6",
-   "priority": 4
-  },
-  {
-   "id": "TIP7",
-   "part": 48,
-   "name": "Adapters chosen by the industry pack, each with a stand-in: official registers and data suppliers, risk checks that hold a unit until a decision, the trade's own systems, and a connection per branch (B: 03.04, 03.05, 03.08, 04.03, 04.04)",
-   "needs": [
-    "TIP2"
-   ],
-   "steps_estimate": 14,
-   "branch": "claude/final-build-tip7",
-   "priority": 4
-  }
- ]
+  "about": "The tracks of part 48, industry packs and the unit record (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain A. Design: docs/design/part-48.md; specs in autobuild/specs/<id>/SPEC.md. TIP1 to TIP7 keep the subjects of the first cut; TIP8 to TIP14 were cut out of them so that several can be built side by side. The numbers after \"B:\" are the requirements of the build report in docs/research/dealership/. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+  "tracks": [
+    {
+      "id": "TIP1",
+      "part": 48,
+      "name": "The industry pack: a versioned, validated data format like the country packs, with the registry of words and the registry of sections other parts add to, the check of a pack, three packs (vehicles, boats, services without units) and the check that refuses an industry's word outside a pack (B: 04.02)",
+      "needs": [],
+      "steps_estimate": 14,
+      "branch": "claude/final-build-tip1",
+      "priority": 4
+    },
+    {
+      "id": "TIP8",
+      "part": 48,
+      "name": "Module layers: a workspace has one base, one pinned layer per module and per pack; composing words, choices and optional parts when a layer is read; one plan for adding, upgrading and choosing layers; roles of a module that never give more than the acting person may; no rollback that hides data",
+      "needs": [
+        "TIP1"
+      ],
+      "steps_estimate": 19,
+      "branch": "claude/final-build-tip8",
+      "priority": 4
+    },
+    {
+      "id": "TIP9",
+      "part": 48,
+      "name": "The pure rules of a unit (@erp/units): states and moves, identifiers and their check digits, holdings, readings, cost kinds and the margin, with the types parts 49 to 57 compile against",
+      "needs": [],
+      "steps_estimate": 8,
+      "branch": "claude/final-build-tip9",
+      "priority": 4
+    },
+    {
+      "id": "TIP10",
+      "part": 48,
+      "name": "The code reader of @erp/ui: square and bar codes by camera, typing or a hand scanner, for units, storage and checklists (B: 17.06)",
+      "needs": [],
+      "steps_estimate": 6,
+      "branch": "claude/final-build-tip10",
+      "priority": 4
+    },
+    {
+      "id": "TIP14",
+      "part": 48,
+      "name": "Panels a module adds to a record's page without changing it, and the list of what is locked for the menu",
+      "needs": [],
+      "steps_estimate": 5,
+      "branch": "claude/final-build-tip14",
+      "priority": 4
+    },
+    {
+      "id": "TIP2",
+      "part": 48,
+      "name": "The unit record on the server: typed table, several identifiers, ownership periods, life cycle, readings and moves between branches, intake by hand or another module, existing stock from an old system, its module layer with roles and pages (B: 03.02, 04.01, 04.05, 04.07)",
+      "needs": [
+        "TIP8",
+        "TIP9",
+        "T15D"
+      ],
+      "steps_estimate": 19,
+      "branch": "claude/final-build-tip2",
+      "priority": 4
+    },
+    {
+      "id": "TIP11",
+      "part": 48,
+      "name": "The industry's words in every built-in text: app, e-mails, notices, PDFs, portal, website, and in what the AI writes",
+      "needs": [
+        "TIP8"
+      ],
+      "steps_estimate": 11,
+      "branch": "claude/final-build-tip11",
+      "priority": 4
+    },
+    {
+      "id": "TIP12",
+      "part": 48,
+      "name": "The unit's screens: list with picture cards, intake, the unit's page, moving states and branches (B: 04.05, 04.06)",
+      "needs": [
+        "TIP2",
+        "TIP11",
+        "TIP14",
+        "TUI01"
+      ],
+      "steps_estimate": 13,
+      "branch": "claude/final-build-tip12",
+      "priority": 4
+    },
+    {
+      "id": "TIP3",
+      "part": 48,
+      "name": "Costs and prices of one unit with its margin and sales periods, its equipment by paste, set or source, with their screens (B: 04.08, 04.09)",
+      "needs": [
+        "TIP2",
+        "TIP14"
+      ],
+      "steps_estimate": 18,
+      "branch": "claude/final-build-tip3",
+      "priority": 4
+    },
+    {
+      "id": "TIP13",
+      "part": 48,
+      "name": "Staff make and change industry packs in the admin app: words, classes, fields, sections, preview, publishing and rollout (B: 04.02)",
+      "needs": [
+        "TIP8"
+      ],
+      "steps_estimate": 11,
+      "branch": "claude/final-build-tip13",
+      "priority": 4
+    },
+    {
+      "id": "TIP4",
+      "part": 48,
+      "name": "Choosing a company's industry and changing it later with existing data kept, a preview of what changes and a way back, proven with three different packs, one of them for a company without units, with its screens",
+      "needs": [
+        "TIP2",
+        "TIP11"
+      ],
+      "steps_estimate": 15,
+      "branch": "claude/final-build-tip4",
+      "priority": 4
+    },
+    {
+      "id": "TIP5",
+      "part": 48,
+      "name": "Staff create a signup link for one template: whoever signs up through it gets a workspace with industry, modules, plan and offer already configured, with the link's public page",
+      "needs": [
+        "TIP4",
+        "TOF1"
+      ],
+      "steps_estimate": 10,
+      "branch": "claude/final-build-tip5",
+      "priority": 4
+    },
+    {
+      "id": "TIP6",
+      "part": 48,
+      "name": "Working with units on a phone: scanning, reading labels and papers by camera into the fields of the class with a person's check, ordering pictures (B: 04.10, 17.06)",
+      "needs": [
+        "TIP10",
+        "TIP12",
+        "TIMPU3"
+      ],
+      "steps_estimate": 9,
+      "branch": "claude/final-build-tip6",
+      "priority": 4
+    },
+    {
+      "id": "TIP7",
+      "part": 48,
+      "name": "Suppliers chosen by the industry pack, each with a stand-in: official registers and data suppliers, risk checks that hold a unit until a decision, the trade's own systems, a connection per branch, with their screens (B: 03.04, 03.05, 03.08, 04.03, 04.04)",
+      "needs": [
+        "TIP2",
+        "TIP14"
+      ],
+      "steps_estimate": 16,
+      "branch": "claude/final-build-tip7",
+      "priority": 4
+    }
+  ]
 }
