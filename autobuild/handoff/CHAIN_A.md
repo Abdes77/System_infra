@@ -42,3 +42,15 @@ A track is continued on a copy of its branch by its own session's rules: `node a
 Ready and in the lane (nobody else lands them, order 36): 182 (design of part 48), 185 (T13B, its merge of main is local only), 180 (T11F), 186 (repairs 4), 187 (TAB1). Being built: repairs 5, `claude/final-build-repairs-6-a` (local until reviewed).
 
 Waiting for something: TS7C (TS6B), TEVL2 (TINB4), TS9C (TS9B), TS6E (TS6B, TS6D), TS10S (TS10B). TINB4's three screens wait for TUI17 and TUI01.
+
+## The keeper's list while chain A is away (chain C keeps main and CI, order 262)
+
+Next in this order; every line has its details in `autobuild/FINDINGS.md`:
+
+1. **Connector sign-in** (orders 229, 230, TADH-F8; after 184 is in main; Fable review; before any customer signs in with a real vendor): an expired secret of ours must not fail every customer's connection for good; granted scopes compared with the asked ones; `google_calendar` without `revokeUrl`.
+2. **Stripe decimals in the staff's service credits** (order 224 point 2; the shared table `stripe-decimals.ts` once it is in main).
+3. **K1**: a reading in which every table is empty on both sides still passes; five isolation files compare with readers of their own (Fable review of batch 5).
+4. **KINB1** red on main alone ("still busy after 200 passes"), `kpi:k1:selftest` over its 300 s (a file list for the leak `policy`), the acceptance budget exactly full (12,600 s).
+5. **The isolation world books the next half hour** (red when a run crosses :00 or :30); `staff-roles` over 30 s; no type check reads the server's tests.
+
+In main or named as open: the guard of protected files (`ab.mjs`) and the guard of `fingerprint` are in pull request 188 with the repair of main's red sign-in test. Conditions that hold until their repair is in main: `sites.core` off (tenant migrations 3811 to 3814 together), `experiments.core` off (until TAB2), `intake.documents` off, no hosted release before `OPS_S3_BUCKET` exists once 180 is in main.
