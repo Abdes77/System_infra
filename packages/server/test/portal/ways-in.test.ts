@@ -462,6 +462,71 @@ afterAll(async () => {
   for (const id of made) await purgeTenant(id);
 });
 
+describe('what a write of a portal user starts', () => {
+  const runsOf = (recordId: string) =>
+    tsql<{ workflow_id: string; status: string; principal_kind: string; error_code: string }>(
+      `select workflow_id::text as workflow_id, status, principal_kind, error_code
+         from tenant.workflow_runs where tenant_id = $1::uuid and record_id = $2::uuid
+        order by workflow_id`,
+      [recordId],
+    );
+  const told = async () =>
+    (
+      await tsql<{ user_id: string; kind: string }>(
+        'select user_id::text as user_id, kind from tenant.notifications where tenant_id = $1::uuid',
+      )
+    ).map((n) => `${n.kind} ${n.user_id}`);
+  const runJobs = () => runJobsUntilIdle({ tenantIds: [t.tenantId], maxPasses: 500 });
+  const done = (id: string, kind: string) => ({
+    workflow_id: id,
+    status: 'done',
+    principal_kind: kind,
+    error_code: null,
+  });
+
+  // First in the file, so that only the set-up's own jobs wait here: after the other cases of this tenant the
+  // backlog of all their writes took more than the 10 s of a hook on a slow machine.
+  beforeAll(async () => {
+    await runJobs();
+  });
+
+  it('a workflow that runs as the person who wrote does not start; one of a service role does its own', async () => {
+    const before = await told();
+    const order = await ok<Row>(as(ann, 'records.create', newOrder(ann)));
+    await runJobs();
+    expect(await runsOf(order.id)).toEqual([done(AS_BOT, 'role')]);
+    // Told: the member who is named and holds the role. Neither the portal user who is named too, nor
+    // anybody for the portal role.
+    const after = await told();
+    expect(after.filter((n) => n === `workflow.notify ${clerk.userId}`)).toHaveLength(
+      before.filter((n) => n === `workflow.notify ${clerk.userId}`).length + 1,
+    );
+    expect(after.join()).not.toContain(ann.portalUserId);
+
+    // The control: the same order made by a member starts all three.
+    const theirs = await byClerk<Row>('records.create', newOrder(ann));
+    await runJobs();
+    expect(await runsOf(theirs.id)).toEqual(
+      [done(AS_PERSON, 'user'), done(AS_PERSON_WHEN, 'user'), done(AS_BOT, 'role')].sort((x, y) =>
+        x.workflow_id < y.workflow_id ? -1 : 1,
+      ),
+    );
+  });
+
+  it('a comment on a record a portal user owns tells no portal user', async () => {
+    const order = await ok<Row>(as(ann, 'records.create', newOrder(ann)));
+    expect(order.ownerId).toBe(ann.portalUserId);
+    const comment = { typeId: ORDER, recordId: order.id, body: 'For the office only' };
+    await byClerk('comments.create', comment);
+    await runJobs();
+    expect((await told()).filter((n) => n.startsWith('comment.'))).toEqual([]);
+    for (const procedure of ['comments.create', 'comments.list']) {
+      const res = await callAs(app, { host, cookie: ann.cookie }, procedure, comment);
+      expect(res.status, procedure).toBe(404);
+    }
+  });
+});
+
 describe('a portal user who changes while their request runs', () => {
   /** A user of Ann's company with an order, and a request of theirs that has begun. */
   const started = async () => {
@@ -987,70 +1052,6 @@ describe('a field hidden from a portal user behind a rule on their own record (T
         expect(res).toEqual(await create(d, { price }));
       }
       expect((await ok<Row>(send(d, id, 1, { note: 'One' }))).version).toBe(2);
-    }
-  });
-});
-
-describe('what a write of a portal user starts', () => {
-  const runsOf = (recordId: string) =>
-    tsql<{ workflow_id: string; status: string; principal_kind: string; error_code: string }>(
-      `select workflow_id::text as workflow_id, status, principal_kind, error_code
-         from tenant.workflow_runs where tenant_id = $1::uuid and record_id = $2::uuid
-        order by workflow_id`,
-      [recordId],
-    );
-  const told = async () =>
-    (
-      await tsql<{ user_id: string; kind: string }>(
-        'select user_id::text as user_id, kind from tenant.notifications where tenant_id = $1::uuid',
-      )
-    ).map((n) => `${n.kind} ${n.user_id}`);
-  const runJobs = () => runJobsUntilIdle({ tenantIds: [t.tenantId], maxPasses: 500 });
-  const done = (id: string, kind: string) => ({
-    workflow_id: id,
-    status: 'done',
-    principal_kind: kind,
-    error_code: null,
-  });
-
-  // What the cases above left to do is no part of a case here: the harness starts and works it off.
-  beforeAll(async () => {
-    await runJobs();
-  });
-
-  it('a workflow that runs as the person who wrote does not start; one of a service role does its own', async () => {
-    const before = await told();
-    const order = await ok<Row>(as(ann, 'records.create', newOrder(ann)));
-    await runJobs();
-    expect(await runsOf(order.id)).toEqual([done(AS_BOT, 'role')]);
-    // Told: the member who is named and holds the role. Neither the portal user who is named too, nor
-    // anybody for the portal role.
-    const after = await told();
-    expect(after.filter((n) => n === `workflow.notify ${clerk.userId}`)).toHaveLength(
-      before.filter((n) => n === `workflow.notify ${clerk.userId}`).length + 1,
-    );
-    expect(after.join()).not.toContain(ann.portalUserId);
-
-    // The control: the same order made by a member starts all three.
-    const theirs = await byClerk<Row>('records.create', newOrder(ann));
-    await runJobs();
-    expect(await runsOf(theirs.id)).toEqual(
-      [done(AS_PERSON, 'user'), done(AS_PERSON_WHEN, 'user'), done(AS_BOT, 'role')].sort((x, y) =>
-        x.workflow_id < y.workflow_id ? -1 : 1,
-      ),
-    );
-  });
-
-  it('a comment on a record a portal user owns tells no portal user', async () => {
-    const order = await ok<Row>(as(ann, 'records.create', newOrder(ann)));
-    expect(order.ownerId).toBe(ann.portalUserId);
-    const comment = { typeId: ORDER, recordId: order.id, body: 'For the office only' };
-    await byClerk('comments.create', comment);
-    await runJobs();
-    expect((await told()).filter((n) => n.startsWith('comment.'))).toEqual([]);
-    for (const procedure of ['comments.create', 'comments.list']) {
-      const res = await callAs(app, { host, cookie: ann.cookie }, procedure, comment);
-      expect(res.status, procedure).toBe(404);
     }
   });
 });
