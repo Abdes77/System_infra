@@ -148,7 +148,8 @@ describe('the classification of the contract', () => {
       money.rates.list money.rates.table access.explain audit.list ai.conversationList
       ai.conversationGet money.packs.list
       money.packs.status money.packs.defaults
-      intake.projects.list intake.projects.get intake.runs.get intake.tables.get`.split(/\s+/);
+      intake.projects.list intake.projects.get intake.runs.get intake.tables.get
+      intake.plan.get`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [

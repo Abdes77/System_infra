@@ -514,6 +514,41 @@ describe('a collect of several tables', () => {
     expect(await next('c.xlsx')).toBe('S');
   });
 
+  it('of equally near ones: the table of its own name, before an older one that was numbered', async () => {
+    const at = await reading();
+    const given = { projectId: at.projectId, name: 'book.xlsx', bytes: bytesOf('a'), limits: {} };
+    const files: string[] = [];
+    for (let n = 0; n < 3; n++) files.push((await addSource(db, actor(), given)).sourceId);
+    // The sheets in this order, with the same columns: `Orders_2` is the older table.
+    const sheets = ['Orders_2', 'Orders'].map((name) => ({ name, columns: COLUMNS }));
+    for (const [i, { name }] of sheets.entries()) {
+      const taken = takenAt(
+        sheets,
+        i,
+        sheets.slice(0, i).map((sheet) => sheet.name),
+      );
+      const from = { taken, sourceId: files[0], bySignature: true };
+      expect((await begin(at, name, from)).objectKey).toBe(name);
+    }
+    await page(at, 'Orders', [['1', 'Ada']]);
+    const two = [
+      ['2', 'Bob'],
+      ['3', 'Cy'],
+    ];
+    await page(at, 'Orders_2', two);
+    const again = async (name: string, columns: string[], sourceId = files[1]) => {
+      const { replaced } = await db.read((tx) =>
+        replacedBy(tx, at.projectId, [{ name, columns }], [], sourceId),
+      );
+      const from = { columns, bySignature: true, sourceId, empty: false };
+      return [(await begin(at, name, from)).objectKey, replaced[0]?.rows];
+    };
+    // From a later file of the same name; at last with one column more.
+    expect(await again('Orders', COLUMNS)).toEqual(['Orders', 1]);
+    expect(await again('Orders_2', COLUMNS)).toEqual(['Orders_2', 2]);
+    expect(await again('Orders', [...COLUMNS, 'City'], files[2])).toEqual(['Orders', 1]);
+  });
+
   it('names at most 200 replaced tables and counts all, each once, also after the run ended', async () => {
     const at = await reading();
     for (const name of ['one', 'two', 'three']) {

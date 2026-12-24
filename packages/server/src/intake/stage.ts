@@ -168,9 +168,12 @@ function holdsHalf(columns: readonly string[], old: readonly string[]): boolean 
   return 2 * shared >= old.length;
 }
 
-/** Of several tables that could be the one: from the nearest file, then the oldest. */
-const nearest = (tables: readonly Known[]): Known | undefined =>
-  tables.toSorted((a, b) => b.near - a.near || a.objectNo - b.objectNo)[0];
+/** Of several tables that could be `key`: from the nearest file, then that key itself, then the oldest. */
+const nearest = (tables: readonly Known[], key: string): Known | undefined =>
+  tables.toSorted(
+    (a, b) =>
+      b.near - a.near || Number(b.key === key) - Number(a.key === key) || a.objectNo - b.objectNo,
+  )[0];
 
 interface Sought {
   key: string;
@@ -197,8 +200,9 @@ interface Found {
  * 2. one from a file of the same name, when the new table has at least half of its columns;
  * 3. for a name the project does not know, the one table with the same columns, whatever its name;
  * 4. none: a new table, under its name or the next number that is free.
- * Of several the one from the same file wins, then from a file of the same name, then the oldest.
- * So a table that was begun is found again when its reading was cut before that was noted.
+ * Of several the one from the same file wins, then from a file of the same name, then the one whose
+ * key is the name itself, then the oldest. So a table that was begun is found again when its reading
+ * was cut before that was noted.
  */
 function placeOf(all: readonly Known[], table: Sought): Found {
   const taken = new Set(table.taken.map(keyOf));
@@ -231,10 +235,11 @@ function placeOf(all: readonly Known[], table: Sought): Found {
     isNumbered,
   });
   const hasColumns = ({ signature }: Known) => signature === table.signature;
-  const same = nearest(alike.filter(hasColumns));
+  const same = nearest(alike.filter(hasColumns), table.key);
   if (same) return found(same, 'signature', same.key !== table.key);
   const corrected = nearest(
     alike.filter(({ columns }) => columns !== null && holdsHalf(table.columns, columns)),
+    table.key,
   );
   if (corrected) return found(corrected, 'file_name', corrected.key !== table.key);
   if (!at(table.key)) {

@@ -69,6 +69,33 @@ export const procedures: ProcedureInputs = {
     (t) => ({ projectId: t.intakeProjectId, object: t.intakeObjectKey, rows: 5 }),
     PROJECT,
   ),
+  'intake.plan.get': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
+  // The seeded project has no plan; the seeded table has the column `Name`.
+  'intake.plan.save': entry(
+    (t) => ({
+      projectId: t.intakeProjectId,
+      expectedVersion: 0,
+      plan: {
+        version: 1,
+        objects: [
+          {
+            source: t.intakeObjectKey,
+            target: { typeKey: 'x_item' },
+            match: { by: 'link' },
+            fields: [
+              {
+                to: { fieldKey: 'x_name' },
+                from: { column: 'Name' },
+                transform: { kind: 'text' },
+                onError: 'skip_value',
+              },
+            ],
+          },
+        ],
+      },
+    }),
+    PROJECT,
+  ),
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };

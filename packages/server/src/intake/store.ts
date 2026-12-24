@@ -18,6 +18,7 @@ import { type IntakeLimits, intakeLimitsOf } from '@erp/config';
 import {
   type Actor,
   commitChange,
+  type Json,
   type JsonObject,
   type OutboxEvent,
   type Row,
@@ -28,7 +29,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { Cell, ColumnProfile } from '@erp/intake';
+import type { Cell, ColumnProfile, IntakePlan, OpenItem, PlanField } from '@erp/intake';
 import { jobEvent } from '@erp/jobs';
 import { isCurrency, isTimeZone } from '@erp/money';
 import { NotFoundError } from '@erp/records';
@@ -1385,4 +1386,186 @@ export async function listProjects(
         ? Buffer.from(`${last.touched_us}.${last.id}`, 'latin1').toString('base64url')
         : null,
   };
+}
+
+// ---------- the plan (sections 4.3 and 5.2) ----------
+
+/** The plan of a project with what it is held against. */
+export interface PlanState {
+  project: IntakeProject;
+  /** As it was saved; null before the first. */
+  plan: IntakePlan | null;
+  /** What the proposal left open and nobody has settled since. */
+  open: OpenItem[];
+  /** What the model was not asked about yet, in a form only its own side knows; `[]`: done. */
+  toAsk: Json[];
+  hasActiveRun: boolean;
+  /** The tables that can be imported, in the order they were found. */
+  ready: { key: string; columns: string[] }[];
+}
+
+type PlanRow = {
+  plan: IntakePlan | null;
+  open: OpenItem[];
+  to_ask: Json[];
+};
+const PLAN_COLUMNS = 'plan, plan_open as open, plan_to_ask as to_ask';
+
+/** The formats by which `plan` reads the column as a date. */
+const dateFormats = (plan: IntakePlan | null, table: string, column: string): string[] =>
+  fieldsOf(plan, table).flatMap(({ from, transform }) =>
+    'format' in transform && readsColumn(from, column) ? [transform.format] : [],
+  );
+const fieldsOf = (plan: IntakePlan | null, table: string): PlanField[] =>
+  plan?.objects.find(({ source }) => source === table)?.fields ?? [];
+const readsColumn = (from: PlanField['from'], column: string): boolean =>
+  'column' in from ? from.column === column : 'columns' in from && from.columns.includes(column);
+
+/**
+ * Of what was open, what `plan` leaves open, when it takes the place of `before`:
+ * - a table without a type, until the plan has the table;
+ * - a column without a place, until the plan uses it in its table;
+ * - the order of day and month, as long as the plan reads the column by the format it had.
+ * A question about a table or column the project does not hold any more is none.
+ */
+export function stillOpen(
+  open: readonly OpenItem[],
+  plan: IntakePlan | null,
+  before: IntakePlan | null,
+  tables: readonly { key: string; columns: readonly string[] }[],
+): OpenItem[] {
+  const columnsOf = new Map(tables.map(({ key, columns }) => [key, new Set(columns)]));
+  return open.filter((item) => {
+    const { table } = item;
+    const columns = columnsOf.get(table);
+    if (!columns) return false;
+    if (item.kind === 'type_unknown') {
+      return !plan?.objects.some(({ source }) => source === table);
+    }
+    const { column } = item;
+    if (!columns.has(column)) return false;
+    if (item.kind === 'date_order') {
+      const had = dateFormats(before, table, column);
+      return dateFormats(plan, table, column).some((format) => had.includes(format));
+    }
+    const sourceId = plan?.objects.find(({ source }) => source === table)?.sourceId;
+    return !(
+      sourceId === column ||
+      fieldsOf(plan, table).some(
+        ({ from, transform }) =>
+          readsColumn(from, column) ||
+          (transform.kind === 'money' &&
+            'column' in transform.currency &&
+            transform.currency.column === column),
+      )
+    );
+  });
+}
+
+const tablesOf = (
+  tx: TenantReadTx | TenantWriteTx,
+  projectId: string,
+): Promise<{ key: string; columns: string[]; state: IntakeObject['state'] }[]> =>
+  tx.query(
+    `select object_key as key, columns, state from tenant.intake_objects
+      where tenant_id = $1::uuid and project_id = $2::uuid order by object_no`,
+    [tx.tenantId, projectId],
+  );
+
+const planRowOf = async (tx: TenantReadTx | TenantWriteTx, projectId: string): Promise<PlanRow> => {
+  const [row] = await tx.query<PlanRow>(
+    `select ${PLAN_COLUMNS} from tenant.intake_projects
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [tx.tenantId, projectId],
+  );
+  if (!row) throw new NotFoundError();
+  return row;
+};
+
+/** The plan of a project of `userId`. */
+export async function ownPlan(db: TenantDb, userId: string, projectId: string): Promise<PlanState> {
+  return db.read(async (tx) => {
+    const project = await projectOfOwner(tx, userId, projectId, '');
+    const { plan, open, to_ask } = await planRowOf(tx, project.id);
+    const tables = await tablesOf(tx, project.id);
+    return {
+      project,
+      plan,
+      open: stillOpen(open, plan, plan, tables),
+      toAsk: to_ask,
+      hasActiveRun: (await activeRunOf(tx, project.id)) !== null,
+      ready: tables
+        .filter(({ state }) => state === 'ready')
+        .map(({ key, columns }) => ({ key, columns })),
+    };
+  });
+}
+
+/**
+ * Refuses to put a plan in the place of the one with the version `expectedVersion`: in a project
+ * that is not open, while a run is active (`run_active`), and when it is not that version any more
+ * (`version`).
+ */
+export function refusePlanChange(
+  { project, hasActiveRun }: Pick<PlanState, 'project' | 'hasActiveRun'>,
+  expectedVersion: number,
+): void {
+  refuseUnlessOpen(project);
+  if (hasActiveRun) throw new IntakeConflictError('run_active');
+  if (project.planVersion !== expectedVersion) throw new IntakeConflictError('version');
+}
+
+/**
+ * Saves a plan and answers its version: only in the place of the version `expectedVersion`, and
+ * only into a project of the actor's person (an actor without one, a job, into any of the
+ * tenant). **The plan is not judged here**: a caller saves what `checkPlan` found no error in. A
+ * preview counts no more.
+ *
+ * `open`, when it is left out, is what the plan leaves of the questions there were; `toAsk`, when it
+ * is left out, stays as it is, and is emptied when nothing is open any more.
+ */
+export async function savePlan(
+  db: TenantDb,
+  actor: Actor,
+  input: {
+    projectId: string;
+    expectedVersion: number;
+    plan: IntakePlan;
+    open?: readonly OpenItem[];
+    toAsk?: readonly Json[];
+  },
+): Promise<number> {
+  const { plan, expectedVersion } = input;
+  const userId = actor.userId ?? (await projectOwner(db, input.projectId));
+  const seen = await ownProject(db, userId, input.projectId);
+  return commitChange(db, {
+    ...change(actor, 'plan.save', 'project', seen.id),
+    authorize: async () => {},
+    apply: async (tx) => {
+      const project = await ownProjectForUpdate(tx, userId, seen.id);
+      const hasActiveRun = (await activeRunOf(tx, project.id)) !== null;
+      refusePlanChange({ project, hasActiveRun }, expectedVersion);
+      const was = await planRowOf(tx, project.id);
+      const open =
+        input.open ?? stillOpen(was.open, plan, was.plan, await tablesOf(tx, project.id));
+      const toAsk = input.toAsk ?? (open.length === 0 ? [] : was.to_ask);
+      await tx.query(
+        `update tenant.intake_projects
+            set plan = $3::jsonb, plan_open = $4::jsonb, plan_to_ask = $5::jsonb,
+                plan_version = plan_version + 1, preview_run_id = null, touched_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [
+          tx.tenantId,
+          project.id,
+          JSON.stringify(plan),
+          JSON.stringify(open),
+          JSON.stringify(toAsk),
+        ],
+      );
+      return project.planVersion + 1;
+    },
+    // Numbers only: a plan holds texts of the customer's file.
+    audit: (planVersion) => ({ projectId: seen.id, planVersion }),
+    events: () => [projectChanged(seen.id)],
+  });
 }

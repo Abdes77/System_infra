@@ -1,0 +1,95 @@
+// `intake.plan.*`: which column goes where (docs/design/part-40-core.md sections 4.3 and 5.2;
+// autobuild/SPEC.md Q40.107). The plan, the targets and what is open have the forms of `@erp/intake`,
+// imported as types only, so that the package's code stays out of the client's bundle; here stands
+// their outer form, and the server judges the inside. The answers hold names of the customer's source
+// and texts of its cells: only the person who made the project gets them.
+import type { IntakePlan, OpenItem, PlanIssueCode, PlanObject, TargetType } from '@erp/intake';
+import { z } from 'zod';
+import { procedure } from '../../meta.ts';
+import { member } from './projects.ts';
+
+/** The most tables of a plan. */
+export const INTAKE_PLAN_OBJECTS_MAX = 50;
+
+const planSchema = z.looseObject({
+  version: z.literal(1),
+  objects: z.array(z.unknown()).max(INTAKE_PLAN_OBJECTS_MAX),
+}) as unknown as z.ZodType<IntakePlan>;
+
+/**
+ * What is wrong with a plan. `path` is made of the plan's own members and of numbers
+ * (`objects.0.fields.2.from.column`); an entry of a map of choices is named by its number, never by
+ * its text. A plan with one of level `error` is not saved. The codes are those of `@erp/intake` and
+ * - `invalid_shape`: not a plan at all, with a member it does not know, or a text that cannot be kept;
+ * - `reference_type_mismatch`: the table referred to becomes another type than the field takes;
+ * - `match_by_field_not_ready`: records are found by their link alone as yet.
+ */
+export interface IntakePlanIssue {
+  path: string;
+  code: PlanIssueCode | 'invalid_shape' | 'reference_type_mismatch' | 'match_by_field_not_ready';
+  level: 'error' | 'warning';
+}
+const issueSchema = z.object({
+  path: z.string(),
+  code: z.string(),
+  level: z.enum(['error', 'warning']),
+}) as unknown as z.ZodType<IntakePlanIssue>;
+
+const targetSchema = z.looseObject({
+  key: z.string(),
+  labels: z.array(z.string()),
+  fields: z.array(z.looseObject({ key: z.string(), type: z.string() })),
+}) as unknown as z.ZodType<TargetType>;
+
+const openSchema = z.looseObject({
+  kind: z.string(),
+  table: z.string(),
+}) as unknown as z.ZodType<OpenItem>;
+
+const count = z.number().int();
+export const intakePlanOutputSchema = z.object({
+  /** Null until one is proposed or saved. */
+  plan: planSchema.nullable(),
+  /** 0 before the first plan; one more with every save. */
+  planVersion: count,
+  /**
+   * Every table that can be imported, with the type the plan gives it, also when nothing is open;
+   * null for one the plan says nothing of.
+   */
+  tables: z.array(
+    z.object({
+      table: z.string(),
+      target: (z.looseObject({}) as unknown as z.ZodType<PlanObject['target']>).nullable(),
+    }),
+  ),
+  /** What the proposal could not settle and nobody has settled since. */
+  open: z.array(openSchema),
+  /** What the model was not asked about yet, only to be told whether there is any; empty: done. */
+  stillToAsk: z.array(z.unknown()),
+  /** The plan against the tables and the rights of now; none without a plan. */
+  issues: z.array(issueSchema),
+  /**
+   * The record types the person may import into and their fields, `writable: false` for one that
+   * cannot be filled. What is not here cannot be named by a plan.
+   */
+  targets: z.array(targetSchema),
+  /** How many types, fields and options the plan names that do not exist yet. */
+  needs: z.object({ types: count, fields: count, options: count }),
+});
+
+const byProject = z.object({ projectId: z.string() });
+
+export const plan = {
+  get: procedure({ ...member, effect: 'read' })
+    .input(byProject)
+    .output(intakePlanOutputSchema),
+  /**
+   * Saves a plan in the place of the one with the version `expectedVersion`; a preview made before
+   * counts no more. `CONFLICT`: `project_closed`, `project_removing`, `run_active` while a run of the
+   * project is queued, running or paused, `version` when another plan was saved meanwhile.
+   * `VALIDATION`: every issue of level `error`, and nothing is saved.
+   */
+  save: procedure({ ...member, effect: 'change' })
+    .input(byProject.extend({ expectedVersion: count.min(0), plan: planSchema }))
+    .output(intakePlanOutputSchema),
+};

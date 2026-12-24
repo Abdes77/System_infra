@@ -574,6 +574,22 @@ describe('the other kinds', () => {
     expect(await usesOf(db, conn)).toEqual([{ kind: 'inbox', count: 2 }]);
   });
 
+  it('TIMPS1 counts every import project that reads through it, a closed one too', async () => {
+    const conn = newId();
+    const db = await workspace();
+    await plant(db, (tx) =>
+      tx.query(
+        `insert into tenant.intake_projects
+           (tenant_id, id, name, owner_user_id, source_kind, connection_id, state)
+         values ($1::uuid, $2::uuid, 'Planted', $5::uuid, 'connector', $6::uuid, 'open'),
+                ($1::uuid, $3::uuid, 'Planted', $5::uuid, 'connector', $6::uuid, 'closed'),
+                ($1::uuid, $4::uuid, 'Planted', $5::uuid, 'files', null, 'open')`,
+        [tx.tenantId, newId(), newId(), newId(), newId(), conn],
+      ),
+    );
+    expect(await usesOf(db, conn)).toEqual([{ kind: 'intake_project', count: 2 }]);
+  });
+
   it('U-12 answers nothing for a connection nothing uses, without a configuration too', async () => {
     const db = await workspace([using(newId())]);
     await addChannel(db, newId());

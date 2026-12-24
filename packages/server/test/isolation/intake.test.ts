@@ -10,6 +10,7 @@
 //   mark.ts              8 and 9, which writes start a workflow
 //   settle.ts            8 at the end of a run: which rows of the ledger count as written
 //   staging.ts           11, what is never read into staging; 1 at a staged table
+//   plan.ts              3, a plan that names something hidden
 //
 // `BUILT` mounts the files whose part of the import is built: the step that builds a part adds its
 // import and its entry. With INTAKE_CASES=all every file is mounted, and the cases of what is not
@@ -28,6 +29,7 @@ import { useLocalStore } from '../files/support.ts';
 import { cases as collect } from './intake-cases/collect.ts';
 import { cases as everyProcedure } from './intake-cases/every-procedure.ts';
 import { cases as mark } from './intake-cases/mark.ts';
+import { cases as plan } from './intake-cases/plan.ts';
 import { cases as projects } from './intake-cases/projects.ts';
 import { cases as settle } from './intake-cases/settle.ts';
 import { cases as staging } from './intake-cases/staging.ts';
@@ -89,6 +91,7 @@ const BUILT: Record<string, Cases> = {
   mark,
   settle,
   staging,
+  plan,
 };
 
 /** The files mounted: the built ones, or with INTAKE_CASES=all every file of the folder. */

@@ -420,3 +420,4 @@ defineConnectionUse(configUse('data_source', dataSourceNames));
 defineConnectionUse(tableUse('import_schedule', 'import_schedules'));
 defineConnectionUse(tableUse('schedule', 'schedule_calendly'));
 defineConnectionUse(tableUse('inbox', 'inbox_channels'));
+defineConnectionUse(tableUse('intake_project', 'intake_projects'));
