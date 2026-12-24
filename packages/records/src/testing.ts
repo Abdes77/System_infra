@@ -98,28 +98,28 @@ export async function recordTablesOf(db: TenantDb): Promise<{ records: string; i
   return db.read(async () => ({ records: jsonRecordTable(), index: indexTableOf() }));
 }
 
-/**
- * records.md §7.2: writes one row as it is given, without the store, to the table of the tenant's
- * storage state. With `SAMPLE_FORCE_INDEXED=1` and no `opts.schema` (so a sample type, every field
- * flagged `indexed`), the same `commitChange` also writes the row's index entries of the
- * supported fields, as the store's write path does (none for a deleted row), and their state rows
- * with `ready` true, so the frozen read suites run through the index (records.md, Deviations
- * §7.2).
- */
-export async function insertRawRecord(
-  db: TenantDb,
-  typeId: string,
-  values: Values,
-  opts: RawRecordOptions = {},
-): Promise<RecordRow> {
-  const forceIndexed = process.env.SAMPLE_FORCE_INDEXED === '1' && opts.schema === undefined;
-  const schema = opts.schema ?? sampleSchema();
+/** The type `typeId` of `schema`, which a raw row is written with. */
+function rawTypeOf(typeId: string, schema: SchemaView): RecordTypeDef {
   const type = schema.types.find((t) => t.id === typeId);
   if (!type) throw new Error(`insertRawRecord: no record type ${typeId}`);
+  return type;
+}
+
+/**
+ * One raw row as it is given: what the helpers answer, and its columns with their placeholders;
+ * its parameters are added to `params`.
+ */
+function rawRow(
+  db: TenantDb,
+  type: RecordTypeDef,
+  values: Values,
+  opts: RawRecordOptions,
+  params: unknown[],
+): { row: RecordRow; columns: string[]; marks: string[] } {
   const createdAt = stamp(opts.createdAt ?? new Date().toISOString());
   const row: RecordRow = {
     id: opts.id ?? newId(),
-    typeId,
+    typeId: type.id,
     ownerId: opts.ownerId ?? null,
     createdAt,
     createdBy: opts.createdBy ?? null,
@@ -133,7 +133,6 @@ export async function insertRawRecord(
   const fieldById = new Map(type.fields.map((f) => [f.id, f]));
   const columns: string[] = [];
   const marks: string[] = [];
-  const params: unknown[] = [];
   const add = (column: string, cast: string, value: unknown) => {
     params.push(value);
     columns.push(column);
@@ -141,7 +140,7 @@ export async function insertRawRecord(
   };
   add('tenant_id', '::uuid', db.tenantId);
   add('id', '::uuid', row.id);
-  add('type_id', '::uuid', typeId);
+  add('type_id', '::uuid', type.id);
   add('owner_id', '::uuid', row.ownerId);
   add('created_at', '::timestamptz', row.createdAt);
   add('created_by', '::uuid', row.createdBy);
@@ -175,6 +174,27 @@ export async function insertRawRecord(
     if (!type.table || !NAME_RE.test(type.table)) throw new Error('insertRawRecord: bad table');
     add('extra', '::jsonb', json(inJson));
   }
+  return { row, columns, marks };
+}
+
+/**
+ * records.md §7.2: writes one row as it is given, without the store, to the table of the tenant's
+ * storage state. With `SAMPLE_FORCE_INDEXED=1` and no `opts.schema` (so a sample type, every field
+ * flagged `indexed`), the same `commitChange` also writes the row's index entries of the
+ * supported fields, as the store's write path does (none for a deleted row), and their state rows
+ * with `ready` true, so the frozen read suites run through the index (records.md, Deviations
+ * §7.2).
+ */
+export async function insertRawRecord(
+  db: TenantDb,
+  typeId: string,
+  values: Values,
+  opts: RawRecordOptions = {},
+): Promise<RecordRow> {
+  const forceIndexed = process.env.SAMPLE_FORCE_INDEXED === '1' && opts.schema === undefined;
+  const type = rawTypeOf(typeId, opts.schema ?? sampleSchema());
+  const params: unknown[] = [];
+  const { row, columns, marks } = rawRow(db, type, values, opts, params);
 
   return commitChange(db, {
     actor: { userId: null, staffId: null, requestId: 'record.raw_insert' },
@@ -203,4 +223,62 @@ export async function insertRawRecord(
     audit: (r) => ({ typeId: r.typeId }),
     events: (r) => [{ topic: 'record.raw_inserted', payload: { typeId: r.typeId, id: r.id } }],
   });
+}
+
+/** How many rows one change of `insertRawRecords` writes. */
+const RAW_BATCH = 500;
+
+/**
+ * The rows `insertRawRecord` writes for the same items, answered in their order, for a test that
+ * needs many records to be there, not a write of each: one change per 500 rows, with one audit
+ * row and one event for all of them, and a statement per set of columns, instead of a whole
+ * transaction per row. It writes no index entries, so it refuses where `insertRawRecord` would
+ * write them (`SAMPLE_FORCE_INDEXED=1` and no `schema`).
+ */
+export async function insertRawRecords(
+  db: TenantDb,
+  typeId: string,
+  items: readonly { values: Values; opts?: Omit<RawRecordOptions, 'schema'> }[],
+  schema?: SchemaView,
+): Promise<RecordRow[]> {
+  if (process.env.SAMPLE_FORCE_INDEXED === '1' && schema === undefined) {
+    throw new Error(
+      'insertRawRecords: writes no index entries, SAMPLE_FORCE_INDEXED asks for them',
+    );
+  }
+  const type = rawTypeOf(typeId, schema ?? sampleSchema());
+  const out: RecordRow[] = [];
+  for (let start = 0; start < items.length; start += RAW_BATCH) {
+    // The columns of a row follow from its fields (a `json` type has the same ones for every row).
+    const statements = new Map<string, { columns: string[]; params: unknown[]; rows: string[] }>();
+    const batch: RecordRow[] = [];
+    for (const { values, opts = {} } of items.slice(start, start + RAW_BATCH)) {
+      const fields = type.storage === 'json' ? '' : Object.keys(values).join();
+      const statement = statements.get(fields) ?? { columns: [], params: [], rows: [] };
+      statements.set(fields, statement);
+      const { row, columns, marks } = rawRow(db, type, values, opts, statement.params);
+      statement.columns = columns;
+      statement.rows.push(`(${marks.join(', ')})`);
+      batch.push(row);
+    }
+    await commitChange(db, {
+      actor: { userId: null, staffId: null, requestId: 'record.raw_insert' },
+      action: 'record.raw_insert',
+      object: { kind: 'record_type', id: typeId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        // The table of the tenant's layout (records.md §7.2), named inside this transaction.
+        const table = tableOf(type);
+        for (const { columns, params, rows } of statements.values()) {
+          const into = `insert into ${table} (${columns.join(', ')})`;
+          await tx.query(`${into} values ${rows.join(', ')}`, params);
+        }
+      },
+      audit: () => ({ typeId, count: batch.length }),
+      events: () => [{ topic: 'record.raw_inserted', payload: { typeId, count: batch.length } }],
+    });
+    out.push(...batch);
+  }
+  return out;
 }

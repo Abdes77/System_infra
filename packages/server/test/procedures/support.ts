@@ -86,6 +86,27 @@ export interface Workspace {
   pin: Pin;
 }
 
+/** The version of the CRM template on the platform; the seed's answer, asked once per worker. */
+let seededVersion: Promise<number> | null = null;
+/**
+ * The template does not change while the tests run, and a version once published stays, so the
+ * workspaces of a worker pin the version of one seed instead of comparing the whole template again
+ * for each. A seed that fails is tried again by the next workspace.
+ */
+export function crmVersion(): Promise<number> {
+  if (!seededVersion) {
+    // Another test file may be seeding the same template at this moment: seedTemplate waits for it.
+    const seeding: Promise<number> = withConn('admin', 'platform', (conn) =>
+      seedTemplate(conn, seedActor, join(templatesDir, 'crm')),
+    ).then((seeded) => seeded.version);
+    seededVersion = seeding;
+    seeding.catch(() => {
+      if (seededVersion === seeding) seededVersion = null;
+    });
+  }
+  return seededVersion;
+}
+
 /**
  * A tenant provisioned on the seeded CRM template, with one member per role, on plan `plan`;
  * `extra` objects of the tenant's own are published with the role `limited`.
@@ -94,11 +115,7 @@ export async function crmWorkspace(
   plan = 'standard',
   extra: ConfigObject[] = [],
 ): Promise<Workspace> {
-  // Another test file may be seeding the same template at this moment: seedTemplate waits for it.
-  const seeded = await withConn('admin', 'platform', (conn) =>
-    seedTemplate(conn, seedActor, join(templatesDir, 'crm')),
-  );
-  const pin: Pin = { templateId: crm.id, version: seeded.version };
+  const pin: Pin = { templateId: crm.id, version: await crmVersion() };
   const emails = Object.fromEntries(
     [...ROLE_NAMES, 'mover'].map((r) => [r, `${unique(r)}@example.test`]),
   ) as Record<RoleName | 'mover', string>;
@@ -119,20 +136,24 @@ export async function crmWorkspace(
     limited: LIMITED_ROLE,
     mover: ROLE_IDS.viewer,
   };
-  const member = async (role: RoleName | 'mover'): Promise<Member> => {
-    const email = emails[role];
-    const userId = tenant.users[email] as string;
-    await setUserRoles(db, seedActor, userId, [roleOf[role]]);
-    return { role: role as RoleName, email, userId, session: await signInAs(email, tenant.host) };
-  };
-  const members = {} as Record<RoleName, Member>;
-  for (const role of ROLE_NAMES) members[role] = await member(role);
+  const userIdOf = (role: RoleName | 'mover') => tenant.users[emails[role]] as string;
+  const everyone = [...ROLE_NAMES, 'mover'] as const;
+  for (const role of everyone) await setUserRoles(db, seedActor, userIdOf(role), [roleOf[role]]);
+  // Five people sign in, each with their own address, code and session: side by side.
+  const member = async (role: RoleName | 'mover'): Promise<Member> => ({
+    role: role as RoleName,
+    email: emails[role],
+    userId: userIdOf(role),
+    session: await signInAs(emails[role], tenant.host),
+  });
+  const [mover, ...others] = await Promise.all([member('mover'), ...ROLE_NAMES.map(member)]);
+  const members = Object.fromEntries(others.map((m) => [m.role, m])) as Record<RoleName, Member>;
   return {
     tenantId: tenant.tenantId,
     host: tenant.host,
     db,
     members,
-    mover: await member('mover'),
+    mover,
     pin,
   };
 }

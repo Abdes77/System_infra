@@ -50,17 +50,9 @@ export function newTenantId(): string {
   return randomUUID();
 }
 
-/**
- * Runs `fn` on one dedicated connection as the given role. Statements are sent as they are,
- * with no implicit transaction; the connection is closed afterwards, which rolls back
- * whatever was left open.
- */
-export async function withConn<T>(
-  role: DbRole,
-  target: DbTarget,
-  fn: (conn: SqlRunner) => Promise<T>,
-): Promise<T> {
-  const sql = postgres(urlOf(role, target), {
+/** One connection to `url`, for a caller that sends its statements one after another. */
+function openConn(url: string) {
+  const sql = postgres(url, {
     max: 1,
     max_lifetime: null,
     onnotice: () => {},
@@ -76,11 +68,78 @@ export async function withConn<T>(
       return rows.map((row) => ({ ...row })) as unknown as R[];
     },
   };
+  return { conn, end: () => sql.end({ timeout: 5 }) };
+}
+
+/**
+ * Runs `fn` on one dedicated connection as the given role. Statements are sent as they are,
+ * with no implicit transaction; the connection is closed afterwards, which rolls back
+ * whatever was left open.
+ */
+export async function withConn<T>(
+  role: DbRole,
+  target: DbTarget,
+  fn: (conn: SqlRunner) => Promise<T>,
+): Promise<T> {
+  const { conn, end } = openConn(urlOf(role, target));
   try {
     return await fn(conn);
   } finally {
-    await sql.end({ timeout: 5 });
+    await end();
   }
+}
+
+/** How long a kept connection waits for its next use before it is closed, in ms. */
+const KEEP_MS = 200;
+/** The databases of a run; a scratch copy a test drops never has a connection waiting on it. */
+const RUN_DATABASE = /^erp_test(?:_platform|_tenant(?:_b)?)?$/;
+// Taken when the module loads: a test's fake timers neither hold nor count these.
+const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
+
+type Kept = ReturnType<typeof openConn> & { idle?: ReturnType<typeof setTimeout> };
+/** By URL (so by role and database): the connection that waits for its next use, at most one. */
+const kept = new Map<string, Kept>();
+
+/**
+ * `withConn` for the helpers of this file, which run once or more for nearly every tenant of a
+ * run: the connection is kept for the next helper instead of opened again (a server process that
+ * starts, authenticates and loads the catalog entries of the same tables, for one or two short
+ * statements). Two helpers at once have a connection each, one of them is kept. `fn` ends every
+ * transaction it begins and sets the tenant itself wherever it needs one: the last use may have
+ * left `app.tenant_id` empty. No test statement runs here, so a test's own `withConn` stays a
+ * fresh session. When `fn` fails the connection is closed, as `withConn` does.
+ */
+async function withKeptConn<T>(
+  role: DbRole,
+  target: DbTarget,
+  fn: (conn: SqlRunner) => Promise<T>,
+): Promise<T> {
+  const url = urlOf(role, target);
+  if (!RUN_DATABASE.test(new URL(url).pathname.slice(1))) return withConn(role, target, fn);
+  const waiting = kept.get(url);
+  if (waiting) {
+    kept.delete(url);
+    stopTimer(waiting.idle);
+  }
+  const mine: Kept = waiting ?? openConn(url);
+  let result: T;
+  try {
+    result = await fn(mine.conn);
+  } catch (error) {
+    await mine.end();
+    throw error;
+  }
+  if (kept.has(url)) {
+    await mine.end();
+    return result;
+  }
+  kept.set(url, mine);
+  mine.idle = startTimer(() => {
+    kept.delete(url);
+    void mine.end();
+  }, KEEP_MS);
+  mine.idle.unref();
+  return result;
 }
 
 /**
@@ -91,7 +150,7 @@ export async function withConn<T>(
  * writes the overrides (TSET attack 3).
  */
 export async function grantTenantFeature(tenantId: string, feature: string): Promise<void> {
-  await withConn('migrator', 'platform', async (c) => {
+  await withKeptConn('migrator', 'platform', async (c) => {
     await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
       feature,
     ]);
@@ -118,7 +177,7 @@ export function tenantDatabases(): TenantDatabase[] {
 /** Deletes every row of one tenant in every tenant database (`tenant_fn.purge_tenant`). */
 export async function purgeTenant(tenantId: string): Promise<void> {
   for (const db of tenantDatabases()) {
-    await withConn('admin', db.target, async (conn) => {
+    await withKeptConn('admin', db.target, async (conn) => {
       await conn.query('select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
     });
   }
@@ -218,7 +277,7 @@ async function writeLayoutState(
   databaseId: string,
 ): Promise<void> {
   if (!tenantDatabases().some((d) => d.id === databaseId)) return;
-  await withConn('migrator', target, async (conn) => {
+  await withKeptConn('migrator', target, async (conn) => {
     await conn.query('begin');
     try {
       await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
@@ -248,7 +307,7 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
   const status = opts.status ?? 'active';
   // The workspace domain of the run: TENANT_DOMAIN, else APP_DOMAIN, else `erp.test`.
   const host = `${subdomain}.${configuredDomains().tenant || 'erp.test'}`;
-  await withConn('migrator', 'platform', async (conn) => {
+  await withKeptConn('migrator', 'platform', async (conn) => {
     await conn.query('begin');
     try {
       // A further database id is registered with the region of `main`.

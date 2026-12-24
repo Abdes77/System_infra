@@ -36,7 +36,6 @@ afterAll(() => {
   vi.restoreAllMocks();
 });
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const actor = (): Actor => ({ userId: null, staffId: newId(), requestId: newId() });
 const DELAY_MS = 4_000;
 
@@ -107,6 +106,33 @@ describe('rebuildPointers', () => {
         [t.tenantId],
       ),
     );
+
+  /**
+   * Moves the event `id` of tenant `t` and its pointer back by `ms`, as if that much time had
+   * passed since it was written: the database's clock says when both are due.
+   */
+  const age = async (t: TestTenant, id: string, ms: number): Promise<void> => {
+    const back = `- make_interval(secs => $3::float8 / 1000)`;
+    const events = await withConn('migrator', t.target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      const rows = await c.query(
+        `update tenant.outbox set available_at = available_at ${back}
+          where tenant_id = $1::uuid and id = $2::uuid returning id`,
+        [t.tenantId, id, ms],
+      );
+      await c.query('commit');
+      return rows;
+    });
+    const due = await withConn('dispatch', t.target, (c) =>
+      c.query(
+        `update jobs.due set run_at = run_at ${back}
+          where tenant_id = $1::uuid and outbox_id = $2::uuid returning seq`,
+        [t.tenantId, id, ms],
+      ),
+    );
+    expect([events.length, due.length]).toEqual([1, 1]);
+  };
 
   /** The `jobs.rebuild` audit rows of tenant `t`. */
   const rebuildAudits = async (t: TestTenant) =>
@@ -301,7 +327,7 @@ describe('rebuildPointers', () => {
       expect.objectContaining({ outbox_id: staffRef, topic: `job.${staffJob.name}` }),
     ]);
 
-    await sleep(DELAY_MS);
+    await age(a, ofA?.delayed[0] as string, DELAY_MS);
     expect(await work()).toBeGreaterThan(0);
     for (const t of tenants) {
       const mine = events.get(t.tenantId);

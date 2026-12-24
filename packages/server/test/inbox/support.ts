@@ -11,13 +11,14 @@ import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import type { RecordRow, SchemaView } from '@erp/records';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
-import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { bindInbox, type InboxBindings, publishedSchema } from '../../src/inbox/binding.ts';
 import type { ChannelKind, NormalizedInbound } from '../../src/inbox/channels/contract.ts';
 import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED } from '../../src/inbox/ingest.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import type { StageChannel } from '../../src/inbox/stage.ts';
 import { seedTenant } from '../../src/testing.ts';
+import { crmVersion } from '../procedures/support.ts';
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-ingest-test' };
 export const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
@@ -113,10 +114,7 @@ export async function grantFeatures(tenantId: string, features: readonly string[
 /** A new tenant with the CRM template published, the inbox bound and `inbox.core` granted. */
 export async function inboxTenant(prefix = 'ining'): Promise<InboxTenant> {
   const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
-  const seeded = await withConn('admin', 'platform', (conn) =>
-    seedTemplate(conn, actor, join(templatesDir, 'crm')),
-  );
-  const pin: Pin = { templateId: crm.id, version: seeded.version };
+  const pin: Pin = { templateId: crm.id, version: await crmVersion() };
   const tenant = await seedTenant({
     subdomain: unique(prefix),
     plan: 'standard',

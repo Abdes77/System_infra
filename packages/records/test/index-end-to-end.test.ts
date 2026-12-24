@@ -35,7 +35,7 @@ import {
   resetIndexPlanLimits,
 } from '../src/store/index-plan.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, sampleSchema, testIndexTable, testRecordTable } from '../src/testing.ts';
+import { insertRawRecords, sampleSchema, testIndexTable, testRecordTable } from '../src/testing.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -228,25 +228,22 @@ describe.each(STORAGES)('flag, fill and list on %s storage', (storage) => {
     async () => {
       // Before the flag: raw records (every 9th without a number, every 13th soft-deleted, ties
       // on number) and a few saves through the store of the unflagged type.
-      const BATCH = 16;
-      for (let start = 0; start < COUNT; start += BATCH) {
-        await Promise.all(
-          Array.from({ length: Math.min(BATCH, COUNT - start) }, (_, k) => {
-            const i = start + k;
-            return insertRawRecord(
-              db,
-              base.id,
-              byId(base, {
-                text: `row ${String(i).padStart(5, '0')}`,
-                ...(i % 9 === 0 ? {} : { number: (i * 37) % 700 }),
-                date: `2031-0${(i % 9) + 1}-${String((i % 28) + 1).padStart(2, '0')}`,
-                choice: ['todo', 'doing', 'done'][i % 3],
-              }),
-              { id: newId(), ...(i % 13 === 0 ? { deletedAt: new Date().toISOString() } : {}) },
-            );
+      await insertRawRecords(
+        db,
+        base.id,
+        Array.from({ length: COUNT }, (_, i) => ({
+          values: byId(base, {
+            text: `row ${String(i).padStart(5, '0')}`,
+            ...(i % 9 === 0 ? {} : { number: (i * 37) % 700 }),
+            date: `2031-0${(i % 9) + 1}-${String((i % 28) + 1).padStart(2, '0')}`,
+            choice: ['todo', 'doing', 'done'][i % 3],
           }),
-        );
-      }
+          opts: {
+            id: newId(),
+            ...(i % 13 === 0 ? { deletedAt: new Date().toISOString() } : {}),
+          },
+        })),
+      );
       const before = createRecordStore({
         db,
         schema: viewOf(base),

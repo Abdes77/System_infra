@@ -607,16 +607,20 @@ describe('assertLocalTestDatabases (e)', () => {
     }, 120_000);
 
     it('deleteOldTestRows refuses each case too, with the old rows still there afterwards', async () => {
-      const planted = [plantOfTenant(randomUUID(), CENTURY), plantWithoutTenant(CENTURY)];
-      const before = planted.map(left);
+      const ofNobody = plantWithoutTenant(CENTURY);
+      const planted = [plantOfTenant(randomUUID(), CENTURY), ofNobody];
+      const before = await unswept(ofNobody, () => planted.map(left));
       for (const [name, env] of cases) {
-        setEnv(env);
-        try {
-          await expect(deleteOldTestRows(OWN_ROWS), name).rejects.toThrow(refused);
-        } finally {
-          restore(Object.keys(env));
-        }
-        expect(planted.map(left), name).toEqual(before);
+        const after = await unswept(ofNobody, async () => {
+          setEnv(env);
+          try {
+            await expect(deleteOldTestRows(OWN_ROWS), name).rejects.toThrow(refused);
+          } finally {
+            restore(Object.keys(env));
+          }
+          return planted.map(left);
+        });
+        expect(after, name).toEqual(before);
       }
       expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
       expect(planted.map(left)).toEqual([{}, {}]);
@@ -836,22 +840,73 @@ function plantOfTenant(tenant: string, minutes: number): Planted {
   };
 }
 
+/** A sign-in code of nobody in the clients' and in the staff's schema, each with its twin. */
+interface Codes {
+  minutes: number;
+  auth: { code: string; twin: string };
+  staff: { code: string; twin: string };
+}
+
+/**
+ * The codes, expired `minutes` ago. A sign-in of any other test file deletes every expired code
+ * there is, whoever made it (the clients' code routes once a minute per process, the staff's at
+ * each look-up), so a planted code can go at any moment and `deleteOldTestRows` have no part in
+ * it. Each has a twin that was made just now, which `deleteOldTestRows` leaves and a sign-in
+ * deletes in the same statement as the code: see `unswept`.
+ */
+const codesSql = ({ minutes, ...codes }: Codes) =>
+  Object.entries(codes)
+    .map(([schema, { code, twin }]) => {
+      const at = sqlAge(minutes);
+      return `insert into ${schema}.verification (id, identifier, value, expires_at, created_at, updated_at)
+       values (${literal(code)}, ${literal(code)}, 'v', ${at}, ${at}, ${at}),
+              (${literal(twin)}, ${literal(twin)}, 'v', ${at}, now(), now())`;
+    })
+    .join(';\n     ');
+
+/**
+ * What `read` answers while no sign-in swept the codes of `planted`: when the twins are gone
+ * afterwards one did, the reading says nothing about `deleteOldTestRows`, the codes are planted
+ * again and `read` runs again.
+ */
+async function unswept<T>(planted: { codes: Codes }, read: () => T | Promise<T>): Promise<T> {
+  const { auth, staff } = planted.codes;
+  const ids = [auth.code, auth.twin, staff.code, staff.twin].map(literal).join(', ');
+  for (;;) {
+    const answer = await read();
+    const twins = platformSql(
+      `select (select count(*) from auth.verification where id = ${literal(auth.twin)})
+            + (select count(*) from staff.verification where id = ${literal(staff.twin)})`,
+    );
+    if (twins.trim() === '2') return answer;
+    platformSql(
+      `delete from auth.verification where id in (${ids});
+       delete from staff.verification where id in (${ids});
+       ${codesSql(planted.codes)}`,
+    );
+  }
+}
+
 /** Rows no tenant is named in: a code, an account and a sign-up of nobody, a staff account. */
-function plantWithoutTenant(minutes: number): Planted & { user: string; staff: string } {
+function plantWithoutTenant(
+  minutes: number,
+): Planted & { user: string; staff: string; codes: Codes } {
   const [code, staffCode, session, signup] = [
     randomUUID(),
     randomUUID(),
     randomUUID(),
     randomUUID(),
   ];
+  const codes: Codes = {
+    minutes,
+    auth: { code, twin: randomUUID() },
+    staff: { code: staffCode, twin: randomUUID() },
+  };
   const [funnel, factor, staffSession] = [randomUUID(), randomUUID(), randomUUID()];
   const [user, staff] = [randomUUID(), randomUUID()];
   const at = sqlAge(minutes);
   platformSql(
-    `insert into auth.verification (id, identifier, value, expires_at, created_at, updated_at)
-       values (${literal(code)}, ${literal(code)}, 'v', ${at}, ${at}, ${at});
-     insert into staff.verification (id, identifier, value, expires_at, created_at, updated_at)
-       values (${literal(staffCode)}, ${literal(staffCode)}, 'v', ${at}, ${at}, ${at});
+    `${codesSql(codes)};
      insert into platform.billing_events (event_id, received_at)
        values (${literal(`evt_${code}`)}, ${at});
      insert into auth."user" (id, name, email, created_at, updated_at)
@@ -873,6 +928,7 @@ function plantWithoutTenant(minutes: number): Planted & { user: string; staff: s
   return {
     user,
     staff,
+    codes,
     tables: {
       'auth.verification': `id = ${literal(code)}`,
       'staff.verification': `id = ${literal(staffCode)}`,
@@ -892,7 +948,7 @@ describe('deleteOldTestRows', () => {
   it('deletes the old rows of a tenant that is gone and the old rows of nobody, in every table', async () => {
     const ofTenant = plantOfTenant(randomUUID(), CENTURY);
     const ofNobody = plantWithoutTenant(CENTURY);
-    const before = { ...left(ofTenant), ...left(ofNobody) };
+    const before = await unswept(ofNobody, () => ({ ...left(ofTenant), ...left(ofNobody) }));
     expect(Object.keys(before).sort()).toEqual(
       [...new Set([...Object.keys(ofTenant.tables), ...Object.keys(ofNobody.tables)])].sort(),
     );
@@ -920,10 +976,14 @@ describe('deleteOldTestRows', () => {
   it('leaves young rows, whoever they belong to', async () => {
     // Inside the cutoff by one hour in a century, and just written.
     for (const minutes of [50 * YEARS - 60, 0]) {
-      const planted = [plantOfTenant(randomUUID(), minutes), plantWithoutTenant(minutes)];
-      const before = planted.map(left);
-      expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
-      expect(planted.map(left)).toEqual(before);
+      const ofNobody = plantWithoutTenant(minutes);
+      const planted = [plantOfTenant(randomUUID(), minutes), ofNobody];
+      const before = await unswept(ofNobody, () => planted.map(left));
+      const after = await unswept(ofNobody, async () => {
+        expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
+        return planted.map(left);
+      });
+      expect(after).toEqual(before);
     }
   });
 
