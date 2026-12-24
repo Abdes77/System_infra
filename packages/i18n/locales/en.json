@@ -1545,7 +1545,13 @@
       "noPortal": "There is no payment page for this workspace yet. Add payment to set one up.",
       "received": "Payment received. This page follows within a minute.",
       "stateTrial": "Your workspace is in a free trial.",
-      "stateTrialEnded": "The trial has ended. You can still read everything; changes cannot be saved until payment is added."
+      "stateTrialEnded": "The trial has ended. You can still read everything; changes cannot be saved until payment is added.",
+      "processingHelp": "This page follows by itself. If nothing changes after ten minutes, choose Check again.",
+      "stillProcessing": "Your payment is still being processed.",
+      "checkAgain": "Check again",
+      "notProcessed": "No payment is being processed for this workspace. You can add payment again.",
+      "followsSelf": "This page follows by itself.",
+      "unheard": "This page has not heard of a payment yet."
     },
     "trial": {
       "daysLeft_zero": "{{count}} days left in the trial. Last day: {{date}}.",
@@ -1560,6 +1566,7 @@
     },
     "problems": {
       "hasSubscription": "Payment details are already there. Use the payment page.",
+      "paymentProcessing": "Your payment is being processed.",
       "planNotAvailable": "This plan cannot be chosen. Write to us.",
       "seatsOutOfRange": "This plan cannot be taken with that number of seats.",
       "seatLimit": "Seats in use: {{used}}. Choose at least that many.",

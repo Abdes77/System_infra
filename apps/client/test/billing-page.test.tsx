@@ -5,6 +5,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LockedLayout } from '../src/views/billing/billing';
 import { BillingPage } from '../src/views/billing/billing-page';
+import { CHECK_AFTER_MS } from '../src/views/billing/kept';
 import { billingProblem } from '../src/views/billing/problems';
 import { daysLeftOf } from '../src/views/billing/trial';
 import { accessProblems, en, mount, settle } from './plan-page';
@@ -120,6 +121,7 @@ let page: Awaited<ReturnType<typeof mount>> | undefined;
 let assign: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   stub.status.mockReset();
   stub.portal.mockReset().mockResolvedValue({ url: PORTAL });
   stub.checkout.mockReset().mockResolvedValue({ url: CHECKOUT });
@@ -131,6 +133,7 @@ beforeEach(() => {
 afterEach(() => {
   page?.unmount();
   page = undefined;
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -410,10 +413,18 @@ describe('"Add payment"', () => {
     expect(assign.mock.calls).toEqual([[PORTAL]]);
   });
 
-  it('?checkout=done: says the payment is in and the button is gone', async () => {
-    as('payer', STATES.cardless());
+  it('?checkout=done once the status shows the payment: says it is in, no button', async () => {
+    as('payer', paid);
     await open(<BillingPage checkoutDone />);
     expect(text()).toContain('Payment received.');
+    expect(button(ADD)).toBeUndefined();
+  });
+
+  it('?checkout=done before the status turns: being processed, and no button', async () => {
+    as('payer', STATES.cardless());
+    await open(<BillingPage checkoutDone />);
+    expect(text()).toContain(en.billing.problems.paymentProcessing);
+    expect(text()).not.toContain('Payment received.');
     expect(button(ADD)).toBeUndefined();
   });
 
@@ -466,9 +477,233 @@ describe('"Add payment"', () => {
   });
 });
 
+describe('a payment that is being processed', () => {
+  const CHECK = en.billing.page.checkAgain as string;
+  const PROCESSING = en.billing.problems.paymentProcessing as string;
+  const statuses = () =>
+    [...host().querySelectorAll('[role="status"]')].map((s) => s.textContent);
+  const askStatus = async () => {
+    await act(async () => {
+      await stub.client?.refetchQueries({ queryKey: ['billing-status'] });
+    });
+    await settle();
+  };
+  const refusedAsProcessing = async () => {
+    stub.checkout.mockRejectedValueOnce(invalid('payment_processing'));
+    as('payer', STATES.cardless());
+    await open();
+    await click(button(ADD));
+    await submit();
+  };
+
+  it('says so with no pay button, and follows when the status turns', async () => {
+    await refusedAsProcessing();
+    expect(statuses()).toContain(PROCESSING);
+    expect(button(ADD)).toBeUndefined();
+    expect(button(PORTAL_BUTTON)).toBeUndefined();
+    expect(button('Continue to payment')).toBeUndefined();
+    expect(seatsField()).toBeNull();
+    expect(document.activeElement).toBe(button(CHECK));
+    expect(accessProblems(host())).toEqual([]);
+    // Asked again with nothing new: it stays.
+    await askStatus();
+    expect(statuses()).toContain(PROCESSING);
+    as('payer', paid);
+    await askStatus();
+    expect(statuses()).not.toContain(PROCESSING);
+    expect(button(CHECK)).toBeUndefined();
+    expect(slot('billing-state')).toBe('Your subscription is paid up.');
+    expect(button(ADD)).toBeUndefined();
+    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(document.activeElement).toBe(host().querySelector('h1'));
+  });
+
+  it('still processing after the wait, and the next check attaches it', async () => {
+    await refusedAsProcessing();
+    stub.checkout.mockRejectedValueOnce(invalid('payment_processing'));
+    await click(button(CHECK));
+    expect(statuses()).toContain(en.billing.page.stillProcessing);
+    expect(document.activeElement).toBe(button(CHECK));
+    expect(button(ADD)).toBeUndefined();
+    stub.checkout.mockRejectedValueOnce(invalid('has_subscription'));
+    await click(button(CHECK));
+    expect(alerts()).toContain(en.billing.problems.hasSubscription);
+    expect(button(CHECK)).toBeUndefined();
+    expect(button(ADD)).toBeUndefined();
+    expect(document.activeElement).toBe(button(PORTAL_BUTTON));
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('a check that fails keeps the wait: still no pay button', async () => {
+    await refusedAsProcessing();
+    stub.checkout.mockRejectedValueOnce(refusal('SERVICE_UNAVAILABLE'));
+    await click(button(CHECK));
+    expect(alerts()).toContain(en.billing.problems.unavailable);
+    expect(statuses()).toContain(PROCESSING);
+    expect(button(ADD)).toBeUndefined();
+  });
+
+  it('a check answered with an address goes nowhere by itself and offers to pay again', async () => {
+    await refusedAsProcessing();
+    await click(button(CHECK));
+    expect(assign).not.toHaveBeenCalled();
+    expect(statuses()).toContain(en.billing.page.notProcessed);
+    expect(button(CHECK)).toBeUndefined();
+    expect(document.activeElement).toBe(button(ADD));
+    await click(button(ADD));
+    expect(statuses()).not.toContain(en.billing.page.notProcessed);
+    await submit();
+    expect(assign.mock.calls).toEqual([[CHECKOUT]]);
+    // The same terms each time, so the server has one session to give.
+    const terms = { planKey: 'standard', seats: 3 };
+    expect(stub.checkout.mock.calls).toEqual([[terms], [terms], [terms]]);
+  });
+
+  it('a double click on "Check again" asks once', async () => {
+    await refusedAsProcessing();
+    let answer: (value: { url: string }) => void = () => {};
+    stub.checkout.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await act(async () => {
+      button(CHECK)?.click();
+      button(CHECK)?.click();
+    });
+    await settle();
+    expect(stub.checkout).toHaveBeenCalledTimes(2);
+    expect(button(CHECK)?.disabled).toBe(true);
+    await act(async () => answer({ url: CHECKOUT }));
+    await settle();
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe('back from the payment page', () => {
+  const CHECK = en.billing.page.checkAgain as string;
+  const PROCESSING = en.billing.problems.paymentProcessing as string;
+  const KEY = 'billing.checkout';
+  const pass = async (ms: number) => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+    await settle();
+  };
+  /** Pays with four seats, leaves, and comes back with `?checkout=done`. */
+  const comeBack = async (status: object = STATES.cardless()) => {
+    as('payer', status);
+    stub.portal.mockRejectedValue(refusal('NOT_FOUND'));
+    await open();
+    if (!button(ADD)) await click(button(PORTAL_BUTTON));
+    await click(button(ADD));
+    await type('4');
+    await submit();
+    stub.checkout.mockClear();
+    assign.mockClear();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open(<BillingPage checkoutDone />);
+  };
+
+  it('keeps the terms before leaving, and no address', async () => {
+    as('payer', STATES.cardless());
+    await open();
+    await click(button(ADD));
+    await type('4');
+    await submit();
+    const kept = window.sessionStorage.getItem(KEY) as string;
+    expect(JSON.parse(kept)).toMatchObject({ planKey: 'standard', seats: 4 });
+    expect(kept).not.toContain('http');
+  });
+
+  it('only waits at first, then offers "Check again" with the same terms', async () => {
+    await comeBack();
+    expect(text()).toContain(PROCESSING);
+    expect(text()).not.toMatch(/fail|received/i);
+    await pass(CHECK_AFTER_MS - 10_000);
+    expect(host().querySelectorAll('button')).toHaveLength(0);
+    await pass(10_000);
+    expect(button(CHECK)).toBeDefined();
+    expect(button(ADD)).toBeUndefined();
+    expect(button(PORTAL_BUTTON)).toBeUndefined();
+    expect(accessProblems(host())).toEqual([]);
+    stub.checkout.mockRejectedValueOnce(invalid('payment_processing'));
+    await click(button(CHECK));
+    expect(stub.checkout.mock.calls).toEqual([[{ planKey: 'standard', seats: 4 }]]);
+    expect(text()).toContain(en.billing.page.stillProcessing);
+    expect(button(CHECK)).toBeDefined();
+  });
+
+  it('check says the subscription is there: the payment page, and nothing kept', async () => {
+    await comeBack();
+    await pass(CHECK_AFTER_MS);
+    stub.checkout.mockRejectedValueOnce(invalid('has_subscription'));
+    await click(button(CHECK));
+    expect(alerts()).toContain(en.billing.problems.hasSubscription);
+    expect(button(PORTAL_BUTTON)).toBeDefined();
+    expect(button(CHECK)).toBeUndefined();
+    expect(button(ADD)).toBeUndefined();
+    expect(text()).not.toContain('Payment received.');
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('check answers an address: goes nowhere by itself and offers to add payment', async () => {
+    await comeBack();
+    await pass(CHECK_AFTER_MS);
+    await click(button(CHECK));
+    expect(assign).not.toHaveBeenCalled();
+    expect(text()).toContain(en.billing.page.notProcessed);
+    expect(button(ADD)).toBeDefined();
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('a workspace whose status does not change by itself gets "Check again" too', async () => {
+    await comeBack(paid);
+    expect(text()).toContain(PROCESSING);
+    await pass(CHECK_AFTER_MS);
+    expect(button(CHECK)).toBeDefined();
+  });
+
+  it('the status turns while it waits: received, no "Check again", nothing kept', async () => {
+    await comeBack();
+    await pass(CHECK_AFTER_MS);
+    button(CHECK)?.focus();
+    as('payer', paid);
+    await pass(5_000);
+    expect(text()).toContain('Payment received.');
+    expect(text()).not.toContain(PROCESSING);
+    expect(button(CHECK)).toBeUndefined();
+    expect(document.activeElement).toBe(host().querySelector('h1'));
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('terms not known: waits, then shows the form as on /billing and guesses nothing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    as('payer', STATES.cardless());
+    await open(<BillingPage checkoutDone />);
+    expect(button(ADD)).toBeUndefined();
+    await pass(CHECK_AFTER_MS);
+    expect(button(CHECK)).toBeUndefined();
+    expect(text()).toContain(en.billing.page.unheard);
+    expect(text()).not.toContain(PROCESSING);
+    expect(button(ADD)).toBeDefined();
+    expect(stub.checkout).not.toHaveBeenCalled();
+  });
+
+  it('a bookmark opened weeks later is the usual page at once', async () => {
+    const at = Date.now() - 21 * DAY;
+    const old = { planKey: 'standard', seats: 4, signature: 'x', at };
+    window.sessionStorage.setItem(KEY, JSON.stringify(old));
+    as('payer', STATES.cardless());
+    await open(<BillingPage checkoutDone />);
+    expect(button(ADD)).toBeDefined();
+    expect(text()).not.toContain(PROCESSING);
+    expect(text()).not.toContain('Payment received.');
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+    expect(stub.checkout).not.toHaveBeenCalled();
+  });
+});
+
 describe('billingProblem', () => {
   it.each([
     [invalid('has_subscription'), 'problems.hasSubscription'],
+    [invalid('payment_processing'), 'problems.paymentProcessing'],
     [invalid('plan_not_available'), 'problems.planNotAvailable'],
     [invalid('seats_out_of_range'), 'problems.seatsOutOfRange'],
     [invalid('no_price'), 'problems.noPrice'],

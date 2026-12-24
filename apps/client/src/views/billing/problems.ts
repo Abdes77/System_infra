@@ -10,6 +10,7 @@ export interface BillingProblem {
 
 const REFUSALS: Readonly<Record<string, string>> = {
   has_subscription: 'problems.hasSubscription',
+  payment_processing: 'problems.paymentProcessing',
   plan_not_available: 'problems.planNotAvailable',
   seats_out_of_range: 'problems.seatsOutOfRange',
   no_price: 'problems.noPrice',
