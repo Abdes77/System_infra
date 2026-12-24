@@ -2134,6 +2134,8 @@ export async function createWorld(app: TestApp): Promise<World> {
   const crm = await crmPin();
   const dualEmail = `dual.k1${run}@example.test`;
   const dualId = await dualUser(dualEmail);
+  // The stand-in model's answers of both tenants, set once for the two builds.
+  setMockFixtures([`k1a${run}`, `k1b${run}`].map((s) => proposalFixture(shared, s)));
   const [a, b] = await Promise.all([
     buildTenant(app, shared, {
       sentinel: `k1a${run}`,
@@ -2149,7 +2151,7 @@ export async function createWorld(app: TestApp): Promise<World> {
       dualId,
       manualRate: { day: '2026-01-06', rate: '99' },
     }),
-  ]);
+  ]).finally(() => setMockFixtures([]));
   const [onA, outsider] = await Promise.all([
     signInAs(dualEmail, a.ids.host),
     signInAs(`outsider.k1${run}@example.test`, b.ids.host),
@@ -2165,9 +2167,6 @@ export async function createWorld(app: TestApp): Promise<World> {
 const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migrator', 'platform') };
 const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
   held[target].run(fn);
-
-/** The text of the statement `k1_fingerprint` each held connection has prepared. */
-const fingerprintOn = new WeakMap<SqlRunner, string>();
 
 const TENANT_TABLES_SQL = `select c.relname::text as name
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -2211,13 +2210,6 @@ const uuidLiteral = (id: string): string => {
  * request counters (`usage_daily`) are left out: every request to B's host counts, refused or not.
  */
 export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
-  // The two parts are on connections of their own and are read at once.
-  const [tenant, platform] = await Promise.all([tenantPart(t), platformPart(t)]);
-  return { ...tenant, ...platform };
-}
-
-/** The rows of `t` in every table of schema `tenant`: per table their count and hash. */
-async function tenantPart(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const ofTenant = onHeld('tenant', async (c) => {
     await c.query('begin');
@@ -2247,12 +2239,6 @@ async function tenantPart(t: Tenant): Promise<Record<string, string>> {
       await c.query('commit');
     }
   });
-  return out;
-}
-
-/** The organization of `t`, its members, invitations, subscriptions, sessions and platform rows. */
-async function platformPart(t: Tenant): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
   // [what of a row counts, the rows of B]; `$1` is B's tenant id, `$2` its owner's user id; with
   // a third element `owner`, `$1` is the owner's user id.
   const platform: Record<string, [string, string, 'owner'?]> = {
