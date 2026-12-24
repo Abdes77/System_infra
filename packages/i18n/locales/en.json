@@ -1357,6 +1357,54 @@
       "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
       "unreadable": "The image could not be read.",
       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
+    },
+    "condition": {
+      "op": {
+        "in": "is one of"
+      },
+      "var": {
+        "me": "me",
+        "now": "now",
+        "orgUnits": "my units",
+        "orgUnitsBelow": "my units and the units below",
+        "primaryOrgUnit": "my main unit",
+        "colleagues": "my colleagues"
+      },
+      "sentence": {
+        "line": "{{field}} {{op}} {{value}}",
+        "unary": "{{field}} {{op}}",
+        "list": "{{left}}, {{right}}",
+        "and": "{{left}} and {{right}}",
+        "or": "{{left}} or {{right}}",
+        "group": "({{what}})",
+        "not": "not ({{what}})",
+        "always": "always",
+        "never": "never",
+        "unknown": "a condition this page does not know"
+      },
+      "value": {
+        "yes": "yes",
+        "no": "no",
+        "text": "“{{text}}”",
+        "date": "{{at, datetime(dateStyle: medium; timeZone: UTC)}}",
+        "dateTime": "{{at, datetime(dateStyle: medium; timeStyle: short)}}",
+        "dateTimeSeconds": "{{at, datetime(dateStyle: medium; timeStyle: medium)}}"
+      },
+      "hidden": {
+        "field": "a field you cannot see",
+        "record": "a record you cannot see",
+        "value": "a value you cannot see"
+      },
+      "gone": {
+        "field": "a field that is not here any more",
+        "unit": "a unit that is not here any more",
+        "person": "a person who is not here any more",
+        "record": "a record that cannot be named",
+        "file": "a file that cannot be named",
+        "option": "an option that is not here any more",
+        "variable": "a value this page does not know",
+        "value": "a value that cannot be shown"
+      }
     }
   },
   "billing": {

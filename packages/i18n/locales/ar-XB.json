@@ -1357,6 +1357,54 @@
       "iconTooLarge": "⟦Ţĥé áþþ íçöñ ɱáðé ƒŕöɱ ţĥíš íɱáĝé íš ļáŕĝéŕ ţĥáñ 512 ķƁ. Ûšé á šíɱþļéŕ íɱáĝé, ƒöŕ éẋáɱþļé öñé ŵíţĥ ƒéŵéŕ çöļöüŕš öŕ ðéţáíļš.⟧",
       "unreadable": "⟦Ţĥé íɱáĝé çöüļð ñöţ ƀé ŕéáð.⟧",
       "uploadFailed": "⟦Ţĥé üþļöáð ƒáíļéð áñð ñöţĥíñĝ ŵáš çĥáñĝéð. {{detail}}⟧"
+    },
+    "condition": {
+      "op": {
+        "in": "⟦íš öñé öƒ⟧"
+      },
+      "var": {
+        "me": "⟦ɱé⟧",
+        "now": "⟦ñöŵ⟧",
+        "orgUnits": "⟦ɱý üñíţš⟧",
+        "orgUnitsBelow": "⟦ɱý üñíţš áñð ţĥé üñíţš ƀéļöŵ⟧",
+        "primaryOrgUnit": "⟦ɱý ɱáíñ üñíţ⟧",
+        "colleagues": "⟦ɱý çöļļéáĝüéš⟧"
+      },
+      "sentence": {
+        "line": "⟦{{field}} {{op}} {{value}}⟧",
+        "unary": "⟦{{field}} {{op}}⟧",
+        "list": "⟦{{left}}, {{right}}⟧",
+        "and": "⟦{{left}} áñð {{right}}⟧",
+        "or": "⟦{{left}} öŕ {{right}}⟧",
+        "group": "⟦({{what}})⟧",
+        "not": "⟦ñöţ ({{what}})⟧",
+        "always": "⟦áļŵáýš⟧",
+        "never": "⟦ñéṽéŕ⟧",
+        "unknown": "⟦á çöñðíţíöñ ţĥíš þáĝé ðöéš ñöţ ķñöŵ⟧"
+      },
+      "value": {
+        "yes": "⟦ýéš⟧",
+        "no": "⟦ñö⟧",
+        "text": "⟦“{{text}}”⟧",
+        "date": "⟦{{at, datetime(dateStyle: medium; timeZone: UTC)}}⟧",
+        "dateTime": "⟦{{at, datetime(dateStyle: medium; timeStyle: short)}}⟧",
+        "dateTimeSeconds": "⟦{{at, datetime(dateStyle: medium; timeStyle: medium)}}⟧"
+      },
+      "hidden": {
+        "field": "⟦á ƒíéļð ýöü çáññöţ šéé⟧",
+        "record": "⟦á ŕéçöŕð ýöü çáññöţ šéé⟧",
+        "value": "⟦á ṽáļüé ýöü çáññöţ šéé⟧"
+      },
+      "gone": {
+        "field": "⟦á ƒíéļð ţĥáţ íš ñöţ ĥéŕé áñý ɱöŕé⟧",
+        "unit": "⟦á üñíţ ţĥáţ íš ñöţ ĥéŕé áñý ɱöŕé⟧",
+        "person": "⟦á þéŕšöñ ŵĥö íš ñöţ ĥéŕé áñý ɱöŕé⟧",
+        "record": "⟦á ŕéçöŕð ţĥáţ çáññöţ ƀé ñáɱéð⟧",
+        "file": "⟦á ƒíļé ţĥáţ çáññöţ ƀé ñáɱéð⟧",
+        "option": "⟦áñ öþţíöñ ţĥáţ íš ñöţ ĥéŕé áñý ɱöŕé⟧",
+        "variable": "⟦á ṽáļüé ţĥíš þáĝé ðöéš ñöţ ķñöŵ⟧",
+        "value": "⟦á ṽáļüé ţĥáţ çáññöţ ƀé šĥöŵñ⟧"
+      }
     }
   },
   "billing": {
