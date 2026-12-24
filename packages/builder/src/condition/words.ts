@@ -282,16 +282,23 @@ function lineWords(line: LineNode, negated: boolean, names: ConditionNames, t: T
     subject = first ? say(first) : word(t, 'gone.value');
     rest = rest.slice(1);
   }
+  // Neither field nor values: an operator without its right side would break the sentence off.
+  if (line.op !== 'empty' && line.field === null && rest === null) return subject;
   const key = line.op === 'empty' && negated ? 'notEmpty' : line.op;
   const op = key === 'in' ? word(t, 'op.in') : t(`records:list.op.${key}`);
-  if (line.op === 'empty' || (line.field === null && rest === null)) {
-    return word(t, 'sentence.unary', { field: subject, op });
-  }
+  if (line.op === 'empty') return word(t, 'sentence.unary', { field: subject, op });
   const value =
     rest === null || rest.length === 0
       ? word(t, 'hidden.value')
       : rest.map(say).reduce((left, right) => word(t, 'sentence.list', { left, right }));
   return word(t, 'sentence.line', { field: subject, op, value });
+}
+
+/** Whether a part reads as several joined parts: a group of one part reads as that part alone. */
+function isJoined(node: WordsNode): boolean {
+  if (!('items' in node)) return false;
+  const [only] = node.items;
+  return node.items.length === 1 && only ? isJoined(only) : node.items.length > 1;
 }
 
 /** One sentence for a summary or an `aria-label`. It never holds a raw id. */
@@ -310,8 +317,7 @@ export function sentenceOf(node: WordsNode, names: ConditionNames, t: Translate)
       const joint = node.kind === 'all' ? 'sentence.and' : 'sentence.or';
       const parts = node.items.map((item) => {
         const what = sentenceOf(item, names, t);
-        const grouped = 'items' in item && item.items.length > 1 && node.items.length > 1;
-        return grouped ? word(t, 'sentence.group', { what }) : what;
+        return node.items.length > 1 && isJoined(item) ? word(t, 'sentence.group', { what }) : what;
       });
       if (parts.length === 0) {
         return word(t, node.kind === 'all' ? 'sentence.always' : 'sentence.never');
