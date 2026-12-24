@@ -1,6 +1,6 @@
-// Tests of the pure parts of tools/kpi/experiments.mjs: the arguments, the readings of KTB1 and KTB2
-// (each at its target, past it, and from a measurement too small to mean anything), what counts as
-// a broken history, the plans of the histories, the deadline and the environment of the children.
+// Tests of the pure parts of tools/kpi/experiments.mjs: the arguments, the readings of KTB1, KTB2 and its
+// part `results` (each at its target, past it, and from a measurement too small to mean anything), what
+// counts as a broken history, the plans of the histories, the deadline and the environment of the children.
 // The measurement itself (the database, the processes, the kills) is not run here.
 import { describe, expect, it, vi } from 'vitest';
 import { seeded } from '../../../packages/ads-signals/test/random.ts';
@@ -9,17 +9,23 @@ import {
   droppedAtEnd,
   experimentsEnv,
   judge,
+  judgeResults,
   KPIS,
   KTB1_SIZE,
   KTB2_SIZE,
   ktb1Reading,
   ktb2Reading,
+  lateOf,
   logLine,
+  overlappedOf,
+  PART_KPIS,
   parseArgs,
+  RESULTS_SIZE,
   refuseOtherDatabases,
+  resultsReading,
   withDeadline,
 } from '../experiments.mjs';
-import { even, growingShares, historyPlan, splitFails } from '../experiments-child.ts';
+import { even, growingShares, historyPlan, resultsPlan, splitFails } from '../experiments-child.ts';
 
 const MORE = { part: null, fault: null, gate: false };
 
@@ -38,7 +44,32 @@ describe('arguments', () => {
     });
   });
 
+  it('takes the part of KTB2 with its own faults, and a number of histories for KTB10', () => {
+    const part = { ...MORE, kpis: ['KTB2'], part: 'results' };
+    expect(parseArgs(['--only', 'KTB2', '--part', 'results', '--gate'])).toEqual({
+      ...part,
+      gate: true,
+    });
+    for (const fault of PART_KPIS['KTB2-results'].faults) {
+      const argv = ['--only', 'KTB2', '--part', 'results', '--fault', fault];
+      expect(parseArgs(argv)).toEqual({ ...part, fault });
+    }
+    expect(parseArgs(['--only', 'KTB10', '--histories', '40'])).toEqual({
+      ...MORE,
+      kpis: ['KTB10'],
+      histories: 40,
+    });
+  });
+
   it.each([
+    [['--only', 'KTB2', '--part', 'results', '--fault', 'overwrite'], /--fault takes two-/],
+    [['--only', 'KTB2', '--fault', 'no-comparison'], /--fault takes overwrite/],
+    [['--only', 'KTB1,KTB2', '--part', 'results'], /no part "results"/],
+    [['--only', 'KTB2', '--histories', '40'], /--histories/],
+    [['--histories', '40'], /--histories/],
+    [['--only', 'KTB10', '--histories', 'many'], /whole number/],
+    [['--only', 'KTB10', '--histories', '0'], /whole number/],
+    [['--only', 'KTB10', '--fault', 'overwrite'], /--fault/],
     [['--only', 'KTB1,KTB99'], /KTB99/],
     [['--only', ''], /--only/],
     [['--part', 'ask'], /no part "ask"/],
@@ -205,6 +236,212 @@ describe('a history', () => {
   });
 });
 
+describe('KTB2, part results', () => {
+  const sum = {
+    ...RESULTS_SIZE,
+    inside: RESULTS_SIZE.kills,
+    broken: 0,
+    twice: 0,
+    lost: 0,
+    wrong: 0,
+    units: 110_000,
+    slices: 60_000,
+    beaten: 30_000,
+    verdicts: 20_000,
+    handed: 3000,
+    kills: 340,
+    reading: 100,
+    asking: 50,
+    unheard: 100,
+  };
+
+  it('passes when no result broke, with 200 kills inside a slice', () => {
+    expect(resultsReading(sum)).toMatchObject({ value: 0, pass: true });
+  });
+
+  it.each(['twice', 'lost', 'wrong'])('misses with one result %s', (what) => {
+    expect(resultsReading({ ...sum, [what]: 1 })).toMatchObject({ value: 1, pass: false });
+  });
+
+  it.each([
+    { inside: 199 },
+    { histories: 999 },
+    { overlapped: 999 },
+    { writing: RESULTS_SIZE.writing - 1 },
+    { results: RESULTS_SIZE.results - 1 },
+    { late: 0 },
+    { missing: 0 },
+    { refusals: 0 },
+  ])('is no reading from too little: %j', (less) => {
+    expect(() => resultsReading({ ...sum, ...less })).toThrow(/KTB2-results: .* fewer than/);
+  });
+});
+
+describe('a history of results', () => {
+  type Figures = [n: number, sum: number, squares: number, hits: number];
+  const total = (goal: string, version: string, figures: Figures, source = 'units', stage = 1) => {
+    const [n, sum, squares, hits] = figures;
+    return { goal, stage, version, source, n, sum, squares, hits };
+  };
+  const unit = (name: string, version: string, counted = true) => ({
+    unit: name,
+    version,
+    stage: 1,
+    counted,
+  });
+  const units = [unit('u', 'a'), unit('v', 'a'), unit('w', 'b'), unit('x', 'b', false)];
+  const planned = (values: (number | null)[]) =>
+    Object.fromEntries(units.map(({ unit: name }, i) => [name, { value: values[i] }]));
+  const handed = [total('booked', 'a', [5, 2, 2, 2], 'other')];
+  // Written down by hand: 30 is cut at 10 and at 20, `w` never paid, `x` does not count.
+  const totals = [
+    ...handed,
+    total('booked', 'a', [2, 1, 1, 1]),
+    total('booked', 'b', [1, 1, 1, 1]),
+    total('paid', 'a', [2, 17, 149, 2]),
+    total('paid:uncut', 'a', [2, 27, 449, 2]),
+    total('paid:missing', 'b', [1, 0, 0, 0]),
+  ];
+  const whole = {
+    goals: [
+      { key: 'booked', measure: 'share', role: 'winner' },
+      { key: 'paid', measure: 'amount', role: 'guard', capMinor: 10, uncutCapMinor: 20 },
+    ],
+    units,
+    results: { booked: planned([1, 0, 1, 1]), paid: planned([30, 7, null, 5]) },
+    handed,
+    totals,
+    stored: units.map((row) => ({ ...row, done: row.counted ? 2 : 0, due: null as string | null })),
+    told: { units: { a: 7, b: 1 }, missing: { booked: 0, paid: 1 } },
+  };
+  const none = { results: 6, missing: 1, twice: 0, lost: 0, wrong: 0, problems: [] };
+  /** `whole` with the total at `i` changed. */
+  const withTotal = (i: number, over: object) => ({
+    ...whole,
+    totals: totals.map((row, at) => (at === i ? { ...row, ...over } : row)),
+  });
+  const withUnit = (i: number, over: object) => ({
+    ...whole,
+    stored: whole.stored.map((row, at) => (at === i ? { ...row, ...over } : row)),
+  });
+
+  it('holds when every total is that of the planted results', () => {
+    expect(judgeResults(whole)).toEqual(none);
+  });
+
+  it.each([
+    ['a result counted twice', withTotal(1, { n: 3, sum: 2, squares: 2, hits: 2 }), 'twice'],
+    ['a result that is not there', withTotal(3, { n: 1, sum: 10, squares: 100, hits: 1 }), 'lost'],
+    ['a total that is not there', { ...whole, totals: totals.slice(0, -1) }, 'lost'],
+    ['a second total cut like the first', withTotal(4, { sum: 17, squares: 149 }), 'wrong'],
+    ['squares of a sum', withTotal(3, { squares: 289 }), 'wrong'],
+    ['hits that count zeros', withTotal(1, { hits: 2 }), 'wrong'],
+    ['a total of a version nobody saw', withTotal(2, { version: 'c' }), 'lost'],
+    ['a total under another stage', withTotal(2, { stage: 2 }), 'twice'],
+    ['the other source added to', withTotal(0, { n: 6 }), 'twice'],
+    ['a unit that still waits', withUnit(0, { done: 1, due: '2026-01-06' }), 'lost'],
+    ['a settled unit with a time', withUnit(0, { due: '2026-01-06' }), 'wrong'],
+    ['a unit settled once too often', withUnit(0, { done: 3 }), 'twice'],
+    ['a unit measured that does not count', withUnit(3, { done: 1 }), 'twice'],
+    ['a unit under another version', withUnit(0, { version: 'b' }), 'wrong'],
+    ['a unit that is gone', { ...whole, stored: whole.stored.slice(1) }, 'wrong'],
+    [
+      'a report without the second source',
+      { ...whole, told: { ...whole.told, units: { a: 2, b: 1 } } },
+      'wrong',
+    ],
+    ['a report without the missing', { ...whole, told: { ...whole.told, missing: {} } }, 'wrong'],
+  ] as const)('finds %s', (_, history, what) => {
+    const found = judgeResults(history);
+    expect(found[what]).toBeGreaterThan(0);
+    expect(found.problems.length).toBeGreaterThan(0);
+  });
+
+  const slice = (side: number, from: number, to: number, over: object = {}) => ({
+    ...{ side, round: 1, goal: 'booked', units: ['u', 'v'], from, to },
+    ...over,
+  });
+
+  it('counts slices that held a common unit at the same time, and no others', () => {
+    expect(overlappedOf([slice(0, 0, 10), slice(1, 5, 15, { units: ['v', 'w'] })])).toBe(2);
+    for (const other of [
+      slice(0, 5, 15),
+      slice(1, 10, 15),
+      slice(1, 5, 15, { units: ['w'] }),
+      slice(1, 5, 15, { goal: 'paid' }),
+      slice(1, 5, 15, { round: 2 }),
+    ]) {
+      expect(overlappedOf([slice(0, 0, 10), other])).toBe(0);
+    }
+  });
+
+  it('counts a result as late when a slice of an earlier round had asked for it', () => {
+    const { results } = whole;
+    expect(lateOf([slice(0, 0, 1), slice(1, 0, 1)], results)).toBe(0);
+    expect(lateOf([slice(0, 0, 1), slice(1, 2, 3, { round: 2, units: ['v'] })], results)).toBe(1);
+    // `w` never paid: it did not come late.
+    const asked = { goal: 'paid', units: ['w'] };
+    const twice = [slice(0, 0, 1, asked), slice(0, 2, 3, { ...asked, round: 2 })];
+    expect(lateOf(twice, results)).toBe(0);
+  });
+});
+
+describe('the random choices of the histories of results', () => {
+  const plans = Array.from({ length: 1000 }, (_, i) => resultsPlan(7, i));
+  const HOUR = 3_600_000;
+
+  it('make 1,000 histories as the target describes them', () => {
+    expect(plans.filter((plan) => plan.tenant)).toHaveLength(500);
+    expect(plans.filter((plan) => plan.kill)).toHaveLength(300);
+    for (const plan of plans) {
+      expect(plan.units.length).toBeGreaterThanOrEqual(20);
+      expect(plan.units.length).toBeLessThanOrEqual(200);
+      expect(plan.size).toBeGreaterThanOrEqual(10);
+      expect(plan.size).toBeLessThanOrEqual(20);
+      expect([2, 3]).toContain(plan.goals.length);
+      expect(plan.goals.filter((goal) => goal.role === 'winner')).toHaveLength(1);
+      expect(new Set(plan.goals.map((goal) => goal.measure)).size).toBe(2);
+      // The second stage begins while units of the first one wait, and is not the last thing that happens.
+      expect(plan.middle).toBeLessThan(plan.rounds.length - 1);
+      expect(new Set(plan.units.map((unit) => unit.stage))).toEqual(new Set([1, 2]));
+      expect([...plan.rounds].sort()).toEqual(plan.rounds);
+      expect(plan.puts.map((put) => put.seq).sort()).toEqual([1, 2, 3]);
+      if (plan.refusal) expect(plan.refusal.round).toBeLessThan(plan.rounds.length - 1);
+    }
+    for (const what of ['refusal', 'kill'] as const) {
+      expect(plans.some((plan) => plan[what] === null)).toBe(true);
+    }
+  });
+
+  it('let every result come within the seven days it is waited for, and end after them', () => {
+    for (const { goals, units, results, rounds } of plans.slice(0, 100)) {
+      const end = Date.parse(rounds.at(-1) as string);
+      for (const { key, afterHours } of goals) {
+        for (const { unit, seenAt } of units) {
+          const due = Date.parse(seenAt) + afterHours * HOUR;
+          const from = Date.parse(results[key]?.[unit]?.from ?? '');
+          expect(from).toBeGreaterThanOrEqual(due);
+          expect(from).toBeLessThan(due + 7 * 24 * HOUR);
+          expect(end).toBeGreaterThanOrEqual(due + 7 * 24 * HOUR);
+        }
+      }
+    }
+  });
+
+  it('are the same for the same seed', () => {
+    const shape = (seed: number) => {
+      const { units, results, ...plan } = resultsPlan(seed, 3);
+      return {
+        ...plan,
+        units: units.map(({ unit: _, ...rest }) => rest),
+        results: Object.values(results).map((own) => Object.values(own)),
+      };
+    };
+    expect(shape(11)).toEqual(shape(11));
+    expect(shape(11)).not.toEqual(shape(12));
+  });
+});
+
 describe('the random choices', () => {
   const plans = Array.from({ length: 1000 }, (_, i) => historyPlan(7, i));
   const asksOf = (plan: (typeof plans)[number], side: 0 | 1) =>
@@ -293,5 +530,11 @@ describe('the run', () => {
     expect(line(0, true)).toContain('| KTB1 | 0: why | target met;');
     expect(line(2, false)).toContain('| target missed;');
     expect(line(null, false)).toContain('no reading: why | measurement broke;');
+  });
+
+  it('keeps a row whole when a reason has a line of its own', () => {
+    const entry = { value: null, pass: false, detail: 'one | two\nthree' };
+    const line = logLine('2026-12-23', 'TAB2S10c', 'KTB10', entry, '1 s');
+    expect(line).toContain('| no reading: one / two three |');
   });
 });

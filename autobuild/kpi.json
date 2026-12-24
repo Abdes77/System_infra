@@ -223,5 +223,11 @@
     "target": "0 lost, 0 doubled, 0 with two versions in 1,000 histories of two processes at once, >= 200 of them with a kill inside a call",
     "pass": true,
     "detail": "0 lost, 0 doubled, 0 with two versions in 1,000 histories (0 broken); 39,239 acknowledged units compared, 81,923 answers, 24,439 units asked by both processes at the same moment, 3,869 visitors became persons, 2,002 new stages; 389 kills, one inside a call in 299 histories (8 units stored without an answer)"
+  },
+  "KTB2-results": {
+    "value": 0,
+    "target": "0 results counted twice or lost in 1,000 histories with killed ticks and two at once",
+    "pass": true,
+    "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 267,450 results of 111,322 units compared, 26,696 of them never came and 40,670 came after they were asked for in vain; 70,156 slices ended, 60,723 of them had read a unit that a slice of the other process held at the same time, 31,660 moved fewer units than they had read, 816 were refused by the kind; 28,631 verdicts, 3,000 totals handed in; 394 kills, one inside a slice in 300 histories (84 while it read, 36 while it asked the kind, 180 while it wrote), 63 results stored by slices whose end nobody heard"
   }
 }
