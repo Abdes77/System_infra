@@ -953,6 +953,12 @@ merge refuses the model's money field there with `bad_currency` (TIMPAS08D). Not
 what follows `per`, and a `t` or `m` after a `/`, is a unit and no scale (`Pris/m SEK`), and a number or text field reads
 such a column as before, its label still saying the scale.
 
+Since TIMPAS08E that is one rule for thousands, millions and billions alike: a header says a scale by a
+word (`miljarder`, `bn`, `mdkr`), by letters fused to its currency on either side (`TEUR`, `USDM`,
+`pricekEUR`, `€bn`, or `USD (in M)`) or by a power of ten (`1000 SEK`, `x1000`, `'000`), and where doubt
+remains it says one. A currency with a year, another number or a plain word (`Budget EUR 2024`,
+`Konto 3000 SEK`), a unit after `per` or a `/`, and a code that only looks like a scale (`KMF`) say none.
+
 A header of over 10,000 signs as it is written, blanks included, is no name: no field, id, currency
 or reference reads its column, which is `column_unmatched` (TIMPAS08C1). A plan over its limit of
 bytes is cut at the table that takes the most at that moment, its largest map first, then its last

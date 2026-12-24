@@ -279,7 +279,7 @@ describe('header scale: what says none', () => {
 
   it('header scale: zeros of a number, short forms and words of the language', () => {
     for (const header of [
-      ...['Price per 1 000', 'Price 1,000 SEK', "Price 1'000 SEK", 'Pris/1 000 st'],
+      ...['Price per 1 000', 'Pris/1 000 st'],
       ...['Avgifter m.m. SEK', 'Avgifter m m kr', 'Summa kr t.o.m. april', 'Summa kr t o m 2024'],
       ...['Försäljning mars', 'Mars', 'MARS', 'Tall price', 'MALL PRICE', 'Sales MN', 'Kron'],
     ]) {
