@@ -7860,3 +7860,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI19S03: on the health tab a chart leaves out the days that have no number for its metric, and the open failed jobs of a customer whose data could not be read are "Not measured", because the server stores 0 for them.
 - TUI19S03: a reason of the health says the value and limit the server sends with it, and no threshold of its own: only near_limit has a limit, inactive has neither.
 - TUI19S03: a figure of a customer's health of a million or more stands short ("40M") with the exact number below it, and one not measured is a dash with "Not measured" below it, so that no card of FigureStrip breaks a word at phone width.
+- TUI19S03: on the health tab a customer without a published configuration reads "None published" (the server sends null for it as for data it could not read), and a closed customer that was never measured is told so, not that a measurement will come.

@@ -148,16 +148,19 @@ describe('the open tab in the address', () => {
     const first = await open('/tenants/t1?tab=health');
     expect(selected()).toBe(HEALTH());
     expect(first.host.textContent).toContain('Globex Holdings');
+    await click(tab(tx('tenant.tabs.members')));
+    // The reload: a new start of the app at the address that the click left.
+    const left = address();
     await page?.unmount();
-    await open('/tenants/t1?tab=members');
+    await open(left);
     expect(selected()).toBe(tx('tenant.tabs.members'));
   });
 
   it('keeps the seven tabs and adds health at the end', async () => {
-    await open('/tenants/t1');
+    await open('/tenants/t1', [...ALL, 'usage.read']);
     expect(tabs().map((el) => el.textContent)).toEqual(
-      ['overview', 'members', 'configuration', 'plan', 'billing', 'audit', 'health'].map((key) =>
-        tx(`tenant.tabs.${key}`),
+      ['overview', 'members', 'configuration', 'plan', 'billing', 'audit', 'usage', 'health'].map(
+        (key) => tx(`tenant.tabs.${key}`),
       ),
     );
   });
@@ -269,6 +272,14 @@ describe('the health of a customer', () => {
     expect(host.textContent).toContain(tx('careParts.chart.none'));
   });
 
+  it('says that no configuration is published, not that it was not measured', async () => {
+    const { host } = await open('/tenants/t1?tab=health', ALL, {
+      'fleet.health': { snapshot: snapshot({ configVersion: null }), series: [] },
+    });
+    expect(figureValue(host, 'configVersion')).toBe('\u2013');
+    expect(figureNote(host, 'configVersion')).toBe(tx('healthTab.nonePublished'));
+  });
+
   it('says "Not measured yet" without a snapshot, and no zero', async () => {
     const { host } = await open('/tenants/t1?tab=health', ALL, {
       'fleet.health': { snapshot: null, series: [] },
@@ -339,6 +350,17 @@ describe('the health of a customer', () => {
     });
     expect(host.querySelector('[data-slot="closed"]')?.textContent).toBe(tx('healthTab.closed'));
     expect(figureValue(host, 'calls')).toBe('40,000');
+  });
+
+  it('promises a closed customer without a measurement none, and speaks of no last one', async () => {
+    const { host } = await open('/tenants/t1?tab=health', ALL, {
+      'tenants.get': { ...TENANT, status: 'closed', closedAt: '2026-12-10T00:00:00.000Z' },
+      'fleet.health': { snapshot: null, series: [] },
+    });
+    expect(host.textContent).toContain(tx('healthTab.none.closed'));
+    expect(host.textContent).not.toContain(tx('healthTab.closed'));
+    expect(host.textContent).not.toContain(tx('healthTab.none.title'));
+    expect(host.textContent).not.toContain(tx('healthTab.none.text'));
   });
 });
 

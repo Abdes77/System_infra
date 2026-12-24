@@ -89,7 +89,8 @@ export function HealthView(props: HealthViewProps) {
   const { days, onDays, closed, health, changing, failures } = props;
   return (
     <section aria-label={t('tenant.tabs.health')} className="flex min-w-0 flex-col gap-4">
-      {closed ? (
+      {/* Without a measurement there is no last one to speak of: the box below says it then. */}
+      {closed && health.data?.snapshot !== null ? (
         <p data-slot="closed" className="m-0 text-sm font-medium">
           {t('healthTab.closed')}
         </p>
@@ -118,6 +119,8 @@ export function HealthView(props: HealthViewProps) {
           <div className="flex min-w-0 flex-col gap-4" aria-busy={changing}>
             {snapshot ? (
               <Snapshot snapshot={snapshot} {...props} />
+            ) : closed ? (
+              <EmptyBox title={t('healthTab.notMeasured')} text={t('healthTab.none.closed')} />
             ) : (
               <EmptyBox title={t('healthTab.none.title')} text={t('healthTab.none.text')} />
             )}
@@ -178,7 +181,10 @@ function Snapshot({
     figure('seats', snapshot.seats),
     figure('storage', snapshot.storageBytes, 'storage_bytes'),
     figure('failedJobs', unreadable ? null : snapshot.openJobFailures, '', operationsHref),
-    figure('configVersion', snapshot.configVersion),
+    // Read, and still no version: nothing is published, which is not the same as not measured.
+    snapshot.configVersion === null && !unreadable
+      ? { ...figure('configVersion', null), note: t('healthTab.nonePublished') }
+      : figure('configVersion', snapshot.configVersion),
   ];
   return (
     <>
