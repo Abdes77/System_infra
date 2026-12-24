@@ -1,0 +1,2433 @@
+diff --git a/apps/client/src/views/ask-panel.tsx b/apps/client/src/views/ask-panel.tsx
+new file mode 100644
+index 000000000..d2ca75c27
+--- /dev/null
++++ b/apps/client/src/views/ask-panel.tsx
+@@ -0,0 +1,92 @@
++// The panel of the "Ask" button: the registry's chat block in a drawer at the end side, over the
++// page the user is on. The shell draws it from the first press on, so nothing of the chat is
++// loaded before. The conversation is the state of the chat block, which therefore stays mounted
++// while the panel is closed: it is drawn into an element of its own that the open drawer takes in.
++import { BlockBoundary, type BlockRegistry, loadBlock } from '@erp/blocks';
++import type { BlockNode } from '@erp/config';
++import { useTranslation } from '@erp/i18n';
++import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@erp/ui';
++import { useEffect, useState } from 'react';
++import { createPortal } from 'react-dom';
++
++const CHAT: BlockNode = { id: 'ask', type: 'chat', v: 1, settings: {} };
++
++export interface AskPanelProps {
++  registry: BlockRegistry;
++  open: boolean;
++  onClose: () => void;
++}
++
++export function AskPanel({ registry, open, onClose }: AskPanelProps) {
++  const { t } = useTranslation('shell');
++  const [home] = useState(() => {
++    const element = document.createElement('div');
++    // The input stays in sight under a long conversation.
++    element.className =
++      'px-4 pb-4 [&_form]:sticky [&_form]:bottom-0 [&_form]:bg-background [&_form]:py-2';
++    return element;
++  });
++  const [chat, setChat] = useState<BlockNode | null>(null);
++  // The block is drawn once its code is there (a block drawn while it loads begins anew when it is
++  // drawn again, which would lose the conversation). A failed load shows the block's own message;
++  // the next opening tries again.
++  useEffect(() => {
++    const definition = registry.get(CHAT.type);
++    if (!open || !definition || home.querySelector('input')) return;
++    let current = true;
++    void loadBlock(definition).then(() => {
++      if (current) setChat({ ...CHAT });
++    });
++    return () => {
++      current = false;
++    };
++  }, [open, registry, home]);
++  /** Puts the focus into the chat's input; false while there is none. */
++  const focusInput = () => {
++    const input = home.isConnected ? home.querySelector('input') : null;
++    input?.focus();
++    return input !== null;
++  };
++  // Only when the chat has just been drawn.
++  useEffect(() => void (chat && focusInput()), [chat]);
++  return (
++    <>
++      {chat ? createPortal(<BlockBoundary registry={registry} node={chat} />, home) : null}
++      <Sheet
++        open={open}
++        onOpenChange={(next) => {
++          if (!next) onClose();
++        }}
++      >
++        <SheetContent
++          side="end"
++          closeLabel={t('common:close')}
++          aria-describedby={undefined}
++          data-ask-panel=""
++          className="w-full overflow-y-auto sm:max-w-md"
++          onOpenAutoFocus={(event) => {
++            if (focusInput()) event.preventDefault();
++          }}
++          onCloseAutoFocus={(event) => {
++            event.preventDefault();
++            document.querySelector<HTMLElement>('[data-slot="ask-button"]')?.focus();
++          }}
++          // In React the chat stands beside the drawer, not in it: a press in it is no press outside.
++          onPointerDownOutside={(event) => {
++            if (home.contains(event.target as Node)) event.preventDefault();
++          }}
++        >
++          <SheetHeader>
++            <SheetTitle>{t('ask')}</SheetTitle>
++          </SheetHeader>
++          {chat ? null : (
++            <p role="status" className="px-4 text-sm text-muted-foreground">
++              {t('common:loading')}
++            </p>
++          )}
++          <div ref={(element) => element?.append(home)} />
++        </SheetContent>
++      </Sheet>
++    </>
++  );
++}
+diff --git a/apps/client/src/views/root.tsx b/apps/client/src/views/root.tsx
+index 337708278..c0a0131f4 100644
+--- a/apps/client/src/views/root.tsx
++++ b/apps/client/src/views/root.tsx
+@@ -2,7 +2,15 @@
+ // to sign-in.
+ import { appliedDesign, DEFAULT_DESIGN_PACK_KEY, designPack } from '@erp/config/design';
+ import { useTranslation } from '@erp/i18n';
+-import { type AppliedDesign, directionOf, ThemeProvider, Toaster, toast } from '@erp/ui';
++import {
++  type AppliedDesign,
++  directionOf,
++  ThemeProvider,
++  Toaster,
++  type ToasterProps,
++  toast,
++  useIsMobile,
++} from '@erp/ui';
+ import { useQuery } from '@tanstack/react-query';
+ import { Outlet, useRouter } from '@tanstack/react-router';
+ import { useEffect, useMemo, useState } from 'react';
+@@ -22,12 +30,23 @@ export function forgetSession(): void {
+   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
+ }
+ 
+-/** Toasts sit at the bottom end corner: sonner names physical corners, so it follows the language. */
+-export function toastPlacement(lang: string): {
+-  dir: 'ltr' | 'rtl';
+-  position: 'bottom-left' | 'bottom-right';
+-} {
++/** Under a notch, with the distance sonner keeps from the edge of a narrow window. */
++const BELOW_NOTCH = { top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' };
++
++/**
++ * Toasts sit at the bottom end corner: sonner names physical corners, so it follows the language.
++ * On a phone, where the page's main button and the bottom bar are at the lower edge, they sit at
++ * the top.
++ */
++export function toastPlacement(
++  lang: string,
++  phone: boolean,
++): Pick<ToasterProps, 'position' | 'offset' | 'mobileOffset'> & { dir: 'ltr' | 'rtl' } {
+   const dir = directionOf(lang);
++  if (phone) {
++    // `mobileOffset` counts under 600 px, `offset` above it; the shell's phone ends at 768 px.
++    return { dir, position: 'top-center', offset: BELOW_NOTCH, mobileOffset: BELOW_NOTCH };
++  }
+   return { dir, position: dir === 'rtl' ? 'bottom-left' : 'bottom-right' };
+ }
+ 
+@@ -48,6 +67,7 @@ export function Root() {
+   const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common']);
+   const defaultTitle = t('appTitle');
+   const router = useRouter();
++  const phone = useIsMobile();
+   const appHost = isAppHost();
+   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
+   // The app host shows no workspace's branding: its design pack is the platform default. So does
+@@ -121,7 +141,7 @@ export function Root() {
+   return (
+     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
+       <RefreshPrompt />
+-      <Toaster {...toastPlacement(i18n.language)} />
++      <Toaster {...toastPlacement(i18n.language, phone)} />
+       <Outlet />
+     </ThemeProvider>
+   );
+diff --git a/apps/client/src/views/shell.tsx b/apps/client/src/views/shell.tsx
+index 0dd680107..0bf9658c2 100644
+--- a/apps/client/src/views/shell.tsx
++++ b/apps/client/src/views/shell.tsx
+@@ -14,12 +14,13 @@ import {
+ import { BrandMark, inAppHref, useDesign } from '@erp/ui';
+ import { useQuery } from '@tanstack/react-query';
+ import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
+-import { useCallback, useEffect, useRef } from 'react';
++import { useCallback, useEffect, useRef, useState } from 'react';
+ import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
+ import { refreshAfterStart, useDeviceBoot } from '../device';
+ import { lockedModuleOf } from '../gate';
+ import { useOfflineApp } from '../offline-view';
+ import { cachedMe, holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
++import { AskPanel } from './ask-panel';
+ import { LockedLayout } from './billing/billing';
+ import { BillingAlert } from './billing/billing-alert';
+ import { ReadOnlyBanner } from './billing/read-only-banner';
+@@ -178,6 +179,9 @@ export function TenantShell() {
+     }
+   }, [me.data, pathname, router]);
+ 
++  // The panel of "Ask": not there before the first press, kept (closed) after it.
++  const [asking, setAsking] = useState<'never' | 'open' | 'closed'>('never');
++
+   if (!me.data || waiting) return null;
+   // A staff member signed in as this user: said on every page, with a way to end it.
+   const supportBanner = me.data.support ? (
+@@ -239,6 +243,9 @@ export function TenantShell() {
+         }
+         user={{ name: me.data.user.name || me.data.user.email, email: me.data.user.email }}
+         {...(me.data.shell ? { shell: me.data.shell } : {})}
++        {...(me.data.shell?.ask
++          ? { ask: { label: t('shell:ask'), onSelect: () => setAsking('open') } }
++          : {})}
+         userMenu={[
+           ...(me.data.shell?.user ?? []).filter(texts.ready).map(({ key, labelKey, to }) => ({
+             key,
+@@ -286,6 +293,13 @@ export function TenantShell() {
+         ) : null}
+         <Outlet />
+       </RuntimeShell>
++      {me.data.shell?.ask && asking !== 'never' ? (
++        <AskPanel
++          registry={registry}
++          open={asking === 'open'}
++          onClose={() => setAsking('closed')}
++        />
++      ) : null}
+     </AppRuntime>
+   );
+ }
+diff --git a/apps/client/test/read-only-banner.test.tsx b/apps/client/test/read-only-banner.test.tsx
+index 878cf475c..5ce8628d6 100644
+--- a/apps/client/test/read-only-banner.test.tsx
++++ b/apps/client/test/read-only-banner.test.tsx
+@@ -109,7 +109,14 @@ describe('ReadOnlyBanner', () => {
+ 
+ describe('toastPlacement', () => {
+   it('puts the toast of a refused change at the bottom end corner of the language', () => {
+-    expect(toastPlacement('en')).toEqual({ dir: 'ltr', position: 'bottom-right' });
+-    expect(toastPlacement('ar-XB')).toEqual({ dir: 'rtl', position: 'bottom-left' });
++    expect(toastPlacement('en', false)).toEqual({ dir: 'ltr', position: 'bottom-right' });
++    expect(toastPlacement('ar-XB', false)).toEqual({ dir: 'rtl', position: 'bottom-left' });
++  });
++
++  it('puts it at the top on a phone, below what a notch takes', () => {
++    const below = { top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' };
++    const top = { position: 'top-center', offset: below, mobileOffset: below };
++    expect(toastPlacement('en', true)).toEqual({ dir: 'ltr', ...top });
++    expect(toastPlacement('ar-XB', true)).toEqual({ dir: 'rtl', ...top });
+   });
+ });
+diff --git a/apps/client/test/shell-entries.test.tsx b/apps/client/test/shell-entries.test.tsx
+index 752168547..8a091c3a3 100644
+--- a/apps/client/test/shell-entries.test.tsx
++++ b/apps/client/test/shell-entries.test.tsx
+@@ -55,6 +55,8 @@ function fakeApi(): unknown {
+       case 'shell.module':
+         await fake.moduleHold;
+         return fake.moduleError ? fail(fake.moduleError) : structuredClone(fake.module);
++      case 'ai.ask':
++        return { answer: 'There are 12 deals.', stopped: 'done' };
+       case 'connections.list':
+         return { rows: [], nextCursor: null };
+       case 'connections.types':
+@@ -291,6 +293,112 @@ describe('the user menu', () => {
+   });
+ });
+ 
++describe('the "Ask" button', () => {
++  const withAsk = () =>
++    meOf({ features: ['core', 'connectors.core', 'ai.chat'], shell: shellOf({ ask: true }) });
++  const askButton = (host: HTMLElement) =>
++    host.querySelector<HTMLButtonElement>('[data-slot="ask-button"]');
++  const panel = () => document.querySelector<HTMLElement>('[data-ask-panel]');
++  const input = () => panel()?.querySelector('input') ?? null;
++  const press = async (el: HTMLElement | null | undefined) => {
++    await act(async () => el?.click());
++    await settle();
++  };
++  /** Watches the load of the chat block of the shell's registry. */
++  async function chatLoads() {
++    const { registry } = await import('../src/views/shell.tsx');
++    const chat = registry.get('chat');
++    if (!chat) throw new Error('no chat block');
++    return vi.spyOn(chat, 'component');
++  }
++
++  it('is there only when the answer says so', async () => {
++    fake.me = meOf({ features: ['core', 'ai.chat'] });
++    const app = await mountApp('/');
++    expect(app.host.querySelector('[data-slot="user-menu"]')).not.toBeNull();
++    expect(askButton(app.host)).toBeNull();
++    fake.me = withAsk();
++    await act(async () => {
++      await app.queryClient.refetchQueries();
++    });
++    await settle();
++    expect(askButton(app.host)?.textContent).toBe('Ask');
++  });
++
++  it('loads the chat with the first press, keeps the conversation and gives the focus back', async () => {
++    fake.me = withAsk();
++    const app = await mountApp('/');
++    const loads = await chatLoads();
++    await settle();
++    expect(loads).not.toHaveBeenCalled();
++    expect(panel()).toBeNull();
++
++    await press(askButton(app.host));
++    await until(() => expect(input()).not.toBeNull());
++    expect(loads).toHaveBeenCalledOnce();
++    expect(panel()?.querySelector('[data-slot="sheet-title"]')?.textContent).toBe('Ask');
++    await until(() => expect(document.activeElement).toBe(input()));
++
++    // A question and its answer.
++    await act(async () => {
++      const field = input() as HTMLInputElement;
++      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
++        field,
++        'How many deals?',
++      );
++      field.dispatchEvent(new Event('input', { bubbles: true }));
++    });
++    await press(panel()?.querySelector<HTMLButtonElement>('button[type="submit"]'));
++    const said = () =>
++      [...(panel()?.querySelectorAll('[data-role]') ?? [])].map((m) => m.textContent);
++    await until(() => expect(said()).toHaveLength(2));
++    const conversation = said();
++    expect(conversation[1]).toContain('There are 12 deals.');
++
++    // A press in the chat is no press outside.
++    await act(async () => {
++      input()?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
++    });
++    await settle();
++    expect(panel()).not.toBeNull();
++
++    // Closed with Escape: the button has the focus, and the page is as it was.
++    await act(async () => {
++      document.activeElement?.dispatchEvent(
++        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
++      );
++    });
++    await settle();
++    expect(panel()).toBeNull();
++    await until(() => expect(document.activeElement).toBe(askButton(app.host)));
++
++    // Another page of the shell, then open again: the same conversation, the input at once.
++    await app.go('/settings');
++    await until(() => expect(app.at()).toBe('/settings'));
++    await press(askButton(app.host));
++    expect(said()).toEqual(conversation);
++    await until(() => expect(document.activeElement).toBe(input()));
++    expect(fake.counts['ai.ask']).toBe(1);
++  });
++
++  it('says when the chat could not be loaded, and tries again with the next press', async () => {
++    fake.me = withAsk();
++    const app = await mountApp('/');
++    const loads = await chatLoads();
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    loads.mockRejectedValueOnce(new Error('away')).mockRejectedValueOnce(new Error('away'));
++    await press(askButton(app.host));
++    await until(() =>
++      expect(panel()?.querySelector('[data-slot="block-placeholder"]')).not.toBeNull(),
++    );
++    await press(panel()?.querySelector<HTMLButtonElement>('button'));
++    expect(panel()).toBeNull();
++    await press(askButton(app.host));
++    await until(() => expect(input()).not.toBeNull());
++    vi.restoreAllMocks();
++  });
++});
++
+ describe('/settings', () => {
+   const links = (host: HTMLElement) =>
+     [...host.querySelectorAll('[data-slot="settings-label"]')].map((l) => l.textContent);
+diff --git a/autobuild/reports/TUI01S05.md b/autobuild/reports/TUI01S05.md
+new file mode 100644
+index 000000000..110cb9991
+--- /dev/null
++++ b/autobuild/reports/TUI01S05.md
+@@ -0,0 +1,99 @@
++STATUS: BLOCKED
++
++The step is built and every other "Done when" item holds. What is missing: **no full `pnpm verify` on the final code exited 0.** Three ran to
++the end, all three red, each time in other tests of the server and the database, which this step does not touch. Every red file passed when run alone. The
++line the gate looks for is therefore not in this report. Needed: one green full run, on a machine with nothing else running. No code change is known to be missing.
++
++## The full runs of `pnpm verify`
++
++No source file changed between the three. Typecheck, lint and check were ok in all; only `pnpm test` was red.
++
++| Run | Exit | Time | Files | Tests |
++|---|---|---|---|---|
++| 1, 13:10 to 14:24 | 1 | 4411.6 s | 7 failed, 2140 passed | 11 failed, 84259 passed |
++| 2, about 14:50 | 1 | 3610.5 s | 2 failed, 2145 passed | 2 failed, 84268 passed |
++| 3, after run 2 | 1 | 3566.3 s | 2 failed, 2145 passed | 1 failed, 84262 passed, 7 more skipped by a hook |
++
++An earlier start (about 12:59) was stopped by me after 23 s to correct code; it is no reading.
++
++| Run | Red test | What it said | File alone, after run 3 |
++|---|---|---|---|
++| 1 | `packages/server/test/assistant-files/procedures.test.ts`: every file that is not the caller's own free upload is NOT_FOUND | timeout 5 s | 16 passed |
++| 1 | `packages/server/test/isolation/knowledge-playbooks.test.ts`: attack 9 | timeout 5 s | 13 passed |
++| 1 | the same file: attack 10 | the list of rows differs | (same run) |
++| 1 | `packages/server/test/isolation/reports.test.ts`: T10B case 3 | timeout 5 s | 5 passed |
++| 1 | `packages/server/test/limits/import-job.test.ts`: writes a file in several slices | timeout 5 s | 17 passed |
++| 1 | the same file: one slice stops at the time; a row the store refuses; an importer without the right to create deals | `[]` instead of `['done']`, after the timeout above | (same run) |
++| 1 | `packages/server/test/procedures/access-t12d-flow.test.ts`: 4. the member reads without the tagged field | timeout 5 s | 7 passed |
++| 1 | `packages/server/test/sso/connections.test.ts`: the job ends the tenant's own single sign-on sessions | timeout 5 s | 56 passed |
++| 1, 2 | `packages/server/test/inbox/ai/kpi.test.ts`: KINB9 | no `again` run among the replies (run 1) | 1 passed, but see below |
++| 2 | `packages/server-admin/test/plans/billing-policies.test.ts`: edits default with the values it has | a plan `pub...` of another test file appeared between its two reads | 9 passed |
++| 3 | `packages/db/test/resolve-tenant-domain.test.ts`: `beforeAll` | hook timeout 10 s | 7 passed |
++| 3 | `packages/server/test/isolation/inbox.test.ts`: TINB2 attack 12 | timeout 5 s (5055 ms) | 40 passed |
++
++- **KINB9 is not red by chance only under a full run.** It is a reading of the clock with a limit of 8.0 s. It was also red alone several times between 14:26 and 14:50,
++  in this tree and in an untouched export of `HEAD` without this step (8113, 8196, 8521 ms, and before that no `again` at all). So this step does not cause it.
++  After I ran `vacuum (analyze)` on the four local test databases it passed three times alone, and in run 3 with 7908 ms. That the vacuum helped is likely, not proven. The margin on
++  this machine is about 1 %.
++- During run 1 another agent ran tests on the same machine (`scratchpad/review-b`). That may explain part of its timeouts; runs 2 and 3 had no such neighbour that I saw.
++- I raised no limit and changed none of these tests.
++
++## Done when
++
++- **`pnpm verify` exits 0: does not hold**, see above.
++- **`pnpm test packages/ui packages/blocks/test/list packages/blocks/test/chat packages/runtime/test/render packages/builder/test/preview apps/client/test apps/admin/test`**: exit 0,
++  `Test Files 69 passed`, `Tests 732 passed`. New tests:
++  1. Buttons: `packages/ui/test/page-actions.test.tsx` (the rule for several, mount and unmount, phone and desktop, `PageAction`, `InlineActions`, without a header or shell, a link, a
++     form, right to left), `packages/runtime/test/render/page-buttons.test.tsx` (page, drawer and window; focus back from a window), `packages/blocks/test/list/component.test.tsx` (one list,
++     several, phone), `packages/builder/test/preview/preview-bar.test.tsx` (preview) and `packages/builder/test/puck/visual-mode.test.tsx` (visual canvas).
++  2. Ask: `apps/client/test/shell-entries.test.tsx`, "the "Ask" button" (only with `me.shell.ask`, no load of the chat before the first press, conversation kept over closing and another page,
++     focus to the input and back, a failed load and another try). Toasts: `read-only-banner.test.tsx`.
++- **`pnpm test:e2e`** with the six named specs and `a11y/client`, `jobs`, `nonpayment`, on the final code: `23 passed (8.0m)`. In `navigation.spec.ts`, at 390 px: the button is above the bottom
++  bar, over neither the bar nor the last row, keeps 34 px free with a notch and no bottom bar, and opens the form.
++- **The wide block (order 311).** The new test, on the code before the repair:
++
++  ```
++  board, rtl / board, ltr / list, rtl / list, ltr: the document scrolls sideways   Expected: 0   Received: 256
++  ```
++
++  The cause is the one the brief supposes: beside the open side menu the content column (`SidebarInset`) had no `min-w-0` and was measured 768 px wide instead of 512. It has it now
++  always; the test passes. It uses the deals board and the companies list of acme: the gallery's calendar did not scroll sideways here (0 px), so TUI09's numbers for it were not reproduced.
++  The test also checks the title row at that width.
++- **`a11y/shell.spec.ts`** scans the phone's bar and the open Ask panel, empty and with a conversation, in English and `ar-XB` (the empty panel in English only in the final version; an earlier run
++  scanned it in both).
++- **`pnpm bundle:report`**: shell **334.01 kB**, `tui01-checks.mjs shell 340` passes.
++- **DECISIONS lines**: nine at the end of `docs/DECISIONS.md`, the two of the brief first. `docs/ARCHITECTURE.md` got one section.
++
++Seconds of the changed browser specs, before and after (last run): `a11y/shell` 32.5 and 7.1, after 31.9 and 5.5 (49.4 and 7.3 in a run before); `navigation` 60, after 60 and 5.0 (new test);
++`builder-roles` 48.1, after 45.5; `builder-schema` 9.0 and 9.4, after 7.8 and 6.3. The machine's speed varies more than the step adds.
++
++## Deviations
++
++- **Chat block changed** (`packages/blocks/src/blocks/chat/Component.tsx`, not under Owns): the scan of the open panel found `listitem` (serious), because the `ol` was itself the log. The
++  log now holds the list. Its tests pass unchanged.
++- **Visual canvas of the builder** (`packages/builder/src/puck/config.tsx`) also has the `InlineActions` wrapper: on a phone its blocks' button would have gone to the bar of `/builder`.
++- **`packages/runtime/src/render/opener.ts`**: a window gives the focus back to a button in the title row or the bar also when the page was drawn anew.
++- **`ToasterProps`** is exported from `packages/ui/src/components/ui/sonner.tsx`, for the type of `toastPlacement`.
++- **Header**: a long user name is cut off (160 px, 256 px from 1024 px on), and the gaps on a phone are 4 px instead of 8, since "Ask" takes room. At 320 px in the test setup of acme (with the
++  language list, which is for tests, and the search) the header is still wider than the screen: 363 px. I did not measure it before the step; by my sums it was already too wide.
++- On a phone both buttons are 44 px high also where they stay in place.
++- No test was removed or loosened. No title of a test changed. `builder-roles` and `builder-schema` look inside `main`, as the brief says.
++
++## Found, not repaired
++
++- `packages/blocks/src/Boundary.tsx`: a block drawn while its code still loads is mounted anew at its next drawing (the component changes from the lazy one to the loaded one), so it loses its state, such as a
++  typed text. The Ask panel avoids it by loading first; pages normally load their blocks first too.
++
++## For the coordinator
++
++- I stopped my own dev stacks and the first start of verify with `pkill` by name (`tools/dev/stack.mjs`, `tools/verify.mjs`), at about 12:28, 12:43, 12:48 and 13:00. That also ends such a process of another
++  agent on this machine. I saw `scratchpad/review-b` only later and do not know whether it had one running; if a stack or a verify of its own ended without cause at those times, this is why.
++- `autobuild/state.json` is changed in the tree; not by me.
++
++Existing code (rule 14): nothing generic was built; portals, drawer and toasts are React, Radix and sonner, all installed. Nothing was searched, no file copied.
++
++UI deferred: nothing.
++
++## Skipped
++
++None.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 437a236c5..c39dd6442 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -10255,3 +10255,13 @@ The user menu is `me.shell.user` and signing out; the client computes no right.
+ place without reading the page. A screen with an address of its own is one file, `apps/client/src/screens/<address>.tsx` (dots are slashes, `$`
+ a parameter); `screens.tsx` says what it exports and `gate.ts` (`gateOf`) who may open it: open, locked, closed, or unknown for a `me` kept
+ without `shell`, which is read anew before anything is said.
++
++## The buttons of a page and the Ask button (TUI01S05)
++
++- **Two parts, used anywhere.** A block or page writes `MainAction` (its main button) or `PageAction` (a further one) of `@erp/ui` where it has the button. Inside `AppShell` the button is drawn, by a portal, at the page's place for it: the main one at the end of the title row, on a phone in the bar at the bottom; a further one in the title row before it, on a phone in the row under the title. Events, state and React context stay those of the block. `packages/ui/src/layout/page-actions.tsx`.
++- **Which main button.** The last mounted one without `suggested`; else the only `suggested` one (the list block's "New record" is one). The others stay where they are written.
++- **`PageHeader`** draws the title and the places of the title row; `PageView` draws it for every page. A page with an address of its own may use it. Without it the buttons stay in place, except the main one on a phone.
++- **`InlineActions`** keeps both in place: the drawer, the window, the builder's preview and its visual canvas are wrapped in it. A new host that draws a page or a block over or inside another page needs it too.
++- **A moved button is outside its `<form>`** in the document: a submit button needs `form` with the form's id.
++- **One sticky area** (`shell-bottom`) holds the phone's bar and the bottom bar. It takes its own room after the content, so it covers no row.
++- **Ask.** `AppShell` takes `ask`; the client gives it when `me.shell.ask`. The panel (`apps/client/src/views/ask-panel.tsx`) draws the registry's `chat` block into an element of its own, which the open drawer takes in, so the conversation outlives the closing.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index dfba1db07..55f722a95 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -9692,3 +9692,12 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI01S04: `@erp/ui` exports the lock icon as `NavLockIcon` for the Settings and module pages (`lucide-react` belongs to `@erp/ui` only).
+ - TUI01, merge of main (f1fd90d20): the gate of a screen reads an unknown `me` anew with `networkMode: 'always'`, as main's router does since the start without a connection: a page that cannot be asked says so and offers another try, instead of waiting without an end.
+ - TUI01, note 2 of the merge's review: a workspace on a plan that is not public goes on being told `plan` for a module sold apart, also when that plan holds it and staff switched it off or the trial leaves it out. This limits the TUI01S02 line above ("nothing is said of it") to public plans. Why: the server cannot tell the cases apart. The client role learns what a plan holds only from `plans_public`; `tenant_runtime` answers the plan's features with staff's overrides already applied, so "the plan lacks it" and "staff switched it off" are the same row. Saying nothing for every such plan would never be wrong, but would take the lock from every company on a plan of its own that does lack the module, against `docs/REQUIREMENTS.md` section 23. The plan's name and price are never answered. The repair needs one additive platform migration (what the tenant's own plan holds, read with the runtime under its 30 s cache). The trial's reason alone would need none: the row holds the feature before the trial takes it out, but `middleware/runtime.ts` does not keep it. Neither was part of this task.
++- TUI01S05: on a phone the page's main button stands in a bar above the bottom bar and not in the title row, where the mock-ups of the phone draw it: the owner's answer QU01.6 wins over the mock-ups.
++- TUI01S05: "Ask" opens the chat of main (the block `chat`) in a drawer until TAS7 brings the assistant.
++- TUI01S05: on a phone a `MainAction` on a page without a `PageHeader` still goes to the bar (the brief: without one they stay in place "on a desktop"); the design file's shorter sentence says it for both devices. A `PageAction` stays in place there, since only the header has a place for it.
++- TUI01S05: outside `AppShell` both buttons stay in place: the shell holds the places, so a page drawn alone (a test, the answer screen) needs nothing.
++- TUI01S05: `size` and `className` of `MainAction` and `PageAction` count only where the button is written; a moved button has the size of its place. On a phone both are at least 44 px high wherever they stand, also in a drawer.
++- TUI01S05: the visual canvas of the builder is wrapped in `InlineActions` like the preview: its blocks are drawn inside the page `/builder`, and on a phone their button would have gone to that page's bar.
++- TUI01S05: the conversation of "Ask" is kept by drawing the chat block into an element of its own that the open drawer takes in. A drawer that stays mounted while closed would hide the page from screen readers (Radix), and moving the conversation out of the block would have changed the block for the shell alone.
++- TUI01S05: the user's name in the header is cut off at 160 px (256 px from 1024 px on), so that with "Ask" beside it a long name never widens the page.
++- TUI01S05: the chat's messages are a list inside the live log and no longer the log itself: axe `listitem` (serious) refuses list entries in an `ol` with another role.
+diff --git a/e2e/a11y/shell.spec.ts b/e2e/a11y/shell.spec.ts
+index 8839a7462..900eb1626 100644
+--- a/e2e/a11y/shell.spec.ts
++++ b/e2e/a11y/shell.spec.ts
+@@ -1,6 +1,7 @@
+-// The frame and the pages of TUI01S04: the open user menu and "More", `/settings` and the page of
+-// a locked module (scans in English and `ar-XB`), and the safe area of what is drawn outside the
+-// frame. The module page is reached by answering `me/get` and `shell/module` in the browser.
++// The frame (TUI01S04, S05): the open user menu and "More", the bar of the main button and the open
++// Ask panel on a phone, `/settings` and the page of a locked module (scans in English and
++// `ar-XB`), and the safe area of what is drawn outside the frame. The module page is reached by
++// answering `me/get` and `shell/module` in the browser.
+ import { expect, type Locator, type Page, test } from '@playwright/test';
+ import { call, signIn, tenantHost } from '../helpers';
+ import { scan, scanBoth } from './scan';
+@@ -83,6 +84,49 @@ test('the open user menu, "More", Settings and the page of a locked module', asy
+       shell.menu.push({ key: `extra${n}`, labelKey: 'shell:domain.menu', to: '/settings' });
+     }
+   });
++  // The bar with the page's main button above it, and the open Ask panel over the page. Nothing of
++  // the chat is loaded before the first press.
++  const { pages } = (await call(page, ACME, 'config.resolved')).data.config as {
++    pages: { id: string; key: string }[];
++  };
++  const chatCode: string[] = [];
++  page.on('request', (request) => {
++    if (/blocks\/chat\/Component/.test(request.url())) chatCode.push(request.url());
++  });
++  await page.goto(`http://${ACME}/p/${pages.find((p) => p.key === 'company_list')?.id}`);
++  const bar = page.locator('[data-slot="page-actions-bar"]');
++  await expect(bar.getByRole('button')).toBeVisible();
++  await expect(page.locator('[data-slot="list-block"] tbody tr').first()).toBeVisible();
++  await scanBoth(page, 'the bar of the main button, phone');
++  expect(chatCode).toEqual([]);
++  const ask = page.locator('[data-slot="ask-button"]');
++  const askPanel = page.locator('[data-ask-panel]');
++  await page.route('**/api/rpc/ai/ask', (route) =>
++    route.fulfill({ json: { json: { answer: 'There are 12 deals.', stopped: 'done' } } }),
++  );
++  const messages = askPanel.locator('[data-role]');
++  for (const lang of ['en', 'ar-XB']) {
++    await setLanguage(page, lang);
++    await ask.click();
++    await expect(askPanel.locator('input')).toBeFocused();
++    if (lang === 'en') {
++      await scan(page, 'the open Ask panel, no question yet (en)');
++      await page.keyboard.type('How many deals are there?');
++      await page.keyboard.press('Enter');
++    }
++    // The second time round the conversation of the first is still there.
++    await expect(messages).toHaveCount(2);
++    await scan(page, `the open Ask panel with a conversation (${lang})`);
++    // A press in the panel leaves it open; Escape closes it and the button has the focus again.
++    await askPanel.locator('[role="log"]').click();
++    await askPanel.locator('input').focus();
++    await page.keyboard.press('Escape');
++    await expect(askPanel).toHaveCount(0);
++    await expect(ask).toBeFocused();
++  }
++  await setLanguage(page, 'en');
++  expect(chatCode.length).toBeGreaterThan(0);
++
+   await page.goto(`http://${ACME}/`);
+   const more = page.locator('[data-slot="bottom-nav-more"]');
+   await expect(more).toBeVisible();
+diff --git a/e2e/builder-roles.spec.ts b/e2e/builder-roles.spec.ts
+index 976e52ad0..8b597482a 100644
+--- a/e2e/builder-roles.spec.ts
++++ b/e2e/builder-roles.spec.ts
+@@ -206,7 +206,9 @@ test('a new role hides a field and allows no delete; a role change and a rollbac
+   const listPage = before.pages.find((p) => p.key === 'company_list')?.id as string;
+   await sales2Page.goto(`http://${ACME}/p/${listPage}`);
+   const list = sales2Page.getByRole('main').locator('[data-slot="list-block"]');
+-  await expect(list.getByRole('button', { name: 'New record' })).toBeVisible();
++  // The list's one main button stands in the page's title row.
++  const newRecord = sales2Page.getByRole('main').getByRole('button', { name: 'New record' });
++  await expect(newRecord).toBeVisible();
+ 
+   const members = (await session.call('members.list')).data.members as {
+     userId: string;
+@@ -223,7 +225,7 @@ test('a new role hides a field and allows no delete; a role change and a rollbac
+   });
+   expect(changed.status).toBe(200);
+   // The server reads roles with a delay of up to 30 s and the screen asks every 30 s.
+-  await expect(list.getByRole('button', { name: 'New record' })).toBeHidden({ timeout: 65_000 });
++  await expect(newRecord).toBeHidden({ timeout: 65_000 });
+   await expect(list.locator('tbody tr').first()).toBeVisible();
+   await sales2Context.close();
+ 
+diff --git a/e2e/builder-schema.spec.ts b/e2e/builder-schema.spec.ts
+index 219656fd0..f9578846e 100644
+--- a/e2e/builder-schema.spec.ts
++++ b/e2e/builder-schema.spec.ts
+@@ -194,7 +194,7 @@ test('admin creates a record type with two fields, a list page and a navigation
+ 
+   // New record: the form page, then the list shows it.
+   const projectName = unique('Launch');
+-  await list.getByRole('button', { name: 'New record' }).click();
++  await page.getByRole('main').getByRole('button', { name: 'New record' }).click();
+   await page.locator(`[data-field="${title}"] input`).fill(projectName);
+   await page.locator(`[data-field="${budget}"] input`).fill('900');
+   await page.getByRole('button', { name: 'Save' }).click();
+diff --git a/e2e/navigation.spec.ts b/e2e/navigation.spec.ts
+index fb29967ba..c8a791372 100644
+--- a/e2e/navigation.spec.ts
++++ b/e2e/navigation.spec.ts
+@@ -1,14 +1,16 @@
+ // The navigation of a workspace (owner, 17 and 18 December 2026; autobuild/designs/vanyre/BRIEF.md
+ // section 6), on globex with the feature `settings.module`: the page Settings, Navigation sets the
+ // side menu, the bottom bar or both for the desktop and for the phone apart, the shell follows at
+-// once, the bottom bar opens pages, and the phone keeps its own choice. The page and the shell
+-// with the bottom bar are scanned for accessibility. Everything is put back at the end.
+-import { expect, type Page, test } from '@playwright/test';
++// once, the bottom bar opens pages, and the phone keeps its own choice; the
++// page's main button stands above what is at the phone's lower edge. The page and the shell with
++// the bottom bar are scanned for accessibility. Everything is put back at the end.
++import { expect, type Locator, type Page, test } from '@playwright/test';
+ import { scanBoth } from './a11y/scan';
+ import { setFeatureOverride } from './db';
+-import { type ApiSession, apiSignIn, signIn, tenantHost } from './helpers';
++import { type ApiSession, apiSignIn, call, signIn, tenantHost } from './helpers';
+ 
+ const GLOBEX = tenantHost('globex');
++const ACME = tenantHost('acme');
+ const ADMIN = 'admin@globex.test';
+ const FEATURE = 'settings.module';
+ 
+@@ -138,9 +140,133 @@ test('Settings, Navigation: the side menu, the bottom bar or both, per device',
+       desktop: 'bottom',
+       mobile: 'side',
+     });
++
++    // The page's main button on the phone. Without a bottom bar it is alone at the lower edge.
++    // The window is lower than the page, so that there is a last row to scroll to.
++    const height = 480;
++    await page.setViewportSize({ width: 390, height });
++    const openPage = await pageOpener(page, GLOBEX);
++    await openPage('company_list');
++    await expect(page.locator('[data-slot="list-block"] tbody tr').first()).toBeVisible();
++    const create = page.getByRole('button', { name: 'New record' });
++    const boxes = async () => {
++      // At the end of the page: its last row above the bar, not under it.
++      const scrolled = await page.evaluate(() => {
++        window.scrollTo(0, document.documentElement.scrollHeight);
++        return window.scrollY;
++      });
++      expect(scrolled).toBeGreaterThan(0);
++      const bottomOf = async (locator: Locator) => {
++        const box = await locator.boundingBox();
++        if (!box) throw new Error('not on screen');
++        return { ...box, bottom: box.y + box.height };
++      };
++      return {
++        button: await bottomOf(create),
++        place: await bottomOf(page.locator('[data-slot="page-actions-bar"]')),
++        content: await bottomOf(page.locator('[data-slot="list-block"]')),
++      };
++    };
++    const cdp = await page.context().newCDPSession(page);
++    const notch = (bottom: number) =>
++      cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom } });
++    const alone = await boxes();
++    expect(alone.button.height).toBeGreaterThanOrEqual(44);
++    expect(alone.button.width).toBe(390 - 2 * 16);
++    // The end of the page may lie between two pixels.
++    expect(Math.abs(alone.place.bottom - height)).toBeLessThan(1);
++    expect(alone.content.bottom).toBeLessThanOrEqual(alone.place.y);
++    await notch(34);
++    const notched = await boxes();
++    expect(notched.button.bottom).toBeLessThanOrEqual(height - 34);
++    expect(notched.content.bottom).toBeLessThanOrEqual(notched.place.y);
++    await notch(0);
++    expect(await boxes()).toEqual(alone);
++
++    // With the bottom bar it stands above that, and opens the form.
++    const set = await admin.call('settings.module.set', {
++      module: 'shell',
++      key: 'navigation.mobile',
++      value: 'bottom',
++      expectedVersion: null,
++    });
++    expect(set.status).toBe(200);
++    await openPage('company_list');
++    await expect(bottomBar(page)).toBeVisible();
++    await expect(page.locator('[data-slot="list-block"] tbody tr').first()).toBeVisible();
++    const above = await boxes();
++    const barTop = (await bottomBar(page).boundingBox())?.y ?? 0;
++    expect(above.button.height).toBeGreaterThanOrEqual(44);
++    expect(above.button.bottom).toBeLessThanOrEqual(barTop);
++    expect(above.content.bottom).toBeLessThanOrEqual(above.place.y);
++    await create.click();
++    await expect(page.getByRole('dialog').locator('[data-slot="form-block"]')).toBeVisible();
+   } finally {
+     await resetNavigation(admin);
+     await setFeatureOverride('globex', FEATURE, false);
+     await waitForFeature(admin, false);
+   }
+ });
++
++/** Opens a page of the company's app by its key, as the user of `page` has it. */
++async function pageOpener(page: Page, host: string): Promise<(key: string) => Promise<unknown>> {
++  const { pages } = (await call(page, host, 'config.resolved')).data.config as {
++    pages: { id: string; key: string }[];
++  };
++  return (key) => page.goto(`http://${host}/p/${pages.find((p) => p.key === key)?.id}`);
++}
++
++/**
++ * How far the document scrolls sideways, and how far the widest part of the page's content does
++ * inside its own scroll box.
++ */
++const sideways = (page: Page) =>
++  page.evaluate(() => {
++    const { scrollWidth, clientWidth } = document.documentElement;
++    const inside = [...document.querySelectorAll('main *')]
++      .filter((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX))
++      .map((el) => el.scrollWidth - el.clientWidth);
++    return { document: scrollWidth - clientWidth, inside: Math.max(0, ...inside) };
++  });
++
++test('beside the open side menu a wide block scrolls inside itself, not the page', async ({
++  page,
++}) => {
++  test.setTimeout(90_000);
++  await page.setViewportSize({ width: 768, height: 900 });
++  await signIn(page, 'admin@acme.test', ACME);
++  const open = await pageOpener(page, ACME);
++  const checkBoth = async (label: string) => {
++    for (const [lang, dir] of [
++      ['ar-XB', 'rtl'],
++      ['en', 'ltr'],
++    ] as const) {
++      await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(lang);
++      await expect(page.locator('html')).toHaveAttribute('dir', dir);
++      await expect(page.locator('[data-slot="sidebar-container"]')).toBeVisible();
++      const { document: outside, inside } = await sideways(page);
++      expect.soft(outside, `${label}, ${dir}: the document scrolls sideways`).toBe(0);
++      // The block is wider than the column: this is the case the test is about.
++      expect.soft(inside, `${label}, ${dir}: the block scrolls inside itself`).toBeGreaterThan(0);
++    }
++  };
++
++  await open('deals_board');
++  await expect(page.locator('[data-slot="board-block"] [data-card-id]').first()).toBeVisible();
++  await checkBoth('board');
++  await open('company_list');
++  await expect(page.locator('[data-slot="list-block"] tbody tr').first()).toBeVisible();
++  await checkBoth('list');
++  // The title row holds at this width: the title and the button in one row, inside the column.
++  const box = async (locator: Locator) => {
++    const at = await locator.boundingBox();
++    if (!at) throw new Error('not on screen');
++    return { ...at, end: at.x + at.width, middle: at.y + at.height / 2 };
++  };
++  const title = await box(page.getByRole('heading', { level: 1 }));
++  const create = await box(page.getByRole('main').getByRole('button', { name: 'New record' }));
++  expect(Math.abs(create.middle - title.middle)).toBeLessThanOrEqual(1);
++  expect(create.height).toBe(36);
++  expect(create.x).toBeGreaterThanOrEqual(title.end);
++  expect(create.end).toBe(768 - 32);
++});
+diff --git a/packages/blocks/src/blocks/chat/Component.tsx b/packages/blocks/src/blocks/chat/Component.tsx
+index bdd36becf..1d80be847 100644
+--- a/packages/blocks/src/blocks/chat/Component.tsx
++++ b/packages/blocks/src/blocks/chat/Component.tsx
+@@ -64,36 +64,36 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
+       className="flex flex-col gap-3"
+     >
+       {title ? <h2 className="text-base font-medium">{title}</h2> : null}
+-      <ol
+-        role="log"
+-        aria-live="polite"
+-        aria-label={t('chat.messages')}
+-        className="flex min-h-24 flex-col gap-2"
+-      >
+-        {messages.length === 0 ? (
+-          <li className="text-muted-foreground text-sm">{t('chat.empty')}</li>
+-        ) : null}
+-        {messages.map((m, at) => (
+-          <li
+-            // biome-ignore lint/suspicious/noArrayIndexKey: the conversation only grows at its end
+-            key={at}
+-            data-role={m.role}
+-            className={
+-              m.role === 'user'
+-                ? 'bg-primary text-primary-foreground ms-auto max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap'
+-                : 'bg-muted me-auto max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap'
+-            }
+-          >
+-            <span className="sr-only">{t(m.role === 'user' ? 'chat.you' : 'chat.assistant')}</span>
+-            {m.content}
+-          </li>
+-        ))}
+-        {pending ? (
+-          <li className="text-muted-foreground text-sm" role="status">
+-            {t('chat.thinking')}
+-          </li>
+-        ) : null}
+-      </ol>
++      {/* The log holds the list: a list that is itself the log is no list to a screen reader. */}
++      <div role="log" aria-live="polite" aria-label={t('chat.messages')} className="min-h-24">
++        <ol className="flex flex-col gap-2">
++          {messages.length === 0 ? (
++            <li className="text-muted-foreground text-sm">{t('chat.empty')}</li>
++          ) : null}
++          {messages.map((m, at) => (
++            <li
++              // biome-ignore lint/suspicious/noArrayIndexKey: the conversation only grows at its end
++              key={at}
++              data-role={m.role}
++              className={
++                m.role === 'user'
++                  ? 'bg-primary text-primary-foreground ms-auto max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap'
++                  : 'bg-muted me-auto max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap'
++              }
++            >
++              <span className="sr-only">
++                {t(m.role === 'user' ? 'chat.you' : 'chat.assistant')}
++              </span>
++              {m.content}
++            </li>
++          ))}
++          {pending ? (
++            <li className="text-muted-foreground text-sm">
++              <span role="status">{t('chat.thinking')}</span>
++            </li>
++          ) : null}
++        </ol>
++      </div>
+       {error ? (
+         <p role="alert" className="text-destructive text-sm">
+           {t(`chat.${error}`)}
+diff --git a/packages/blocks/src/blocks/list/Component.tsx b/packages/blocks/src/blocks/list/Component.tsx
+index a29a80286..f16776a49 100644
+--- a/packages/blocks/src/blocks/list/Component.tsx
++++ b/packages/blocks/src/blocks/list/Component.tsx
+@@ -7,6 +7,8 @@ import type { Expr, ScopeValue } from '@erp/records/expr';
+ import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
+ import {
+   Button,
++  MainAction,
++  NAV_ICONS,
+   Table,
+   TableBody,
+   TableCell,
+@@ -162,7 +164,8 @@ function ListView({
+   return (
+     <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-2">
+       {settings.userFilter || canCreate || csv ? (
+-        <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2">
++        // Empty when its one button, "New record", stands in the page's title row.
++        <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2 empty:hidden">
+           {settings.userFilter ? (
+             <Button
+               type="button"
+@@ -186,9 +189,16 @@ function ListView({
+             />
+           ) : null}
+           {canCreate ? (
+-            <Button type="button" size="sm" className="ms-auto" onClick={() => emit('create')}>
++            <MainAction
++              suggested
++              icon={NAV_ICONS.plus}
++              type="button"
++              size="sm"
++              className="ms-auto"
++              onClick={() => emit('create')}
++            >
+               {t('newRecord')}
+-            </Button>
++            </MainAction>
+           ) : null}
+         </div>
+       ) : null}
+diff --git a/packages/blocks/test/list/component.test.tsx b/packages/blocks/test/list/component.test.tsx
+index 94073f81c..940389e6a 100644
+--- a/packages/blocks/test/list/component.test.tsx
++++ b/packages/blocks/test/list/component.test.tsx
+@@ -1,6 +1,8 @@
+ // The list block on a page: columns, server-side sort, the user's filter, load more, the totals
+ // row, and the events rowClick and create. The runtime is a fake that records every query.
+ import type { BlockNode } from '@erp/config';
++import { AppShell, PageHeader } from '@erp/ui';
++import type { ReactNode } from 'react';
+ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import {
+   BlockBoundary,
+@@ -178,6 +180,73 @@ describe('list block', () => {
+     expect(button('New record')).toBeUndefined();
+   });
+ 
++  describe('"New record" on a page in the shell', () => {
++    const phoneWidth = 390;
++    const wide = window.innerWidth;
++    const setWidth = (value: number) =>
++      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
++    afterEach(() => setWidth(wide));
++
++    async function showPage(blocks: ReactNode, count: number) {
++      await view.render(
++        <AppShell
++          nav={[]}
++          user={{ name: 'Sam Lee' }}
++          toggleLabel="Toggle"
++          sidebarTitle="Sidebar"
++          sidebarDescription="Sidebar"
++          closeLabel="Close"
++        >
++          <BlockRuntimeContext.Provider value={rt.runtime}>
++            <PageHeader title="Items" />
++            {blocks}
++          </BlockRuntimeContext.Provider>
++        </AppShell>,
++      );
++      for (let i = 0; i < 100 && all('[data-slot="list-block"]').length < count; i++) {
++        await wait(10);
++      }
++    }
++    const list = (id: string, more: Record<string, unknown> = {}) => (
++      <BlockBoundary
++        key={id}
++        registry={registry}
++        node={{ ...node({ ...settings, ...more }), id }}
++        emit={(event, payload) => emit(`${id} ${event}`, payload)}
++      />
++    );
++    /** The slot around each "New record", in the order of the document. */
++    const places = () =>
++      all('button')
++        .filter((b) => b.textContent === 'New record')
++        .map((b) => b.parentElement?.getAttribute('data-slot'));
++
++    it('stands in the title row with one list, and in each toolbar with several', async () => {
++      await showPage([list('a', { userFilter: false })], 1);
++      expect(places()).toEqual(['page-actions-main']);
++      // Nothing is left in the toolbar, so it takes no space.
++      const toolbar = q('[data-slot="list-toolbar"]');
++      expect(toolbar?.childNodes).toHaveLength(0);
++      expect(toolbar?.className).toContain('empty:hidden');
++      await click(button('New record'));
++      expect(emit).toHaveBeenCalledWith('a create', undefined);
++
++      await showPage([list('a'), list('b')], 2);
++      expect(places()).toEqual(['list-toolbar', 'list-toolbar']);
++      emit.mockClear();
++      await click(all('button').filter((b) => b.textContent === 'New record')[1]);
++      expect(emit).toHaveBeenCalledWith('b create', undefined);
++    });
++
++    it('stands in the bar at the bottom on a phone', async () => {
++      setWidth(phoneWidth);
++      await showPage([list('a')], 1);
++      expect(places()).toEqual(['page-actions-bar']);
++      await click(button('New record'));
++      expect(emit).toHaveBeenCalledWith('a create', undefined);
++    });
++  });
++
+   it('filters on the server with the expression the filter editor builds', async () => {
+     const pageItem = {
+       v: 1,
+diff --git a/packages/builder/src/preview/Preview.tsx b/packages/builder/src/preview/Preview.tsx
+index 82a4105c2..35c3ac93e 100644
+--- a/packages/builder/src/preview/Preview.tsx
++++ b/packages/builder/src/preview/Preview.tsx
+@@ -13,7 +13,7 @@ import type { BlockRegistry } from '@erp/blocks';
+ import type { LocalizedText, ResolvedConfig } from '@erp/config';
+ import { text, useTranslation } from '@erp/i18n';
+ import { AppRuntime, type RuntimeApi } from '@erp/runtime';
+-import { Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
++import { InlineActions, Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
+ import { type CSSProperties, useEffect, useId, useMemo, useState } from 'react';
+ import { RolePicker } from '../forms/RolePicker.tsx';
+ import { describeError } from '../store.ts';
+@@ -195,14 +195,16 @@ export function Preview({
+           data-preview-roles={viewingKey}
+           style={themeStyle}
+         >
+-          <AppRuntime
+-            key={`${rev}:${viewingKey ? `roles:${viewingKey}` : isLive ? 'live' : 'read-only'}`}
+-            config={config}
+-            registry={registry}
+-            api={client}
+-            location={href}
+-            navigate={setHref}
+-          />
++          <InlineActions>
++            <AppRuntime
++              key={`${rev}:${viewingKey ? `roles:${viewingKey}` : isLive ? 'live' : 'read-only'}`}
++              config={config}
++              registry={registry}
++              api={client}
++              location={href}
++              navigate={setHref}
++            />
++          </InlineActions>
+         </div>
+       ) : (
+         <p className="text-sm text-muted-foreground">{t('previewLoading')}</p>
+diff --git a/packages/builder/src/puck/config.tsx b/packages/builder/src/puck/config.tsx
+index d24534960..2cc905931 100644
+--- a/packages/builder/src/puck/config.tsx
++++ b/packages/builder/src/puck/config.tsx
+@@ -10,7 +10,7 @@ import {
+ } from '@erp/blocks';
+ import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
+ import { useTranslation } from '@erp/i18n';
+-import { Button } from '@erp/ui';
++import { Button, InlineActions } from '@erp/ui';
+ import type { Config } from '@puckeditor/core';
+ import { type ReactNode, useMemo } from 'react';
+ import {
+@@ -54,9 +54,11 @@ function BlockView({ props, type }: { props: Props; type: string }) {
+   }
+   return (
+     <div data-slot="visual-block" data-block-type={type} data-block-id={props.id}>
+-      <BlockBoundary registry={registry} node={node} slots={slots}>
+-        {children}
+-      </BlockBoundary>
++      <InlineActions>
++        <BlockBoundary registry={registry} node={node} slots={slots}>
++          {children}
++        </BlockBoundary>
++      </InlineActions>
+     </div>
+   );
+ }
+diff --git a/packages/builder/test/preview/preview-bar.test.tsx b/packages/builder/test/preview/preview-bar.test.tsx
+index 35f116583..4cdc68f40 100644
+--- a/packages/builder/test/preview/preview-bar.test.tsx
++++ b/packages/builder/test/preview/preview-bar.test.tsx
+@@ -2,8 +2,10 @@
+ // holder of `config.publish` with a client for live actions, off at first; switched on, the
+ // preview draws again from the live client.
+ import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import { AppShell, MainAction, PageHeader } from '@erp/ui';
+ import { act } from 'react';
+ import { afterEach, describe, expect, it, vi } from 'vitest';
++import { z } from 'zod';
+ import { Preview, type PreviewApi, type PreviewApiFor } from '../../src/index.tsx';
+ import { type Mounted, mount } from '../forms/helpers.tsx';
+ 
+@@ -73,6 +75,54 @@ async function draw(props: { apiFor?: PreviewApiFor; canGoLive?: boolean }, api
+   return { host: mounted.host, api };
+ }
+ 
++describe('the page in the preview', () => {
++  it('keeps its main button, which never lands in the page around it', async () => {
++    const own = createRegistry();
++    registerStandardBlocks(own);
++    own.register({
++      type: 'x_main',
++      version: 1,
++      feature: 'core',
++      settings: z.object({}),
++      migrate: () => ({}),
++      component: async () => ({
++        default: () => (
++          <div data-slot="x-main">
++            <MainAction>Save the deal</MainAction>
++          </div>
++        ),
++      }),
++    });
++    const api = client();
++    const drawn = structuredClone(config);
++    Object.assign(drawn.pages[0]?.root as object, { type: 'x_main', settings: {} });
++    vi.mocked(api.config.resolved).mockResolvedValue({ version: 1, config: drawn } as never);
++    mounted = mount();
++    await mounted.render(
++      <AppShell
++        nav={[]}
++        user={{ name: 'A' }}
++        toggleLabel="Toggle"
++        sidebarTitle="Sidebar"
++        sidebarDescription="Sidebar"
++        closeLabel="Close"
++      >
++        <PageHeader title="Customize" />
++        <MainAction suggested>Publish</MainAction>
++        <Preview api={api} registry={own} pageId={PAGE} rev={1} />
++      </AppShell>,
++    );
++    const { host } = mounted;
++    const button = (name: string) =>
++      [...host.querySelectorAll('button')].find((b) => b.textContent === name);
++    await vi.waitFor(() => expect(button('Save the deal')).toBeDefined());
++    expect(button('Save the deal')?.parentElement?.dataset.slot).toBe('x-main');
++    expect(button('Save the deal')?.closest('[data-slot="preview-page"]')).not.toBeNull();
++    // The page around it keeps its own.
++    expect(button('Publish')?.parentElement?.dataset.slot).toBe('page-actions-main');
++  });
++});
++
+ const liveSwitch = (host: HTMLElement) => host.querySelector('[role="switch"]');
+ 
+ describe('the preview bar', () => {
+diff --git a/packages/builder/test/puck/visual-mode.test.tsx b/packages/builder/test/puck/visual-mode.test.tsx
+index b7450c2a5..7988826c2 100644
+--- a/packages/builder/test/puck/visual-mode.test.tsx
++++ b/packages/builder/test/puck/visual-mode.test.tsx
+@@ -1,7 +1,10 @@
+ // The switch between the tree and the visual mode of the page editor: offered only with the
+ // feature `editor.visual`, and the visual editor (Puck) is a chunk loaded when it is chosen.
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import { AppShell, MainAction, PageHeader } from '@erp/ui';
+ import { act } from 'react';
+ import { afterEach, describe, expect, it, vi } from 'vitest';
++import { z } from 'zod';
+ import { Builder, type BuilderApi } from '../../src/index.tsx';
+ import { click, type Mounted, mount } from '../forms/helpers.tsx';
+ import { memorySource, PAGE_ID, registry } from './session.tsx';
+@@ -49,6 +52,51 @@ async function open(features: string[]) {
+   return { host: view.host, source };
+ }
+ 
++describe('the canvas', () => {
++  it('keeps the main button of a block it draws, which never lands in the page around it', async () => {
++    const own = createRegistry();
++    registerStandardBlocks(own);
++    own.register({
++      type: 'x_main',
++      version: 1,
++      feature: 'core',
++      settings: z.object({}),
++      migrate: () => ({}),
++      component: async () => ({ default: () => <MainAction>Save the deal</MainAction> }),
++    });
++    const [first] = page.root.children;
++    const source = memorySource({
++      ...page,
++      root: { ...page.root, children: [{ ...first, type: 'x_main', settings: {} }] },
++    } as typeof page);
++    view = mount();
++    await view.render(
++      <AppShell
++        nav={[]}
++        user={{ name: 'A' }}
++        toggleLabel="Toggle"
++        sidebarTitle="Sidebar"
++        sidebarDescription="Sidebar"
++        closeLabel="Close"
++      >
++        <PageHeader title="Customize" />
++        <Builder api={me(['core', 'builder', 'editor.visual'])} registry={own} source={source} />
++      </AppShell>,
++    );
++    await settle();
++    const { host } = view;
++    await click(host.querySelector('[data-slot="page-list"] button'));
++    await settle();
++    await click(host.querySelector('[data-slot="editor-mode"] [data-mode="visual"]'));
++    const save = () =>
++      [...host.querySelectorAll('button')].find((b) => b.textContent === 'Save the deal');
++    for (let i = 0; i < 40 && !save(); i++) await settle(50);
++    expect(save()?.closest('[data-slot="visual-block"]')?.getAttribute('data-block-type')).toBe(
++      'x_main',
++    );
++  });
++});
++
+ describe('the mode switch', () => {
+   it('is not offered without the feature', async () => {
+     const { host } = await open(['core', 'builder']);
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 49c0814a5..b05d23c0a 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -38,6 +38,7 @@
+     "useAnotherEmail": "⟦Ûšé áñöţĥéŕ éɱáíļ⟧"
+   },
+   "shell": {
++    "ask": "⟦Åšķ⟧",
+     "settings": {
+       "menu": "⟦Šéţţíñĝš⟧",
+       "all": "⟦Åļļ šéţţíñĝš⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 8e7d3d8ad..1c9849fb3 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -38,6 +38,7 @@
+     "useAnotherEmail": "Use another email"
+   },
+   "shell": {
++    "ask": "Ask",
+     "settings": {
+       "menu": "Settings",
+       "all": "All settings",
+diff --git a/packages/runtime/src/render/DrawerHost.tsx b/packages/runtime/src/render/DrawerHost.tsx
+index 953d06370..d80678135 100644
+--- a/packages/runtime/src/render/DrawerHost.tsx
++++ b/packages/runtime/src/render/DrawerHost.tsx
+@@ -3,7 +3,7 @@
+ // removes the drawer from the address; the address alone decides what is shown. When a modal
+ // window is open too, Escape closes the window first, also when the drawer is the upper layer.
+ import { text, useTranslation } from '@erp/i18n';
+-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@erp/ui';
++import { InlineActions, Sheet, SheetContent, SheetHeader, SheetTitle } from '@erp/ui';
+ import { BlockTree } from './BlockTree.tsx';
+ import { useRuntime } from './context.tsx';
+ import {
+@@ -53,7 +53,9 @@ export function DrawerHost() {
+             drawer
+           >
+             <div data-slot="drawer-page" className="flex flex-col gap-4 px-4 pb-4">
+-              <BlockTree node={page.root} />
++              <InlineActions>
++                <BlockTree node={page.root} />
++              </InlineActions>
+             </div>
+           </OpenPageProvider>
+         </SheetContent>
+diff --git a/packages/runtime/src/render/ModalHost.tsx b/packages/runtime/src/render/ModalHost.tsx
+index cae44e7e1..d6611de70 100644
+--- a/packages/runtime/src/render/ModalHost.tsx
++++ b/packages/runtime/src/render/ModalHost.tsx
+@@ -4,7 +4,7 @@
+ // address; the address alone decides what is shown. The dialog keeps the focus inside while it is
+ // open and gives it back to the element that opened it.
+ import { text, useTranslation } from '@erp/i18n';
+-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@erp/ui';
++import { Dialog, DialogContent, DialogHeader, DialogTitle, InlineActions } from '@erp/ui';
+ import { useEffect, useRef } from 'react';
+ import { BlockTree } from './BlockTree.tsx';
+ import { useRuntime } from './context.tsx';
+@@ -75,7 +75,9 @@ export function ModalHost() {
+             params={readParams(page.params, rt.location.query, MODAL_PARAM_PREFIX)}
+           >
+             <div data-slot="modal-page" className="flex flex-col gap-4">
+-              <BlockTree node={page.root} />
++              <InlineActions>
++                <BlockTree node={page.root} />
++              </InlineActions>
+             </div>
+           </OpenPageProvider>
+         </DialogContent>
+diff --git a/packages/runtime/src/render/PageView.tsx b/packages/runtime/src/render/PageView.tsx
+index 2b3a48c08..20ac2d906 100644
+--- a/packages/runtime/src/render/PageView.tsx
++++ b/packages/runtime/src/render/PageView.tsx
+@@ -3,20 +3,18 @@
+ // navigation nor named by an action of a page that opens) is "not found".
+ import type { ResolvedPage } from '@erp/config';
+ import { text, useTranslation } from '@erp/i18n';
++import { PageHeader } from '@erp/ui';
+ import { BlockTree } from './BlockTree.tsx';
+ import { type RuntimeShared, useRuntime } from './context.tsx';
+ import { pageIdOf, readParams } from './location.ts';
+ import { OpenPageProvider } from './OpenPageProvider.tsx';
+ 
+-/** The title of a page, as the mock-ups measure it: 26 px on a line of 32. */
+-const TITLE = 'text-[1.625rem] leading-8 font-bold tracking-tight';
+-
+ /** A page that does not exist, or that the user cannot open; text from the `shell` catalog. */
+ export function PageNotFound() {
+   const { t } = useTranslation('shell');
+   return (
+     <section role="alert" data-slot="page-not-found" className="flex flex-col gap-2">
+-      <h1 className={TITLE}>{t('notFoundTitle')}</h1>
++      <PageHeader title={t('notFoundTitle')} />
+       <p className="text-muted-foreground">{t('notFoundText')}</p>
+     </section>
+   );
+@@ -45,7 +43,7 @@ export function PageView({ pageId }: PageViewProps) {
+   return (
+     <OpenPageProvider key={page.id} page={page} params={params}>
+       <article data-slot="page" data-page-id={page.id} className="flex flex-col gap-4">
+-        <h1 className={TITLE}>{text(page.title, i18n.language)}</h1>
++        <PageHeader title={text(page.title, i18n.language)} />
+         <BlockTree node={page.root} />
+       </article>
+     </OpenPageProvider>
+diff --git a/packages/runtime/src/render/opener.ts b/packages/runtime/src/render/opener.ts
+index d39492c75..69dd03cff 100644
+--- a/packages/runtime/src/render/opener.ts
++++ b/packages/runtime/src/render/opener.ts
+@@ -1,11 +1,17 @@
+ // The element that had the focus when a modal window opened, so the focus can go back to it when
+ // the window closes. The page below a window can be drawn again while the window opens (the
+ // element is then a new one), so the element is also described by where it sits: in the drawer or
+-// in the page, in which block (`data-block-id`), and at which place within that block.
++// in the page, in which block (`data-block-id`) or place for the page's buttons
++// (`data-action-place`, where `MainAction` and `PageAction` draw them), and where within that.
+ 
+ /** Marks the content of the modal window; the focus inside it is never the opener. */
+ export const MODAL_HOST_ATTR = 'data-modal-host';
+ 
++/** What an element is found in again, and the name of one. */
++const HOLDER = '[data-block-id], [data-action-place]';
++const nameOf = (holder: Element): string =>
++  holder.getAttribute('data-block-id') ?? `place:${holder.getAttribute('data-action-place')}`;
++
+ const DRAWER = '[data-slot="sheet-content"]';
+ 
+ /** What a pointer press can open a window from: the elements that can take the focus. */
+@@ -15,8 +21,9 @@ export const FOCUSABLE =
+ export interface Opener {
+   element: HTMLElement;
+   inDrawer: boolean;
+-  blockId: string | null;
+-  /** Position among the elements of the block; -1 when the element is the block itself. */
++  /** The block or place it is in. */
++  holder: string | null;
++  /** Position among the elements of the holder; -1 when the element is the holder itself. */
+   index: number;
+ }
+ 
+@@ -24,15 +31,15 @@ export interface Opener {
+ export function describeOpener(element: EventTarget | null): Opener | null {
+   if (!(element instanceof HTMLElement) || element === document.body) return null;
+   if (element.closest(`[${MODAL_HOST_ATTR}]`)) return null;
+-  const block = element.closest<HTMLElement>('[data-block-id]');
++  const holder = element.closest<HTMLElement>(HOLDER);
+   return {
+     element,
+     inDrawer: element.closest(DRAWER) !== null,
+-    blockId: block?.getAttribute('data-block-id') ?? null,
+-    index: block
+-      ? block === element
++    holder: holder ? nameOf(holder) : null,
++    index: holder
++      ? holder === element
+         ? -1
+-        : [...block.querySelectorAll('*')].indexOf(element)
++        : [...holder.querySelectorAll('*')].indexOf(element)
+       : -1,
+   };
+ }
+@@ -40,16 +47,15 @@ export function describeOpener(element: EventTarget | null): Opener | null {
+ /** The opener as it is in the page now: the element itself, or its counterpart in a redrawn page. */
+ export function currentOpener(opener: Opener): HTMLElement | null {
+   if (opener.element.isConnected) return opener.element;
+-  if (opener.blockId === null) return null;
+-  const blocks = [...document.querySelectorAll<HTMLElement>('[data-block-id]')].filter(
+-    (b) =>
+-      b.getAttribute('data-block-id') === opener.blockId &&
+-      (b.closest(DRAWER) !== null) === opener.inDrawer &&
+-      b.closest(`[${MODAL_HOST_ATTR}]`) === null,
++  if (opener.holder === null) return null;
++  const holder = [...document.querySelectorAll<HTMLElement>(HOLDER)].find(
++    (h) =>
++      nameOf(h) === opener.holder &&
++      (h.closest(DRAWER) !== null) === opener.inDrawer &&
++      h.closest(`[${MODAL_HOST_ATTR}]`) === null,
+   );
+-  const block = blocks[0];
+-  if (!block) return null;
+-  if (opener.index < 0) return block;
+-  const found = block.querySelectorAll<HTMLElement>('*')[opener.index];
++  if (!holder) return null;
++  if (opener.index < 0) return holder;
++  const found = holder.querySelectorAll<HTMLElement>('*')[opener.index];
+   return found?.tagName === opener.element.tagName ? found : null;
+ }
+diff --git a/packages/runtime/test/render/page-buttons.test.tsx b/packages/runtime/test/render/page-buttons.test.tsx
+new file mode 100644
+index 000000000..72ddec442
+--- /dev/null
++++ b/packages/runtime/test/render/page-buttons.test.tsx
+@@ -0,0 +1,174 @@
++// The head of a page and its buttons (TUI01S05): `PageView` draws the title with the place for the
++// buttons, a block of the page fills it, and a page in a drawer or a window keeps its own. The
++// window gives the focus back to a button that stands in the title row.
++import type { BlockDefinition } from '@erp/blocks';
++import { AppShell, MainAction, PageAction } from '@erp/ui';
++import { act } from 'react';
++import { afterEach, describe, expect, it } from 'vitest';
++import { z } from 'zod';
++import { PageView } from '../../src/index.ts';
++import {
++  button,
++  click,
++  config,
++  h1,
++  type MountedApp,
++  mountApp,
++  nav,
++  node,
++  page,
++  settle,
++  testRegistry,
++} from './helpers.tsx';
++
++let app: MountedApp | undefined;
++const wide = window.innerWidth;
++const setWidth = (value: number) =>
++  Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
++afterEach(async () => {
++  await app?.unmount();
++  app = undefined;
++  setWidth(wide);
++});
++
++const settings = z.object({ name: z.string() });
++/** A block with a main button and a further one; the main one fires `press`. */
++const actionsBlock: BlockDefinition<z.infer<typeof settings>> = {
++  type: 'x_buttons',
++  version: 1,
++  feature: 'core',
++  settings,
++  migrate: (s) => settings.parse(s),
++  events: ['press'],
++  component: async () => ({
++    default: ({ id, settings: { name }, emit }) => (
++      <div data-slot="x-buttons" data-block-id={id}>
++        <MainAction onClick={() => emit('press')}>{`Save ${name}`}</MainAction>
++        <PageAction>{`PDF ${name}`}</PageAction>
++      </div>
++    ),
++  }),
++};
++const buttons = (name: string, press?: object) =>
++  node('x_buttons', { name }, press ? ({ on: { press } } as never) : {});
++const cfg = config(
++  [
++    page('deal', 'Deal', buttons('deal', { do: 'openModal', pageId: 'window' })),
++    page('side', 'Side', buttons('side')),
++    page('window', 'Window', buttons('window')),
++    page(
++      'links',
++      'Links',
++      node('button', { label: 'x' }, {
++        on: { press: { do: 'openDrawer', pageId: 'side' } },
++      } as never),
++    ),
++  ],
++  [nav('i', 'Deal', 'deal'), nav('l', 'Links', 'links')],
++);
++
++async function open(href: string) {
++  const registry = testRegistry();
++  registry.register(actionsBlock);
++  app = await mountApp(cfg, href, {
++    registry,
++    children: (
++      <AppShell
++        nav={[]}
++        user={{ name: 'Sam Lee' }}
++        toggleLabel="Toggle"
++        sidebarTitle="Sidebar"
++        sidebarDescription="Sidebar"
++        closeLabel="Close"
++      >
++        <PageView />
++      </AppShell>
++    ),
++  });
++  return app;
++}
++const slotOf = (name: string) => button(name)?.parentElement?.getAttribute('data-slot');
++
++describe('the head of a page', () => {
++  it('has the title and the buttons its block gives; the next page has its own', async () => {
++    await open('/p/deal');
++    expect(h1()).toBe('Deal');
++    const head = document.querySelector('[data-slot="page-header"]');
++    expect(head?.closest('[data-slot="page"]')).not.toBeNull();
++    expect(head?.contains(button('Save deal') ?? null)).toBe(true);
++    expect([slotOf('Save deal'), slotOf('PDF deal')]).toEqual([
++      'page-actions-main',
++      'page-actions-page',
++    ]);
++    await app?.go('/p/side');
++    expect(button('Save deal')).toBeUndefined();
++    expect(slotOf('Save side')).toBe('page-actions-main');
++    await app?.go('/p/links');
++    expect(h1()).toBe('Links');
++    expect(document.querySelectorAll('[data-action-place] button')).toHaveLength(0);
++  });
++
++  it('the main button is in the bar on a phone', async () => {
++    setWidth(390);
++    await open('/p/deal');
++    expect([slotOf('Save deal'), slotOf('PDF deal')]).toEqual([
++      'page-actions-bar',
++      'page-actions-page',
++    ]);
++  });
++
++  it('a page that is not there has the same head', async () => {
++    await open('/p/gone');
++    const head = document.querySelector('[data-slot="page-not-found"] [data-slot="page-header"]');
++    expect(head?.textContent).toBe('Page not found');
++  });
++});
++
++describe.each([
++  ['a drawer', 'drawer', 'side', 'sheet-content'],
++  ['a window', 'modal', 'window', 'dialog-content'],
++])('%s over the page', (_, param, name, content) => {
++  it.each([
++    ['desktop', 1200, 'page-actions-main'],
++    ['phone', 390, 'page-actions-bar'],
++  ])('keeps its buttons, and the page keeps its own (%s)', async (_device, width, place) => {
++    setWidth(width);
++    await open(`/p/deal?${param}=${name}`);
++    for (const label of [`Save ${name}`, `PDF ${name}`]) {
++      expect(slotOf(label)).toBe('x-buttons');
++      expect(button(label)?.closest(`[data-slot="${content}"]`)).not.toBeNull();
++    }
++    expect(slotOf('Save deal')).toBe(place);
++  });
++});
++
++it('a window opened from the title row gives the focus back, also to a button drawn anew', async () => {
++  await open('/p/deal');
++  const dialog = () => document.querySelector('[data-slot="dialog-content"]');
++  const close = async () => {
++    await act(async () => {
++      document.activeElement?.dispatchEvent(
++        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
++      );
++    });
++    await settle();
++    await act(async () => {
++      await new Promise((r) => setTimeout(r, 20));
++    });
++    expect(dialog()).toBeNull();
++  };
++  await act(async () => button('Save deal')?.focus());
++  await click(button('Save deal'));
++  expect(dialog()?.contains(document.activeElement)).toBe(true);
++  await close();
++  expect(document.activeElement).toBe(button('Save deal'));
++
++  // The page is drawn anew while the window is open: the noted button is another one.
++  await click(button('Save deal'));
++  const before = button('Save deal');
++  await app?.go('/p/side?modal=window');
++  await app?.go('/p/deal?modal=window');
++  expect(button('Save deal')).not.toBe(before);
++  await close();
++  expect(document.activeElement).toBe(button('Save deal'));
++});
+diff --git a/packages/ui/src/components/ui/sonner.tsx b/packages/ui/src/components/ui/sonner.tsx
+index 4509c04a9..6aa521674 100644
+--- a/packages/ui/src/components/ui/sonner.tsx
++++ b/packages/ui/src/components/ui/sonner.tsx
+@@ -33,4 +33,4 @@ const Toaster = ({ ...props }: ToasterProps) => {
+   );
+ };
+ 
+-export { Toaster, toast };
++export { Toaster, type ToasterProps, toast };
+diff --git a/packages/ui/src/index.ts b/packages/ui/src/index.ts
+index 537ca5899..56be2d2b9 100644
+--- a/packages/ui/src/index.ts
++++ b/packages/ui/src/index.ts
+@@ -34,6 +34,14 @@ export * from './layout/brand-mark';
+ export * from './layout/design-preview';
+ export * from './layout/in-app-link';
+ export * from './layout/nav-icons';
++export {
++  InlineActions,
++  MainAction,
++  type MainActionProps,
++  PageAction,
++  type PageActionProps,
++} from './layout/page-actions';
++export * from './layout/page-header';
+ export { cn } from './lib/utils';
+ export * from './theme/design';
+ export * from './theme/theme-provider';
+diff --git a/packages/ui/src/layout/app-shell.tsx b/packages/ui/src/layout/app-shell.tsx
+index 342df36d7..ac432d2fc 100644
+--- a/packages/ui/src/layout/app-shell.tsx
++++ b/packages/ui/src/layout/app-shell.tsx
+@@ -4,6 +4,7 @@ import {
+   ChevronsUpDownIcon,
+   EllipsisIcon,
+   LockIcon,
++  SparklesIcon,
+ } from 'lucide-react';
+ import {
+   type ComponentType,
+@@ -54,6 +55,7 @@ import { cn } from '../lib/utils';
+ import type { DesignLayout, DesignSidebarVariant } from '../theme/design';
+ import { type Dir, directionOf, useDesign } from '../theme/theme-provider';
+ import { inAppHref } from './in-app-link';
++import { ActionPlace, PageActionsProvider } from './page-actions';
+ 
+ /** The lock of a module that is not in the plan, for pages that say it beside the menu. */
+ export { LockIcon as NavLockIcon };
+@@ -114,6 +116,11 @@ export type AppShellProps = {
+   brand?: ReactNode;
+   user: ShellUser;
+   userMenu?: UserMenuItem[];
++  /**
++   * The button before the account, on every page (its label already translated): a word beside the
++   * icon in a wide window, the icon with that name on a phone. No button when absent.
++   */
++  ask?: { label: string; onSelect: () => void };
+   /** Label of the sidebar toggle (already translated). */
+   toggleLabel: string;
+   /** Title and description of the mobile sidebar sheet, and its close text (already translated). */
+@@ -775,9 +782,10 @@ function BottomNavMenu({
+ 
+ /**
+  * The navigation as a bar at the bottom: attached to the edge on a phone, floating and centred
+- * under the content in a wide window. It shows the first entries of the navigation, open ones
+- * before locked ones, at most `BOTTOM_NAV_MAX`; when there are more, the last place is a menu of
+- * the others. On a phone every menu of the bar is one list with all levels open (`MenuList`).
++ * under the content in a wide window; the area it stands in is the shell's (`shell-bottom`). It
++ * shows the first entries of the navigation, open ones before locked ones, at most
++ * `BOTTOM_NAV_MAX`; when there are more, the last place is a menu of the others. On a phone every
++ * menu of the bar is one list with all levels open (`MenuList`).
+  */
+ function BottomNav({
+   nav,
+@@ -809,7 +817,7 @@ function BottomNav({
+     <div
+       data-slot="bottom-nav-area"
+       className={cn(
+-        'pointer-events-none sticky bottom-0 z-20 flex justify-center',
++        'flex justify-center',
+         floating
+           ? `pt-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] ${SAFE_GUTTER.floating}`
+           : '',
+@@ -856,6 +864,22 @@ function BottomNav({
+   );
+ }
+ 
++/** The "Ask" button: what it opens is over the page (a dialog), so the page stays. */
++function AskButton({ label, onSelect }: NonNullable<AppShellProps['ask']>) {
++  return (
++    <button
++      type="button"
++      data-slot="ask-button"
++      aria-haspopup="dialog"
++      onClick={onSelect}
++      className="ms-auto flex size-[2.75rem] shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-10 md:w-auto md:px-3"
++    >
++      <SparklesIcon aria-hidden="true" className="size-5 md:size-4" />
++      <span className="sr-only md:not-sr-only">{label}</span>
++    </button>
++  );
++}
++
+ function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
+   const menu = useShellMenu();
+   return (
+@@ -864,14 +888,17 @@ function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
+       <DropdownMenuTrigger
+         ref={menu.button}
+         data-slot="user-menu"
+-        className="ms-auto flex size-[2.75rem] shrink-0 items-center justify-center gap-2 rounded-md p-1 outline-hidden hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:h-10 md:w-auto"
++        // At the end of the header; after "Ask" that button has taken the free space.
++        className="ms-auto flex size-[2.75rem] shrink-0 items-center justify-center gap-2 rounded-md p-1 outline-hidden [[data-slot=ask-button]+&]:ms-0 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:h-10 md:w-auto"
+       >
+         <Avatar className="size-[2rem]">
+           {user.avatarUrl ? <AvatarImage src={user.avatarUrl} alt="" /> : null}
+           <AvatarFallback>{initials(user.name)}</AvatarFallback>
+         </Avatar>
+-        {/* On a phone the picture alone, the name for screen readers. */}
+-        <span className="sr-only text-start text-sm font-medium md:not-sr-only">{user.name}</span>
++        {/* On a phone the picture alone, the name for screen readers; a long name is cut off. */}
++        <span className="sr-only text-start text-sm font-medium md:not-sr-only md:max-w-40 md:truncate lg:max-w-64">
++          {user.name}
++        </span>
+         <ChevronsUpDownIcon
+           aria-hidden="true"
+           className="hidden size-4 text-muted-foreground md:block"
+@@ -900,12 +927,15 @@ function UserMenu({ user, items }: { user: ShellUser; items: UserMenuItem[] }) {
+  * `navigation` chooses, for a phone and for a wider window apart, between that side navigation,
+  * the bottom bar, or both; without the side navigation the brand moves to the start of the header,
+  * and on a phone, where the side menu is a drawer, it stands there beside the menu button.
++ * The shell also holds the places of the page's buttons (`MainAction`, `PageAction`): on a phone the
++ * main one stands in a bar above the bottom bar.
+  */
+ export function AppShell({
+   nav,
+   brand,
+   user,
+   userMenu = [],
++  ask,
+   toggleLabel,
+   sidebarTitle,
+   sidebarDescription,
+@@ -943,88 +973,111 @@ export function AppShell({
+       lang={lang}
+       className="contents"
+     >
+-      <SidebarProvider>
+-        {sidebar ? (
+-          <Sidebar
+-            collapsible="icon"
+-            side="start"
+-            variant={activeVariant}
+-            mobileTitle={sidebarTitle}
+-            mobileDescription={sidebarDescription}
+-            closeLabel={closeLabel}
+-          >
+-            {/* As high as the header; on a phone the close button stands at its end. */}
+-            <SidebarHeader className="h-[3.5rem] shrink-0 justify-center pe-[3.5rem] group-data-[collapsible=icon]:px-1 md:pe-2">
+-              {brand}
+-            </SidebarHeader>
+-            <SidebarContent>
+-              {nav.map((group) => (
+-                <SidebarGroup key={group.key}>
+-                  {group.label ? <SidebarGroupLabel>{group.label}</SidebarGroupLabel> : null}
+-                  <SidebarMenu>
+-                    {group.items.map((item) =>
+-                      item.children?.length ? (
+-                        <NavBranch key={item.key} item={item} onNavigate={onNavigate} />
+-                      ) : (
+-                        <NavLeaf key={item.key} item={item} onNavigate={onNavigate} />
+-                      ),
+-                    )}
+-                  </SidebarMenu>
+-                </SidebarGroup>
+-              ))}
+-            </SidebarContent>
+-            <SidebarRail label={toggleLabel} />
+-          </Sidebar>
+-        ) : null}
+-        {/* `min-w-0` lets the top bar scroll instead of widening the page. */}
+-        <SidebarInset className={sidebar ? undefined : 'min-w-0'}>
+-          <header
+-            className={cn(
+-              'flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 items-center gap-2 border-b pt-[env(safe-area-inset-top,0px)]',
+-              SAFE_GUTTER.header,
+-            )}
+-          >
+-            {sidebar ? <SidebarTrigger label={toggleLabel} /> : null}
+-            {brand && (isMobile || !sidebar) ? (
+-              // A long name is cut off, so that the account stays on the screen; on a phone the
+-              // brand keeps enough room to be read when the search asks for the whole row.
+-              <div
+-                data-slot="top-brand"
+-                className="flex min-w-[7rem] items-center *:min-w-0 md:min-w-0"
+-              >
++      <PageActionsProvider phone={isMobile}>
++        <SidebarProvider>
++          {sidebar ? (
++            <Sidebar
++              collapsible="icon"
++              side="start"
++              variant={activeVariant}
++              mobileTitle={sidebarTitle}
++              mobileDescription={sidebarDescription}
++              closeLabel={closeLabel}
++            >
++              {/* As high as the header; on a phone the close button stands at its end. */}
++              <SidebarHeader className="h-[3.5rem] shrink-0 justify-center pe-[3.5rem] group-data-[collapsible=icon]:px-1 md:pe-2">
+                 {brand}
++              </SidebarHeader>
++              <SidebarContent>
++                {nav.map((group) => (
++                  <SidebarGroup key={group.key}>
++                    {group.label ? <SidebarGroupLabel>{group.label}</SidebarGroupLabel> : null}
++                    <SidebarMenu>
++                      {group.items.map((item) =>
++                        item.children?.length ? (
++                          <NavBranch key={item.key} item={item} onNavigate={onNavigate} />
++                        ) : (
++                          <NavLeaf key={item.key} item={item} onNavigate={onNavigate} />
++                        ),
++                      )}
++                    </SidebarMenu>
++                  </SidebarGroup>
++                ))}
++              </SidebarContent>
++              <SidebarRail label={toggleLabel} />
++            </Sidebar>
++          ) : null}
++          {/* `min-w-0`: beside the side menu too, what is wider than the column (the top bar, a
++              board, a table) scrolls inside itself instead of widening the page. */}
++          <SidebarInset className="min-w-0">
++            <header
++              className={cn(
++                'flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] shrink-0 items-center gap-1 border-b pt-[env(safe-area-inset-top,0px)] md:gap-2',
++                SAFE_GUTTER.header,
++              )}
++            >
++              {sidebar ? <SidebarTrigger label={toggleLabel} /> : null}
++              {brand && (isMobile || !sidebar) ? (
++                // A long name is cut off, so that the account stays on the screen; on a phone the
++                // brand keeps enough room to be read when the search asks for the whole row.
++                <div
++                  data-slot="top-brand"
++                  className="flex min-w-[7rem] items-center *:min-w-0 md:min-w-0"
++                >
++                  {brand}
++                </div>
++              ) : null}
++              {topbar ? <TopNav nav={nav} onNavigate={onNavigate} /> : null}
++              {sidebar ? (
++                <Separator orientation="vertical" className="hidden h-4 md:block" />
++              ) : null}
++              {headerStart}
++              {ask ? <AskButton {...ask} /> : null}
++              <UserMenu user={user} items={userMenu} />
++            </header>
++            {/* Content that suspends blanks only the content area: the shell stays drawn. */}
++            <main
++              className={cn(
++                'flex-1 pt-4 md:pt-8',
++                SAFE_GUTTER.content,
++                // With a bottom bar, or on a phone the bar of the page's main button, that bar keeps
++                // the lower edge free.
++                bottom
++                  ? 'pb-4 md:pb-8'
++                  : '[&:has(+[data-slot=shell-bottom]>[data-slot=page-actions-bar]:not(:empty))]:pb-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] md:pb-[max(2rem,env(safe-area-inset-bottom,0px))]',
++              )}
++            >
++              <Suspense fallback={null}>{children}</Suspense>
++            </main>
++            {/* One area at the lower edge for both bars. It takes its own room after the content, so
++              the last row of the content is never under it. */}
++            {isMobile || bottom ? (
++              <div data-slot="shell-bottom" className="pointer-events-none sticky bottom-0 z-20">
++                {isMobile ? (
++                  <ActionPlace
++                    place="bar"
++                    // Alone at the edge it keeps the safe area free, else the bottom bar does.
++                    className={cn(
++                      'pointer-events-auto border-t bg-background py-2 last:pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]',
++                      SAFE_GUTTER.content,
++                    )}
++                  />
++                ) : null}
++                {bottom ? (
++                  <BottomNav
++                    nav={nav}
++                    floating={!isMobile}
++                    label={bottomNavLabel}
++                    moreLabel={moreLabel}
++                    waitingLabel={waitingLabel}
++                    onNavigate={onNavigate}
++                  />
++                ) : null}
+               </div>
+             ) : null}
+-            {topbar ? <TopNav nav={nav} onNavigate={onNavigate} /> : null}
+-            {sidebar ? <Separator orientation="vertical" className="hidden h-4 md:block" /> : null}
+-            {headerStart}
+-            <UserMenu user={user} items={userMenu} />
+-          </header>
+-          {/* Content that suspends blanks only the content area: the shell stays drawn. */}
+-          <main
+-            className={cn(
+-              'flex-1 pt-4 md:pt-8',
+-              SAFE_GUTTER.content,
+-              // With a bottom bar, the bar keeps the lower edge free.
+-              bottom
+-                ? 'pb-4 md:pb-8'
+-                : 'pb-[max(1rem,env(safe-area-inset-bottom,0px))] md:pb-[max(2rem,env(safe-area-inset-bottom,0px))]',
+-            )}
+-          >
+-            <Suspense fallback={null}>{children}</Suspense>
+-          </main>
+-          {bottom ? (
+-            <BottomNav
+-              nav={nav}
+-              floating={!isMobile}
+-              label={bottomNavLabel}
+-              moreLabel={moreLabel}
+-              waitingLabel={waitingLabel}
+-              onNavigate={onNavigate}
+-            />
+-          ) : null}
+-        </SidebarInset>
+-      </SidebarProvider>
++          </SidebarInset>
++        </SidebarProvider>
++      </PageActionsProvider>
+     </div>
+   );
+ }
+diff --git a/packages/ui/src/layout/page-actions.tsx b/packages/ui/src/layout/page-actions.tsx
+new file mode 100644
+index 000000000..e90981d9a
+--- /dev/null
++++ b/packages/ui/src/layout/page-actions.tsx
+@@ -0,0 +1,178 @@
++// The buttons of a page (TUI01S05). A block or a page writes `MainAction` and `PageAction` where it
++// has the button; inside the shell the button is drawn at the page's own place for it: at the end
++// of the title row (`PageHeader`), or, on a phone, the main one in the bar at the bottom of the
++// screen. It is a portal: the button keeps its events, its state and its place in the React tree of
++// the block that wrote it. `AppShell` holds the places; nothing here knows a block or a page.
++import {
++  type ComponentProps,
++  type ComponentType,
++  createContext,
++  type ReactNode,
++  useCallback,
++  useContext,
++  useId,
++  useLayoutEffect,
++  useMemo,
++  useState,
++} from 'react';
++import { createPortal } from 'react-dom';
++import { Button } from '../components/ui/button';
++import { cn } from '../lib/utils';
++
++/** The places a button can move to: the two of the title row, and the phone's bar. */
++type Place = 'page' | 'main' | 'bar';
++
++interface PageActions {
++  phone: boolean;
++  places: Readonly<Partial<Record<Place, HTMLElement | null>>>;
++  /** The main button that moves; the others stay where they are written. */
++  chosen: string | undefined;
++  setPlace(place: Place, element: HTMLElement | null): void;
++  /** Notes a mounted main button; `null` when it goes. */
++  note(id: string, suggested: boolean | null): void;
++}
++
++/** Null outside the shell and inside `InlineActions`: every button stays where it is written. */
++const PageActionsContext = createContext<PageActions | null>(null);
++
++interface MountedMain {
++  id: string;
++  suggested: boolean;
++}
++
++/**
++ * Which main button moves: the last mounted one that is not `suggested`; else the only suggested
++ * one. With two or more suggested ones none does.
++ */
++function chosenOf(mains: readonly MountedMain[]): string | undefined {
++  const own = mains.findLast((main) => !main.suggested);
++  return own ? own.id : mains.length === 1 ? mains[0]?.id : undefined;
++}
++
++/** Holds the places and the mounted main buttons of the open page; `AppShell` draws it. */
++export function PageActionsProvider({ phone, children }: { phone: boolean; children: ReactNode }) {
++  const [places, setPlaces] = useState<PageActions['places']>({});
++  const [mains, setMains] = useState<readonly MountedMain[]>([]);
++  const setPlace = useCallback<PageActions['setPlace']>(
++    (place, element) => setPlaces((now) => ({ ...now, [place]: element })),
++    [],
++  );
++  const note = useCallback<PageActions['note']>(
++    (id, suggested) =>
++      setMains((now) => {
++        if (suggested === null) return now.filter((main) => main.id !== id);
++        // A button that changes keeps its place in the order.
++        return now.some((main) => main.id === id)
++          ? now.map((main) => (main.id === id ? { id, suggested } : main))
++          : [...now, { id, suggested }];
++      }),
++    [],
++  );
++  const chosen = chosenOf(mains);
++  const value = useMemo(
++    () => ({ phone, places, chosen, setPlace, note }),
++    [phone, places, chosen, setPlace, note],
++  );
++  return <PageActionsContext.Provider value={value}>{children}</PageActionsContext.Provider>;
++}
++
++/**
++ * Inside it `MainAction` and `PageAction` stay where they are written. For content over the page (a
++ * drawer, a window) or that is not the open page (a preview), whose buttons are not the page's.
++ */
++export function InlineActions({ children }: { children: ReactNode }) {
++  return <PageActionsContext.Provider value={null}>{children}</PageActionsContext.Provider>;
++}
++
++/** One place for moved buttons. While it is empty it takes no space. */
++export function ActionPlace({ place, className }: { place: Place; className?: string }) {
++  const setPlace = useContext(PageActionsContext)?.setPlace;
++  const ref = useCallback(
++    (element: HTMLElement | null) => setPlace?.(place, element),
++    [setPlace, place],
++  );
++  return (
++    <div
++      ref={ref}
++      data-slot={`page-actions-${place}`}
++      data-action-place={place}
++      className={cn('empty:hidden', className)}
++    />
++  );
++}
++
++export type PageActionProps = ComponentProps<typeof Button> & {
++  /** Drawn before the text. Not with `asChild`: there the child draws its own. */
++  icon?: ComponentType<{ className?: string }>;
++};
++
++export type MainActionProps = PageActionProps & {
++  /** A button the page may do without: it moves only while the page has no other main button. */
++  suggested?: boolean;
++};
++
++/** The button at `target`, or in place without one. */
++function MovedButton({
++  target,
++  movedClass,
++  icon: Icon,
++  className,
++  size,
++  children,
++  ...props
++}: PageActionProps & { target: HTMLElement | null | undefined; movedClass: string }) {
++  const button = (
++    <Button
++      {...props}
++      size={target ? 'default' : size}
++      // A finger needs 44 px, wherever the button stands on a phone.
++      className={cn('max-md:min-h-[2.75rem]', target ? movedClass : className)}
++    >
++      {Icon ? (
++        <>
++          <Icon />
++          {children}
++        </>
++      ) : (
++        // Alone, so that it can be the one child `asChild` needs.
++        children
++      )}
++    </Button>
++  );
++  return target ? createPortal(button, target) : button;
++}
++
++/**
++ * The one main button of a page. On a desktop it stands at the end of the title row, on a phone in
++ * the bar at the bottom. Of several mounted at once the last one without `suggested` moves, else
++ * the only suggested one; the others stay where they are written, as all do inside `InlineActions`
++ * and, on a desktop, on a page without a `PageHeader`.
++ *
++ * `size` and `className` count only where the button is written. A moved button stands outside its
++ * `<form>` in the document: to submit it, give `type="submit"` and `form` (the form's id).
++ */
++export function MainAction({ suggested = false, ...button }: MainActionProps) {
++  const id = useId();
++  const page = useContext(PageActionsContext);
++  const note = page?.note;
++  // Layout effects: the button is at its place before the browser paints.
++  useLayoutEffect(() => note?.(id, suggested), [note, id, suggested]);
++  useLayoutEffect(() => () => note?.(id, null), [note, id]);
++  const target = page?.chosen === id ? page.places[page.phone ? 'bar' : 'main'] : null;
++  return (
++    <MovedButton
++      {...button}
++      target={target}
++      movedClass={page?.phone ? 'w-full text-base' : 'h-[2.25rem]'}
++    />
++  );
++}
++
++/**
++ * A further button of a page ("Download PDF"): in the title row before the main one, on a phone in
++ * the row under the title. `size`, `className` and `form` as for `MainAction`.
++ */
++export function PageAction(button: PageActionProps) {
++  const target = useContext(PageActionsContext)?.places.page;
++  return <MovedButton variant="outline" {...button} target={target} movedClass="h-[2.25rem]" />;
++}
+diff --git a/packages/ui/src/layout/page-header.tsx b/packages/ui/src/layout/page-header.tsx
+new file mode 100644
+index 000000000..bc65459a5
+--- /dev/null
++++ b/packages/ui/src/layout/page-header.tsx
+@@ -0,0 +1,24 @@
++import type { ReactNode } from 'react';
++import { ActionPlace } from './page-actions';
++
++/**
++ * The head of a page: its title as the page's `h1` (26 px on a line of 32, as the mock-ups measure
++ * it) and, at the end of the same row, the place for the page's buttons (`PageAction`, then
++ * `MainAction`), which goes under the title when the row is too narrow. On a phone the further
++ * buttons have a row of their own under the title.
++ */
++export function PageHeader({ title }: { title: ReactNode }) {
++  return (
++    <div
++      data-slot="page-header"
++      // As high as a button from the start, so that the page does not move when one arrives.
++      className="flex flex-wrap items-center justify-end gap-2 md:min-h-[2.25rem]"
++    >
++      <h1 className="min-w-0 grow text-[1.625rem] leading-8 font-bold tracking-tight wrap-break-word">
++        {title}
++      </h1>
++      <ActionPlace place="page" className="flex flex-wrap items-center gap-2 max-md:w-full" />
++      <ActionPlace place="main" />
++    </div>
++  );
++}
+diff --git a/packages/ui/test/page-actions.test.tsx b/packages/ui/test/page-actions.test.tsx
+new file mode 100644
+index 000000000..0e269a74f
+--- /dev/null
++++ b/packages/ui/test/page-actions.test.tsx
+@@ -0,0 +1,339 @@
++// The buttons of a page (TUI01S05): where `MainAction` and `PageAction` are drawn in the shell, on
++// a desktop and on a phone, which main button moves when several are mounted, and the content that
++// keeps its buttons (`InlineActions`). And the "Ask" button of the header.
++import { act, createContext, type ReactNode, useContext } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  AppShell,
++  InlineActions,
++  MainAction,
++  NAV_ICONS,
++  PageAction,
++  PageHeader,
++  type ShellNavigation,
++} from '../src';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++let host: HTMLElement;
++let root: Root;
++const innerWidth = window.innerWidth;
++const setWidth = (value: number) =>
++  Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value });
++
++beforeEach(() => {
++  host = document.createElement('div');
++  document.body.append(host);
++  root = createRoot(host);
++});
++
++afterEach(() => {
++  act(() => root.unmount());
++  host.remove();
++  setWidth(innerWidth);
++});
++
++const render = (node: ReactNode) => act(() => root.render(node));
++
++const text = {
++  toggleLabel: 'Toggle',
++  sidebarTitle: 'Sidebar',
++  sidebarDescription: 'Mobile sidebar',
++  closeLabel: 'Close',
++};
++const nav = [{ key: 'main', items: [{ key: 'home', label: 'Home', href: '/p/home' }] }];
++
++interface ShellOptions {
++  navigation?: ShellNavigation;
++  lang?: string;
++  ask?: { label: string; onSelect: () => void };
++}
++const shell = (children: ReactNode, options: ShellOptions = {}) =>
++  render(
++    <AppShell {...text} nav={nav} user={{ name: 'Sam Lee' }} {...options}>
++      {children}
++    </AppShell>,
++  );
++
++const q = (selector: string) => host.querySelector<HTMLElement>(selector);
++const button = (name: string) =>
++  [...host.querySelectorAll('button')].find((b) => b.textContent === name);
++/** Where a button stands: a place of the page, or the block that wrote it. */
++const placeOf = (name: string) =>
++  button(name)
++    ?.closest('[data-action-place], [data-block]')
++    ?.getAttributeNames()
++    .filter((n) => n === 'data-action-place' || n === 'data-block')
++    .map((n) => button(name)?.closest(`[${n}]`)?.getAttribute(n))[0];
++
++/** A block with a main button of its name. */
++const Block = ({ name, suggested }: { name: string; suggested?: boolean }) => (
++  <div data-block={`in ${name}`}>
++    <MainAction {...(suggested ? { suggested } : {})}>{name}</MainAction>
++  </div>
++);
++
++describe.each([
++  ['a desktop', 1200, 'main'],
++  ['a phone', 390, 'bar'],
++] as const)('the main button on %s', (_, width, place) => {
++  beforeEach(() => setWidth(width));
++
++  it('moves to its place, and goes from it when its block goes', () => {
++    shell([<PageHeader key="h" title="Deals" />, <Block key="b" name="Save" />]);
++    expect(placeOf('Save')).toBe(place);
++    expect(host.querySelectorAll('button[data-variant="default"]')).toHaveLength(1);
++    shell([<PageHeader key="h" title="Deals" />]);
++    expect(button('Save')).toBeUndefined();
++    // Every place is empty, which takes it off the page.
++    for (const empty of host.querySelectorAll('[data-action-place]')) {
++      expect(empty.childNodes).toHaveLength(0);
++      expect(empty.className).toContain('empty:hidden');
++    }
++  });
++
++  it('of several, the last mounted one that is not suggested moves', () => {
++    const page = (names: string[]) =>
++      shell([
++        <PageHeader key="h" title="Deals" />,
++        <Block key="s" name="New" suggested />,
++        ...names.map((name) => <Block key={name} name={name} />),
++      ]);
++    page([]);
++    expect(placeOf('New')).toBe(place);
++    page(['Save']);
++    expect([placeOf('New'), placeOf('Save')]).toEqual(['in New', place]);
++    // Mounted later, though written before "Save".
++    page(['Send', 'Save']);
++    expect([placeOf('New'), placeOf('Send'), placeOf('Save')]).toEqual([
++      'in New',
++      place,
++      'in Save',
++    ]);
++    page(['Save']);
++    expect([placeOf('New'), placeOf('Save')]).toEqual(['in New', place]);
++    page([]);
++    expect(placeOf('New')).toBe(place);
++  });
++
++  it('of two suggested ones none moves, until one goes', () => {
++    const page = (names: string[]) =>
++      shell([
++        <PageHeader key="h" title="Deals" />,
++        ...names.map((name) => <Block key={name} name={name} suggested />),
++      ]);
++    page(['New', 'Add']);
++    expect([placeOf('New'), placeOf('Add')]).toEqual(['in New', 'in Add']);
++    page(['Add']);
++    expect(placeOf('Add')).toBe(place);
++  });
++
++  it('that changes to suggested keeps its turn', () => {
++    const page = (suggested: boolean) =>
++      shell([
++        <PageHeader key="h" title="Deals" />,
++        <Block key="a" name="First" suggested={suggested} />,
++        <Block key="b" name="Second" />,
++      ]);
++    page(true);
++    page(false);
++    expect([placeOf('First'), placeOf('Second')]).toEqual(['in First', place]);
++  });
++
++  it('keeps its events, its context and its disabled state', () => {
++    const Name = createContext('none');
++    const seen = vi.fn();
++    const Inner = ({ disabled }: { disabled: boolean }) => {
++      const name = useContext(Name);
++      return (
++        <MainAction disabled={disabled} onClick={() => seen(name)}>
++          Save
++        </MainAction>
++      );
++    };
++    const onBlock = vi.fn();
++    const page = (disabled: boolean) =>
++      shell([
++        <PageHeader key="h" title="Deals" />,
++        <Name.Provider key="b" value="the block">
++          {/* biome-ignore lint/a11y/noStaticElementInteractions: hears the click of its button */}
++          {/* biome-ignore lint/a11y/useKeyWithClickEvents: hears the click of its button */}
++          <div onClick={onBlock}>
++            <Inner disabled={disabled} />
++          </div>
++        </Name.Provider>,
++      ]);
++    page(false);
++    act(() => button('Save')?.click());
++    expect(seen).toHaveBeenCalledExactlyOnceWith('the block');
++    expect(onBlock).toHaveBeenCalledOnce();
++    page(true);
++    expect(button('Save')?.disabled).toBe(true);
++    act(() => button('Save')?.click());
++    expect(seen).toHaveBeenCalledOnce();
++  });
++
++  it('submits the form it names', () => {
++    const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
++    shell([
++      <PageHeader key="h" title="Deals" />,
++      <form key="f" id="deal" onSubmit={onSubmit}>
++        <MainAction type="submit" form="deal">
++          Save
++        </MainAction>
++      </form>,
++    ]);
++    expect(placeOf('Save')).toBe(place);
++    act(() => button('Save')?.click());
++    expect(onSubmit).toHaveBeenCalledOnce();
++  });
++
++  it('stays where it is written inside `InlineActions`, and does not count there', () => {
++    shell([
++      <PageHeader key="h" title="Deals" />,
++      <Block key="s" name="New" suggested />,
++      <InlineActions key="i">
++        {/* A page inside it (a preview) has a head of its own, which is no place for buttons. */}
++        <PageHeader title="Inner" />
++        <Block name="Save" />
++        <div data-block="further">
++          <PageAction>PDF</PageAction>
++        </div>
++      </InlineActions>,
++    ]);
++    expect([placeOf('New'), placeOf('Save'), placeOf('PDF')]).toEqual([
++      place,
++      'in Save',
++      'further',
++    ]);
++  });
++
++  it('has its place right to left too', () => {
++    shell([<PageHeader key="h" title="Deals" />, <Block key="b" name="Save" />], { lang: 'ar-XB' });
++    expect(q('[data-slot="app-shell"]')?.dir).toBe('rtl');
++    expect(placeOf('Save')).toBe(place);
++    // No class names a physical side, so the row and the bar mirror.
++    const classes = [...host.querySelectorAll('[data-slot="page-header"], [data-action-place]')]
++      .flatMap((el) => [el, ...el.querySelectorAll('*')])
++      .flatMap((el) => [...el.classList]);
++    expect(
++      classes.filter((c) => /(^|:)(-?(ml|mr|pl|pr|left|right)-|text-(left|right))/.test(c)),
++    ).toEqual([]);
++  });
++});
++
++describe('the sizes and the rest of the places', () => {
++  const page = () => [
++    <PageHeader key="h" title="Deals" />,
++    <div key="b" data-block="block">
++      <MainAction size="sm" className="ms-auto" icon={NAV_ICONS.plus}>
++        New
++      </MainAction>
++      <PageAction size="sm" className="ms-auto">
++        PDF
++      </PageAction>
++    </div>,
++  ];
++
++  it('on a desktop both stand in the title row, the further one first, 36 px high', () => {
++    shell(page());
++    const row = q('[data-slot="page-header"]');
++    expect(row?.querySelector('h1')?.textContent).toBe('Deals');
++    expect([...(row?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual([
++      'PDF',
++      'New',
++    ]);
++    for (const name of ['New', 'PDF']) {
++      expect(button(name)?.className).toContain('h-[2.25rem]');
++      // What the block says of its toolbar does not count here.
++      expect(button(name)?.className).not.toContain('ms-auto');
++      expect(button(name)?.dataset.size).toBe('default');
++    }
++    expect(button('PDF')?.dataset.variant).toBe('outline');
++    expect(button('New')?.querySelector('svg')).not.toBeNull();
++    // No bar in a wide window.
++    expect(q('[data-slot="shell-bottom"]')).toBeNull();
++  });
++
++  it('on a phone the main one fills the bar and the further one has the row under the title', () => {
++    setWidth(390);
++    shell(page());
++    expect([placeOf('New'), placeOf('PDF')]).toEqual(['bar', 'page']);
++    expect(button('New')?.className).toContain('w-full');
++    expect(q('[data-action-place="page"]')?.className).toContain('max-md:w-full');
++    for (const name of ['New', 'PDF']) {
++      expect(button(name)?.className).toContain('max-md:min-h-[2.75rem]');
++    }
++  });
++
++  it('on a phone the bar stands above the bottom bar in one sticky area', () => {
++    setWidth(390);
++    shell(page(), { navigation: { desktop: 'side', mobile: 'bottom' } });
++    const area = q('[data-slot="shell-bottom"]');
++    expect(area?.className).toContain('sticky');
++    expect([...(area?.children ?? [])].map((c) => c.getAttribute('data-slot'))).toEqual([
++      'page-actions-bar',
++      'bottom-nav-area',
++    ]);
++    // After the content, not over it.
++    expect(area?.previousElementSibling?.tagName).toBe('MAIN');
++    // The bar keeps the safe area free only where it is the last one.
++    expect(q('[data-slot="page-actions-bar"]')?.className).toContain(
++      'last:pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]',
++    );
++  });
++
++  it('without a page header: in place on a desktop, the main one in the bar on a phone', () => {
++    shell(page().slice(1));
++    expect([placeOf('New'), placeOf('PDF')]).toEqual(['block', 'block']);
++    expect(button('New')?.className).toContain('ms-auto');
++    expect(button('New')?.dataset.size).toBe('sm');
++    act(() => {
++      setWidth(390);
++      root.render(null);
++    });
++    shell(page().slice(1));
++    expect([placeOf('New'), placeOf('PDF')]).toEqual(['bar', 'block']);
++  });
++
++  it('may be a link', () => {
++    shell([
++      <PageHeader key="h" title="Deals" />,
++      <PageAction key="p" asChild>
++        <a href="/deal.pdf">Download PDF</a>
++      </PageAction>,
++    ]);
++    const link = q('[data-action-place="page"] > a');
++    expect(link?.getAttribute('href')).toBe('/deal.pdf');
++    expect(link?.className).toContain('h-[2.25rem]');
++  });
++
++  it('without the shell both stay in place', () => {
++    render(page());
++    expect([placeOf('New'), placeOf('PDF')]).toEqual(['block', 'block']);
++  });
++});
++
++describe('the "Ask" button', () => {
++  it('stands before the account, has its name on a phone too, and calls `onSelect`', () => {
++    for (const width of [1200, 390]) {
++      setWidth(width);
++      const onSelect = vi.fn();
++      act(() => root.render(null));
++      shell(<p>content</p>, { ask: { label: 'Ask', onSelect } });
++      const ask = q('header [data-slot="ask-button"]');
++      expect(ask?.textContent).toBe('Ask');
++      expect(ask?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
++      expect(ask?.nextElementSibling?.getAttribute('data-slot')).toBe('user-menu');
++      act(() => ask?.click());
++      expect(onSelect).toHaveBeenCalledOnce();
++    }
++  });
++
++  it('is not there without `ask`', () => {
++    shell(<p>content</p>);
++    expect(q('[data-slot="ask-button"]')).toBeNull();
++    expect(q('[data-slot="user-menu"]')).not.toBeNull();
++  });
++});

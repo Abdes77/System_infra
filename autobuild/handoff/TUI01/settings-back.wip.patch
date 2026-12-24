@@ -1,0 +1,532 @@
+From 1d1acb11a139f16d19bb27b06a51312b5f9e5cee Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 12:54:46 +0000
+Subject: [PATCH 1/2] TUI01: a page the user has left does not come back while
+ the next one loads
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro98VaG6hPWfEqtFVHKv
+---
+ apps/client/src/views/shell.tsx            |  36 +++---
+ apps/client/test/page-data-pages.test.tsx  | 136 +++++++++++++++++++--
+ autobuild/reports/TUI01-merge1-repairs2.md |  49 ++++++++
+ docs/DECISIONS.md                          |   2 +-
+ packages/server/test/shell/module.test.ts  |   2 +-
+ 5 files changed, 199 insertions(+), 26 deletions(-)
+ create mode 100644 autobuild/reports/TUI01-merge1-repairs2.md
+
+diff --git a/apps/client/src/views/shell.tsx b/apps/client/src/views/shell.tsx
+index 0dd680107..4199a5d79 100644
+--- a/apps/client/src/views/shell.tsx
++++ b/apps/client/src/views/shell.tsx
+@@ -14,7 +14,7 @@ import {
+ import { BrandMark, inAppHref, useDesign } from '@erp/ui';
+ import { useQuery } from '@tanstack/react-query';
+ import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
+-import { useCallback, useEffect, useRef } from 'react';
++import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+ import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
+ import { refreshAfterStart, useDeviceBoot } from '../device';
+ import { lockedModuleOf } from '../gate';
+@@ -41,16 +41,14 @@ const drawnByRuntime = (href: string): boolean =>
+   lockedModuleOf(cachedMe(), href) === undefined;
+ 
+ /**
+- * The address the content area shows: the page a runtime navigation opens once its address is
+- * current (`ahead`), the current address once the router has drawn its route (the last drawn
+- * match is the address's), else what was on screen before: that page while the router has not
+- * finished it either, or the last address the router finished loading. Never an address whose
+- * route is still loading, unless the runtime draws it.
++ * The address the content area shows: the current address once the router has drawn its route (the
++ * last drawn match is the address's), else what is on screen (`shown`), whichever clicks and steps
++ * back or forward came before. So never an address whose route is still loading, unless the runtime
++ * itself opened and draws it.
+  */
+-function shownHref(s: RouterState, ahead: string | null): string {
+-  if (ahead === s.location.href) return ahead;
++function shownHref(s: RouterState, shown: string | null): string {
+   if (s.matches[s.matches.length - 1]?.pathname === s.location.pathname) return s.location.href;
+-  return ahead ?? (s.resolvedLocation ?? s.location).href;
++  return shown ?? (s.resolvedLocation ?? s.location).href;
+ }
+ 
+ /** How often the shell asks who the user is and what they may do (permissions.md §7.5). */
+@@ -132,13 +130,17 @@ export function TenantShell() {
+   }, [stage]);
+   const branding = useQuery({ ...brandingQuery(), enabled: open });
+   // The runtime follows the address whose route the router has finished loading and drawn: while
+-  // the next page's route loads its data, the open page stays on screen (QDSN.8). The runtime's own
+-  // navigations load the next page first; the page they open (`ahead`) is drawn with the new
+-  // address at once, in the same render. An address another route draws is never `ahead`: the
+-  // runtime has no page for it and would say "Page not found" until that route's chunk is there.
+-  const ahead = useRef<string | null>(null);
+-  useEffect(() => router.subscribe('onResolved', () => (ahead.current = null)), [router]);
+-  const href = useRouterState({ select: (s) => shownHref(s, ahead.current) });
++  // the next page's route loads its data, the open page stays on screen (QDSN.8). `shown` is the
++  // address drawn last; the router's resolved address is not that, because a navigation that another
++  // one replaces before it has loaded never resolves. The runtime's own navigations load the next
++  // page first and set `shown` to it, so it is drawn with the new address at once, in the same
++  // render. An address another route draws is never set: the runtime has no page for it and would
++  // say "Page not found" until that route's chunk is there.
++  const shown = useRef<string | null>(null);
++  const href = useRouterState({ select: (s) => shownHref(s, shown.current) });
++  useLayoutEffect(() => {
++    shown.current = href;
++  });
+   const pathname = useRouterState({ select: (s) => s.location.pathname });
+   const navigate = useCallback(
+     (to: string) =>
+@@ -146,7 +148,7 @@ export function TenantShell() {
+         registry,
+         to,
+         (next) => {
+-          if (drawnByRuntime(next)) ahead.current = next;
++          if (drawnByRuntime(next)) shown.current = next;
+           router.history.push(next);
+           // The address in the browser before the page is drawn, not a moment after.
+           router.history.flush();
+diff --git a/apps/client/test/page-data-pages.test.tsx b/apps/client/test/page-data-pages.test.tsx
+index eb2d82433..447d5cbd9 100644
+--- a/apps/client/test/page-data-pages.test.tsx
++++ b/apps/client/test/page-data-pages.test.tsx
+@@ -797,6 +797,12 @@ describe("an address of the runtime that another route draws keeps the open page
+     ...more,
+   });
+ 
++  /** A user with "Settings" in the side menu and something in it. */
++  const settingsMe = () =>
++    meOf({
++      shell: shellOf([entry('settings', '/settings')], [entry('members', '/settings/members')]),
++    });
++
+   /** The chunk of a page, held from the next `restart` on: the actual module once it is released. */
+   function hold(module: string): Gate & { asked: () => number } {
+     const held = gate();
+@@ -827,6 +833,21 @@ describe("an address of the runtime that another route draws keeps the open page
+     const from = app.seen.length;
+     return { ...app, since: () => app.seen.slice(from) };
+   }
++  /** The next route asks who the user is again, and that answer is held. */
++  async function holdMe(): Promise<void> {
++    const { meQuery, queryClient } = await import('../src/api.ts');
++    await queryClient.invalidateQueries({ queryKey: meQuery().queryKey, refetchType: 'none' });
++    fake.gates['me.get'] = gate();
++  }
++  const releaseMe = async () => {
++    await act(async () => fake.gates['me.get']?.release());
++    await settle();
++  };
++  /** One step back or forward in the browser's history. */
++  const step = async (app: { router: { history: { go: (n: number) => void } } }, n: 1 | -1) => {
++    await act(async () => app.router.history.go(n));
++    await settle();
++  };
+   const firstPage = { shell: true, pageId: PAGE_A, title: 'Alpha page', rows: true };
+   /** Each state is the first page with its rows, or, from one on, the next page; no gap between. */
+   function expectOneChange(states: Seen[], next: (state: Seen) => boolean): void {
+@@ -919,14 +940,9 @@ describe("an address of the runtime that another route draws keeps the open page
+     let chunk = hold(SETTINGS);
+     const app = await onFirstPage(() => {
+       chunk = hold(SETTINGS);
+-      fake.me = meOf({
+-        shell: shellOf([entry('settings', '/settings')], [entry('members', '/settings/members')]),
+-      });
++      fake.me = settingsMe();
+     });
+-    // The next route asks who the user is again, and that answer is held.
+-    const { meQuery, queryClient } = await import('../src/api.ts');
+-    await queryClient.invalidateQueries({ queryKey: meQuery().queryKey, refetchType: 'none' });
+-    fake.gates['me.get'] = gate();
++    await holdMe();
+     await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
+     await pageWithData(app, PAGE_B);
+     expect(app.resolved()).toBe(`/p/${PAGE_A}`);
+@@ -948,6 +964,112 @@ describe("an address of the runtime that another route draws keeps the open page
+     }
+   });
+ 
++  it('a page left with Back before its route loaded does not come back while "Settings" loads', async () => {
++    let chunk = hold(SETTINGS);
++    const app = await onFirstPage(() => {
++      chunk = hold(SETTINGS);
++      fake.me = settingsMe();
++    });
++    await holdMe();
++    await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
++    await pageWithData(app, PAGE_B);
++    await step(app, -1);
++    expect(app.now()).toMatchObject({ ...firstPage, path: `/p/${PAGE_A}` });
++    const from = app.seen.length;
++
++    await act(async () => menuLink(app.host, '/settings')?.click());
++    await settle();
++    expect(app.now()).toMatchObject({ ...firstPage, path: '/settings' });
++    chunk.release();
++    await releaseMe();
++    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
++    expectOneChange(app.seen.slice(from), (s) => s.text.includes('Members'));
++  });
++
++  it('a page left with Back does not come back with another Back, to a page of another route', async () => {
++    const app = await onFirstPage(() => {
++      fake.me = settingsMe();
++    });
++    await app.go('/settings');
++    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
++    await act(async () => menuLink(app.host, `/p/${PAGE_A}`)?.click());
++    await pageWithData(app, PAGE_A);
++    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_A}`));
++    await holdMe();
++    await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
++    await pageWithData(app, PAGE_B);
++    await step(app, -1);
++    expect(app.now()).toMatchObject({ ...firstPage, path: `/p/${PAGE_A}` });
++    const from = app.seen.length;
++
++    await step(app, -1);
++    expect(app.now()).toMatchObject({ ...firstPage, path: '/settings' });
++    await releaseMe();
++    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
++    expectOneChange(app.seen.slice(from), (s) => s.pageId === null);
++  });
++
++  it('a drawer closed with Back does not open again while "Settings" loads', async () => {
++    const app = await onFirstPage(() => {
++      fake.me = settingsMe();
++    });
++    // The drawer is drawn outside the shell's element.
++    const drawer = () => document.body.textContent?.includes('Beta page');
++    await app.go(`/p/${PAGE_A}?drawer=${PAGE_B}`);
++    await vi.waitFor(() => expect(drawer()).toBe(true));
++    expect(app.router.state.resolvedLocation?.href).toContain('drawer=');
++    await holdMe();
++    await step(app, -1);
++    await vi.waitFor(() => expect(drawer()).toBe(false));
++
++    await act(async () => app.router.history.push('/settings'));
++    await settle();
++    expect(app.now()).toMatchObject({ ...firstPage, path: '/settings' });
++    expect(drawer()).toBe(false);
++    await releaseMe();
++    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
++  });
++
++  it('Forward to a page the side menu opened before waits for its route, like any other step', async () => {
++    const app = await onFirstPage(() => {});
++    await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
++    await pageWithData(app, PAGE_B);
++    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_B}`));
++    await step(app, -1);
++    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_A}`));
++    await pageWithData(app, PAGE_A);
++    await holdMe();
++    const from = app.seen.length;
++
++    await step(app, 1);
++    expect(app.now()).toMatchObject({ ...firstPage, path: `/p/${PAGE_B}` });
++    await releaseMe();
++    await pageWithData(app, PAGE_B);
++    expectOneChange(app.seen.slice(from), (s) => s.pageId === PAGE_B && s.rows);
++  });
++
++  it('a page the runtime opens with parameters is drawn with its address, a path under a page once its route is there', async () => {
++    // A slash of the query is no part of the path.
++    const withQuery = `/p/${PAGE_B}?from=a/b`;
++    const under = `/p/${PAGE_B}/more`;
++    const app = await onFirstPage(() => {
++      fake.me = meOf({ shell: shellOf([entry('settings', withQuery), entry('domain', under)]) });
++    });
++    await holdMe();
++    await act(async () => menuLink(app.host, under)?.click());
++    await settle();
++    expect(app.now()).toMatchObject({ ...firstPage, path: under });
++
++    await act(async () => menuLink(app.host, withQuery)?.click());
++    await settle();
++    expect(window.location.search).toBe('?from=a/b');
++    expect(app.resolved()).toBe(`/p/${PAGE_A}`);
++    expect(app.now()).toMatchObject({ pageId: PAGE_B, title: 'Beta page', rows: true });
++    await releaseMe();
++    await vi.waitFor(() => expect(app.resolved()).toBe(`/p/${PAGE_B}`));
++    for (const state of app.since()) expect(state.text).not.toContain(en.shell.notFoundTitle);
++  });
++
+   it('an address that does not exist, or is not the user\'s, says "Page not found"', async () => {
+     const cases = [
+       // Without a route of its own the address is the root's: no shell around it.
+diff --git a/autobuild/reports/TUI01-merge1-repairs2.md b/autobuild/reports/TUI01-merge1-repairs2.md
+new file mode 100644
+index 000000000..45b1faf30
+--- /dev/null
++++ b/autobuild/reports/TUI01-merge1-repairs2.md
+@@ -0,0 +1,49 @@
++# TUI01, merge 1: second repairs (review of 03c3a6f30, findings 1, 2, 4, 6 and 7)
++
++24 December 2026, on top of 03c3a6f30. Changed: `apps/client/src/views/shell.tsx`, `apps/client/test/page-data-pages.test.tsx`, `packages/server/test/shell/module.test.ts`, one name in `docs/DECISIONS.md` (TDSNS15). Finding 3 (`docs/DECISIONS.md:9694`, `autobuild/FINDINGS.md:322`) and note 5 were not part of this task and are still open.
++
++## Cause
++
++`shownHref` must answer "what is on screen" while the next route loads. It took that from `ahead` (the page the runtime opened last) or from the router's resolved address. Neither is that. A navigation that another one replaces before it has loaded never resolves, so after Back `ahead` still named the page the user had left, and the resolved address still named the state before.
++
++## Change
++
++One reference, `shown`, holds the address drawn last: set after every render, and by the runtime's own navigation right before it changes the address (only for an address the runtime draws, `drawnByRuntime`, so "Settings" still never says "Page not found"). While a route loads, `shown` stays. `ahead`, its comparison with the current address and its clearing in `onResolved` are gone, so nothing has to be cleared for any order of clicks, Back and Forward.
++
++The repair tried in the review (clear `ahead` in `onBeforeNavigate` when the target is already drawn) was run too: it repairs S1 and S2, but not the drawer test below, because there the wrong address comes from the router's resolved address.
++
++`ahead === location.href` could not simply stay beside `shown`: the router rewrites a query (`?from=a/b` becomes `?from=a%2Fb`), so the two differ for such an address. The last test below failed on that version.
++
++One difference: menu to B, Back, then Forward to B, all while the first load is pending, now keeps A until B's route is ready. Before, B was drawn at once. Back and Forward always go through the route's loader (TDSNS15).
++
++## Tests
++
++New in `page-data-pages.test.tsx`. "03c3a6f30" is the old `shell.tsx` with the new tests. Faults were planted one at a time in the new `shell.tsx` and taken back.
++
++| Test | Seen failing with |
++| --- | --- |
++| a page left with Back does not come back while "Settings" loads (S1) | 03c3a6f30; G1; G2; G3; F1 |
++| a page left with Back does not come back with another Back (S2) | 03c3a6f30; G1; G2; G3 |
++| a drawer closed with Back does not open again while "Settings" loads | 03c3a6f30; the review's repair; G1; G2 |
++| Forward to a page the side menu opened before waits for its route (finding 2) | F6 in a first version that still had `ahead`; G1 |
++| a page opened with parameters is drawn with its address, a path under a page once its route is there (finding 4) | F7; F8; F1; G2; G3 |
++
++- G1: what is drawn is not noted (what F6 was: the runtime's last page is never forgotten). G2: the resolved address in place of `shown`. G3: the runtime's navigation does not set `shown`.
++- F1: `drawnByRuntime` always true; also fails the three earlier tests of the "Page not found" repair. F6: `onResolved` does not clear `ahead`. F7: `pageIdOf(href)` with the query; it differs only when the query has a bare `/`, so the test's address has one. F8: any `/p/` path.
++- The earlier test '"Settings" right after a page ...' uses the shared helpers now; its assertions are the same.
++- `module.test.ts`: `told` reads the module through `ask`, which asserts status 200. No fault was planted for it.
++
++## Ran
++
++| Command | Result |
++| --- | --- |
++| `pnpm test apps/client/test/page-data-pages.test.tsx --maxWorkers=1`, three times | 22 passed each time |
++| `pnpm test apps/client/test/page-data- apps/client/test/navigation apps/client/test/shell- apps/client/test/offline packages/runtime/test/nav --maxWorkers=2` | 14 files, 188 passed |
++| the review's scenarios S1 to S8, copied in and removed again | 8 passed |
++| `pnpm test packages/server/test/shell/module.test.ts --maxWorkers=1`, once | 13 passed |
++| `pnpm --filter ./apps/client typecheck` | exit 0 |
++| `pnpm exec biome check` on the three changed code files | exit 0 |
++
++## Not verified
++
++`pnpm verify`, any browser suite, a real browser, the rest of `apps/client/test`. This change has not been reviewed independently.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index dfba1db07..80eec8a78 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -3891,7 +3891,7 @@ TSETS06: `staff.settingPresets.assign` accepts a named preset that has no rows y
+ - TDSNS12: the client's app host now waits for its first `/api/design/default` answer (3 s limit, a failure gives `default`) before it draws, as a workspace waits for its branding, so a dark platform default does not flash the light page; the query is `['branding', 'design-default']`, so a sign-out keeps it (`forgetSession`) and invalidating `['branding']` reads it again. The admin app draws at once with `default` and applies the platform's pack in place when the answer arrives (no remount): it has no branding wait today, and a blank admin until a settings read answers would add a new failure mode to the staff sign-in page.
+ - TDSNS15: the route reaches the runtime's own query client through `apps/client/src/page-data.ts`: `runtimeClient(me)` returns the one runtime client of the signed-in tenant and user (created with `createRuntimeQueryClient`, a new one for another user), `TenantShell` hands that client to `AppRuntime` (`queryClient` prop, so `RuntimeDataProvider` registers it and `clearRuntimeCache` and the `me` checks reach it) and holds it while it is mounted (`holdRuntimeClient`, let go on unmount so the next shell starts empty, as before). The runtime's shared state the loader needs is built from what the sign-in check cached: the configuration (`configQuery` in the app client), the shell's `registry` and `api`, and `openablePages(config)` (kept per configuration object); `cachedMe()` keys the reads. No second client, no copy of record data: the loader only fills the runtime client under the keys the blocks' hooks read (`loadPage`, the awaitable form of `prefetchPage` in `@erp/runtime`).
+ - TDSNS15: the open page follows the route that finished loading: `TenantShell` gives `AppRuntime` the current address once the router has drawn its route (the last drawn match is the address's), else `resolvedLocation` (`shownHref` in `views/shell.tsx`), so `PageView` keeps the previous page until the `/p/` loader resolved and the new match is drawn (plain `resolvedLocation` alone lags one render behind the drawn match and flashed `PageNotFound` coming from `/`). The shell's other uses of the address (the payment-page redirects) still read `location`. `/p/` has no `loaderDeps`: a change of the query string on the same page (a drawer, a modal, page parameters) does not wait for data, as before; `gcTime: 0` makes every visit to another page wait. No pending view on `/` or `/p/`: the previous content stays.
+-- TDSNS15: the runtime's own navigations (sidebar links, actions, drawers: `AppRuntime`'s `navigate`) load the next page first (`navigateWhenLoaded` in `page-data.ts`: `loadRuntimePage`, then `history.push` and `history.flush`) and draw it in the same render as the new address (`ahead` in `TenantShell`), so the address never names a page that is not on screen yet and the page never shows under the previous address; a newer navigation drops an older one still loading. Without this, the address changed at the click while the previous page stayed, and K6's browser test (which times a click until the first block of the page at the address has content) took the previous page's block for the next one's and failed. Back, forward and `router.navigate` go through the route loader and `shownHref` as above.
++- TDSNS15: the runtime's own navigations (sidebar links, actions, drawers: `AppRuntime`'s `navigate`) load the next page first (`navigateWhenLoaded` in `page-data.ts`: `loadRuntimePage`, then `history.push` and `history.flush`) and draw it in the same render as the new address (`shown` in `TenantShell`), so the address never names a page that is not on screen yet and the page never shows under the previous address; a newer navigation drops an older one still loading. Without this, the address changed at the click while the previous page stayed, and K6's browser test (which times a click until the first block of the page at the address has content) took the previous page's block for the next one's and failed. Back, forward and `router.navigate` go through the route loader and `shownHref` as above.
+ - TDSNS15: `loadPage` does not wait for a read whose answer is already in the runtime cache (the block draws it at first paint and refreshes it, as before); it waits only for reads with no answer yet, so going back to a visited page is as fast as before (K6). A block's own read on mount still refreshes a stale answer (the runtime client's `staleTime` is 0), as after a hover prefetch today.
+ - TDSNS15: cold start: a first load of `/p/<id>` (and of `/` with a home page) draws the page with its declared data at first paint: the loader runs after `authRoute.beforeLoad` and before the shell mounts, reads into the runtime client with the `me` the sign-in check cached, and the shell's runtime then starts with those answers (it still asks `me.get` for itself first, as before).
+ - TDSNS15 (review): a runtime navigation still loading is also dropped when the address changed another way meanwhile (back, forward, a router link): `navigateWhenLoaded` compares the history address at its start and when the page has loaded, so a late page never takes the user away from where they went.
+diff --git a/packages/server/test/shell/module.test.ts b/packages/server/test/shell/module.test.ts
+index 7badbc902..88f1542ae 100644
+--- a/packages/server/test/shell/module.test.ts
++++ b/packages/server/test/shell/module.test.ts
+@@ -141,7 +141,7 @@ describe('shell.module', () => {
+     const told = async (planKey: string, trialOff: string[] | null) => {
+       await putInState(ws.tenantId, { planKey, trialOff });
+       const answers = [
+-        await moduleOf(session, ws.host, 'module'),
++        await ask(session),
+         (await shellAnswer(session, ws.host)).menu.find((e) => e.key === 'module') ?? null,
+       ];
+       const text = JSON.stringify(answers);
+-- 
+2.43.0
+
+
+From 979b3eb00a3ac37055cbaecc7ab49249ff79e25a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 13:09:34 +0000
+Subject: [PATCH 2/2] TUI01: the shown page follows an address spelled in
+ another way
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro98VaG6hPWfEqtFVHKv
+---
+ apps/client/src/views/shell.tsx            | 19 +++++-
+ apps/client/test/page-data-pages.test.tsx  | 67 +++++++++++++++++++++-
+ autobuild/reports/TUI01-merge1-repairs2.md | 35 +++++++++++
+ 3 files changed, 117 insertions(+), 4 deletions(-)
+
+diff --git a/apps/client/src/views/shell.tsx b/apps/client/src/views/shell.tsx
+index 4199a5d79..f0b27637f 100644
+--- a/apps/client/src/views/shell.tsx
++++ b/apps/client/src/views/shell.tsx
+@@ -13,7 +13,13 @@ import {
+ } from '@erp/runtime';
+ import { BrandMark, inAppHref, useDesign } from '@erp/ui';
+ import { useQuery } from '@tanstack/react-query';
+-import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
++import {
++  Outlet,
++  type RouterState,
++  trimPathRight,
++  useRouter,
++  useRouterState,
++} from '@tanstack/react-router';
+ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+ import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
+ import { refreshAfterStart, useDeviceBoot } from '../device';
+@@ -45,9 +51,18 @@ const drawnByRuntime = (href: string): boolean =>
+  * last drawn match is the address's), else what is on screen (`shown`), whichever clicks and steps
+  * back or forward came before. So never an address whose route is still loading, unless the runtime
+  * itself opened and draws it.
++ *
++ * The router spells the path of a match its own way: without the slash at the end of an address,
++ * and for a path that does not exist the part that does. So the paths are compared without that
++ * slash, and an address the router is done with (`idle`, set after its route is drawn) is shown
++ * whatever its match says.
+  */
+ function shownHref(s: RouterState, shown: string | null): string {
+-  if (s.matches[s.matches.length - 1]?.pathname === s.location.pathname) return s.location.href;
++  if (s.status === 'idle') return s.location.href;
++  const drawn = s.matches[s.matches.length - 1]?.pathname;
++  if (drawn !== undefined && trimPathRight(drawn) === trimPathRight(s.location.pathname)) {
++    return s.location.href;
++  }
+   return shown ?? (s.resolvedLocation ?? s.location).href;
+ }
+ 
+diff --git a/apps/client/test/page-data-pages.test.tsx b/apps/client/test/page-data-pages.test.tsx
+index 447d5cbd9..2d8419f9e 100644
+--- a/apps/client/test/page-data-pages.test.tsx
++++ b/apps/client/test/page-data-pages.test.tsx
+@@ -848,6 +848,8 @@ describe("an address of the runtime that another route draws keeps the open page
+     await act(async () => app.router.history.go(n));
+     await settle();
+   };
++  /** Whether the second page is open in a drawer, which is drawn outside the shell's element. */
++  const drawer = () => document.querySelector('[data-slot="drawer-page"]') !== null;
+   const firstPage = { shell: true, pageId: PAGE_A, title: 'Alpha page', rows: true };
+   /** Each state is the first page with its rows, or, from one on, the next page; no gap between. */
+   function expectOneChange(states: Seen[], next: (state: Seen) => boolean): void {
+@@ -1013,8 +1015,6 @@ describe("an address of the runtime that another route draws keeps the open page
+     const app = await onFirstPage(() => {
+       fake.me = settingsMe();
+     });
+-    // The drawer is drawn outside the shell's element.
+-    const drawer = () => document.body.textContent?.includes('Beta page');
+     await app.go(`/p/${PAGE_A}?drawer=${PAGE_B}`);
+     await vi.waitFor(() => expect(drawer()).toBe(true));
+     expect(app.router.state.resolvedLocation?.href).toContain('drawer=');
+@@ -1030,6 +1030,69 @@ describe("an address of the runtime that another route draws keeps the open page
+     await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+   });
+ 
++  it('an open drawer stays while "Settings" loads, then goes with its page', async () => {
++    let chunk = hold(SETTINGS);
++    const app = await onFirstPage(() => {
++      chunk = hold(SETTINGS);
++      fake.me = settingsMe();
++    });
++    await app.go(`/p/${PAGE_A}?drawer=${PAGE_B}`);
++    await vi.waitFor(() => expect(drawer()).toBe(true));
++    await act(async () => menuLink(app.host, '/settings')?.click());
++    await settle();
++    expect(window.location.pathname).toBe('/settings');
++    expect(app.resolved()).toBe(`/p/${PAGE_A}`);
++    expect(drawer()).toBe(true);
++    await act(async () => chunk.release());
++    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
++    await vi.waitFor(() => expect(drawer()).toBe(false));
++  });
++
++  it('a path that does not exist, under one that does, takes the page before it away with its drawer and its mark in the menu', async () => {
++    for (const to of [`/p/${PAGE_B}/more`, '/settings/nope', '/module/x/y']) {
++      const app = await onFirstPage(() => {
++        fake.me = settingsMe();
++      });
++      const marked = () => menuLink(app.host, `/p/${PAGE_A}`)?.getAttribute('aria-current');
++      expect(marked(), to).toBe('page');
++      await app.go(`/p/${PAGE_A}?drawer=${PAGE_B}`);
++      await vi.waitFor(() => expect(drawer(), to).toBe(true));
++      await app.go(to);
++      await vi.waitFor(() => expect(headings(app.host), to).toEqual([en.shell.notFoundTitle]));
++      await vi.waitFor(() => expect(drawer(), to).toBe(false));
++      expect(marked(), to).toBeNull();
++    }
++  });
++
++  it('a page whose address ends with a slash comes back with Forward, and with Back from another route', async () => {
++    const slash = `/p/${PAGE_B}/`;
++    const app = await onFirstPage(() => {
++      fake.me = meOf({
++        shell: shellOf(
++          [entry('domain', slash), entry('settings', '/settings')],
++          [entry('members', '/settings/members')],
++        ),
++      });
++    });
++    await act(async () => menuLink(app.host, slash)?.click());
++    await pageWithData(app, PAGE_B);
++    await step(app, -1);
++    await pageWithData(app, PAGE_A);
++    await step(app, 1);
++    expect(window.location.pathname).toBe(slash);
++    await pageWithData(app, PAGE_B);
++
++    await act(async () => menuLink(app.host, '/settings')?.click());
++    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
++    await vi.waitFor(() => expect(app.resolved()).toBe('/settings'));
++    const from = app.seen.length;
++    await step(app, -1);
++    await pageWithData(app, PAGE_B);
++    for (const state of app.seen.slice(from)) {
++      expect(state.text).not.toContain(en.shell.notFoundTitle);
++    }
++  });
++
+   it('Forward to a page the side menu opened before waits for its route, like any other step', async () => {
+     const app = await onFirstPage(() => {});
+     await act(async () => menuLink(app.host, `/p/${PAGE_B}`)?.click());
+diff --git a/autobuild/reports/TUI01-merge1-repairs2.md b/autobuild/reports/TUI01-merge1-repairs2.md
+index 45b1faf30..8b237d7c4 100644
+--- a/autobuild/reports/TUI01-merge1-repairs2.md
++++ b/autobuild/reports/TUI01-merge1-repairs2.md
+@@ -47,3 +47,38 @@ New in `page-data-pages.test.tsx`. "03c3a6f30" is the old `shell.tsx` with the n
+ ## Not verified
+ 
+ `pnpm verify`, any browser suite, a real browser, the rest of `apps/client/test`. This change has not been reviewed independently.
++
++# Second look: the shown page follows an address spelled in another way
++
++On top of 1d1acb11a. Changed: `apps/client/src/views/shell.tsx`, `apps/client/test/page-data-pages.test.tsx`.
++
++## Cause
++
++`shownHref` left `shown` only when the path of the router's last match equalled the path of the address. The router spells a match its own way: `/p/B` for `/p/B/`, and the part that exists for a path that does not (`/p/B` for `/p/B/more`). For those addresses the two were never equal, and since 1d1acb11a no resolved address took over, so the page before stayed for good.
++
++## Change
++
++- `if (s.status === 'idle') return s.location.href;`, the review's line. Read in `load-client.ts` (router 1.171.0): `pending` is set in one batch with the new address, and `idle` in one batch with the resolved address, after the new matches are committed and rendered, and only by the navigation that is still the current one. So `idle` never comes before the new route is drawn. The "Page not found" tests pass with it.
++- That line alone comes one render late: between the commit and `idle` a path with a slash at its end still counted as not drawn. Back from Settings to `/p/B/` then said "Page not found" for a moment (seen with the review's line alone; 03c3a6f30 has the same gap by reading, not run). So the two paths are also compared without the slash at the end, with the router's own `trimPathRight`.
++
++## Tests
++
++| Test | Seen failing with |
++| --- | --- |
++| a path that does not exist, under one that does, takes the page before it away with its drawer and its mark in the menu (T1) | 1d1acb11a; without the `idle` line |
++| a page whose address ends with a slash comes back with Forward, and with Back from another route (T3, and the moment above) | 1d1acb11a; the `idle` line alone |
++| an open drawer stays while "Settings" loads, then goes with its page (finding 2) | H6: `shown` noted without its query |
++
++Page parameters are held by the same test as the drawer: both are the query of `shown`. `idle` taken as always true fails 13 tests. The faults G1 and G2 above still fail 4 and 5 tests. In "a drawer closed with Back ..." the helper now looks for the drawer's own element, not for its title in the text of the document; its assertions are the same.
++
++## Ran
++
++| Command | Result |
++| --- | --- |
++| `pnpm test apps/client/test/page-data-pages.test.tsx --maxWorkers=1` | 25 passed |
++| the review's second file (S1 to S8, T1 to T3, U1, U2, the random walk plain and strict), copied in and removed again | 15 passed |
++| `pnpm test apps/client/test/page-data- apps/client/test/navigation apps/client/test/shell- apps/client/test/offline packages/runtime/test/nav --maxWorkers=2` | 14 files, 191 passed |
++| `pnpm --filter ./apps/client typecheck` | exit 0 |
++| `pnpm exec biome check` on the two changed code files | exit 0 |
++
++Not verified: as above. The random walk is a sample and has no address with a slash at its end. This second change has not been reviewed independently.
+-- 
+2.43.0
+
