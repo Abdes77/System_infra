@@ -47,6 +47,7 @@ Waiting for something: TS7C (TS6B), TEVL2 (TINB4), TS9C (TS9B), TS6E (TS6B, TS6D
 
 Next in this order; every line has its details in `autobuild/FINDINGS.md`:
 
+0. **The time of `kpi:k1` first of all**: the acceptance suite stops it at 240 s; on 24 December it took 184 to 354 s depending on the container (TWS9: stopped twice, then 229.7 s alone; TS9B 308 s; T13B 285 s). It keeps finished tracks from closing. By cause, no limit raised: split it over more processes, share the world between files, measure per file.
 1. **Connector sign-in** (orders 229, 230, TADH-F8; after 184 is in main; Fable review; before any customer signs in with a real vendor): an expired secret of ours must not fail every customer's connection for good; granted scopes compared with the asked ones; `google_calendar` without `revokeUrl`.
 2. **Stripe decimals in the staff's service credits** (order 224 point 2; the shared table `stripe-decimals.ts` once it is in main).
 3. **K1**: a reading in which every table is empty on both sides still passes; five isolation files compare with readers of their own (Fable review of batch 5).
@@ -76,3 +77,4 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TUI10: 5 of 20 closed, S06 built and NOT reviewed, head 39119680a, `autobuild/handoff/TUI10.md`.
 - TS10B: 15 of 41, `autobuild/RUN.md`; before TS10BS14 merge main and correct the plan of TS10BS15 (an index on left(f, 200) or a numeric column is never used under row security; md5(f) is). Check-in trig_01XGAMALkeciT2pgLJJo4RUY.
 - TUI01: part A 4 of 9, head d67d8871, `autobuild/handoff/TUI01/HANDOVER.md`; next: merge main (about ten conflicts, two in permissions code: reviewed), then S05. TUI02, TUI04, TUI10 wait for part A.
+- TWS9: 19 of 22, head 729bacfda, `autobuild/handoff/TWS9.md`; S18 reviewed, its repairs are in a commit marked wip, the review's gate did not pass (`kpi:k1` stopped at 240 s, no case failed); next: that gate, S10, S10b, closing.
