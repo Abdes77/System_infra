@@ -1,6 +1,6 @@
 // `/settings/usage` (TUI08, QU08.8): used against the allowance, both modes, seats, the states
 // of the page and the keyboard. The API is stubbed; the catalog is the real English one.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { QUOTA_KEYS } from '@erp/api-contract';
 import { QueryClient } from '@tanstack/react-query';
@@ -287,6 +287,23 @@ describe('the names of the limits', () => {
   it('has a name in en.json for every quota key and every key the handler names', () => {
     expect(sent).toEqual(expect.arrayContaining(['rate.tenant', 'rate.user', 'db.concurrent']));
     for (const key of [...QUOTA_KEYS, ...sent]) {
+      const name = key.split('.').reduce((node, part) => node?.[part], en.limits.names);
+      expect(typeof name, key).toBe('string');
+    }
+  });
+
+  it('has a name in en.json for every quota the server defines, wherever it does', () => {
+    // `limits.status` lists every defined quota, also one without a procedure (webhooks, API keys).
+    const root = join(process.cwd(), 'packages/server/src');
+    const source = readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.ts'))
+      .map((file) => readFileSync(join(root, file), 'utf8'))
+      .join('\n');
+    const defined = [...source.matchAll(/= defineQuota\(\{\s*key: '([^']+)'/g)].map(
+      (m) => m[1] as string,
+    );
+    expect(defined).toEqual(expect.arrayContaining(['records.count', 'webhooks.deliveries_month']));
+    for (const key of defined) {
       const name = key.split('.').reduce((node, part) => node?.[part], en.limits.names);
       expect(typeof name, key).toBe('string');
     }

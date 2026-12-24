@@ -319,6 +319,7 @@ export function SignupPage({
           >
             {t('billing:signup.changeEntries')}
           </Button>
+          <LanguageSwitch appEnv={showSwitch} />
         </div>
       );
     }
@@ -496,13 +497,16 @@ export function SignupPage({
   }
 
   return (
-    <AuthLayout title={t('billing:signup.title')}>
-      {cancelled && step === 'workspace' && !after ? (
-        <p role="alert" className="mb-4 text-sm text-destructive">
-          {t('billing:signup.paymentFailed')}
-        </p>
-      ) : null}
-      {content()}
-    </AuthLayout>
+    // The language switch is a plain select: at phone width it gets the 44 px of the other controls.
+    <main className="max-md:[&_select]:min-h-11">
+      <AuthLayout title={t('billing:signup.title')}>
+        {cancelled && step === 'workspace' && !after ? (
+          <p role="alert" className="mb-4 text-sm text-destructive">
+            {t('billing:signup.paymentFailed')}
+          </p>
+        ) : null}
+        {content()}
+      </AuthLayout>
+    </main>
   );
 }

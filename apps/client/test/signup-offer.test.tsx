@@ -26,7 +26,12 @@ vi.mock('../src/api', () => ({
   sendCode: stub.sendCode,
   verifyCode: stub.verifyCode,
 }));
-vi.mock('../src/views/login', () => ({ showSwitch: 'production' }));
+const app = vi.hoisted(() => ({ env: 'production' }));
+vi.mock('../src/views/login', () => ({
+  get showSwitch() {
+    return app.env;
+  },
+}));
 vi.mock('../src/views/root', () => ({ forgetSession: () => {} }));
 vi.mock('../src/host', () => ({ redeemUrl: (url: string) => url }));
 vi.mock('@tanstack/react-router', () => ({
@@ -83,6 +88,9 @@ afterEach(async () => {
   host.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  app.env = 'production';
+  document.documentElement.removeAttribute('dir');
+  document.documentElement.removeAttribute('lang');
   await i18n.changeLanguage('en');
 });
 
@@ -277,6 +285,51 @@ describe('the four ways after the workspace step', () => {
     await type('workspace-name', 'Acme Ltd');
     await click(tx('continueToPayment'));
     expect(text()).toContain(tx('termsDays', { count: 14 }));
+  });
+});
+
+describe('the page around the steps', () => {
+  const languages = () => host.querySelectorAll<HTMLSelectElement>('select[aria-label]');
+
+  it('is one main landmark, whose select is 44 px high at phone width', async () => {
+    await open();
+    expect(host.querySelectorAll('main')).toHaveLength(1);
+    expect(host.querySelector('main')?.className.split(' ')).toContain(
+      'max-md:[&_select]:min-h-11',
+    );
+    stub.status.mockResolvedValue({ status: 'started', host: null, handoffUrl: null });
+    await render(<SignupDonePage signupId="s1" />);
+    expect(host.querySelectorAll('main')).toHaveLength(1);
+  });
+
+  it('keeps the language switch on every step after the form, and no typed code is lost', async () => {
+    app.env = 'development';
+    for (const answer of [withCard, paid, withCode]) {
+      stub.start.mockResolvedValue(answer);
+      await reopen({ offer: 'spring' });
+      await send();
+      expect(languages()).toHaveLength(1);
+      expect(accessProblems(host)).toEqual([]);
+    }
+    await type('trial-code', '123');
+    await act(async () => {
+      const [select] = languages();
+      if (!select) throw new Error('no language switch');
+      select.value = 'ar-XB';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await settle();
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(text()).toContain(tx('codeMailed'));
+    expect(text()).toMatch(/⟦/);
+    expect(input('trial-code').value).toBe('123');
+  });
+
+  it('shows no language switch in production', async () => {
+    stub.start.mockResolvedValue(withCode);
+    await open({ offer: 'spring' });
+    await send();
+    expect(languages()).toHaveLength(0);
   });
 });
 

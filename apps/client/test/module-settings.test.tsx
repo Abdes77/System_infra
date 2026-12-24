@@ -702,7 +702,11 @@ describe('the form of a module', () => {
     ];
     await form();
     expect(host().textContent).toContain('The member’s id.');
-    expect(host().querySelector('a[href="/settings/navigation"]')).not.toBeNull();
+    // The link stands alone in its line, so at phone width it is a control of 44 px.
+    const byName = host().querySelector('a[href="/settings/navigation"]');
+    expect(byName?.className.split(' ')).toEqual(
+      expect.arrayContaining(['inline-flex', 'max-md:min-h-11']),
+    );
     expect(accessProblems(host())).toEqual([]);
   });
 

@@ -4051,6 +4051,12 @@
       "datasources": {
         "calls_month": "Calls to outside data sources"
       },
+      "api": {
+        "calls_month": "Calls with API keys"
+      },
+      "webhooks": {
+        "deliveries_month": "Calls of outgoing webhooks"
+      },
       "other": "Other limit"
     }
   },
