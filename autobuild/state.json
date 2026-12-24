@@ -186,5 +186,5 @@
   ],
   "watchdog": "trig_01V74FcvLWnHNbPN43wxprXj",
   "runner_started_at": "2026-12-23T07:50:22Z",
-  "reason": "merge TAB2 4d5f72dd1 after TAB3S09b"
+  "reason": "account pause until 29 December 2026; read autobuild/steps/TAB3-handover.md"
 }

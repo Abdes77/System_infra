@@ -9,6 +9,10 @@ Written by the track session (session_016VpDmmoYh1MG3Pqa9udGgg) for itself or fo
 - The run is paused (`ab.mjs pause`). No step is issued and no agent runs.
 - `autobuild/state.json` counts the steps of the old S14; the plan has S14a and S14b now, so **`ab replan` comes before `ab resume`**.
 
+## The last full verify is not green
+
+`pnpm verify` on 6e82c5ab2 (07:30 to 08:01 UTC): **exit 1** after 1,897 s. 65,822 tests passed, 48 skipped, one failed: tools/db/prune-test-tenants.test.ts, "touches no tenant inside a cutoff, and the long cutoffs differ from the short one (d)", timed out at 120 s. Alone right afterwards the file passes (40 of 40, 27 s). This track changed nothing in tools/db, but the same file timed out once in the first verify of TAB3S07 too (that report does not name the case). Look for the cause before the next step, do not just run it again: it deletes tenants while other files run, so a lock is likely, for example a long open transaction of an experiments test, or the `for key share` on the tenant in 4323. `pg_locks` and `pg_stat_activity` during a run of tools/db beside packages/server-admin/test/experiments would show it. No timeout is raised.
+
 ## What to do first, in this order
 
 1. Read TAB3-session.md, then this file. `git fetch`; look for messages of the chain session (session_016VpDmofqeEMTHahKnhzyj4). Switch the hourly check-in on again (trig_01V74FcvLWnHNbPN43wxprXj; a new session makes its own and records it with `ab watchdog`).
