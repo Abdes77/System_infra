@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T08:57:51.905Z",
+   "beat": "2026-12-24T09:19:12.772Z",
    "slots": 12,
    "read": 305
   },
@@ -732,6 +732,14 @@
    "chain": "c",
    "deploy": "nothing: no migration, no variable, no start-up check; the tax provider stays off without its key",
    "at": "2026-12-24T08:06:09.668Z"
+  },
+  {
+   "pr": 201,
+   "what": "repair of order 263: VAT rule 4 (services under OSS), packages/tax only",
+   "branch": "claude/repair-tax-oss-services-c",
+   "chain": "c",
+   "deploy": "nothing",
+   "at": "2026-12-24T09:19:12.772Z"
   }
  ],
  "laneHeadSince": "2026-12-24T09:03:14.345Z",
