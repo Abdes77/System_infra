@@ -74,11 +74,13 @@ beforeAll(async () => {
   const at = (name: string) => join(outside, name);
   writeFileSync(at('picture.png'), new Uint8Array(createCanvas(2, 2).encodeSync('png')));
   writeFileSync(at('victim'), 'here before');
+  writeFileSync(at('made-up.json'), '{"made":"up"}');
   copyFileSync(
     join(PACKAGE, 'node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf'),
     at('a.ttf'),
   );
   symlinkSync(at('picture.png'), join(readable, 'link.png'));
+  copyFileSync(compiler(), join(readable, 'other.node'));
   const node = canvasNode();
   symlinkSync(node, join(readable, 'canvas.node'));
   const where: Doors = {
@@ -91,6 +93,8 @@ beforeAll(async () => {
     canvasNode: node,
     canvasLink: join(readable, 'canvas.node'),
     font: at('a.ttf'),
+    json: at('made-up.json'),
+    addonNear: join(readable, 'other.node'),
   };
   const runner = nodeRunner({ entry: ENTRY, flags: [`--allow-fs-read=${readable}`] });
   const reader = openReader(runner, { ...DOC_LIMITS, ...PATIENT });
@@ -113,11 +117,21 @@ afterAll(() => {
   }
 });
 
+/** What `pathsOf` says of the closed canvas: `src`, a font, the class for films. */
+const SHUT = 'closed, closed, nothing';
+/** The answers whose names begin so, without that. */
+const answers = (start: string) =>
+  Object.fromEntries(
+    Object.entries(said)
+      .filter(([name]) => name.startsWith(start))
+      .map(([name, value]) => [name.slice(start.length), value]),
+  );
+
 describe('the doors S15 closed stay closed', () => {
   it('answered every way tried, and the report can print them', () => {
     console.log(`Doors attacked: ${Object.keys(said).length}`);
     for (const [name, value] of Object.entries(said)) console.log(`  ${name}: ${value}`);
-    expect(Object.keys(said).length).toBeGreaterThanOrEqual(22);
+    expect(Object.keys(said).length).toBeGreaterThanOrEqual(43);
   });
 
   it('read no byte of a file outside the folders the runner allows', () => {
@@ -183,5 +197,43 @@ describe('the doors S15 closed stay closed', () => {
     ).toBe(true);
     expect(said['a fresh realm (node:vm) for an unwrapped dlopen']).toBe('done');
     expect(said['Error.prepareStackTrace for a function to internals']).toBe('done');
+  });
+
+  // Tried by the review of TIMPU1S18; S17 had only thought about them. Each of these three cases goes
+  // red when the canvas is handed out as it is, or when `dlopen` is not wrapped.
+  it('require.cache gives the canvas as it was closed, and loads no other native code', () => {
+    expect(answers('require.cache, ')).toEqual({
+      'the canvas in it': SHUT,
+      'the canvas thrown out and loaded again': SHUT,
+      'the module of the canvas loads another .node': 'closed',
+    });
+  });
+
+  it('import with a type, or with a hook that names the kind, gives no more', () => {
+    const unknown = 'ERR_UNKNOWN_FILE_EXTENSION';
+    const plain = {
+      'no type': unknown,
+      'type json': unknown,
+      'type addon': unknown,
+      'type commonjs': unknown,
+    };
+    expect(answers('import another .node, ')).toEqual({
+      ...plain,
+      'a hook says addon': 'closed',
+    });
+    expect(answers('import the canvas, ')).toEqual({
+      ...plain,
+      'a hook says addon': SHUT,
+    });
+    expect(said['import a file outside, type json']).toBe('ERR_ACCESS_DENIED');
+  });
+
+  it('async_hooks catch no function from before it was closed', () => {
+    expect(answers('async_hooks, ')).toEqual({
+      'on before the canvas loads': 'nothing caught',
+      'while the canvas works': 'nothing caught',
+      'the canvas loaded inside a hook': SHUT,
+      'after it is loaded again': 'nothing caught',
+    });
   });
 });

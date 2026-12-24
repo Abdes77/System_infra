@@ -300,6 +300,8 @@ describe('the same documents in one process, so that the cases above can fail', 
 
   it('draw another picture after a real one was read', () => {
     expect(realShared.own).toEqual([]);
+    // Its process still runs, and `isAlive` says so: above it finds one that is left behind.
+    expect(kept.pids.map(isAlive)).toEqual([true]);
     // A picture as well, of the same size, in other bytes.
     const { jpeg, ...image } = realShared.answer as PageImage;
     const { jpeg: own, ...expected } = alone.get('a drawn page') as PageImage;

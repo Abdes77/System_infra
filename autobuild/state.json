@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:23:23Z",
   "runner": "01Mqro98HxWB2L7QsWZNLqQB",
   "lean": true,
-  "current": {
-    "id": "TIMPU1S18",
-    "phase": "review",
-    "attempt": 1,
-    "base": "653ff14a48ae6ce0a4075dcac96538e24b1bbd5c",
-    "issued": false,
-    "issued_at": "2026-12-24T15:26:23Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPU1S01": {
       "status": "done",
@@ -196,8 +187,15 @@
       "review": "applied"
     },
     "TIMPU1S18": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node autobuild/steps/timpu1-checks.mjs tests TIMPU1S18"
+      ],
+      "done_at": "2026-12-24T17:46:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -226,5 +224,6 @@
     "TIMPU1S13"
   ],
   "watchdog": "trig_01BBzwoeAh7p89Uy32MhC1Fq",
-  "runner_started_at": "2026-12-22T02:23:27Z"
+  "runner_started_at": "2026-12-22T02:23:27Z",
+  "reason": "hand-over file after S18's review"
 }
