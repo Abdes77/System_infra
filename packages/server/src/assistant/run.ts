@@ -91,14 +91,15 @@ export function outsideAssistant(ctx: TenantContext): boolean {
   return ctx.headers.has(PREVIEW_HEADER) || ctx.headers.has(PREVIEW_ROLES_HEADER);
 }
 
-function approves(approval: Approval, rowClass: OfferedClass): boolean {
+function approves(approval: Approval, rule: OfferedRule): boolean {
   switch (approval) {
     case 'confirmed':
       return true;
     case 'permit':
-      return rowClass !== 'always';
+      // A `write` row without `covers` is one no permit can name, so none allows it.
+      return rule.class === 'read' || (rule.class === 'write' && rule.covers !== undefined);
     case 'none':
-      return rowClass === 'read';
+      return rule.class === 'read';
     default:
       return false;
   }
@@ -204,7 +205,7 @@ export async function runAction(
   if (action === null) return refusal('NOT_FOUND');
   const { rule, meta } = action;
 
-  if (!approves(approval, rule.class)) return refusal('NOT_APPROVED');
+  if (!approves(approval, rule)) return refusal('NOT_APPROVED');
 
   try {
     const stop = stopOf(await (deps.mode ?? assistantMode)(), approval, rule.class);
@@ -240,6 +241,18 @@ export function cutText(value: string, max: number, mark = ''): string {
 
 const modelText = (value: string): string => cutText(neutral(value), MODEL_TEXT_MAX, TEXT_MARK);
 
+/** The members of an object with the keys a model is given; two that became equal are both kept. */
+function modelMembers(value: object): Record<string, unknown> {
+  const out = new Map<string, unknown>();
+  for (const [name, member] of Object.entries(value)) {
+    const key = modelText(name);
+    let free = key;
+    for (let n = 2; out.has(free); n += 1) free = `${key} (${n})`;
+    out.set(free, member);
+  }
+  return Object.fromEntries(out);
+}
+
 /**
  * An output as JSON text for a model: every text and every key without `<`, `>` and half
  * characters and cut to 500 characters, the whole cut to 8,000 with a mark at its end.
@@ -249,7 +262,7 @@ export function forModel(output: unknown): string {
     if (typeof value === 'string') return modelText(value);
     if (typeof value === 'bigint') return String(value);
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
-    return Object.fromEntries(Object.entries(value).map(([key, v]) => [modelText(key), v]));
+    return modelMembers(value);
   });
   // `undefined`, the answer of a procedure that says nothing, has no JSON text.
   return cutText(json ?? 'null', MODEL_OUTPUT_MAX, OUTPUT_MARK);

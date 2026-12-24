@@ -241,7 +241,12 @@ describe('resolveNames', () => {
       const names = await resolveNames(admin, [{ of: COMPANY, name: record }]);
       const values = [{ field: 'Name', piece: 'Nord' }];
       const answer = { changes: [{ kind: 'update', record, values }] };
-      return readPermit(answer, { typed: [`rename ${record} to Nord`], place: {}, schema, names });
+      return readPermit(answer, {
+        typed: [`set the name of ${record} to Nord`],
+        place: {},
+        schema,
+        names,
+      });
     };
     expect((await read('Solo'))?.changes[0]).toMatchObject({ typeId: COMPANY, recordId: id });
     expect(await read('Pair')).toBeNull();

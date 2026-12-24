@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadDbEnv } from '../src/env.ts';
-import { pingDb } from '../src/platform-api.ts';
+import { pingDb, platformApi } from '../src/platform-api.ts';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -115,6 +115,25 @@ async function relay(): Promise<{
     cancelServed: () => cancelDone,
   };
 }
+
+// The assistant asks for this word at every action, on the pool every request uses (TAS8S11r).
+describe('assistant_mode', () => {
+  it('F-38: a read that takes too long is cancelled and gives its connection back', async () => {
+    const proxy = await relay();
+    const api = platformApi('client', envFor(proxy.url));
+    const word = await api.assistant_mode();
+    proxy.hold(true);
+    const started = Date.now();
+    await expect(api.assistant_mode()).rejects.toThrow(/did not answer within 4000 ms/);
+    expect(Date.now() - started).toBeLessThan(6000);
+    // The server was asked to stop, so the connection can be used again.
+    await proxy.cancelServed();
+    proxy.hold(false);
+    const slow = proxy.lastQueryConn();
+    await expect(api.assistant_mode()).resolves.toBe(word);
+    expect(proxy.lastQueryConn()).toBe(slow);
+  }, 20_000);
+});
 
 describe('pingDb', () => {
   it('resolves for the client role and the admin role', async () => {

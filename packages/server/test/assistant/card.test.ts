@@ -36,6 +36,7 @@ type SavingRule = Extract<ActionRule, { class: 'write' | 'always' }>;
 const actor = { userId: null, staffId: null, requestId: 'card-seed' };
 const LIMITED = newId();
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+const PROBABILITY = objectOf('field', 'probability', DEAL).id;
 const COMPANY_OF = objectOf('field', 'company', DEAL).id;
 const CLOSE = objectOf('field', 'expected_close', DEAL).id;
 const OWNER = objectOf('field', 'owner', DEAL).id;
@@ -120,7 +121,7 @@ beforeAll(async () => {
                 create: rule,
                 update: rule,
                 delete: rule,
-                fields: { [AMOUNT]: 'hidden' },
+                fields: { [AMOUNT]: 'hidden', [PROBABILITY]: 'readonly' },
               },
             },
           },
@@ -219,6 +220,18 @@ describe('the card of a record', () => {
       expect(await cardOf(limited, 'records.update', update(values))).toEqual(HIDDEN);
       expect(await cardOf(limited, 'records.create', { typeId: DEAL, values })).toEqual(HIDDEN);
       expect((await cardOf(owner, 'records.update', update(values))).kind).toBe('card');
+    }
+  });
+
+  // The save drops such a value and still succeeds, so a card of it would show what never happens.
+  it('is hidden for a field the caller may only read', async () => {
+    const values = { [PROBABILITY]: 50 };
+    expect((await cardOf(owner, 'records.update', update(values))).kind).toBe('card');
+    for (const given of [values, { [STAGE]: 'lost', ...values }]) {
+      expect(await cardOf(limited, 'records.update', update(given))).toEqual(HIDDEN);
+      expect(await cardOf(limited, 'records.create', { typeId: DEAL, values: given })).toEqual(
+        HIDDEN,
+      );
     }
   });
 

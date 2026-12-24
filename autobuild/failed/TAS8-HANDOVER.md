@@ -5,15 +5,15 @@ Resumes when the chain session says so (planned Tuesday 29 December 2026, 16:00 
 ## Where it stands
 
 - 15 of 17 steps are built, reviewed, gated and pushed (to TAS8S10br, clause 5.7).
-- **TAS8S11r, first pass (builder, attempt 1): not finished, not gated, NOT REVIEWED.** Its work is only in `autobuild/failed/TAS8S11r.wip.patch` (base commit `c9055b6fd`) and uncommitted in the working tree of the old container. Eight findings, F-38 to F-45 (six medium, two low), repaired with cases. Details: `autobuild/reports/TAS8S11r.notes.md`, which is inside the patch.
+- **TAS8S11r, first pass (builder, attempt 1): not finished, not gated, NOT REVIEWED.** Its work is the commit "TAS8S11r: wip" on this branch (all of the step: `git diff c9055b6fd HEAD`). Eight findings, F-38 to F-45 (six medium, two low), repaired with cases. Details: `autobuild/reports/TAS8S11r.notes.md`.
 - Its full `pnpm verify` never exited 0. Runs 1 to 3: time limits in tests outside the track. Runs 4 and 5: 62,960 tests pass, only the 10 s `beforeAll` hook of `tools/kpi/test/kpi.test.ts` fails. Attempts 6 to 9: stopped after about 30 s on the same hook.
 - After that: the independent review of the whole track on Fable, then TAS8S12r (acceptance, documents), then closing.
 
 ## To carry on
 
-1. In the old container: the tree is as left; `git fetch` and merge the remote branch (two files under `autobuild/failed/`, nothing else). In a new container: check out the branch, `git fetch --unshallow origin`, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, then `git apply autobuild/failed/TAS8S11r.wip.patch` (it holds `autobuild/state.json` too).
+1. In a new container: check out the branch, `git fetch --unshallow origin`, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`. The step is still open in `autobuild/state.json` (attempt 1, base `c9055b6fd`).
 2. The hook of `kpi.test.ts` is repaired in `main` by `5dd9cbf30`; `tools/kpi` is protected for this step, so its agent may not touch it. It has to come by a merge of `main`, and that belongs between steps: never edit a brief, the plan or a protected file while the step is open (the tamper guard then blocks it, as with TAS8S02).
-3. No reviewer has seen the patch. It must not reach `main` without the review of TAS8S11r.
+3. No reviewer has seen this commit. It must not reach `main` without the review of TAS8S11r.
 
 ## For the reviewer of TAS8S11r
 

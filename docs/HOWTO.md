@@ -1474,7 +1474,9 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 1. Who registers:
    - code that **takes record events**: `onEvent` or a key of `outboxHandlers` with a topic
      `record.…` or a wildcard over it (`record.*`, `*`), or any code that names `record.created` or
-     `record.updated`. The check `assistant-actions` fails for a file that does not;
+     `record.updated`. The check `assistant-actions` fails for a file that does not, and for one
+     outside `packages/server` and `packages/server-admin` that takes events at all: only the
+     server can register, so the reader goes there;
    - a job that **polls saved records** on a schedule and acts on what it finds. No check can see
      this one: whoever writes the job registers it.
 2. Where: at module level (not in the function that defines the job), in the file that reads the
@@ -1490,8 +1492,10 @@ registered itself; one that says yes, or fails, makes the assistant ask.
    });
    ```
 
-   Answer for the type and the event only, never for the fields or values of the save, and rather
-   yes once too often. `ctx` is the context of the user the assistant works for.
+   Answer for the type and the event only, never for the values of the save, and rather yes once
+   too often. A fourth argument `fieldIds` names the saved fields when the caller says them; only
+   use it when no other field matters, and without it answer for every field (`access.ts` does
+   both). `ctx` is the context of the user the assistant works for.
 3. `async () => false` needs its reason in a comment above it, and there are two good ones: what the
    code does reaches nobody and starts nothing else (it writes computed values, without a version or
    an event), or it takes no event of a save (`record.deleted` only).

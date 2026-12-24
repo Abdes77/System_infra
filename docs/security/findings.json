@@ -405,5 +405,93 @@
     "test": "packages/server/test/isolation/billing.test.ts (F-37: a trialing tenant whose plan sets no `email.external` is refused `trial_no_domain` by `emailDomains.add` and its external mail is held)",
     "step": "T06BS11",
     "closedBy": "packages/server/test/isolation/billing.test.ts"
+  },
+  {
+    "id": "F-38",
+    "title": "Reads of the assistant's stop that hang could hold every connection of the platform pool",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/mode.ts, packages/db/src/platform-api.ts",
+    "fix": "`assistantMode()` gave up a read after 4 seconds without cancelling it, and the next call started another. While `platform_api.assistant_mode()` hung (a lock on its table, for example), up to four reads kept the four connections of the platform pool, on which every request looks up its host and tenant. Closed by TAS8S11r: the read uses the same helper as `pingDb` (`readWithin`): it holds one connection as its own, is cancelled after 4 seconds, and gives the connection back once the server has served the cancel.",
+    "test": "packages/db/test/ping.test.ts (F-38: a read held back for 4 seconds is refused, the server receives the cancel request, and the next read answers on the same connection)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/db/test/ping.test.ts"
+  },
+  {
+    "id": "F-39",
+    "title": "An unasked save could decide what a workflow run that was already waiting does next",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/jobs/workflows-trigger.ts",
+    "fix": "`reactsTo` for `workflows` looked at record triggers only. A run in a `wait` step or an approval reads the record, and what formulas and templates reach through links, when it goes on, so an unasked update could decide whether a mail goes out (permissions.md 5.7: nothing reacts to it). Closed by TAS8S11r: while a run is running, waiting or paused, the types of its record and of its steps, and every type linked with them, count as reacting to a create and an update.",
+    "test": "packages/server/test/assistant/reactions.test.ts (F-39: each open status reacts for the type of the record and a linked type, not for a type without a link; a run that is over does not)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/reactions.test.ts"
+  },
+  {
+    "id": "F-40",
+    "title": "An unasked update could change who may read or change a record",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/access.ts, packages/server/src/assistant/reactions.ts",
+    "fix": "A role's rule can compare a field with the user or follow a link field (`when`, `via`; permissions.md 1.3), so an update of that field moves the record into or out of people's sight. Changing access is always confirmed (5.7), but `records.update` of such a field ran unasked. Closed by TAS8S11r: the reaction `access` says yes for an update of a field that the rule of any published role for read, update or delete names, for every field when a rule names a computed field, and for every field when the caller does not say which ones are saved.",
+    "test": "packages/server/test/assistant/reactions.test.ts (F-40: a condition on read, update and delete, a link rule, a computed field; no reaction for another field, a create, or the owner of the system)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/reactions.test.ts"
+  },
+  {
+    "id": "F-41",
+    "title": "A permit took a part of a longer name for the name the user typed",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "With a record \"Acme\", the words \"set Acme Nordic's status to Lost\" gave a permit for Acme: the piece stood there as a whole word, though names must be equal and not contained (design part 46, D6). The same held for linked records, people, texts (\"New\" of \"New York\") and options (\"Lost\" of \"Not lost\"). Closed by TAS8S11r: beside a name or a text only a known word may stand, or a punctuation mark that ends it, and an option is not part of a longer option.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-41: names cut at either end, names joined by \"&\" or \"and\", two changes side by side, linked records, people, texts and options)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-42",
+    "title": "A permit could name the open record though the message named none",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"Set status to Lost\" was read as an update of the record that is open, which the message does not say, and a \"this\" anywhere in a message about another record was enough. Clause 5.7 of permissions.md wants the change literally in the message. Closed by TAS8S11r: the open record needs a word for \"this\" in the message, all of the message typed, and no word that could name another record.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-42: messages without a word for \"this\", and \"this\" beside the name of another record)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-43",
+    "title": "Pasted text beside typed text was not seen, so half a number or name could be saved",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "The typed parts of a message reached `readPermit` as bare texts: \"5\" typed with \"000\" pasted after it was read as 5, and \"Acme\" with \" Nordic\" pasted after it as Acme. Closed by TAS8S11r: `typedParts` makes the parts from the whole text and the ranges the browser gives, with a mark where other text goes on; no piece may stand beside the mark, and ranges that overlap or lie outside the text give no part. The turns (track TAS1) must build the parts with it.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-43: pasted text directly beside a piece and past a space, for numbers, names and options; wrong ranges)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-44",
+    "title": "Which field a value goes to, and whether a record is new, was the word of the model alone",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"Set company Acme to Lost\" could be permitted as a new company Acme, and \"set Acme to Nord\" as its city or its name. Closed by TAS8S11r: a create is dropped while a record of the type has one of its texts as name; a text goes only to a field the message names (a new record may have one text without: its name); any other value goes to an unnamed field only when no other field could take it.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-44: a create with a taken name or one nobody looked up, texts without the name of a field, two choice fields with one option)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-45",
+    "title": "runAction ran a save on a permit that no permit can cover",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/run.ts",
+    "fix": "The approval `permit` was taken for all nine `write` rows, also the seven without `covers`, which the design always asks for; only `decide`, in the caller, stopped them. Closed by TAS8S11r: `approves` takes `permit` for a `write` row only when it has `covers`.",
+    "test": "packages/server/test/assistant/run.test.ts (F-45: each of the seven rows answers NOT_APPROVED before the mode and the gate are asked)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/run.test.ts"
   }
 ]

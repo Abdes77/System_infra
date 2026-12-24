@@ -1,4 +1,6 @@
 assistant-actions check failed:
+  apps/worker/src/index.ts: takes events (onEvent) outside packages/server/src and packages/server-admin/src, where nothing registers who reacts to a save (docs/HOWTO.md "Tell the assistant that something reacts to a save")
+  apps/worker/src/whole.ts: takes events (@erp/jobs) outside packages/server/src and packages/server-admin/src, where nothing registers who reacts to a save (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server-admin/src/staff.ts: reads record events (onEvent "record.updated", the text "record.updated") and does not call registerRecordReaction (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/cron.ts: outboxHandlers key: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")
   packages/server/src/cron.ts: outboxHandlers: the topic cannot be resolved to a text: name the topic as a constant text, or register (docs/HOWTO.md "Tell the assistant that something reacts to a save")

@@ -17,7 +17,11 @@ export type AssistantMode = (typeof MODES)[number];
 const CACHE_MS = 5_000;
 /** How long a value read stands in for reads that fail, counted from when it was read. */
 const LAST_KNOWN_MS = 5 * 60_000;
-/** A read that takes longer has failed; the next call starts a new one. */
+/**
+ * A read that takes longer has failed; the next call starts a new one. `assistant_mode` gives up
+ * after the same time and cancels its query, so reads that hang keep no connection of the pool
+ * the rest of the server uses.
+ */
 const READ_TIMEOUT_MS = 4_000;
 
 export interface AssistantModeOptions {

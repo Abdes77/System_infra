@@ -25,6 +25,9 @@
 //      part in it, or `onEvent`, `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`
 //      under another name is not;
 //  10. a file that registers and is not imported by `packages/server/src/assistant/index.ts`.
+//  11. a file of another package or app that takes events at all (it imports `onEvent`,
+//      `registerOutboxHandlers`, `outboxHandlers` or `processOutbox`): only the server can register,
+//      so only the server takes them. `packages/jobs` and `packages/db`, which define them, may.
 // A job that polls saved records on a schedule cannot be seen here; the HOWTO says it registers.
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -56,6 +59,8 @@ const HOWTO = 'docs/HOWTO.md "Tell the assistant about a new procedure"';
 const REACTIONS = 'packages/server/src/assistant/index.ts';
 /** Where the readers of record events live. */
 const READER_DIRS = ['packages/server/src', 'packages/server-admin/src'];
+/** The packages that define how events are taken. */
+const EVENT_HOMES = ['packages/jobs', 'packages/db'];
 /** The one file that may call `processOutbox`, which delivers events past the registered jobs. */
 const OUTBOX_HOME = 'packages/server/src/cron.ts';
 const REACTIONS_HOWTO = 'docs/HOWTO.md "Tell the assistant that something reacts to a save"';
@@ -486,6 +491,35 @@ for (const rel of sourceFiles(root, { skip: outside, extensions: codeExtensions 
   for (const where of unknown) {
     errors.push(
       `${rel}: ${where}: the topic cannot be resolved to a text: name the topic as a constant text, or register (${REACTIONS_HOWTO})`,
+    );
+  }
+}
+
+/** Whether a file or folder may hold source of a package or app that is no reader's place. */
+const elsewhere = (rel) => {
+  const [top, name, src] = rel.split('/');
+  if (top !== 'packages' && top !== 'apps') return false;
+  if (name === undefined) return true;
+  return !EVENT_HOMES.includes(`${top}/${name}`) && (src === undefined || src === 'src');
+};
+const skipHere = (rel) => !elsewhere(rel) || !outside(rel);
+for (const rel of sourceFiles(root, { skip: skipHere, extensions: codeExtensions })) {
+  const text = read(root, rel);
+  if (!KNOWN_NAMES.some((name) => text.includes(name))) continue;
+  // Only names of the repository's packages: `onEvent` is also a name of a component's member.
+  const named = new Set();
+  for (const node of treeOf(rel) ?? []) {
+    if (!node.source?.value.startsWith('@erp/')) continue;
+    for (const { type, imported, orig, local } of node.specifiers ?? []) {
+      const name = (imported ?? orig ?? local)?.value;
+      if (KNOWN_NAMES.includes(name)) named.add(name);
+      // A whole package under one name: what is taken of it is not worked out.
+      if (/Namespace/.test(type) && node.source.value === '@erp/jobs') named.add('@erp/jobs');
+    }
+  }
+  if (named.size > 0) {
+    errors.push(
+      `${rel}: takes events (${[...named].sort().join(', ')}) outside ${READER_DIRS.join(' and ')}, where nothing registers who reacts to a save (${REACTIONS_HOWTO})`,
     );
   }
 }

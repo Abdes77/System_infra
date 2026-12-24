@@ -220,5 +220,53 @@
     "step": "T06BS11",
     "severity": "low",
     "fix": "Closed by T06BS11: the trial's offer limits (`trial_limits` of `billing_state`, default `email.external` 0) were laid over the limits in the request path only (`tenant-state.ts`), while tenant mail read `tenant_runtime` limits directly, so a card-less trial sent external mail and added sending domains. `tenantAllowance` (packages/server/src/billing/state.ts) applies the billing state as the request path does (`allowanceIn`: trial, then read-only policy), and `tenantMailLimits` (packages/server/src/email/limits.ts) reads the limits through it for `sendEmail`'s tenant path, `emailDomains.add`/`list` and `emailSettings.get`."
+  },
+  {
+    "id": "F-38",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "`assistantMode()` gave up a read after 4 seconds without cancelling it, and the next call started another. While `platform_api.assistant_mode()` hung (a lock on its table, for example), up to four reads kept the four connections of the platform pool, on which every request looks up its host and tenant. Closed by TAS8S11r: the read uses the same helper as `pingDb` (`readWithin`): it holds one connection as its own, is cancelled after 4 seconds, and gives the connection back once the server has served the cancel."
+  },
+  {
+    "id": "F-39",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "`reactsTo` for `workflows` looked at record triggers only. A run in a `wait` step or an approval reads the record, and what formulas and templates reach through links, when it goes on, so an unasked update could decide whether a mail goes out (permissions.md 5.7: nothing reacts to it). Closed by TAS8S11r: while a run is running, waiting or paused, the types of its record and of its steps, and every type linked with them, count as reacting to a create and an update."
+  },
+  {
+    "id": "F-40",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "A role's rule can compare a field with the user or follow a link field (`when`, `via`; permissions.md 1.3), so an update of that field moves the record into or out of people's sight. Changing access is always confirmed (5.7), but `records.update` of such a field ran unasked. Closed by TAS8S11r: the reaction `access` says yes for an update of a field that the rule of any published role for read, update or delete names, for every field when a rule names a computed field, and for every field when the caller does not say which ones are saved."
+  },
+  {
+    "id": "F-41",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "With a record \"Acme\", the words \"set Acme Nordic's status to Lost\" gave a permit for Acme: the piece stood there as a whole word, though names must be equal and not contained (design part 46, D6). The same held for linked records, people, texts (\"New\" of \"New York\") and options (\"Lost\" of \"Not lost\"). Closed by TAS8S11r: beside a name or a text only a known word may stand, or a punctuation mark that ends it, and an option is not part of a longer option."
+  },
+  {
+    "id": "F-42",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "\"Set status to Lost\" was read as an update of the record that is open, which the message does not say, and a \"this\" anywhere in a message about another record was enough. Clause 5.7 of permissions.md wants the change literally in the message. Closed by TAS8S11r: the open record needs a word for \"this\" in the message, all of the message typed, and no word that could name another record."
+  },
+  {
+    "id": "F-43",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "The typed parts of a message reached `readPermit` as bare texts: \"5\" typed with \"000\" pasted after it was read as 5, and \"Acme\" with \" Nordic\" pasted after it as Acme. Closed by TAS8S11r: `typedParts` makes the parts from the whole text and the ranges the browser gives, with a mark where other text goes on; no piece may stand beside the mark, and ranges that overlap or lie outside the text give no part. The turns (track TAS1) must build the parts with it."
+  },
+  {
+    "id": "F-44",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "\"Set company Acme to Lost\" could be permitted as a new company Acme, and \"set Acme to Nord\" as its city or its name. Closed by TAS8S11r: a create is dropped while a record of the type has one of its texts as name; a text goes only to a field the message names (a new record may have one text without: its name); any other value goes to an unnamed field only when no other field could take it."
+  },
+  {
+    "id": "F-45",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "The approval `permit` was taken for all nine `write` rows, also the seven without `covers`, which the design always asks for; only `decide`, in the caller, stopped them. Closed by TAS8S11r: `approves` takes `permit` for a `write` row only when it has `covers`."
   }
 ]

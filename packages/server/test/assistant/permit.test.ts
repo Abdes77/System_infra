@@ -13,6 +13,7 @@ import {
   type PermitField,
   type PermitSchema,
   readPermit,
+  typedParts,
 } from '../../src/assistant/permit.ts';
 
 type Change = PermitAnswer['changes'][number];
@@ -83,7 +84,9 @@ const called = (name: string, found: Named): [string, NameResult][] =>
 const one = (id: string): NameResult => ({ kind: 'one', id });
 const UNCLEAR: NameResult = { kind: 'unclear' };
 const COMPANY_NAMES = ['Bosch', 'Acme AB', "O'Brien", 'Status', 'Please', 'C'];
+const NEW_NAMES = ['Norr', 'Norr Oslo', 'Oslo', 'Bergen', 'Attic', 'Nord', 'Bo', 'Acme Nordic'];
 const NAMES = new Map<string, NameResult>([
+  ...NEW_NAMES.flatMap((name) => called(name, {})),
   ...called('Acme', { company: one('r-acme') }),
   ...COMPANY_NAMES.flatMap((name) => called(name, { company: one(`r-${name.toLowerCase()}`) })),
   ...called('Roof', { deal: one('r-roof') }),
@@ -182,8 +185,8 @@ describe('1. the pieces stand in the message', () => {
     ).toEqual(ACME_LOST);
     expect(read("set acme's status to Lost", [set(LOST)])).toBeNull();
     expect(read("set Acme's status to lost", [set(LOST)])).toBeNull();
-    expect(read('create compаny Acme', [create('company', { name: 'Acme' })])).toBeNull();
-    expect(read('create company Acme', [create('company', { name: 'Acme' })])).not.toBeNull();
+    expect(read('create compаny Norr', [create('company', { name: 'Norr' })])).toBeNull();
+    expect(read('create company Norr', [create('company', { name: 'Norr' })])).not.toBeNull();
     expect(read('set Acme to Lost', [set({ ...LOST, note: '' })])).toBeNull();
   });
 
@@ -224,42 +227,42 @@ describe('1. the pieces stand in the message', () => {
   });
 
   it('uses a word of the message for one piece of a change only', () => {
-    expect(read('create company Acme', [create('company', { name: 'Acme', city: 'Acme' })])).toBe(
+    expect(read('create company Norr', [create('company', { name: 'Norr', city: 'Norr' })])).toBe(
       null,
     );
     expect(read('set Acme to Lost', [set({ ...LOST, note: 'Acme' })])).toBeNull();
     expect(read('set Acme to Lost, note Acme', [set({ ...LOST, note: 'Acme' })])).not.toBeNull();
-    const nested = create('company', { name: 'Acme Oslo', city: 'Oslo' });
-    expect(read('create company Acme Oslo', [nested])).toBeNull();
-    expect(read('create company Acme Oslo, city Oslo', [nested])).not.toBeNull();
+    const nested = create('company', { name: 'Norr Oslo', city: 'Oslo' });
+    expect(read('create company Norr Oslo', [nested])).toBeNull();
+    expect(read('create company Norr Oslo, city Oslo', [nested])).not.toBeNull();
   });
 });
 
 describe('2. the type', () => {
   it('stands in the message and is a name of one type, in any language', () => {
-    const acme = { name: 'Acme' };
-    const made = [{ fieldId: 'f-name', value: 'Acme' }];
+    const norr = { name: 'Norr' };
+    const made = [{ fieldId: 'f-name', value: 'Norr' }];
     const company = {
       source: 'words',
       changes: [{ kind: 'create', typeId: 'company', values: made, used: false }],
     };
-    expect(read('create company Acme', [create('company', acme)])).toEqual(company);
-    expect(read('skapa företag Acme', [create('företag', acme)])).toEqual(company);
-    expect(read('skapa företag Acme', [create('Company', acme)])).toBeNull();
-    expect(read('create firm Acme', [create('firm', acme)])).toBeNull();
-    expect(read('create Acme', [create('company', acme)])).toBeNull();
+    expect(read('create company Norr', [create('company', norr)])).toEqual(company);
+    expect(read('skapa företag Norr', [create('företag', norr)])).toEqual(company);
+    expect(read('skapa företag Norr', [create('Company', norr)])).toBeNull();
+    expect(read('create firm Norr', [create('firm', norr)])).toBeNull();
+    expect(read('create Norr', [create('company', norr)])).toBeNull();
 
     const twins = { types: [...SCHEMA.types, type('other', ['Firma', 'company'], COMPANY_FIELDS)] };
-    const opts = { typed: ['create company Acme'], place: {}, schema: twins, names: NAMES };
-    expect(readPermit({ changes: [create('company', acme)] }, opts)).toBeNull();
+    const opts = { typed: ['create company Norr'], place: {}, schema: twins, names: NAMES };
+    expect(readPermit({ changes: [create('company', norr)] }, opts)).toBeNull();
   });
 
   it('is needed for a create, which names no record, and must be one the user may create', () => {
-    const acme = { name: 'Acme' };
-    expect(read('create Acme', [create(undefined, acme)])).toBeNull();
-    const text = 'create company Acme, Bosch';
-    expect(read(text, [create('company', acme)])).not.toBeNull();
-    expect(read(text, [{ ...create('company', acme), record: 'Bosch' }])).toBeNull();
+    const norr = { name: 'Norr' };
+    expect(read('create Norr', [create(undefined, norr)])).toBeNull();
+    const text = 'create company Norr';
+    expect(read(text, [create('company', norr)])).not.toBeNull();
+    expect(read(text, [{ ...create('company', norr), record: 'Bosch' }])).toBeNull();
     expect(read('create invoice Lost', [create('invoice', LOST)])).toBeNull();
     expect(read('create deal Lost', [create('deal', LOST)])).not.toBeNull();
   });
@@ -297,7 +300,7 @@ describe('2. the type', () => {
     expect(read('set com\u200bpany Acme to Lost', [set(LOST)])).toBeNull();
     expect(read('set company Acme to Lost', [typed])).toEqual(ACME_LOST);
     // A part of another word is no name of a type.
-    expect(read("set Acme's dealer status to Lost", [set(LOST)])).toEqual(ACME_LOST);
+    expect(read("set Acme's status to Lost, dealer", [set(LOST)])).toEqual(ACME_LOST);
   });
 
   it('is not another one than that of the record found', () => {
@@ -325,7 +328,8 @@ describe('2. the type', () => {
   it('takes the longer of two names of types', () => {
     const person = type('person', ['Company contact'], [field('name', 'text')]);
     const schema = { types: [...SCHEMA.types, person] };
-    const opts = { typed: ['create company contact Bo'], place: {}, schema, names: NAMES };
+    const names = new Map([...NAMES, [nameKey('person', 'Bo'), { kind: 'none' } as const]]);
+    const opts = { typed: ['create company contact Bo'], place: {}, schema, names };
     const from = (name: string) =>
       readPermit({ changes: [create(name, { name: 'Bo' })] }, opts)?.changes[0]?.typeId;
     expect(from('company contact')).toBe('person');
@@ -360,13 +364,31 @@ describe('3. the record', () => {
     read(text, [set(values, { record: 'this', ...more })], place);
   const BOSCH_LOST = saved('company', 'r-bosch');
 
-  it('is the open one for "set status to Lost"', () => {
-    expect(open('set status to Lost')).toEqual(BOSCH_LOST);
-    expect(open('Please, set the status to Lost.')).toEqual(BOSCH_LOST);
-    expect(open('Lost')).toEqual(BOSCH_LOST);
-    expect(open('set status to Lost', LOST, {}, {} as typeof OPEN)).toBeNull();
-    expect(open('set status to Lost', LOST, {}, { typeId: 'company' } as typeof OPEN)).toBeNull();
-    expect(open('set status to Lost', LOST, {}, { ...OPEN, typeId: 'hidden' })).toBeNull();
+  // Clause 5.7 of docs/contracts/permissions.md: the record too stands in the message. Bosch is
+  // open, and "set status to Lost" may be an answer about Acme.
+  it('F-42: is not the open one for "set status to Lost", which names no record', () => {
+    expect(open('set status to Lost')).toBeNull();
+    expect(open('Please, set the status to Lost.')).toBeNull();
+    expect(open('Lost')).toBeNull();
+    expect(open('Can you set status to Lost? Thanks')).toBeNull();
+    expect(open('set the status of this to Lost')).toEqual(BOSCH_LOST);
+    expect(open('Can you set this to Lost? Thanks')).toEqual(BOSCH_LOST);
+    expect(open('set this to Lost', LOST, {}, {} as typeof OPEN)).toBeNull();
+    expect(open('set this to Lost', LOST, {}, { typeId: 'company' } as typeof OPEN)).toBeNull();
+    expect(open('set this to Lost', LOST, {}, { ...OPEN, typeId: 'hidden' })).toBeNull();
+  });
+
+  it('F-42: is not the open one for a "this" beside the name of another record', () => {
+    expect(open('set Acme to Lost because of this')).toBeNull();
+    expect(open('Do this: set Acme to Lost')).toBeNull();
+    expect(open('Acme to Lost, see this')).toBeNull();
+    expect(open('set this to Lost, Anna said so')).toBeNull();
+    // Nor does another change explain that name.
+    const both = [set(LOST, { record: 'this' }), set(LOST)];
+    expect(read('set Acme to Lost because of this', both, OPEN)?.changes).not.toContainEqual(
+      expect.objectContaining({ recordId: 'r-bosch' }),
+    );
+    expect(open('Mark this as Lost')).toEqual(BOSCH_LOST);
   });
 
   it('is never the open one while a word is left over: Bosch is open, the words say Acme', () => {
@@ -384,7 +406,7 @@ describe('3. the record', () => {
     expect(open("set Acme's status to Lost", { ...LOST, note: 'Acme' })).toBeNull();
     expect(open('set Acme status to Lost', { ...LOST, note: 'Acme' })).toBeNull();
     expect(open('set Acme status to Lost', { ...LOST, parent: 'Acme' })).toBeNull();
-    expect(open('set status to Lost and note to Acme', { ...LOST, note: 'Acme' })).not.toBeNull();
+    expect(open('set this to Lost and note to Acme', { ...LOST, note: 'Acme' })).not.toBeNull();
     expect(open('set note to Oslo', { note: 'note' })).toBeNull();
   });
 
@@ -395,8 +417,8 @@ describe('3. the record', () => {
     expect(open('set status for Can to Lost')).toBeNull();
     expect(open('set the status, Can to Lost')).toBeNull();
     expect(open("can's status to Lost")).toBeNull();
-    expect(open('Can you set status to Lost? Thanks')).toEqual(BOSCH_LOST);
-    expect(open('Update the status to Lost')).toEqual(BOSCH_LOST);
+    expect(open("set this company's status, Can, to Lost", LOST, { type: 'company' })).toBeNull();
+    expect(open('Update the status of this to Lost')).toEqual(BOSCH_LOST);
   });
 
   it('is the open one for a word for "this"', () => {
@@ -431,7 +453,9 @@ describe('4. the values', () => {
     for (const name of ['f-status', 'Status', 'status', 'Läge'])
       expect(to(name)).toEqual(ACME_LOST);
     for (const name of ['f-amount', 'Amount', '', 'Alias']) expect(to(name), name).toBeNull();
-    expect(to('f-alias1')).not.toBeNull();
+    // Two fields are called "Alias": the words do not say which, whatever id the model gives.
+    const alias = [{ ...set({}), values: [{ field: 'f-alias1', piece: 'Nord' }] }];
+    expect(read("set Acme's alias to Nord", alias)).toBeNull();
   });
 
   it('go to a field once', () => {
@@ -441,7 +465,11 @@ describe('4. the values', () => {
     ];
     const text = "set Acme's city to Oslo, Bergen";
     expect(read(text, [{ ...set({}), values }])).toBeNull();
-    expect(read(text, [{ ...set({}), values: values.slice(0, 1) }])).not.toBeNull();
+    // Oslo or Bergen: the message does not say which.
+    expect(read(text, [{ ...set({}), values: values.slice(0, 1) }])).toBeNull();
+    expect(
+      read("set Acme's city to Oslo", [{ ...set({}), values: values.slice(0, 1) }]),
+    ).not.toBeNull();
     const made = { ...create('company', {}), values };
     expect(read('create company in Oslo, Bergen', [made])).toBeNull();
     expect(
@@ -515,7 +543,7 @@ describe('4. the values', () => {
     const no = { active: 'true', tags: 'Vip', seen: '2026-12-23T10:00Z', team: 'Sales' };
     for (const [name, piece] of Object.entries({ ...no, friends: 'Acme', papers: 'Acme' })) {
       expect(valueOn(name, piece, `Acme ${name} ${piece}`), name).toBeUndefined();
-      expect(valueOn('note', piece, `Acme ${name} ${piece}`), name).toBe(piece);
+      expect(valueOn('note', piece, `Acme note ${piece}`), name).toBe(piece);
     }
   });
 });
@@ -664,20 +692,21 @@ describe('5. numbers and money', () => {
 
 describe('several changes', () => {
   it('make each record once, however often the model lists it', () => {
-    const acme = create('company', { name: 'Acme' });
-    const text = 'create company Acme in city Oslo';
-    expect(read(text, [acme])?.changes).toHaveLength(1);
-    expect(read(text, Array(10).fill(acme))).toBeNull();
-    expect(read(text, [acme, create('company', { name: 'Acme', city: 'Oslo' })])).toBeNull();
-    const two = [acme, create('company', { name: 'Nord' })];
-    expect(read('create company Acme and Nord', two)?.changes).toHaveLength(2);
+    const norr = create('company', { name: 'Norr' });
+    const text = 'create company Norr in city Oslo';
+    expect(read(text, [norr])?.changes).toHaveLength(1);
+    expect(read(text, Array(10).fill(norr))).toBeNull();
+    expect(read(text, [norr, create('company', { name: 'Norr', city: 'Oslo' })])).toBeNull();
+    const two = [norr, create('company', { name: 'Nord' })];
+    expect(read('create company Norr and Nord', two)?.changes).toHaveLength(2);
   });
 
   it('may share a value between records, not a field of one record', () => {
     const text = 'set Acme and Bosch to Lost, city Oslo';
     const bosch = set(LOST, { record: 'Bosch' });
     expect(read(text, [set(LOST), bosch])?.changes).toHaveLength(2);
-    expect(read(text, [set(LOST), set({ city: 'Oslo' })])?.changes).toHaveLength(2);
+    const own = 'set Acme to Lost, city Oslo';
+    expect(read(own, [set(LOST), set({ city: 'Oslo' })])?.changes).toHaveLength(2);
     expect(read(text, [set(LOST), set(LOST), bosch])).toEqual(saved('company', 'r-bosch'));
     const open = set(LOST, { record: 'this' });
     const here = { typeId: 'company', recordId: ACME_ID };
@@ -725,6 +754,183 @@ describe('the words of several changes together', () => {
   });
 });
 
+// Found by the review of the whole track (TAS8S11r): what the pieces alone let through.
+describe('a name is whole', () => {
+  it('F-41: the record is not the beginning or the end of the longer name in the message', () => {
+    for (const text of [
+      "set Acme Nordic's status to Lost",
+      'set Acme Nordic to Lost',
+      'set Nordic Acme to Lost',
+      "set Nordic's Acme to Lost",
+      'set Acme & Partners to Lost',
+      'set Acme and Partners to Lost',
+      "set Acme's Bakery to Lost",
+      'set Acme, Inc. to Lost',
+      'set Acme 2 to Lost',
+      'set Acme deals to Lost',
+      'set Acme النور to Lost',
+    ]) {
+      expect(read(text, [set(LOST)]), text).toBeNull();
+    }
+    for (const text of [
+      'set Acme to Lost',
+      'Mark Acme as Lost',
+      'please close Acme as Lost',
+      'set "Acme" to Lost',
+      'Hello. Set the status of Acme to Lost. Then call Bo',
+      'set Acme, please, to Lost',
+    ]) {
+      expect(read(text, [set(LOST)]), text).toEqual(ACME_LOST);
+    }
+  });
+
+  it('F-41: two names of two changes are not one name, unless nothing stands between them', () => {
+    const both = [set(LOST), set(LOST, { record: 'Bosch' })];
+    expect(read('set Acme and Bosch to Lost', both)?.changes).toHaveLength(2);
+    expect(read('set Acme, Bosch to Lost', both)?.changes).toHaveLength(2);
+    expect(read('set Acme Bosch to Lost', both)).toBeNull();
+  });
+
+  it('F-41: a linked record, a person and a text are not cut either', () => {
+    const roof = { record: 'Roof', type: 'deal' };
+    const linked = [set({ company: 'Acme' }, roof)];
+    expect(read("set deal Roof's company to Acme Nordic", linked)).toBeNull();
+    expect(read("set deal Roof's company to Acme", linked)).not.toBeNull();
+    expect(valueOn('owner', 'Anna Berg', "Acme's owner is Anna Berg Lind")).toBeUndefined();
+    expect(valueOn('owner', 'Anna Berg', "Acme's owner is Eva Anna Berg")).toBeUndefined();
+    expect(valueOn('city', 'New', "Acme's city is New York")).toBeUndefined();
+    expect(valueOn('city', 'York', "Acme's city is New York")).toBeUndefined();
+    expect(read('create company Norr Oslo', [create('company', { name: 'Norr' })])).toBeNull();
+  });
+
+  it('F-41: an option is not the end of a longer option', () => {
+    const options = [
+      { id: 'o-lost', names: ['Lost'] },
+      { id: 'o-not', names: ['Not lost'] },
+    ];
+    const company = type('company', ['Company'], [field('status', 'choice', { options })]);
+    const to = (text: string, piece: string) =>
+      readPermit(
+        { changes: [set({ status: piece })] },
+        { typed: [text], place: {}, schema: { types: [company] }, names: NAMES },
+      )?.changes[0]?.values[0]?.value;
+    expect(to('set Acme to not lost', 'lost')).toBeUndefined();
+    expect(to('set Acme to not lost', 'not lost')).toBe('o-not');
+    expect(to('set Acme to lost', 'lost')).toBe('o-lost');
+  });
+});
+
+describe('text the user did not type', () => {
+  /** The parts of a message whose pasted stretches stand in [brackets]. */
+  const typedOf = (marked: string): string[] => {
+    const ranges: { from: number; to: number }[] = [];
+    let text = '';
+    for (const [i, piece] of marked.split(/[[\]]/).entries()) {
+      if (i % 2 === 0) ranges.push({ from: text.length, to: text.length + piece.length });
+      text += piece;
+    }
+    return typedParts(text, ranges);
+  };
+
+  it('F-43: a number, a name or an option does not end where pasted text goes on', () => {
+    const employees = (text: string) =>
+      read(typedOf(text), [set({ employees: '5' })])?.changes[0]?.values[0]?.value;
+    expect(employees("set Acme's employees to 5")).toBe(5);
+    expect(employees("set Acme's employees to 5[000]")).toBeUndefined();
+    expect(employees("set Acme's employees to 5 [000]")).toBeUndefined();
+    expect(employees("set Acme's employees to 5[ 000]")).toBeUndefined();
+    expect(employees("set Acme's employees to [1]5")).toBeUndefined();
+    for (const text of [
+      'set Acme[ Nordic] to Lost',
+      'set Acme [Nordic] to Lost',
+      'set [Nordic ]Acme to Lost',
+      'set Acme[-Nordic] to Lost',
+      'set Acme to [Not ]Lost',
+      'set Acme to Lost[ property]',
+      'set Acme, [Inc.] to Lost',
+    ]) {
+      expect(read(typedOf(text), [set(LOST)]), text).toBeNull();
+    }
+    expect(read(typedOf('[A mail.\n]set Acme to Lost. [And more]'), [set(LOST)])).toEqual(
+      ACME_LOST,
+    );
+    const open = [set(LOST, { record: 'this' })];
+    expect(read(typedOf('set this to Lost: [Acme]'), open, OPEN)).toBeNull();
+    expect(read(typedOf('set this to Lost'), open, OPEN)).not.toBeNull();
+  });
+
+  it('F-43: a piece of the model does not hold the mark', () => {
+    const [part = ''] = typedOf('set Acme[x] to Lost');
+    expect(part).toBe('set Acme\uFFFC');
+    const change = set(LOST, { record: 'Acme\uFFFC' });
+    const names = new Map([...NAMES, [nameKey('company', 'Acme\uFFFC'), one('r-x')]]);
+    const opts = { typed: typedOf('set Acme[x] to Lost'), place: {}, schema: SCHEMA, names };
+    expect(readPermit({ changes: [change] }, opts)).toBeNull();
+    expect(namesIn({ changes: [change] }, opts)).toEqual([]);
+  });
+
+  it('F-43: only ranges in order and within the text count; those that touch are one part', () => {
+    const range = (from: number, to: number) => ({ from, to });
+    expect(typedParts('New York', [range(0, 4), range(4, 8)])).toEqual(['New York']);
+    expect(typedParts('New York', [range(0, 3), range(3, 3)])).toEqual(['New \uFFFC']);
+    expect(typedParts('New York', [])).toEqual([]);
+    for (const wrong of [
+      [range(4, 8), range(0, 4)],
+      [range(0, 5), range(4, 8)],
+      [range(0, 9)],
+      [range(-1, 3)],
+      [range(3, 1)],
+      [range(0.5, 3)],
+      [range(0, Number.NaN)],
+    ]) {
+      expect(typedParts('New York', wrong), JSON.stringify(wrong)).toEqual([]);
+    }
+  });
+});
+
+describe('what the model alone says', () => {
+  it('F-44: a record that has the name is no new one, nor is a name nobody looked up', () => {
+    const made = (name: string) => [create('company', { name, status: 'Lost' })];
+    expect(read('set company Acme to Lost', made('Acme'))).toBeNull();
+    expect(read('set company Twice to Lost', made('Twice'))).toBeNull();
+    expect(read('create company Unasked, Lost', made('Unasked'))).toBeNull();
+    expect(read('create company Norr, Lost', made('Norr'))).not.toBeNull();
+    expect(
+      namesIn(
+        { changes: made('Acme') },
+        { typed: ['set company Acme to Lost'], place: {}, schema: SCHEMA },
+      ),
+    ).toEqual([{ of: 'company', name: 'Acme' }]);
+  });
+
+  it('F-44: a text goes only to a field the message names, a new record may have one name', () => {
+    expect(read('set Acme to Nord', [set({ name: 'Nord' })])).toBeNull();
+    expect(read('set Acme to Nord', [set({ city: 'Nord' })])).toBeNull();
+    expect(read("set Acme's name to Nord", [set({ name: 'Nord' })])).not.toBeNull();
+    expect(read("set Acme's name to Nord", [set({ city: 'Nord' })])).toBeNull();
+    const two = create('company', { name: 'Norr', city: 'Oslo' });
+    expect(read('create company Norr, Oslo', [two])).toBeNull();
+    expect(read('create company Norr, city Oslo', [two])).not.toBeNull();
+  });
+
+  it('F-44: a value goes to a field the message does not name only when no other could take it', () => {
+    const company = type(
+      'company',
+      ['Company'],
+      [STATUS, { ...STATUS, id: 'f-stage', names: ['Stage'] }, field('employees', 'number')],
+    );
+    const to = (text: string, values: Record<string, string>) =>
+      readPermit(
+        { changes: [set(values)] },
+        { typed: [text], place: {}, schema: { types: [company] }, names: NAMES },
+      );
+    expect(to('set Acme to Lost', LOST)).toBeNull();
+    expect(to("set Acme's stage to Lost", LOST)).toBeNull();
+    expect(to("set Acme's stage to Lost", { stage: 'Lost' })).not.toBeNull();
+    expect(to('set Acme to 5', { employees: '5' })).not.toBeNull();
+  });
+});
+
 describe('namesIn', () => {
   const asked = (typed: string, changes: Change[], place = {}) =>
     namesIn({ changes }, { typed: [typed], place, schema: SCHEMA });
@@ -763,7 +969,9 @@ describe('namesIn', () => {
         return [key, NAMES.get(key) as NameResult];
       }),
     );
-    expect(names.size).toBe(1);
+    // The company, and whether there is a deal "Attic" already.
+    names.set(nameKey('deal', 'Attic'), { kind: 'none' });
+    expect([...names.keys()].sort()).toEqual(['company:acme', 'deal:attic']);
     expect(readPermit({ changes }, { ...opts, names })?.changes).toHaveLength(1);
   });
 });

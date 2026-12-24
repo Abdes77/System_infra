@@ -1759,3 +1759,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.474 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
 | 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
 | 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S11r | KTAS8F | findActions p95 1.264 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S11r | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S11r | KTAS8F | findActions p95 1.743 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S11r | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |

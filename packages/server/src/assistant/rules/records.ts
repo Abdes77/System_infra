@@ -59,9 +59,10 @@ async function shownValue(
  */
 const recordCard =
   (isNew: boolean): CardOf =>
-  async (_ctx, input, tools) => {
+  async (ctx, input, tools) => {
     const { typeId, id, values } = input as Members;
     const type = tools.type(typeId);
+    const readonly = (ctx.policy.types[type.id] ?? ctx.policy.all)?.readonly ?? [];
     const rows: CardRow[] = [{ labelKey: 'assistant:card.type', value: tools.text(type.name) }];
     const used = ['typeId'];
     let now: Members | undefined;
@@ -76,8 +77,9 @@ const recordCard =
       const beside = isNew ? {} : { typeId: type.id, recordId: id };
       for (const [fieldId, value] of Object.entries(values)) {
         const field = type.fields.find((f) => f.id === fieldId.toLowerCase());
-        // Hidden from the caller, or no field at all: the card does not say which.
-        if (!field) return 'hidden';
+        // Hidden from the caller, or no field at all: the card does not say which. The save drops
+        // the value of a field the caller may only read, so a card of it would promise too much.
+        if (!field || readonly.includes(field.id)) return 'hidden';
         const old = now && {
           // What a name of the past stands for may be gone, or not be the caller's to see.
           old: await shownValue(field, now[field.id], tools, beside, tools.own('unknown')),

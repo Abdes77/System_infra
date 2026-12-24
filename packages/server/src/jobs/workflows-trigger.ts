@@ -14,7 +14,7 @@
 //      start at depth 6 is not made and the day's `skipped_chain` rises in the same commit.
 import type { JsonObject, TenantDb } from '@erp/db';
 import { defineJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
-import { commandIdOf } from '@erp/records';
+import { commandIdOf, type SchemaView } from '@erp/records';
 import { registerRecordReaction } from '../assistant/reactions.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { type SkipReason, startRun } from '../workflows/runs.ts';
@@ -146,16 +146,53 @@ async function runTrigger(ctx: JobContext): Promise<void> {
   });
 }
 
-// The assistant asks before a save a workflow may start on. The trigger's `fields` and `when` are
-// not looked at: they need the saved record, so this says yes rather once too often.
-registerRecordReaction(
-  'workflows',
-  async (ctx, typeId, event) =>
-    ctx.features.includes('workflows.core') &&
-    (await recordTriggersOf(ctx.tenant.id, typeId)).some(({ trigger }) =>
-      trigger.on.includes(event),
-    ),
-);
+/** The types the runs that are not over name: of the record they run on and of their steps. */
+const openRunTypes = (db: TenantDb): Promise<string[]> =>
+  db.read(async (tx) => {
+    const rows = await tx.query<{ type_id: string }>(
+      `with open as (
+         select distinct workflow_id, def_hash, type_id from tenant.workflow_runs
+          where tenant_id = $1::uuid and status in ('running', 'waiting', 'paused')
+       )
+       select type_id::text as type_id from open where type_id is not null
+       union
+       select named.id #>> '{}'
+         from open
+         join tenant.workflow_definitions d
+           on d.tenant_id = $1::uuid and d.workflow_id = open.workflow_id and d.hash = open.def_hash
+        cross join lateral jsonb_path_query(d.body, 'lax $.steps[*].**.typeId') as named(id)`,
+      [tx.tenantId],
+    );
+    return rows.map((row) => row.type_id);
+  });
+
+/** `from` and every type that links lead to from there, in either direction. */
+function linkedTypes(schema: SchemaView, from: readonly string[]): Set<string> {
+  const links = schema.types.flatMap((type) =>
+    type.fields.flatMap((f) => (f.targetTypeId ? [[type.id, f.targetTypeId] as const] : [])),
+  );
+  const reached = new Set(from);
+  for (let before = -1; before !== reached.size; ) {
+    before = reached.size;
+    for (const [a, b] of links) {
+      if (reached.has(a)) reached.add(b);
+      if (reached.has(b)) reached.add(a);
+    }
+  }
+  return reached;
+}
+
+// The assistant asks before a save a workflow may start on, or that a run already started may read
+// later: after a `wait` or an approval a step reads the record, and what formulas and templates
+// reach from it through links, as it is then, so the save would decide whether a mail goes out.
+// The trigger's `fields` and `when` are not looked at, nor what the open run still has to do: this
+// says yes rather once too often.
+registerRecordReaction('workflows', async (ctx, typeId, event) => {
+  if (!ctx.features.includes('workflows.core')) return false;
+  const triggers = await recordTriggersOf(ctx.tenant.id, typeId);
+  if (triggers.some(({ trigger }) => trigger.on.includes(event))) return true;
+  return linkedTypes(ctx.schema, await openRunTypes(ctx.db)).has(typeId);
+});
 
 /** Defines the job `workflows.trigger` and its `record.*` subscription once; again: nothing. */
 export function registerWorkflowsTriggerJob(): void {

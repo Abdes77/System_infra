@@ -11,11 +11,15 @@ import type { TenantContext } from '../middleware/context.ts';
 
 /** The save of a record, by what it made: a record or a new version. */
 export type SaveEvent = 'created' | 'updated';
-/** Whether something of the tenant of `ctx` reacts to that event of a record of the type. */
+/**
+ * Whether something of the tenant of `ctx` reacts to that event of a record of the type.
+ * `fieldIds`: the fields the save names, when the caller says them; without it any could be.
+ */
 export type RecordReaction = (
   ctx: TenantContext,
   typeId: string,
   event: SaveEvent,
+  fieldIds?: readonly string[],
 ) => Promise<boolean>;
 
 /** A registry of its own; the server has one, below (tests make others). */
@@ -29,12 +33,12 @@ export function reactionRegistry() {
       }
       entries.set(name, reacts);
     },
-    async reactsTo(ctx: TenantContext, typeId: string, event: SaveEvent): Promise<boolean> {
+    async reactsTo(...save: Parameters<RecordReaction>): Promise<boolean> {
       // Nobody registered: the files that do were not loaded, so nothing is known.
       if (entries.size === 0) return true;
       for (const reacts of entries.values()) {
         try {
-          if ((await reacts(ctx, typeId, event)) !== false) return true;
+          if ((await reacts(...save)) !== false) return true;
         } catch {
           return true;
         }
@@ -54,7 +58,9 @@ const registry = reactionRegistry();
 export const registerRecordReaction = registry.register;
 /**
  * Whether anything reacts when a record of the type is created or updated. An entry that fails
- * counts as yes, and so does an empty registry.
+ * counts as yes, and so does an empty registry. Give the ids of the saved fields when they are
+ * known (`fieldIds`): without them an update asks for every field of a type whose records a role
+ * tells apart by one of them (`access.ts`).
  */
 export const reactsTo = registry.reactsTo;
 /** The names registered in this process, sorted. */

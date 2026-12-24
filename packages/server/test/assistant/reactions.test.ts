@@ -27,7 +27,14 @@ const CONVERSATION = typeOf('inbox_conversation');
 const MESSAGE = typeOf('inbox_message');
 const LEAD = typeOf('lead');
 /** The names of the brief's table. */
-const NAMES = ['formula.recompute', 'inbox', 'records.links.apply', 'schedule', 'workflows'];
+const NAMES = [
+  'access',
+  'formula.recompute',
+  'inbox',
+  'records.links.apply',
+  'schedule',
+  'workflows',
+];
 const root = join(import.meta.dirname, '../../../..');
 const actor = { userId: null, staffId: null, requestId: 'reactions-test' };
 
@@ -60,11 +67,11 @@ describe('the registry', () => {
     registry.register('third', no);
     expect(await registry.reactsTo(ctx, 'deal', 'created')).toBe(false);
     expect(await registry.reactsTo(ctx, 'note', 'updated')).toBe(false);
-    expect(await registry.reactsTo(ctx, 'deal', 'updated')).toBe(true);
+    expect(await registry.reactsTo(ctx, 'deal', 'updated', ['name'])).toBe(true);
     expect(asked).toEqual([
       [ctx, 'deal', 'created'],
       [ctx, 'note', 'updated'],
-      [ctx, 'deal', 'updated'],
+      [ctx, 'deal', 'updated', ['name']],
     ]);
   });
 
@@ -213,6 +220,194 @@ describe('schedule and inbox', () => {
     const broken = { ...ctx, db: { read: () => Promise.reject(new Error('no connection')) } };
     expect(await answers(broken as unknown as TenantContext, CONTACT)).toEqual(BOTH);
   });
+});
+
+// ---------- a run that is not over, and who may read (TAS8S11r) ----------
+
+/** A record type no other type is linked with, with one field and a computed one. */
+const ALONE = newId();
+const ALONE_NAME = newId();
+const ALONE_TWICE = newId();
+const aloneType = [
+  {
+    id: ALONE,
+    kind: 'record_type',
+    key: 'x_alone',
+    rev: 1,
+    body: { name: { en: 'Alone' }, pluralName: { en: 'Alones' }, storage: 'json' },
+  },
+  {
+    id: ALONE_NAME,
+    kind: 'field',
+    key: 'x_alone_number',
+    rev: 1,
+    body: { typeId: ALONE, type: 'number', name: { en: 'Number' }, order: 1 },
+  },
+  {
+    id: ALONE_TWICE,
+    kind: 'field',
+    key: 'x_alone_twice',
+    rev: 1,
+    body: {
+      typeId: ALONE,
+      type: 'number',
+      name: { en: 'Twice' },
+      order: 2,
+      computed: { formula: 'x_alone_number * 2' },
+    },
+  },
+] as unknown as ConfigObject[];
+
+describe('F-39: a workflow run that is not over', () => {
+  let own: Workspace;
+  let as: TenantContext;
+  /** A run in `status` on a record of `typeId`, of a workflow with `steps`; the way to end it. */
+  async function run(status: string, typeId: string | null, steps: object[] = []) {
+    const [id, workflowId, hash] = [newId(), newId(), `h-${newId()}`];
+    await inChange(own.db, async (tx) => {
+      await tx.query(
+        `insert into tenant.workflow_definitions (tenant_id, workflow_id, hash, body)
+         values ($1::uuid, $2::uuid, $3, $4::jsonb)`,
+        [tx.tenantId, workflowId, hash, JSON.stringify({ steps })],
+      );
+      return tx.query(
+        `insert into tenant.workflow_runs (tenant_id, id, workflow_id, def_hash, config_version,
+           trigger_kind, trigger_key, type_id, record_id, principal_kind, principal_role_id, status)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, 1, 'button', $5, $6::uuid, $7::uuid, 'role',
+                 $8::uuid, $9)`,
+        [
+          tx.tenantId,
+          id,
+          workflowId,
+          hash,
+          `btn:${id}`,
+          typeId,
+          typeId && newId(),
+          newId(),
+          status,
+        ],
+      );
+    });
+    return (to: string) =>
+      inChange(own.db, (tx) =>
+        tx.query(
+          `update tenant.workflow_runs set status = $3, finished_at = now()
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, id, to],
+        ),
+      );
+  }
+
+  beforeAll(async () => {
+    own = await crmWorkspace('standard', aloneType);
+    await overrideFeatures(own.tenantId, { 'workflows.core': true });
+    as = await contextOf(own.members.admin.session, own.host);
+  }, 180_000);
+
+  it('reacts to every save its next step could read, until it is over', async () => {
+    expect(await answers(as, DEAL)).toEqual(NOBODY);
+    for (const status of ['waiting', 'running', 'paused']) {
+      const end = await run(status, DEAL);
+      expect(await answers(as, DEAL), status).toEqual(BOTH);
+      // A formula and a template read what the deal is linked with.
+      expect(await answers(as, COMPANY), status).toEqual(BOTH);
+      expect(await answers(as, ALONE), status).toEqual(NOBODY);
+      await end('done');
+      expect(await answers(as, DEAL), status).toEqual(NOBODY);
+    }
+    for (const status of ['done', 'failed', 'cancelled']) await run(status, DEAL);
+    expect(await answers(as, DEAL)).toEqual(NOBODY);
+  });
+
+  it('reacts to the types its steps name, also without a record of its own', async () => {
+    const end = await run('waiting', null, [
+      { id: newId(), type: 'wait', hours: 1 },
+      { id: newId(), type: 'updateRecord', target: { kind: 'formula', typeId: ALONE } },
+    ]);
+    expect(await answers(as, ALONE)).toEqual(BOTH);
+    expect(await answers(as, DEAL)).toEqual(NOBODY);
+    await end('cancelled');
+    expect(await answers(as, ALONE)).toEqual(NOBODY);
+  });
+
+  it('of another tenant is nothing to this one', async () => {
+    const end = await run('waiting', CONTACT);
+    expect(await answers(as, CONTACT)).toEqual(BOTH);
+    expect(await answers(ctx, CONTACT)).toEqual(NOBODY);
+    await end('done');
+  });
+});
+
+describe('F-40: a field that decides who may see a record', () => {
+  const STAGE = objectOf('field', 'stage', DEAL).id;
+  const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
+  const DEAL_NAME = objectOf('field', 'name', DEAL).id;
+  const isWon = {
+    v: 1,
+    root: { op: 'not', arg: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
+  };
+  const roleWith = (key: string, rules: object) =>
+    ({
+      id: newId(),
+      kind: 'role',
+      key: `x_access_${key}`,
+      rev: 1,
+      body: { name: { en: key }, grants: {}, rules },
+    }) as unknown as ConfigObject;
+  const contextWith = async (role: ConfigObject) => {
+    const own = await crmWorkspace('standard', [...aloneType, role]);
+    return contextOf(own.members.admin.session, own.host);
+  };
+  const updated = (as: TenantContext, typeId: string, fieldIds?: string[]) =>
+    reactsTo(as, typeId, 'updated', fieldIds);
+
+  it('is asked in an update, for the condition of any role and any of its actions', async () => {
+    for (const action of ['read', 'update', 'delete']) {
+      const as = await contextWith(
+        roleWith(action, {
+          [DEAL]: { read: { allow: true }, [action]: { allow: true, when: isWon } },
+        }),
+      );
+      expect(await updated(as, DEAL, [STAGE]), action).toBe(true);
+      expect(await updated(as, DEAL, [DEAL_NAME, STAGE]), action).toBe(true);
+      expect(await updated(as, DEAL, [DEAL_NAME]), action).toBe(false);
+      // Who does not say which fields is asked for all.
+      expect(await updated(as, DEAL), action).toBe(true);
+      expect(await updated(as, COMPANY), action).toBe(false);
+      expect(await reactsTo(as, DEAL, 'created'), action).toBe(false);
+    }
+  }, 60_000);
+
+  it('is asked for a link a rule follows', async () => {
+    const as = await contextWith(
+      roleWith('via', {
+        [COMPANY]: { read: { allow: true } },
+        [DEAL]: { read: { allow: true, via: [{ field: DEAL_COMPANY }] } },
+      }),
+    );
+    expect(await updated(as, DEAL, [DEAL_COMPANY])).toBe(true);
+    expect(await updated(as, DEAL, [STAGE])).toBe(false);
+  }, 60_000);
+
+  it('is asked for every field when the condition reads a computed one', async () => {
+    const big = { v: 1, root: { op: 'gt', left: { field: ALONE_TWICE }, right: { value: 10 } } };
+    const as = await contextWith(
+      roleWith('computed', { [ALONE]: { read: { allow: true, when: big } } }),
+    );
+    expect(await updated(as, ALONE, [ALONE_NAME])).toBe(true);
+    expect(await updated(as, DEAL, [STAGE])).toBe(true);
+  }, 60_000);
+
+  it('is not asked without such a role, nor for the owner of the system', async () => {
+    const mine = {
+      v: 1,
+      root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } },
+    };
+    const as = await contextWith(
+      roleWith('own', { [DEAL]: { read: { allow: true, when: mine } } }),
+    );
+    expect(await updated(as, DEAL)).toBe(false);
+  }, 60_000);
 });
 
 // ---------- what this keeps from happening ----------

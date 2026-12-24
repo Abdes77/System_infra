@@ -27,6 +27,17 @@ describe('forModel', () => {
     expect(parsed('<x>')).toBe('‹x›');
   });
 
+  it('keeps both members when two keys become the same', () => {
+    expect(parsed({ '<a>': 1, '‹a›': 2, '‹a› (2)': 3 })).toEqual({
+      '‹a›': 1,
+      '‹a› (2)': 2,
+      '‹a› (2) (2)': 3,
+    });
+    const long = 'k'.repeat(600);
+    expect(Object.values(parsed({ [`${long}x`]: 1, [`${long}y`]: 2 }) as object)).toEqual([1, 2]);
+    expect(parsed(JSON.parse('{"__proto__": 1}'))).toEqual(JSON.parse('{"__proto__": 1}'));
+  });
+
   it('replaces half a surrogate pair, in a text and in a key', () => {
     expect(parsed({ 'k\uD83D': 'a\uDE00b\uD83Dc', ok: '😀' })).toEqual({
       'k\uFFFD': 'a\uFFFDb\uFFFDc',

@@ -15,6 +15,7 @@ import {
   type RunDeps,
   runAction,
 } from '../../src/assistant/index.ts';
+import { allRules } from '../../src/assistant/rules/index.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../../src/context.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
@@ -359,6 +360,21 @@ describe('point 4: the approval', () => {
       expect(calls).toEqual([]);
       expect(doubles.modeReads).toBe(0);
     }
+  });
+
+  // The rows a permit can name are the two with `covers`; the other saves are always asked.
+  it('F-45: a permit allows no write row that has no way to be covered', async () => {
+    const writes = [...allRules()].filter(([, rule]) => rule.class === 'write');
+    const uncovered = writes.filter(([, rule]) => !('covers' in rule)).map(([path]) => path);
+    expect(writes).toHaveLength(9);
+    expect(uncovered).toHaveLength(7);
+    const holdsGrant = vi.fn(async () => true);
+    for (const path of uncovered) {
+      const result = await runAction(contexts.admin, path, {}, 'permit', { holdsGrant });
+      expect(result, path).toEqual({ ok: false, code: 'NOT_APPROVED' });
+    }
+    expect(doubles.modeReads).toBe(0);
+    expect(holdsGrant).not.toHaveBeenCalled();
   });
 
   it('a word nobody knows, or none at all, approves nothing', async () => {

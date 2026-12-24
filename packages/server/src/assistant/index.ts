@@ -8,6 +8,7 @@ import '../jobs/formula-recompute.ts';
 import '../jobs/record-jobs.ts';
 import '../jobs/workflows-trigger.ts';
 import '../schedule/sweep.ts';
+import './access.ts';
 
 export { type ActionCard, cardOf, IDS_SHOWN, statementOf } from './card.ts';
 export {
@@ -29,6 +30,7 @@ export {
   type PermitSchema,
   type PermitWords,
   readPermit,
+  typedParts,
 } from './permit.ts';
 export { reactsTo, type SaveEvent } from './reactions.ts';
 export { resolveName, resolveNames, resolvePerson } from './resolve.ts';

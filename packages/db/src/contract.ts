@@ -493,7 +493,8 @@ export interface PlatformApi {
   design_default(): Promise<string>;
   /**
    * The assistant's mode for everyone (`platform.assistant_switch`): `on`, `ask_always`,
-   * `read_only` or `off`; `off` when the row is missing, because it is the emergency stop.
+   * `read_only` or `off`; `off` when the row is missing, because it is the emergency stop. It
+   * rejects after 4 s without an answer, and its query is cancelled then.
    */
   assistant_mode(): Promise<string>;
   /**

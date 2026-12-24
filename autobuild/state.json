@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T02:33:47Z",
   "runner": "016VpDmnMckpUXSnEiLugwuw",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS8S11r",
+    "phase": "build",
+    "attempt": 1,
+    "base": "c9055b6fdc860f263a85458b5e893eb02c851c84",
+    "issued": true,
+    "issued_at": "2026-12-24T04:26:45Z"
+  },
   "steps": {
     "TAS8S01": {
       "status": "done",
@@ -192,7 +199,7 @@
     },
     "TAS8S11r": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAS8S12r": {
       "status": "todo",
@@ -228,5 +235,5 @@
     "log": null,
     "at": "2026-12-23T06:59:56Z"
   },
-  "reason": "hand-over to the Fable review of TAS8S11r"
+  "reason": "account pause until Tuesday 29 December 2026 16:00 UTC (chain session); the Fable review of TAS8S11r comes next"
 }
