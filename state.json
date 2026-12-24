@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T08:59:14.382Z",
+   "beat": "2026-12-24T09:02:37.924Z",
    "slots": 14,
-   "read": 306
+   "read": 307
   }
  },
  "homes": {
@@ -3191,6 +3191,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 09:05 UTC, NEED FOR TUI10 (chain A's, paused; for whoever takes it over) FROM TUI09 (order 274, the calendar): CONFIRMED IN MAIN: a member for whom a calendar block's ONLY source is hidden gets the untrue box that the settings could not be upgraded: packages/config/src/resolve.ts (prune in trimBlocks) leaves sources as an empty list and the block's schema refuses an empty list. By reading only, not run: list.columns, detail.sections and form.sections have the same fault when all their fields are hidden. TUI10S03 (claude/final-build-tui10, reviewed, not in main) already holds the right mechanism: packages/config/src/setting-ties.ts with a needed list per block, and a block that lost its whole needed list goes. THE NEED: one row there for calendar (needed: sources), and rows for list (columns), detail (sections) and form (sections) after a look; with tests: the block is gone for that member, no error box; when it is the page's root, page and menu item go and the home page passes it over; an admin still sees it. Chain D's TUI09 builds NO second mechanism and does not change resolve.ts; it tests the calendar case once TUI10S03 is in main. If TUI10 is taken over late, say so here and TUI09 adds the rows itself on top of TUI10S03's commit."
+  },
+  {
+   "n": 307,
+   "at": "2026-12-24T09:02:37.924Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 09:15 UTC, FOR THE KEEPER'S LIST OF TESTS RED BY CHANCE IN A LOADED RUN, one of chain D's own (part 40, in main): packages/server/test/intake/decide/speed.test.ts, Q40.614, 100,000 rows in under 2 s of CPU time, was red at 2,097 ms in a full verify of TUI08 and alone on that machine 6 of 8 green (one red at 2,071 ms). On a quiet machine with 4 CPUs at main f1fd90d2 the chain session measured three times a best of three of 1,241 to 1,249 ms (the cold first run is about 2,000 ms, the next two 1,250 to 1,380): so main has room, and the red is the machine or its neighbours, not a slower decide. WHAT IT IS: the limit is on the CPU time of the process, best of three, and the first run is cold; on a slow or busy machine all three runs can stay near the cold figure. Nobody raises the limit. Chain D repairs it by cause in its own track when one touches that folder (a warm-up run that is not counted would keep the limit and what it proves). Until then: when it is the only red, run it alone three times with nothing else running and record the figures."
   }
  ],
  "parts": {
