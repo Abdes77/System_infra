@@ -210,15 +210,19 @@ function placeOf(all: readonly Known[], table: Sought): Found {
     return { key: named(n), known: at(named(n)), isNumbered: n > 1 };
   }
 
+  const byKey = new Map(all.map((known) => [known.key, known]));
+  const shown = new Set(all.map(({ name }) => name));
   const alike: Known[] = [];
-  let free = 1;
-  for (; ; free++) {
-    const key = named(free);
-    const known = at(key);
+  let free = 0;
+  // Behind the first free number too: one given while a table was shown under a lower number stays
+  // when that table is called otherwise. Each table keeps at most two numbers from being free. When
+  // the name itself is free, the project does not know it, and nothing is numbered after it.
+  for (let n = 1; free === 0 || (free > 1 && n <= 2 * all.length + 1); n++) {
+    const key = named(n);
+    const known = byKey.get(key);
     if (known && !taken.has(key)) alike.push(known);
     // A number is also not free while a table is shown under it.
-    const isShown = free > 1 && all.some(({ name }) => name === key);
-    if (!known && !taken.has(key) && !isShown) break;
+    if (free === 0 && !known && !taken.has(key) && !(n > 1 && shown.has(key))) free = n;
   }
   const found = (known: Known, by: ReplacedTable['by'], isNumbered: boolean): Found => ({
     key: known.key,

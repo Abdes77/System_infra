@@ -28,9 +28,9 @@ Built: the four rules in `placeOf` (`packages/server/src/intake/stage.ts`), used
 
 Points 4 to 6 ran before one last small change (`shownName` in `stage.ts`: a caller that names its key may leave the name empty, as before, with an assertion). The files of point 1 and the whole verify ran after it; the slow test was not repeated.
 
-Verify: exit 0 in 1589 s
+Verify: exit 0 in 1393 s
 
-65,857 tests passed, 48 skipped. As the coordinator asked, right before it I dropped only the database `erp_test` (1,239 MB) and ran `pnpm db:setup`, which made it again, and `pnpm db:migrate`; nothing else ran beside the verify, which took 1589 s.
+That is the reviewer's run, after the review changed `stage.ts`: 65,858 tests passed, 48 skipped. The builder's own run before it: 1589 s, 65,857 tests passed, 48 skipped. As the coordinator asked, right before it I dropped only the database `erp_test` (1,239 MB) and ran `pnpm db:setup`, which made it again, and `pnpm db:migrate`; nothing else ran beside the verify, which took 1589 s.
 
 Added to verify: 0.0 s
 

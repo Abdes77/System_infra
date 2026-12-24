@@ -464,6 +464,31 @@ describe('a collect of several tables', () => {
     ]);
   });
 
+  it('finds its own number behind one that has become free', async () => {
+    const at = await reading();
+    await begin(at, 'cards', { columns: ['Card'] });
+    // While `cards` is shown as `S_2`, the second `S` becomes `S_3`.
+    expect(await beginNew(at, 'S_2', [], ['Card'])).toBe('cards');
+    await begin(at, 'S', { columns: ['A'] });
+    expect(await beginNew(at, 'S', [], ['B'])).toBe('S_3');
+    await page(at, 'S_3', [['1']], { columns: ['B'] });
+    // Shown under its own name again: nothing is called `S_2` any more.
+    expect(await beginNew(at, 'cards', [], ['Card'])).toBe('cards');
+    const found = await getTenantDb(ws.tenantId).read((tx) =>
+      replacedBy(tx, at.projectId, [{ name: 'S', columns: ['B'] }], []),
+    );
+    expect(await beginNew(at, 'S', [], ['B'])).toBe('S_3');
+    expect(found.replaced).toMatchObject([{ rows: 1 }]);
+    // A new one takes the free number.
+    expect(await beginNew(at, 'S', [], ['C'])).toBe('S_2');
+    expect((await stagedIn(at.projectId)).map(({ key }) => key)).toEqual([
+      'cards',
+      'S',
+      'S_3',
+      'S_2',
+    ]);
+  });
+
   it('of several tables with these columns: the file of the same name, then the oldest', async () => {
     const at = await reading();
     const file = async (name: string) => {
