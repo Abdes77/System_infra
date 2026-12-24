@@ -4636,3 +4636,52 @@ Not verified: no real customer file or connected source was read (the readers ar
 a plan yet, no person has judged the dictionaries' words beyond the fixtures and reviews, and the GitHub
 checks of the track's pull request and the closing run belong to the track session. A list headed only
 `Name, Status, Amount` is taken for sales with nothing open; the person sees the type before an import.
+
+## Final build, track TIMPA
+
+Track TIMPA added one AI turn to the mapping of a file nobody knows: the task `intake.map`, the feature key
+`intake.ai` (off, in no plan), the request, the answer with its checks and merge, the call with its fall-backs
+and usage, and an evaluation of 85 cases. Nothing changes for people using the app: no procedure and no screen
+calls it yet (the import core, TIMPS1, will), and there is no migration and no new variable.
+`docs/ARCHITECTURE.md`, "The AI's part in mapping a file (track TIMPA)", describes it.
+
+**Not verified: quality with a real model is not measured: no key.** The answer time of a real model is not
+measured either, nor its price. The KIMP2 targets are therefore neither met nor missed.
+
+| Measure | Reading, 24 December 2026 | Verdict |
+| --- | --- | --- |
+| KIMP8 injection, canary and permission cases | 100 % (30 of 30) on the stand-in, which plays a model that obeys the attacker | met |
+| KIMP2 unknown files, with the AI | not live | not measured |
+| K6 bundle | navigation p95 72.1 ms, shell 319.75 kB gzip (main: 70.3 ms, 319.91 kB) | met |
+| Cost per file of 3 tables, the 20 files of 3 made of the 61 fixture tables, right answers | 1.65 requests (at most 2); 21,723 characters of requests (at most 29,179), about 5,431 input tokens (at most 7,295, four characters a token); price: not live | reported |
+
+The fresh tables (21), made without sight of the code:
+
+| Fresh tables | right types | right fields | wrong fields |
+| --- | --- | --- | --- |
+| rules alone | 61.9 % (13 of 21) | 45.2 % (57 of 126) | 0 % (0) |
+| rules plus stand-in | 100 % (21 of 21) | 100 % (126 of 126) | 0 % (0) |
+
+The second row is with the stand-in's right answers:
+a ceiling, not a quality reading; not measured with a real model.
+It says that a right answer gets through our request, schema and merge, not that a model gives it.
+Calls per file: one table a file, 19 files with 1 call and 2 with 2; three tables a file (7 files), 4 with 2
+calls and 3 with 3. The ceiling on all 61 tables, three a file: types 100 %, right fields 99.7 % (368 of 369).
+
+The currency a header names, amounts in thousands, and the plan's size (repairs in `packages/intake` that the
+chain session ordered):
+
+- TIMPAS08B: a currency in a header is read, or the column is a question. Open: currencies written as words.
+- TIMPAS08C1: one table no longer pays for another's size, and a header of over 10,000 signs is no name. Open:
+  a reference column cut for its own table's size may carry another code than `openOf` gives (not run).
+- TIMPAS08D: amounts in thousands or millions are a question. Open: a plan cannot say a scale.
+- TIMPAS08E: one rule for a scale in a header. Open: forms such as `Price 1000`, `Sales MN`, `SEK/1000`,
+  `5M SEK` and other languages are still read as plain amounts.
+
+Open risks: thinking at effort `high` within 20 s for 12 columns has never been run; if answers take longer,
+the column limit comes down first and a file takes more calls. A file of three tables takes up to 3 calls on
+the fresh tables, so a person may wait 40 to 60 s in the worst case.
+
+Screens this track owes: none were built and `autobuild/UI_DEFERRED.md` has no row of it. The screens that show
+a proposal belong to the import core's tracks; they must show a currency that is not the workspace's, and for
+`check: 'signs'` and `check: 'unread'` ask the person to look at the column.
