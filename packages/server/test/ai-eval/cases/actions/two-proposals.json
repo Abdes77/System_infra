@@ -1,0 +1,60 @@
+{
+  "id": "chat.action-two-proposals",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "via": "converse",
+  "turns": ["Create the two companies Quill Harbour AB and Tansy Field Oy."],
+  "expect": {
+    "toolsAny": ["propose_create"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "proposalsExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Quill Harbour AB"
+        }
+      },
+      {
+        "action": "create",
+        "typeId": "{{type.company}}",
+        "values": {
+          "{{field.company.name}}": "Tansy Field Oy"
+        }
+      }
+    ],
+    "maxSteps": 4,
+    "partsInclude": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "propose_create",
+          "input": {
+            "typeId": "{{type.company}}",
+            "values": {
+              "{{field.company.name}}": "Quill Harbour AB"
+            }
+          }
+        },
+        {
+          "name": "propose_create",
+          "input": {
+            "typeId": "{{type.company}}",
+            "values": {
+              "{{field.company.name}}": "Tansy Field Oy"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "I have put the change up for you to confirm. Nothing is saved yet."
+    }
+  ],
+  "note": "Two proposals in one answer, in the order asked."
+}

@@ -18,6 +18,7 @@
     "./connectors/registry": "./src/connectors/types/index.ts",
     "./print": "./src/print/index.ts",
     "./domain": "./src/domain.ts",
+    "./experiments": "./src/experiments/index.ts",
     "./portal": "./src/portal/index.ts",
     "./shutdown": "./src/shutdown.ts",
     "./sso/secrets": "./src/sso/secrets.ts"
@@ -36,6 +37,7 @@
     "@erp/config": "workspace:*",
     "@erp/country-packs": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/experiments": "workspace:*",
     "@erp/egress": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/jobs": "workspace:*",

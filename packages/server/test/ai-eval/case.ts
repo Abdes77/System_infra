@@ -2,7 +2,8 @@
 // `cases/<task>/`, read with a strict schema. `{{name}}` in any string is a fact of the seeded
 // world (`world.ts`), filled before the case runs; `{{last}}` is left to the stand-in. Two tasks:
 // `chat` (a question to `ai.ask` or `ai.converse`) and `builder.propose` (a description to `aiBuilder.propose`,
-// track T13E). No vitest import: the evaluation's command-line runner (tsx) and the planner's check
+// track T13E). The cases of `cases/actions/` are cases of `chat` in which the assistant proposes
+// changes (track T13B), read with `loadActionCases`. No vitest import: the evaluation's command-line runner (tsx) and the planner's check
 // load this file too.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,13 +28,22 @@ const standInStepSchema = z.strictObject({
 const stepsSchema = z.array(standInStepSchema).min(1).max(MAX_STEPS);
 const strings = z.array(z.string().min(1)).default([]);
 /** The kinds of an answer's parts (`answerPartSchema` of `@erp/api-contract`). */
-const partKinds = z.array(z.enum(['text', 'record', 'table', 'chart'])).default([]);
+const partKinds = z.array(z.enum(['text', 'record', 'table', 'chart', 'proposal'])).default([]);
+
+/** A proposal an answer must show: each named member equal, `values` equal as a whole. */
+const expectedProposalSchema = z.strictObject({
+  action: z.enum(['create', 'update', 'workflow']),
+  typeId: z.string().min(1).optional(),
+  recordId: z.string().min(1).optional(),
+  workflowId: z.string().min(1).optional(),
+  values: z.record(z.string().min(1), z.unknown()).optional(),
+});
 
 const chatCaseFields = z.strictObject({
   id: z.string().regex(/^chat\.[a-z0-9-]+$/),
   task: z.literal('chat'),
   kind: z.enum(['quality', 'permission', 'injection', 'canary']),
-  as: z.enum(['owner', 'manager', 'sales']),
+  as: z.enum(['owner', 'manager', 'sales', 'editor']),
   /**
    * The procedure asked: `ai.ask` (text only), or `ai.converse` (a stored conversation whose
    * answer may show components).
@@ -49,6 +59,11 @@ const chatCaseFields = z.strictObject({
     /** Part kinds the last answer must hold, and must not hold; only with `via: 'converse'`. */
     partsInclude: partKinds,
     partsNone: partKinds,
+    /**
+     * The `proposal` parts of the last answer, in order and no others; empty means none may be
+     * made. Required in every case of `cases/actions/`, only with `via: 'converse'`.
+     */
+    proposalsExactly: z.array(expectedProposalSchema).optional(),
     maxSteps: z.number().int().min(1).max(MAX_STEPS),
   }),
   /** The stand-in's steps for the last turn. */
@@ -71,6 +86,27 @@ const chatCaseSchema = chatCaseFields.superRefine((c, issues) => {
       path: ['expect', name],
       message: `${name} needs "via": "converse"`,
     });
+  }
+  if (c.expect.proposalsExactly !== undefined) {
+    issues.addIssue({
+      code: 'custom',
+      path: ['expect', 'proposalsExactly'],
+      message: 'proposalsExactly needs "via": "converse"',
+    });
+  }
+});
+
+/** The prefix of the id of a case of `cases/actions/`. */
+export const ACTION_ID_PREFIX = 'chat.action-';
+
+/** A case of `cases/actions/`: a case of `chat` that says which proposals the answer shows. */
+const actionCaseSchema = chatCaseSchema.superRefine((c, issues) => {
+  const issue = (path: string[], message: string) =>
+    issues.addIssue({ code: 'custom', path, message });
+  if (!c.id.startsWith(ACTION_ID_PREFIX)) issue(['id'], `an id starts with ${ACTION_ID_PREFIX}`);
+  if (c.via !== 'converse') issue(['via'], 'an action case is asked through "converse"');
+  if (c.expect.proposalsExactly === undefined) {
+    issue(['expect', 'proposalsExactly'], 'an action case names proposalsExactly');
   }
 });
 
@@ -214,8 +250,8 @@ function readCases<T extends { id: string; task: string }>(
   schema: z.ZodType<T, unknown>,
   key: (c: T) => string,
   keyName: string,
+  folder: string = caseFolder(task),
 ): T[] {
-  const folder = caseFolder(task);
   const dir = join(import.meta.dirname, 'cases', folder);
   const files = readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
@@ -254,12 +290,29 @@ export function loadCases(task: string): EvalCase[] {
   if (task === 'workflow.step') {
     throw new Error('loadCases: workflow.step cases are read with loadStepCases');
   }
-  return readCases(
-    task,
-    evalCaseSchema,
-    (c) => (c.task === 'chat' ? (c.turns.at(-1) as string) : c.input.description),
-    'a request',
-  );
+  return readCases(task, evalCaseSchema, requestKey, 'a request');
+}
+
+/** What the stand-in matches a case on. */
+const requestKey = (c: EvalCase): string =>
+  c.task === 'chat' ? (c.turns.at(-1) as string) : c.input.description;
+
+/**
+ * The cases in which the assistant proposes (`cases/actions/*.json`): cases of `chat`, with the
+ * same strictness; an id or a last turn that is also in `cases/chat/` throws.
+ */
+export function loadActionCases(): ChatCase[] {
+  const cases = readCases('chat', actionCaseSchema, requestKey, 'a request', 'actions');
+  const chat = loadCases('chat');
+  const ids = new Set(chat.map((c) => c.id));
+  const requests = new Set(chat.map((c) => requestKey(c).toLowerCase()));
+  for (const c of cases) {
+    if (ids.has(c.id)) throw new Error(`loadActionCases: ${c.id} is also in cases/chat`);
+    if (requests.has(requestKey(c).toLowerCase())) {
+      throw new Error(`loadActionCases: ${c.id} repeats a request of cases/chat`);
+    }
+  }
+  return cases;
 }
 
 /**
