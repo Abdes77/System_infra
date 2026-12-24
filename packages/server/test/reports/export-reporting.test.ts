@@ -1,10 +1,11 @@
 // TS9CS05a (design part 32, 2.14): a report export reads its records on the tenant's reporting copy
-// when one is configured and usable, through a store with exactly the person's own dependencies
-// but its `db`, and its file says "Data as of"; everything it writes is written on the database
-// itself. "Today's file" is the one `buildPrint` makes with the person's own store. The stand-in
-// for the copy is the test database itself under this run's `application_name`
-// (`reportingStandInEnv`). Seams: the record store (where each read ran, a recovery conflict and
-// the refusals of a copy that is still preparing) and `commitChange` (where each write ran).
+// when one is configured and usable, through a store of the person's export access (`exportAccess`:
+// what they may read and export) that differs only in its `db`, and its file says "Data as of";
+// everything it writes is written on the database itself. "Today's file" is the one `buildPrint`
+// makes with the person's export access on the database itself. The stand-in for the copy is the
+// test database itself under this run's `application_name` (`reportingStandInEnv`). Seams: the
+// record store (where each read ran, a recovery conflict and the refusals of a copy that is still
+// preparing) and `commitChange` (where each write ran).
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import type * as DbModule from '@erp/db';
@@ -26,6 +27,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import { registerServerJobs } from '../../src/index.ts';
+import { exportAccess } from '../../src/print/access.ts';
 import { type BuildNotice, buildPrint } from '../../src/print/build.ts';
 import { type OutputFormat, readOutput } from '../../src/print/outputs.ts';
 import { exportReport } from '../../src/reports/export.ts';
@@ -177,6 +179,29 @@ const conditionalRole = {
     },
   },
 } as ConfigObject;
+/** Reads every deal; may export the won ones only. */
+const EXPORT_WON_ROLE = newId();
+const exportWonRole = {
+  id: EXPORT_WON_ROLE,
+  kind: 'role',
+  key: 'x_report_export_won',
+  rev: 1,
+  body: {
+    name: { en: 'Exports won' },
+    grants: {},
+    rules: {
+      [DEAL]: {
+        read: { allow: true },
+        actions: {
+          export: {
+            allow: true,
+            when: { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
+          },
+        },
+      },
+    },
+  },
+} as ConfigObject;
 /** Totals and a list with the amount and the field computed from it; no parameters. */
 const HIDDEN_PAGE = newId();
 const hiddenPage = () =>
@@ -250,12 +275,14 @@ async function exported(userId: string, request: Asked): Promise<File> {
   return { raw, sheets: readXlsx(result.bytes).sheets, notices: result.notices };
 }
 
-/** Today's file: built with the person's own store on the database itself, no other option. */
+/** Today's file: built with the person's export access on the database itself, no other option. */
 async function todays(userId: string, request: Asked): Promise<File> {
   const person = await accessOf(ws, userId);
+  const actor = { userId, staffId: null, requestId: `report-todays-${newId()}` };
+  const exporting = exportAccess(ws.db, person.access, actor);
   const built = await buildPrint({
-    access: person.access,
-    store: person.store,
+    access: { ...person.access, policy: exporting.policy },
+    store: exporting.store,
     db: ws.db,
     tenantId: ws.tenantId,
     userId,
@@ -330,7 +357,7 @@ function expectTheSame(file: File, plain: File): void {
   expect(file.notices).toEqual(plain.notices);
 }
 const earliestAnswer = () => Math.min(...seam.runs.filter((r) => r.ok).map((r) => r.asOf));
-/** Every record read ran on the stand-in, and the person's own store was not asked. */
+/** Every record read ran on the stand-in, and no store on the database itself was asked. */
 const expectAllOnCopy = () => {
   expect(seam.runs.length).toBeGreaterThan(0);
   for (const run of seam.runs) expect(run).toMatchObject({ app: APP, source: 'reporting' });
@@ -344,6 +371,7 @@ beforeAll(async () => {
   ws = await exportWorkspace([
     dealField(AGAIN, 'x_amount_again', { type: 'money', computed: { formula: 'amount' } }),
     conditionalRole,
+    exportWonRole,
     hiddenPage(),
   ]);
   const admin = await accessOf(ws, ws.members.admin.userId);
@@ -495,7 +523,7 @@ describe.each(FORMATS)('a report export on the reporting copy: %s', (format) => 
       const keys = file.notices.map((n) => n.key);
       expect(keys).not.toContain('reports:notice.refused');
       expect(keys).not.toContain('reports:notice.tooSlow');
-      // The copy was asked, and the whole document then read with the person's own store.
+      // The copy was asked, and the whole document then read on the database itself.
       expect(seam.runs.some((r) => r.source === 'reporting')).toBe(true);
       expect(seam.own).toEqual(expect.arrayContaining(['list', 'totals']));
       // Nothing is read on the copy after its refusal.
@@ -618,4 +646,53 @@ describe.each(FORMATS)('a report export on the reporting copy: %s', (format) => 
     }
     expect(file.notices).toContainEqual({ key: 'reports:notice.hidden', count: 2 });
   });
+
+  it.each([
+    ['read on the copy', null],
+    [
+      'built again on the database itself after the copy says "still being prepared"',
+      { by: 'copy', reads: ['list'], how: 'field' },
+    ],
+  ] as const)(
+    'copy-export: a record the person reads but may not export is in no row and no figure, %s',
+    async (_what, refuse) => {
+      const { userId } = ws.members.viewer;
+      const asked: Asked = { format, pageId: HIDDEN_PAGE };
+      /** The sum of the two leads, 1,234.50 and 555.00, which only a file of every deal shows. */
+      const leads = format === 'pdf' ? '1,789.50' : '1789.5';
+      const full = textOf(await todays(admin(), asked));
+      for (const shown of [`${MARK} Alpha`, `${MARK} Gamma`, leads]) expect(full).toContain(shown);
+      await setUserRoles(ws.db, seedActor, userId, [EXPORT_WON_ROLE]);
+      resetLoaderCaches();
+      try {
+        // Control: they read all three.
+        const reader = await accessOf(ws, userId);
+        const read = await reader.store.list({ typeId: DEAL, limit: 200 });
+        expect(read.rows.map((r) => r.values[NAME])).toEqual(
+          expect.arrayContaining([`${MARK} Alpha`, `${MARK} Beta`, `${MARK} Gamma`]),
+        );
+        const plain = await todays(userId, asked);
+        withCopy();
+        seam.refuse = refuse;
+        const file = await exported(userId, asked);
+        const text = textOf(file);
+        expect(text).toContain(`${MARK} Beta`);
+        expect(text).not.toContain(`${MARK} Alpha`);
+        expect(text).not.toContain(`${MARK} Gamma`);
+        expect(text).not.toContain(leads);
+        if (refuse) {
+          // The copy was asked first, then the database itself.
+          expect(seam.runs.some((r) => r.source === 'reporting')).toBe(true);
+          expect(seam.own).toEqual(expect.arrayContaining(['list', 'totals']));
+          expectTheSame(file, plain);
+        } else {
+          expectAllOnCopy();
+          expectOnlyTheLine(file, plain, asked, earliestAnswer());
+        }
+      } finally {
+        await setUserRoles(ws.db, seedActor, userId, [ROLE_IDS.viewer]);
+        resetLoaderCaches();
+      }
+    },
+  );
 });

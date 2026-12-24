@@ -350,7 +350,8 @@ any SQL. Its transactions are `READ ONLY` like every read (tenancy §4.1).
 
 - `records.exportCsv` (up to 50,000 rows in a request today): its store is built on the reporting
   handle with the caller's own schema, policy and actor; the result gains `asOf` (TS9A).
-- The report exports of T10B (`reports.export.pdf`, `reports.export.xlsx`): the person's store is
+- The report exports of T10B (`reports.export.pdf`, `reports.export.xlsx`): a store of the person's
+  export access (`exportAccess`, T12D: what they may read and export, not all they may read) is
   built on the reporting handle; output rows are still written on the database itself; the file
   carries "Data as of" (TS9C).
 - Nothing interactive: lists, totals, search and print of one record read the database itself,

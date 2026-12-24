@@ -9491,7 +9491,10 @@ fields, nor the totals memory, and reads the states of the fields in the transac
 rows (`readsCopy`, `packages/records/src/store/computed.ts`).
 
 Never on the copy: interactive reads (lists, totals, search, print of one record), every write, and
-`records.importCsv`. The report exports of `reports.export` still use the request's store.
+`records.importCsv`. The report exports of `reports.export` read the copy through a store of the person's
+export access (`exportAccess(copy.db, access, actor)`, `packages/server/src/reports/export.ts`), never
+through their reading store; a document the copy refuses as "still being prepared" is built again with
+the same export access on the database itself.
 
 ### Tests and local use
 

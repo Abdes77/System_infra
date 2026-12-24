@@ -2093,6 +2093,13 @@ decides a write.
 2. Read record data through a second record store built with the request's own dependencies and only
    the handle changed: `createRecordStore({ ...storeDeps, db: copy.db })`. Never build the policy or
    the actor again. Other queries of the same result go through the same reporting handle.
+   **A file that is an export** may hold only what the person may export, and that store reads what
+   they may read. Read through `exportAccess(copy.db, access, actor)`
+   (`packages/server/src/print/access.ts`), its `store` and its `policy`, as
+   `packages/server/src/reports/export.ts` does; or name `action: 'export'` on every `list` and read
+   record data in no other way, as `records.exportCsv` does (`totals`, `get`, `getMany`, `labels`
+   and `computed` take no action). The second read on the database itself (step 5) uses the same
+   export access, never the person's reading store.
 3. `fn` of `read` can run twice (once more on the database itself after a recovery conflict or a lost
    connection), so it only reads and starts no side effect.
 4. Answer with `asOf`: the earliest `tx.asOf` over all the transactions of the result, as
@@ -2108,7 +2115,8 @@ decides a write.
 database under `application_name=erp_reporting`; `current_setting('application_name')` or
 `tx.source` shows where a read ran; `setReportingProbeForTests` forces `lag` or `error` (pass `null`
 afterwards) and `endReportingPools()` closes the pools. Compare the result through the copy with the
-result on the database itself for a caller with a hidden field and a read condition. Put the
+result on the database itself for a caller with a hidden field and a read condition, and for an
+export also for a caller with an `export` rule narrower than their `read`. Put the
 isolation cases beside the K1 cases in `packages/server/test/isolation/reporting-copy.test.ts`, and
 run `pnpm kpi:k1 --gate`. A real standby: `pnpm test:replica`.
 

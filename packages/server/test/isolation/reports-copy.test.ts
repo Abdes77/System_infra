@@ -1,11 +1,12 @@
 // K1, report exports on the reporting copy (track TS9C, step TS9CS05a; design part-32 2.14 and 5.1):
-// an export reads its records through a store of the person's own on the reporting copy, so every
-// way that could show one tenant another's rows, or a person more than their roles at run time, has
-// a case here, numbered `TS9C case <n>:`. The stand-in for the copy is the tenant database itself
-// under this file's one `application_name` (`reportingStandInEnv`), as in reporting-copy.test.ts; a
-// file that says "Data as of" had a read on it. Tenants A and B are made the way the product makes
-// them, with the same type, page and role ids (two tenants on one template), their records are
-// written through the API, and the files are made by the jobs `reports.export.pdf` and `.xlsx`.
+// an export reads its records through a store of the person's export access (`exportAccess`) on the
+// reporting copy, so every way that could show one tenant another's rows, or a person more than
+// their roles at run time let them read and export, has a case here, numbered `TS9C case <n>:`. The
+// stand-in for the copy is the tenant database itself under this file's one `application_name`
+// (`reportingStandInEnv`), as in reporting-copy.test.ts; a file that says "Data as of" had a read
+// on it. Tenants A and B are made the way the product makes them, with the same type, page and role
+// ids (two tenants on one template), their records are written through the API, and the files are
+// made by the jobs `reports.export.pdf` and `.xlsx`.
 import './faults.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -52,7 +53,10 @@ const LINE = 'Data as of';
 const FORMATS: OutputFormat[] = ['pdf', 'xlsx'];
 const actor = { userId: null, staffId: null, requestId: 'k1-reports-copy' };
 const en = (text: string) => ({ en: text });
-/** The records a tenant holds: half of them `open`, the only ones the limited role reads. */
+/**
+ * The records a tenant holds: half of them `open`, the only ones the limited role reads and the
+ * only ones the exporting role, which reads all, may export.
+ */
 const RECORDS = 6;
 
 const withCopy = (): void => {
@@ -77,9 +81,14 @@ const ids = {
   page: newId(),
   full: newId(),
   limited: newId(),
+  exporting: newId(),
 };
-const PEOPLE = ['owner', 'member', 'demoted', 'leaver'] as const;
+const PEOPLE = ['owner', 'member', 'demoted', 'leaver', 'exporter'] as const;
 type Person = (typeof PEOPLE)[number];
+const roleOf = (person: Person): string => {
+  if (person === 'member') return ids.limited;
+  return person === 'exporter' ? ids.exporting : ids.full;
+};
 
 interface ApiTenant {
   tenantId: string;
@@ -91,7 +100,7 @@ interface ApiTenant {
 }
 const created: string[] = [];
 
-/** One record type, a report page of it, a role that sees all and one that does not. */
+/** One type, a report page of it, and three roles: reads all, reads some, exports only some. */
 const objects = () => [
   {
     id: ids.type,
@@ -178,6 +187,30 @@ const objects = () => [
       },
     },
   },
+  {
+    id: ids.exporting,
+    kind: 'role',
+    key: 'x_exporting',
+    rev: 1,
+    body: {
+      name: en('Exporting'),
+      grants: {},
+      rules: {
+        [ids.type]: {
+          read: { allow: true },
+          actions: {
+            export: {
+              allow: true,
+              when: {
+                v: 1,
+                root: { op: 'eq', left: { field: ids.kind }, right: { value: 'open' } },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
 ];
 
 async function apiTenant(): Promise<ApiTenant> {
@@ -200,7 +233,7 @@ async function apiTenant(): Promise<ApiTenant> {
   const people = {} as ApiTenant['people'];
   for (const person of PEOPLE) {
     const id = seeded.users[emailOf(person)] as string;
-    await setUserRoles(db, actor, id, [person === 'member' ? ids.limited : ids.full]);
+    await setUserRoles(db, actor, id, [roleOf(person)]);
     people[person] = { id, session: await signInAs(emailOf(person), seeded.host) };
   }
   const records: string[] = [];
@@ -436,6 +469,39 @@ describe('report exports of TS9C on the reporting copy', () => {
           ),
         );
       }
+    },
+    120_000,
+  );
+
+  it.each(FORMATS)(
+    'TS9C case 5: a person who reads every record but may export only some gets those alone, in rows and figures, through the copy (%s)',
+    async (format) => {
+      // Control: they read every record of A.
+      const listed = await app.as(a.people.exporter.session, a.host).call('records.list', {
+        typeId: ids.type,
+      });
+      expect(listed.status, JSON.stringify(listed.data)).toBe(200);
+      const { rows } = listed.data as { rows: { id: string }[] };
+      expect(rows.map((row) => row.id).sort()).toEqual([...a.records].sort());
+
+      withoutCopy();
+      const plain = await fileOf('exporter', format);
+      withCopy();
+      expect(await reportingState('main')).toMatchObject({ usable: true });
+      // Control: a file of every record has the group and the rows that are asserted absent below.
+      const all = await fileOf('owner', format);
+      expect(all.text).toContain('closed');
+
+      const file = await fileOf('exporter', format);
+      expectButForTheLine(file, plain, format);
+      for (let i = 0; i < RECORDS; i += 1) {
+        const secret = `hidden-${a.sentinel}-${i}`;
+        expect(all.text).toContain(secret);
+        if (i % 2 === 0) expect(file.text).toContain(secret);
+        else expect(file.text).not.toContain(secret);
+      }
+      expect(file.text).not.toContain('closed');
+      expectNothingOfB(file.text);
     },
     120_000,
   );
