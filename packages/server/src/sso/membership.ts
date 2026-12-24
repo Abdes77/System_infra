@@ -1,0 +1,212 @@
+// Whether a person who came in through single sign-on belongs to the tenant (docs/design/part-12.md
+// 2.19, step T12ES07a). A member goes on. Anyone else is added on their first sign-on (`jit`) while a
+// seat is free, with the connection's default roles; not while the tenant's directory feed is on: the
+// directory then decides who is a member. Nor, once the feed is off, someone it had taken out.
+import { effectiveConfig, rolesOf } from '@erp/config';
+import { loadConfigInput } from '@erp/config/server';
+import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { rolesPerUserLimit } from '@erp/permissions';
+import { removeOrgMember, setUserRoles } from '@erp/permissions/server';
+import { APIError } from 'better-auth/api';
+import type { RequestActor } from '../auth/changes.ts';
+import {
+  addOrganizationMember,
+  type ClientAuth,
+  clearLeftRoles,
+  countSeats,
+  invitedHere,
+  isMember,
+} from '../auth/index.ts';
+import type { TenantState } from '../middleware/context.ts';
+import { runtimeReader } from '../middleware/tenant-state.ts';
+import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
+import { openConnection, type SsoConnection } from './connections.ts';
+import { FEATURE_SCIM } from './features.ts';
+import { SsoRefused } from './refusal.ts';
+
+/**
+ * Whether the tenant's directory feed (SCIM) decides its members: it holds `signin.scim` and has a
+ * token that is not revoked. Tokens of a tenant without the key count for nothing.
+ */
+export async function scimTokensActive(
+  db: TenantDb,
+  features: readonly string[],
+): Promise<boolean> {
+  if (!features.includes(FEATURE_SCIM)) return false;
+  return db.read(async (tx) => {
+    const rows = await tx.query(
+      `select 1 from tenant.scim_tokens
+        where tenant_id = $1::uuid and revoked_at is null limit 1`,
+      [tx.tenantId],
+    );
+    return rows.length > 0;
+  });
+}
+
+/**
+ * Whether the directory took the person out and never gave them back: their row is inactive or a
+ * tombstone. That holds also once every token is revoked, whatever the tenant's features say then.
+ */
+async function removedByDirectory(db: TenantDb, userId: string): Promise<boolean> {
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.directory_users
+        where tenant_id = $1::uuid and user_id = $2::uuid
+          and (not active or deleted_at is not null)`,
+      [tx.tenantId, userId],
+    ),
+  );
+  return rows.length > 0;
+}
+
+/** The connection's default roles that the tenant still defines, at most what one person may hold. */
+async function defaultRoles(
+  tenantId: string,
+  roleIds: readonly string[],
+  max: number,
+): Promise<string[]> {
+  if (roleIds.length === 0) return [];
+  const { layers, doc } = await loadConfigInput(tenantId);
+  return rolesOf(effectiveConfig({ layers, doc }), roleIds)
+    .map((r) => r.id)
+    .slice(0, max);
+}
+
+/**
+ * Whether the tenant has a seat for the person. `countSeats` counts the open invitations too: one for
+ * the person themselves already holds the seat they take now, as when they accept it.
+ */
+async function seatFree(
+  tenantId: string,
+  limit: number,
+  invited: () => Promise<boolean>,
+  auth: ClientAuth | undefined,
+): Promise<boolean> {
+  const used = await countSeats(tenantId, auth);
+  if (used < limit) return true;
+  return used === limit && (await invited());
+}
+
+/**
+ * Throws `SsoRefused` (`seat_limit`) when the tenant takes no new member: no free seat, or a payment
+ * stage that takes none. `invited` says whether the person holds an open invitation.
+ */
+export async function requireSeat(
+  tenantId: string,
+  state: Pick<TenantState, 'billing' | 'limits'>,
+  invited: () => Promise<boolean>,
+  auth?: ClientAuth,
+): Promise<void> {
+  // As an invitation: a new member changes the bill, so a read-only or shut workspace takes none.
+  const { stage } = state.billing;
+  if (stage === 'restricted' || stage === 'shut') throw new SsoRefused('seat_limit');
+  const limit = state.limits.seats;
+  if (limit !== undefined && !(await seatFree(tenantId, limit, invited, auth))) {
+    throw new SsoRefused('seat_limit');
+  }
+}
+
+/** The code of the library's refusal, or of the database's (`23505`, a row that exists). */
+const codeOf = (error: unknown): unknown =>
+  error instanceof APIError
+    ? (error.body as { code?: unknown } | undefined)?.code
+    : (error as { code?: unknown } | null)?.code;
+
+/** Somebody else made the person a member meanwhile: they have their roles from there. */
+class AlreadyMember extends Error {}
+
+/**
+ * Exactly these roles for somebody about to join: roles an unfinished removal left behind are not
+ * given back. That they are no member yet is asked under the lock of role assignments
+ * (../auth/left-roles.ts), so the roles of a member are never replaced here.
+ */
+async function giveRoles(
+  db: TenantDb,
+  userId: string,
+  roleIds: readonly string[],
+  auth: ClientAuth | undefined,
+): Promise<void> {
+  const actor: Actor = { userId, staffId: null, requestId: newId() };
+  const isMemberNow = () => isMember(db.tenantId, userId, auth);
+  // So do the units and groups such a removal left: role rules read them.
+  if (!(await isMemberNow())) await removeOrgMember(db, actor, userId);
+  if (roleIds.length === 0) return clearLeftRoles(db, actor, userId, isMemberNow);
+  await setUserRoles(db, actor, userId, roleIds, {
+    decide: async () => {
+      if (await isMemberNow()) throw new AlreadyMember();
+      return { keepHeld: [], issues: [] };
+    },
+  }).catch((error: unknown) => {
+    if (!(error instanceof AlreadyMember)) throw error;
+  });
+}
+
+/**
+ * Adds the membership; false when a request beside this one did. Throws `SsoRefused` (`seat_limit`)
+ * when the last seat is gone by now.
+ */
+export async function addMembership(
+  tenantId: string,
+  userId: string,
+  auth?: ClientAuth,
+  actor?: RequestActor,
+): Promise<boolean> {
+  try {
+    await addOrganizationMember(tenantId, userId, auth, actor);
+  } catch (error) {
+    const code = codeOf(error);
+    if (code === 'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED') throw new SsoRefused('seat_limit');
+    const raced = code === 'USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION' || code === '23505';
+    if (raced && (await isMember(tenantId, userId, auth))) return false;
+    throw error;
+  }
+  return true;
+}
+
+/**
+ * Makes sure `userId` is a member of the tenant; `added` says whether this call made them one. The
+ * limits and features are read now, not from the request path's cache. Throws `SsoRefused`:
+ * `sso_not_member` (the directory feed is on, the connection adds nobody, or the directory took the
+ * person out and no administrator invited them since), `seat_limit` (no free
+ * seat, or a workspace whose payment stage takes no new member), `sso_connection_changed`.
+ */
+export async function ensureMembership(
+  tenantId: string,
+  userId: string,
+  connection: Pick<SsoConnection, 'id' | 'version' | 'jit' | 'defaultRoleIds'>,
+  auth?: ClientAuth,
+): Promise<{ added: boolean }> {
+  if (await isMember(tenantId, userId, auth)) return { added: false };
+  const db = getTenantDb(tenantId);
+  const state = await runtimeReader().get(tenantId);
+  if (!state || !connection.jit || (await scimTokensActive(db, state.features))) {
+    throw new SsoRefused('sso_not_member');
+  }
+  const invited = () => invitedHere(tenantId, userId, auth);
+  // An invitation is newer than what the directory said, for its removal cancels the open ones: an
+  // administrator wants them back.
+  if ((await removedByDirectory(db, userId)) && !(await invited())) {
+    throw new SsoRefused('sso_not_member');
+  }
+  if (!(await db.read((tx) => openConnection(tx, connection)))) {
+    throw new SsoRefused('sso_connection_changed');
+  }
+  await requireSeat(tenantId, state, invited, auth);
+  const roleIds = await defaultRoles(
+    tenantId,
+    connection.defaultRoleIds,
+    rolesPerUserLimit(state.limits),
+  );
+  // Again, after the reads above: whoever is a member by now has their roles from whatever made them one.
+  if (await isMember(tenantId, userId, auth)) return { added: false };
+  // The roles come before the membership: should either write fail (`TenantBusyError` of the cap on
+  // database work, say), the next sign-on does both again. The other way round it would find a member
+  // and leave them without roles, or with those an unfinished removal left behind.
+  // Someone the directory still manages (its tokens are revoked) has what its map gives instead.
+  await giveRoles(db, userId, await rolesOfJoining(db, userId, roleIds), auth);
+  const actor: Actor = { userId, staffId: null, requestId: newId() };
+  await recomputeMembers(db, actor, { by: 'user_id', ids: [userId] }, { auth, joining: true });
+  // False: a sign-on beside this one added them, and gave the roles too.
+  return { added: await addMembership(tenantId, userId, auth) };
+}

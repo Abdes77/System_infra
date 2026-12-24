@@ -232,6 +232,7 @@ describe('the cap on database work on the portal API', () => {
       .flat()
       .filter((item) => item.metric === 'over.db.concurrent')
       .map((item) => [item.tenantId, item.value]);
-    expect(over).toEqual([[tenantId, 1]]);
+    // Two transactions: the session read and the read of the published version.
+    expect(over).toEqual([[tenantId, 2]]);
   });
 });
