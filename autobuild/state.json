@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T07:34:31Z",
-  "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
+  "runner": "01LiNewyvz9P7YM3da4md37Z",
   "lean": true,
   "current": null,
   "steps": {
@@ -251,7 +251,8 @@
     "TAB2S11b",
     "TAB2S12"
   ],
-  "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T07:34:35Z",
-  "reason": "merge TAB1 finished, 3f1acce9"
+  "reason": "merge TAB1 finished, 3f1acce9",
+  "taken_over_at": "2026-12-24T21:18:40Z"
 }

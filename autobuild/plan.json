@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TAB2",
-  "branch": "claude/final-build-tab2",
+  "branch": "claude/final-build-tab2-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkzSGCBLeHyPxxnwRJ",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewyvz9P7YM3da4md37Z",
   "notes": {
     "parts": {
       "A": "TAB2S01a to TAB2S10b: built and proven on main as it is, without anything of TAB1 or TAB7.",
@@ -19,7 +19,7 @@
       "marks": "Each step's first check, `tab2-checks.mjs tree <marks>`, names the files it needs from another track; with a finished TAB1 in the tree every mark holds."
     },
     "session": {
-      "read_first": "Follow these lists literally. ab.mjs issues the next action inside a gate, passed or failed, and once an action is issued neither may the plan change nor a branch be merged. So `pause` always comes BEFORE the gate: a paused run still runs a gate, it only issues nothing. `gate` below means `node autobuild/ab.mjs gate --wait 540`, repeated while it answers `running`. `commit \"<text>\"` below means: git add -A && git commit -q -m \"<text>\" -m \"Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\" -m \"Claude-Session: https://claude.ai/code/session_016VpDmkzSGCBLeHyPxxnwRJ\" (nothing to commit is no error).",
+      "read_first": "Follow these lists literally. ab.mjs issues the next action inside a gate, passed or failed, and once an action is issued neither may the plan change nor a branch be merged. So `pause` always comes BEFORE the gate: a paused run still runs a gate, it only issues nothing. `gate` below means `node autobuild/ab.mjs gate --wait 540`, repeated while it answers `running`. `commit \"<text>\"` below means: git add -A && git commit -q -m \"<text>\" -m \"Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\" -m \"Claude-Session: https://claude.ai/code/session_01LiNewyvz9P7YM3da4md37Z\" (nothing to commit is no error).",
       "1_review_f": {
         "which": "TAB2S10b (money) and TAB2S09 (isolation). Their reviews stand on opus in this file, and plan.models has no fable, so no attempt, retry or third review of any step can reach Fable by itself.",
         "why_money_on_fable": "The chain session's instruction for this track: what touches money, here what each company paid (TAB2S05 with migration 4312 and revenue_put, and the result of KTB 10), needs one independent Fable review at high before the merge, besides the Review F of isolation in TAB2S09. That instruction goes beyond COORDINATION section 13, point 2.",
