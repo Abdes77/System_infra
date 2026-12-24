@@ -29,8 +29,9 @@ import {
   type TypePolicy,
 } from '../../src/index.ts';
 import { TOTALS_PLAN_FROM } from '../../src/rollup/index.ts';
+import { actionAccess } from '../../src/store/actions.ts';
 import { computeJobValues } from '../../src/store/computed.ts';
-import { type StoreContext, tableOf } from '../../src/store/get.ts';
+import { readAccess, type StoreContext, tableOf } from '../../src/store/get.ts';
 import { rollupsOf } from '../../src/store/rollup/directory.ts';
 import * as maintenance from '../../src/store/rollup/index.ts';
 import { setRollupState } from '../../src/store/rollup/index.ts';
@@ -663,6 +664,27 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     const actions = { export: { allow: false }, approve: when(eq(f('choice'), 'done')) };
     const policy = policyFor(tagged, { read, actions });
     expect(lines(await served(db, tagged, SUM, { policy }))).toEqual([[null, 3, 11]]);
+  });
+
+  it('action-narrowed: a read access narrowed by a named action names no rule for stored totals to reduce', async () => {
+    const { db } = await world(type, owned());
+    const read = when(eq(f('choice'), 'todo'));
+    const approve = when(eq(f('choice'), 'done'));
+    const policy = policyFor(type, { read, actions: { approve } });
+    const ctx: StoreContext = { ...contextOf(db), policy };
+    const plain = readAccess(ctx, type);
+    // What stored totals reduce is the rule the conditions were compiled from.
+    expect(plain.read).toEqual(read);
+    expect(plain.conditions([])).toHaveLength(1);
+    // No condition added (`read`, and `export` without a rule of its own): the access itself.
+    for (const action of [undefined, 'read', 'export']) {
+      expect(actionAccess(ctx, type, plain, action)).toBe(plain);
+    }
+    // One more condition than the read rule holds: reducing that rule alone would count too much.
+    const narrowed = actionAccess(ctx, type, plain, 'approve');
+    expect(narrowed.conditions([])).toHaveLength(2);
+    expect(narrowed.read).toBeUndefined();
+    expect(narrowed.visible).toBe(plain.visible);
   });
 
   it('year-zero: a condition with a day no record can hold is refused as live, in a rule it admits nobody', async () => {

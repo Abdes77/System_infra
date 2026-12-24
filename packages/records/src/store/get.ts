@@ -236,8 +236,12 @@ export interface ReadAccess {
   visible: RecordTypeDef;
   /** The values the caller may see: fields of the type that are not hidden (§3.4). */
   values(values: Values): Values;
-  /** The rule `conditions` was compiled from: what stored totals reduce (`rollup/store-totals.ts`). */
-  read: AccessRule;
+  /**
+   * The rule `conditions` was compiled from: what stored totals reduce (`rollup/store-totals.ts`).
+   * Absent when `conditions` hold more than that rule (a named action's, `actionAccess`): stored
+   * totals then reduce nothing and never answer.
+   */
+  read?: AccessRule;
 }
 
 /**

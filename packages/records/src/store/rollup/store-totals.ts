@@ -65,10 +65,11 @@ export async function totalsWithRollups(
 
   // The rule is over all fields of the type, hidden ones included; the filter over the visible ones.
   // In both a computed field reads as unknown, so a condition that names one is never reduced.
-  const { when, via } = access.read;
+  // An access that names no rule holds conditions beyond its read rule (`actionAccess`).
+  const rule = access.read;
   let read: Reduced = null;
-  if (via !== undefined) read = 'unmappable';
-  else if (when !== undefined) read = reduce(when, ruleScope(at), storedTypeIn(type));
+  if (rule === undefined || rule.via !== undefined) read = 'unmappable';
+  else if (rule.when !== undefined) read = reduce(rule.when, ruleScope(at), storedTypeIn(type));
   const filter =
     q.filter === undefined ? null : reduce(q.filter, scopeOf(at, q), storedTypeIn(access.visible));
 
