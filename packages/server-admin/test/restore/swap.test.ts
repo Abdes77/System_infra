@@ -48,13 +48,13 @@ import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
-import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import {
   closedInvoice,
   documentWrite,
   must,
   newEntity,
 } from '../../../db/test/documents/support.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { formatCursor } from '../../../server/src/feed/cursor.ts';
 import { changesSince } from '../../../server/src/feed/since.ts';
 import { webhooksCleanupRun } from '../../../server/src/jobs/webhooks-cleanup.ts';
@@ -1628,6 +1628,7 @@ describe('B, never run', () => {
   });
 
   it('the stage of every tenant is empty after done, failed and cancelled', async () => {
-    for (const tenant of [a, b, r, t, q, u, s, v]) expect(await stagePages(tenant.tenantId)).toBe(0);
+    for (const tenant of [a, b, r, t, q, u, s, v])
+      expect(await stagePages(tenant.tenantId)).toBe(0);
   });
 });
