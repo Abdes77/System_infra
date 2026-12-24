@@ -2056,3 +2056,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T15P-merge | K1 | 0 leaks (2776 cases, 0 failed; tenant tables covered 105 of 105; tenant procedures covered 246 of 246; tenant jobs covered 54 of 54) | target met; pnpm kpi:k1 --gate, 222 s; the suite kpi:k1 stopped at its 240 s limit twice before |
 | 2026-12-23 | TSI0S08 | KSI1 | 0 histories that break a rule | target met; 0 of 100000 histories (3997475 events) break a rule; 8 of 8 planted faults found; 28.2 s |
 | 2026-12-23 | TSI0S08 | KSI2 | 105 cells missed | target missed; 105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 36.7 s |
+| 2026-12-23 | S081 | K6 | navigation p95 46.4 ms; shell 319.71 kB gzip | target met; visited p95 46.4 ms, hovered p95 30.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPRS09 | KIMP10 | fixed 144 of 144; hostile 200 of 200; 2,000 damaged: 0 exceptions, 0 over 5 s, 0 over 512 MB (slowest 37 ms, peak 118 MB) | target met; `pnpm test packages/intake-files` |
+| 2026-12-23 | S081 | K6 | navigation p95 46.7 ms; shell 319.71 kB gzip | target met; visited p95 46.7 ms, hovered p95 26 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 54.8 ms; shell 319.71 kB gzip | target met; visited p95 54.8 ms, hovered p95 33.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | TIMPRS13 | KIMP10 | fixed 144 of 144; hostile 200 of 200; 2,000 damaged: 0 exceptions, 0 over 5 s, 0 over 512 MB (slowest 35 ms, peak 119 MB) | target met; `pnpm test packages/intake-files` |
