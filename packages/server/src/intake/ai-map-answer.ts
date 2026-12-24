@@ -188,7 +188,8 @@ export interface Taken {
   column: string | null;
   /**
    * What a person should look at. `signs`: the signs of the number are the model's word, for no cell
-   * proves or contradicts them, or none is read. `unread`: no cell gives a value as it is read now.
+   * proves or contradicts them, or none is read. `unread`: none of the first `MAX_TRIED` filled cells
+   * gives a value as it is read now.
    */
   check?: 'signs' | 'unread';
 }
@@ -590,7 +591,9 @@ function provenSigns(
     if (one !== undefined && two !== undefined && one !== two) differ = true;
   }
   if (swappedReads > chosenReads) return 'contradicted';
-  return !differ || chosenReads > swappedReads ? 'proven' : 'open';
+  // That no cell read differs proves nothing about those that were not read.
+  const isSame = !differ && cells.size <= MAX_SIGNED;
+  return isSame || chosenReads > swappedReads ? 'proven' : 'open';
 }
 
 /** Whether an amount with this mark can be in the currency, as `applyPlan` reads it. */
@@ -753,7 +756,8 @@ function provenOrder(
   const [chosen = 0, ...others] = reads;
   const most = Math.max(0, ...others);
   if (most > chosen) return 'contradicted';
-  return !differ || chosen > most ? 'proven' : 'open';
+  const isSame = !differ && rows.length <= MAX_ORDERED;
+  return isSame || chosen > most ? 'proven' : 'open';
 }
 
 /**

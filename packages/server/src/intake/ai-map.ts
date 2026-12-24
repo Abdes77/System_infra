@@ -362,10 +362,19 @@ function sdkUsage(usage: LanguageModelUsage): ModelUsage {
   };
 }
 
-/** The model a declined turn is asked of once more, as the adapter reads it. */
-const fallbackModel = (route: AiRoute): string | undefined =>
-  (route === 'eu' ? process.env.AI_BEDROCK_FALLBACK_MODEL : process.env.AI_FALLBACK_MODEL) ||
-  undefined;
+/**
+ * The model a declined turn is asked of once more, as the adapter reads it. None when it is the
+ * first model too: an error that names it is then taken for one of the first ask.
+ */
+function fallbackModel(route: AiRoute): string | undefined {
+  const { AI_BEDROCK_MODEL, AI_BEDROCK_FALLBACK_MODEL, AI_MODEL, AI_FALLBACK_MODEL } = process.env;
+  const { model } = taskSettings(TASK);
+  const [first, second] =
+    route === 'eu'
+      ? [AI_BEDROCK_MODEL, AI_BEDROCK_FALLBACK_MODEL]
+      : [model === 'default' ? AI_MODEL : model, AI_FALLBACK_MODEL];
+  return second && second !== first ? second : undefined;
+}
 
 const isAbort = (error: unknown): error is Error =>
   error instanceof Error && ['AbortError', 'TimeoutError', 'ResponseAborted'].includes(error.name);

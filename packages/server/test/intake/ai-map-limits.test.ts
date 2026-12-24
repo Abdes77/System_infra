@@ -671,6 +671,27 @@ describe('what an answer costs and says', () => {
     },
   );
 
+  it('limit: cells that were not read leave the signs and the order of dates open', () => {
+    // Every second cell is read, and none of those is a number or a date.
+    const cellsOf = (count: number, cell: string) =>
+      Array.from({ length: count }, (_, n) => (n === 1 ? cell : `v1.${n}.x`));
+    const targets = [typeOf('thing', field('size', 'number'), field('due', 'date'))];
+    const mergeOne = (cells: string[], item: Item) => {
+      const one = column('Zorg', cells);
+      const options = { asked: [askedAll(one)], dictionary, hints: HINTS };
+      const said = answer(about('T', [item]));
+      return mergeProposal(planOf(object('T')), unmatched(one), said, targets, [one], options);
+    };
+    const size = into('Zorg', 'size', { transform: 'number', decimal: '.', thousands: ',' });
+    expect(mergeOne(cellsOf(20_000, '1,234'), size).taken).toEqual([
+      { table: 'T', column: 'Zorg', check: 'signs' },
+    ]);
+    const due = into('Zorg', 'due', { transform: 'date', format: 'dd/MM/yyyy' });
+    const dated = mergeOne(cellsOf(2000, '03/04/2024'), due);
+    expect(dated.taken).toEqual([]);
+    expect(codesOf(dated)).toEqual(['order_unproven']);
+  });
+
   it('limit: 12 columns of 100,000 different amounts are merged in under 2 s', () => {
     const names = Array.from({ length: 12 }, (_, c) => `zq${c}`);
     const rows = Array.from({ length: 100_000 }, (_, r) =>
@@ -748,6 +769,16 @@ describe('what an answer costs and says', () => {
       // An answer nobody could read is paid for as well as the one before it.
       declinesThen(() => new Response('<html></html>', { status: 200 }));
       expect((await propose(over)).usage.input).toBe(2 * once.usage.input);
+
+      // With one model for both asks the error cannot say which it was: it is the first's.
+      const first = route === 'eu' ? settings.AI_BEDROCK_MODEL : 'claude-haiku-5-5';
+      vi.stubEnv('AI_TASK_OVERRIDES', '{"intake.map":{"model":"claude-haiku-5-5"}}');
+      vi.stubEnv(route === 'eu' ? 'AI_BEDROCK_FALLBACK_MODEL' : 'AI_FALLBACK_MODEL', first);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => refused()),
+      );
+      expect((await propose(over)).usage.input).toBe(0);
 
       // Alone, a request that was refused costs nothing.
       vi.stubEnv(route === 'eu' ? 'AI_BEDROCK_FALLBACK_MODEL' : 'AI_FALLBACK_MODEL', '');
