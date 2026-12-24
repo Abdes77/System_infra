@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TUI02",
-  "branch": "claude/final-build-tui02",
+  "branch": "claude/final-build-tui02-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,

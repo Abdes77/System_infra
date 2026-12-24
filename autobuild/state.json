@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:21:44Z",
-  "runner": "016VpDmjwb5eqU5U5nGdAkVa",
+  "runner": "01LiNewz4GwoK11cghn5wqyY",
   "lean": true,
   "current": {
     "id": "TUI02S04b",
     "phase": "review",
     "attempt": 1,
     "base": "34cdcef1bed2d2a20d1388b672767aa2bc8423de",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T08:07:19Z",
     "idle": 0,
     "review_try": 1,
@@ -170,7 +170,7 @@
     "TUI02S18",
     "TUI02S19"
   ],
-  "watchdog": "trig_015gXebmRRk2H5SP6vYzzqii",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:21:52Z",
   "last_failure": {
     "id": "TUI02S04a",
@@ -180,5 +180,6 @@
     "log": null,
     "at": "2026-12-24T06:20:55Z"
   },
-  "reason": "first account at its 80 % limit until 29 December 2026 16:00 UTC (orders 66, 257); chain A resumes it"
+  "reason": "first account at its 80 % limit until 29 December 2026 16:00 UTC (orders 66, 257); chain A resumes it",
+  "taken_over_at": "2026-12-24T22:19:22Z"
 }
