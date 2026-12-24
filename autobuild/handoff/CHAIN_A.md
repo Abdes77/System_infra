@@ -87,3 +87,4 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TAS8: 15 of 29, TAS8S11r unreviewed and not gated as a wip patch.
 - TWS5: 15 of 17; next its acceptance.
 - TINB4: 14 of 17, S08d under way.
+- TAB1: 18 of 18, pull request 187, and merged with TS9B on `claude/bundle-6-a` (e2bae3552, pushed; 14 conflicts, K1 0 leaks of 3,492, tests by file green). **Does NOT land as it is:** its `tools/accept/suites.json` raises `kpi:k1` from 240 to 360 s and `kpi:k1:selftest` from 300 to 580 s. No limit of a gate is raised without the owner: put both back and give the 400 s back to the eight suites that were cut in the bundle (`records:slow`, `registry`, `hosting`, `access-delegation`, `webhooks`, `workflow-permissions`, `api-keys:safety`, `standby`); K1's time is repaired by cause (keeper's item 0). Then an independent review (stronger model) of the merge, `packages/server-admin/src/tenant-access.ts` above all, main, GitHub.
