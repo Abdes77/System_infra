@@ -1485,6 +1485,18 @@ None blocks the build (`docs/design/part-50.md`, section 18).
 - 12.TPREP5-1 (**owner**) **A carrier with a system for bookings.** The build report names WeDrive; any carrier whose system can quote, book, find a booking by our own reference, tell its state and cancel will do. Needed: its description of the system, a test access, and its yes to being used from inside our app. Until then transports are written by hand and `transports.booking` stays off. To confirm: one test booking with the carrier's test access appears once at the carrier and with its number in the app.
 - 12.TPREP6-1 (**anyone with the phones**) **Photos on a real iPhone and a real Android phone**, after TPREP1 and again after TPREP6. Open a checklist, take ten photos, one of them sideways; they must appear upright within a minute. After TPREP6 also: aeroplane mode, ten photos, close the app, open it, switch the connection on; all ten arrive once. No browser in our tests has a real camera or a phone's storage rules.
 
+### Part 52: sales and agreements
+
+None blocks the build (`docs/design/part-52.md`, section 18). Until an account exists the stand-in answers and the screen says "not connected"; the way by hand always works.
+
+- **52-1 (owner). A service for electronic signatures**, with national identities where customers want them. Needed: processing in the EU, a test access, signing by link without an account, a file sealed by the service, finding a request by our own reference, signed webhooks. Then set its keys as variables; the names stand in the driver's file. Confirm: a test file signed by two people comes back with the state "signed".
+- **52-2 (owner). A supplier of telephone numbers** that rents numbers by an API, forwards calls and reports missed ones. Each number costs money every month: decide whether plans contain some or each is billed. No recording is built.
+- **52-3 (owner). A supplier for credit and company checks, and one for checking identity**, per country. Read the terms on how long an answer may be kept.
+- **52-4 (owner). Access to an official register** where changes of owner are reported, per country and class of unit. Only for the first country you name (C52-2).
+- **52-5 (Claude, when the first company wants campaigns). A sender domain for newsletters** beside the one for ordinary mail, and a look at what the e-mail provider allows for newsletters and at which price: some want them on a separate stream or account. Confirm: a test campaign arrives, and pausing it stops no invoice.
+- **52-6 (owner, with a lawyer).** The starting texts of agreements and condition sheets, the rule for newsletters per country (C52-3), and how long papers are kept (C52-4), before `agreements.core` and `campaigns.core` are sold in a country.
+- **52-7 (anyone with the devices).** Sign one file on a real iPhone, a real Android phone and a tablet, once with a finger and once with a typed name; the file must be readable before signing.
+
 ### Part 54: service, work orders and staff time
 
 None blocks the build (`docs/design/part-54.md`, section 17).

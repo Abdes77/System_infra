@@ -11208,3 +11208,18 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Design of part 52: sales and agreements (24 December 2026, chain F)
+
+The design is `docs/design/part-52.md` (28 decisions in its section 3). What other parts must know:
+
+- Twenty tracks instead of seven, 230 steps. Signing is `TSAL11` and no longer `TSAL4`; consent is `TSAL15` and no longer `TSAL7`; the sale itself is `TSAL8`.
+- One table, `tenant.unit_bookings`, says whether a unit is free. Every module asks `holdUnit` in its own change; an end lapses by reading, a job only tidies up. Rejected: an exclusion constraint of the database, and `schedule_holds`.
+- Part 48, section 15, is answered: the holder changes at the handover; a credit note never undoes a sale by itself, a person does with `sales.undo`; only part 52 calls `setSalePrice`; a line with `into` is held and its state and holder are not moved.
+- A sale is won at the customer's yes (default) or at the last signature. States: `open`, `won`, `lost`, `undone`.
+- The sale is a type of its own in the module `sales`; the deal and the quote of the template `crm` stay.
+- Cost and margin of a sale carry the tag `unit_cost`. A limit for discounts is told as a discount, never as a minimum margin.
+- Agreements and signing are separate from sales: module `agreements`, and `requestSignature` for any file.
+- Two records are merged by moving every link through the record store, with a way back for 30 days; posted documents stay. It will change two clauses of `docs/contracts/records.md` (track `TSAL6`).
+- Campaigns get a stream of mail of their own, so that they can never stop invoices.
+- Price rules and price lists for selling are not planned: no row of the inventory asks for them.
