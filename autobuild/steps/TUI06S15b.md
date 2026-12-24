@@ -77,7 +77,7 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
 - A procedure whose last name is `bind`, `valueOf`, `toString` or `toJSON` is never sent by the oRPC client (`api.x.bind()` looks like success): none of ours may be called so.
 - Every `@erp/ui` part a lazy page uses lands in the first load today; chain A repairs it (`packages/ui/package.json` stays untouched). When you use a part that no
   page used before, name it in the report with the bytes `pnpm kpi:k6` shows for it.
-- `DialogContent` of `@erp/ui` sits off centre in right-to-left: a dialog of yours takes the class `rtl:translate-x-1/2` as `views/settings/legal-entities.tsx` has it (said in the report; the shared part is not changed here).
+- `DialogContent` and `Switch` of `@erp/ui` are repaired for right-to-left (TUI01's commit 651779442 is in this branch): a dialog needs no `rtl:translate-x-1/2` of its own.
 - Main has the field type `legalEntity` (pull request 158). If main is in this branch by now, every screen of this track that lists field types has its entry for it, and the whole of `packages/server` is tested; if not, the report says so under `Open:` for the merge at closing.
 - **The `Verify:` line comes only from this step's own run**: its files are named after the step (`verify-<step id>.log`, `.done`), the `.done` file is deleted before the start and read only after
   the log ends with `verify: ok in ... s`. A scratch folder is shared with earlier steps and holds their old files (S03's first report quoted the run of the step before). Never copy a file from there into the tree unless you wrote it in this step. You wait for the end of verify yourself: when you end, it is killed.
@@ -88,6 +88,7 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
 - After a merge of main, before any run (orders 250, 255): `git diff <merged head> origin/main --stat`, and in every file that was in conflict no line of main is lost without a reason; `fingerprint` in `packages/server/test/isolation/world.ts` is main's, whole. `pnpm kpi:k1` is read by its last line or run with `--gate`.
 - From S06b: the money journey takes 13.4 to 14.9 of its 16 s and has nothing to give to other files.
 - For the report, under `Open:`: a new amount that is **saved** before `money.context` has answered is still stored in USD, because the form does not know that the input waits (`packages/blocks/src/blocks/form/`, TUI09).
+- For the report, under `Open:` (S07's review, read in the code, not reproduced, older than this track): when only the user changes within one tenant (another person signs in in a second tab), `clearClient` of `packages/runtime/src/data/cache.ts` does not run and the record entries of the person before can stay in the open tab until they are read again. The import entries of S07 are safe.
 
 ## Out of scope
 
