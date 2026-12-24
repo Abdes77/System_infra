@@ -28,12 +28,14 @@ Seen red once in this track and on nobody's list, cause unknown, for the ready r
 `packages/db/test/registry/sealed-path.test.ts` "5b" (S03, a run across midnight UTC) and
 `packages/db/test/isolation-probe.test.ts` "cannot be dropped because some objects depend on it"
 (S09). Both passed alone and in the next full run.
+`packages/server/test/inbox/widget/routes.test.ts` "answers 429 with retry-after past 10 new sessions an hour" (gate of S13): line 314, a fresh
+address got 429 instead of 200; green in the gate's second run and in the gate after the review. Red again: write down the line.
 
 KPIs: `pnpm kpi:k1` needs `--gate`: without it the exit code is 0 even when it is red. K1 over 240 s with 0 leaks is measured once more on a compacted database
 (`vacuumdb --full --analyze -d erp_test`); report both readings. K4 can miss by one or two
 requests. Report both kinds; raise no limit.
 
-**K6 and board order 407**: `e2e/perf/warm-start.spec.ts` is red on every run on main alone since 42dad6d6b, which this branch holds
-since the merge of 1a4435b2d (the device copy never gets its entry `config` after a reload). When it is the only red of K6 it is main's:
-no repair, no changed test, gate or limit, no rerun for it; record the navigation p95 and the shell size of that run with "order 407".
-Anything else red in K6 is this track's.
+**K6** (board orders 412 and 419, which correct order 407): recorded with `--gate`, as always. `e2e/perf/warm-start.spec.ts`, `e2e/device/warm-start.spec.ts`
+and `e2e/device/wipe.spec.ts` lines 267 and 285 are red only where the browser reports offline (`navigator.onLine` false), such as a network
+namespace with nothing but loopback; the keeper repairs that in the product. So run every browser suite in the container's normal network, where
+`navigator.onLine` was true on 24 December. Red there: check `navigator.onLine` first; true means that it is this track's finding.
