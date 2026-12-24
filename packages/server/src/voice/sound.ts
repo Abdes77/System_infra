@@ -4,14 +4,17 @@
 // has none.
 //
 // A length a header claims can be a lie. Compressed sound with more bytes than its claimed seconds
-// can hold is refused here; the rest shows when the provider measures the sound.
+// can hold is refused here, and a WAV counts at least as long as its bytes play; the rest shows when
+// the provider measures the sound. A file with two sound tracks is refused: which one is heard is
+// the provider's choice, and only one of them was measured.
 //
 // The parser works in memory without a pause, and some made-up files of the allowed size keep it
 // busy for several seconds. So it reads through `TurnBlob`, which lets the other requests of the
-// process run in between and ends the work after `MAX_WORK_MS` of its own time.
+// process run in between and ends the work after `MAX_READS` pieces (the same on every machine) or
+// `MAX_WORK_MS` of its own time.
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { fileTypeFromBuffer } from 'file-type';
-import { parseBlob } from 'music-metadata';
+import { type IFormat, parseBlob, TrackType } from 'music-metadata';
 import type { SoundType } from '../adapters/speech.ts';
 
 export const MAX_SOUND_BYTES = 1_500_000;
@@ -21,10 +24,17 @@ export const SOUND_GRACE_SECONDS = 1;
 /** 400 kbit/s: a browser records 32, the best MP3 has 320. */
 export const MAX_SOUND_BYTES_PER_SECOND = 50_000;
 
-/** The parser's own time; two minutes of sound take about a tenth of a second. */
-const MAX_WORK_MS = 2_000;
+/** The pieces a parser may read; two minutes of WebM as a browser records it are about 12,400. */
+const MAX_READS = 40_000;
+/** The parser's own time, for work without many reads; two minutes take about a tenth of a second. */
+const MAX_WORK_MS = 700;
+/**
+ * The fewest turns before the time counts. The clock also runs while a busy machine gives this process
+ * no processor; time that is gone after a few turns says something about the machine, not the file.
+ */
+const MIN_TURNS = 14;
 /** How long the parser works before the other requests get their turn. */
-const TURN_MS = 10;
+const TURN_MS = 5;
 
 /** `sound_kind`: no sound we take. `sound_long`: too many bytes or seconds. `sound_empty`: nothing to hear. */
 export type SoundErrorCode = 'sound_kind' | 'sound_long' | 'sound_empty';
@@ -60,17 +70,46 @@ export async function readSound(
 
   const contentType = await kindOf(bytes);
   if (!contentType) throw new SoundError('sound_kind');
-  const { hasAudio, hasVideo, duration } = await tracksOf(bytes);
-  if (!hasAudio || hasVideo) throw new SoundError('sound_kind');
+  const format = await formatOf(bytes, contentType);
+  const { hasAudio, hasVideo, duration, trackInfo } = format;
+  const sounds = trackInfo.filter((track) => track.type === TrackType.audio).length;
+  if (!hasAudio || hasVideo || sounds > 1) throw new SoundError('sound_kind');
   if (duration === undefined || !(duration > 0)) throw new SoundError('sound_empty');
-  if (duration > MAX_SOUND_SECONDS + SOUND_GRACE_SECONDS) throw new SoundError('sound_long');
 
-  const seconds = Math.ceil(duration);
-  // A WAV is not compressed: its bytes per second are as many as its format says.
-  if (contentType !== 'audio/wav' && bytes.length > seconds * MAX_SOUND_BYTES_PER_SECOND) {
+  // A WAV plays as long as its bytes last at the rate of its format, whatever else it says; one
+  // that names no rate is compressed inside and cannot be measured.
+  const wav = contentType === 'audio/wav';
+  const rate = wav ? plainRateOf(format) : 0;
+  if (wav && !(rate > 0)) throw new SoundError('sound_kind');
+  const plays = wav ? Math.max(duration, Math.floor(bytes.length / rate)) : duration;
+  if (plays > MAX_SOUND_SECONDS + SOUND_GRACE_SECONDS) throw new SoundError('sound_long');
+  const seconds = Math.ceil(plays);
+  if (!wav && bytes.length > seconds * MAX_SOUND_BYTES_PER_SECOND) {
     throw new SoundError('sound_kind');
   }
   return { contentType, seconds };
+}
+
+/** Our recorder's rate, 32 kbit/s: what an unheard sound of so many bytes most likely holds. */
+const RECORDED_BYTES_PER_SECOND = 4_000;
+
+/**
+ * The seconds to count for a sound the provider got and did not measure (it was cancelled or cut
+ * off on the way): `claimed`, or for compressed sound as many as its bytes hold at our recorder's
+ * rate. Else a header that says one second would make every such call cost one.
+ */
+export function unmeasuredSeconds(
+  sound: { contentType: SoundType; seconds: number },
+  bytes: number,
+): number {
+  if (sound.contentType === 'audio/wav') return sound.seconds;
+  const held = Math.min(Math.floor(bytes / RECORDED_BYTES_PER_SECOND), MAX_SOUND_SECONDS);
+  return Math.max(sound.seconds, held);
+}
+
+/** Bytes a second of a WAV by its format; 0 when the format does not say. */
+function plainRateOf({ sampleRate = 0, numberOfChannels = 0, bitsPerSample = 0 }: IFormat): number {
+  return (sampleRate * numberOfChannels * bitsPerSample) / 8;
 }
 
 async function kindOf(bytes: Uint8Array): Promise<SoundType | undefined> {
@@ -80,10 +119,10 @@ async function kindOf(bytes: Uint8Array): Promise<SoundType | undefined> {
   return Object.hasOwn(KINDS, name) ? KINDS[name] : undefined;
 }
 
-async function tracksOf(bytes: Uint8Array) {
+async function formatOf(bytes: Uint8Array, contentType: SoundType): Promise<IFormat> {
   const stop = new AbortController();
   try {
-    const { format } = await parseBlob(new TurnBlob(bytes, stop), {
+    const { format } = await parseBlob(new TurnBlob(bytes, contentType, stop), {
       duration: true,
       // A tag can be packed: by the parser's own limit 65 KB may unpack to 64 MB of memory.
       maxMemoryAllocation: MAX_SOUND_BYTES,
@@ -99,33 +138,59 @@ async function tracksOf(bytes: Uint8Array) {
 /** The bytes as the parser reads them, piece by piece: here it pauses, and here it is stopped. */
 class TurnBlob extends Blob {
   readonly #bytes: Uint8Array;
+  readonly #wav: boolean;
   readonly #stop: AbortController;
+  #reads = 0;
+  #turns = 0;
   #worked = 0;
   #since = performance.now();
 
-  constructor(bytes: Uint8Array, stop: AbortController) {
-    super([bytes as Uint8Array<ArrayBuffer>]);
+  constructor(bytes: Uint8Array, contentType: SoundType, stop: AbortController) {
+    super();
     this.#bytes = bytes;
+    this.#wav = contentType === 'audio/wav';
     this.#stop = stop;
   }
 
+  override get size(): number {
+    return this.#bytes.length;
+  }
+
+  /** The parser asks a piece for its bytes and for nothing else. */
   override slice(start = 0, end = this.size): Blob {
-    const piece = super.slice(start, end);
-    piece.arrayBuffer = async () => {
-      await this.#turn();
-      return new Uint8Array(this.#bytes.subarray(start, end)).buffer;
-    };
-    return piece;
+    return { arrayBuffer: () => this.#read(start, end) } as Blob;
+  }
+
+  async #read(start: number, end: number): Promise<ArrayBuffer> {
+    this.#reads += 1;
+    if (this.#reads > MAX_READS) this.#stop.abort();
+    // Not awaited when nothing is due: a recording is read in thousands of pieces.
+    if (performance.now() - this.#since >= TURN_MS) await this.#turn();
+    this.#stop.signal.throwIfAborted();
+    // A copy: `slice` of a Buffer, which base64 is read into, would give all of its memory.
+    const read = new Uint8Array(this.#bytes.subarray(start, end));
+    if (this.#wav) hideTag(read);
+    return read.buffer;
   }
 
   /** Only the time between two pauses counts: a busy server refuses nobody's sound. */
   async #turn(): Promise<void> {
-    const ran = performance.now() - this.#since;
-    if (ran < TURN_MS) return;
-    this.#worked += ran;
-    if (this.#worked > MAX_WORK_MS) this.#stop.abort();
+    this.#turns += 1;
+    this.#worked += performance.now() - this.#since;
+    if (this.#worked > MAX_WORK_MS && this.#turns >= MIN_TURNS) this.#stop.abort();
     this.#stop.signal.throwIfAborted();
     await nextTurn();
     this.#since = performance.now();
   }
+}
+
+/**
+ * Gives the head of an ID3 chunk (eight bytes) another name, so the parser passes over the chunk. A
+ * WAV may hold any number of them, each with its own allowance for unpacking: 800 in 400 KB took
+ * 300 MB. A tag says nothing about the kind or the length.
+ */
+function hideTag(head: Uint8Array): void {
+  if (head.length !== 8) return;
+  const name = String.fromCharCode(...head.subarray(0, 4));
+  if (name === 'id3 ' || name === 'ID3 ') head.set([0x6a, 0x75, 0x6e, 0x6b]); // "junk"
 }

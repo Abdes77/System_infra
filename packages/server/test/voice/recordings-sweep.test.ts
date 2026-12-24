@@ -1,26 +1,19 @@
 // The job `voice.recordings.sweep` (TAS3S05, Q46.77): what it takes and what it leaves, run twice and
 // twice at once, sounds that cannot be removed, its slice, both directions of a tenant restore, other
-// tenants and other kinds of files, and that it runs without the feature. Runs go through
-// `voiceRecordingsSweepRun` with the context a runner gives, and once through the queue.
+// tenants and other kinds of files. Runs go through `voiceRecordingsSweepRun` with the context a runner
+// gives; `recordings-sweep-job.test.ts` has the one through the queue.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { enqueueJob, jobByName } from '@erp/jobs';
-import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registeredSchedules } from '../../../jobs/src/registry.ts';
-import { registerServerJobs } from '../../src/index.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   RECORDINGS_SWEEP_SLICE,
   STRANDED_FILES,
   VOICE_RECORDINGS_SWEEP_JOB,
 } from '../../src/jobs/voice-recordings-sweep.ts';
-import { changeOf } from '../notifications/support.ts';
-import { overrideFeatures } from '../permissions/support.ts';
-import { asMigrator, freshTenant } from '../settings-module/fixtures.ts';
+import { asMigrator, freshTenant } from '../settings-module/rows.ts';
 import {
   auditOf,
   GONE,
@@ -31,11 +24,7 @@ import {
   WHOLE,
   whatIsLeft,
 } from './recordings-support.ts';
-import { seam } from './store-seam.ts';
-
-vi.mock('../../src/adapters/object-store.ts', async (original) =>
-  (await import('./store-seam.ts')).storeModule(await original()),
-);
+import { seam, throughSeam } from './store-seam.ts';
 
 const DAY = 24;
 const objects = mkdtempSync(join(tmpdir(), 'erp-voice-sweep-'));
@@ -47,14 +36,11 @@ const seed = (s: Seed = {}, tenantId = a) => seedRecording(tenantId, user, s);
 const left = (r: Recording, tenantId = a) => whatIsLeft(tenantId, r);
 const removed = () => seam.removed.map((ref) => ref.fileId);
 
-beforeAll(async () => {
-  resetJobs();
-  registerServerJobs();
-});
 beforeEach(async () => {
   vi.stubEnv('FILES_S3_BUCKET', '');
   vi.stubEnv('FILES_DIR', objects);
   seam.reset();
+  throughSeam();
   // Each case has tenants of its own, so a slice holds its rows only.
   [a, b] = await Promise.all([freshTenant(), freshTenant()]).then((t) => [
     t[0].tenantId,
@@ -65,10 +51,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
-afterAll(async () => {
-  await closeJobsHarness();
-  resetJobs();
-}, 30_000);
 
 describe('what is taken', () => {
   it('31 days goes and 29 stays; another tenant and other kinds of files are untouched', async () => {
@@ -342,31 +324,5 @@ describe('the slice', () => {
     seam.onRemove = () => Promise.reject(new Error('no'));
     expect(await sweep(a)).toBeUndefined();
     expect(await count()).toBe(400);
-  });
-});
-
-describe('as a job', () => {
-  it('is daily, on queue bulk, with feature core', () => {
-    expect(jobByName(VOICE_RECORDINGS_SWEEP_JOB)).toMatchObject({ queue: 'bulk', feature: 'core' });
-    const schedule = registeredSchedules().find((s) => s.name === VOICE_RECORDINGS_SWEEP_JOB);
-    expect(schedule).toMatchObject({ everySeconds: 86_400 });
-  });
-
-  it('runs with assistant.voice off, for its own tenant only', async () => {
-    await overrideFeatures(a, { core: true, 'assistant.voice': false });
-    const [mine, theirs] = [
-      await seed({ ageHours: 31 * DAY }),
-      await seed({ ageHours: 31 * DAY }, b),
-    ];
-    await commitChange(
-      getTenantDb(a),
-      changeOf((tx) => enqueueJob(tx, VOICE_RECORDINGS_SWEEP_JOB, {})),
-    );
-    const ran = await runJobsUntilIdle({ tenantIds: [a] });
-    expect(
-      ran.filter((r) => r.job === VOICE_RECORDINGS_SWEEP_JOB).map((r) => [r.tenantId, r.outcome]),
-    ).toEqual([[a, 'done']]);
-    expect(await left(mine)).toEqual(GONE);
-    expect(await left(theirs, b)).toEqual(WHOLE);
   });
 });

@@ -3182,7 +3182,7 @@
   "assistant": {
     "voice": {
       "keepRecordings": "Keep voice recordings",
-      "keepRecordingsHelp": "When this is on, voice recordings are kept for 30 days and then removed. Only the person who spoke can see and remove them. Restoring the workspace to an earlier moment switches this off. When this is off, no recording is kept.",
+      "keepRecordingsHelp": "When this is on, voice recordings are kept for 30 days and then removed from the app. Only the person who spoke can see and remove them. Administrators can see in the audit log who was recorded and when, but never the sound. A copy of a removed recording can stay in the backup for up to 30 more days. Restoring the workspace to an earlier moment switches this off. When this is off, no recording is kept.",
       "page": {
         "menu": "Voice",
         "title": "Voice",
@@ -3198,7 +3198,7 @@
         "saveFailed": "The change could not be saved.",
         "conflict": "Someone else changed this setting. You now see the newest value.",
         "recordings": "Your recordings",
-        "keepingOn": "This workspace keeps voice recordings for 30 days. Only you can see and remove yours. They cannot be played.",
+        "keepingOn": "This workspace keeps voice recordings for 30 days. Only you can see and remove yours. They cannot be played. Administrators can see that you were recorded and when, but never the sound.",
         "keepingOff": "This workspace keeps no voice recordings.",
         "keepingOffLeft": "This workspace keeps no new voice recordings. The ones below stay until their last day, unless you remove them.",
         "loading": "Loading your recordings…",
@@ -3211,7 +3211,7 @@
         "remove": "Remove",
         "removing": "Removing…",
         "removeTitle": "Remove this recording?",
-        "removeText": "The recording of {{when}} will be removed. This cannot be undone.",
+        "removeText": "The recording of {{when}} will be removed from the app. You cannot get it back. A copy can stay in the backup for up to 30 more days.",
         "removed": "The recording was removed.",
         "gone": "The recording is no longer there.",
         "removeFailed": "The recording could not be removed."

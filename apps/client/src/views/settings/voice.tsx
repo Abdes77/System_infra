@@ -235,6 +235,12 @@ function languageName(code: string, reader: string): string {
   }
 }
 
+/** A time as `format` writes it; a dash for one that is none, which would end the whole page. */
+function written(format: Intl.DateTimeFormat, time: string): string {
+  const at = new Date(time);
+  return Number.isNaN(at.getTime()) ? '–' : format.format(at);
+}
+
 type RecordingsNote =
   | { kind: 'removed' | 'gone' | 'removeFailed' }
   | { kind: 'more'; shown: number };
@@ -275,7 +281,7 @@ function Recordings() {
   const time = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'medium' });
   const day = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' });
   const length = new Intl.NumberFormat(lang, { style: 'unit', unit: 'second' });
-  const when = (r: Recording) => time.format(new Date(r.createdAt));
+  const when = (r: Recording) => written(time, r.createdAt);
 
   async function loadMore(): Promise<void> {
     if (listing.isFetchingNextPage) return;
@@ -389,9 +395,7 @@ function Recordings() {
                     {length.format(r.seconds)} · <bdi>{languageName(r.lang, lang)}</bdi>
                   </p>
                 </TableCell>
-                <TableCell className="whitespace-normal">
-                  {day.format(new Date(r.expiresAt))}
-                </TableCell>
+                <TableCell className="whitespace-normal">{written(day, r.expiresAt)}</TableCell>
                 <TableCell className="text-end">
                   <Button
                     type="button"

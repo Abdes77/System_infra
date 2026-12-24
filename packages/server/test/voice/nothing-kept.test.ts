@@ -10,7 +10,6 @@ import { inspect } from 'node:util';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { setSpeechForTests } from '../../src/adapters/speech.ts';
 import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { envelopeOf } from '../../src/middleware/report.ts';
 import { testApp } from '../../src/testing.ts';
@@ -18,7 +17,7 @@ import { sql } from '../auth/support.ts';
 import { formsOf, foundIn, type Needle, rootsOf } from '../connectors/needles.ts';
 import { captureOutput, otherSchemas, tenantRows } from '../connectors/sinks.ts';
 import { setLimits } from '../email/tenant-support.ts';
-import { changeOf } from '../notifications/support.ts';
+import { changeOf } from '../notifications/plain.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { base64, wav } from './support.ts';
@@ -125,7 +124,6 @@ beforeAll(async () => {
   await overrideFeatures(ws.tenantId, { 'assistant.voice': true });
   await setLimits(ws.tenantId, { 'voice.seconds_month': 1_000_000, 'limits.enforce': 1 });
   was = setQuotaUsage(quotaUsageCache({ read: async () => [] }));
-  setSpeechForTests(null);
   vi.stubEnv('AZURE_SPEECH_KEY', MARKERS.key);
   vi.stubEnv('AZURE_SPEECH_REGION', 'swedencentral');
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
@@ -202,7 +200,7 @@ describe('nothing of a sound or a text is kept', () => {
     for (const [what, answer] of failures) {
       sent.length = 0;
       provider = answer;
-      for (const res of [await call(bodyOf(SOUND)), await speak(SPOKEN)]) {
+      for (const res of await Promise.all([call(bodyOf(SOUND)), speak(SPOKEN)])) {
         expect([res.status, res.code], what).toEqual([503, 'AI_UNAVAILABLE']);
       }
       for (const host of ['.api.cognitive.', '.tts.speech.']) {
@@ -249,9 +247,10 @@ describe('nothing of a sound or a text is kept', () => {
       ['a body cut off in the sound', good.slice(0, 5000), 'BAD_REQUEST'],
       ['a body broken in the marker', good.replace(/(.{4100})/, `$1"${sound}`), 'BAD_REQUEST'],
     ];
-    for (const [what, body, code] of refused) {
-      expect((await call(body)).code, what).toBe(code);
-    }
+    const codes = await Promise.all(
+      refused.map(async ([what, body]) => [what, (await call(body)).code]),
+    );
+    expect(codes).toEqual(refused.map(([what, , code]) => [what, code]));
     const { spoken } = MARKERS;
     const notSpoken: [string, string, string][] = [
       ['a language that is none', speakBody(spoken, { lang: spoken.slice(0, 35) }), 'VALIDATION'],
@@ -261,9 +260,10 @@ describe('nothing of a sound or a text is kept', () => {
       ['a body cut off in the text', SPOKEN.slice(0, -10), 'BAD_REQUEST'],
       ['a body broken after the marker', SPOKEN.replace(' now', '" now'), 'BAD_REQUEST'],
     ];
-    for (const [what, body, code] of notSpoken) {
-      expect((await speak(body)).code, what).toBe(code);
-    }
+    const spokenCodes = await Promise.all(
+      notSpoken.map(async ([what, body]) => [what, (await speak(body)).code]),
+    );
+    expect(spokenCodes).toEqual(notSpoken.map(([what, , code]) => [what, code]));
     expect(sent).toEqual([]);
   });
 

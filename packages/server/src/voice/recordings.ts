@@ -8,13 +8,16 @@
 // at, no sound is stored without a row that leads the sweep (`../jobs/voice-recordings-sweep.ts`) to
 // it. `uploading` says "perhaps not whole": it is listed for nobody and swept after an hour.
 //
-// The text heard is never stored, and no log line holds more than a code.
+// The text heard is never stored, and no log line holds more than a code. The workspace's
+// administrators see in the audit log that somebody was recorded (who, when, kept or removed), and
+// nothing about the sound: not its length, its size or its language (TAS3S08).
 import { commitChange, type OutboxEvent, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
 import { ObjectStoreError, objectStore } from '../adapters/object-store.ts';
 import { SOUND_EXTENSIONS } from '../adapters/sound-extensions.ts';
 import type { SoundType } from '../adapters/speech.ts';
+import { isMember } from '../auth/index.ts';
 import { quotaRefusal, STORAGE_BYTES } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { isUuid, type OutputPosition } from '../print/outputs.ts';
@@ -42,7 +45,7 @@ export interface SpokenSound {
   lang: string;
 }
 
-type NotKeptCode = 'no_store' | 'quota' | 'late' | 'gone';
+type NotKeptCode = 'no_member' | 'no_store' | 'quota' | 'late' | 'gone';
 
 /** Why a sound was not kept: the code and nothing else. */
 class NotKept extends Error {
@@ -105,6 +108,9 @@ const codeOf = (error: unknown): string =>
 /** The rows, then the sound, then `clean`; `limit` is asked before each step and each commit. */
 async function store(ctx: TenantContext, sound: SpokenSound, limit: Limit): Promise<boolean> {
   if (!(await keepsRecordings(ctx))) return false;
+  // Listening takes up to 20 s: whoever was removed from the workspace meanwhile could neither see
+  // nor remove the recording.
+  if (!(await isMember(ctx.tenant.id, ctx.user.id, ctx.auth))) throw new NotKept('no_member');
   const objects = objectStore();
   if (!objects) throw new NotKept('no_store');
   const { audio, contentType } = sound;
@@ -136,12 +142,7 @@ async function store(ctx: TenantContext, sound: SpokenSound, limit: Limit): Prom
         [tx.tenantId, id, ctx.user.id, fileId, sound.seconds, sound.lang],
       );
     },
-    audit: () => ({
-      id,
-      seconds: sound.seconds,
-      language: sound.lang,
-      bytes: audio.byteLength,
-    }),
+    audit: () => ({ id }),
   });
 
   limit.check();

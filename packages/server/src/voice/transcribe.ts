@@ -5,17 +5,25 @@
 // one exception is the sound of a workspace that keeps recordings (`recordings.ts`, Q46.77). An
 // error thrown here holds a path and a code only.
 import { decodeBase64Strict, ValidationError } from '@erp/db';
-import { speechAdapter } from '../adapters/speech.ts';
+import { SpeechUnavailableError, speechAdapter } from '../adapters/speech.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { readUserSettings } from '../notifications/prefs.ts';
 import { pickText } from '../notifications/render.ts';
 import { countVoice, fillVoiceDay, measuredSeconds } from './limits.ts';
 import { keepRecording } from './recordings.ts';
-import { MAX_SOUND_SECONDS, readSound, SOUND_GRACE_SECONDS, SoundError } from './sound.ts';
+import {
+  MAX_SOUND_SECONDS,
+  readSound,
+  SOUND_GRACE_SECONDS,
+  SoundError,
+  unmeasuredSeconds,
+} from './sound.ts';
 import { type Voice, voiceOf } from './voices.ts';
 
 const MAX_PHRASES = 50;
 const MAX_PHRASE_CHARACTERS = 60;
+/** More than anybody says in two minutes (about 3,000 characters): an answer that is no transcript. */
+const MAX_HEARD_CHARACTERS = 10_000;
 
 export interface Heard {
   text: string;
@@ -46,13 +54,22 @@ export async function transcribe(
   const voice = await languageOf(ctx, input.lang);
   const at = await countVoice(ctx, sound.seconds);
 
-  const heard = await speechAdapter().transcribe({
-    audio,
-    contentType: sound.contentType,
-    locales: [voice.locale],
-    phrases: phrasesOf(ctx, voice.language),
-    ...(signal ? { signal } : {}),
-  });
+  const heard = await speechAdapter()
+    .transcribe({
+      audio,
+      contentType: sound.contentType,
+      locales: [voice.locale],
+      phrases: phrasesOf(ctx, voice.language),
+      ...(signal ? { signal } : {}),
+    })
+    .catch(async (error: unknown) => {
+      // Cancelled or cut off after it was sent: the provider may have heard all of it, and nobody
+      // will say how long it was.
+      if (mayHaveHeard(error)) {
+        await fillVoiceDay(ctx, unmeasuredSeconds(sound, audio.length) - sound.seconds, at);
+      }
+      throw error;
+    });
 
   // A header can claim less than the sound holds; what the provider measured counts then.
   const seconds = Math.max(sound.seconds, measuredSeconds(heard.seconds));
@@ -60,6 +77,9 @@ export async function transcribe(
   ctx.usage?.add('voice_seconds', seconds);
   await fillVoiceDay(ctx, seconds - sound.seconds, at);
   if (seconds > MAX_SOUND_SECONDS + SOUND_GRACE_SECONDS) throw refusal('audio', 'sound_long');
+  if (heard.text.length > MAX_HEARD_CHARACTERS) {
+    throw new SpeechUnavailableError('provider', 'bad_answer');
+  }
   if (heard.text.trim() === '') throw refusal('audio', 'sound_empty');
 
   const [lang = voice.language] = (heard.locale ?? voice.locale).toLowerCase().split('-', 1);
@@ -67,6 +87,12 @@ export async function transcribe(
   const kept = await keepRecording(ctx, { audio, contentType, seconds, lang });
   return { text: heard.text, lang, seconds, kept };
 }
+
+/** Whether the provider got the sound: it did not refuse it with a status of its own. */
+const mayHaveHeard = (error: unknown): boolean =>
+  error instanceof SpeechUnavailableError &&
+  error.reason === 'provider' &&
+  typeof error.detail !== 'number';
 
 /** The language named, else the member's own, else English. An unknown one is refused if named. */
 export async function languageOf(ctx: TenantContext, lang: string | undefined): Promise<Voice> {

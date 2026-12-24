@@ -10,7 +10,7 @@ import {
   voiceRecordingsSweepRun,
 } from '../../src/jobs/voice-recordings-sweep.ts';
 import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from '../../src/voice/settings.ts';
-import { asMigrator } from '../settings-module/fixtures.ts';
+import { asMigrator } from '../settings-module/rows.ts';
 import { wav } from './support.ts';
 
 /** The workspace's own switch, as `settings.module.set` stores it. */

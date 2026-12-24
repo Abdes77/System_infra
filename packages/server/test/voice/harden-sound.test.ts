@@ -1,0 +1,459 @@
+// Sound as a weapon (TAS3S08): files cut and damaged at random, elements without end, tags that unpack
+// to more than they are, headers that lie, two tracks and two kinds in one file. Each ends quickly with
+// a named code or as a sound of at most 121 seconds. An unhandled rejection fails the run by itself.
+//   - With `ERP_VOICE_FUZZ=1`: 300 rounds of damage for each fixture.
+//   - Without it (`pnpm verify`): 4.
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { deflateSync } from 'node:zlib';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  MAX_SOUND_BYTES,
+  MAX_SOUND_SECONDS,
+  readSound,
+  SOUND_GRACE_SECONDS,
+  SoundError,
+  unmeasuredSeconds,
+} from '../../src/voice/sound.ts';
+import {
+  cat,
+  element,
+  fixture,
+  PICTURE_TRACK,
+  pad,
+  SOUND_TRACK,
+  text,
+  uint32,
+  wav,
+  webm,
+} from './support.ts';
+
+const FIXTURES = [
+  'beep.webm',
+  'beep.ogg',
+  'beep.mp4',
+  'beep-aac.mp4',
+  'beep.mp3',
+  'beep.wav',
+] as const;
+const ROUNDS = process.env.ERP_VOICE_FUZZ === '1' ? 300 : 4;
+const CUTS = 50;
+const DAMAGED_BYTES = 500;
+const SEED = 0x7a5308;
+/** The work one file may take: measured in processor time, so a busy machine fails no case. */
+const MAX_WORK_MS = 1_000;
+
+/** What became of a sound: its kind and seconds, or its code. Anything else fails. */
+async function outcome(bytes: Uint8Array): Promise<string> {
+  try {
+    const { contentType, seconds } = await readSound(bytes);
+    expect(Number.isInteger(seconds)).toBe(true);
+    expect(seconds).toBeGreaterThanOrEqual(1);
+    expect(seconds).toBeLessThanOrEqual(MAX_SOUND_SECONDS + SOUND_GRACE_SECONDS);
+    return `${contentType} ${seconds}`;
+  } catch (error) {
+    expect(error).toBeInstanceOf(SoundError);
+    const { code } = error as SoundError;
+    expect(['sound_kind', 'sound_long', 'sound_empty']).toContain(code);
+    return code;
+  }
+}
+
+/** The same numbers in every run (mulberry32). */
+function numbers(seed: number): (below: number) => number {
+  let state = seed;
+  return (below) => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % below;
+  };
+}
+
+describe('damaged at random', () => {
+  it.each(FIXTURES)(`%s cut at ${CUTS} places`, async (name) => {
+    const whole = fixture(name);
+    const next = numbers(SEED);
+    const seen = new Set<string>();
+    for (let i = 0; i < CUTS; i++) seen.add(await outcome(whole.slice(0, next(whole.length))));
+    expect(seen.size).toBeGreaterThan(0);
+  });
+
+  it.each(FIXTURES)(
+    `%s with ${DAMAGED_BYTES} bytes changed, ${ROUNDS} rounds`,
+    async (name) => {
+      const next = numbers(SEED);
+      for (let round = 0; round < ROUNDS; round++) {
+        const bytes = fixture(name);
+        // Every second round leaves the first bytes, so that the kind is still found.
+        const from = round % 2 ? 0 : 64;
+        for (let i = 0; i < DAMAGED_BYTES; i++) {
+          bytes[from + next(bytes.length - from)] = next(256);
+        }
+        await outcome(bytes);
+        // A few changed bytes get further into the parser than many.
+        const nearly = fixture(name);
+        for (let i = 0; i < 5; i++) nearly[next(400)] = next(256);
+        await outcome(nearly);
+      }
+    },
+    120_000,
+  );
+});
+
+// ---------- files made to cost ----------
+
+const ascii = (id: string): number[] => [...text(id)];
+const little = (n: number): number[] => uint32(n).reverse();
+/** `n` copies one after another. */
+function times(n: number, unit: Uint8Array): Uint8Array {
+  const out = new Uint8Array(n * unit.length);
+  for (let i = 0; i < n; i++) out.set(unit, i * unit.length);
+  return out;
+}
+const box = (type: string, ...content: Uint8Array[]): Uint8Array => {
+  const body = cat(...content);
+  return cat(uint32(body.length + 8), ascii(type), body);
+};
+const FTYP = box('ftyp', text('isom'), new Uint8Array(4), text('isom'));
+/** The size of an ID3 tag: seven bits a byte. */
+const synchsafe = (n: number) => [(n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127];
+const id3 = (...frames: Uint8Array[]) => {
+  const body = cat(...frames);
+  return cat(text('ID3'), [3, 0, 0], synchsafe(body.length), body);
+};
+const frame = (id: string, body: Uint8Array) => cat(ascii(id), uint32(body.length), [0, 0], body);
+/** An ID3 tag whose one text unpacks to `size` bytes. */
+function packedTag(size: number): Uint8Array {
+  const packed = new Uint8Array(deflateSync(new Uint8Array(size).fill(0x61), { level: 9 }));
+  const body = cat(uint32(size), packed);
+  return id3(cat(ascii('TXXX'), uint32(body.length), [0, 0x80], body));
+}
+const chunk = (id: string, body: Uint8Array) =>
+  cat(ascii(id), little(body.length), body, new Uint8Array(body.length % 2));
+const FMT = wav(0).slice(12, 36);
+const riff = (...chunks: Uint8Array[]) => {
+  const body = cat(...chunks);
+  return cat(ascii('RIFF'), little(body.length + 4), ascii('WAVE'), body);
+};
+const DATA = chunk('data', new Uint8Array(8000).fill(128));
+/** The head of a WebM up to its first cluster, and an element that says it has no end. */
+const HEAD = webm({ seconds: 0, blockBytes: 0 });
+const endless = (id: number[]) => [...id, 0x01, 255, 255, 255, 255, 255, 255, 255];
+const NESTED = 180_000;
+
+const COSTLY: [string, () => Uint8Array, string][] = [
+  ['WebM: empty elements', () => pad(HEAD, MAX_SOUND_BYTES, [0xec, 0x80]), 'sound_kind'],
+  [
+    'WebM: clusters without an end in one another',
+    () => pad(HEAD, MAX_SOUND_BYTES, endless([0x1f, 0x43, 0xb6, 0x75])),
+    'sound_kind',
+  ],
+  [
+    'WebM: tags without an end in one another',
+    () => pad(cat(HEAD, endless([0x12, 0x54, 0xc3, 0x67])), MAX_SOUND_BYTES, endless([0x67, 0xc8])),
+    'sound_empty',
+  ],
+  [
+    'WebM: a track of 2^56 bytes',
+    () => cat(HEAD.slice(0, 24), endless([0x16, 0x54, 0xae, 0x6b]), endless([0xae]), SOUND_TRACK),
+    'sound_kind',
+  ],
+  [
+    'MP4: boxes in one another',
+    () =>
+      cat(
+        FTYP,
+        ...Array.from({ length: NESTED / 1000 }, (_, k) =>
+          cat(
+            ...Array.from({ length: 1000 }, (_, i) =>
+              cat(uint32((NESTED - k * 1000 - i) * 8), ascii('moov')),
+            ),
+          ),
+        ),
+      ),
+    'sound_kind',
+  ],
+  ['MP4: empty boxes', () => cat(FTYP, times(NESTED, box('free'))), 'sound_kind'],
+  ['MP4: empty tracks', () => cat(FTYP, box('moov', times(NESTED, box('trak')))), 'sound_kind'],
+  [
+    'MP4: a box of 2^53 bytes',
+    () => cat(FTYP, uint32(1), ascii('moov'), [0, 31, 255, 255, 255, 255, 255, 255], DATA),
+    'sound_kind',
+  ],
+  [
+    'MP3: 1.5 MB that look like the start of a frame',
+    () => pad(fixture('beep.mp3').slice(0, 400), MAX_SOUND_BYTES, [0xff]),
+    'sound_kind',
+  ],
+  [
+    'MP3: a tag of 1.3 MB with 110,000 texts',
+    () => cat(id3(times(110_000, frame('TIT2', new Uint8Array([0, 65])))), fixture('beep.mp3')),
+    'sound_kind',
+  ],
+  [
+    'MP3: a tag that says 256 MB',
+    () => cat(text('ID3'), [3, 0, 0, 127, 127, 127, 127], fixture('beep.mp3')),
+    'sound_kind',
+  ],
+  [
+    'MP3: 800 tags that unpack to 1.4 MB each',
+    () => cat(times(800, packedTag(1_400_000)), fixture('beep.mp3')),
+    'sound_kind',
+  ],
+  [
+    'WAV: 175,000 empty chunks',
+    () => riff(FMT, times(175_000, chunk('abcd', new Uint8Array(0))), DATA),
+    'sound_kind',
+  ],
+  [
+    'WAV: 110,000 texts',
+    () =>
+      riff(
+        FMT,
+        times(100, chunk('LIST', cat(ascii('INFO'), times(1100, chunk('IART', text('a')))))),
+        DATA,
+      ),
+    'sound_kind',
+  ],
+];
+
+/** Runs `work` and answers its processor time and how much memory it held at once, in MB. */
+async function measured<T>(work: () => Promise<T>) {
+  const held = () => {
+    const { external, heapUsed } = process.memoryUsage();
+    return (external + heapUsed) / 1e6;
+  };
+  const before = held();
+  let most = before;
+  let done = false;
+  const cpu = process.threadCpuUsage();
+  const running = work().finally(() => {
+    done = true;
+  });
+  while (!done) {
+    await nextTurn();
+    most = Math.max(most, held());
+  }
+  const { user } = process.threadCpuUsage(cpu);
+  return { result: await running, ms: user / 1000, mb: most - before };
+}
+
+describe('files made to cost', () => {
+  it.each(COSTLY)(
+    '%s',
+    async (_name, make, code) => {
+      const bytes = make();
+      expect(bytes.length).toBeLessThanOrEqual(MAX_SOUND_BYTES);
+      // Every piece anybody reads is cut from the bytes.
+      let read = 0;
+      bytes.subarray = (start = 0, end = bytes.length) => {
+        read += end - start;
+        return Uint8Array.prototype.subarray.call(bytes, start, end) as Uint8Array<ArrayBuffer>;
+      };
+      const { result, ms } = await measured(() => outcome(bytes));
+      expect(result).toBe(code);
+      expect(ms).toBeLessThan(MAX_WORK_MS);
+      // The file is not read again and again.
+      expect(read).toBeLessThan(2 * MAX_SOUND_BYTES);
+    },
+    30_000,
+  );
+
+  it('a WAV with 800 small packed tags unpacks none of them (F-TAS3-3)', async () => {
+    const bytes = riff(FMT, times(800, chunk('id3 ', packedTag(500_000))), DATA);
+    expect(bytes.length).toBeLessThan(600_000);
+    let opened = 0;
+    class Counting extends DecompressionStream {
+      constructor(format: CompressionFormat) {
+        super(format);
+        opened += 1;
+      }
+    }
+    vi.stubGlobal('DecompressionStream', Counting);
+    try {
+      const { result, ms, mb } = await measured(() => outcome(bytes));
+      // The tags are counted like sound: a WAV of so many bytes plays that long.
+      expect(result).toBe(`audio/wav ${Math.floor(bytes.length / 8000)}`);
+      expect(opened).toBe(0);
+      expect(ms).toBeLessThan(MAX_WORK_MS);
+      expect(mb).toBeLessThan(60);
+      // Live: the one tag of an MP3 is unpacked, and the same count sees it.
+      expect(await outcome(cat(packedTag(500_000), fixture('beep.mp3')))).toBe('audio/mpeg 2');
+      expect(opened).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('recordings read beside costly files are all taken', async () => {
+    const recording = webm({ seconds: 60, blockBytes: 80 });
+    const costly = pad(HEAD, MAX_SOUND_BYTES, [0xec, 0x80]);
+    const all = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => outcome(i % 4 ? recording : costly)),
+    );
+    expect(all).toEqual(
+      Array.from({ length: 8 }, (_, i) => (i % 4 ? 'audio/webm 60' : 'sound_kind')),
+    );
+  }, 30_000);
+});
+
+// ---------- headers that lie ----------
+
+/** A WAV with these fields of its format, `fact` samples and `bytes` of sound. */
+function wavOf(
+  o: { format?: number; rate?: number; align?: number; bits?: number; fact?: number },
+  bytes: number,
+): Uint8Array {
+  const { format = 1, rate = 8000, align = 1, bits = 8, fact } = o;
+  const head = cat(
+    little(format | (1 << 16)),
+    little(rate),
+    little(rate),
+    little(align | (bits << 16)),
+  );
+  return riff(
+    chunk('fmt ', head),
+    ...(fact === undefined ? [] : [chunk('fact', cat(little(fact)))]),
+    chunk('data', new Uint8Array(bytes).fill(128)),
+  );
+}
+
+describe('a length that lies', () => {
+  it('a WAV counts as long as its bytes play, whatever its header says', async () => {
+    for (const lie of [{}, { fact: 100 }, { align: 60_000 }, { fact: 1, align: 60_000 }]) {
+      expect(await outcome(wavOf(lie, 400_000)), JSON.stringify(lie)).toBe('audio/wav 50');
+      expect(await outcome(wavOf(lie, 1_000_000)), JSON.stringify(lie)).toBe('sound_long');
+    }
+    // The other way round it is believed: it costs only the one who says so.
+    expect(await outcome(wavOf({ fact: 800_000 }, 8000))).toBe('audio/wav 100');
+    expect(await outcome(wavOf({ fact: 8_000_000 }, 8000))).toBe('sound_long');
+    // ADPCM has four bits a sample.
+    expect(await outcome(wavOf({ format: 0x11, bits: 4, align: 256, fact: 100 }, 400_000))).toBe(
+      'audio/wav 100',
+    );
+  });
+
+  it('a WAV that holds compressed sound cannot be measured', async () => {
+    // GSM and MP3: no bits per sample.
+    for (const format of [0x31, 0x55]) {
+      expect(await outcome(wavOf({ format, bits: 0, fact: 100 }, 40_000))).toBe('sound_kind');
+    }
+  });
+
+  it('a WAV whose header says 4 GB, or nothing, has the sound it has', async () => {
+    for (const size of [0xffffffff, 0x7fffffff]) {
+      const bytes = wav(3);
+      const view = new DataView(bytes.buffer);
+      view.setUint32(4, size, true);
+      view.setUint32(40, size, true);
+      expect(await outcome(bytes), String(size)).toBe('audio/wav 3');
+    }
+    const empty = wav(3);
+    new DataView(empty.buffer).setUint32(40, 0, true);
+    expect(await outcome(empty)).toBe('sound_empty');
+  });
+
+  it('a WebM: hours are refused, a second for many bytes too', async () => {
+    const claims = (seconds: number, holds = 1) =>
+      outcome(webm({ seconds: holds, blockBytes: 60, claims: seconds }));
+    expect(await claims(7200)).toBe('sound_long');
+    expect(await claims(1, 30)).toBe('sound_kind');
+    for (const none of [0, -5, 1e300, Number.NaN, Number.POSITIVE_INFINITY]) {
+      // Such a header says nothing; whatever comes of it, no length below a second.
+      expect(await claims(none)).toMatch(/^(audio\/webm 1|sound_empty|sound_kind)$/);
+    }
+  });
+
+  it('a sound nobody measured counts what its bytes hold at 32 kbit/s, at most two minutes', () => {
+    const compressed = { contentType: 'audio/webm', seconds: 1 } as const;
+    expect(unmeasuredSeconds(compressed, 3_000)).toBe(1);
+    expect(unmeasuredSeconds(compressed, 48_000)).toBe(12);
+    expect(unmeasuredSeconds(compressed, MAX_SOUND_BYTES)).toBe(120);
+    // Our recorder's own sound costs its own seconds.
+    expect(unmeasuredSeconds({ contentType: 'audio/mp4', seconds: 60 }, 240_000)).toBe(60);
+    expect(unmeasuredSeconds({ contentType: 'audio/wav', seconds: 3 }, 1_000_000)).toBe(3);
+  });
+});
+
+// ---------- more in it than one sound ----------
+
+/** An MP4 whose movie has its track twice, the second one of `kind`. */
+function twoTracks(kind: string): Uint8Array {
+  const whole = Buffer.from(fixture('beep-aac.mp4'));
+  const track = whole.indexOf('trak') - 4;
+  const end = track + whole.readUInt32BE(track);
+  const movie = whole.indexOf('moov') - 4;
+  const second = Buffer.from(whole.subarray(track, end));
+  second.write(kind, second.indexOf('soun'), 'latin1');
+  // Its own number, behind the two dates of the track's header.
+  second.writeUInt32BE(9, second.indexOf('tkhd') + 16);
+  const out = Buffer.concat([whole.subarray(0, end), second, whole.subarray(end)]);
+  out.writeUInt32BE(whole.readUInt32BE(movie) + second.length, movie);
+  return new Uint8Array(out);
+}
+
+/** An OGG of two streams side by side: the same sound under another number. */
+function twoStreams(): Uint8Array {
+  const whole = Buffer.from(fixture('beep.ogg'));
+  const starts: number[] = [];
+  for (let at = whole.indexOf('OggS'); at >= 0; at = whole.indexOf('OggS', at + 4)) starts.push(at);
+  const pages = starts.map((at, i) => whole.subarray(at, starts[i + 1]));
+  const other = pages.map((page) => {
+    const copy = Buffer.from(page);
+    copy.writeUInt32LE(4242, 14);
+    return copy;
+  });
+  const [first, ...rest] = pages as [Buffer, ...Buffer[]];
+  const [otherFirst, ...otherRest] = other as [Buffer, ...Buffer[]];
+  return new Uint8Array(Buffer.concat([first, otherFirst, ...rest, ...otherRest]));
+}
+
+describe('more in it than one sound', () => {
+  it('two sound tracks: refused, for only one was measured', async () => {
+    const second = SOUND_TRACK.slice();
+    second.set([2], second.indexOf(0xd7) + 5);
+    const both = webm({ seconds: 2, blockBytes: 80, claims: 2, tracks: [SOUND_TRACK, second] });
+    expect(await outcome(both)).toBe('sound_kind');
+    expect(await outcome(twoTracks('soun'))).toBe('sound_kind');
+    expect(await outcome(twoStreams())).toBe('sound_kind');
+    // One recording after another in one file.
+    expect(await outcome(cat(fixture('beep.webm'), fixture('beep.webm')))).toBe('sound_kind');
+  });
+
+  it('a hidden picture: refused, wherever the track stands', async () => {
+    for (const tracks of [
+      [SOUND_TRACK, PICTURE_TRACK],
+      [PICTURE_TRACK, SOUND_TRACK],
+    ]) {
+      expect(await outcome(webm({ seconds: 2, blockBytes: 80, tracks }))).toBe('sound_kind');
+    }
+    expect(await outcome(twoTracks('vide'))).toBe('sound_kind');
+  });
+
+  it('two kinds at once: the kind and the length are those of one and the same reading', async () => {
+    const [webmSound, mp3, sound] = ['beep.webm', 'beep.mp3', 'beep.wav'].map((n) =>
+      fixture(n),
+    ) as [Uint8Array, Uint8Array, Uint8Array];
+    expect(await outcome(cat(webmSound, mp3))).toBe('audio/webm 2');
+    expect(await outcome(cat(mp3, webmSound))).toBe('audio/mpeg 2');
+    // The second WAV is only more bytes, and they count.
+    expect(await outcome(cat(sound, sound))).toBe('audio/wav 3');
+    const title = id3(frame('TIT2', text('\0<script>alert(1)</script>')));
+    expect(await outcome(cat(title, mp3))).toBe('audio/mpeg 2');
+    expect(await outcome(cat(title, sound))).toBe('audio/wav 2');
+    for (const other of [
+      '%PDF-1.7\n',
+      'PK\u0003\u0004',
+      'GIF89a',
+      '<!doctype html>',
+      '#!/bin/sh\n',
+    ]) {
+      expect(await outcome(cat(text(other), mp3)), other).toBe('sound_kind');
+    }
+  });
+
+  it('a WebM whose empty track stands beside nothing else', async () => {
+    const nothing = webm({ seconds: 1, blockBytes: 60, claims: 1, tracks: [element([0xae])] });
+    expect(await outcome(nothing)).toBe('sound_kind');
+  });
+});

@@ -49,6 +49,10 @@ export const voice = {
   recordingList: impl.voice.recordingList.handler(({ input, context, errors }) =>
     voiced(context, errors, async (ctx) => {
       const after = input?.cursor === undefined ? null : decodeCursor(input.cursor);
+      // The database has no year 0: a made-up cursor is refused here, not an error of ours.
+      if (after?.at.startsWith('0000')) {
+        throw new ValidationError([{ path: 'cursor', code: 'invalid_cursor' }]);
+      }
       const page = await listRecordings(ctx, { limit: input?.limit ?? 50, after });
       return {
         recordings: page.recordings,

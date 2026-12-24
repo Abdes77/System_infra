@@ -12,18 +12,18 @@ import {
   SOUND_GRACE_SECONDS,
   SoundError,
 } from '../../src/voice/sound.ts';
-import { fixture, wav } from './support.ts';
-
-const text = (s: string): Uint8Array => new TextEncoder().encode(s);
-const cat = (...parts: (Uint8Array | number[])[]): Uint8Array =>
-  new Uint8Array(Buffer.concat(parts.map((p) => Uint8Array.from(p))));
-/** `head` made `size` bytes long by repeating `unit` after it, zeros at the very end. */
-function pad(head: Uint8Array, size: number, unit: number[] = [0]): Uint8Array {
-  const out = new Uint8Array(size);
-  out.set(head);
-  for (let at = head.length; at + unit.length <= size; at += unit.length) out.set(unit, at);
-  return out;
-}
+import {
+  cat,
+  element,
+  fixture,
+  PICTURE_TRACK,
+  pad,
+  SOUND_TRACK,
+  text,
+  uint32,
+  wav,
+  webm,
+} from './support.ts';
 
 /** The code `readSound` refuses the bytes with; a sound that is taken fails the test. */
 async function refusal(bytes: Uint8Array): Promise<string> {
@@ -33,68 +33,6 @@ async function refusal(bytes: Uint8Array): Promise<string> {
   );
   expect(error).toBeInstanceOf(SoundError);
   return (error as SoundError).code;
-}
-
-// ---------- sounds made here ----------
-
-const uint32 = (n: number): number[] => [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255];
-const float64 = (n: number): Uint8Array => {
-  const out = new Uint8Array(8);
-  new DataView(out.buffer).setFloat64(0, n);
-  return out;
-};
-/** An element of a WebM: its id, its size in four bytes, its content. */
-function element(id: number[], ...content: (Uint8Array | number[])[]): Uint8Array {
-  const body = cat(...content);
-  return cat(id, uint32(0x10000000 | body.length), body);
-}
-const SOUND_TRACK = element(
-  [0xae],
-  element([0xd7], [1]),
-  element([0x73, 0xc5], [1]),
-  element([0x83], [2]),
-  element([0x86], text('A_OPUS')),
-  element([0xe1], element([0xb5], float64(48_000)), element([0x9f], [1])),
-);
-const PICTURE_TRACK = element(
-  [0xae],
-  element([0xd7], [2]),
-  element([0x73, 0xc5], [2]),
-  element([0x83], [1]),
-  element([0x86], text('V_VP8')),
-  element([0xe0], element([0xb0], [64]), element([0xba], [64])),
-);
-/**
- * A WebM as a browser records it: a segment of unknown size, a block of `blockBytes` for every
- * 20 ms. Without `claims` (seconds) its header names no length, as Chromium's.
- */
-function webm(o: {
-  seconds: number;
-  blockBytes: number;
-  claims?: number;
-  tracks?: Uint8Array[];
-}): Uint8Array {
-  const clusters: Uint8Array[] = [];
-  for (let second = 0; second < o.seconds; second++) {
-    const blocks = Array.from({ length: 50 }, (_, i) => {
-      const at = i * 20;
-      return element([0xa3], [0x81, at >> 8, at & 255, 0x80], new Uint8Array(o.blockBytes));
-    });
-    clusters.push(
-      element([0x1f, 0x43, 0xb6, 0x75], element([0xe7], uint32(second * 1000)), ...blocks),
-    );
-  }
-  return cat(
-    element([0x1a, 0x45, 0xdf, 0xa3], element([0x42, 0x82], text('webm'))),
-    [0x18, 0x53, 0x80, 0x67, 0x01, 255, 255, 255, 255, 255, 255, 255],
-    element(
-      [0x15, 0x49, 0xa9, 0x66],
-      element([0x2a, 0xd7, 0xb1], uint32(1_000_000)),
-      ...(o.claims === undefined ? [] : [element([0x44, 0x89], float64(o.claims * 1000))]),
-    ),
-    element([0x16, 0x54, 0xae, 0x6b], ...(o.tracks ?? [SOUND_TRACK])),
-    ...clusters,
-  );
 }
 
 // ---------- the tests ----------

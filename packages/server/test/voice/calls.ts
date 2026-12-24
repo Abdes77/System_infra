@@ -1,11 +1,12 @@
 // Calls of `voice.*` through the app, for the tests of listening and speaking (TAS3S03b, TAS3S04):
 // sending one, what it used, the seconds stored for a person's day and the month's sum.
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
+import { heldConn } from '../../../db/test/held-conn.ts';
+import * as speech from '../../src/adapters/speech.ts';
 import { createSupportSession } from '../../src/auth/index.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { testApp } from '../../src/testing.ts';
-import { sql } from '../auth/support.ts';
-import { redeemedSupportHandoff } from '../notifications/support.ts';
+import { redeemedSupportHandoff } from '../notifications/plain.ts';
 import type { Member, Workspace } from '../procedures/support.ts';
 
 export interface Refusal {
@@ -50,6 +51,16 @@ export async function sendVoice<T>(
   return { status: res.status, data: ((await res.json()) as { json: T }).json };
 }
 
+/** Has the server use this provider until the mocks are restored. */
+export const withProvider = (provider: Partial<speech.SpeechAdapter>): void => {
+  const notAsked = () => Promise.reject(new Error('not asked here'));
+  vi.spyOn(speech, 'speechAdapter').mockReturnValue({
+    transcribe: notAsked,
+    speak: notAsked,
+    ...provider,
+  });
+};
+
 /** The one issue of a `VALIDATION`. */
 export async function issue(sent: Promise<Result<Refusal>>): Promise<unknown> {
   const { status, data } = await sent;
@@ -82,18 +93,25 @@ export function usageNotes() {
   };
 }
 
+/** Kept open between the cases, which all read or clear the counters. */
+const platform = heldConn('migrator', 'platform');
+
 /** The seconds stored for a person today; 0 without a row. */
 export async function storedSeconds(m: { userId: string }, tenantId: string): Promise<number> {
   const day = new Date().toISOString().slice(0, 10);
-  const rows = await sql('select value from auth.verification where identifier = $1', [
-    `rate-limit:voice-seconds:${tenantId}:${m.userId}:${day}`,
-  ]);
+  const rows = await platform.run((c) =>
+    c.query('select value from auth.verification where identifier = $1', [
+      `rate-limit:voice-seconds:${tenantId}:${m.userId}:${day}`,
+    ]),
+  );
   return Number(rows[0]?.value ?? 0);
 }
 export const forgetSeconds = (tenantId: string) =>
-  sql('delete from auth.verification where identifier like $1', [
-    `rate-limit:voice-seconds:${tenantId}:%`,
-  ]);
+  platform.run((c) =>
+    c.query('delete from auth.verification where identifier like $1', [
+      `rate-limit:voice-seconds:${tenantId}:%`,
+    ]),
+  );
 
 /** The seconds of speech this month so far; null: no usage at all. Answers what was set before. */
 export const setMonthSeconds = (monthSum: number | null) =>

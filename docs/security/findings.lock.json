@@ -250,5 +250,23 @@
     "step": "open",
     "severity": "low",
     "fix": "Kept in TWEMS06. On another site the refusal of a dead session has no CORS headers, so the page cannot tell it from being offline, and only POST session with the dead token would tell, which makes a second new session. The client makes no second one without a good messages call between, so that a server that forgets sessions is not flooded. So a session that is revoked (inbox.widget.rotateKey, or its row) after its POST session was answered and before a list or a send worked leaves the page reconnecting until the renewal after 12 hours, stop() and start(), or a reload. TWEMS06 cut the window to one round trip, or as long as every list of the new session fails for another reason: a new session is tried by a list at once, where a page that had recovered waited 6 s, hidden 30 s, so that a key turned twice stranded every open page. A full repair needs a refusal the page can read, a change of the server's one-answer rule."
+  },
+  {
+    "id": "F-TAS3-1",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in TAS3S08. Q46.77 says that only the workspace itself decides whether its people's voice recordings are kept, and staff presets for the key were closed already, but settings.module.set and reset asked nothing about a support session. Both now answer FORBIDDEN in a support session for assistant / voice.keep_recordings, and for no other key."
+  },
+  {
+    "id": "F-TAS3-2",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in TAS3S08. The seconds beyond the header's claim were counted only when the provider answered, so calls cancelled after the sound was sent let the provider hear up to 50,000 bytes for each second counted. A call that is cancelled or cut off now fills the day with what its bytes hold at 32 kbit/s, at most two minutes, and a WAV counts at least as long as its bytes play. Sound packed tighter than 32 kbit/s (Opus at 6) can still pass by a factor of about five for cancelled calls; an answered call counts what the provider measured."
+  },
+  {
+    "id": "F-TAS3-3",
+    "step": "TAS3S08",
+    "severity": "medium",
+    "fix": "Found in the review of TAS3S03a, measured and closed in TAS3S08. Each tag of a WAV has its own allowance for unpacking. The parser now passes over the tags of a WAV, and every file ends after 40,000 pieces read or 0.7 s of the parser's own work."
   }
 ]

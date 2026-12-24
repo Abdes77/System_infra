@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 42 findings, 34 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
+- Security: 45 findings, 37 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -369,6 +369,9 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TINB2-3 | low | K1 attack case TINB2 7 passed with the WhatsApp account proof left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
 | F-TINB2-4 | low | A Meta channel whose access was taken away keeps its account's route and messages until it is removed | accepted: low: it needs an account that changes hands between two workspaces of the platform while Meta still delivers its webhooks to the platform's app, and the holder can end it by removing the channel. Not repaired with the merge review because the change is neither small nor safe in passing: a platform migration with two definer functions across tenants, the pair and business account routes, and a new proof on reactivation. The short form (such a channel takes no hooks, or its route is released at once) would drop the customers' messages of every workspace whose token merely ran out, and Meta does not deliver them again. |
 | F-TWEM-1 | low | A website chat session revoked before its first good messages call leaves that page reconnecting for up to 12 hours | open: low: only a member with the right `customize` causes it, in the one round trip between a new session and its first list, or while those lists fail for another reason; nothing leaks or is stored elsewhere, the words stay on the page as failed, the page makes about one call a minute, and a reload ends it, though the failed words must then be typed again (docs/HUMAN_TODO.md item 11.5) |
+| F-TAS3-1 | medium | Staff signed in as an administrator could switch the keeping of voice recordings on | closed by TAS3S08 (`packages/server/test/voice/harden-recordings.test.ts`) |
+| F-TAS3-2 | medium | A sound with a lying header, cancelled before the answer, cost one second of the day however long it was | closed by TAS3S08 (`packages/server/test/voice/harden-bill.test.ts`) |
+| F-TAS3-3 | medium | A WAV of 400 KB with 800 packed tags took about 300 MB of memory and two seconds | closed by TAS3S08 (`packages/server/test/voice/harden-sound.test.ts`) |
 
 ## Skipped live checks
 

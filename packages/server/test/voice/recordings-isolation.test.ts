@@ -20,11 +20,7 @@ import {
   WHOLE,
   whatIsLeft,
 } from './recordings-support.ts';
-import { seam } from './store-seam.ts';
-
-vi.mock('../../src/adapters/object-store.ts', async (original) =>
-  (await import('./store-seam.ts')).storeModule(await original()),
-);
+import { seam, throughSeam } from './store-seam.ts';
 
 interface List {
   recordings: { id: string }[];
@@ -61,9 +57,11 @@ beforeAll(async () => {
 }, 180_000);
 beforeEach(async () => {
   seam.reset();
+  throughSeam();
   audit = (await auditOf(a.tenantId)).length;
 });
 afterAll(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 
@@ -141,17 +139,15 @@ describe('staff and previews', () => {
   });
 
   it('a preview: FORBIDDEN, for the speaker and for who may build', async () => {
-    for (const m of [a.members.sales, a.members.admin]) {
-      for (const preview of ['1', 'live']) {
-        const headers = { 'x-config-preview': preview };
-        for (const res of [
-          await list<Refusal>(a, m, undefined, headers),
-          await remove(a, m, theirs.id, headers),
-        ]) {
-          expect([res.status, res.data.code], preview).toEqual([403, 'FORBIDDEN']);
-        }
-      }
-    }
+    const answers = await Promise.all(
+      [a.members.sales, a.members.admin].flatMap((m) =>
+        ['1', 'live'].flatMap((preview) => {
+          const headers = { 'x-config-preview': preview };
+          return [list<Refusal>(a, m, undefined, headers), remove(a, m, theirs.id, headers)];
+        }),
+      ),
+    );
+    expect(answers.map((r) => [r.status, r.data.code])).toEqual(Array(8).fill([403, 'FORBIDDEN']));
     await unchanged();
   });
 

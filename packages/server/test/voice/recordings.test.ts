@@ -1,27 +1,22 @@
 // Kept recordings (TAS3S05, Q46.77) through the app: what `voice.transcribe` stores when the workspace
 // switched keeping on, that no failure of storing costs the person the text, what
 // `voice.recordingList` and `voice.recordingRemove` do for the speaker, and what a process killed
-// between any two writes leaves. The provider is a stand-in; the object store is the local one behind
-// a seam that can fail, hang or end there.
+// between any two writes leaves; the four seconds of storing are in `recordings-late.test.ts`. The
+// provider is a stand-in; the object store is the local one behind a seam that can fail or end there.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ObjectStoreError, objectStore } from '../../src/adapters/object-store.ts';
-import {
-  type SpeechAdapter,
-  SpeechUnavailableError,
-  setSpeechForTests,
-} from '../../src/adapters/speech.ts';
+import { type SpeechAdapter, SpeechUnavailableError } from '../../src/adapters/speech.ts';
 import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { captureOutput, otherSchemas, tenantRows } from '../connectors/sinks.ts';
 import { setLimits } from '../email/tenant-support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
-import { asMigrator } from '../settings-module/fixtures.ts';
-import { issue, type Refusal, sendVoice, usageNotes } from './calls.ts';
+import { asMigrator } from '../settings-module/rows.ts';
+import { issue, type Refusal, sendVoice, usageNotes, withProvider } from './calls.ts';
 import {
   auditOf,
   GONE,
@@ -33,12 +28,8 @@ import {
   WHOLE,
   whatIsLeft,
 } from './recordings-support.ts';
-import { seam } from './store-seam.ts';
+import { seam, throughSeam } from './store-seam.ts';
 import { base64, fixture, wav } from './support.ts';
-
-vi.mock('../../src/adapters/object-store.ts', async (original) =>
-  (await import('./store-seam.ts')).storeModule(await original()),
-);
 
 type Said = Awaited<ReturnType<SpeechAdapter['transcribe']>>;
 interface Answer {
@@ -72,6 +63,12 @@ const remove = (id: string, m = me) =>
   sendVoice<{ ok: true } & Refusal>('recordingRemove', ws, m, { id }, { app: app() });
 const listed = async () => (await list()).data.recordings.map((r) => r.id);
 
+/** The provider and the seam of the store, until the mocks are restored. */
+function standIns(): void {
+  throughSeam();
+  withProvider({ transcribe: () => says() });
+}
+
 /** The lines the console got while `call` ran. */
 async function lines<T>(call: () => Promise<T>): Promise<{ result: T; logged: string[] }> {
   const caught: string[] = [];
@@ -80,6 +77,7 @@ async function lines<T>(call: () => Promise<T>): Promise<{ result: T; logged: st
     return { result: await call(), logged: caught };
   } finally {
     vi.restoreAllMocks();
+    standIns();
   }
 }
 const stored = (fileId: string) => objectStore()?.read({ tenantId: ws.tenantId, fileId });
@@ -96,10 +94,7 @@ beforeEach(async () => {
   seam.reset();
   was = setQuotaUsage(quotaUsageCache({ read: async () => [] }));
   says = async () => ({ text: HEARD, locale: 'sv-SE', seconds: 2 });
-  setSpeechForTests({
-    transcribe: () => says(),
-    speak: () => Promise.reject(new Error('not asked here')),
-  });
+  standIns();
   await asMigrator(ws.tenantId, 'delete from tenant.voice_recordings where tenant_id = $1::uuid', [
     ws.tenantId,
   ]);
@@ -115,7 +110,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 afterAll(() => {
-  setSpeechForTests(null);
+  vi.restoreAllMocks();
 });
 
 describe('keeping', () => {
@@ -158,7 +153,7 @@ describe('keeping', () => {
         action: 'voice.recording.kept',
         objectId: id,
         userId: me.userId,
-        detail: { id, seconds: 2, language: 'sv', bytes: SOUND.byteLength },
+        detail: { id },
       },
       { action: 'voice.recording.stored', objectId: id, userId: me.userId, detail: { id } },
     ]);
@@ -262,76 +257,6 @@ describe('storing that fails never costs the text', () => {
     await textOnly('gone');
     expect(await recordingsOf(ws.tenantId)).toEqual([]);
   });
-
-  it('the store does not answer: the text after 4 s; a write that ends later changes nothing', async () => {
-    let release = () => {};
-    let ended: Promise<void> | undefined;
-    seam.onWrite = (_input, real) => {
-      ended = new Promise<void>((resolve) => {
-        release = resolve;
-      }).then(real);
-      return ended;
-    };
-    const start = performance.now();
-    await textOnly('late');
-    const took = performance.now() - start;
-    expect(took).toBeGreaterThan(3_900);
-    expect(took).toBeLessThan(8_000);
-    // The store's client was told to stop.
-    expect(seam.written[0]?.signal?.aborted).toBe(true);
-    release();
-    await ended;
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    const [left] = await recordingsOf(ws.tenantId);
-    expect(left?.status).toBe('uploading');
-    expect(await listed()).toEqual([]);
-    expect((await remove(left?.id ?? '')).status).toBe(404);
-    // The sound came after all; the sweep finds it.
-    const recording = { id: left?.id ?? '', fileId: left?.fileId ?? '' };
-    expect((await whatIsLeft(ws.tenantId, recording)).sound).toBe(true);
-    await sweep(ws.tenantId, { now: inAnHour() });
-    expect(await whatIsLeft(ws.tenantId, recording)).toEqual(GONE);
-  }, 30_000);
-
-  it('the last change waits past the 4 s: it is undone, and the recording never appears', async () => {
-    let release = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let holder: Promise<unknown> | undefined;
-    // The sound is whole; then someone else holds the file row, so the change to `clean` waits.
-    seam.onWrite = async (input, real) => {
-      await real();
-      await new Promise<void>((locked, failed) => {
-        holder = withConn('migrator', 'tenant', async (c) => {
-          await c.query('begin');
-          await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
-          const rows = await c.query(
-            'select 1 from tenant.file_objects where id = $1::uuid for update',
-            [input.fileId],
-          );
-          expect(rows).toHaveLength(1);
-          locked();
-          await released;
-          await c.query('rollback');
-        });
-        holder.catch(failed);
-      });
-    };
-    const before = (await auditOf(ws.tenantId)).length;
-    try {
-      await textOnly('late');
-    } finally {
-      release();
-      await holder;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect((await recordingsOf(ws.tenantId)).map((r) => r.status)).toEqual(['uploading']);
-    expect(await listed()).toEqual([]);
-    expect((await auditOf(ws.tenantId)).slice(before).map((r) => r.action)).toEqual([
-      'voice.recording.kept',
-    ]);
-  }, 30_000);
 });
 
 describe("the speaker's list", () => {

@@ -5,7 +5,7 @@
 // request-facing checks of the owner's `viewForUser` and `updateForUser` (unknown setting, not
 // editable, invalid value, stale version) already live in the ported store and reader of
 // ../settings-module, so no code is copied here; the agency and client-portal rules do not apply.
-import { type Json, ValidationError } from '@erp/db';
+import { ForbiddenError, type Json, ValidationError } from '@erp/db';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   moduleSettingsFor,
@@ -16,6 +16,7 @@ import {
   SettingNotFoundError,
   setTenantValue,
 } from '../settings-module/index.ts';
+import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from '../voice/settings.ts';
 import { impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -24,7 +25,9 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 function mapped(errors: unknown, error: unknown): unknown {
   const raise = errors as Raise;
   if (error instanceof SettingNotFoundError) return raise.NOT_FOUND?.() ?? error;
-  if (error instanceof SettingNotEditableError) return raise.FORBIDDEN?.() ?? error;
+  if (error instanceof SettingNotEditableError || error instanceof ForbiddenError) {
+    return raise.FORBIDDEN?.() ?? error;
+  }
   if (error instanceof SettingConflictError) {
     return raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
   }
@@ -41,6 +44,15 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
   } catch (error) {
     throw mapped(errors, error);
   }
+}
+
+/**
+ * Whether voice recordings are kept is the workspace's own decision (Q46.77): staff signed in as a
+ * member may not take it, neither on nor off nor back to the default. This one key only (TAS3S08).
+ */
+function refuseStaffOnRecordings(t: TenantContext, module: string, key: string): void {
+  if (!t.session.supportStaffId) return;
+  if (module === ASSISTANT_MODULE && key === VOICE_KEEP_RECORDINGS) throw new ForbiddenError();
 }
 
 /** A field description as plain JSON (no `undefined` members). */
@@ -95,25 +107,27 @@ export const settings = {
 
     set: impl.settings.module.set.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, () =>
-        setTenantValue(t.db, t.actor, {
+      return guarded(errors, async () => {
+        refuseStaffOnRecordings(t, input.module, input.key);
+        return setTenantValue(t.db, t.actor, {
           module: input.module,
           key: input.key,
           value: input.value,
           expectedVersion: input.expectedVersion,
-        }),
-      );
+        });
+      });
     }),
 
     reset: impl.settings.module.reset.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
-      return guarded(errors, () =>
-        resetTenantValue(t.db, t.actor, {
+      return guarded(errors, async () => {
+        refuseStaffOnRecordings(t, input.module, input.key);
+        return resetTenantValue(t.db, t.actor, {
           module: input.module,
           key: input.key,
           expectedVersion: input.expectedVersion,
-        }),
-      );
+        });
+      });
     }),
   },
 };

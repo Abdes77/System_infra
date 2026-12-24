@@ -6,7 +6,6 @@
 //     at most 200 ms.
 //   - Without it (`pnpm verify`): one call, without a claim about time.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { setSpeechForTests } from '../../src/adapters/speech.ts';
 import { testApp } from '../../src/testing.ts';
 import { setLimits } from '../email/tenant-support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -41,7 +40,6 @@ function percentile(values: number[], p: number): number {
 }
 
 beforeAll(async () => {
-  setSpeechForTests(null);
   vi.stubEnv('AZURE_SPEECH_KEY', '');
   vi.stubEnv('AZURE_SPEECH_REGION', '');
   ws = await crmWorkspace();

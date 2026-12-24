@@ -3,7 +3,6 @@
 // have one `speak` and one `voice` element with our attributes and nothing else, and hold the text as
 // it was sent: without the characters XML 1.0 forbids and without outer spaces, nothing more changed.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setSpeechForTests } from '../../src/adapters/speech.ts';
 import { testApp } from '../../src/testing.ts';
 import { VOICES } from '../../src/voice/voices.ts';
 import { setLimits } from '../email/tenant-support.ts';
@@ -90,7 +89,6 @@ beforeAll(async () => {
   ws = await crmWorkspace();
   await overrideFeatures(ws.tenantId, { 'assistant.voice': true });
   await setLimits(ws.tenantId, { [DAY_LIMIT]: 100_000 });
-  setSpeechForTests(null);
   vi.stubEnv('AZURE_SPEECH_KEY', 'no-key');
   vi.stubEnv('AZURE_SPEECH_REGION', 'swedencentral');
   vi.stubGlobal('fetch', async (_url: unknown, init?: RequestInit) => {
@@ -103,6 +101,7 @@ beforeEach(() => {
   bodies.length = 0;
 });
 afterAll(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });

@@ -88,7 +88,9 @@ export async function startRecording(): Promise<Recording> {
     };
     window.addEventListener('pagehide', leave);
 
-    devices.getUserMedia({ audio: true }).then(
+    // Inside a promise: a browser (or an extension in its place) that throws at once is a refusal
+    // like any other, and the next start is free.
+    new Promise<MediaStream>((answer) => answer(devices.getUserMedia({ audio: true }))).then(
       (stream) => {
         try {
           if (left) throw new RecorderError('failed');
@@ -161,6 +163,8 @@ function record(stream: MediaStream, type: string, free: () => void): Recording 
     letGo();
     clearTimeout(lastPart);
     parts.length = 0;
+    // An outcome that comes after the first is nobody's: a refusal in it must not go unhandled.
+    outcome?.catch(() => {});
     settle(outcome);
   };
   const fail = () => finish(Promise.reject(new RecorderError('failed')));
@@ -182,7 +186,8 @@ function record(stream: MediaStream, type: string, free: () => void): Recording 
   recorder.ondataavailable = ({ data }) => {
     parts.push(data);
     size += data.size;
-    if (size >= MAX_BYTES) end();
+    // The timer of a page in the background, or of a device that slept, can be late.
+    if (size >= MAX_BYTES || performance.now() - startedAt >= MAX_MS) end();
   };
   recorder.onstop = () => {
     letGo();

@@ -5,11 +5,7 @@
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  type SpeechAdapter,
-  SpeechUnavailableError,
-  setSpeechForTests,
-} from '../../src/adapters/speech.ts';
+import { type SpeechAdapter, SpeechUnavailableError } from '../../src/adapters/speech.ts';
 import { addOrganizationMember } from '../../src/auth/index.ts';
 import { type QuotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
@@ -18,7 +14,7 @@ import { signInAs, testApp } from '../../src/testing.ts';
 import { UsageCounters } from '../../src/usage.ts';
 import { transcribe } from '../../src/voice/transcribe.ts';
 import { setLimits } from '../email/tenant-support.ts';
-import { inChange } from '../notifications/support.ts';
+import { inChange } from '../notifications/plain.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import {
@@ -33,6 +29,7 @@ import {
   storedSeconds,
   supportSender,
   usageNotes,
+  withProvider,
 } from './calls.ts';
 import { base64, fixture, wav } from './support.ts';
 
@@ -74,12 +71,11 @@ beforeEach(async () => {
   asked.length = 0;
   clear();
   says = async () => HELLO;
-  setSpeechForTests({
+  withProvider({
     transcribe: (i) => {
       asked.push(i);
       return says(i);
     },
-    speak: () => Promise.reject(new Error('not asked here')),
   });
   await Promise.all([ws, other].map((w) => forget(w.tenantId)));
   await setLimits(ws.tenantId, { [LIMIT]: 1800, 'limits.enforce': 0, 'voice.seconds_month': 0 });
@@ -89,7 +85,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 afterAll(() => {
-  setSpeechForTests(null);
   setQuotaUsage(was);
 });
 
@@ -118,7 +113,7 @@ describe('what is taken', () => {
   });
 
   it('without a key a development app hears with the stand-in', async () => {
-    setSpeechForTests(null);
+    vi.restoreAllMocks();
     vi.stubEnv('AZURE_SPEECH_KEY', '');
     vi.stubEnv('AZURE_SPEECH_REGION', '');
     const audio = base64(fixture('beep.mp3'));
@@ -152,12 +147,8 @@ describe('what is refused, before anything is sent or counted', () => {
     const bad = [`data:audio/webm;base64,${good}`, good.slice(0, -1), ` ${good}`, `${good}\n`];
     // The URL alphabet, padding in the middle, and bits after the last byte that are not zero.
     bad.push(good.replace(/.$/, '_'), `${base64(wav(1).slice(0, 100))}${good}`, 'AB==');
-    for (const audio of bad) {
-      expect(await audioIssue(audio), audio.slice(0, 30)).toEqual({
-        path: 'audio',
-        code: 'sound_kind',
-      });
-    }
+    const issues = await Promise.all(bad.map(audioIssue));
+    expect(issues).toEqual(bad.map(() => ({ path: 'audio', code: 'sound_kind' })));
   });
 
   it('more characters than the schema takes, or no sound at all: BAD_REQUEST', async () => {
@@ -191,13 +182,13 @@ describe('what is refused, before anything is sent or counted', () => {
     for (const input of [soundOf(1), { audio: '!', contentType: '' }]) {
       const res = await send<Refusal>(support, input);
       expect([res.status, res.data.code]).toEqual([403, 'FORBIDDEN']);
-      for (const who of [m, ws.members.admin]) {
-        for (const preview of ['1', 'live']) {
-          const headers = { 'x-config-preview': preview };
-          const seen = await send<Refusal>(who, input, { headers });
-          expect([seen.status, seen.data.code], preview).toEqual([403, 'FORBIDDEN']);
-        }
-      }
+      const previews = [m, ws.members.admin].flatMap((who) =>
+        ['1', 'live'].map((preview) => ({ who, headers: { 'x-config-preview': preview } })),
+      );
+      const seen = await Promise.all(
+        previews.map(({ who, headers }) => send<Refusal>(who, input, { headers })),
+      );
+      expect(seen.map((r) => [r.status, r.data.code])).toEqual(Array(4).fill([403, 'FORBIDDEN']));
     }
     expect(await stored(ws.members.admin)).toBe(0);
   });
@@ -464,7 +455,7 @@ describe('a provider that does not answer', () => {
   });
 
   it('hosted without a key: AI_UNAVAILABLE with config, and the rest of the app answers', async () => {
-    setSpeechForTests(null);
+    vi.restoreAllMocks();
     vi.stubEnv('AZURE_SPEECH_KEY', '');
     vi.stubEnv('AZURE_SPEECH_REGION', '');
     vi.stubEnv('VERCEL', '1');

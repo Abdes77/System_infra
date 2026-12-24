@@ -2,16 +2,12 @@
 // language, the allowance and the quota shared with listening, and the usage written. The provider is
 // a stand-in that notes every call, so each refusal also shows that nothing was sent.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  type SpeechAdapter,
-  SpeechUnavailableError,
-  setSpeechForTests,
-} from '../../src/adapters/speech.ts';
+import { type SpeechAdapter, SpeechUnavailableError } from '../../src/adapters/speech.ts';
 import { spokenFixture } from '../../src/adapters/speech-fixtures.ts';
 import { type QuotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { writeUserSettings } from '../../src/notifications/prefs.ts';
 import { setLimits } from '../email/tenant-support.ts';
-import { inChange } from '../notifications/support.ts';
+import { inChange } from '../notifications/plain.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import {
@@ -26,6 +22,7 @@ import {
   storedSeconds,
   supportSender,
   usageNotes,
+  withProvider,
 } from './calls.ts';
 import { base64, wav } from './support.ts';
 
@@ -76,7 +73,7 @@ beforeEach(async () => {
   listened = 0;
   clear();
   says = async ({ text }) => ({ audio: MP3, contentType: 'audio/mpeg', characters: text.length });
-  setSpeechForTests({
+  withProvider({
     transcribe: async () => {
       listened += 1;
       return { text: 'Hello there.', locale: 'en-US', seconds: 0 };
@@ -94,7 +91,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 afterAll(() => {
-  setSpeechForTests(null);
   setQuotaUsage(was);
 });
 
@@ -157,7 +153,7 @@ describe('what is spoken', () => {
   });
 
   it('without a key a development app speaks with the stand-in', async () => {
-    setSpeechForTests(null);
+    vi.restoreAllMocks();
     vi.stubEnv('AZURE_SPEECH_KEY', '');
     vi.stubEnv('AZURE_SPEECH_REGION', '');
     const res = await speak(ws.members.sales, { text: 'Hallo', lang: 'de' });
@@ -207,27 +203,30 @@ describe('what is refused, before anything is sent or counted', () => {
   });
 
   it('voice_language: a language named without a voice here', async () => {
-    for (const lang of ['fi', 'xx-YY', '', '"/><x>']) {
-      const sent = speak<Refusal>(ws.members.sales, { text: 'Hello', lang });
-      expect(await issue(sent), lang).toEqual({ path: 'lang', code: 'voice_language' });
-    }
+    const issues = await Promise.all(
+      ['fi', 'xx-YY', '', '"/><x>'].map((lang) =>
+        issue(speak<Refusal>(ws.members.sales, { text: 'Hello', lang })),
+      ),
+    );
+    expect(issues).toEqual(Array(4).fill({ path: 'lang', code: 'voice_language' }));
   });
 
   it('voice_text_empty: only spaces, or only characters that are never sent', async () => {
-    for (const text of [' ', ' \n\t\r ', '\u00a0\u3000', '\u0000', '\ud800', ' \u0007 \udfff ']) {
-      const sent = speak<Refusal>(ws.members.sales, { text });
-      expect(await issue(sent), JSON.stringify(text)).toEqual({
-        path: 'text',
-        code: 'voice_text_empty',
-      });
-    }
+    const issues = await Promise.all(
+      [' ', ' \n\t\r ', '\u00a0\u3000', '\u0000', '\ud800', ' \u0007 \udfff '].map((text) =>
+        issue(speak<Refusal>(ws.members.sales, { text })),
+      ),
+    );
+    expect(issues).toEqual(Array(6).fill({ path: 'text', code: 'voice_text_empty' }));
   });
 
   it('no text at all: BAD_REQUEST', async () => {
-    for (const text of ['', undefined, null, 5, ['Hello']]) {
-      const res = await speak<Refusal>(ws.members.sales, { text });
-      expect([res.status, res.data.code]).toEqual([400, 'BAD_REQUEST']);
-    }
+    const answers = await Promise.all(
+      ['', undefined, null, 5, ['Hello']].map((text) => speak<Refusal>(ws.members.sales, { text })),
+    );
+    expect(answers.map((r) => [r.status, r.data.code])).toEqual(
+      Array(5).fill([400, 'BAD_REQUEST']),
+    );
   });
 
   it('nobody signed in: UNAUTHENTICATED; the feature off: NOT_FOUND', async () => {
@@ -246,13 +245,13 @@ describe('what is refused, before anything is sent or counted', () => {
     for (const input of [{ text: 'Hello' }, { text: ' ', lang: 'fi' }]) {
       const res = await speak<Refusal>(support, input);
       expect([res.status, res.data.code]).toEqual([403, 'FORBIDDEN']);
-      for (const who of [ws.members.sales, ws.members.admin]) {
-        for (const preview of ['1', 'live']) {
-          const headers = { 'x-config-preview': preview };
-          const seen = await speak<Refusal>(who, input, { headers });
-          expect([seen.status, seen.data.code], preview).toEqual([403, 'FORBIDDEN']);
-        }
-      }
+      const previews = [ws.members.sales, ws.members.admin].flatMap((who) =>
+        ['1', 'live'].map((preview) => ({ who, headers: { 'x-config-preview': preview } })),
+      );
+      const seen = await Promise.all(
+        previews.map(({ who, headers }) => speak<Refusal>(who, input, { headers })),
+      );
+      expect(seen.map((r) => [r.status, r.data.code])).toEqual(Array(4).fill([403, 'FORBIDDEN']));
     }
     expect(await stored(ws.members.admin)).toBe(0);
   });
@@ -381,7 +380,7 @@ describe('a provider that does not answer', () => {
   });
 
   it('hosted without a key: AI_UNAVAILABLE with config, and the rest of the app answers', async () => {
-    setSpeechForTests(null);
+    vi.restoreAllMocks();
     vi.stubEnv('AZURE_SPEECH_KEY', '');
     vi.stubEnv('AZURE_SPEECH_REGION', '');
     vi.stubEnv('VERCEL', '1');

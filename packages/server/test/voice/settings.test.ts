@@ -9,15 +9,9 @@ import * as server from '../../src/index.ts';
 import { moduleSettingsFor, moduleSettingsRegistry } from '../../src/settings-module/index.ts';
 import { type TestSession, testApp } from '../../src/testing.ts';
 import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from '../../src/voice/settings.ts';
-import { grantFeatures } from '../inbox/support.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
-import {
-  assignPreset,
-  dropPresets,
-  putPreset,
-  RUN,
-  storedRow,
-} from '../settings-module/fixtures.ts';
+import { assignPreset, dropPresets, putPreset, RUN, storedRow } from '../settings-module/rows.ts';
 
 const PLAN = 'standard';
 /** A named preset of this run only. */
@@ -54,11 +48,12 @@ const stored = (w: Workspace) => storedRow(w.tenantId, ASSISTANT_MODULE, VOICE_K
 
 beforeAll(async () => {
   [a, b] = await Promise.all([crmWorkspace(PLAN), crmWorkspace(PLAN)]);
-  await Promise.all([a, b].map((w) => grantFeatures(w.tenantId, ['settings.module'])));
+  await Promise.all([a, b].map((w) => overrideFeatures(w.tenantId, { 'settings.module': true })));
   staff = await signInStaff('owner');
 }, 180_000);
 
 afterAll(async () => {
+  vi.restoreAllMocks();
   await dropPresets([ASSISTANT_MODULE]);
 });
 
