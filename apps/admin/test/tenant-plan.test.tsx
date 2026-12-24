@@ -416,6 +416,19 @@ describe('the limits', () => {
     expect(field(host(), tx('planTab.limitValue')).value).toBe('');
   });
 
+  it('while the answer stays at the top, a control with the focus scrolls to below it', async () => {
+    await draw();
+    const tab = host().querySelector('[data-slot="plan-tab"]');
+    const kept = '[&_:is(button,a,input,select)]:scroll-mt-32';
+    expect(tab?.classList).not.toContain(kept);
+    // Refused by the page itself, then saved: both answers are the box that stays in sight.
+    for (const value of ['-5', '6']) {
+      await setLimit('roles.perUser', value);
+      expect(host().querySelector('.sticky')).not.toBeNull();
+      expect(tab?.classList, value).toContain(kept);
+    }
+  });
+
   it('lists the keys in order, each under its name, and offers them at the field', async () => {
     server.limits = { 'a.first': 1, 'z.last': 1 };
     await draw();

@@ -7,7 +7,7 @@ import { LockedLayout } from '../src/views/billing/billing';
 import { BillingPage } from '../src/views/billing/billing-page';
 import { CHECK_AFTER_MS } from '../src/views/billing/kept';
 import { billingProblem } from '../src/views/billing/problems';
-import { daysLeftOf } from '../src/views/billing/trial';
+import { daysLeftOf, endsTodayOf } from '../src/views/billing/trial';
 import { accessProblems, en, mount, settle } from './plan-page';
 
 const stub = vi.hoisted(() => ({
@@ -368,6 +368,50 @@ describe('the days left of a trial', () => {
     as('admin', { ...STATES.cardless(), trialEndsAt: inDays(days) });
     await open();
     expect(slot('trial')).toContain(said);
+  });
+
+  it('the last day begins and ends at midnight of the user, not of UTC', () => {
+    const zone = process.env.TZ;
+    // 21:00 on 9 January in New York, 11:00 on 10 January in Tokyo.
+    const end = '2026-01-10T02:00:00Z';
+    try {
+      for (const [tz, at, today] of [
+        ['UTC', '2026-01-09T23:59:59Z', false],
+        ['UTC', '2026-01-10T00:00:00Z', true],
+        ['America/New_York', '2026-01-09T04:59:59Z', false],
+        ['America/New_York', '2026-01-09T05:00:00Z', true],
+        ['Asia/Tokyo', '2026-01-09T14:59:59Z', false],
+        ['Asia/Tokyo', '2026-01-09T15:00:00Z', true],
+      ] as const) {
+        process.env.TZ = tz;
+        expect(endsTodayOf(end, new Date(at)), `${tz} ${at}`).toBe(today);
+      }
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
+  it('says "ends today" on the last day while the trial still runs', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 0, 10, 9) });
+    try {
+      as('admin', { ...STATES.cardless(), trialEndsAt: new Date(2026, 0, 10, 18).toISOString() });
+      await open();
+      expect(slot('trial')).toBe('The trial ends today.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says "1 day left" the evening before, with less than a day to go', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 0, 9, 23) });
+    try {
+      as('admin', { ...STATES.cardless(), trialEndsAt: new Date(2026, 0, 10, 18).toISOString() });
+      await open();
+      expect(slot('trial')).toContain('1 day left in the trial. Last day: Jan 10, 2026');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('after the end: says when it ended', async () => {

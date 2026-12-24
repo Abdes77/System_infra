@@ -6,8 +6,9 @@
 // with all of them. Every scan leaves the page at desktop width, in English.
 // An open drawer or dialog hides the page behind it from the accessibility rules, so a page is
 // scanned with its drawer closed (`scanEverywhere`) and the drawer apart from it (`scanOpen`).
+import { basename } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { scan } from './a11y/scan';
 
 const DESKTOP = { width: 1600, height: 1000 };
@@ -21,9 +22,19 @@ const FAILING = new Set(['serious', 'critical']);
 const quickTimes = new WeakMap<Page, number[]>();
 
 /** The mean seconds of the quick readings since the last call; null when there was none. */
-export function meanQuickReading(page: Page): number | null {
+function meanQuickReading(page: Page): number | null {
   const times = quickTimes.get(page)?.splice(0) ?? [];
   return times.length === 0 ? null : times.reduce((sum, time) => sum + time, 0) / times.length;
+}
+
+/** One part of a journey as a step of the report; prints its seconds and its quick readings'. */
+export async function part(page: Page, name: string, run: () => Promise<void>): Promise<void> {
+  const start = Date.now();
+  await test.step(name, run);
+  const seconds = ((Date.now() - start) / 1000).toFixed(1);
+  const mean = meanQuickReading(page);
+  const readings = mean === null ? '' : `, a quick reading ${mean.toFixed(2)} s on average`;
+  console.log(`${basename(test.info().file, '.spec.ts')}: ${name}: ${seconds} s${readings}`);
 }
 
 /**
@@ -98,7 +109,8 @@ async function choose(page: Page, lang: 'en' | 'ar-XB'): Promise<void> {
 
 /**
  * What a finger cannot use at this width: sideways scrolling, a dialog that stands outside the
- * window, and controls that are too low.
+ * window, and controls that are too low. A page without a `main` is a finding of its own: its
+ * controls would pass unmeasured.
  */
 async function phoneFindings(page: Page): Promise<string[]> {
   return page.evaluate((least) => {
@@ -111,7 +123,10 @@ async function phoneFindings(page: Page): Promise<string[]> {
       'button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="combobox"]';
     const seen = new Set<Element>();
     // The page is the inner of the two `main`s: the shared shell has one around its header as well.
-    for (const root of document.querySelectorAll('main:not(:has(main)), [role="dialog"]')) {
+    const page = 'main:not(:has(main))';
+    if (!document.querySelector(page))
+      found.push('the page has no main: nothing in it is measured');
+    for (const root of document.querySelectorAll(`${page}, [role="dialog"]`)) {
       // A dialog stands apart from the page: outside the window it does not make the page wider.
       const { left: from, right: to } = root.getBoundingClientRect();
       const outside = from < -1 || to > window.innerWidth + 1;
