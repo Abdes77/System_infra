@@ -525,3 +525,16 @@ A second search for a bare `$n` at a json column, operator or function found no 
 | tools/standby/sync.mjs:168 | `${JSON.stringify(parents)}::text::json` | the expression in the cast, JSON text | right | READ |
 | tools/standby/tables.mjs:108 | `${textArray(tables)}::text::json` | the expression in the cast, JSON text | right | READ |
 | tools/standby/tables.mjs:166 | `${textArray(wanted)}::text::json` | the expression in the cast, JSON text | right | READ |
+
+## Corrections from the independent review (24 December 2026)
+
+These replace what the sections above say. No verdict changed: the wrong places are still the three of `plans.ts` and `trials.ts`.
+
+1. Section 9 misses two builders of casts, both right: `packages/server/src/experiments/row.ts:126` (`$n::text::jsonb`; platform pool through `packages/server-admin/src/experiments/store.ts:63, 137`, tenant pool through `packages/server/src/experiments/tenant-store.ts:63, 75`) and `packages/records/src/store/rollup/answer.ts:62` (`$n::text[]::jsonb[]`, tenant pool). So the counts 235 and 232 are not complete.
+2. Sections 1 and 2: an EMPTY array that is not stringified gives no error through `$n::text::jsonb`, `storeConn` or pg-boss's driver; it becomes the object `{}` without a word. No product place passes a raw array there.
+3. `billing.plans` fails for workspaces that have the feature `billing.self_service` (given by override), not for every workspace. A plan saved with an empty description breaks it too. The review saw this at the real endpoint, in a scratch database: 500 with the string row, 200 after the repair statement of this document. The same statement for the `limits` of a trial was not run.
+4. Section 3: with a string in `limits`, a trial also loses the offer's default caps (mail to outside addresses 0, AI tokens, storage, `rate.key`), not only the limits staff set.
+5. Section 7: a string in `last_error` (`apply.ts:1017`) cannot exist; the table checks that it is an object.
+6. Section 8.6: two more comments need new words with the change: `packages/server/src/experiments/row.ts:125` and `packages/server-admin/src/config/store-conn.ts:8-10`.
+
+What the review ran on the changed connections (types added to `poolOf` and `connect`): 97 files, 2,013 tests, green. A wider run (fleet, rollouts, lifecycle, export and delete) was cut off by its time limit and is no proof. Not run: `pnpm verify`, slow tests, online steps.
