@@ -1,17 +1,7 @@
-// A workspace with record types, a role and one workflow of each trigger kind, in a draft kept in
-// memory that applies the operations with the real `applyOps`, and the ways a person acts on the
+// The workspace of `fixtures.ts` in a draft kept in memory that applies the operations with the real `applyOps`, and the ways a person acts on the
 // section "Workflows".
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
-import {
-  applyOps,
-  type ConfigDoc,
-  type ConfigLayer,
-  type DraftOp,
-  effectiveConfig,
-  type Grants,
-  type LiveObject,
-  type WorkflowBody,
-} from '@erp/config';
+import { applyOps, type DraftOp, effectiveConfig, type Grants, type LiveObject } from '@erp/config';
 import { act } from 'react';
 import { expect, vi } from 'vitest';
 import {
@@ -23,124 +13,11 @@ import {
 } from '../../src/index.tsx';
 import type { DraftIssue } from '../../src/source.ts';
 import { type Mounted, mount } from '../forms/helpers.tsx';
+import { ALL_FEATURES, FOUR, layerOf } from './fixtures.ts';
 // The section loads the rest lazily; loaded here, the first test does not wait for its transform.
 import '../../src/workflow-editor/Workflows.tsx';
 
-export const id = (n: number) => `0190f300-0000-7000-8000-${String(n).padStart(12, '0')}`;
-export const TEMPLATE = id(9);
-export const DEAL = id(10);
-export const TITLE = id(11);
-export const STAGE = id(12);
-export const SALES = id(41);
-export const ON_DEAL = id(51);
-export const EVERY_MONDAY = id(52);
-export const ON_BUTTON = id(53);
-export const ON_CALL = id(54);
-export const STEP = id(61);
-export const STEP_2 = id(62);
-
-export const ALL_FEATURES = [
-  'core',
-  'builder',
-  'workflows.core',
-  'workflows.schedule',
-  'workflows.incoming',
-  'workflows.approvals',
-];
-
-const text = (en: string) => ({ en });
-
-export const flow = (
-  name: string,
-  trigger: WorkflowBody['trigger'],
-  more: Partial<WorkflowBody> = {},
-): WorkflowBody => ({
-  name: text(name),
-  enabled: false,
-  trigger,
-  runAs: { kind: 'role', roleId: SALES },
-  steps: [],
-  ...more,
-});
-
-export const FOUR: { id: string; key: string; body: WorkflowBody }[] = [
-  {
-    id: ON_DEAL,
-    key: 'a_deal',
-    body: flow(
-      'Tell sales',
-      { kind: 'record', typeId: DEAL, on: ['updated'], fields: [STAGE] },
-      {
-        enabled: true,
-        start: STEP,
-        steps: [
-          { id: STEP, type: 'wait', hours: 1, next: STEP_2 },
-          { id: STEP_2, type: 'wait', hours: 2 },
-        ],
-      },
-    ),
-  },
-  {
-    id: EVERY_MONDAY,
-    key: 'b_monday',
-    body: flow('Weekly summary', {
-      kind: 'schedule',
-      every: 'week',
-      weekday: 1,
-      hour: 8,
-      minute: 0,
-      timeZone: 'Europe/Stockholm',
-    }),
-  },
-  { id: ON_BUTTON, key: 'c_button', body: flow('Check deal', { kind: 'button', typeId: DEAL }) },
-  { id: ON_CALL, key: 'd_call', body: flow('From the web', { kind: 'webhook', inputs: [] }) },
-];
-
-function layerOf(workflows: typeof FOUR): ConfigLayer {
-  return {
-    templateId: TEMPLATE,
-    version: 1,
-    doc: {
-      schemaVersion: 1,
-      objects: [
-        {
-          id: DEAL,
-          kind: 'record_type',
-          key: 'deal',
-          rev: 1,
-          body: {
-            name: text('Deal'),
-            pluralName: text('Deals'),
-            storage: 'json',
-            labelFieldId: TITLE,
-          },
-        },
-        {
-          id: TITLE,
-          kind: 'field',
-          key: 'title',
-          rev: 1,
-          body: { typeId: DEAL, type: 'text', name: text('Title'), order: 10, required: true },
-        },
-        {
-          id: STAGE,
-          kind: 'field',
-          key: 'stage',
-          rev: 1,
-          body: { typeId: DEAL, type: 'text', name: text('Stage'), order: 20 },
-        },
-        {
-          id: SALES,
-          kind: 'role',
-          key: 'sales',
-          rev: 1,
-          body: { name: text('Sales'), grants: {}, rules: {} },
-        },
-        ...workflows.map((w) => ({ ...w, kind: 'workflow' as const, rev: 1 })),
-      ],
-    } satisfies ConfigDoc,
-  };
-}
+export * from './fixtures.ts';
 
 export interface SourceOptions {
   workflows?: typeof FOUR;
@@ -221,6 +98,8 @@ export interface OpenOptions {
   source?: Source;
   features?: string[];
   stage?: 'ok' | 'restricted';
+  /** The server's `workflows.check`, a member's; without it (staff) the browser checks. */
+  check?: (input: { id: string; body: unknown }) => Promise<unknown>;
 }
 
 /** The builder with the section "Workflows" open. */
@@ -228,9 +107,14 @@ export async function openWorkflows({
   source = memorySource(),
   features = ALL_FEATURES,
   stage = 'ok',
+  check,
 }: OpenOptions = {}) {
   const view: Mounted = mount();
-  const api = { me: { get: vi.fn(async () => ({ features, stage })) }, builder: {} };
+  const api = {
+    me: { get: vi.fn(async () => ({ features, stage })) },
+    builder: {},
+    ...(check ? { workflows: { check } } : {}),
+  };
   await view.render(
     <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
   );

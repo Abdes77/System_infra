@@ -4,7 +4,6 @@ import { text, useTranslation } from '@erp/i18n';
 import {
   Badge,
   Button,
-  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -41,7 +40,6 @@ function useNarrow(): boolean {
 export interface WorkflowListProps {
   rows: readonly WorkflowListRow[];
   lookups: FormLookups;
-  openId: string | null;
   /** No change can be sent now: one is on its way, or the workspace only reads. */
   locked: boolean;
   /** The menu button of each row, by workflow id: where the focus returns to. */
@@ -53,7 +51,7 @@ export interface WorkflowListProps {
 }
 
 export function WorkflowList(props: WorkflowListProps) {
-  const { rows, lookups, openId } = props;
+  const { rows, lookups } = props;
   const { t, i18n } = useTranslation('workflowEditor');
   const narrow = useNarrow();
   const lang = i18n.language;
@@ -95,11 +93,7 @@ export function WorkflowList(props: WorkflowListProps) {
             key={row.id}
             data-slot="workflow-row"
             data-workflow-key={row.key}
-            aria-current={row.id === openId ? 'true' : undefined}
-            className={cn(
-              'min-w-0 rounded-xl border bg-card p-4 break-words',
-              row.id === openId && 'border-primary',
-            )}
+            className="min-w-0 rounded-xl border bg-card p-4 break-words"
           >
             <div className="flex items-start gap-2">
               <span className="min-w-0 flex-1 font-bold">{name}</span>
@@ -134,13 +128,7 @@ export function WorkflowList(props: WorkflowListProps) {
         </TableHeader>
         <TableBody>
           {view.map(({ row, name, starts }) => (
-            <TableRow
-              key={row.id}
-              data-slot="workflow-row"
-              data-workflow-key={row.key}
-              data-state={row.id === openId ? 'selected' : undefined}
-              aria-current={row.id === openId ? 'true' : undefined}
-            >
+            <TableRow key={row.id} data-slot="workflow-row" data-workflow-key={row.key}>
               <TableCell className="p-3 font-medium" style={WRAP}>
                 {name}
               </TableCell>

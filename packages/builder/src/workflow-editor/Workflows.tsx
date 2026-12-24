@@ -1,5 +1,6 @@
 // The section "Workflows": the draft's workflows, a new one, duplicate, on and off, remove. Every
-// change goes to the draft through `store.applyOps`. Which workflow is open is kept here.
+// change goes to the draft through `store.applyOps`. Which workflow is open is kept here; its page
+// takes the place of the list.
 
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
@@ -24,6 +25,7 @@ import {
   workflowUpdateOps,
 } from './ops.ts';
 import { RefusedNote } from './RefusedNote.tsx';
+import { WorkflowEditor } from './WorkflowEditor.tsx';
 import { WorkflowList } from './WorkflowList.tsx';
 
 /** Whether the workspace stopped taking changes (an overdue payment). */
@@ -61,6 +63,16 @@ export function Workflows() {
   const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
   const nameOf = (id: string) =>
     text(rows.find((r) => r.id === id)?.name, i18n.language) || t('list.unnamed');
+
+  const open = workflowObjectsOf(store.objects).find((w) => w.id === openId);
+  const openRow = rows.find((r) => r.id === openId);
+  /** The workflow whose page was just left: its row gets the focus. */
+  const backFrom = useRef<string | null>(null);
+  useEffect(() => {
+    if (openId !== null || backFrom.current === null) return;
+    menus.current.get(backFrom.current)?.focus();
+    backFrom.current = null;
+  }, [openId]);
 
   const newButton = useRef<HTMLButtonElement>(null);
   const menus = useRef(new Map<string, HTMLButtonElement>());
@@ -112,25 +124,27 @@ export function Workflows() {
 
   return (
     <div data-slot="workflows" className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="me-auto min-w-0">
-          <h2 className="m-0 text-2xl font-bold tracking-tight">{t('list.title')}</h2>
-          <p className="m-0 text-sm text-muted-foreground">{t('list.help')}</p>
+      {open ? null : (
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="me-auto min-w-0">
+            <h2 className="m-0 text-2xl font-bold tracking-tight">{t('list.title')}</h2>
+            <p className="m-0 text-sm text-muted-foreground">{t('list.help')}</p>
+          </div>
+          <Button
+            type="button"
+            ref={newButton}
+            data-slot="workflow-new"
+            aria-disabled={locked || undefined}
+            onClick={() => {
+              if (locked) return;
+              focusNext.current = null;
+              setCreating(true);
+            }}
+          >
+            {t('new.button')}
+          </Button>
         </div>
-        <Button
-          type="button"
-          ref={newButton}
-          data-slot="workflow-new"
-          aria-disabled={locked || undefined}
-          onClick={() => {
-            if (locked) return;
-            focusNext.current = null;
-            setCreating(true);
-          }}
-        >
-          {t('new.button')}
-        </Button>
-      </div>
+      )}
       {readOnly ? (
         <p data-slot="workflows-read-only" className="m-0 text-sm text-muted-foreground">
           {t('list.readOnly')}
@@ -141,7 +155,23 @@ export function Workflows() {
         {said}
       </p>
 
-      {rows.length === 0 ? (
+      {open && openRow ? (
+        <WorkflowEditor
+          key={open.id}
+          row={openRow}
+          body={open.body}
+          lookups={lookups}
+          locked={locked}
+          onBack={() => {
+            backFrom.current = open.id;
+            setOpenId(null);
+          }}
+          onRemove={() => {
+            focusNext.current = open.id;
+            setRemovingId(open.id);
+          }}
+        />
+      ) : rows.length === 0 ? (
         <p data-slot="workflows-empty" className="m-0 rounded-xl border bg-card p-6 text-sm">
           {t('list.empty')}
         </p>
@@ -149,7 +179,6 @@ export function Workflows() {
         <WorkflowList
           rows={rows}
           lookups={lookups}
-          openId={openId}
           locked={locked}
           menus={menus}
           onOpen={setOpenId}

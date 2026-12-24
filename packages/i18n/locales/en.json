@@ -3277,6 +3277,75 @@
       "format": "The change was not saved: something in it has a form that is not allowed.",
       "notLoaded": "The draft could not be loaded again, so this may be out of date. Load the page again.",
       "general": "That was refused and nothing was changed. Try again."
+    },
+    "editor": {
+      "back": "Back to the list",
+      "editName": "Edit name and description",
+      "description": "Description (optional)",
+      "descriptionProblem": "A description is too long.",
+      "cannotSave": "Correct what is marked above to save.",
+      "close": "Close",
+      "cancel": "Cancel",
+      "save": "Save",
+      "discardTitle": "Discard your changes?",
+      "discardText": "What you changed here has not been saved.",
+      "keepEditing": "Keep editing",
+      "discard": "Discard changes",
+      "stepProblem": "Step {{number}}: {{problem}}",
+      "check": {
+        "checking": "Checking for problems",
+        "none": "No problems were found.",
+        "failed": "The check for problems did not work.",
+        "again": "Check again"
+      },
+      "rights": {
+        "title": "Runs with the rights of",
+        "starter": "The person who starts it",
+        "unknownRole": "A removed role",
+        "asStarter": "It can do and read exactly what that person may.",
+        "asRole": "It can do and read exactly what this role may.",
+        "publish": "Only somebody who may do all of this himself can publish it."
+      },
+      "function": {
+        "schedule": "running on a schedule",
+        "incoming": "incoming calls",
+        "approvals": "approvals",
+        "connectors": "connected systems",
+        "ai": "AI steps",
+        "other": "a function this needs"
+      },
+      "featureOff": {
+        "title": "Switched off for this workspace: {{functions}}",
+        "text": "Nothing in this workflow can be saved until it is switched on, or what needs it is gone.",
+        "blocked": "The steps that need it cannot be taken out by themselves, because other steps use them.",
+        "goes_one": "Removing them takes {{count}} step away.",
+        "goes_other": "Removing them takes {{count}} steps away.",
+        "removeSteps": "Remove all steps that need it",
+        "removeWorkflow": "Remove the workflow",
+        "removed": "The steps were removed."
+      },
+      "noSteps": "It has no steps yet, so it cannot be published."
+    },
+    "issue": {
+      "general": "Something in this workflow is not right.",
+      "invalid_shape": "Something is missing or has a form that is not allowed.",
+      "duplicate_step": "Two steps have the same identity.",
+      "unknown_step": "It leads to a step that does not exist.",
+      "step_reached_twice": "A step is reached from two places.",
+      "unreachable_step": "This step is never reached.",
+      "start_missing": "No step is marked as the first one.",
+      "too_many_steps": "There are too many steps.",
+      "invalid_name": "A name may hold small letters, digits and _, must start with a letter and must not be a reserved word.",
+      "name_taken": "This name is already in use.",
+      "deleted_alone": "\"Deleted\" cannot be combined with other events.",
+      "invalid_schedule": "The schedule is not complete or has a value that is not allowed.",
+      "invalid_template": "A placeholder in a text is not closed or is empty.",
+      "author_text_formula": "This text may use only {record}, {actor} and {count}.",
+      "too_large": "Something is longer or larger than allowed.",
+      "unknown_name": "The record it names is not known at this place.",
+      "run_as_required": "A schedule or an incoming call must run with the rights of a role.",
+      "trigger_needs_type": "The record type that starts it does not exist.",
+      "missing_ref": "Something it names no longer exists."
     }
   }
 }

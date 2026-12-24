@@ -40,6 +40,9 @@ async function open(options: Parameters<typeof openWorkflows>[0] = {}) {
 
 const cells = (row: HTMLElement) => [...row.querySelectorAll('td')].map((c) => c.textContent);
 
+const pageOf = (host: ParentNode) =>
+  host.querySelector<HTMLElement>('[data-slot="workflow-page"]')?.dataset.workflowKey;
+
 describe('the list', () => {
   it('says for each of the four trigger kinds what starts it, the steps and the state', async () => {
     const { host } = await open();
@@ -101,15 +104,14 @@ describe('the list', () => {
     expect(count?.textContent).toBe('2 problems');
     expect(count?.getAttribute('aria-label')).toBe('2 problems in Tell sales: open it');
     await click(count);
-    expect(rowOf(host, 'a_deal').getAttribute('aria-current')).toBe('true');
-    expect(rowOf(host, 'b_monday').getAttribute('aria-current')).toBeNull();
+    expect(pageOf(host)).toBe('a_deal');
   });
 
-  it('marks the row on "Open"', async () => {
+  it('opens the page of the workflow on "Open"', async () => {
     const { host } = await open();
     const item = await openMenu(host, 'd_call');
     await press(item('Open'), 'Enter');
-    expect(rowOf(host, 'd_call').getAttribute('aria-current')).toBe('true');
+    expect(pageOf(host)).toBe('d_call');
   });
 
   it('says when there is none, and offers a new one', async () => {
@@ -217,8 +219,8 @@ describe('new workflow', () => {
       runAs: { kind: 'trigger' },
     });
     expect(dialog()).toBeNull();
-    expect(rowOf(host, 'x_new_one').getAttribute('aria-current')).toBe('true');
-    expect(focused().getAttribute('aria-label')).toBe('Actions for New one');
+    expect(pageOf(host)).toBe('x_new_one');
+    expect(focused().textContent).toBe('New one');
   });
 
   it('a field is changed: asks also the fields', async () => {
@@ -378,6 +380,9 @@ describe('duplicate, on and off, remove', () => {
     await press(radio('button'), ' ');
     await setValue(nameBox(), 'New one');
     await press(button('Create workflow'), 'Enter');
+    // Its page opens; back in the list the focus is on its row.
+    expect(focused().textContent).toBe('New one');
+    await press(button('Back to the list'), 'Enter');
     expect(focused().getAttribute('aria-label')).toBe('Actions for New one');
     await press((await openMenu(host, 'x_new_one'))('Duplicate'), 'Enter');
     expect(rowsOf(host)).toHaveLength(2);

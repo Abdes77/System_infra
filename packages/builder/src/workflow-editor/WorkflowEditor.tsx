@@ -1,0 +1,371 @@
+// The page of one workflow: name, description, switch, what starts it and whose rights it runs
+// with, its steps, and its problems in words. The two cards get their forms and the steps their
+// tree at the places named here (`StartsCard`, `RightsCard`, `TreePlace`).
+import { text, useTranslation } from '@erp/i18n';
+import { Alert, AlertDescription, AlertTitle, Button, Skeleton, Switch } from '@erp/ui';
+import { type WorkflowBody, type WorkflowIssue, workflowBodySchema } from '@erp/workflow';
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import { useBuilder } from '../context.tsx';
+import { type FormLookups, FormLookupsProvider, LocalizedTextEditor } from '../forms/index.ts';
+import { rolesOf } from '../roles-editor/model.ts';
+import { EditorDrawer } from './EditorDrawer.tsx';
+import { FeatureOff } from './FeatureOff.tsx';
+import { coveredText, issueText } from './issue-text.ts';
+import type { WorkflowListRow } from './list.ts';
+import { workflowNameOk } from './NewWorkflow.tsx';
+import { workflowUpdateOps } from './ops.ts';
+import { triggerWords } from './trigger-words.ts';
+import {
+  useCheck,
+  useWorkflowCheck,
+  type WorkflowCheck,
+  WorkflowCheckProvider,
+} from './use-workflow-check.ts';
+
+// The app's build has no class for these here (it reads the classes of `@erp/ui`).
+/** The two cards side by side where there is room, else one under the other. */
+const CARDS = { gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))' } as const;
+const LIST = { paddingInlineStart: 16 } as const;
+const BAR = { width: 192 } as const;
+
+export interface WorkflowEditorContext {
+  id: string;
+  body: WorkflowBody;
+  /** No change can be sent: one is on its way, the workspace only reads, or a function is off. */
+  locked: boolean;
+  /** Saves the whole body to the draft; false when it was refused. */
+  save(body: WorkflowBody): Promise<boolean>;
+}
+
+const Context = createContext<WorkflowEditorContext | null>(null);
+
+/** The workflow that is open, for the cards, the tree and their forms. */
+export function useWorkflowEditor(): WorkflowEditorContext {
+  const value = useContext(Context);
+  if (!value) throw new Error('useWorkflowEditor must be used inside WorkflowEditor');
+  return value;
+}
+
+export interface WorkflowEditorProps {
+  row: WorkflowListRow;
+  body: WorkflowBody;
+  lookups: FormLookups;
+  /** The workspace only reads, or a change is on its way. */
+  locked: boolean;
+  onBack(): void;
+  /** Asks, then removes the workflow. */
+  onRemove(): void;
+}
+
+export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorProps) {
+  const { t, i18n } = useTranslation('workflowEditor');
+  const { store } = useBuilder();
+  const check = useWorkflowCheck(row.id, body);
+  const offId = useId();
+  const switchId = useId();
+  const [editing, setEditing] = useState(false);
+  const [said, setSaid] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const off = check.features.length > 0;
+  const locked = props.locked || off;
+  const name = text(body.name, i18n.language) || t('list.unnamed');
+
+  // Opening the page puts the focus on its name.
+  useEffect(() => heading.current?.focus(), []);
+
+  const save = (next: WorkflowBody) => store.applyOps(workflowUpdateOps(row.id, next));
+
+  async function toggle(enabled: boolean) {
+    if (locked) return;
+    setSaid('');
+    if (await save({ ...body, enabled })) {
+      setSaid(t(enabled ? 'list.turnedOn' : 'list.turnedOff', { name }));
+    }
+  }
+
+  async function removeSteps(next: WorkflowBody) {
+    setSaid('');
+    if (await save(next)) {
+      setSaid(t('editor.featureOff.removed'));
+      heading.current?.focus();
+    }
+  }
+
+  const description = text(body.description, i18n.language);
+  return (
+    <Context.Provider value={{ id: row.id, body, locked, save }}>
+      <WorkflowCheckProvider value={check}>
+        <div
+          data-slot="workflow-page"
+          data-workflow-key={row.key}
+          className="flex min-w-0 flex-col gap-4"
+        >
+          <div>
+            <Button type="button" variant="link" className="h-auto p-0" onClick={props.onBack}>
+              {t('editor.back')}
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-start gap-3">
+            <div className="me-auto min-w-0 break-words">
+              <h2
+                ref={heading}
+                tabIndex={-1}
+                className="m-0 text-2xl font-bold tracking-tight outline-none"
+              >
+                {name}
+              </h2>
+              {description ? (
+                <p data-slot="workflow-description" className="m-0 text-sm text-muted-foreground">
+                  {description}
+                </p>
+              ) : null}
+            </div>
+            <span className="flex items-center gap-2 py-1.5 text-sm font-semibold">
+              <Switch
+                id={switchId}
+                checked={body.enabled}
+                aria-disabled={locked || undefined}
+                aria-describedby={off ? offId : undefined}
+                onCheckedChange={(v) => void toggle(v)}
+              />
+              <label htmlFor={switchId}>{t('list.on')}</label>
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              data-slot="workflow-edit-name"
+              aria-disabled={locked || undefined}
+              aria-describedby={off ? offId : undefined}
+              onClick={() => {
+                if (!locked) setEditing(true);
+              }}
+            >
+              {t('editor.editName')}
+            </Button>
+          </div>
+          <p role="status" className="sr-only">
+            {said}
+          </p>
+          {off ? (
+            <FeatureOff
+              id={offId}
+              body={body}
+              off={check.features}
+              locked={props.locked}
+              onRemoveSteps={(next) => void removeSteps(next)}
+              onRemoveWorkflow={props.onRemove}
+            />
+          ) : null}
+          <Problems check={check} body={body} />
+          <div className="grid min-w-0 gap-4" style={CARDS}>
+            <StartsCard words={triggerWords(t, row.trigger, lookups, i18n.language)} />
+            <RightsCard body={body} />
+          </div>
+          <TreePlace />
+          {editing ? <NameDrawer lookups={lookups} onClose={() => setEditing(false)} /> : null}
+        </div>
+      </WorkflowCheckProvider>
+    </Context.Provider>
+  );
+}
+
+function Card({ slot, title, children }: { slot: string; title: string; children: ReactNode }) {
+  return (
+    <section data-slot={slot} className="min-w-0 rounded-xl border bg-card p-6 break-words">
+      <h3 className="m-0 mb-2 text-base font-bold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** The place of the trigger's form. */
+function StartsCard({ words }: { words: string }) {
+  const { t } = useTranslation('workflowEditor');
+  return (
+    <Card slot="workflow-starts" title={t('list.starts')}>
+      <p className="m-0 text-sm">{words}</p>
+    </Card>
+  );
+}
+
+/** The place of the form that says whose rights it runs with. */
+function RightsCard({ body }: { body: WorkflowBody }) {
+  const { t, i18n } = useTranslation('workflowEditor');
+  const { store, api } = useBuilder();
+  const runAs = body.runAs;
+  const role =
+    runAs.kind === 'role' ? rolesOf(store.objects).find((r) => r.id === runAs.roleId) : undefined;
+  const who =
+    runAs.kind === 'role'
+      ? (role && text(role.body.name, i18n.language)) || t('editor.rights.unknownRole')
+      : t('editor.rights.starter');
+  return (
+    <Card slot="workflow-rights" title={t('editor.rights.title')}>
+      <p className="m-0 text-sm font-semibold">{who}</p>
+      <p className="m-0 text-sm">
+        {t(runAs.kind === 'role' ? 'editor.rights.asRole' : 'editor.rights.asStarter')}
+      </p>
+      {/* Staff publish without that check, so it is not said to them. */}
+      {api.workflows ? (
+        <p className="m-0 text-sm text-muted-foreground">{t('editor.rights.publish')}</p>
+      ) : null}
+    </Card>
+  );
+}
+
+/** A list of problems in words. */
+function IssueList({
+  issues,
+  body,
+  stepNumber,
+}: {
+  issues: readonly WorkflowIssue[];
+  body: WorkflowBody;
+  stepNumber?: number;
+}) {
+  const { t } = useTranslation('workflowEditor');
+  return issues.map((issue) => {
+    const words = issueText(t, issue, coveredText(body, issue));
+    return (
+      <li key={`${issue.path} ${issue.code} ${issue.from ?? ''}`} data-code={issue.code}>
+        {stepNumber === undefined
+          ? words
+          : t('editor.stepProblem', { number: stepNumber, problem: words })}
+      </li>
+    );
+  });
+}
+
+/** The problems that belong to no step, and how the check stands. */
+function Problems({ check, body }: { check: WorkflowCheck; body: WorkflowBody }) {
+  const { t } = useTranslation('workflowEditor');
+  const { workflow, trigger, steps } = check.places;
+  const own = [...workflow, ...trigger];
+  if (check.state === 'failed') {
+    return (
+      <Alert variant="destructive" data-slot="check-failed">
+        <AlertDescription>
+          <p className="m-0">{t('editor.check.failed')}</p>
+          <Button type="button" variant="outline" size="sm" onClick={check.retry}>
+            {t('editor.check.again')}
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (check.state === 'checking' && own.length === 0 && steps.size === 0) {
+    return (
+      <div data-slot="check-checking" role="status">
+        <span className="sr-only">{t('editor.check.checking')}</span>
+        <Skeleton className="h-5" style={BAR} />
+      </div>
+    );
+  }
+  if (own.length === 0) {
+    // Without a step it cannot be published, which the check does not say: nothing is praised.
+    return steps.size === 0 && body.steps.length > 0 ? (
+      <p data-slot="check-none" className="m-0 text-sm text-muted-foreground">
+        {t('editor.check.none')}
+      </p>
+    ) : null;
+  }
+  return (
+    <Alert variant="destructive" data-slot="workflow-issues">
+      <AlertTitle>{t('list.problems')}</AlertTitle>
+      <AlertDescription>
+        <ul className="m-0" style={LIST}>
+          <IssueList issues={own} body={body} />
+        </ul>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+/** The place of the step tree: until it is drawn, how many steps there are and what is wrong. */
+function TreePlace() {
+  const { t } = useTranslation('workflowEditor');
+  const { body } = useWorkflowEditor();
+  const check = useCheck();
+  return (
+    <Card slot="workflow-tree" title={t('list.steps')}>
+      <p className="m-0 text-sm">{t('list.stepCount', { count: body.steps.length })}</p>
+      {body.steps.length === 0 ? (
+        <p data-slot="workflow-no-steps" className="m-0 text-sm text-muted-foreground">
+          {t('editor.noSteps')}
+        </p>
+      ) : null}
+      {check.places.steps.size === 0 ? null : (
+        <ul className="m-0 text-sm text-destructive" style={LIST}>
+          {body.steps.map((step, index) => (
+            <IssueList
+              key={step.id}
+              issues={check.places.steps.get(step.id) ?? []}
+              body={body}
+              stepNumber={index + 1}
+            />
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Name and description, on a copy. */
+function NameDrawer({ lookups, onClose }: { lookups: FormLookups; onClose(): void }) {
+  const { t } = useTranslation('workflowEditor');
+  const { body, locked, save } = useWorkflowEditor();
+  const [name, setName] = useState<Record<string, string>>(() => ({ ...body.name }));
+  const [description, setDescription] = useState<Record<string, string>>(() => ({
+    ...body.description,
+  }));
+  const written = Object.fromEntries(Object.entries(description).filter(([, v]) => v !== ''));
+  const { description: _old, ...rest } = body;
+  const next: WorkflowBody = {
+    ...rest,
+    name,
+    ...(Object.keys(written).length > 0 ? { description: written } : {}),
+  };
+  const nameOk = workflowNameOk(name);
+  const parsed = workflowBodySchema.safeParse(next);
+  const descriptionOk =
+    parsed.success || !parsed.error.issues.some((i) => i.path[0] === 'description');
+  const dirty = !sameTexts(name, body.name) || !sameTexts(written, body.description ?? {});
+  return (
+    <EditorDrawer
+      open
+      title={t('editor.editName')}
+      dirty={dirty}
+      canSave={nameOk && parsed.success && !locked}
+      cannotSaveReason={nameOk && descriptionOk ? undefined : t('editor.cannotSave')}
+      onSave={() => save(next)}
+      onClose={onClose}
+    >
+      <FormLookupsProvider lookups={lookups}>
+        <LocalizedTextEditor
+          label={t('new.name')}
+          value={name}
+          onChange={setName}
+          errors={nameOk ? [] : [t('new.problem.name')]}
+        />
+        <LocalizedTextEditor
+          label={t('editor.description')}
+          value={description}
+          onChange={setDescription}
+          errors={descriptionOk ? [] : [t('editor.descriptionProblem')]}
+        />
+      </FormLookupsProvider>
+    </EditorDrawer>
+  );
+}
+
+const sameTexts = (a: Record<string, string>, b: Record<string, string>) =>
+  Object.keys(a).length === Object.keys(b).length &&
+  Object.entries(a).every(([k, v]) => b[k] === v);

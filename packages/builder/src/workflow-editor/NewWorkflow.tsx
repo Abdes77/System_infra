@@ -35,6 +35,14 @@ import { RefusedNote } from './RefusedNote.tsx';
 /** The longest name of a workflow (the format's bound of a name). */
 export const WORKFLOW_NAME_MAX = 200;
 
+/** An English name, and no text blank or too long. */
+export function workflowNameOk(name: Readonly<Record<string, string>>): boolean {
+  return (
+    !!name.en?.trim() &&
+    Object.values(name).every((x) => !!x.trim() && [...x].length <= WORKFLOW_NAME_MAX)
+  );
+}
+
 export interface NewWorkflowProps {
   lookups: FormLookups;
   onClose(): void;
@@ -72,11 +80,8 @@ export function NewWorkflow({ lookups, onClose, onCreated, onCloseAutoFocus }: N
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (kind === undefined || store.saving) return;
-    const texts = Object.values(name);
     const found: Problem[] = [];
-    if (!name.en?.trim() || texts.some((x) => !x.trim() || [...x].length > WORKFLOW_NAME_MAX)) {
-      found.push('name');
-    }
+    if (!workflowNameOk(name)) found.push('name');
     if (needsType && typeId === undefined) found.push('type');
     if (kind === 'fieldChanged' && fieldIds.filter(Boolean).length === 0) found.push('fields');
     if (needsRole && roleId === '') found.push('role');
