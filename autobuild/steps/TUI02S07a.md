@@ -58,4 +58,6 @@ export function withRule(rules: RoleRules, typeId: string, action: string, chang
 
 Run independent suites at the same time in one command where they share no port, database or build output. Keep any measuring script you write near one minute unless a longer run is needed for a reliable reading. Never drop, shorten or skip a test or a check to save time, and never raise a limit. A command over ten minutes runs detached (section 8).
 Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs. Today's shell has no registry yet (TUI01 builds it): each entry and route stays one line marked `TUI01:`.
+No new dependency, workspace packages included: it changes the protected pnpm-lock.yaml and the whole attempt is lost.
+The app's build finds Tailwind classes only in the `src` of packages/ui, blocks, runtime and apps/client, never in packages/builder: use there only classes those already use, and leave apps/client/tailwind.ts alone.
 Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and one full verify (section 8, "For the reviewer").

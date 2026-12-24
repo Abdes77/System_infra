@@ -40,7 +40,8 @@
     },
     "TUI02S04a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TUI02S04b": {
       "status": "todo",
@@ -121,6 +122,11 @@
     "TUI02S19": {
       "status": "todo",
       "attempts": 0
+    },
+    "TUI02S04aa": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -128,7 +134,7 @@
     "TUI02S02a",
     "TUI02S02b",
     "TUI02S03",
-    "TUI02S04a",
+    "TUI02S04aa",
     "TUI02S04b",
     "TUI02S05",
     "TUI02S06",
@@ -151,5 +157,13 @@
     "TUI02S19"
   ],
   "watchdog": "trig_015gXebmRRk2H5SP6vYzzqii",
-  "runner_started_at": "2026-12-23T21:21:52Z"
+  "runner_started_at": "2026-12-23T21:21:52Z",
+  "last_failure": {
+    "id": "TUI02S04a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI02S04a.md) says:\n# TUI02S04a · The unit lookup: one request for every unit field on screen\n\nThe step is built and tested. One \"Done when\" item cannot pass, whatever this step does: `node autobuild/steps/tui02-checks.mjs shell 0.5` compares with a reading of main that is older than the main this track started from.\n\nVerify: exit 0\nVerify seconds: 1910\n\n## What blocks\n\n- The check allows 0.5 kB over `K6.value.shellKb` of `autobuild/kpi.json` at the merge base (`84d043c3e`), which is 319.73 kB: at most 320.23 kB.\n- That reading was committed in `491485be2`. The merge base has later code of the browser packages, and its first load is larger. Measured with `pnpm bundle:report` on this machine:\n\n| Code | First load |\n| --- | --- |\n| `491485be2`, the commit of the reading | 319.73 kB (the reading is reproduced) |\n| `84d043c3e`, the merge base, without this track | 321.26 kB |\n| HEAD `82f69065b`, without this step | 321.26 kB |\n| HEAD with this step | 321.75 kB |\n\n- So the code without this step already fails the check by 1.03 kB. This step adds 0.49 kB, inside its 0.5 kB.\n- What is needed, from the owner of these files (a builder may not edit them): either `tui02-checks.mjs shell` compares with 321.26 kB,",
+    "log": null,
+    "at": "2026-12-24T06:20:55Z"
+  }
 }

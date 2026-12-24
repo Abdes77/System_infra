@@ -15,7 +15,8 @@
     "Until then fable is not in models, so no retry, no third review and no rescue climbs to it. After it a third attempt of TUI02S17 to S19 could; that is accepted.",
     "Agents that refresh or replan run on opus at high (COORDINATION.md section 13).",
     "SHELL: before TUI02S15a is issued look whether main has packages/server/src/shell/registry.ts (TUI01 part A). If it has: \"node autobuild/ab.mjs pause\" while TUI02S15 is built, after its gate merge main (CHAIN.md 6b allows another moment when the chain session gave one), pnpm install, commit, \"resume\". If not, or if the chain session said no: go on; the step then writes autobuild/reports/TUI02-shell-moves.md, and the builder of the closing merge makes those moves (its alarm is apps/client/test/access-pages-open.test.tsx).",
-    "GATES: no build step's gate runs the full pnpm verify (CHAIN_C.md, difference 8); tui02-checks report reads the log of the builder's run. The gate of TUI02S18 runs it, with 3,600 s for the gate; the suite's limit of 1,000 s in tools/accept/suites.json stays."
+    "GATES: no build step's gate runs the full pnpm verify (CHAIN_C.md, difference 8); tui02-checks report reads the log of the builder's run. The gate of TUI02S18 runs it, with 3,600 s for the gate; the suite's limit of 1,000 s in tools/accept/suites.json stays.",
+    "SHELL SIZE: tui02-checks shell compares with 321.27 kB only while the merge base is 84d043c3e (MEASURED in that file). Once main is merged it reads K6 from the merged commit's autobuild/kpi.json, and on 24 December that reading (331.26 kB) was older than main's code: 6eb2b25d1 measures 318.8 kB, so the check would let 12 kB too much through. So whenever main is merged into the track (see SHELL), before \"resume\": \"pnpm bundle:report\" in a clean worktree of the merged main commit (\"git merge-base HEAD origin/main\"); when it differs from K6 there by more than 0.05 kB, add that commit's full id with the measured kB to MEASURED, higher or lower, and one line with both numbers to docs/DECISIONS.md, in the commit of the merge. The allowances stay. Without a merge there is nothing to do."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmjwb5eqU5U5nGdAkVa",
   "requirements": {
@@ -50,7 +51,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "shell <= 350 kB and at most 3 kB over the reading of main at the merge base of the track (319.73 kB today); navigation p95 <= 150 ms",
+      "target": "shell <= 350 kB and at most 3 kB over the reading of main at the merge base of the track (321.27 kB measured at 84d043c3e, whose kpi.json still says 319.73); navigation p95 <= 150 ms",
       "how": "pnpm kpi:k6 --gate; pnpm bundle:report with tui02-checks shell in each step that changes what the app loads first",
       "step": "TUI02S18"
     },
@@ -515,13 +516,13 @@
       ]
     },
     {
-      "id": "TUI02S04a",
+      "id": "TUI02S04aa",
       "title": "The unit lookup: one request for every unit field on screen",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A new lookup through blocks and runtime with caching, tenant keys and the device copy in play, so opus at high across packages; its tests prove it without a widget.",
+      "why": "The work of TUI02S04a is built and was blocked only by a wrong reference in its size check; it is brought back, read critically and proven, still a lookup with caching, tenant keys and the device copy in play, so opus at high.",
       "depends_on": [
         "TUI02S01"
       ],
@@ -529,7 +530,7 @@
         "QU02.1"
       ],
       "checks": [
-        "node autobuild/steps/tui02-checks.mjs report TUI02S04a",
+        "node autobuild/steps/tui02-checks.mjs report TUI02S04aa",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/blocks/test/units.test.ts packages/blocks/test/contract packages/runtime/test/data packages/runtime/test/device",
           "timeout_s": 1200
@@ -618,7 +619,7 @@
       "effort": "medium",
       "why": "Three widgets in one package after the exemplar UserPicker, every state named, so sonnet at medium; opus reviews.",
       "depends_on": [
-        "TUI02S04a"
+        "TUI02S04aa"
       ],
       "covers": [
         "QU02.1",

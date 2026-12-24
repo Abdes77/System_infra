@@ -8,7 +8,8 @@
 //                                  this gate's own browser run (.tmp/gate-pictures, not older than three hours) unless --stored
 //   budget <json> <max s> <spec> ...  Playwright's JSON report: the seconds of these spec files together
 //   moved                          the org-units specs hold the titles and at least the assertions they had before the track
-//   shell <kB>                     bundle-report.json: the first load at most that much over main's reading (K6)
+//   shell <kB>                     bundle-report.json: the first load at most that much over main's reading (K6), or over what
+//                                  was measured at the merge base where that reading is older than the merge base (MEASURED)
 //   seconds <suite> <max>          docs/acceptance/suites.json: passed after the newest change of code, in that time, with at
 //                                  least the passed tests of main's reading plus those of the specs this track added
 //   kpi <step> <id> ...            docs/KPI_LOG.md: a row of that step for each id that says "target met" or "target missed";
@@ -83,6 +84,15 @@ function specs(file) {
   return per;
 }
 
+/**
+ * The first load of a merge base whose own K6 reading in autobuild/kpi.json is of older code; by the full commit id, so any
+ * other merge base is read from its kpi.json. A line here is measured, never estimated: `pnpm bundle:report` in a clean
+ * worktree of exactly that commit.
+ * 84d043c3e: its kpi.json says 319.73 kB, measured at 491485be2; code of the first load came after that. Measured on
+ * 24 December 2026 in five builds: 321.26 to 321.27 kB (median 321.27); 491485be2 gives 319.73 again (docs/DECISIONS.md).
+ */
+const MEASURED = { '84d043c3e2791e683ac052c0235149cf3962673e': 321.27 };
+
 const testCount = (text) => (text.match(/^\s*test\(/gm) ?? []).length;
 
 const commands = {
@@ -142,7 +152,7 @@ const commands = {
   },
   shell: ([delta]) => {
     const { shellKb } = JSON.parse(read('apps/client/dist/bundle-report.json'));
-    const start = JSON.parse(git('show', `${base()}:autobuild/kpi.json`)).K6.value.shellKb;
+    const start = MEASURED[base()] ?? JSON.parse(git('show', `${base()}:autobuild/kpi.json`)).K6.value.shellKb;
     const max = Math.min(350, start + Number(delta));
     console.log(`shell ${shellKb} kB, at most ${max.toFixed(2)} (main ${start} + ${delta})`);
     if (!(shellKb <= max)) stop('the first load is too large');

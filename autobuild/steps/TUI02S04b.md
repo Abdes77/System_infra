@@ -11,7 +11,7 @@ Wherever a record holds a unit a person reads its name, and chooses it from the 
 ## Read
 
 - autobuild/steps/TUI02-DESIGN.md; docs/design/part-12.md 2.6 and the second bullet of 4.5
-- packages/blocks/src/hooks.ts (`useUnits`, `hasUnits`, TUI02S04a), packages/blocks/src/fields/{units.ts,UserPicker.tsx,FieldInput.tsx,FieldValue.tsx,format.ts}
+- packages/blocks/src/hooks.ts (`useUnits`, `hasUnits`, TUI02S04aa), packages/blocks/src/fields/{units.ts,UserPicker.tsx,FieldInput.tsx,FieldValue.tsx,format.ts}
 - packages/blocks/src/blocks/list/{FilterEditor.tsx,filter.ts,Component.tsx}
 - packages/blocks/test/user-picker.test.tsx (the exemplar of the tests)
 
@@ -24,7 +24,7 @@ Wherever a record holds a unit a person reads its name, and chooses it from the 
 
 ## Interfaces
 
-- Consumes `useUnits()`, `hasUnits()` and `units.ts` of TUI02S04a.
+- Consumes `useUnits()`, `hasUnits()` and `units.ts` of TUI02S04aa. `org.units` can be switched off or on while a page is open, and `useUnits()` keeps the lookup its component was first drawn with: the parent asks `hasUnits()` and draws a component of its own for each case (with units, without), never one component that branches around the hook. A test switches the feature both ways on an open field.
 - The picker is a combobox like `UserPicker` (arrow keys, Enter, Escape, clear), options indented by depth, the path as second line for equal names, at most 50 options drawn with a line "Type to find more". Archived units are not offered; one that is stored is shown with "(archived)" and can be kept or replaced.
 - The value: the name; an unknown id "A unit that no longer exists"; without the lookup "A unit (units are switched off)", and the input is read-only with the same words. Never the raw id. The filter's operators and expression stay as they are; only the value is chosen instead of typed.
 - The builder's own editors do not use these hooks; TUI02S07b passes lookups to `ConditionEditor`.
