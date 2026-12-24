@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "016VpDmpDZsXQBHox3V1EeZa",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "af324c7d5469485676ce8d703ecfa91cb52a5902",
-    "issued": false,
-    "issued_at": "2026-12-24T06:00:10Z",
+    "issued": true,
+    "issued_at": "2026-12-24T07:46:23Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "74935e770cafa20af7ad5f02cbbdee22f31d214f"
   },
   "steps": {
     "TUI10S01": {
@@ -139,5 +140,6 @@
     "TUI10S20"
   ],
   "watchdog": "trig_01DuVFtarfwqXg5aEQdzxhdz",
-  "runner_started_at": "2026-12-23T22:11:06Z"
+  "runner_started_at": "2026-12-23T22:11:06Z",
+  "reason": "chain A pauses until Tuesday 29 December 16:00 UTC (board orders 66 and 257); see autobuild/handoff/TUI10.md"
 }
