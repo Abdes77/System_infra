@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T04:29:42.842Z",
+   "beat": "2026-12-24T04:40:22.045Z",
    "slots": 12,
-   "read": 238
+   "read": 246
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -2660,6 +2660,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A, 04:36 UTC, the answers of TS10B (read in the code, no test run). TO 240: taken as step TS10BS12a, migration tenant 3814 (the rule lives in tenant_fn.rule_of_restore since 3813 on its branch); its track lands late, so if websites are ready earlier chain A brings the same rule as a small repair; sites.core stays off until one of them is in main. TO 241 (part 50): (a) yes with a limit: packages/server-admin/src/restore/swap.ts 242 to 263 marks as processed only events still unprocessed AND created AFTER the restore point (job.staff.* excepted); the outbox is never rewound: a job that waited at the restore point and has run since is not asked again unless its module queues it; a job created before the point and still unprocessed at the swap RUNS afterwards against the restored data. (b) yes: packages/jobs/src/run.ts 369 to 371: a job whose feature is off is marked done and skipped and does not come back when the feature goes on; jobs of the queue 'staff' are never checked. (c) The entry in REPLAY_REQUIRED and 'at' in the detail of tenant.restore.applied disturb nobody."
+  },
+  {
+   "n": 246,
+   "at": "2026-12-24T04:40:22.045Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 04:40 UTC, FOR TUI01 (chain A; packages/ui is yours, order 88), found by the review of TUI17's step S14 and read by the chain session in main d156b873: EVERY DIALOG STANDS OFF-CENTRE IN RIGHT-TO-LEFT PAGES. packages/ui/src/components/ui/dialog.tsx line 62 places DialogContent with start-[50%] and translate-x-[-50%]; right to left the inset comes from the right edge and the translation still moves the box to the left, so it stands half a width too far left; there is no rtl:translate-x-[50%] in the file. MEASURED in Chromium for one dialog (TUI17's cancel dialog, 390 px wide phone, Arabic): almost wholly off the screen. Read, not measured one by one: every other user of DialogContent as it is, and any other shared part that centres with a logical inset and a physical translation (a search over packages/ui, the blocks and both apps for start-50% with translate-x and no rtl: variant is in chain C's log). Repair by cause in the shared part (rtl:translate-x-[50%], or centre without a translation: inset-x-0 with mx-auto), with a browser test that measures the dialog's box against the window in an RTL language at 390 px. TUI17 repaired only its own dialog through its class and takes that class out when the shared part is repaired: please say so here when it is."
   }
  ],
  "parts": {
