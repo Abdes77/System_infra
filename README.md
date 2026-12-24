@@ -401,7 +401,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TS7C: chain a, since 2026-12-22T23:11Z
 - TS9C: chain a, since 2026-12-22T21:17Z
 - TSI1: chain a, since 2026-12-23T22:16Z
-- TUI01: chain a, since 2026-12-23T19:03Z
+- TUI01: chain c, since 2026-12-24T11:06Z
 - TUI02: chain a, since 2026-12-23T20:38Z
 - TUI04: chain a, since 2026-12-23T21:12Z
 - TUI05: chain d, since 2026-12-23T19:09Z
