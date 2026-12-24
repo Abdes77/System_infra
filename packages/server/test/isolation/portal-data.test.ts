@@ -7,7 +7,8 @@
 // T20BS06a: who gives a portal role gives no more than they read themselves, and an id that is no
 // portal role of the tenant gives a portal user nothing. T20BS09, the pass over all of it: cursors and
 // references into another company, files of another tenant, a portal user at a workflow button. T20BS09b:
-// what the store calculates as the system from another company's record is in no answer of the portal.
+// what the store calculates as the system from another company's record is in no answer of the portal,
+// and whether a save passes a rule tells nothing of a field hidden from its writer.
 //
 // The tenants are this file's own (`seedTenant`, which makes each with `createTestTenant` and adds its
 // members) and are purged at the end; the isolation world is never made here.
@@ -1225,6 +1226,90 @@ describe('who gives a portal role', () => {
     expect(rows).toHaveLength(2);
     await givesNothing(BOSS);
     await givesNothing(TWIN);
+  });
+});
+
+describe('what a rule of a record type is judged on', () => {
+  const [ACCOUNT, NAME, DEAL, NO, OF, PRICE, COST, RULE, OFFICE] = Array.from({ length: 9 }, () =>
+    newId(),
+  ) as [string, string, string, string, string, string, string, string, string];
+  const mine = { allow: true, via: [{ field: OF }] };
+  const isLinked = {
+    v: 1,
+    root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
+  };
+  const { id, kind, body } = type(DEAL, 'x_deal', NO);
+  const check = 'ISBLANK(x_cost) OR x_price >= x_cost';
+  const rule = { id: RULE, check, message: en('Too low'), fieldId: PRICE };
+  const objects = [
+    type(ACCOUNT, 'x_account', NAME),
+    field(NAME, ACCOUNT, 'x_name', {}),
+    entry(id, kind, 'x_deal', { ...(body as unknown as Body), rules: [rule] }),
+    field(NO, DEAL, 'x_no', {}),
+    field(OF, DEAL, 'x_of', { type: 'reference', targetTypeId: ACCOUNT, indexed: true }),
+    field(PRICE, DEAL, 'x_price', { type: 'number' }),
+    field(COST, DEAL, 'x_cost', { type: 'number' }),
+    entry(OFFICE, 'role', 'x_office', {
+      name: en('Office'),
+      grants: {},
+      rules: { [ACCOUNT]: everything, [DEAL]: everything },
+    }),
+  ];
+
+  it('T20B attack: a hidden field behind a rule is not found by trying values', async () => {
+    const t = await dataTenant(objects, ['office']);
+    await setUserRoles(t.db, seedActor, t.members.office?.userId as string, [OFFICE]);
+    const roleId = await publishPortalRole(t, 'x_customer', {
+      [ACCOUNT]: { read: { allow: true, when: isLinked } },
+      [DEAL]: { read: mine, create: mine, update: mine, fields: { [COST]: 'hidden' } },
+    });
+    const office = (procedure: string, input: Body) =>
+      callAs(app, { host: t.host, cookie: t.members.office?.cookie ?? null }, procedure, input);
+    const create = async (typeId: string, values: Body) => {
+      const res = await office('records.create', { typeId, values });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return (res.data as { id: string }).id;
+    };
+    const account = await create(ACCOUNT, { [NAME]: 'Company one' });
+    const deal = await create(DEAL, { [NO]: 'One', [OF]: account, [PRICE]: 40, [COST]: 37 });
+    const host = portalHostFor(t.host.split('.')[0] as string);
+    const email = `${unique('halver')}@example.test`;
+    const record = { typeId: ACCOUNT, id: account };
+    await seedPortalUser({ tenantId: t.tenantId, email, record, roleIds: [roleId] });
+    const { cookie } = await portalSignIn(email, host);
+    const portal = portalApp();
+    const as = (procedure: string, input: Body) =>
+      callAs(portal, { host, cookie }, `portal.records.${procedure}`, input);
+    const to = (price: number, expectedVersion = 1) => ({
+      typeId: DEAL,
+      id: deal,
+      expectedVersion,
+      values: { [PRICE]: price },
+    });
+
+    // The five prices that gave the cost: one answer, at an update and at a create.
+    const answers = new Set<string>();
+    for (const price of [100, 10, 40, 36, 37]) {
+      const res = await as('update', to(price));
+      expect(res, String(price)).toMatchObject({
+        status: 422,
+        data: { data: { issues: [{ path: PRICE, code: 'rule_error', ruleId: RULE }] } },
+      });
+      answers.add(JSON.stringify(res));
+      const values = { [NO]: 'Two', [OF]: account, [PRICE]: price };
+      answers.add(JSON.stringify(await as('create', { typeId: DEAL, values })));
+    }
+    expect(answers.size).toBe(1);
+    // What they do not compare they still write, and no answer holds the cost.
+    const written = await as('update', { ...to(0), values: { [NO]: 'Renamed' } });
+    expect(written).toMatchObject({ status: 200, data: { version: 2, values: { [PRICE]: 40 } } });
+    expect(JSON.stringify(written.data)).not.toContain(COST);
+    // The control: the rule itself decides for a member, who sees the cost.
+    expect(await office('records.update', to(36, 2))).toMatchObject({
+      status: 422,
+      data: { data: { issues: [{ path: PRICE, code: 'rule_failed', ruleId: RULE }] } },
+    });
+    expect((await office('records.update', to(37, 2))).status).toBe(200);
   });
 });
 

@@ -482,6 +482,14 @@ describe('what the office wrote for itself, and what the store calculates as the
     expect(shown).not.toContain(TOTAL);
   });
 
+  it('a total over lines is hidden when the role reads only some lines of the order', () => {
+    const some = { ...rules, [LINE]: { read: { ...notSecret, via: [{ field: id(540) }] } } };
+    const other = objects.map((o) => (o.id === ROLE ? portalRole(ROLE, 'narrow', some) : o));
+    const shown = fieldsOf(ask([ROLE], inputOf(other)));
+    expect(shown).toContain(NO);
+    expect(shown).not.toContain(TOTAL);
+  });
+
   it('a stored field whose formula cannot be read is hidden', () => {
     const broken = field(OPAQUE, ORDER, 'broken', stored('x_gone.x_name +'));
     const shown = fieldsOf(ask([WHOLE], inputOf([...objects, broken])));

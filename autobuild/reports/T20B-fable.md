@@ -189,3 +189,128 @@ Residual risks:
 - A workflow of a service role acts for a portal user's write with its role's rights, and may copy
   into the record what that role reads. It is the office's automation and was published by somebody
   who covers the role. Accepted.
+
+## Repairs checked
+
+Read: `git diff 64786c4f0391e9303f8da76d368c827004dbd612 4e8d4b7b1a8a81df490e82fc43af697525448c5f`
+(product code whole: `packages/config/src/portal-policy.ts`, `resolve.ts`, `server/portal.ts`,
+`server/loader.ts`, `workflow-check.ts`; `packages/server/src/portal/rules.ts`, `access.ts`, `data.ts`,
+`references.ts`), `autobuild/reports/T20BS09b.md`, and the working tree's review changes
+(`T20BS09b.review.md`, three test cases, permissions.md §1.7 (d), the threat model).
+Ran, on the working tree: the seven repaired server suites and all of `packages/config/test`
+(67 files, 1,793 tests, all passed, the golden file of a member's configuration among them); my
+scratch cases S1 to S5 again and three new ones, N1 to N3 (removed from the repository; kept at
+`/tmp/claude-0/s/647614242345/scratchpad/fable/zz-fable-scratch-2.test.ts`, output `run4.txt`).
+
+REPAIRS: approved
+
+Second check, of the repair of T20B-F21 in the working tree on top of `4e8d4b7b1` (the first check,
+below, did not approve, for T20B-F21 alone). Read `packages/server/src/portal/rules.ts` whole, the
+changed clause permissions.md §1.7 (d), the threat model and the section "Repair after the Fable
+check" of `T20BS09b.review.md`. Ran the six changed suite files (207 tests, all passed) and four
+scratch cases A to D, once as the code is and once with `onlyReadableRules` switched off by a mock,
+to tell the store's own answers from the new ones (removed from the repository; kept at
+`/tmp/claude-0/s/647614242345/scratchpad/fable/zz-fable-scratch-3.test.ts`, output `run5.txt` and
+`run6.txt`).
+
+- **T20B-F21: repaired.** A (N2 again): with the cost hidden, the prices 100, 10, 40, 36, 37, the
+  stored 50 sent back, an emptied price and a price sent beside a name all answer `rule_error`; a
+  create with and without a price too; a write of the name alone is judged and answers 200.
+- **My ways around it, all closed.** B: the rule compares a price the role cannot write with a
+  floor calculated from the hidden cost and a bonus the role may write; four bonuses all answer
+  `rule_error` (the reading goes through computed fields of the record however deep). Read in the
+  code: a default that takes a sent field at a create; a create that leaves the field out; the
+  clock; `updatedAt`, `updatedBy`, `version`; a reference the writer can empty by a deletion; a
+  stored field made of other records. Each counts as moved, and the rule is refused. With the mock
+  the same writes answer 200 or `rule_failed`, so it is this check that closes them.
+- **The role's own condition.** C: an update rule "price not below cost" with the cost hidden: the
+  prices 100, 10, 37 and 36 all answer `FORBIDDEN` (200 for 100 with the mock). The read rule, the
+  delete rule and the branches of a link rule are looked at in the same way.
+- **Nothing an ordinary role needs is refused by it.** D: the role of design 2.11 (`account eq
+  user.portalRecord` on read, create and update) with the link shown, read-only and hidden: with the
+  link shown a ticket for the own company is created; with it read-only or hidden the create is
+  `FORBIDDEN`, and it is so with the mock too: the store drops a value the role may not write, so
+  the role's own rule fails, as before this track's repairs. The new rule does not fire, because the
+  comparison names one field and that one is locked. An update of the text of a ticket of the own
+  company answers 200 in all three, and the customer role that writes through the link creates and
+  updates as before. A tenant that hides the link and wants customers to make tickets needs the link
+  rule (`via`) with the link shown, or a default; that is no finding of this check.
+- **The signal of a rule: accepted.** A write that sends nothing of a rule tells whether the rule
+  holds on what the office stored. The writer cannot change any input of it through the portal
+  (every write that sends one is refused, and what moves unsent refuses the rule altogether), so
+  asking again gives the same bit; and a member's write is judged by the same rule, so the stored
+  values nearly always pass.
+- **The signal of a role condition: accepted.** Whether a condition on a hidden field holds shows
+  in whether a write is allowed or a record is listed; that is what such a role rule is for. C shows
+  the same bit for a comparison of a hidden field with one the write does not send (name only: 200
+  on the record priced 50, `FORBIDDEN` on the one priced 5). It is one bit for each record and each
+  comparison, the writer cannot steer it, and repeating it tells no more, unless the office itself
+  changes the price over time. The threat model speaks of "a hidden field alone"; a later step
+  should add this case to that sentence. Not a reason to hold the merge.
+- **Members: untouched.** The only product file changed is `packages/server/src/portal/rules.ts`,
+  called from the portal store's pre-commit check alone.
+- **The price,** as the threat model says: a type with such a rule cannot be created by a portal
+  role that may write a field the rule reads, and no write may send that field. That fails closed.
+
+### First check (before the repair of T20B-F21), kept as history
+
+The verdict then was "not approved". One thing was still wrong, and only this one: the oracle of
+MUST-1 (c) was closed for other records and left open on the record itself (T20B-F21). Everything
+else was approved as it stood. T20B-F21 is repaired since; see above.
+
+- **MUST-1 (a), (b), F4: repaired.** `portalPolicy` hides every `stored: true` field (the only
+  stored fields that read other records, `formulaMode`) unless each type on its path is read without
+  a condition or a link rule, and a formula that cannot be read is hidden: fail closed.
+  `effectivePolicy` follows it on every type. It is applied in all three places: the store's policy
+  (`loadPortalAccess`), the configuration (`resolve` for the audience `portal`, so also what §5.9
+  cleans from pages and views), and a preview as portal roles (the policy in `loader.ts`, the drawn
+  types and the draft's own fields in `resolve`). The exception for a total over the record's own
+  lines is sound: the parent has no link rule, the lines are read through the very field the total
+  walks back, without a branch condition, so whoever reads the parent reads every line counted.
+  The provable case I allowed (one step through the role's own link) stays hidden, which is stricter.
+- **MUST-1 (c), other records: repaired.** S2 again: 20, 12, 11 and 10 characters all answer
+  `rule_error`. N1: the stored reference sent back answers `rule_error` long or short; emptied, the
+  rule is judged. The check runs in the write's transaction after the permission, keeps its actor
+  through `commandId`, and does not believe a sent value for a field the role may not write.
+- **A rule with a total over records the role is not known to read all of always refuses:** right.
+  The answer is the same for every record and every value, so it tells nothing of the data; it tells
+  that such a rule exists, which `portal.config` tells too (its id and message). For a rule that
+  follows a reference the refusal depends only on whether the writer reads the record named, which
+  `records.labels` already answers. No new signal found.
+- **Open at the first check, repaired since: T20B-F21, not accepted as a residual risk.** N2: the order has a cost hidden from the customer's role
+  and the rule "price not below cost". The office sets the cost to 37; Ann, whose rows and
+  configuration hold no cost, sends prices 100, 10, 40, 36, 37 and is answered 200, `rule_failed`,
+  200, `rule_failed`, 200: she has the exact cost in five writes. This is the reading by halving
+  that MUST-1 names, on a field her role hides. I called a refusal that tells a record type exists a
+  MUST; one that tells a hidden value cannot be a residual risk. That the same holds for members
+  (records.md §6.9) was accepted for colleagues, not for customers, and nothing warns the office
+  when it writes such a rule. Smallest correction, in `packages/server/src/portal/rules.ts` only: a
+  rule that reads a field hidden from the writer (`readsHidden`, already asked for rules that read
+  other records) and also reads a field of the record the writer may write, directly or through a
+  computed field of the record, is `rule_error`: always, or at least for a write that sends such a
+  field (at a create, one that takes a default counts as sent). A rule whose inputs the writer can
+  all not write stays the store's: they cannot steer it. The price is the one PR-12 already states
+  for references: the tenant shows the field, or locks the compared field for the portal role. Then
+  permissions.md §1.7 (d), last sentence, and the residual risk say so. Test: N2 as a case of
+  `ways-in.test.ts`: the five prices get one answer; a write that sends no input of the rule is
+  judged as before; a member is answered as today.
+- **T20B-F22: accepted.** A shown reference field names its target type. The field itself, with its
+  name, already tells that the workspace keeps such records, and its values are their ids; the role
+  can hide the field. A customer cannot ask about a type no shown field points at.
+- **MUST-2, F5: repaired.** N3 and S3: no check text, no formula, no default, no tag, no `when` in
+  Ann's configuration; a rule keeps `id` and `message` with an empty `check`, and a rule that reads
+  something hidden is not listed at all. `showWhen` stays and is said in §5.13 and the threat model.
+- **MUST-3: repaired.** S4: all eight record procedures and `files.info` answer `404 NOT_FOUND` for
+  a type the roles allow nothing on, as for an id that is no type.
+- **SHOULD-3: repaired.** Read `references.ts`; the new case passed.
+- **SHOULD-1 and SHOULD-2: enough for the merge.** Both are now said plainly in PR-10 and the
+  residual risks, and S5 behaves as written there. The two warnings are screens and are handed on
+  as T20B-F19 and T20B-F20; they should be built before a tenant opens a portal to real customers,
+  since no tenant reads the threat model.
+- **Members: unchanged.** Every changed line of `resolve.ts` and `loader.ts` acts only for the
+  audience `portal` (the schema now handed to `resolveTypes` in a preview is the one its default
+  made before); the pre-commit check returns at once for an actor that is no portal store's; the
+  rest is under `portal/`. All of `packages/config/test` passed.
+- **What the repairs opened:** nothing found. Tried: a sent value for the rule's reference (N1), a
+  type id in every procedure (S4), the reference rule again (S1: `NOT_FOUND`, the other company sees
+  nothing). The moment between the rule check and the store's own judgement is in the threat model.

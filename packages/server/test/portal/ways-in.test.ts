@@ -79,7 +79,7 @@ const reference = { type: 'reference', targetTypeId: ACCOUNT, indexed: true };
 /** The credit limit of an account, hidden from the role `CUSTOMER`. */
 const CREDIT = newId();
 /** A type like the order with a rule of its own: its number, its account and a second one. */
-const ruled = (key: string, check: string) => {
+const ruled = (key: string, check: string, ofSecond: Body = {}) => {
   const [typeId, no, of, second, ruleId] = [newId(), newId(), newId(), newId(), newId()];
   const rule = { id: ruleId, check, message: en('No'), fieldId: no };
   const { id, kind, body } = type(typeId, `x_${key}`, no);
@@ -93,19 +93,152 @@ const ruled = (key: string, check: string) => {
       entry(id, kind, `x_${key}`, { ...(body as unknown as Body), rules: [rule] }),
       field(no, typeId, 'x_no'),
       field(of, typeId, 'x_of', reference),
-      field(second, typeId, 'x_second', reference),
+      field(second, typeId, 'x_second', { ...reference, ...ofSecond }),
     ],
   };
 };
 type Ruled = ReturnType<typeof ruled>;
+const SECOND_RULE = 'ISBLANK(x_second) OR LEN(x_no) <= LEN(x_second.x_name)';
 /** A rule over the second account, over the hidden limit of the writer's own, over their own name. */
-const OVER_SECOND = ruled('a', 'ISBLANK(x_second) OR LEN(x_no) <= LEN(x_second.x_name)');
+const OVER_SECOND = ruled('a', SECOND_RULE);
 const OVER_LIMIT = ruled('b', 'LEN(x_no) <= x_of.x_credit');
 const OVER_OWN = ruled('e', 'LEN(x_no) <= LEN(x_of.x_name)');
 /** Over a stored field that takes the second account's name, and over a total of claims. */
 const OVER_STORED = ruled('c', 'ISBLANK(x_taken) OR LEN(x_no) <= LEN(x_taken)');
 const OVER_TOTAL = ruled('d', 'LEN(x_no) <= SUM(x_claim.x_amount)');
-const RULED = [OVER_SECOND, OVER_LIMIT, OVER_OWN, OVER_STORED, OVER_TOTAL];
+/** As the first, with a second account the role may not write, and with one that has a default. */
+const OVER_LOCKED = ruled('f', SECOND_RULE);
+const OVER_DEFAULT = ruled('g', SECOND_RULE, { defaultValue: { formula: 'x_of' } });
+const RULED = [
+  OVER_SECOND,
+  OVER_LIMIT,
+  OVER_OWN,
+  OVER_STORED,
+  OVER_TOTAL,
+  OVER_LOCKED,
+  OVER_DEFAULT,
+];
+/**
+ * A deal with a price the customer writes, a cost hidden from their role, a floor they only read and
+ * a free note. `more` adds to these fields by name, or adds others; the rule names the price.
+ */
+const deal = (name: string, check: string | null, more: Record<string, Body> = {}) => {
+  const [typeId, ruleId] = [newId(), newId()];
+  const number = { type: 'number' };
+  const fields: Record<string, Body> = {
+    no: {},
+    of: reference,
+    price: number,
+    cost: number,
+    floor: number,
+    note: {},
+    ...more,
+  };
+  const ids = Object.fromEntries(Object.keys(fields).map((key) => [key, newId()]));
+  const at = (key: string) => ids[key] as string;
+  const rule = { id: ruleId, check, message: en(`Rule ${name}`), fieldId: at('price') };
+  const { id, kind, body } = type(typeId, `x_deal_${name}`, at('no'));
+  return {
+    typeId,
+    ruleId,
+    at,
+    objects: [
+      entry(id, kind, `x_deal_${name}`, {
+        ...(body as unknown as Body),
+        ...(check === null ? {} : { rules: [rule] }),
+      }),
+      ...Object.entries(fields).map(([key, body]) => field(at(key), typeId, `x_${key}`, body)),
+    ],
+  };
+};
+type Deal = ReturnType<typeof deal>;
+/** Finding T20B-F21: the price is not below the cost. */
+const COSTED = deal('costed', 'ISBLANK(x_cost) OR x_price >= x_cost');
+/** The same through a hidden computed field, and through two visible ones. */
+const MARGIN = deal('margin', 'ISBLANK(x_margin) OR x_margin >= 0', {
+  margin: { type: 'number', computed: { formula: 'x_price - x_cost' } },
+});
+const QUADRUPLE = deal('quadruple', 'ISBLANK(x_cost) OR x_quadruple >= 4 * x_cost', {
+  double: { type: 'number', computed: { formula: 'x_price * 2' } },
+  quadruple: { type: 'number', computed: { formula: 'x_double * 2' } },
+});
+/** The hidden part counts only below 1,000, and the form shows the price only with a note. */
+const SOMETIMES = deal('sometimes', 'x_price >= 1000 OR ISBLANK(x_cost) OR x_price >= x_cost', {
+  price: { type: 'number', showWhen: { formula: 'x_note = "open"' } },
+});
+/** What the cost is compared with is a field the role only reads; in the second made of the price. */
+const FLOORED = deal('floored', 'ISBLANK(x_cost) OR x_floor >= x_cost');
+const FILLED = deal('filled', 'ISBLANK(x_cost) OR x_floor >= x_cost', {
+  floor: { type: 'number', defaultValue: { formula: 'x_price * 2' } },
+  cost: { type: 'number', defaultValue: { formula: '74' } },
+});
+/** Moved without a field of the deal: by the clock, by lines the customer adds, by a deletion. */
+const CLOCK = deal('clock', 'ISBLANK(x_until) OR x_until >= TODAY()', { until: { type: 'date' } });
+const LINES = deal('lines', 'ISBLANK(x_cost) OR ISBLANK(x_total) OR x_total < x_cost', {
+  total: { type: 'number', computed: { formula: 'SUM(x_deal_line.x_amount)', stored: true } },
+});
+const CLEARED = deal('cleared', 'ISBLANK(x_cost) OR NOT ISBLANK(x_second) OR x_cost < 50', {
+  second: reference,
+});
+const SAVED = deal('saved', 'ISBLANK(x_until) OR updated_at < x_until', {
+  until: { type: 'dateTime' },
+});
+/** At a create the store gives a number and a time of its own, beside a hidden default. */
+const NUMBERED = deal('numbered', 'LEN(x_serial) < x_cost', {
+  serial: { autoNumber: { prefix: 'D', digits: 3 } },
+  cost: { type: 'number', defaultValue: { formula: '74' } },
+});
+const STARTED = deal('started', 'ISBLANK(x_until) OR created_at < x_until', {
+  until: { type: 'dateTime' },
+});
+/** Nothing of it is hidden. */
+const SHOWN = deal('shown', 'x_price >= x_floor');
+/** No rule: a condition of the role compares, for its update in the first, for its read in the second. */
+const MAY_UPDATE = deal('may_update', null, {
+  margin: { type: 'number', computed: { formula: 'x_price - x_cost' } },
+});
+const MAY_READ = deal('may_read', null);
+const DEALS = [
+  COSTED,
+  MARGIN,
+  QUADRUPLE,
+  SOMETIMES,
+  FLOORED,
+  FILLED,
+  CLOCK,
+  LINES,
+  CLEARED,
+  SAVED,
+  NUMBERED,
+  STARTED,
+  SHOWN,
+  MAY_UPDATE,
+  MAY_READ,
+];
+const [DEAL_LINE, DEAL_LINE_NO, DEAL_LINE_OF, DEAL_LINE_AMOUNT] = [
+  newId(),
+  newId(),
+  newId(),
+  newId(),
+];
+const dealRule = (d: Deal): Body => {
+  const mine = { allow: true, via: [{ field: d.at('of') }] };
+  const when = (left: string, right: Body) => ({
+    ...mine,
+    when: { v: 1, root: { op: 'gte', left: { field: d.at(left) }, right } },
+  });
+  const fields: Record<string, string> = { [d.at('cost')]: 'hidden', [d.at('floor')]: 'readonly' };
+  if (d === CLOCK || d === SAVED || d === STARTED) fields[d.at('until')] = 'hidden';
+  if (d === NUMBERED) fields[d.at('serial')] = 'readonly';
+  if (d === CLEARED) fields[d.at('second')] = 'readonly';
+  if (d === SHOWN) delete fields[d.at('cost')];
+  return {
+    read: d === MAY_READ ? when('price', { field: d.at('cost') }) : mine,
+    create: mine,
+    update: d === MAY_UPDATE ? when('margin', { value: 0 }) : mine,
+    fields,
+  };
+};
 const [CLAIM, CLAIM_NO, CLAIM_FOR, CLAIM_OF, CLAIM_AMOUNT] = [
   newId(),
   newId(),
@@ -120,6 +253,11 @@ const base = [
   field(NAME, ACCOUNT, 'x_name'),
   field(CREDIT, ACCOUNT, 'x_credit', { type: 'number' }),
   ...RULED.flatMap((r) => r.objects),
+  ...DEALS.flatMap((d) => d.objects),
+  type(DEAL_LINE, 'x_deal_line', DEAL_LINE_NO),
+  field(DEAL_LINE_NO, DEAL_LINE, 'x_line_no'),
+  field(DEAL_LINE_OF, DEAL_LINE, 'x_line_of', { ...reference, targetTypeId: LINES.typeId }),
+  field(DEAL_LINE_AMOUNT, DEAL_LINE, 'x_amount', { type: 'number' }),
   field(newId(), OVER_STORED.typeId, 'x_taken', {
     computed: { formula: 'x_second.x_name', stored: true },
   }),
@@ -164,16 +302,22 @@ const base = [
       ...Object.fromEntries(
         RULED.map((r) => {
           const mine = { allow: true, via: [{ field: r.of }] };
-          return [r.typeId, { read: mine, create: mine, update: mine }];
+          const fields = r === OVER_LOCKED ? { fields: { [r.second]: 'readonly' } } : {};
+          return [r.typeId, { read: mine, create: mine, update: mine, ...fields }];
         }),
       ),
+      ...Object.fromEntries(DEALS.map((d) => [d.typeId, dealRule(d)])),
+      [DEAL_LINE]: { read: all, create: all },
     },
   }),
   entry(CLERK, 'role', 'x_clerk', {
     name: en('Clerk'),
     grants: {},
     rules: Object.fromEntries(
-      [ACCOUNT, ORDER, CLAIM, ...RULED.map((r) => r.typeId)].map((id) => [id, everything]),
+      [ACCOUNT, ORDER, CLAIM, ...[...RULED, ...DEALS].map((r) => r.typeId)].map((id) => [
+        id,
+        everything,
+      ]),
     ),
   }),
   entry(BOT, 'role', 'x_bot', {
@@ -584,6 +728,26 @@ describe('a rule of a record type at the write of a portal user', () => {
     expect((await ok<Row>(as(ann, 'records.get', { typeId: r.typeId, id }))).version).toBe(1);
   });
 
+  it('over a reference they may not write: the stored one counts, not the one they send', async () => {
+    const r = OVER_LOCKED;
+    const id = await made(r);
+    for (const length of [20, 12, 11, 10]) {
+      const change = rename(r, id, 1, length);
+      const values = { ...change.values, [r.second]: ann.account };
+      const res = await as(ann, 'records.update', { ...change, values });
+      expect([res.status, issuesOf(res)], String(length)).toEqual([422, refused(r)]);
+    }
+  });
+
+  it('over a reference left to its default: refused, and judged when they give it', async () => {
+    const r = OVER_DEFAULT;
+    const values = { [r.no]: 'x', [r.of]: ann.account };
+    const left = await as(ann, 'records.create', { typeId: r.typeId, values });
+    expect([left.status, issuesOf(left)]).toEqual([422, refused(r)]);
+    const given = { ...values, [r.second]: ann.account };
+    await ok(as(ann, 'records.create', { typeId: r.typeId, values: given }));
+  });
+
   it('over a total of records they do not all read: one answer, at a create too', async () => {
     const r = OVER_TOTAL;
     const claim = (forId: string) => ({
@@ -666,6 +830,156 @@ describe('a rule of a record type at the write of a portal user', () => {
       as(ann, 'records.update', { ...target, expectedVersion, values });
     expect((await send(2, { [UNIT]: newId() })).status).toBe(403);
     expect((await ok<Row>(send(2, office))).version).toBe(3);
+  });
+});
+
+describe('a field hidden from a portal user behind a rule on their own record (T20B-F21)', () => {
+  /** The prices of the review: of a cost of 37 they gave the exact value. */
+  const PRICES = [100, 10, 40, 36, 37];
+  const named = (d: Deal, values: Body) =>
+    Object.fromEntries(Object.entries(values).map(([key, value]) => [d.at(key), value]));
+  /** A deal of Ann's company, made by the office. */
+  const made = async (d: Deal, values: Body) => {
+    const all = named(d, { no: 'x', of: ann.account, ...values });
+    return (await byClerk<Row>('records.create', { typeId: d.typeId, values: all })).id;
+  };
+  const change = (d: Deal, id: string, expectedVersion: number, values: Body) => ({
+    typeId: d.typeId,
+    id,
+    expectedVersion,
+    values: named(d, values),
+  });
+  const send = (d: Deal, id: string, expectedVersion: number, values: Body) =>
+    as(ann, 'records.update', change(d, id, expectedVersion, values));
+  const create = (d: Deal, values: Body) =>
+    as(ann, 'records.create', {
+      typeId: d.typeId,
+      values: named(d, { no: 'x', of: ann.account, ...values }),
+    });
+  const answer = (res: Answer) => [
+    res.status,
+    (res.data as { data?: { issues?: unknown } }).data?.issues,
+  ];
+  const refused = (d: Deal) => [
+    422,
+    [{ path: d.at('price'), code: 'rule_error', ruleId: d.ruleId }],
+  ];
+  const failed = (d: Deal) => [
+    422,
+    [{ path: d.at('price'), code: 'rule_failed', ruleId: d.ruleId }],
+  ];
+  const dealOf = (d: Deal, id: string) => ok<Row>(as(ann, 'records.get', { typeId: d.typeId, id }));
+
+  it.each([
+    ['directly', COSTED],
+    ['through a hidden computed field', MARGIN],
+    ['through two visible computed fields', QUADRUPLE],
+    ['by a rule that reaches the cost only sometimes', SOMETIMES],
+  ] as const)('is not found %s: one answer, whatever they send', async (_, d) => {
+    const id = await made(d, { price: 40, cost: 37, note: 'open' });
+    for (const price of [...PRICES, 2000, null, 'no number']) {
+      expect(answer(await send(d, id, 1, { price })), String(price)).toEqual(refused(d));
+      // Neither a note beside it nor another version makes a difference.
+      expect(answer(await send(d, id, 7, { price, note: 'shut' }))).toEqual(refused(d));
+    }
+    const row = await dealOf(d, id);
+    expect([row.version, row.values[d.at('price')]]).toEqual([1, 40]);
+    expect(Object.keys(row.values)).not.toContain(d.at('cost'));
+    // A create gives every field, also the one it leaves out.
+    for (const values of [{}, ...PRICES.map((price) => ({ price }))]) {
+      expect(answer(await create(d, values))).toEqual(refused(d));
+    }
+  });
+
+  it('a write that sends nothing of the rule goes through, and opens no way for the next', async () => {
+    const d = COSTED;
+    const id = await made(d, { price: 40, cost: 37 });
+    expect((await ok<Row>(send(d, id, 1, { note: 'One' }))).version).toBe(2);
+    expect(answer(await send(d, id, 2, { price: 36 }))).toEqual(refused(d));
+    // A cost they send themselves is dropped: it is no field of theirs.
+    expect((await ok<Row>(send(d, id, 2, { cost: 1, note: 'Two' }))).version).toBe(3);
+    expect(answer(await send(d, id, 3, { price: 36, cost: 1 }))).toEqual(refused(d));
+    // Sent back as it is, it is sent.
+    expect(answer(await send(d, id, 3, { price: 40 }))).toEqual(refused(d));
+    expect((await dealOf(d, id)).values).toMatchObject({ [d.at('price')]: 40 });
+  });
+
+  it('compared with a field the role only reads: judged as ever, what they send for it is dropped', async () => {
+    const d = FLOORED;
+    const id = await made(d, { floor: 40, cost: 37 });
+    let version = 1;
+    for (const floor of PRICES) {
+      const row = await ok<Row>(send(d, id, version, { floor, price: floor }));
+      expect(row.values[d.at('floor')]).toBe(40);
+      version = row.version;
+    }
+    await ok(create(d, { price: 1, floor: 1 }));
+  });
+
+  it('a default made of what they send counts as sent, at a create only', async () => {
+    const d = FILLED;
+    for (const price of PRICES) expect(answer(await create(d, { price }))).toEqual(refused(d));
+    const id = await made(d, { price: 40, floor: 80 });
+    expect((await ok<Row>(send(d, id, 1, { price: 1 }))).version).toBe(2);
+  });
+
+  it.each([
+    ['the clock', CLOCK, { until: '2999-01-01' }],
+    ['a total over records they add', LINES, { cost: 37 }],
+    ['the deletion of a record it names', CLEARED, { cost: 37 }],
+    ['any save', SAVED, { until: '2999-01-01T00:00:00Z' }],
+  ] as const)('a rule that %s can turn is never judged for them', async (_, d, values) => {
+    const id = await made(d, values);
+    for (const note of ['One', 'Two']) {
+      expect(answer(await send(d, id, 1, { note }))).toEqual(refused(d));
+    }
+  });
+
+  it('nor at a create by the number or the time the store gives; later neither moves', async () => {
+    for (const d of [NUMBERED, STARTED]) {
+      expect(answer(await create(d, {}))).toEqual(refused(d));
+      const id = await made(d, {});
+      expect((await ok<Row>(send(d, id, 1, { price: 1 }))).version).toBe(2);
+    }
+  });
+
+  it('the controls: a rule on what they see fails with its message, and a member is judged as before', async () => {
+    const shown = await made(SHOWN, { price: 40, floor: 37 });
+    expect(answer(await send(SHOWN, shown, 1, { price: 36 }))).toEqual(failed(SHOWN));
+    expect(answer(await create(SHOWN, { price: null }))).toEqual(failed(SHOWN));
+    await ok(send(SHOWN, shown, 1, { price: 37 }));
+    interface Config {
+      recordTypes: { id: string; rules?: { id: string; message: Body }[] }[];
+    }
+    const { recordTypes } = await ok<Config>(as(ann, 'config'));
+    const rulesOf = (d: Deal) => recordTypes.find((x) => x.id === d.typeId)?.rules;
+    expect(rulesOf(SHOWN)).toMatchObject([{ id: SHOWN.ruleId, message: en('Rule shown') }]);
+
+    const id = await made(COSTED, { price: 40, cost: 37 });
+    const office = (expectedVersion: number, price: number) =>
+      callAs(
+        members,
+        { host: t.host, cookie: clerk.cookie },
+        'records.update',
+        change(COSTED, id, expectedVersion, { price }),
+      );
+    expect(answer(await office(1, 36))).toEqual(failed(COSTED));
+    expect((await office(1, 37)).status).toBe(200);
+  });
+
+  it('nor by a condition of their role: that compares the two for its update or its read', async () => {
+    for (const d of [MAY_UPDATE, MAY_READ]) {
+      const id = await made(d, { price: 40, cost: 37 });
+      for (const price of PRICES) {
+        const res = await send(d, id, 1, { price });
+        expect([res.status, (res.data as { code?: string }).code], String(price)).toEqual([
+          403,
+          'FORBIDDEN',
+        ]);
+        expect(res).toEqual(await create(d, { price }));
+      }
+      expect((await ok<Row>(send(d, id, 1, { note: 'One' }))).version).toBe(2);
+    }
   });
 });
 
