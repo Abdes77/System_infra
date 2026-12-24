@@ -125,10 +125,14 @@ export const billingPlansSchema = z.object({
   plans: z.array(billingPlanSchema),
 });
 
+/**
+ * What a change costs. No amount holds tax that is not in the price, nor the balance of the
+ * workspace's account at Stripe (a credit staff gave lowers the real charge): a page says so always.
+ */
 export const billingPreviewSchema = z.object({
   /**
-   * What the change invoices at once, the credit for unused time taken off, without tax that is not
-   * in the price; 0 when nothing is invoiced now, never below 0. `billing.change` takes it back.
+   * What the change invoices at once, the credit for unused time taken off; 0 when nothing is
+   * invoiced now, never below 0. `billing.change` takes it back.
    */
   dueNow: moneySchema,
   /**
@@ -138,10 +142,19 @@ export const billingPreviewSchema = z.object({
   credit: moneySchema.optional(),
   /**
    * The next invoice after the change, as much of `credit` as it can use already taken off; `at` is
-   * its date (ISO). Nothing of `dueNow` is in it. When the subscription is set to end and nothing
-   * is charged after the change: 0, and `at` is the day it ends.
+   * its date (ISO). Nothing of `dueNow` is in it.
    */
   next: moneySchema.extend({ at: z.string() }),
+  /**
+   * True when the subscription is set to end and no new period follows: `next.at` is the day it
+   * ends, and `next.amount` is 0 or what still waits for an invoice. Left out otherwise.
+   */
+  ends: z.boolean().optional(),
+  /**
+   * True while an earlier invoice is not paid (past due): it is owed besides every amount here, and
+   * the change does not pay it. Left out otherwise.
+   */
+  openInvoice: z.boolean().optional(),
   /** The second (Unix time) the amounts were prorated for; `billing.change` takes it back. */
   prorationDate: z.number().int(),
 });

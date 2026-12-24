@@ -160,6 +160,7 @@ order. Several items change frozen contract files: the owner gave standing conse
 1.15 **Signup and the currency.** Decide whether signup asks for country and currency. Today every new workspace's default company starts with base currency USD; the admin changes it under Settings, Company. (from T14E)
 1.TUI08-1 (from TUI08S12a) **A double payment is cancelled by itself and refunded by staff by hand.** There are two kinds, and the alert says which. A second checkout that was paid is refunded by staff by hand. A late payment of an old subscription is checked first: it may be owed for a past period and is not simply refunded. Open point for the owner: keep it so, or let the platform refund a second checkout by itself.
 1.TUI08-2 (from TUI08S12a) **Do not switch on bank debit (delayed payment methods) at Stripe yet.** With bank debit the money comes days after the customer clicked, or not at all. Today a customer whose first debit fails is told "your payment is being processed" for as long as Stripe keeps trying, and cannot buy in the meantime; when they then pay that invoice themselves, they have paid, the workspace gets nothing for it, and nobody is told. Switch it on only after the open point "a first payment that fails later" of TUI08S12a is closed (`docs/DECISIONS.md`). Cards are not affected.
+1.TUI08-3 (from TUI08S13a) **Do not publish a yearly plan beside a monthly one yet.** When a customer changes from paying by the month to paying by the year, or back, the amount we show has so far only been checked against Stripe's written rules, not against Stripe itself. Wait until check 9.TUI08-1 has passed; Claude does that check, there is nothing for you to do. Plans that are all paid by the month are not affected.
 1.T15V-1 (from T15VS10, track T15V) **A Peppol access point.** Open an account with a Peppol access point (planned: Storecove), sign its contract and data-processing agreement, compare its price with `docs/plan/COSTS.md`, and put the API key in the hosting secrets. Until then invoices are sent by e-mail only. (Storecove is not among the accounts of `docs/ACCOUNTS.md`, so this one is the owner's; a sandbox key also serves item 9.T15V-2.)
    - Confirm: the key is in the hosting secrets as `STORECOVE_API_KEY` (item 5.T15V-1).
 
@@ -559,18 +560,6 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - (from T11C) `pnpm test:live stripe` now also makes a balance transaction in test mode
      (`packages/server-admin/test/live/stripe.live.test.ts`): a credit on a test customer, as the
      service credits make it.
-   - (from TUI08S13a) **Claude, not the owner: verify against Stripe's test mode** what the preview
-     of a plan change rests on; the build had no key and used Stripe's pages. With
-     `STRIPE_SECRET_KEY` (`sk_test_...`), on a subscription bought through our Checkout: (1) its
-     `billing_mode`; (2) for month to a dearer year, month to a cheaper year, and year to month: that
-     `POST /v1/invoices/create_preview` and `POST /v1/subscriptions/:id` with the same
-     `proration_behavior` and `proration_date` give the same total, and whether an invoice is made at
-     once; (3) the same for more seats, and for a change in a trial; (4) that
-     `GET /v1/invoices/:id/lines` answers for a preview; (5) the same change on a subscription set to
-     end (`cancel_at_period_end`, and `cancel_at`): what both previews hold; (6) with an account that
-     takes KWD: whether an amount whose last digit is not 0 is refused or rounded. If a month to a cheaper year is not invoiced
-     at once (flexible billing mode), the customer uses the year before paying for it: decide then to
-     send `always_invoice` for every change of the interval.
 9.3 (from S039) **Error reports reach Sentry.** Set `SENTRY_DSN` in both projects. Claude Code can
    check it locally: start a server with `SENTRY_DSN=<dsn>` and make a route throw, as described
    in the S039 report.
@@ -873,6 +862,18 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    `/tax/transactions`).
    - Confirm: with 9.T15P-2, the address error, `not_collecting` and `txcd_00000000` are answered
      as the driver maps them (`packages/server/src/adapters/tax-provider-stripe.ts`).
+9.TUI08-1 (from TUI08S13a, track TUI08) **Claude: what a change of plan really costs, in Stripe's test
+   mode.** Claude, not the owner: the build had no key and used Stripe's pages. With
+   `STRIPE_SECRET_KEY` (`sk_test_...`) and subscriptions bought through our Checkout, ask
+   `billing.preview`, then `billing.change` with its `prorationDate` and `dueNow`, and compare the
+   invoice Stripe makes at once and the date and amount of the next one with what the preview said:
+   (1) month to a dearer year; (2) month to a cheaper year; (3) year to month. Also: (4) the
+   subscription's `billing_mode` (`flexible` is expected); (5) more seats, and a change in a trial;
+   (6) a subscription set to end (`cancel_at_period_end`, and `cancel_at`); (7) that
+   `GET /v1/invoices/:id/lines` answers for a preview; (8) with an account that takes KWD, whether an
+   amount whose last digit is not 0 is refused or rounded.
+   - Confirm: in 1 to 3 one invoice is made at once, of the amount said, and the next date is the one
+     said. Until then item 1.TUI08-3 stands.
 
 ## 10. CI workflow
 

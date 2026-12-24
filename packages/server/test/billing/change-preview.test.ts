@@ -8,6 +8,7 @@ import {
   type CheckedChange,
   previewChange,
   previewPlanChange,
+  stripeClient,
 } from '../../src/billing/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { answers, line, NOW, preview } from './preview-support.ts';
@@ -33,6 +34,8 @@ interface Preview {
   dueNow: Amount;
   credit?: Amount;
   next: Amount & { at: string };
+  ends?: boolean;
+  openInvoice?: boolean;
   prorationDate: number;
 }
 interface Workspace {
@@ -177,9 +180,9 @@ describe('month to year', () => {
     },
   );
 
-  it('Stripe then invoices what was said, once', async () => {
+  it.each(['classic', 'flexible'] as const)('Stripe then invoices what was said, once (%s)', async (mode) => {
     const ws = await workspace();
-    arrange(ws.subscriptionId, { mode: 'classic' });
+    arrange(ws.subscriptionId, { mode });
     const terms = { planKey: plans.cheapYear, seats: 2 };
     const said = await ask(ws, plans.cheapYear);
     const before = done(ws);
@@ -194,24 +197,19 @@ describe('month to year', () => {
     expect(lastInvoice(ws).total).toBe(dueNow.amount);
   });
 
-  it('the billing date stays (flexible billing mode), dearer: the rest of the year is due now', async () => {
-    const period = arrange(shared.subscriptionId);
-    const said = await ask(shared, plans.dearYear);
-    const year = { start: period.start, end: period.start + YEAR };
-    const at = said.prorationDate;
-    expect(said.dueNow).toEqual(eur(rest(48_000, at, year) - rest(3000, at, period)));
-    expect(said.next).toEqual({ ...eur(48_000), at: iso(year.end) });
-  });
-
-  it('the billing date stays (flexible billing mode), cheaper: nothing now, all of it on the next invoice', async () => {
-    const period = arrange(shared.subscriptionId);
-    const said = await ask(shared, plans.cheapYear);
-    const year = { start: period.start, end: period.start + YEAR };
-    const at = said.prorationDate;
-    expect(said.dueNow).toEqual(eur(0));
-    const next = rest(24_000, at, year) - rest(3000, at, period) + 24_000;
-    expect(said.next).toEqual({ ...eur(next), at: iso(year.end) });
-  });
+  // Also the year that is cheaper than twelve months: it is not used before it is paid.
+  it.each(['cheapYear', 'dearYear'] as const)(
+    'the billing date stays (flexible billing mode, %s): the rest of the year is due now',
+    async (plan) => {
+      const period = arrange(shared.subscriptionId);
+      const amount = plan === 'cheapYear' ? 24_000 : 48_000;
+      const said = await ask(shared, plans[plan]);
+      const year = { start: period.start, end: period.start + YEAR };
+      const at = said.prorationDate;
+      expect(said.dueNow).toEqual(eur(rest(amount, at, year) - rest(3000, at, period)));
+      expect(said.next).toEqual({ ...eur(amount), at: iso(year.end) });
+    },
+  );
 });
 
 describe('year to month', () => {
@@ -228,16 +226,24 @@ describe('year to month', () => {
     expect(late).toBeLessThan(60);
   });
 
-  it('the billing date stays (flexible billing mode): the same credit, the next month at its date', async () => {
-    const period = arrange(shared.subscriptionId, { plan: plans.cheapYear });
-    const said = await ask(shared, 'standard');
-    const at = said.prorationDate;
-    const start = period.start + Math.floor((at - period.start) / MONTH) * MONTH;
-    const month = { start, end: start + MONTH };
-    expect(said.dueNow).toEqual(eur(0));
-    expect(said.credit).toEqual(eur(rest(24_000, at, period) - rest(3000, at, month)));
-    expect(said.next).toEqual({ ...eur(0), at: iso(month.end) });
-  });
+  it.each([
+    { from: 'cheapYear', to: 'standard', year: 24_000, price: 3000 },
+    { from: 'dearYear', to: 'cheap', year: 48_000, price: 2000 },
+  ] as const)(
+    'the billing date stays (flexible billing mode): a credit, the next month at its date ($from to $to)',
+    async ({ from, to, year, price }) => {
+      const period = arrange(shared.subscriptionId, { plan: plans[from] });
+      const said = await ask(shared, to === 'standard' ? to : plans[to]);
+      const at = said.prorationDate;
+      const start = period.start + Math.floor((at - period.start) / MONTH) * MONTH;
+      const month = { start, end: start + MONTH };
+      expect(said.dueNow).toEqual(eur(0));
+      expect(said.credit).toEqual(eur(rest(year, at, period) - rest(price, at, month)));
+      expect(said.next).toEqual({ ...eur(0), at: iso(month.end) });
+      // Paid by the credit: a 0 that is not the end.
+      expect(said).not.toHaveProperty('ends');
+    },
+  );
 });
 
 describe('the same interval', () => {
@@ -247,6 +253,7 @@ describe('the same interval', () => {
     const at = said.prorationDate;
     expect(said.dueNow).toEqual(eur(rest(7500, at, period) - rest(3000, at, period)));
     expect(said).not.toHaveProperty('credit');
+    expect(said).not.toHaveProperty('openInvoice');
     expect(said.next).toEqual({ ...eur(7500), at: iso(period.end) });
   });
 
@@ -280,12 +287,29 @@ describe('the same interval', () => {
     expect(said.next).toEqual({ ...eur(2000 - credit), at: iso(period.end) });
   });
 
-  it('while past due: the same amounts; the open invoice is not part of the change', async () => {
+  it('while past due: the same amounts; the open invoice is said to be owed besides', async () => {
     const period = arrange(shared.subscriptionId, { status: 'past_due' });
     const said = await ask(shared, plans.dear);
     const at = said.prorationDate;
     expect(said.dueNow).toEqual(eur(rest(6000, at, period) - rest(3000, at, period)));
     expect(said.next).toEqual({ ...eur(6000), at: iso(period.end) });
+    expect(said.openInvoice).toBe(true);
+  });
+
+  it('set to end: said as the end, with its day', async () => {
+    const period = arrange(shared.subscriptionId);
+    const sub = rig.mock.state.subscriptions.get(shared.subscriptionId);
+    // The stand-in would still name a next period, so Stripe's answer without one is given here.
+    sub.cancel_at_period_end = true;
+    const spy = vi.spyOn(stripeClient().invoices, 'createPreview');
+    const now = preview([line(500, NOW, { proration: true })]);
+    spy.mockResolvedValue(now as never);
+    const said = await ask(shared, plans.dear);
+    spy.mockRestore();
+    sub.cancel_at_period_end = false;
+    expect(said.dueNow).toEqual(eur(500));
+    expect(said.ends).toBe(true);
+    expect(said.next).toEqual({ ...eur(0), at: iso(period.end) });
   });
 
   it.each(['flexible', 'classic'] as const)(
@@ -320,14 +344,14 @@ describe('the same interval', () => {
 });
 
 describe('a change in a trial', () => {
-  it.each(['dear', 'cheap', 'dearYear'] as const)(
+  it.each(['dear', 'cheap', 'dearYear', 'cheapYear'] as const)(
     'to %s: nothing now, the first whole price when the trial ends',
     async (plan) => {
       const period = arrange(shared.subscriptionId, { status: 'trialing' });
       const said = await ask(shared, plans[plan]);
       expect(said.dueNow).toEqual(eur(0));
       expect(said).not.toHaveProperty('credit');
-      const price = { dear: 6000, cheap: 2000, dearYear: 48_000 }[plan];
+      const price = { dear: 6000, cheap: 2000, dearYear: 48_000, cheapYear: 24_000 }[plan];
       expect(said.next).toEqual({ ...eur(price), at: iso(period.end) });
     },
   );
@@ -427,6 +451,7 @@ describe('previews in the words of Stripe', () => {
     expect(said.dueNow).toEqual(eur(500));
     expect(said).not.toHaveProperty('credit');
     expect(said.next).toEqual({ ...eur(0), at: NOW + 1000 });
+    expect(said.ends).toBe(true);
   });
 
   it('a subscription set to end that starts a new period: that period is its last', async () => {
@@ -437,9 +462,11 @@ describe('previews in the words of Stripe', () => {
     const said = await previewChange({ ...input, endsAt: NOW + 1000 }, answers(year));
     expect(said.dueNow).toEqual(eur(11_500));
     expect(said.next).toEqual({ ...eur(0), at: NOW + YEAR });
+    expect(said.ends).toBe(true);
     // It ends only after the next period: that one is still charged.
     const later = await previewChange({ ...input, endsAt: NOW + 2 * YEAR }, answers(year));
     expect(later.next).toEqual({ ...eur(12_000), at: NOW + YEAR });
+    expect(later).not.toHaveProperty('ends');
   });
 
   it('no line, or none for the next invoice: no amount is made up', async () => {
@@ -471,6 +498,38 @@ describe('billing.change with the amount the customer saw', () => {
       expect(issuesOf(res.data)).toEqual([{ path: 'subscription', code: 'preview_unavailable' }]);
     }
     expect(done(shared)).toEqual(before);
+  });
+
+  it('sends Stripe what the preview asked, word for word', async () => {
+    const ws = await workspace();
+    const { invoices, subscriptions } = stripeClient();
+    const asked = vi.spyOn(invoices, 'createPreview');
+    const sent = vi.spyOn(subscriptions, 'update');
+    for (const [from, to, seats, behavior] of [
+      ['standard', plans.dear, 2, 'always_invoice'],
+      ['standard', plans.cheap, 2, 'create_prorations'],
+      ['standard', plans.cheapYear, 3, 'always_invoice'],
+      [plans.dearYear, plans.cheap, 2, 'always_invoice'],
+    ] as const) {
+      arrange(ws.subscriptionId, { plan: from });
+      asked.mockClear();
+      sent.mockClear();
+      const { dueNow, prorationDate } = await ask(ws, to, seats);
+      const shown = asked.mock.calls[0]?.[0];
+      asked.mockClear();
+      const res = await ws.call('billing.change', { planKey: to, seats, prorationDate, dueNow });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const again = asked.mock.calls[0]?.[0];
+      expect(sent).toHaveBeenCalledTimes(1);
+      const [subscription, terms] = sent.mock.calls[0] ?? [];
+      expect(terms).toMatchObject({ proration_behavior: behavior, proration_date: prorationDate });
+      for (const preview of [shown, again]) {
+        expect(preview?.subscription).toBe(subscription);
+        expect(preview?.subscription_details).toEqual(terms);
+      }
+    }
+    asked.mockRestore();
+    sent.mockRestore();
   });
 
   it('another amount than the one seen is amount_changed, and nothing is sent', async () => {

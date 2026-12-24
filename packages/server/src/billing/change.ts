@@ -140,15 +140,24 @@ function prorationRefused(stripe: Stripe, error: unknown): boolean {
   );
 }
 
-/**
- * True when the change keeps the current billing period: the new price has the interval of the old
- * one, or a trial is running, whose end stays.
- */
-function keepsPeriod({ current, price }: CheckedChange): boolean {
-  if (current.subscription.status === 'trialing') return true;
+/** True when the new price is charged as often as the old one. */
+function sameInterval({ current, price }: CheckedChange): boolean {
   const [before, after] = [current.item.price.recurring, price.recurring];
   return before?.interval === after?.interval && before?.interval_count === after?.interval_count;
 }
+
+/** True when the change keeps the current billing period; the end of a trial always stays. */
+const keepsPeriod = (change: CheckedChange): boolean =>
+  change.current.subscription.status === 'trialing' || sameInterval(change);
+
+/** What Stripe is asked for: the same for the preview of a change and for the change itself. */
+const termsOf = (change: CheckedChange) => ({
+  subscriptionId: change.current.subscription.id,
+  itemId: change.current.item.id,
+  priceId: change.price.id,
+  quantity: change.seats,
+  prorationBehavior: prorationOf(change),
+});
 
 /** When the subscription is set to end (seconds), by either of Stripe's two fields; else undefined. */
 function endOf({ subscription, item }: CurrentSubscription): number | undefined {
@@ -171,12 +180,8 @@ export async function previewPlanChange(
   try {
     return await previewChange(
       {
+        ...termsOf(change),
         customerId: change.current.customerId,
-        subscriptionId: change.current.subscription.id,
-        itemId: change.current.item.id,
-        priceId: change.price.id,
-        quantity: change.seats,
-        prorationBehavior: prorationOf(change),
         trialing: change.current.subscription.status === 'trialing',
         ...(keepsPeriod(change) ? { periodEnd: change.current.item.current_period_end } : {}),
         ...(endsAt === undefined ? {} : { endsAt }),
@@ -232,12 +237,15 @@ export function yearlyAmount(price: Stripe.Price, quantity: number): number {
 
 /**
  * How Stripe treats the difference: an increase (the new amount above the current one, both a
- * year's worth) is invoiced at once, anything else is credited on the next invoice.
+ * year's worth) is invoiced at once, and so is every change to a price of another interval; a
+ * decrease within the same interval is credited on the next invoice. Without the second rule a
+ * month to a cheaper year would be charged only when that year is over, because our subscriptions
+ * keep their billing date (`previewChange` in ./stripe.ts).
  */
 export function prorationOf(change: CheckedChange): ProrationBehavior {
   const before = yearlyAmount(change.current.item.price, change.current.item.quantity ?? 1);
   const after = yearlyAmount(change.price, change.seats);
-  return after > before ? 'always_invoice' : 'create_prorations';
+  return !sameInterval(change) || after > before ? 'always_invoice' : 'create_prorations';
 }
 
 /** The plan and seats before and after a change, as its audit row holds them. */
@@ -275,21 +283,10 @@ export async function applyPlanChange(
       return refuse({ kind: 'validation', path: 'dueNow', code: 'amount_changed' });
     }
   }
-  const proration = prorationOf(change);
-  const { subscription, item } = change.current;
+  const terms = termsOf(change);
   let updated: Stripe.Subscription;
   try {
-    updated = await updateSubscription(
-      {
-        subscriptionId: subscription.id,
-        itemId: item.id,
-        priceId: change.price.id,
-        quantity: change.seats,
-        prorationBehavior: proration,
-        prorationDate,
-      },
-      { stripe },
-    );
+    updated = await updateSubscription({ ...terms, prorationDate }, { stripe });
   } catch (error) {
     if (prorationRefused(stripe, error)) {
       return refuse({ kind: 'validation', path: 'prorationDate', code: 'invalid_proration_date' });
@@ -300,8 +297,8 @@ export async function applyPlanChange(
   await (deps.platform ?? platformApi()).tenant_set_plan(tenantId, change.plan.key);
   noteBillingChange();
   return {
-    before: { planKey: planBefore, seats: item.quantity ?? 1 },
+    before: { planKey: planBefore, seats: change.current.item.quantity ?? 1 },
     after: { planKey: change.plan.key, seats: change.seats },
-    proration,
+    proration: terms.prorationBehavior,
   };
 }

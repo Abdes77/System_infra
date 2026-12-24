@@ -182,6 +182,8 @@ export const billing = {
           currency: preview.next.currency,
           at: new Date(preview.next.at * 1000).toISOString(),
         },
+        ...(preview.ends ? { ends: true } : {}),
+        ...(change.current.subscription.status === 'past_due' ? { openInvoice: true } : {}),
         prorationDate: preview.prorationDate,
       };
     } catch (error) {
