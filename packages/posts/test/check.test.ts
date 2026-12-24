@@ -863,6 +863,13 @@ const CASES: Case[] = [
   ],
   [
     'choice_missing',
+    'a blank answer that need not be given',
+    google({ code: '' }),
+    [issue('google_business', 'choice_missing', inOption('code'))],
+    google({ code: 'S' }),
+  ],
+  [
+    'choice_missing',
     'no answer where the condition holds',
     without('google_business', 'heading'),
     [issue('google_business', 'choice_missing', inOption('heading'))],

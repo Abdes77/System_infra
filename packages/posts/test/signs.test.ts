@@ -105,6 +105,20 @@ describe('phone numbers', () => {
       '(555) 123-4567 (555) 123-4568, 555-123-4567/555-123-4568',
       ['(555) 123-4567', '(555) 123-4568', '555-123-4567', '555-123-4568'],
     ],
+    [
+      'up to 15 digits before a post code',
+      '+46 8 123 456 78 114 55 Stockholm',
+      ['+46 8 123 456 78 114'],
+    ],
+    ['before a number of a model', '0812345-678abc', ['0812345']],
+    ['three, three and four before a number and a dash', '555-123-4567-3', ['555-123-4567']],
+    ['in a bracket after a word', 'Tel(08) 123 456 78', ['(08) 123 456 78']],
+    ['with (+ after a word', 'Tel(+46 8 123 456 78)', ['(+46 8 123 456 78']],
+    ['with + after a word', 'Tel+46 8 123 456 78', ['+46 8 123 456 78']],
+    ['after an address and a colon', 'ours.example.com:0812345678', ['0812345678']],
+    ['after an address', 'https://a.example.com/(555) 123-4567', ['(555) 123-4567']],
+    ['three, three and four after a 1 in a bracket', '(1.(555) 123-4567', ['(555) 123-4567']],
+    ['after a number and a full stop', '555 05031. 123', ['05031. 123']],
   ])('finds one %s', (_name, text, want) => {
     expect(phones(text)).toEqual(want);
   });
@@ -132,6 +146,7 @@ describe('phone numbers', () => {
     ],
     ['an amount from and to', '2 000 000-3 000 000 kr, 10 000-12 000 kr, 9 050-10 000 kr'],
     ['an amount with a group that begins with 0', '1 050 000.50 kr and 1 050 000 4 rooms'],
+    ['an amount after a word in brackets', '(Harbour) 1 050 000 kr'],
     ['decimals from and to', '0.125-0.250 mm'],
     ['times', '08.00-17.00, 09.00 10.00, 08:00-17:00'],
     ['a number of a model', 'XJ-0042 1200 and T1000 and iPhone 15'],
