@@ -1,0 +1,297 @@
+// The window of a tenant move (docs/design/part-30.md 2.21, steps 1 to 3): at the announced time the
+// tenant becomes read-only, the last changes are copied and every row is compared; then `switch.ts`
+// goes on. Whatever fails before that gives the window up: the tenant writes again on the source, and
+// the move is `ready` for another try. So the tenant is kept out no longer than a run works on it, and
+// a run that finds it read-only goes on at once, whatever the clock says.
+import type { MoveState } from '../contract.ts';
+import type { Throttle } from './bulk.ts';
+import { callHooks } from './hooks.ts';
+import { setHosting, WindowLockError } from './hosting.ts';
+import type { Move, MoveRefusal } from './move.ts';
+import { runningTypeMoves } from './preflight.ts';
+import { reportingCopySees } from './reporting-copy.ts';
+import {
+  ABORT,
+  loadMove,
+  MoveBusyError,
+  type MoveFields,
+  type MoveRow,
+  MoveStateError,
+  setState,
+} from './rows.ts';
+import { type CopySide, readTenant } from './session.ts';
+import {
+  codeOf,
+  codesOf,
+  isLost,
+  later,
+  MINUTE,
+  pause,
+  RETRY,
+  refusalsOf,
+  type Turn,
+} from './turn.ts';
+import { verifyAndRepair } from './verify.ts';
+
+/** So many connections to each side check the tables. */
+export const WINDOW_LANES = 4;
+/** Nobody was told of a time later than this after the announced one. */
+const LATE = 60 * MINUTE;
+const COPY_BEHIND = MINUTE;
+const ASK_COPY_EVERY = 2_000;
+/** So often a run that was stopped tries to give the window up, or to end it, before it ends. */
+export const LAST_TRIES = 5;
+
+/** The places a test can stop a run at, in their order; each is called before what it names. */
+export const WINDOW_POINTS = [
+  'state read_only',
+  'source read_only',
+  'final round',
+  'state verifying',
+  'verification',
+  'hooks beforeSwitch',
+  'state switching',
+] as const;
+export const GIVE_UP_POINTS = ['target incoming', 'source active', 'state ready'] as const;
+export const SWITCH_POINTS = [
+  'sequences',
+  'epoch',
+  'target active',
+  'route',
+  'source moved',
+  'mark sourceMoved',
+  'queue',
+  'mark queueRebuilt',
+  'hooks afterSwitch',
+] as const;
+export type MovePoint =
+  | (typeof WINDOW_POINTS)[number]
+  | (typeof GIVE_UP_POINTS)[number]
+  | (typeof SWITCH_POINTS)[number];
+
+/** The states in which the tenant cannot save. */
+export const keepsOut = (state: MoveState): boolean =>
+  state === 'read_only' || state === 'verifying' || state === 'switching';
+
+/** Why a window is given up, as a code; `detail` for the log holds table names and counts only. */
+export class WindowError extends Error {
+  readonly code: string;
+  readonly refusals: readonly MoveRefusal[];
+  readonly detail: object;
+  constructor(code: string, refusals: readonly MoveRefusal[] = [], detail: object = {}) {
+    super(`the window of the move was given up (${code})`);
+    this.name = 'WindowError';
+    this.code = code;
+    this.refusals = refusals;
+    this.detail = detail;
+  }
+}
+
+/** The change of state of a run that has the move, and the row it goes on with. */
+export async function advance(move: Move, to: MoveState, fields: MoveFields = {}): Promise<void> {
+  const { platform, id, row, limits } = move;
+  await setState(platform, id, row.state, to, fields, limits.toolLockMs);
+  move.row = { ...row, ...fields, state: to };
+}
+
+// ---------- when ----------
+
+/** `now` counts only for a move nobody was told a time of. */
+export const opensNow = ({ deps, row }: Pick<Move, 'deps' | 'row'>): boolean =>
+  deps.now === true && row.noticeHours === 0;
+
+export const windowIsDue = (move: Move): boolean =>
+  opensNow(move) || move.now() >= move.row.windowAt.getTime();
+
+/** Why the announced time does not count; undefined when it does. */
+export function windowRefusal(move: Move): string | undefined {
+  const { noticeHours, noticeSentAt, windowAt }: MoveRow = move.row;
+  if (noticeHours > 0 && noticeSentAt === null) return 'notice_missing';
+  if (!opensNow(move) && move.now() - windowAt.getTime() > LATE) return 'window_missed';
+  if (!move.deps.rebuildPointers) return 'rebuild_missing';
+  return undefined;
+}
+
+/**
+ * Waits until the reporting copy of the target refuses the tenant. A report that reads a copy
+ * without the tenant's row there would show no rows after the switch, as if that were right.
+ */
+async function copyIsBehind(move: Move): Promise<Turn | undefined> {
+  const { deps, env, row } = move;
+  const sees = deps.reportingCopySees ?? reportingCopySees;
+  const end = move.now() + COPY_BEHIND;
+  while ((await sees(row.tenantId, row.toDatabaseId, env)) === 'behind') {
+    const once = deps.wait === false;
+    if (once || move.now() >= end) {
+      const ms = once ? ASK_COPY_EVERY : RETRY;
+      return later(move, 'reporting_behind', [], { next: 'window', ms });
+    }
+    await pause(deps, ASK_COPY_EVERY);
+    move.signal.throwIfAborted();
+  }
+  return undefined;
+}
+
+// ---------- the window ----------
+
+/** Copies what the tenant changed last, every change; throws when the saved copy cannot tell. */
+export type FinalRound = (throttle: Throttle) => Promise<void>;
+
+/**
+ * Opens the window of a move that is `ready` and due. Undefined: both sides are equal, the tenant is
+ * read-only and the state is `switching`; else what keeps the move from it.
+ */
+export async function openWindow(move: Move, finalRound: FinalRound): Promise<Turn | undefined> {
+  if (ABORT in move.row.cursor) return later(move, ABORT, [], { next: 'window' });
+  const behind = await copyIsBehind(move);
+  if (behind) return behind;
+  if (!(await move.keepOnlineOut())) {
+    return later(move, 'online_step_running', [], { next: 'window' });
+  }
+  // Again, although the run has made them before: a deploy may have come in between.
+  const refusals = await refusalsOf(move, { resuming: true });
+  if (refusals.length > 0) return later(move, codesOf(refusals), refusals, { next: 'window' });
+
+  await move.at('state read_only');
+  move.inWindow = true;
+  try {
+    const readOnlyStartedAt = new Date(move.now());
+    await advance(move, 'read_only', { readOnlyStartedAt, readOnlyEndedAt: null, error: null });
+  } catch (error) {
+    // Lost: the state may have been stored, which the next connection shows.
+    if (move.lost()) throw error;
+    move.inWindow = false;
+    const aborted = error instanceof MoveStateError && error.code === ABORT;
+    if (!aborted && !(error instanceof MoveBusyError)) throw error;
+    return later(move, error.code, [], { next: 'window' });
+  }
+  move.log('db.move_read_only');
+  return closeWindow(move, finalRound);
+}
+
+/** The window of a run that has ended in it, from its lock on. */
+export async function openWindowAgain(
+  move: Move,
+  finalRound: FinalRound,
+): Promise<Turn | undefined> {
+  try {
+    if (ABORT in move.row.cursor) throw new WindowError(ABORT);
+    if (!(await move.keepOnlineOut())) throw new WindowError('online_step_running');
+    // Nobody knows how long ago the run ended, nor what was deployed since.
+    const refusals = await refusalsOf(move, { resuming: true });
+    if (refusals.length > 0) throw new WindowError(codesOf(refusals), refusals);
+  } catch (error) {
+    if (move.lost()) throw error;
+    return giveUp(move, error);
+  }
+  return closeWindow(move, finalRound);
+}
+
+async function closeWindow(move: Move, finalRound: FinalRound): Promise<Turn | undefined> {
+  const { limits, deps, signal } = move;
+  const { tenantId } = move.row;
+  // The tenant waits: nothing is held back for its neighbours.
+  const throttle: Throttle = {
+    ...deps.throttle,
+    rowsPerSecond: 100_000,
+    maxActive: Number.POSITIVE_INFINITY,
+  };
+  try {
+    const sides = await move.sides(WINDOW_LANES);
+    await move.at('source read_only');
+    await move.setSource('read_only', null, { signal, ...limits.windowLock });
+    await move.at('final round');
+    await noTypeMoves(sides.source, tenantId);
+    await finalRound(throttle);
+    await move.at('state verifying');
+    await advance(move, 'verifying');
+    await move.at('verification');
+    const result = await verifyAndRepair({ ...sides, tenantId, throttle, signal });
+    if (!result.ok) {
+      const differing = result.differing.map(({ table, buckets }) => [table, buckets.length]);
+      throw new WindowError('verify_failed', [], { buckets: Object.fromEntries(differing) });
+    }
+    move.log('db.move_verified', { repaired: result.repaired.map(({ table }) => table) });
+    await move.at('hooks beforeSwitch');
+    const refused = await callHooks(move, 'beforeSwitch');
+    if (refused) throw new WindowError(refused.code, [refused]);
+    signal.throwIfAborted();
+    await move.at('state switching');
+    await advance(move, 'switching');
+    return undefined;
+  } catch (error) {
+    if (move.lost()) throw error;
+    return giveUp(move, error);
+  }
+}
+
+/** A type whose rows move between tables just now would leave some of them behind. */
+async function noTypeMoves({ lanes: [lane] }: CopySide, tenantId: string): Promise<void> {
+  if (!lane) throw new TypeError('the window needs a lane');
+  const running = await readTenant(lane, tenantId, (tx) => runningTypeMoves(tx, tenantId));
+  if (running.length > 0) throw new WindowError('type_move_running', [], { tables: running });
+}
+
+// ---------- giving up ----------
+
+interface Reason {
+  code: string;
+  /** An error of the engine or the database that has no name here: thrown on when all is done. */
+  unforeseen: boolean;
+}
+
+function reasonOf(move: Move, error: unknown): Reason {
+  const stopped = move.deps.signal;
+  if (stopped?.aborted && error === stopped.reason) return { code: 'stopped', unforeseen: false };
+  if (isLost(error)) return { code: 'connection_lost', unforeseen: false };
+  const known = [WindowError, WindowLockError, MoveStateError, MoveBusyError];
+  const unforeseen = !known.some((type) => error instanceof type);
+  return { code: codeOf(error) ?? 'unexpected', unforeseen };
+}
+
+/**
+ * Ends the window without a switch, and tries that until it works: the source is `active` again,
+ * committed first, then the move is `ready`. `targetToo`: the target may be `active` already and
+ * becomes `incoming` before that, so that never both sides are.
+ */
+export async function giveUp(
+  move: Move,
+  cause: unknown,
+  { targetToo = false }: { targetToo?: boolean } = {},
+): Promise<Turn> {
+  const { platform, id, deps, limits } = move;
+  const { code, unforeseen } = reasonOf(move, cause);
+  const { refusals = [], detail = {} } = cause instanceof WindowError ? cause : {};
+  const event = code === 'verify_failed' ? 'db.move_verify_failed' : 'db.move_window_failed';
+  move.log(event, { error: code, ...detail });
+  for (let tries = 1; ; tries++) {
+    try {
+      if (targetToo) {
+        await move.at('target incoming');
+        const [lane] = (await move.sides()).target.lanes;
+        if (!lane) throw new TypeError('the window needs a lane');
+        await setHosting(lane, move.row.tenantId, 'incoming', null, limits.windowLock);
+      }
+      await move.at('source active');
+      await move.setSource('active', null, limits.windowLock);
+      await move.at('state ready');
+      // The row as it is: an update before a lost answer may have been written.
+      const state = (await loadMove(platform, id))?.state;
+      if (state && keepsOut(state)) {
+        const fields = { readOnlyEndedAt: new Date(move.now()), error: code };
+        await setState(platform, id, state, 'ready', fields);
+      }
+      break;
+    } catch (error) {
+      if (move.lost() || (deps.signal?.aborted && tries >= LAST_TRIES)) throw error;
+      move.log('db.move_give_up_waits', { error: reasonOf(move, error).code, tries });
+      await move.closeSides();
+      await pause(deps, Math.min(tries, 10) * 1_000);
+    }
+  }
+  move.row = { ...move.row, state: 'ready', error: code };
+  move.inWindow = false;
+  move.log('db.move_ready');
+  if (unforeseen) throw cause;
+  return { next: 'window', at: move.now() + RETRY, again: false, refusals };
+}

@@ -4,18 +4,23 @@
 // row, on target `multi` (`multiEnv()`), or, when the case changes the registry, `hosting.settings`
 // or the connections of a database, on the three databases of `scratchMulti(name)`. The grants the engine needs belong to the whole cluster and come from
 // `pnpm db:setup`: no test changes one.
+import { connect as connectSocket, createServer, type Socket } from 'node:net';
 import type postgres from 'postgres';
 import { beforeAll, expect, onTestFinished } from 'vitest';
-import type { MoveState, Row, SqlRunner } from '../../src/contract.ts';
+import type { Change, MoveState, Row, SqlRunner } from '../../src/contract.ts';
 import type { Throttle } from '../../src/copy/bulk.ts';
 import { readHorizon } from '../../src/copy/catchup.ts';
+import { type HostingState, readHosting, setHosting } from '../../src/copy/hosting.ts';
 import { MOVE_POLICIES, type TableName } from '../../src/copy/policies.ts';
 import { loadMove, type MoveRow } from '../../src/copy/rows.ts';
 import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
+import type { MovePoint } from '../../src/copy/window.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { quoteIdent } from '../../src/migrate.ts';
+import { tenantDbFor } from '../../src/tenant-db.ts';
 import { pollUntil, withConn } from '../../src/testing.ts';
+import { commitChange } from '../../src/write-path.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type ScratchDb,
@@ -169,6 +174,195 @@ export function cutRunner(platform: ScratchDb, moveId: string): void {
             = hashtextextended('erp:move:${moveId}', 0)`,
   );
   if (ended !== 't') throw new Error('cutRunner: no runner holds the move');
+}
+
+// ---------- the window of a move ----------
+
+/** The hosting states of a tenant of `plantMove`: in `main`, its source, and in `b`. */
+export async function hostedAt(
+  env: Env,
+  tenantId: string,
+): Promise<[HostingState | null, HostingState | null]> {
+  const at = (db: 'tenant' | 'tenant:b') =>
+    withConn('migrator', db, async (c) => (await readHosting(c, tenantId))?.state ?? null, env);
+  return [await at('tenant'), await at('tenant:b')];
+}
+
+/** Sets them; a state left out stays as it is. */
+export async function setHosted(
+  env: Env,
+  tenantId: string,
+  source?: HostingState | null,
+  target?: HostingState | null,
+): Promise<void> {
+  const set = (db: 'tenant' | 'tenant:b', state: HostingState | null, other: string) =>
+    withConn(
+      'migrator',
+      db,
+      (c) => setHosting(c, tenantId, state, state === 'moved' ? other : null),
+      env,
+    );
+  if (source !== undefined) await set('tenant', source, 'b');
+  if (target !== undefined) await set('tenant:b', target, 'main');
+}
+
+/**
+ * A move whose copy is done and whose window, which nobody had to be told of, is due now. The tenant
+ * has no row yet: what a test gives it after this is copied by the last round or the check.
+ */
+export async function plantReady(
+  env: Env,
+  state: MoveState = 'ready',
+): Promise<{ moveId: string; tenantId: string }> {
+  const planted = await plantMove(env, state);
+  await setHosted(env, planted.tenantId, undefined, 'incoming');
+  const from = String(await withConn('migrator', 'tenant', readHorizon, env));
+  const copy = { from, fromAt: Date.now(), epoch: 1, copied: true, caughtUp: true };
+  await setMove(
+    env,
+    planted.moveId,
+    `notice_hours = 0, window_at = now(), cursor = '${JSON.stringify({ copy })}'`,
+  );
+  return planted;
+}
+
+/** Changes columns of a move's row, as staff would; `set` is SQL. */
+export const setMove = (env: Env, moveId: string, set: string): Promise<unknown> =>
+  withConn(
+    'migrator',
+    'platform',
+    (c) => c.query(`update platform.tenant_moves set ${set} where id = $1::uuid`, [moveId]),
+    env,
+  );
+
+/** What a client's request writes; answers the role id of its row in `tenant.user_roles`. */
+export function clientWrite(
+  env: Env,
+  tenantId: string,
+  hold: () => Promise<void> = async () => {},
+): Promise<string> {
+  const id = newId();
+  const change: Change<string> = {
+    actor: { userId: null, staffId: null, requestId: id },
+    action: 'test.write',
+    object: { kind: 'test', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.user_roles (tenant_id, user_id, role_id)
+         values ($1::uuid, $2::uuid, $3::uuid)`,
+        [tenantId, newId(), id],
+      );
+      await hold();
+      return id;
+    },
+    audit: () => ({ id }),
+    events: () => [{ topic: 'test.write', payload: { id } }],
+  };
+  return commitChange(tenantDbFor(tenantId, 'client', env), change);
+}
+
+/** The role ids of the tenant that a client's read answers. */
+export const clientRoles = (env: Env, tenantId: string): Promise<string[]> =>
+  tenantDbFor(tenantId, 'client', env).read(async (tx) => {
+    const rows = await tx.query<{ id: string }>(
+      'select role_id::text as id from tenant.user_roles where tenant_id = $1::uuid',
+      [tenantId],
+    );
+    return rows.map(({ id }) => id);
+  });
+
+/**
+ * A run that dies at one point, as if its process had been killed there: `env` and `limits` are for
+ * that run. Its platform connection ends at the point and it gets no other, so it can store nothing
+ * more; what it does then to the databases of the tenant is what the test looks at.
+ */
+export function dyingAt(env: Env, moveId: string, point: MovePoint) {
+  const own: Env = { ...env };
+  const stop = new AbortController();
+  let died = false;
+  const at = async (now: MovePoint): Promise<void> => {
+    if (died || now !== point) return;
+    died = true;
+    own.MIGRATOR_PLATFORM_DATABASE_URL = 'postgres://nobody@127.0.0.1:1/none';
+    stop.abort();
+    await withConn(
+      'migrator',
+      'platform',
+      (c) =>
+        c.query(
+          `select pg_terminate_backend(l.pid, 5000) from pg_locks l
+             join pg_database d on d.oid = l.database and d.datname = current_database()
+            where l.locktype = 'advisory' and l.objsubid = 1 and l.granted
+              and (l.classid::bigint << 32) | l.objid::bigint
+                  = hashtextextended('erp:move:' || $1::text, 0)`,
+          [moveId],
+        ),
+      env,
+    );
+  };
+  return { env: own, signal: stop.signal, at, died: () => died };
+}
+
+/**
+ * A way to the platform database that is cut once, around the commit of the switch: `before` the
+ * server gets it, or `after` it was committed and before the client hears of it. After the cut every
+ * new connection is refused until `mend`.
+ */
+export async function cutAtSwitch(env: Env, when: 'before' | 'after') {
+  const url = new URL(env.MIGRATOR_PLATFORM_DATABASE_URL as string);
+  const [host, port] = [url.hostname, Number(url.port || 5432)];
+  const sockets = new Set<Socket>();
+  let cut = false;
+  const server = createServer((client) => {
+    const upstream = connectSocket(port, host);
+    const end = (): void => {
+      client.destroy();
+      upstream.destroy();
+    };
+    for (const socket of [client, upstream]) {
+      sockets.add(socket);
+      socket.on('error', end).on('close', end);
+    }
+    let switching = false;
+    let committing = false;
+    client.on('data', (data) => {
+      const text = data.toString('latin1');
+      switching ||= text.includes('update platform.tenants t set database_id');
+      if (switching && !cut && text.includes('commit')) {
+        cut = true;
+        // Nobody listens there from now on; the open connections stay.
+        server.close();
+        if (when === 'before') {
+          end();
+          return;
+        }
+        committing = true;
+      }
+      upstream.write(data);
+    });
+    upstream.on('data', (data) => {
+      if (committing) end();
+      else client.write(data);
+    });
+  });
+  const listen = (at: number): Promise<number> =>
+    new Promise((resolve) => {
+      server.listen(at, '127.0.0.1', () => resolve((server.address() as { port: number }).port));
+    });
+  const own = await listen(0);
+  onTestFinished(async () => {
+    for (const socket of sockets) socket.destroy();
+    if (server.listening) await new Promise((resolve) => server.close(resolve));
+  });
+  url.hostname = '127.0.0.1';
+  url.port = String(own);
+  return {
+    env: { ...env, MIGRATOR_PLATFORM_DATABASE_URL: url.toString() } as Env,
+    wasCut: () => cut,
+    mend: () => listen(own),
+  };
 }
 
 /** The backends of this connection's database that hold the tool lock of a tenant, with its mode. */

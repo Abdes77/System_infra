@@ -265,7 +265,8 @@ const TYPE_MOVES: Record<TableName, string> = {
   'tenant.record_type_columns': `state = 'filling'`,
 };
 
-async function runningTypeMoves(tx: SqlRunner, tenantId: string): Promise<string[]> {
+/** The tables that say a record type of the tenant is being copied, or a column of one filled. */
+export async function runningTypeMoves(tx: SqlRunner, tenantId: string): Promise<string[]> {
   const places: string[] = [];
   for (const [name, running] of Object.entries(TYPE_MOVES) as [TableName, string][]) {
     const rows = await tx.query(
@@ -430,6 +431,10 @@ const HOSTED: Record<MoveState, readonly HostedPair[]> = {
   failed: [],
 };
 
+/** Whether a move in `state` may find these hosting rows; null: no row. */
+export const fitsHosting = (state: MoveState, source: Hosted, target: Hosted): boolean =>
+  HOSTED[state].some((pair) => pair.source.includes(source) && pair.target.includes(target));
+
 /**
  * The lock `pnpm db:online` holds for its whole run, in the platform database. A move takes it
  * shared, so that it keeps the online steps out and no other move.
@@ -586,9 +591,7 @@ export async function movePreflight(options: MovePreflightOptions): Promise<Refu
     (await readHosting(laneOf(source), tenantId))?.state ?? null,
     (await readHosting(laneOf(target), tenantId))?.state ?? null,
   ] as const;
-  const fits = HOSTED[move.state].some(
-    (pair) => pair.source.includes(rows[0]) && pair.target.includes(rows[1]),
-  );
+  const fits = fitsHosting(move.state, ...rows);
   refuse(
     'not_hosted',
     fits ? [] : [`${from}: ${rows[0] ?? 'no row'}`, `${to}: ${rows[1] ?? 'no row'}`],

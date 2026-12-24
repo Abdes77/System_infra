@@ -7,7 +7,7 @@ import type { MoveState, Row, SqlRunner } from '../contract.ts';
 import { TOOL_LOCK_MS, toolLockKey, tryFor } from '../move-guard.ts';
 
 /** The key staff set in `cursor` to stop a move before its switch. */
-const ABORT = 'abort_requested';
+export const ABORT = 'abort_requested';
 
 export interface MoveRow {
   id: string;

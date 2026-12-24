@@ -463,16 +463,6 @@ const CAUSES: Cause[] = [
   },
   { code: 'target_not_served', what: 'a worker that is gone', plant: seen('6 minutes') },
   {
-    code: 'online_step_running',
-    what: 'a step that is half done, by its file',
-    plant: () => {
-      const [file] = readdirSync(defaultStepsDir).filter((name) => name.endsWith('.ts'));
-      const id = file?.slice(0, -'.ts'.length);
-      sql('platform', `insert into meta.online_steps (id) values ('${id}')`)();
-    },
-    undo: sql('platform', 'delete from meta.online_steps'),
-  },
-  {
     code: 'operation_open',
     what: 'a deletion',
     plant: ({ tenantId }) =>
@@ -515,6 +505,14 @@ const CAUSES: Cause[] = [
   })),
 ];
 
+/** A step of `pnpm db:online` that has begun and not ended, until the end of the case. */
+function halfDoneStep(): void {
+  const [file] = readdirSync(defaultStepsDir).filter((name) => name.endsWith('.ts'));
+  const id = file?.slice(0, -'.ts'.length);
+  onTestFinished(() => void sql('platform', 'delete from meta.online_steps')());
+  sql('platform', `insert into meta.online_steps (id) values ('${id}')`)();
+}
+
 describe('the checks before a move', () => {
   it.each(CAUSES)('$code: $what', async ({ code, plant, undo }) => {
     const planted = await plantMove(multi.env);
@@ -537,6 +535,27 @@ describe('the checks before a move', () => {
     expect(eventsOf('db.move_refused')).toMatchObject([{ error: code }]);
     // A move that has failed is left alone.
     expect(await turn(planted.moveId)).toMatchObject({ state: 'failed', error: code, next: null });
+  });
+
+  it('online_step_running alone, a step half done by its file: scheduled, and copying after it', async () => {
+    const { moveId, tenantId } = await plantMove(multi.env);
+    halfDoneStep();
+    const run = await turn(moveId);
+    expect(run).toMatchObject({ state: 'scheduled', next: 'start', error: 'online_step_running' });
+    expect(run.at?.getTime()).toBeGreaterThan(Date.now());
+    expect(run.refusals.map((refusal) => refusal.code)).toEqual(['online_step_running']);
+    expect(eventsOf('db.move_refused')).toEqual([]);
+    expect(await hosted('b', tenantId)).toBeNull();
+    sql('platform', 'delete from meta.online_steps')();
+    expect(await turn(moveId)).toMatchObject({ state: 'copying', error: null });
+  });
+
+  it('online_step_running beside another refusal ends the move', async () => {
+    const { moveId } = await plantMove(multi.env);
+    halfDoneStep();
+    seen('6 minutes')();
+    const error = 'online_step_running, target_not_served';
+    expect(await turn(moveId)).toMatchObject({ state: 'failed', next: null, error });
   });
 
   it('names every code at once, those of the two databases too', async () => {
@@ -602,7 +621,7 @@ describe('beside others', () => {
     expect((await move(moveId)).cursor.copy).toMatchObject({ copied: true });
   });
 
-  it('pnpm db:online that holds its lock: refused; one that starts during the copy: refused itself', async () => {
+  it('pnpm db:online that holds its lock: waited for; one that starts during the copy: refused itself', async () => {
     const at = gate();
     const step = { id: '9001_a_test', run: at.pass };
     const options = { env: multi.env, steps: [step], log: () => {} };
@@ -611,14 +630,15 @@ describe('beside others', () => {
     await at.reached;
     const early = await plantMove(multi.env);
     expect(await turn(early.moveId)).toMatchObject({
-      state: 'failed',
+      state: 'scheduled',
+      next: 'start',
       error: 'online_step_running',
     });
     at.open();
     expect(await online).toMatchObject({ ran: ['9001_a_test'] });
+    const { moveId } = early;
+    expect(await turn(moveId)).toMatchObject({ state: 'copying', error: null });
 
-    const { moveId } = await plantMove(multi.env);
-    await turn(moveId);
     const during = runOnline({ ...options, steps: [{ ...step, id: '9002_a_test' }] });
     await expect(during).rejects.toThrow(`refused before 9002_a_test: 1 move(s)`);
     expect(await turn(moveId, { sliceMs: 0 })).toMatchObject({ state: 'copying', error: null });
@@ -923,7 +943,7 @@ const setWindow = (moveId: string, ms: number): string =>
   );
 
 describe('a move that is ready', () => {
-  it('has a round every 10 minutes until 2 minutes before the window', async () => {
+  it('has a round every 10 minutes until 2 minutes before the window, which needs its notice', async () => {
     const { moveId } = await plantCopied('ready', { passAt: Date.now() });
     setWindow(moveId, 25 * MINUTE);
     let slept = 0;
@@ -936,16 +956,19 @@ describe('a move that is ready', () => {
         slept += ms;
       },
     });
-    const { windowAt, stats } = await move(moveId);
-    expect(run).toMatchObject({ state: 'ready', next: 'window', at: windowAt, ended: null });
-    expect(waits).toEqual([10, 10]);
+    const { stats } = await move(moveId);
+    expect(run).toMatchObject({ state: 'ready', next: 'window', ended: null });
+    // Nobody was told of this window (window.test.ts), so the run ends at its time.
+    expect(run.error).toBe('notice_missing');
+    expect(waits).toEqual([10, 10, 5]);
     expect(stats.rounds).toBe(3);
   });
 
   it('leaves the last 2 minutes to the window', async () => {
     const { moveId } = await plantCopied('ready');
     setWindow(moveId, MINUTE);
-    expect(await turn(moveId)).toMatchObject({ state: 'ready', next: 'window' });
+    const { windowAt: at } = await move(moveId);
+    expect(await turn(moveId)).toMatchObject({ state: 'ready', next: 'window', at });
     expect((await move(moveId)).stats).toEqual({});
   });
 });
