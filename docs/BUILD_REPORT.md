@@ -6596,3 +6596,26 @@ the fresh tables, so a person may wait 40 to 60 s in the worst case.
 Screens this track owes: none were built and `autobuild/UI_DEFERRED.md` has no row of it. The screens that show
 a proposal belong to the import core's tracks; they must show a currency that is not the workspace's, and for
 `check: 'signs'` and `check: 'unread'` ask the person to look at the column.
+
+## Keeper's repairs 1b: one JSON encoding (24 December 2026)
+
+The fault, the repair and the open proposal: `autobuild/FINDINGS.md`; the rulings: `docs/DECISIONS.md`; the review:
+`autobuild/reports/keeper-repairs-1b.review.md`. No hosted database was read.
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+- Order with migration 5984 (track TUI08, turns the old rows into objects): either order is safe. The new servers
+  read both forms; 5984 changes only rows, and an old server reads an object as well as a string.
+- Best order: this release first, then 5984 once the last old server (client and admin) has stopped. Until it
+  stops, an old admin server still stores a string when staff save a plan's description or a trial offer's limits.
+  If 5984 ran before that, a row saved in between stays a string. A migration runs once, so its statement then
+  has to be sent again in a later migration.
+- Side by side: a new server stores objects, an old one strings. A public, active plan saved as a string gives a
+  500 from `billing.plans` on the old client servers only (where `billing.self_service` is on), as today.
+- What changes for customers: the limits staff set on a trial offer start to hold, old rows included. A trial
+  whose offer has lower limits than its plan meets them from the release on. Look at the offers first:
+  `select scope, code, plan_key, limits from platform.trial_offers where status = 'active'`.
+- The tolerant reads may go when both counts are 0 after the last old server stopped:
+  `select count(*) from platform.plans where jsonb_typeof(description) = 'string'` and
+  `select count(*) from platform.trial_offers where jsonb_typeof(limits) = 'string'`.
+- Going back to the old build is safe: it reads the objects stored meanwhile.

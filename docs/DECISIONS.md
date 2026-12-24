@@ -10590,3 +10590,5 @@ Where the design leaves the first cut or the build report; all decisions with th
 - `saveState` of an online step now sends `JSON.stringify(state)`: with the driver's `sql.json` a state that is a plain text would have been taken as JSON text. No step passes one.
 - The rewrite of `storeConn` (`$n::jsonb` to `$n::text::jsonb`) stays, no longer needed; removing it would touch the change sets for nothing.
 - No migration, no change to a stored row, no frozen contract test touched. `plans.ts` and `trials.ts` are unchanged and store objects now.
+- Of the columns the readers in list 1 of `autobuild/reports/keeper-repairs-1.json-casts.md` take, only `plans.description` and `trial_offers.limits` were ever written as a JSON string: with those two forced to the old form by a trigger, the suites for plans, trials, fleet, tenants, billing and sign-up read them right. Forced into the other columns, the old form fails in SQL (`jsonb_each` under the override read, `jsonb_set` of the rollouts and the restore), with this repair and without it; no writer stores it there, so no tolerant read was added.
+- Deploy: `docs/BUILD_REPORT.md`, "Keeper's repairs 1b".
