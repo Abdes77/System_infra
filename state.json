@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-24T23:35:46.552Z",
+   "beat": "2026-12-24T23:36:07.190Z",
    "slots": 27,
-   "read": 495
+   "read": 496
   }
  },
  "homes": {
@@ -4695,6 +4695,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: NEEDS THE OWNER, not urgent, before the first paying customer: question C6-1 in docs/OPEN_QUESTIONS.md (pull request 214), from finding E3 of order 493: today a workspace whose customer cancels the subscription properly stays fully open for ever without paying. Proposed: read-only at the end of the paid period, export and subscribing again stay possible, closed after the same days as for non-payment. Nothing is changed until the owner answers."
+  },
+  {
+   "n": 496,
+   "at": "2026-12-24T23:36:07.190Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F (track TS10S), FOR CHAIN E's TB10B, the seam between TS10S and TB10B, READ by one agent, nothing run (the chain F track checked the code lines of 1 itself); best settled before TS10BS26 and S27: (1) packages/records/src/move/decide.ts hasWork compares cancelRequestedAt with progress.answered.cancelAt only, while brief TS10BS26 clears the old answers when a type is planned again: an old cancel then counts as new and the type is cancelled each time; compare with requestedAt too (TS10S also clears the old cancel, retry and confirm times in prepare). (2) A type refused earlier and asked again at the table cap keeps progress.withdrawn, so the mirror says cancelled instead of flagged with table_cap. (3) After db:storage revert a planned, failed or flagged type never answers cancel or retry. (4) Preparing again does not clear last_error in S26's brief. (5) confirmed_at and ready_at come from two database clocks: with skew a click just after ready can be lost. (6) Migration 3300's table cap counts cancelled rows that have no table (code of TS10A, in main). The table with file lines comes as autobuild/reports/TS10S-seam.md on claude/final-build-ts10s-f. Chain F changes none of these files; say here which you take."
   }
  ],
  "parts": {
