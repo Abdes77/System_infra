@@ -1,12 +1,12 @@
-// The scans of the plan and billing pages (autobuild/specs/TUI08, section 8): the accessibility
-// scan of `a11y/scan.ts` at desktop and phone width, in English and in the right-to-left test
-// language, without loading the page again. The language is chosen at desktop width, where the
-// header always shows the switch. At phone width each reading also fails when the page scrolls
-// sideways and for a control under 44 px high. Findings are soft, as in `scan`: the test goes on
-// and fails at its end with all of them. Every scan leaves the page at desktop width, in English.
-// Browser time is scarce: a page with a drawer is scanned once, by `scanEverywhere` with the drawer
-// open, and not a second time without it. The width and the height of its controls are measured
-// behind the drawer too; the accessibility rules read what a screen reader reaches, the drawer.
+// The scans of the plan and billing pages (autobuild/specs/TUI08, section 8): accessibility readings
+// at desktop and phone width, in English and in the right-to-left test language, without loading
+// the page again. The language is chosen at desktop width, where the header always shows the
+// switch. At phone width each reading also fails when the page scrolls sideways and for a control
+// under 44 px high. Findings are soft, as in `a11y/scan.ts`: the test goes on and fails at its end
+// with all of them. Every scan leaves the page at desktop width, in English.
+// An open drawer or dialog hides the page behind it from the accessibility rules, so a page is
+// scanned with its drawer closed (`scanEverywhere`) and the drawer apart from it (`scanOpen`).
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { scan } from './a11y/scan';
 
@@ -14,13 +14,92 @@ const DESKTOP = { width: 1600, height: 1000 };
 const PHONE = { width: 390, height: 844 };
 const TOUCH_HEIGHT = 44;
 
+/** The impacts that fail a reading: the two of `a11y/scan.ts`. */
+const FAILING = new Set(['serious', 'critical']);
+
+/** The seconds of each quick reading of a page; the entry exists once `scan` has read the page. */
+const quickTimes = new WeakMap<Page, number[]>();
+
+/** The mean seconds of the quick readings since the last call; null when there was none. */
+export function meanQuickReading(page: Page): number | null {
+  const times = quickTimes.get(page)?.splice(0) ?? [];
+  return times.length === 0 ? null : times.reduce((sum, time) => sum + time, 0) / times.length;
+}
+
+/**
+ * Waits until the page stands still: two frames, in which a change is drawn and its animations
+ * begin, then the end of every running animation that has one, and again while that starts others.
+ * The 500 ms of `scan` stand for the same (a drawer that slides in, a fade that changes colours).
+ */
+async function standStill(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    for (;;) {
+      await frame();
+      await frame();
+      const running = document
+        .getAnimations()
+        .filter(
+          (a) =>
+            a.playState === 'running' &&
+            Number.isFinite(Number(a.effect?.getComputedTiming().endTime)),
+        );
+      if (running.length === 0) return;
+      await Promise.allSettled(running.map((a) => a.finished));
+    }
+  });
+}
+
+/**
+ * The quick reading: the same proof as `scan`, without its fixed wait and without the empty page.
+ * Why it is equal: neither names a rule, a tag or a part of the page, so axe runs every rule it has
+ * switched on over the whole document in both. They differ in one thing. `analyze()` runs the rules
+ * in each frame (`axe.runPartial`), opens an empty page and joins the frames' results there
+ * (`axe.finishRun`); in legacy mode `axe.run` does both in the page itself. With one frame there is
+ * nothing to join, and the legacy way loses only frames of another origin; so a page with a second
+ * frame is refused here. The impacts, the soft failure and the text of a finding are those of
+ * `a11y/scan.ts`, which keeps its own text function to itself and stays as it is.
+ */
+async function quickScan(page: Page, label: string, times: number[]): Promise<void> {
+  const start = Date.now();
+  await standStill(page);
+  if (page.frames().length > 1) {
+    throw new Error(`${label}: the page has a frame in it; read it with scan of a11y/scan.ts`);
+  }
+  const { violations } = await new AxeBuilder({ page }).setLegacyMode(true).analyze();
+  times.push((Date.now() - start) / 1000);
+  const found = violations
+    .filter((v) => FAILING.has(v.impact ?? ''))
+    .map((v) => {
+      const nodes = v.nodes
+        .map(
+          (n) =>
+            `    ${n.target.join(' ')}\n      ${n.html.slice(0, 160)}\n      ${n.failureSummary?.replaceAll('\n', ' | ')}`,
+        )
+        .join('\n');
+      return `[${v.impact}] ${v.id}: ${v.help}\n${nodes}`;
+    });
+  expect.soft(found, `${label}: accessibility findings\n${found.join('\n')}`).toEqual([]);
+}
+
+/** One accessibility reading: the first of a journey is `scan` unchanged, the others are quick. */
+async function read(page: Page, label: string): Promise<void> {
+  const times = quickTimes.get(page);
+  if (times) return quickScan(page, label, times);
+  quickTimes.set(page, []);
+  await scan(page, label);
+}
+
 /** Chooses the language in the header; also behind an open drawer, which only covers the switch. */
 async function choose(page: Page, lang: 'en' | 'ar-XB'): Promise<void> {
   await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(lang);
   await expect(page.locator('html')).toHaveAttribute('dir', lang === 'en' ? 'ltr' : 'rtl');
 }
 
-/** What a finger cannot use at this width: sideways scrolling, and controls that are too low. */
+/**
+ * What a finger cannot use at this width: sideways scrolling, a dialog that stands outside the
+ * window, and controls that are too low.
+ */
 async function phoneFindings(page: Page): Promise<string[]> {
   return page.evaluate((least) => {
     const found: string[] = [];
@@ -31,7 +110,14 @@ async function phoneFindings(page: Page): Promise<string[]> {
     const controls =
       'button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="combobox"]';
     const seen = new Set<Element>();
-    for (const root of document.querySelectorAll('main, [role="dialog"]')) {
+    // The page is the inner of the two `main`s: the shared shell has one around its header as well.
+    for (const root of document.querySelectorAll('main:not(:has(main)), [role="dialog"]')) {
+      // A dialog stands apart from the page: outside the window it does not make the page wider.
+      const { left: from, right: to } = root.getBoundingClientRect();
+      const outside = from < -1 || to > window.innerWidth + 1;
+      if (outside && root.matches('[role="dialog"]')) {
+        found.push(`a dialog is outside the window: ${Math.round(from)} to ${Math.round(to)} px`);
+      }
       for (const el of root.querySelectorAll(controls)) {
         // The hidden twin that a drawn checkbox keeps for its form is no control for a person.
         if (seen.has(el) || el.getAttribute('aria-hidden') === 'true') continue;
@@ -53,24 +139,34 @@ async function phoneFindings(page: Page): Promise<string[]> {
   }, TOUCH_HEIGHT);
 }
 
+/** Fails, softly, for what a finger cannot use on the page as it stands. */
+async function expectSizes(page: Page, label: string): Promise<void> {
+  const found = await phoneFindings(page);
+  expect.soft(found, `${label}: findings at phone width\n${found.join('\n')}`).toEqual([]);
+}
+
 /** One reading at phone width, in the language that is chosen; back to desktop width after it. */
 async function readPhone(page: Page, label: string): Promise<void> {
   await page.setViewportSize(PHONE);
-  await scan(page, label);
-  const found = await phoneFindings(page);
-  expect.soft(found, `${label}: findings at phone width\n${found.join('\n')}`).toEqual([]);
+  await read(page, label);
+  await expectSizes(page, label);
   await page.setViewportSize(DESKTOP);
 }
 
-/**
- * Four readings of the page as it stands, with its drawer open where it has one (it stays open):
- * desktop and phone width, English and `ar-XB`.
- */
+/** Only the sizes at phone width, in English, without the accessibility rules (about 0.1 s). */
+export async function sizePhone(page: Page, label: string): Promise<void> {
+  await page.setViewportSize(PHONE);
+  await standStill(page);
+  await expectSizes(page, `${label} (phone, en)`);
+  await page.setViewportSize(DESKTOP);
+}
+
+/** Four readings of the page as it stands: desktop and phone width, English and `ar-XB`. */
 export async function scanEverywhere(page: Page, label: string): Promise<void> {
-  await scan(page, `${label} (desktop, en)`);
+  await read(page, `${label} (desktop, en)`);
   await readPhone(page, `${label} (phone, en)`);
   await choose(page, 'ar-XB');
-  await scan(page, `${label} (desktop, ar-XB)`);
+  await read(page, `${label} (desktop, ar-XB)`);
   await readPhone(page, `${label} (phone, ar-XB)`);
   await choose(page, 'en');
 }
@@ -83,12 +179,44 @@ export async function scanPhone(page: Page, label: string): Promise<void> {
   await choose(page, 'en');
 }
 
-/** Two readings of a second drawer or dialog, which stays open: desktop English, phone `ar-XB`. */
+/** Fails, softly, when the open dialog leaves the window (1 px for rounding). */
+async function expectInWindow(page: Page, label: string): Promise<void> {
+  await standStill(page);
+  const box = await page.getByRole('dialog').boundingBox();
+  const size = page.viewportSize();
+  if (!box || !size) throw new Error(`${label}: the dialog has no box`);
+  const where = `${label}: x ${box.x}, y ${box.y}, ${box.width} x ${box.height} px in ${size.width} x ${size.height}`;
+  expect.soft(box.x, where).toBeGreaterThanOrEqual(-1);
+  expect.soft(box.y, where).toBeGreaterThanOrEqual(-1);
+  expect.soft(box.x + box.width, where).toBeLessThanOrEqual(size.width + 1);
+  expect.soft(box.y + box.height, where).toBeLessThanOrEqual(size.height + 1);
+}
+
+/**
+ * Reads the box of the open dialog in the right-to-left test language, at desktop and at phone
+ * width: a dialog outside the window makes the page no wider, so nothing else would notice. The
+ * dialog stays open; the page ends at desktop width, in English.
+ */
+export async function expectInWindowRtl(page: Page, label: string): Promise<void> {
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await choose(page, 'ar-XB');
+  await expectInWindow(page, `${label} (desktop, ar-XB)`);
+  await page.setViewportSize(PHONE);
+  await expectInWindow(page, `${label} (phone, ar-XB)`);
+  await page.setViewportSize(DESKTOP);
+  await choose(page, 'en');
+}
+
+/**
+ * Two readings of an open drawer or dialog, which stays open: desktop English, phone `ar-XB`. Its
+ * box is read right to left at both widths (at phone width with the sizes).
+ */
 export async function scanOpen(page: Page, label: string): Promise<void> {
   const open = page.getByRole('dialog');
   await expect(open).toBeVisible();
-  await scan(page, `${label} (desktop, en)`);
+  await read(page, `${label} (desktop, en)`);
   await choose(page, 'ar-XB');
+  await expectInWindow(page, `${label} (desktop, ar-XB)`);
   await readPhone(page, `${label} (phone, ar-XB)`);
   await choose(page, 'en');
   await expect(open).toBeVisible();

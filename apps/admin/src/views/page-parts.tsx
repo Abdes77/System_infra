@@ -24,13 +24,20 @@ import {
   Textarea,
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { errorCode, issuesOf, meQuery } from '../api';
 import { EmptyState } from './shell';
 
 /** Every button, input and select in a part is at least 44 px high on a phone. */
-const TOUCH =
-  'max-md:[&_button:not([role=switch]):not([role=checkbox])]:min-h-11 max-md:[&_a[data-slot=button]]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio])]:min-h-11 max-md:[&_select]:min-h-11';
+export const TOUCH =
+  'max-md:[&_button:not([role=switch]):not([role=checkbox]):not([role=radio])]:min-h-11 max-md:[&_a[data-slot=button]]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio])]:min-h-11 max-md:[&_select]:min-h-11';
 
 /** A button of a page: its text (already translated) and what it does. */
 export type PageAction = { label: string; onSelect: () => void };
@@ -134,7 +141,7 @@ export function EmptyBox({ title, text, action }: Empty) {
 /**
  * The states of one query: `loading` in words, `failed` in words with "Try again", `empty(data)`
  * when it answers an empty state, else the children with the data. Data that is there stays drawn
- * when a later refresh fails.
+ * when a later refresh fails, and the page says so; a refusal (`FORBIDDEN`) takes it away.
  */
 export function PageState<T>({
   query,
@@ -152,30 +159,42 @@ export function PageState<T>({
   const { t } = useTranslation('admin');
   const box = useRef<HTMLDivElement>(null);
   const none = query.data === undefined ? null : (empty?.(query.data) ?? null);
+  const retry = (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={() => {
+        // The button goes away while the page asks again; the focus stays at its place.
+        box.current?.focus();
+        void query.refetch();
+      }}
+    >
+      {t('pageParts.retry')}
+    </Button>
+  );
   return (
     <div ref={box} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none">
-      {query.data !== undefined ? (
-        none ? (
-          <EmptyBox {...none} />
-        ) : (
-          children(query.data)
-        )
-      ) : errorCode(query.error) === 'FORBIDDEN' ? (
+      {query.isError && errorCode(query.error) === 'FORBIDDEN' ? (
+        // Also when there is old data: whoever may no longer read it does not see it.
         <NotAllowed />
+      ) : query.data !== undefined ? (
+        <>
+          {query.isError ? (
+            <div
+              role="alert"
+              data-slot="refresh-failed"
+              className="flex flex-wrap items-center gap-3"
+            >
+              <p className="m-0 text-sm text-destructive">{t('pageParts.refreshFailed')}</p>
+              {retry}
+            </div>
+          ) : null}
+          {none ? <EmptyBox {...none} /> : children(query.data)}
+        </>
       ) : query.isError ? (
         <div role="alert" className="flex flex-wrap items-center gap-3">
           <p className="m-0 text-sm text-destructive">{failed}</p>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              // The button goes away while the page asks again; the focus stays at its place.
-              box.current?.focus();
-              void query.refetch();
-            }}
-          >
-            {t('pageParts.retry')}
-          </Button>
+          {retry}
         </div>
       ) : (
         <span role="status" className="text-sm text-muted-foreground">
@@ -204,28 +223,156 @@ export function TableBox({ label, children }: { label: string; children: ReactNo
   );
 }
 
-/** Gives the focus back to what had it before a drawer or dialog opened, else to the page's title. */
+const canFocus = (el: HTMLElement): boolean => el.isConnected && !el.matches(':disabled');
+
+/** Where the focus goes when its old place is gone: an open dialog, else the title of the page. */
+function focusElsewhere(): void {
+  const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"]');
+  const to =
+    [...dialogs].at(-1) ??
+    document.querySelector<HTMLElement>('[data-slot="page-title"]') ??
+    document.querySelector<HTMLElement>('main h1') ??
+    document.querySelector<HTMLElement>('h1');
+  // The title of a page that is no `StaffPage` cannot take the focus by itself.
+  if (to && !to.hasAttribute('tabindex')) to.tabIndex = -1;
+  to?.focus();
+}
+
+/** How long a button that got the focus back is watched: a list that is read again may drop it. */
+const WATCH_MS = 10_000;
+let stopWatching = (): void => {};
+
+/** Moves the focus on when `el`, which has it, is taken away or disabled a moment later. */
+function watchFocus(el: HTMLElement): void {
+  stopWatching();
+  const moved = () => {
+    const at = document.activeElement;
+    return at !== null && at !== document.body && at !== el;
+  };
+  const observer = new MutationObserver(() => {
+    if (moved()) stopWatching();
+    else if (!canFocus(el)) {
+      stopWatching();
+      // A turn later: a drawer that closes at the same time gives the focus back itself.
+      setTimeout(() => (moved() ? undefined : focusElsewhere()), 0);
+    }
+  });
+  const timer = setTimeout(() => stopWatching(), WATCH_MS);
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    document.removeEventListener('pointerdown', stop, true);
+  };
+  stopWatching = stop;
+  // Whoever clicks somewhere has chosen a new place, also when nothing there takes the focus.
+  document.addEventListener('pointerdown', stop, true);
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['disabled'],
+  });
+}
+
+/**
+ * Gives the focus back to what had it before a drawer or dialog opened; when that is gone, is
+ * disabled or goes away soon after, to the title of the page (any `h1`) or the dialog around it.
+ */
 function useReturnFocus() {
   const opener = useRef<HTMLElement | null>(null);
   return {
     onOpenAutoFocus: () => {
-      opener.current = document.activeElement as HTMLElement | null;
+      // Safari does not focus a clicked button: then nothing had the focus, and the title gets it.
+      const at = document.activeElement as HTMLElement | null;
+      opener.current = at === document.body ? null : at;
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
-      if (opener.current?.isConnected) opener.current.focus();
+      const back = opener.current;
+      if (back && canFocus(back)) {
+        back.focus();
+        if (document.activeElement === back) {
+          watchFocus(back);
+          return;
+        }
+      }
       // A question that closed together with its drawer: the drawer has given the focus back.
-      else if (document.activeElement === null || document.activeElement === document.body) {
-        document.querySelector<HTMLElement>('[data-slot="page-title"]')?.focus();
+      if (document.activeElement === null || document.activeElement === document.body) {
+        focusElsewhere();
       }
     },
   };
 }
 
+/** What a page's handler returns; one that does something before its call returns its promise. */
+type Send = ReturnType<() => void> | Promise<unknown>;
+
+/**
+ * Lets an answer through once. `busy` of a query is drawn a turn after the call, so a second click
+ * comes before it; and a closed window stays on screen, its buttons working, while it fades out.
+ * No clock opens it again: a page may ask or read something before its call begins. The next answer
+ * is let through when `busy` or the promise of the last one ends, when the page has refused it
+ * (`refused`), after `again` (something was changed), and at the next opening. `working` is `busy`
+ * or a promise that runs.
+ */
+function useOnce(open: boolean, busy: boolean, refused: boolean) {
+  const asked = useRef(false);
+  /** The promise of the last answer, until it ends. */
+  const [promised, setPromised] = useState<Promise<unknown> | null>(null);
+  const working = busy || promised !== null;
+  const now = useRef({ working, refused });
+  useEffect(() => {
+    now.current = { working, refused };
+  }, [working, refused]);
+  useEffect(() => {
+    if (!open) return;
+    asked.current = false;
+    setPromised(null);
+  }, [open]);
+  useEffect(() => {
+    if (!working) asked.current = false;
+  }, [working]);
+  useEffect(() => {
+    if (refused) asked.current = false;
+  }, [refused]);
+  return {
+    working,
+    once: (run: () => Send) => {
+      if (!open || working || asked.current) return;
+      asked.current = true;
+      const sent = run();
+      if (sent instanceof Promise) {
+        setPromised(sent);
+        // A turn after its end: a call that it began last is `busy` by then, without a gap.
+        const end = () => setTimeout(() => setPromised((is) => (is === sent ? null : is)), 0);
+        void sent.finally(end);
+      } else {
+        // A turn later a call that began at once is `busy`. When it is not and a refusal stands
+        // there, that is the answer, also when it is the same one as before.
+        setTimeout(() => {
+          if (now.current.refused && !now.current.working) asked.current = false;
+        }, 0);
+      }
+    },
+    again: () => {
+      asked.current = false;
+    },
+  };
+}
+
+/** A switch, checkbox or radio button is a button: choosing it is no `input` event. */
+const onButton = (run: () => void) => (event: MouseEvent) => {
+  if ((event.target as Element).closest('button')) run();
+};
+
 /**
  * A form in a drawer at the inline end (board 25). `dirty`: something was typed, so closing asks
  * first. `problem`: what the whole form was refused for; a field shows its own (`Field`), and the
- * first refused field (`aria-invalid`, or `data-invalid` on a radio button) gets the focus. `readOnly`: why nothing can be changed; fields are disabled.
+ * first refused field (`aria-invalid`, or `data-invalid` on a radio button) gets the focus.
+ * `readOnly`: why nothing can be changed; fields are disabled. While `busy` they are too, so that
+ * nothing typed during a save is lost with the drawer. A form is sent once, however often clicked:
+ * `onSubmit` makes `busy` true at once, or sets a `problem`, or returns its promise when it asks or
+ * reads something before it saves; while that runs the drawer is busy too.
  */
 export function FormDrawer({
   open,
@@ -240,7 +387,7 @@ export function FormDrawer({
 }: {
   open: boolean;
   title: string;
-  onSubmit: () => void;
+  onSubmit: () => Send;
   onClose: () => void;
   dirty: boolean;
   busy: boolean;
@@ -251,23 +398,48 @@ export function FormDrawer({
   const { t } = useTranslation('admin');
   const [asking, setAsking] = useState(false);
   const form = useRef<HTMLFormElement>(null);
-  const submitted = useRef(false);
+  const save = useRef<HTMLButtonElement>(null);
+  /** Sent, and not yet known whether a field was refused. */
+  const sent = useRef(false);
+  const saving = useRef(false);
+  /** What had the focus when the form was sent. */
+  const before = useRef<HTMLElement | null>(null);
   const focus = useReturnFocus();
+  const { once, again, working } = useOnce(open, busy, Boolean(problem));
   const close = () => {
-    if (busy) return;
+    if (working || !open) return;
     if (dirty && !readOnly) setAsking(true);
     else onClose();
   };
-  // After every draw: once a sent form came back with a refused field, that field has the focus.
+  // After every draw. While a save runs the fields are disabled, so the focus waits on "Save".
+  // Afterwards the first refused field gets it, else the field that had it. That is looked at once
+  // per save: a field that turns invalid later, while somebody types elsewhere, takes nothing.
   useEffect(() => {
-    if (!submitted.current || busy) return;
+    if (!open || !sent.current) return;
+    const at = document.activeElement;
+    if (working) {
+      saving.current = true;
+      if (at === null || at === document.body || at.matches('fieldset:disabled *')) {
+        save.current?.focus();
+      }
+      return;
+    }
     const refused = form.current?.querySelector<HTMLElement>(
       '[aria-invalid="true"], [data-invalid="true"]',
     );
-    if (!refused) return;
-    submitted.current = false;
-    refused.focus();
+    if (refused) refused.focus();
+    else if (saving.current && at === save.current && before.current?.isConnected) {
+      before.current.focus();
+    }
+    if (refused || saving.current) sent.current = false;
+    saving.current = false;
   });
+  // Something else is typed or chosen: a new try, and nothing of the last one takes the focus.
+  const changed = () => {
+    if (working) return;
+    sent.current = false;
+    again();
+  };
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <SheetContent
@@ -282,36 +454,50 @@ export function FormDrawer({
         <form
           ref={form}
           noValidate
-          aria-busy={busy}
+          aria-busy={working}
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
-            if (busy || readOnly) return;
-            submitted.current = true;
-            onSubmit();
+            if (readOnly) return;
+            once(() => {
+              before.current = document.activeElement as HTMLElement | null;
+              sent.current = true;
+              saving.current = false;
+              return onSubmit();
+            });
           }}
+          onInput={changed}
         >
-          <div className="min-h-0 flex-1 overflow-y-auto p-6" tabIndex={readOnly ? 0 : undefined}>
-            <fieldset disabled={Boolean(readOnly)} className="flex min-w-0 flex-col gap-4">
-              {children}
-            </fieldset>
-          </div>
           {problem ? (
             <div
               role="alert"
               data-slot="form-problem"
-              className="flex flex-col items-start gap-2 border-t px-6 py-3 text-sm text-destructive"
+              className="flex flex-col items-start gap-2 border-b px-6 py-3 text-sm text-destructive"
             >
               {problem}
             </div>
           ) : null}
+          <div className="min-h-0 flex-1 overflow-y-auto p-6" tabIndex={readOnly ? 0 : undefined}>
+            <fieldset
+              disabled={working || Boolean(readOnly)}
+              onClickCapture={onButton(changed)}
+              className="flex min-w-0 flex-col gap-4"
+            >
+              {children}
+            </fieldset>
+          </div>
           <div className="flex justify-end gap-2 border-t px-6 py-4">
             <Button type="button" variant="outline" onClick={close}>
               {readOnly ? t('common:close') : t('common:cancel')}
             </Button>
             {readOnly ? null : (
               // Stays enabled while it saves: a disabled button would lose the focus.
-              <Button type="submit" aria-disabled={busy || undefined} aria-busy={busy}>
+              <Button
+                ref={save}
+                type="submit"
+                aria-disabled={working || undefined}
+                aria-busy={working}
+              >
                 {t('common:save')}
               </Button>
             )}
@@ -367,7 +553,11 @@ export const REASON_MAX = 500;
 
 /**
  * The question before a change. With `reason` (the label of the field) it asks for one of 1 to 500
- * characters and hands it over without the spaces around it; without, `onConfirm` gets ''.
+ * characters and hands it over without the spaces around it; without, `onConfirm` gets ''. `children`
+ * stand between the text and the reason; `confirmDisabled` holds the answer back for what they ask
+ * for; `destructive` draws the answer as the one that destroys something. An answer is taken once:
+ * the next one when `busy` ends, a `problem` comes or something is changed. An `onConfirm` that does
+ * something before its call returns its promise, as `onSubmit` of a `FormDrawer` does.
  */
 export function ConfirmDialog({
   open,
@@ -378,6 +568,9 @@ export function ConfirmDialog({
   reason,
   busy = false,
   problem,
+  children,
+  confirmDisabled,
+  destructive,
   onConfirm,
   onClose,
 }: {
@@ -389,26 +582,54 @@ export function ConfirmDialog({
   reason?: string;
   busy?: boolean;
   problem?: string | undefined;
-  onConfirm: (reason: string) => void;
+  children?: ReactNode;
+  confirmDisabled?: boolean | undefined;
+  destructive?: boolean | undefined;
+  onConfirm: (reason: string) => Send;
   onClose: () => void;
 }) {
   const { t } = useTranslation('admin');
   const focus = useReturnFocus();
+  const { once, again, working } = useOnce(open, busy, Boolean(problem));
   return (
-    <Dialog open={open} onOpenChange={(next) => (next || busy ? undefined : onClose())}>
-      <DialogContent showCloseButton={false} className={cn('bg-card', TOUCH)} {...focus}>
+    <Dialog open={open} onOpenChange={(next) => (next || working ? undefined : onClose())}>
+      <DialogContent
+        showCloseButton={false}
+        // Taller than a small phone with names, fields and a reason: it scrolls in itself.
+        // `rtl:`: the shared part centres with a physical shift, which right to left moves it out
+        // of the window.
+        className={cn(
+          'max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card rtl:translate-x-[50%]',
+          TOUCH,
+        )}
+        {...focus}
+      >
         <DialogHeader>
           <DialogTitle className="font-bold">{title}</DialogTitle>
           <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
+        {children ? (
+          // Disabled while the change runs, as the fields of a drawer are.
+          <fieldset
+            disabled={working}
+            onInput={again}
+            onClickCapture={onButton(again)}
+            className="contents"
+          >
+            {children}
+          </fieldset>
+        ) : null}
         {/* Drawn anew at each opening, so an earlier reason never stands in it. */}
         <ConfirmBody
           confirm={confirm}
           cancel={cancel ?? t('common:cancel')}
           reason={reason}
-          busy={busy}
+          busy={working}
           problem={problem}
-          onConfirm={onConfirm}
+          confirmDisabled={confirmDisabled}
+          destructive={destructive}
+          onConfirm={(why) => once(() => onConfirm(why))}
+          onTyped={again}
           onClose={onClose}
         />
       </DialogContent>
@@ -422,7 +643,10 @@ function ConfirmBody({
   reason,
   busy,
   problem,
+  confirmDisabled = false,
+  destructive = false,
   onConfirm,
+  onTyped,
   onClose,
 }: {
   confirm: string;
@@ -430,7 +654,11 @@ function ConfirmBody({
   reason: string | undefined;
   busy: boolean;
   problem: string | undefined;
+  confirmDisabled: boolean | undefined;
+  destructive: boolean | undefined;
   onConfirm: (reason: string) => void;
+  /** Another reason was typed: what was asked before is no longer the same question. */
+  onTyped: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation('admin');
@@ -452,8 +680,12 @@ function ConfirmBody({
             <Textarea
               {...control}
               rows={3}
+              disabled={busy}
               value={typed}
-              onChange={(event) => setTyped(event.target.value)}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                onTyped();
+              }}
             />
           )}
         </Field>
@@ -474,7 +706,8 @@ function ConfirmBody({
         </Button>
         <Button
           type="button"
-          disabled={!ready}
+          variant={destructive ? 'destructive' : 'default'}
+          disabled={!ready || confirmDisabled}
           aria-disabled={busy || undefined}
           aria-busy={busy}
           onClick={() => (busy ? undefined : onConfirm(reason === undefined ? '' : why))}
@@ -552,8 +785,26 @@ export function ChoiceRow({ control, children }: { control: ReactNode; children:
   );
 }
 
-/** A refusal in words: catalog keys for `t()`, by field and for the whole form (null: none). */
-export type IssueText = { fields: Record<string, string[]>; problem: string[] | null };
+/**
+ * A refusal in words: catalog keys for `t()`, by field and for the whole form (null: none); `more`
+ * are further lines for the whole form.
+ */
+export type IssueText = {
+  fields: Record<string, string[]>;
+  problem: string[] | null;
+  more?: string[][];
+};
+
+/** The lines of a refusal for the whole form, for `problem` of a `FormDrawer`. */
+export function ProblemText({ issue }: { issue: IssueText }) {
+  const { t } = useTranslation('admin');
+  if (!issue.problem) return null;
+  return [issue.problem, ...(issue.more ?? [])].map((keys) => (
+    <p key={keys.join()} className="m-0">
+      {t(keys)}
+    </p>
+  ));
+}
 
 /** The keys `t()` tries in turn: the page's text for the field, for the code, then the shared one. */
 export const issueKeys = (ns: string, code: string, field?: string): string[] => [
@@ -573,14 +824,26 @@ export function conflictReason(error: unknown): string | null {
 /**
  * The words for a refused call, from `admin.<ns>.issue`: each field of a `VALIDATION` with its
  * first issue (`days.2` belongs to `days`), the reason of a `CONFLICT`, or that nothing was saved.
+ * `drawn`: the fields the form draws. An issue of another field, or of none (an empty path), has no
+ * place at a field: its text stands for the whole form.
  */
-export function issueText(ns: string, error: unknown): IssueText {
+export function issueText(ns: string, error: unknown, drawn?: readonly string[]): IssueText {
   const fields: Record<string, string[]> = {};
+  const lines = new Map<string, string[]>();
   for (const { path, code } of issuesOf(error)) {
-    const field = path.split('.')[0] ?? path;
-    fields[field] ??= issueKeys(ns, code, field);
+    const field = path.split('.')[0] ?? '';
+    if (field !== '' && (drawn?.includes(field) ?? true)) {
+      fields[field] ??= issueKeys(ns, code, field);
+    } else {
+      const keys = issueKeys(ns, code, field || undefined);
+      lines.set(keys.join(), keys);
+    }
   }
-  if (Object.keys(fields).length > 0) return { fields, problem: ['pageParts.issue.check'] };
+  const check = ['pageParts.issue.check'];
+  const marked = Object.keys(fields).length > 0;
+  const [first, ...rest] = lines.values();
+  if (first) return { fields, problem: first, more: marked ? [...rest, check] : rest };
+  if (marked) return { fields, problem: check };
   const reason = conflictReason(error);
   if (reason !== null) return { fields, problem: issueKeys(ns, reason) };
   const code = errorCode(error);
@@ -595,9 +858,17 @@ export function changedFields<T extends object>(a: T, b: T): (keyof T)[] {
   );
 }
 
-/** After `stale`: what was typed since the form opened stays, every other field gets the newest. */
-export function mergeNewest<T extends object>(typed: T, opened: T, newest: T): T {
+/**
+ * After `stale`: what was typed since the form opened stays, every other field gets the newest.
+ * `also`: fields typed before an earlier `stale`, which stay even where they equalled its newest.
+ */
+export function mergeNewest<T extends object>(
+  typed: T,
+  opened: T,
+  newest: T,
+  also: (keyof T)[] = [],
+): T {
   const merged = { ...newest };
-  for (const field of changedFields(typed, opened)) merged[field] = typed[field];
+  for (const field of [...changedFields(typed, opened), ...also]) merged[field] = typed[field];
   return merged;
 }

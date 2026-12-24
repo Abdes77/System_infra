@@ -160,3 +160,77 @@ export async function tabTo(el: HTMLElement): Promise<void> {
 /** An answer of the staff API that refuses, as the oRPC client throws it. */
 export const refusal = (code: string, data?: unknown): Error =>
   Object.assign(new Error(code), { code, data });
+
+/** The text a screen reader takes from an element's content. */
+function spoken(node: Node): string {
+  if (!(node instanceof Element))
+    return node.nodeType === Node.TEXT_NODE ? node.textContent || '' : '';
+  if (node.getAttribute('aria-hidden') === 'true') return '';
+  const own = node.getAttribute('aria-label') ?? node.getAttribute('alt');
+  return own ?? [...node.childNodes].map(spoken).join(' ');
+}
+
+const pointsAt = (el: Element, attribute: string): string[] =>
+  (el.getAttribute(attribute) ?? '').split(/\s+/).filter(Boolean);
+
+/** The name of a control, dialog or picture; '' when it has none. A placeholder is no name. */
+function accessibleName(el: Element): string {
+  const by = pointsAt(el, 'aria-labelledby').map((id) => document.getElementById(id));
+  const labels = [
+    el.closest('label'),
+    ...[...document.querySelectorAll('label')].filter((l) => el.id !== '' && l.htmlFor === el.id),
+  ];
+  // The content names a button or a link, never a field or a dialog.
+  const byContent = el.matches('button, a, [role]:not([role*="dialog"], [role="img"])');
+  return [
+    by.map((target) => (target ? spoken(target) : '')).join(' '),
+    el.getAttribute('aria-label') ?? '',
+    el.matches('button, input, select, textarea')
+      ? labels.map((l) => (l ? spoken(l) : '')).join(' ')
+      : '',
+    byContent ? spoken(el) : '',
+    el.getAttribute('title') ?? '',
+  ].reduce((name, next) => name || next.replace(/\s+/g, ' ').trim(), '');
+}
+
+const CONTROLS =
+  'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="combobox"], [role="menuitem"]';
+
+/**
+ * What is wrong for a screen reader or the keyboard in `root` and can be seen without a browser, as
+ * texts; empty when all is well. It is no axe scan: contrast and sizes it cannot see. For a state
+ * that no browser test scans.
+ */
+export function accessProblems(root: Element): string[] {
+  const found: string[] = [];
+  const ids = new Map<string, number>();
+  for (const { id } of document.querySelectorAll('[id]')) ids.set(id, (ids.get(id) ?? 0) + 1);
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    const hidden = el.closest('[aria-hidden="true"]');
+    // Hidden inside `root`; a `root` that an open dialog hides as a whole is still looked at.
+    if (hidden && root.contains(hidden) && hidden !== root) continue;
+    const say = (problem: string) =>
+      found.push(`${problem}: ${(el.cloneNode(false) as Element).outerHTML.slice(0, 160)}`);
+    if (el.matches(CONTROLS) && accessibleName(el) === '') say('a control without a name');
+    if (el.matches('dialog, [role="dialog"], [role="alertdialog"]') && accessibleName(el) === '') {
+      say('a dialog without a name');
+    }
+    if (el.id !== '' && (ids.get(el.id) ?? 0) > 1) say('an id that stands twice');
+    for (const attribute of ['aria-labelledby', 'aria-describedby']) {
+      for (const id of pointsAt(el, attribute)) {
+        if (!ids.has(id)) say(`${attribute} points at nothing (${id})`);
+      }
+    }
+    if (el.getAttribute('aria-invalid') === 'true' && !refusalAt(el)?.trim()) {
+      say('a refused control without its refusal');
+    }
+    if (el.matches('table') && !el.querySelector('thead th, th[scope="col"]')) {
+      say('a table without column headers');
+    }
+    if (el.matches('img:not([alt])') || (el.matches('[role="img"]') && accessibleName(el) === '')) {
+      say('a picture without alt');
+    }
+    if (Number(el.getAttribute('tabindex')) > 0) say('a positive tabindex');
+  }
+  return found;
+}

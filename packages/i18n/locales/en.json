@@ -2311,7 +2311,8 @@
         "invalid_key": "Begin with a lowercase letter; then lowercase letters, digits, - and _, 40 characters at most.",
         "out_of_range": "This number is outside its range.",
         "not_whole": "Type a whole number."
-      }
+      },
+      "refreshFailed": "The newest values could not be loaded. What you see may be out of date."
     },
     "design": "Design",
     "designPage": {
@@ -2330,6 +2331,76 @@
         "topbar": "Top bar"
       },
       "readOnly": "Changing the platform default needs the permission to manage the design."
+    },
+    "billingPolicies": "Billing policies",
+    "policiesPage": {
+      "title": "Billing policies",
+      "intro": "What happens when a payment is overdue and when a trial ends. A plan follows the default policy unless it names another one.",
+      "loading": "Loading the billing policies…",
+      "failed": "The billing policies could not be loaded.",
+      "readOnly": "You can read the billing policies; changing them needs the permission to write plans.",
+      "create": "New policy",
+      "change": "Change",
+      "changeName": "Change {{name}}",
+      "changeTitle": "Billing policy {{name}}",
+      "view": "View",
+      "viewName": "View {{name}}",
+      "actions": "Actions",
+      "saved": "The billing policy {{name}} is saved.",
+      "emptyTitle": "Only the default policy so far",
+      "emptyText": "Every plan follows it. Make another policy to give some plans more time or other reminders.",
+      "emptyAction": "Create the first policy",
+      "name": "Name",
+      "key": "Key",
+      "keyHelp": "Typed once: it never changes. Lowercase letters, digits, - and _.",
+      "keyFixed": "The key never changes.",
+      "graceDays": "Days until read-only",
+      "graceDaysHelp": "After a payment failed: 0 to 365.",
+      "shutDays": "Days until shut",
+      "shutDaysHelp": "After a payment failed: from the days until read-only to 730.",
+      "trialReadonlyDays": "Read-only days after a trial",
+      "trialReadonlyDaysHelp": "How long the workspace can still be read when a trial ended without payment: 0 to 365.",
+      "reminders": "Reminders",
+      "afterFailure": "Days after a failed payment: {{days}}",
+      "beforeEnd": "Days before a trial ends: {{days}}",
+      "noReminder": "none",
+      "reminderDays": "Reminders after a failed payment",
+      "reminderDaysHelp": "The days after it on which a reminder goes out, with commas between them, in any order. Leave empty for none.",
+      "trialReminderDays": "Reminders before a trial ends",
+      "trialReminderDaysHelp": "The days before it on which a reminder goes out, with commas between them, in any order. Leave empty for none.",
+      "plans": "Plans",
+      "noPlans": "No plan yet",
+      "readonlyFeatures": "Features that stay on while read-only",
+      "allFeatures": "All features",
+      "someFeatures": "Only the chosen features",
+      "chosen_one": "{{count}} feature chosen",
+      "chosen_other": "{{count}} features chosen",
+      "issue": {
+        "policy_exists": "A billing policy with this key exists already. Choose another key.",
+        "unknown_policy": "This billing policy no longer exists.",
+        "unknown_feature": "One of the chosen features does not exist. Take it off the list.",
+        "too_many": "Give 20 different days at most.",
+        "name": {
+          "too_long": "200 characters at most."
+        },
+        "graceDays": {
+          "out_of_range": "Give 0 to 365 days."
+        },
+        "shutDays": {
+          "out_of_range": "Give at least the days until read-only and at most 730."
+        },
+        "trialReadonlyDays": {
+          "out_of_range": "Give 0 to 365 days."
+        },
+        "reminderDays": {
+          "out_of_range": "Each day must be 0 to 365.",
+          "not_whole": "Give whole numbers with commas between them."
+        },
+        "trialReminderDays": {
+          "out_of_range": "Each day must be 0 to 365.",
+          "not_whole": "Give whole numbers with commas between them."
+        }
+      }
     }
   },
   "emails": {
