@@ -1488,7 +1488,7 @@
       "termsDays_other": "{{count}} days free.",
       "termsCard": "The payment page shows the price and takes your card; nothing is charged before the trial ends.",
       "termsUnpaid": "When the trial ends and nothing is paid, your workspace becomes read-only and later closes; your data is not deleted by that.",
-      "offerGone": "This offer cannot be used any more. You can go on without it.",
+      "offerGone": "This offer cannot be used for this signup. You can go on without it.",
       "continueWithoutOffer": "Continue without the offer",
       "changeEntries": "Change my entries",
       "codeMailed": "We sent a six-digit code to your email address. Type it here to start the trial.",

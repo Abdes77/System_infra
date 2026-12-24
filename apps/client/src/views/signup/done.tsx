@@ -53,12 +53,15 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
   const issue = issuesOf(status.error)[0];
   // Paid already: a later question without an answer takes nothing back and offers nothing.
   const processing = status.data?.payment === 'processing' && !issue;
+  // Past the payment or the code nothing leads back: another signup would be paid for again.
   const reason =
     issue?.code === 'self_signup_off'
       ? 'signup.selfSignupOff'
       : issue?.path === 'planKey'
         ? 'signup.planUnpayable'
-        : 'signup.statusFailed';
+        : succeeded
+          ? 'signup.generic'
+          : 'signup.statusFailed';
 
   function content() {
     if (processing) {
@@ -79,11 +82,13 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
               {t('signup.tryAgain')}
             </Button>
           ) : null}
-          <Button asChild variant="outline" className="max-md:h-11">
-            <Link to="/signup" search={{ cancelled: false }}>
-              {t('signup.backToSignup')}
-            </Link>
-          </Button>
+          {succeeded ? null : (
+            <Button asChild variant="outline" className="max-md:h-11">
+              <Link to="/signup" search={{ cancelled: false }}>
+                {t('signup.backToSignup')}
+              </Link>
+            </Button>
+          )}
         </>
       );
     }

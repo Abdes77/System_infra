@@ -41,12 +41,24 @@ export function TrialCode({
   useIdleWhenRestored(setBusy);
   const sentAt = useRef(Date.now());
   const field = useRef<HTMLInputElement>(null);
+  /** A check got no answer: the server may have taken the code, which it does only once. */
+  const unanswered = useRef(false);
   useEffect(() => field.current?.focus(), []);
 
   function refuse() {
     setCode('');
     setMessage({ kind: 'alert', key: 'codeRefused' });
     field.current?.focus();
+  }
+
+  /** Whether the server took the code: the signup went on, or its trial was refused. */
+  async function taken(): Promise<boolean> {
+    try {
+      const { status, checkoutUrl } = await api.signup.status({ signupId });
+      return status !== 'started' || checkoutUrl !== undefined;
+    } catch {
+      return false;
+    }
   }
 
   async function confirm(event: FormEvent) {
@@ -59,10 +71,14 @@ export function TrialCode({
     setMessage(null);
     try {
       const { ok } = await api.signup.verify({ signupId, code: typed });
-      if (ok) return onVerified(signupId);
+      if (ok || (unanswered.current && (await taken()))) return onVerified(signupId);
       refuse();
     } catch (error) {
       const off = issuesOf(error).some((i) => i.code === 'self_signup_off');
+      if (!off) {
+        unanswered.current = true;
+        if (await taken()) return onVerified(signupId);
+      }
       setMessage({ kind: 'alert', key: off ? 'selfSignupOff' : 'generic' });
       field.current?.focus();
     }

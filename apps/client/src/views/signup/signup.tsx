@@ -5,7 +5,7 @@
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { api, sendCode, verifyCode } from '../../api';
+import { api, emitAppEvent, sendCode, verifyCode } from '../../api';
 import { showSwitch } from '../login';
 import { forgetSession } from '../root';
 import type { Asked } from './asked';
@@ -70,7 +70,8 @@ function problemOfStart(error: unknown, planAsked: boolean): NonNullable<Problem
 
 /**
  * Whether a session exists. The answer comes from a plain request: a visitor who is not signed in
- * is expected here, and the API client would send them to `/login` for it. Null: no answer.
+ * is expected here, and the API client would send them to `/login` for it. Null: no answer that
+ * says it. A 403 is a session that must sign in again (`SIGNIN_REQUIRED`), so it is none here.
  */
 async function signedIn(): Promise<boolean | null> {
   try {
@@ -80,7 +81,9 @@ async function signedIn(): Promise<boolean | null> {
       body: JSON.stringify({ json: {} }),
     });
     if (res.ok) return true;
-    return res.status === 401 ? false : null;
+    // The build check: this page is too old, and only the refresh prompt helps.
+    if (res.status === 409) emitAppEvent('refresh-required');
+    return res.status === 401 || res.status === 403 ? false : null;
   } catch {
     return null;
   }
