@@ -58,7 +58,8 @@ describe('applyTrial', () => {
       'email.external': 25,
       'records.count': 7,
     });
-    const damaged = ['', 'text', '[1]', [1], 7];
+    // A JSON `null` too: the offer is there, since its features are named.
+    const damaged = ['', 'text', '[1]', [1], 7, null];
     for (const stored of damaged) {
       expect(limitsWith(stored)).toEqual({ ...base.limits, ...guards });
     }

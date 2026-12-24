@@ -258,7 +258,7 @@ Migration 5984 (TUI08S06) belongs to the same release: it repairs limits of tria
 of plans that were stored as a JSON string, and **the trials that run on a repaired offer get its limits at
 that moment** (the offer is read live, not copied at the start of a trial; mail to outside addresses is held,
 for example, unless the offer allows it). A log line `platform.not_a_map` afterwards names a row that an old
-server saved since, or a description that is plain text: save that offer or plan once more.
+server saved since (`pnpm db:repair-5984`, below), or a description that is plain text (save that plan once more).
 A line without a row comes from a trial: opening Trials in the staff application logs the offer's id.
 
 What a customer in such a trial notices. Nothing stored is deleted or hidden, also when the workspace is
@@ -280,6 +280,23 @@ select t.id, t.subdomain, o.id as offer, o.limits #>> '{}' as limits, b.trial_en
    and (b.trial_ends_at > now() or exists (
          select 1 from auth.subscription s where s.reference_id = t.id and s.status = 'trialing'));
 ```
+
+**When the new code runs everywhere, run 5984 once more.** An old server that still answers after the
+migration stores strings again, and `pnpm db:migrate` skips a file it has applied. So, in this order:
+
+1. Deploy the new code everywhere (all applications and the job worker).
+2. Stop every server of the old version: no old deployment gets traffic or runs jobs any more.
+3. `pnpm db:repair-5984`, with the variables of `pnpm db:migrate` (the direct URL of the primary). It runs
+   the statements of 5984 itself and prints how many plans and offers it repaired and how many strings are
+   left, never a value. Exit 0: none is left that holds an object. Exit 1: one was stored during the run (an
+   old server still runs: back to step 2), or nothing was done (it says why). It may run at any time and any
+   number of times. The trials that run on an offer it repairs get the limits at that moment, as above.
+4. Look yourself (reading only). Both must give no row, except a description that is plain text:
+
+   ```sql
+   select key, status from platform.plans where jsonb_typeof(description) <> 'object';
+   select id, scope, status from platform.trial_offers where jsonb_typeof(limits) <> 'object';
+   ```
 
 One day after the release, ask the platform database (reading only) and compare each row with Stripe:
 

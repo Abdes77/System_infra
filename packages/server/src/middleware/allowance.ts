@@ -46,13 +46,16 @@ export interface FeaturesAndLimits {
 
 /**
  * The limits a trial lays over the workspace's own: none without an offer. An offer whose stored
- * limits are no map (one JSON string, as the staff API wrote them before migration 5984) is a fault:
- * it is logged and the trial gets the guards against abuse, with what the string says over them.
- * Spread as it is, a string would lay nothing over the plan.
+ * limits are no map (one JSON string, as the staff API wrote them before migration 5984, or a JSON
+ * `null`) is a fault: it is logged and the trial gets the guards against abuse, with what the string
+ * says over them. Spread as it is, such a value would lay nothing over the plan. Both columns of an
+ * offer are never null, so features that are named mean that there is an offer.
  */
-function trialLimitsOf(stored: BillingState['trialLimits']): Record<string, number> {
-  if (stored === null) return {};
-  const { map, sound } = storedMap<number>(stored, 'trial_offers.limits');
+function trialLimitsOf(
+  billing: Pick<BillingState, 'trialFeaturesOff' | 'trialLimits'>,
+): Record<string, number> {
+  if (billing.trialLimits === null && billing.trialFeaturesOff === null) return {};
+  const { map, sound } = storedMap<number>(billing.trialLimits, 'trial_offers.limits');
   return sound && map ? map : withTrialGuards(map ?? {});
 }
 
@@ -69,7 +72,7 @@ export function applyTrial(
   const off = new Set(billing.trialFeaturesOff ?? []);
   return {
     features: current.features.filter((key) => key === ALWAYS_KEPT || !off.has(key)),
-    limits: { ...current.limits, ...trialLimitsOf(billing.trialLimits) },
+    limits: { ...current.limits, ...trialLimitsOf(billing) },
   };
 }
 
