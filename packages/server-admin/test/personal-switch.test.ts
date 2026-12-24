@@ -2,12 +2,13 @@
 // stop of the personal layer for everyone. Both need `jobs.manage`, which of the seeded roles only
 // `owner` holds. The row is one for the whole database and tests run side by side, so no case
 // commits a change of it: the changes run `storePersonalSwitch`, all that the handler of `set`
-// does, in a transaction that is rolled back; through the API go only calls that are refused.
+// does, in a transaction that is rolled back; through the API go only calls that are refused, and one
+// of the seeded values whose audit row fails.
 import type { PersonalSwitch } from '@erp/api-contract-admin';
 import { authDb, type SqlRunner } from '@erp/db';
 import { seedTenant, signInAs } from '@erp/server/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { staffAuditScope } from '../src/audit.ts';
+import { staffAudit, staffAuditScope } from '../src/audit.ts';
 import { storedPersonalSwitch, storePersonalSwitch } from '../src/procedures/personal-switch.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 
@@ -126,6 +127,24 @@ describe('personalSwitch', () => {
     expect(await storedPersonalSwitch()).toEqual(UNTOUCHED);
   });
 
+  it('personalSwitch.set through the API keeps neither the change nor the row when the audit fails', async () => {
+    let wrote = false;
+    const failing = staffApp({
+      reportError: () => {},
+      audit: async (entry, conn) => {
+        await staffAudit(entry, conn);
+        wrote = true;
+        throw new Error('no audit');
+      },
+    });
+    // The seeded values: a handler without a transaction would leave the reason, and stop nothing.
+    const input = { ...all(true), reason: 'No audit' };
+    const res = await failing.call('personalSwitch.set', input, owner.cookie);
+    expect([res.status, wrote]).toEqual([500, true]);
+    expect(await storedPersonalSwitch()).toEqual(UNTOUCHED);
+    expect(await auditOf(owner.staffId)).toEqual([]);
+  });
+
   it('personalSwitch.get answers all off without a row, and a set writes the missing row again', async () => {
     const got = await rolledBack(async (tx) => {
       await tx.query('delete from platform.personal_switch');
@@ -139,6 +158,19 @@ describe('personalSwitch', () => {
     expect(got.after).toEqual(got.answer);
     expect(got.audit?.detail).toMatchObject({ fields: false, reason: 'Again', previous: null });
   });
+
+  it.each(PARTS)(
+    'personalSwitch.set that writes a missing row stops %s and nothing else',
+    async (part) => {
+      const values = { ...all(true), [part]: false };
+      const stored = await rolledBack(async (tx) => {
+        await tx.query('delete from platform.personal_switch');
+        await store(tx, { ...values, reason: 'Again' });
+        return columns(tx);
+      });
+      expect(stored).toMatchObject({ ...values, reason: 'Again', set_by: owner.staffId });
+    },
+  );
 
   it('personalSwitch.set refuses a reason of 2 or 501 characters, counted without the space around it, and a missing value', async () => {
     const tooShort = {

@@ -95,6 +95,15 @@ describe('personalSwitchReader', () => {
     expect(await reader(T + 3_600_001)).toEqual(NO_PAGES);
   });
 
+  it('personal switch counts the wait for a failed read into the 60 s', async () => {
+    let read: () => Promise<PersonalSwitch> = async () => all(true);
+    const reader = personalSwitchReader({ read: () => read(), readTimeoutMs: 200 });
+    await reader(T);
+    read = never;
+    // 59.9 s old when asked, over 60 s old when the read is given up.
+    expect(await reader(T + 59_900)).toEqual(all(false));
+  });
+
   it('personal switch does not trust an answer from after now, when the clock went back', async () => {
     const { store, read } = source(all(true));
     const reader = personalSwitchReader({ read });

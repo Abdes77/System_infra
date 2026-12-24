@@ -1,12 +1,14 @@
 // The stop of the personal layer for everyone (TUP5S03, migration 4701): `platform.personal_switch`
 // and `platform_api.personal_switch()`, through which alone the client role reads it. The row is one
-// that every test of the run shares: whatever changes it here is rolled back.
-import { describe, expect, it } from 'vitest';
+// that every test of the run shares: whatever changes it here is rolled back, or happens in a database
+// of this file's own.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
-import { platformApi } from '../src/platform-api.ts';
+import { authDb, platformApi } from '../src/platform-api.ts';
 import { withConn } from '../src/testing.ts';
 import { countOrCode, DENIED } from './contract/support.ts';
+import { createScratch, dropScratch, envFor, SCRATCH_TIMEOUT_MS } from './registry/scratch.ts';
 
 const CHECK = '23514';
 const UNIQUE = '23505';
@@ -91,6 +93,16 @@ describe('platform.personal_switch', () => {
       await countOrCode(c, 'delete from platform.personal_switch'),
     ]);
     expect(refused).toEqual([DENIED, DENIED, DENIED, DENIED]);
+    // The schema refuses the client too, with the same code, so the table's own grants are read.
+    const [grants] = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select has_any_column_privilege('erp_client', t.oid, 'SELECT, INSERT, UPDATE') as columns,
+                has_table_privilege('erp_client', t.oid,
+                  'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') as whole
+           from pg_class t where t.oid = 'platform.personal_switch'::regclass`,
+      ),
+    );
+    expect(grants).toEqual({ columns: false, whole: false });
     const [held] = await withConn('migrator', 'platform', (c) =>
       c.query(
         `select (select array_agg(r.rolname::text order by r.rolname) from pg_roles r
@@ -107,5 +119,30 @@ describe('platform.personal_switch', () => {
       definer: true,
       config: ['search_path=pg_catalog, platform, pg_temp'],
     });
+  });
+});
+
+// Through `platformApi`, which reads on a connection of its own and so sees committed values only.
+describe('platformApi().personal_switch', () => {
+  let scratch = '';
+  beforeAll(async () => {
+    scratch = await createScratch('erp_ts6a_psw_');
+  }, SCRATCH_TIMEOUT_MS);
+  afterAll(() => dropScratch(scratch), SCRATCH_TIMEOUT_MS);
+
+  it('personal_switch gives each stored value under its own name, and all false without a row', async () => {
+    const env = envFor(scratch);
+    const admin = authDb('admin', env);
+    const api = platformApi('client', env);
+    for (const part of PARTS) {
+      await admin.query(
+        `update platform.personal_switch
+            set layout = $1, fields = $2, pages = $3, share = $4`,
+        PARTS.map((p) => p !== part),
+      );
+      expect(await api.personal_switch(), part).toEqual({ ...all(true), [part]: false });
+    }
+    await admin.query('delete from platform.personal_switch');
+    expect(await api.personal_switch()).toEqual(all(false));
   });
 });

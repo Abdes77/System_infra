@@ -1,11 +1,11 @@
 # TUP5, hand-over (written again at every closed step)
 
-Written: 24 December 2026, after TUP5S02. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm`, chain D (chain session `session_01Mqro95Ett8VU4D2ZEMwCTN`).
+Written: 24 December 2026, after TUP5S03. Branch `claude/final-build-tup5`. Session `session_01Mqro99PJznzbAJRwRLe4tm`, chain D (chain session `session_01Mqro95Ett8VU4D2ZEMwCTN`).
 
 ## Where it stands
-- Closed and reviewed: S01 (e7d170c42), S02 (4b322514b). 14 steps in `autobuild/plan.json`; S10 (switch screens) was added before S09.
+- Closed and reviewed: S01 (e7d170c42), S02 (4b322514b), S03 (the commit "TUP5S03: review"). 14 steps in `autobuild/plan.json`; S10 (switch screens) was added before S09.
 - `main` f7bb759b8 merged after S02 (aaffa6cca); each brief ends with a note on what that changed.
-- Next: S03, S04, S05, S05a, S06, S07, S08, S08a, S10, S09, S09a, S09b, one after another.
+- Next: S04, S05, S05a, S06, S07, S08, S08a, S10, S09, S09a, S09b, one after another.
 - Unreviewed: nothing.
 
 ## Rulings, and where they are built
@@ -31,6 +31,8 @@ Written: 24 December 2026, after TUP5S02. Branch `claude/final-build-tup5`. Sess
 - Merge `main` between S09 and S09a too.
 
 - `frozen.mjs --reviewed` is red in a shallow clone: `git fetch --unshallow` first.
+
+- Pull request 184 makes K1 stricter: a platform or auth table with `tenant_id`, `organization_id` or `reference_id` needs an entry in `readFingerprint` (world.ts) or a reason in `NOT_COMPARED` (whole.ts). `platform.personal_switch` has no such column. Never take a table out of the fingerprint.
 
 ## Go on
 `git checkout claude/final-build-tup5 && git pull`, `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `node autobuild/ab.mjs takeover`, then `autobuild/ORCHESTRATOR.md`, "The loop".
