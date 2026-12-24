@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T10:11:23.888Z",
+   "beat": "2026-12-24T10:11:28.959Z",
    "slots": 26,
    "read": 314
   },
@@ -698,6 +698,14 @@
    "chain": "c",
    "deploy": "nothing",
    "at": "2026-12-24T09:19:12.772Z"
+  },
+  {
+   "pr": 202,
+   "what": "bundle of TAB1 (187), T13B (185), T11F (180)",
+   "branch": "claude/bundle-8-a",
+   "chain": "a",
+   "deploy": "migrations platform 1130, 4300, 4302 to 4304, tenant 1135, 1330, 4301, 4305 (additive); no variable to start; OPS_S3_BUCKET before the next hosted release",
+   "at": "2026-12-24T10:11:28.959Z"
   }
  ],
  "laneHeadSince": "2026-12-24T09:03:14.345Z",

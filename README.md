@@ -330,6 +330,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 197, TLFC, chain d. Deploy: platform migrations 3900, 3901, 3902 (additive) before the new app; new secret by name FINDER_IMPORT_DATABASE_URL besides FINDER_S3_BUCKET, FINDER_S3_ACCESS_KEY_ID, FINDER_S3_SECRET_ACCESS_KEY; role erp_finder_import made by SQL, then platform.finder_import_grants() as the migrator; canary object before the first run (HUMAN_TODO 39.TLFC-1)
 8. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
 9. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
+10. Pull request 202, bundle of TAB1 (187), T13B (185), T11F (180), chain a. Deploy: migrations platform 1130, 4300, 4302 to 4304, tenant 1135, 1330, 4301, 4305 (additive); no variable to start; OPS_S3_BUCKET before the next hosted release
 
 ## Who builds what
 
