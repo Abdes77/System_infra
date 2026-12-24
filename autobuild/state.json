@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T03:59:53Z",
   "runner": "016VpDmna8pLcaZQ8EC4eVau",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS5S15",
+    "phase": "build",
+    "attempt": 1,
+    "base": "97aadc7052a3eb49b10bc8c0fcb8207b09bccd67",
+    "issued": true,
+    "issued_at": "2026-12-24T06:46:50Z"
+  },
   "steps": {
     "TWS5S01": {
       "status": "done",
@@ -123,7 +130,7 @@
     },
     "TWS5S15": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS5S16": {
       "status": "todo",
@@ -159,5 +166,6 @@
   ],
   "watchdog": "trig_01HVQ8c6qdQpPzoaizZ35QaK",
   "runner_started_at": "2026-12-23T03:59:56Z",
-  "taken_over_at": "2026-12-23T07:11:37Z"
+  "taken_over_at": "2026-12-23T07:11:37Z",
+  "reason": "chain A: the account stops; hand-over in autobuild/wip/TWS5S15.md"
 }
