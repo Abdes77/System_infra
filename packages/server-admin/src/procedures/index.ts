@@ -28,6 +28,16 @@ import {
 import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
+import {
+  experimentsCreate,
+  experimentsEvents,
+  experimentsGet,
+  experimentsList,
+  experimentsSetShares,
+  experimentsStart,
+  experimentsStop,
+  experimentsSwitch,
+} from './experiments.ts';
 import { tenantsExport } from './export.ts';
 import {
   alertsAcknowledge,
@@ -256,6 +266,16 @@ export const implemented: Tree = {
     get: changeSetsGet,
     preview: changeSetsPreview,
     apply: changeSetsApply,
+  },
+  experiments: {
+    list: experimentsList,
+    get: experimentsGet,
+    events: experimentsEvents,
+    create: experimentsCreate,
+    start: experimentsStart,
+    setShares: experimentsSetShares,
+    stop: experimentsStop,
+    switch: experimentsSwitch,
   },
 };
 

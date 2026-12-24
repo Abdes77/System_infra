@@ -766,5 +766,41 @@
     "seconds": 18.1,
     "at": "2026-12-24T07:41:43.392Z",
     "tail": "> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.8 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  9 passed (9)\n      Tests  1454 passed (1454)\n   Start at  07:41:26\n   Duration  17.03s (tests 64%, import 26%, transform 10%)"
+  },
+  {
+    "id": "signin:takeover",
+    "command": "pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 25.9,
+    "at": "2026-12-23T16:37:12.097Z",
+    "tail": "> vitest run packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.8 s (closed 9, deleted 6 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  43 passed (43)\n   Start at  16:36:47\n   Duration  16.42s (tests 60%, import 25%, transform 15%)"
+  },
+  {
+    "id": "signin:routes",
+    "command": "pnpm test packages/server/test/auth/signin-routes.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 7.9,
+    "at": "2026-12-23T16:37:20.038Z",
+    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server/test/auth/signin-routes.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  21 passed (21)\n   Start at  16:37:13\n   Duration  6.73s (import 55%, transform 23%, tests 22%)"
+  },
+  {
+    "id": "signin:existing-sessions",
+    "command": "pnpm test packages/server/test/auth/signin-existing-sessions.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 18.6,
+    "at": "2026-12-23T16:37:38.630Z",
+    "tail": " RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.9 s (closed 0, deleted 4 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  5 passed (5)\n   Start at  16:37:21\n   Duration  7.42s (import 51%, tests 27%, transform 21%)\n\nclose timed out after 10000ms\nTests closed successfully but something prevents 4 Vite servers from exiting\nYou can try to identify the cause by enabling \"hanging-process\" reporter. See https://vitest.dev/guide/reporters.html#hanging-process-reporter"
+  },
+  {
+    "id": "signin:library-facts",
+    "command": "pnpm test packages/server/test/auth/signin-library-facts.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 19.8,
+    "at": "2026-12-23T16:37:58.402Z",
+    "tail": "\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 6.1 s (closed 0, deleted 14 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  16 passed (16)\n   Start at  16:37:39\n   Duration  8.58s (tests 70%, import 27%, transform 2%)\n\nclose timed out after 10000ms\nTests closed successfully but something prevents 4 Vite servers from exiting\nYou can try to identify the cause by enabling \"hanging-process\" reporter. See https://vitest.dev/guide/reporters.html#hanging-process-reporter"
   }
 ]

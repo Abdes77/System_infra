@@ -62,6 +62,9 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'changeSets.list',
   'changeSets.get',
   'changeSets.preview',
+  'experiments.list',
+  'experiments.get',
+  'experiments.events',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -168,6 +171,9 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
+  // The content of a version is kept with the test alone, and so are the words of a tenant's test:
+  // this log is on the platform's side. The row names the test by its id.
+  'experiments.create': ['versions', 'goals', 'name', 'subject', 'key'],
   'staff.playbooks.generate': ['description'],
   'staff.playbooks.edit': ['document'],
 };

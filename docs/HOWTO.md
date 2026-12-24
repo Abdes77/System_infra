@@ -2578,3 +2578,38 @@ Writes through the record store need nothing.
   data set `erp_perf` (seed it first, as for `pnpm kpi:k3`; this command neither seeds nor migrates
   it). Parts can run alone: `--answers`, `--build`, `--lag`, `--check`, `--exactness`. `--together`
   builds three at once. `--gate` exits 1 on a missed target. `--clean` removes what it made.
+
+## Make a thing testable
+
+A sort of thing becomes testable by registering a kind (track TAB1; `docs/ARCHITECTURE.md`, "Tests of
+everything"). **No real kind starts before track TAB3 is in `main`**: both gates answer `no_guard`.
+The kind `demo.greeting` below does not exist:
+
+```ts
+import { defineTestKind } from '@erp/server/experiments';
+
+defineTestKind({
+  key: 'demo.greeting', family: 'text', scope: 'tenant', // at most 80; scope: whose home
+  delivery: 'drawn', watchedBy: 'engine', // 'outside': a provider delivers; 'kind': it moves its tests
+  confirmsMissing: false, acts: ['show'], limits: [], // what a version may do, and its limits
+  goals: () => [{ key: 'reply_1d', measure: 'share', better: 'more', role: 'winner', afterHours: 24,
+    baseline: 0.1, capMinor: null, uncutCapMinor: null, uncutBaseline: null, currency: null,
+    tolerance: 0.1 }],
+  exampleSubject: 'welcome', minDays: 7, maxDays: 30,
+  current: async (_read, subject) => ({ ref: subject, content: { text: 'Hello' } }),
+  facts: async (_read, version, act) => ({ ref: version.ref, act }),
+});
+```
+
+- `goals`: the KPIs, set beforehand; exactly one `winner`. `exampleSubject` (default `example`) is the
+  subject `goals` is asked for when the kind is defined, so give one your `goals` can answer.
+- `current`: what is in use now, or null. `facts`: what the limits judge a version by.
+- Optional: `follows` (the mode of another kind), `measure` (results per unit), `propose` (AI drafts).
+- A faulty kind throws in a software test; elsewhere it is left out and reported.
+- Tests: `pnpm test packages/server/test/experiments packages/server-admin/test/experiments`, then
+  `pnpm check:imports` and `node tools/checks/experiments-imports.mjs`. The stand-in kinds in
+  `packages/server/test/experiments/stand-in-kinds.ts` show how a test opens a gate.
+- Only `arm.ts` (the guard) may import `units.ts`. A page's procedure never asks the engine.
+- A tick step: a file in `experiments/steps/` of `server` (`TenantTickStep`, one line in
+  `TENANT_TICK_STEPS` before `purgeUnitsStep`) or of `server-admin` (`PlatformTickStep`, one line in
+  `PLATFORM_TICK_STEPS`); add its name to `tenant-tick.test.ts` or `tick.test.ts`.

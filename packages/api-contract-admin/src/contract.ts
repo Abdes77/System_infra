@@ -1839,6 +1839,195 @@ const changeSets = {
     .output(z.object({ results: z.array(changeSetApplyResultSchema) })),
 };
 
+// ---- experiments: tests with real visitors, companies or cases (design part 43) ----
+
+const experimentStateSchema = z.enum(['draft', 'running', 'waits', 'watching', 'ended']);
+const experimentOutcomeSchema = z.enum([
+  'applied',
+  'returned',
+  'no_better',
+  'no_difference',
+  'undecided',
+  'broken',
+  'declined',
+  'stopped',
+]);
+/** Per version `a` to `d` its share, in parts of 10,000. */
+const experimentSharesSchema = z.record(z.string(), z.number());
+const experimentGoalSchema = z.object({
+  key: z.string(),
+  measure: z.enum(['share', 'amount', 'rate']),
+  better: z.enum(['more', 'less']),
+  role: z.enum(['winner', 'guard', 'shown']),
+  afterHours: z.number(),
+  baseline: z.number(),
+  capMinor: z.number().nullable(),
+  uncutCapMinor: z.number().nullable(),
+  uncutBaseline: z.number().nullable(),
+  currency: z.string().nullable(),
+  tolerance: z.number(),
+});
+
+/** A test of the platform, or of the one tenant that was asked for. */
+export const experimentRowSchema = z.object({
+  scope: z.enum(['platform', 'tenant']),
+  id: z.string(),
+  kind: z.string(),
+  subject: z.string(),
+  name: z.string(),
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  /** Those of the newest stage. */
+  shares: experimentSharesSchema,
+  rev: z.number().int(),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  endedAt: z.string().nullable(),
+});
+/** Where a test of some tenant is found: codes only, no name, subject or content. */
+export const experimentIndexRowSchema = z.object({
+  scope: z.literal('index'),
+  tenantId: z.string(),
+  testId: z.string(),
+  kind: z.string(),
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  rev: z.number().int(),
+  updatedAt: z.string(),
+});
+/** One test with its versions, stages and goals. */
+export const experimentSchema = experimentRowSchema.omit({ shares: true }).extend({
+  key: z.string().nullable(),
+  delivery: z.enum(['drawn', 'outside']),
+  watchedBy: z.enum(['engine', 'kind']),
+  versions: z.array(
+    z.object({
+      key: z.string(),
+      ref: z.string(),
+      content: z.unknown(),
+      droppedAt: z.string().nullable(),
+      dropCode: z.string().nullable(),
+    }),
+  ),
+  /** By number; a draft has stage 1 with the shares it will start with. */
+  stages: z.array(
+    z.object({ no: z.number().int(), from: z.string(), shares: experimentSharesSchema }),
+  ),
+  goals: z.array(experimentGoalSchema),
+  forecast: z.unknown(),
+  minDays: z.number().int(),
+  maxDays: z.number().int(),
+  limitsRev: z.number().int().nullable(),
+  waived: z.array(z.string()),
+  waivedBy: z.string().nullable(),
+  waivedRev: z.number().int().nullable(),
+  winner: z.string().nullable(),
+  outcomeCode: z.string().nullable(),
+  origin: z.enum(['ai', 'staff', 'kind']),
+  staffId: z.string().nullable(),
+  intakeUntil: z.string().nullable(),
+  watchFrom: z.string().nullable(),
+  watchedUntil: z.string().nullable(),
+  updatedAt: z.string(),
+});
+/** What happened to a test, in codes and numbers. */
+export const experimentEventSchema = z.object({
+  id: z.string(),
+  event: z.string(),
+  detail: opaque,
+  origin: z.enum(['ai', 'staff', 'kind', 'watch']),
+  staffId: z.string().nullable(),
+  at: z.string(),
+});
+/** Whether testing is off for `all`, `kind:<key>` or `tenant:<id>`; a row stays when it is on again. */
+export const experimentSwitchSchema = z.object({
+  scope: z.string(),
+  tenantId: z.string().nullable(),
+  off: z.boolean(),
+  reason: z.string(),
+  setBy: z.string(),
+  at: z.string(),
+});
+export type ExperimentRow = z.infer<typeof experimentRowSchema>;
+export type ExperimentIndexRow = z.infer<typeof experimentIndexRowSchema>;
+export type ExperimentDetail = z.infer<typeof experimentSchema>;
+export type ExperimentEvent = z.infer<typeof experimentEventSchema>;
+export type ExperimentSwitch = z.infer<typeof experimentSwitchSchema>;
+
+const experimentPage = {
+  cursor: z.string().optional(),
+  limit: z.number().int().min(1).max(50).optional(),
+};
+/** `tenantId`: the test is that tenant's own; without it one of the platform. */
+const experimentRef = z.object({ testId: z.string(), tenantId: z.string().optional() });
+const experimentRev = z.number().int();
+
+const experiments = {
+  /**
+   * Newest first: the tests of the platform; with `tenantId` that tenant's own (its record of the
+   * look is written first); with `scope: 'tenant'` alone where the tests of all tenants are, by
+   * their last change. The rows say by `scope` which of them they are.
+   */
+  list: adminProcedure('experiments.read')
+    .input(
+      z.object({
+        scope: z.enum(['platform', 'tenant']).optional(),
+        tenantId: z.string().optional(),
+        kind: z.string().optional(),
+        state: experimentStateSchema.optional(),
+        ...experimentPage,
+      }),
+    )
+    .output(
+      z.object({
+        rows: z.array(
+          z.discriminatedUnion('scope', [experimentRowSchema, experimentIndexRowSchema]),
+        ),
+        nextCursor: z.string().nullable(),
+      }),
+    ),
+  get: adminProcedure('experiments.read').input(experimentRef).output(experimentSchema),
+  /** The events of one test, newest first. */
+  events: adminProcedure('experiments.read')
+    .input(experimentRef.extend(experimentPage))
+    .output(z.object({ rows: z.array(experimentEventSchema), nextCursor: z.string().nullable() })),
+  /**
+   * A draft. The first version is the one in use now; without `goals` it gets those of its kind. A
+   * `key` that exists answers the test it already names.
+   */
+  create: adminProcedure('experiments.manage')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        kind: z.string(),
+        subject: z.string(),
+        name: z.string(),
+        key: z.string().optional(),
+        versions: z.array(z.object({ ref: z.string(), content: z.unknown() })),
+        shares: experimentSharesSchema,
+        goals: z.array(experimentGoalSchema).optional(),
+        minDays: z.number(),
+        maxDays: z.number(),
+      }),
+    )
+    .output(z.object({ testId: z.string(), rev: experimentRev })),
+  /** `rev` is the one the caller saw; another one is `CONFLICT` `changed_since`, here and below. */
+  start: adminProcedure('experiments.manage')
+    .input(experimentRef.extend({ rev: experimentRev }))
+    .output(z.object({ rev: experimentRev })),
+  setShares: adminProcedure('experiments.manage')
+    .input(experimentRef.extend({ shares: experimentSharesSchema, rev: experimentRev.optional() }))
+    .output(z.object({ stage: z.number().int(), rev: experimentRev })),
+  /** Ends an open test as `stopped`; the reason has 3 to 500 characters. */
+  stop: adminProcedure('experiments.manage')
+    .input(experimentRef.extend({ reason: z.string(), rev: experimentRev.optional() }))
+    .output(z.object({ rev: experimentRev })),
+  /** Switches testing off, or on again, for `all`, `kind:<key>` or `tenant:<id>`. */
+  switch: adminProcedure('experiments.manage')
+    .input(z.object({ scope: z.string(), off: z.boolean(), reason: z.string() }))
+    .output(experimentSwitchSchema),
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -1869,5 +2058,6 @@ export const adminContract = {
   design,
   rollouts,
   changeSets,
+  experiments,
 };
 export type AdminContract = typeof adminContract;

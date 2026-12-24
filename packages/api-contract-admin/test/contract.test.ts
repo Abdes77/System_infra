@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, rollouts and changeSets', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, rollouts, changeSets and experiments', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'alerts',
@@ -29,6 +29,7 @@ describe('staff contract', () => {
         'credits',
         'design',
         'emailOps',
+        'experiments',
         'fleet',
         'isolation',
         'jobs',
@@ -124,6 +125,26 @@ describe('staff contract', () => {
     });
   });
 
+  it('the experiments procedures: three need experiments.read, five experiments.manage', () => {
+    const permissionOf = Object.fromEntries(
+      contractToJson(adminContract)
+        .procedures.filter((p) => p.path.startsWith('experiments.'))
+        .map((p) => [p.path, (p.meta as { permission: string }).permission]),
+    );
+    expect(permissionOf).toEqual({
+      'experiments.list': 'experiments.read',
+      'experiments.get': 'experiments.read',
+      'experiments.events': 'experiments.read',
+      'experiments.create': 'experiments.manage',
+      'experiments.start': 'experiments.manage',
+      'experiments.setShares': 'experiments.manage',
+      'experiments.stop': 'experiments.manage',
+      'experiments.switch': 'experiments.manage',
+    });
+    expect(STAFF_ROLES.support).not.toContain('experiments.manage');
+    expect(STAFF_ROLES.support).not.toContain('experiments.limits');
+  });
+
   it('every procedure names admin.core and a permission of the seeded roles', () => {
     expect(permissionProblems(adminContract)).toEqual([]);
   });
@@ -157,6 +178,7 @@ describe('staff roles', () => {
         'alerts.manage',
         'billing.override',
         'credits.read',
+        'experiments.read',
         'fleet.read',
         'jobs.read',
         'support.signin',
