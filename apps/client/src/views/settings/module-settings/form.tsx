@@ -71,8 +71,19 @@ function same(a: unknown, b: unknown): boolean {
   );
 }
 
+/** A value as it may come back: the server trims its texts. */
+const trimmed = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value), (_, part) => (typeof part === 'string' ? part.trim() : part));
+
 type ErrorData = { reason?: unknown; issues?: { path: string; code: string }[] };
 const dataOf = (error: unknown): ErrorData => (error as { data?: ErrorData } | null)?.data ?? {};
+
+/**
+ * The contract refuses one thing of a value before the store sees it: its size. Its issues are the
+ * schema's own, with the path as a list.
+ */
+const refusedByContract = (error: unknown): boolean =>
+  (dataOf(error).issues ?? []).some((i) => (i.path as unknown as unknown[])[0] === 'value');
 
 /** The server's issues of the value (`value.<path>`), as the field places them. */
 function problemsOf(error: unknown): SettingProblem[] {
@@ -180,9 +191,15 @@ function SettingRow({
     setFresh((n) => n + 1);
   };
 
+  const newest = () =>
+    queryClient
+      .getQueryData<ModuleView>(moduleQuery(module).queryKey)
+      ?.settings.find((s) => s.key === setting.key);
+
   /**
    * One write at a time: the guard holds before the buttons are drawn disabled. After an error that
-   * says nothing about the write, `landed` tells from the newest answer whether it arrived.
+   * says nothing about the write, and after a newer version, which an earlier try without an answer
+   * may have made, `landed` tells from the newest answer whether it is in force.
    */
   async function send(
     write: () => Promise<void>,
@@ -204,8 +221,13 @@ function SettingRow({
         onGone();
       } else if (code === 'CONFLICT' && dataOf(error).reason === 'version') {
         await reread(module);
+        const now = newest();
+        if (now && landed(now)) done();
         // With something typed there is a choice to make; without, the newest value is on screen.
-        setNote(edit ? 'conflict' : 'changed');
+        else setNote(edit ? 'conflict' : 'changed');
+      } else if (code === 'BAD_REQUEST' && refusedByContract(error)) {
+        setRefused([{ path: [], code: 'too_large' }]);
+        setNote('refused');
       } else if (code === 'VALIDATION') {
         const problems = problemsOf(error);
         setRefused(problems);
@@ -216,9 +238,7 @@ function SettingRow({
       } else {
         // The write may have arrived all the same: then it is said, not "try again".
         await reread(module);
-        const now = queryClient
-          .getQueryData<ModuleView>(moduleQuery(module).queryKey)
-          ?.settings.find((s) => s.key === setting.key);
+        const now = newest();
         if (now && landed(now)) done();
         else setNote('notSaved');
       }
@@ -231,6 +251,8 @@ function SettingRow({
   const save = async (expectedVersion: number | null): Promise<void> => {
     if (!edit) return;
     const { value } = edit;
+    // "Use mine" was said about the version on screen: a next try stands on that one too.
+    setEdit({ value, version: expectedVersion });
     const write = async () => {
       const answer = await api.settings.module.set({
         module,
@@ -252,7 +274,9 @@ function SettingRow({
     await send(
       write,
       (now) =>
-        now.tenantVersion !== expectedVersion && now.tenant !== null && same(now.value, value),
+        now.tenantVersion !== expectedVersion &&
+        now.tenant !== null &&
+        same(trimmed(now.value), trimmed(value)),
       () => {
         void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
         setEdit(null);
@@ -423,9 +447,9 @@ export function ModuleForm({ module, readOnly }: { module: string; readOnly: boo
   const view = useQuery({ ...moduleQuery(module), ...ONCE }, queryClient);
   const ready = view.data !== undefined;
   const retry = useRetry(view.isError, ready && !view.isError, 'modules-title');
-  // An unknown name, or one no module can have.
+  // An unknown name, or one no module can have (refused by the contract).
   const code = errorCode(view.error);
-  const gone = code === 'NOT_FOUND' || code === 'VALIDATION';
+  const gone = code === 'NOT_FOUND' || code === 'BAD_REQUEST';
 
   const here = useRef(true);
   useEffect(() => {
