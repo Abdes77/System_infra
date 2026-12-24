@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T21:52:07.025Z",
+   "beat": "2026-12-24T21:52:09.969Z",
    "slots": 24,
    "read": 446
   },
@@ -178,8 +178,8 @@
   "TS6D": {
    "chain": "e",
    "at": "2026-12-24T21:50:17.515Z",
-   "branch": "claude/final-build-ts6d-e",
-   "from": "a"
+   "session": "session_01LiNex2NBmJBkZYZ4NrVH3L",
+   "branch": "claude/final-build-ts6d-e"
   },
   "TEVL2": {
    "chain": "a",
