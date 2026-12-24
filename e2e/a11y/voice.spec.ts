@@ -100,6 +100,17 @@ test('Voice: the switch, and removing one of my own recordings', async ({ page, 
     const dialog = page.getByRole('dialog', { name: 'Remove this recording?' });
     await expect(dialog).toBeVisible();
     await scan(page, 'voice, remove dialog');
+    // Right to left it is in the middle of the phone too, not half outside.
+    const turn = (dir: string) =>
+      page.evaluate((to) => document.documentElement.setAttribute('dir', to), dir);
+    await turn('rtl');
+    await expect
+      .poll(async () => {
+        const box = await dialog.boundingBox();
+        return box && Math.round(box.x + box.width / 2);
+      })
+      .toBe(195);
+    await turn('ltr');
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');

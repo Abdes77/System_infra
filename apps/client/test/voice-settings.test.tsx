@@ -386,6 +386,17 @@ describe('the switch', () => {
     expect(card()?.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it('does not promise the newest value when it could not be read after a conflict', async () => {
+    await render();
+    stub.set.mockRejectedValueOnce(failure('CONFLICT'));
+    stub.get.mockRejectedValueOnce(failure('INTERNAL_SERVER_ERROR'));
+    await press(toggle());
+    expect(text()).not.toContain(page.conflict);
+    expect(text()).toContain(page.saveFailed);
+    expect(text()).toContain(page.settingLoadFailed);
+    expect(checked()).toBe('false');
+  });
+
   it('shows what is stored after another error', async () => {
     await render();
     stub.set.mockRejectedValueOnce(failure('INTERNAL_SERVER_ERROR'));
@@ -450,6 +461,16 @@ describe('the list', () => {
     expect(document.activeElement).toBe(
       host.querySelectorAll('[data-slot="voice-recording"]')[3] ?? null,
     );
+  });
+
+  it('does not lose the focus when the last page comes empty', async () => {
+    pages = [[row(1)], []];
+    await render();
+    await press(button(page.loadMore as string));
+    expect(() => button(page.loadMore as string)).toThrow();
+    expect(rowTexts()).toHaveLength(1);
+    expect(said(recordings())).toBe((page.more as string).replace('{{shown}}', '1'));
+    expect(document.activeElement).toBe(heading());
   });
 
   it('keeps the rows when the next page fails', async () => {

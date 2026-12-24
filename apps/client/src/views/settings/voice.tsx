@@ -156,7 +156,12 @@ function KeepingCard() {
     }
     // `keeping` of the list follows the setting.
     void queryClient.invalidateQueries({ queryKey: recordingsQuery().queryKey });
-    await queryClient.invalidateQueries({ queryKey: settingQuery().queryKey });
+    const { queryKey } = settingQuery();
+    await queryClient.invalidateQueries({ queryKey });
+    // "You now see the newest value" is said only when it was read.
+    if (result === 'conflict' && queryClient.getQueryState(queryKey)?.status === 'error') {
+      result = 'saveFailed';
+    }
     saving.current = false;
     setWanted(null);
     setNote(result);
@@ -255,13 +260,16 @@ function Recordings() {
   const count = items.length;
   const keeping = pages.at(-1)?.keeping;
 
-  // The last page takes the button "Load more" away: the focus goes on with the first new row.
+  // The last page takes the button "Load more" away: the focus goes on with the first new row, or
+  // to the heading when that page came empty (its recordings were removed or ended meanwhile).
   useEffect(() => {
-    if (moreFrom === null || count <= moreFrom) return;
+    if (moreFrom === null || (count <= moreFrom && listing.hasNextPage)) return;
     setMoreFrom(null);
     const lost = !document.activeElement || document.activeElement === document.body;
-    if (lost) (rows.current?.children[moreFrom] as HTMLElement | undefined)?.focus();
-  }, [moreFrom, count]);
+    if (!lost) return;
+    const row = rows.current?.children[moreFrom] as HTMLElement | undefined;
+    (row ?? heading.current)?.focus();
+  }, [moreFrom, count, listing.hasNextPage]);
 
   const lang = i18n.language;
   const time = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'medium' });
@@ -273,10 +281,11 @@ function Recordings() {
     if (listing.isFetchingNextPage) return;
     setNote(null);
     setMoreFrom(count);
-    const { data } = await listing.fetchNextPage({ cancelRefetch: false });
+    const { data, isError, hasNextPage } = await listing.fetchNextPage({ cancelRefetch: false });
     const shown = data?.pages.flatMap((p) => p.recordings).length ?? 0;
-    if (shown > count) setNote({ kind: 'more', shown });
-    else setMoreFrom(null);
+    if (!isError) setNote({ kind: 'more', shown });
+    // The button stays, and the focus with it; when it goes, the effect above sees to the focus.
+    if (shown <= count && hasNextPage) setMoreFrom(null);
   }
 
   async function remove(recording: Recording): Promise<void> {
@@ -426,6 +435,9 @@ function Recordings() {
       >
         <DialogContent
           closeLabel={t('common:close')}
+          // Right to left, `DialogContent` alone is half outside a phone's screen (its shift to the
+          // middle is not mirrored).
+          className="rtl:translate-x-[50%]"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const target = back.current?.isConnected ? back.current : heading.current;
