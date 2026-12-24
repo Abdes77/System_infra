@@ -241,8 +241,10 @@ async function guardTableChanged(ctx: RestoreGuardContext, table: string): Promi
 
 /**
  * The rows of the `guard` tables as the swap finds them, each table's rows locked first so that no
- * change of them commits until the swap ends. A table the role may not update has no lock: no
- * app role changes its rows.
+ * change of them commits until the swap ends. They are locked by id, the order in which every
+ * writer of several documents or lines locks them (records/src/store/documents.ts); any other order
+ * ends in a deadlock with one. A table the role may not update has no lock: no app role changes its
+ * rows.
  */
 export async function lockedGuardPrints(
   query: Query,
@@ -257,10 +259,11 @@ export async function lockedGuardPrints(
       [table],
     );
     if (may?.lock === true) {
+      const order = (await columnsOf(query, table))?.includes('id') ? 'id' : 'ctid';
       await query(
         `select count(*)::int as n
            from (select 1 from tenant."${table}" t where t.tenant_id = $1::uuid
-                  order by t.ctid for update) l`,
+                  order by t.${order} for update) l`,
         [tenantId],
       );
     }

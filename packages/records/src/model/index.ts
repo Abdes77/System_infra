@@ -55,6 +55,7 @@ export {
   type TypedTableDef,
   typedTable,
   typedTableOf,
+  withDefaults,
 } from './typed-tables.ts';
 export { normalizeValue, validateValues } from './values.ts';
 

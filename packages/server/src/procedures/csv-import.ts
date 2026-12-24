@@ -46,6 +46,7 @@ import {
   type SchemaView,
   typedTableOf,
   validateValues,
+  withDefaults,
 } from '@erp/records/model';
 
 /** The most rows and bytes one import takes. */
@@ -319,8 +320,8 @@ async function findMatch(
 /**
  * True when an update of `record` with `values` would change nothing: the values the store would
  * write (locked, numbered, computed and system ones dropped as it drops them) are valid, and each
- * equals the record's in its stored form, null as no value. False for a refused value, so that the
- * store reports it.
+ * equals the record's in its stored form, null as no value or as the default of a column that is
+ * never empty. False for a refused value, so that the store reports it.
  */
 function holdsValues(
   type: RecordTypeDef,
@@ -333,7 +334,7 @@ function holdsValues(
   const open = dropSystem(type, dropNumbered(type, Object.fromEntries(sent)));
   const { values: stored, issues } = validateValues(type, open, 'update');
   if (issues.length > 0) return false;
-  return Object.entries(stored).every(([id, value]) =>
+  return Object.entries(withDefaults(type, stored)).every(([id, value]) =>
     isDeepStrictEqual(value ?? null, record.values[id] ?? null),
   );
 }
@@ -699,21 +700,30 @@ function dryDocument(
     const status = row.values[fieldOfColumn(of, 'status')?.id ?? ''] ?? 'draft';
     if (status !== 'draft') throw refuse(Object.keys(values)[0] ?? 'id', 'document_posted');
   };
-  const checkParent = async (id: unknown): Promise<void> => {
-    if (parent === null) return;
-    let document = typeof id === 'string' ? documents.get(id) : null;
+  const read = async (id: string): Promise<RecordRow | null> => {
+    let document = documents.get(id);
     if (document === undefined && documentType) {
-      document = await store.get(documentType.id, id as string).catch((error: unknown) => {
+      document = await store.get(documentType.id, id).catch((error: unknown) => {
         // No read rule for the documents.
         if (error instanceof ForbiddenError) return null;
         throw error;
       });
-      documents.set(id as string, document);
+      documents.set(id, document);
     }
-    if (!document || !documentType) {
-      throw refuse(rule?.hidden.includes(parent.id) ? '' : parent.id, 'document_parent');
+    return document ?? null;
+  };
+  /** Every document is there before the state of one is judged, as the store's `checkParents` does. */
+  const checkParents = async (ids: readonly unknown[]): Promise<void> => {
+    if (parent === null) return;
+    const found: RecordRow[] = [];
+    for (const id of ids) {
+      const document = typeof id === 'string' ? await read(id) : null;
+      if (document === null) {
+        throw refuse(rule?.hidden.includes(parent.id) ? '' : parent.id, 'document_parent');
+      }
+      found.push(document);
     }
-    checkDraft(documentType, document);
+    for (const document of found) checkDraft(documentType as RecordTypeDef, document);
   };
   /** The document the row names: null for none, undefined when it names nothing the store reads. */
   const named = (): Literal | null | undefined => {
@@ -728,11 +738,11 @@ function dryDocument(
       if (!existing || rule?.update.allow !== true) return;
       if (table?.document) checkDraft(type, existing);
       const was = parent ? existing.values[parent.id] : undefined;
-      for (const id of [was, named()]) if (typeof id === 'string') await checkParent(id);
+      await checkParents([was, named()].filter((id) => typeof id === 'string'));
     },
     /** Once the values are sound: a new line, and one that is taken from its document. */
     after: async (): Promise<void> => {
-      if (!existing || named() === null) await checkParent(named());
+      if (!existing || named() === null) await checkParents([named()]);
     },
   };
 }

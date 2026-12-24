@@ -16,7 +16,7 @@
 //   storage_state` at the swap, after the rows were replaced and rolled back);
 // - S (TSCH2S07b): a bound schedule with one hold; bookings written with the real `writeHold`
 //   while the swap runs, three real runs of one dry run.
-// - V: a posted invoice from before the point; another posted, or it paid, after the check, before
+// - V: two posted invoices from before the point; another posted, or one paid, after the check, before
 //   and while the swap runs (`changed_since:rt_invoice` at the swap).
 // Captures and copies are dropped in `afterAll`.
 import {
@@ -148,8 +148,9 @@ const R_IMPORT = newId();
 
 /** S's one hold at the restore point. */
 let sHold = '';
-/** V's posted invoice, there at the restore point. */
+/** V's posted invoice, there at the restore point, and one before it by id. */
 let vInvoice = '';
+let vFirst = '';
 
 /** A's prepared rows and what the configuration looked like. */
 const A = {
@@ -490,9 +491,11 @@ beforeAll(async () => {
   });
   sHold = await seedSchedule(s.tenantId);
 
-  vInvoice = await onTenant(v.tenantId, async (query) => {
+  [vFirst, vInvoice] = await onTenant(v.tenantId, async (query) => {
     const entity = await newEntity({ query }, v.tenantId);
-    return (await closedInvoice({ query }, v.tenantId, entity)).invoice;
+    const one = await closedInvoice({ query }, v.tenantId, entity);
+    const two = await closedInvoice({ query }, v.tenantId, entity);
+    return [one.invoice, two.invoice].sort() as [string, string];
   });
 
   captures = await kit.capture(takenAt);
@@ -1220,6 +1223,19 @@ describe('an invoice written between the check and the end of the swap', () => {
       return Number(row?.n) > 0;
     }, 60_000);
   };
+  /** Writes V's first invoice again, unchanged, until it is stored behind the second one. */
+  const storeFirstLast = () =>
+    onTenant(v.tenantId, async (qv) => {
+      for (let tries = 0; tries < 10; tries += 1) {
+        await qv('update tenant.rt_invoice set note = note where id = $1::uuid', [vFirst]);
+        const rows = await qv(
+          'select id::text as id from tenant.rt_invoice where id = any($1::uuid[]) order by ctid',
+          [[vFirst, vInvoice]],
+        );
+        if (rows[1]?.id === vFirst) return;
+      }
+      throw new Error('the first invoice is still stored before the second one');
+    });
   const invoicesOf = (state: Awaited<ReturnType<typeof tenantState>>) =>
     [...state].filter(([key]) => /^(rt_invoice|document_renders)/.test(key));
 
@@ -1239,6 +1255,26 @@ describe('an invoice written between the check and the end of the swap', () => {
           ended = runToEnd(runId);
           await swapWaits(c);
         });
+        return ended as Promise<RestoreRun>;
+      },
+    },
+    {
+      // A writer of several documents locks them by id, whatever place their rows have.
+      what: 'paid by a transaction that locks a second one while the swap waits',
+      start: async (runId: string) => {
+        let ended: Promise<RestoreRun> | undefined;
+        await asClient(
+          async (c) => {
+            await c.query('select 1 from tenant.rt_invoice where id = $1::uuid for update', [
+              vFirst,
+            ]);
+          },
+          async (c) => {
+            ended = runToEnd(runId);
+            await swapWaits(c);
+            await pay(c);
+          },
+        );
         return ended as Promise<RestoreRun>;
       },
     },
@@ -1266,6 +1302,7 @@ describe('an invoice written between the check and the end of the swap', () => {
     async ({ start }) => {
       const runId = await realRun(v);
       await stepUntil(runId, (x) => x.state === 'swapping');
+      await storeFirstLast();
       const before = await tenantState(v.tenantId);
       try {
         const ended = await start(runId);

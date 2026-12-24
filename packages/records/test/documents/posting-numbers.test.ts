@@ -484,7 +484,21 @@ describe('posting number: what a posting takes', () => {
       });
     await expect(twice(true)).rejects.toThrow('the invoice has a number already');
     await expect(twice(false)).rejects.toThrow('a number was taken for the invoice in this change');
-    expect(await scopesOf(w)).toEqual({ [`FY2026|${w.entity}`]: 2 });
+    // Nor to two calls at once whose change goes on: one has the number, the other is refused.
+    const beside = await w.draft();
+    const atOnce = await asSystem(w, async (c) => {
+      const row = (await lockDocument(c, w.invoice.id, beside)) as RecordRow;
+      const take = () => takePostingNumber(c, w.invoice.id, row);
+      const answers = await Promise.allSettled([take(), take()]);
+      const taken = answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : []));
+      for (const { fieldId, value } of taken.slice(-1)) {
+        const values = { ...byId(w.invoice, POSTED), [fieldId]: value };
+        await writeSystemColumns(c, w.invoice.id, beside, values);
+      }
+      return taken.map((t) => t.value);
+    });
+    expect(atOnce).toEqual(['INV-2026-000002']);
+    expect(await scopesOf(w)).toEqual({ [`FY2026|${w.entity}`]: 3 });
     // Two documents of one change take one each.
     const other = await w.draft();
     const both = await asSystem(w, async (c) => {
@@ -498,7 +512,7 @@ describe('posting number: what a posting takes', () => {
       }
       return taken;
     });
-    expect(both).toEqual(['INV-2026-000002', 'INV-2026-000003']);
+    expect(both).toEqual(['INV-2026-000003', 'INV-2026-000004']);
   });
 
   it('posting number: it is written in the call that posts the document, never on a draft', async () => {

@@ -974,10 +974,12 @@ export async function takePostingNumber(
   const taken = numbered.get(c.tx) ?? new Set();
   if (taken.has(stored.id)) throw invalid(`a number was taken for the ${type.key} in this change`);
   numbered.set(c.tx, taken);
+  // Noted before the wait for the counter, or a second call at once (`Promise.all`) takes one too.
+  taken.add(stored.id);
   const createdAt = stored.created_at;
   const value = await numberOf(c.tx, type, field, { values, createdAt }).catch((error: unknown) => {
+    taken.delete(stored.id);
     throw error instanceof NoEntity ? required([perFieldId ?? '']) : error;
   });
-  taken.add(stored.id);
   return { fieldId: field.id, value };
 }

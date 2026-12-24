@@ -18,6 +18,8 @@ import {
   type Sent,
   typeByKey,
 } from '../../../records/test/documents/support.ts';
+import { recipientAccess } from '../../src/notifications/recipient.ts';
+import { writeRow } from '../../src/procedures/csv-import.ts';
 import { testApp } from '../../src/testing.ts';
 import {
   INVOICE_TEMPLATE_ID,
@@ -193,6 +195,8 @@ describe('a dry run on the document tables', () => {
       [mine, newId()],
       [mine, ''],
       [other, await draft()],
+      // Both documents are looked for before the state of one is told.
+      [fixed.lineId, newId()],
     ].map((cells) => cells.join(','));
     expect(await both(line, 'upsert', ['id,invoice', ...moves])).toEqual({
       created: 0,
@@ -202,6 +206,7 @@ describe('a dry run on the document tables', () => {
         '3 invoice document_posted',
         '4 invoice document_parent',
         '5 invoice document_parent',
+        '7 invoice document_parent',
       ],
     });
     // Who reads no invoice is told nothing of its state.
@@ -213,5 +218,26 @@ describe('a dry run on the document tables', () => {
     expect((await both(line, 'upsert', theirs, 'blind')).errors).toEqual([
       '2 invoice document_parent',
     ]);
+  });
+
+  it('leaves a matched line alone when only a system value or an empty default differs', async () => {
+    const { id, lineId } = await posted();
+    const who = await recipientAccess(ws.db, ws.tenantId, ws.members.admin.userId, 'test.csv.line');
+    const type = who?.access.schema.types.find((t) => t.id === line.id);
+    if (!who || !type) throw new Error('no member or no type');
+    const match = fieldOf(type, 'invoice');
+    const row = (values: Sent) => ({
+      id: undefined,
+      values: byId(type, { invoice: id, ...values }),
+    });
+    const write = (values: Sent) => writeRow(who.store, type, 'upsert', row(values), { match });
+    // `service_place` is never empty: the store puts `supplier` in the place of no value.
+    const same = { description: 'Work', service_place: null, tax_rate: 99, net_amount: EUR };
+    expect(await write(same)).toBe('unchanged');
+    expect((await who.store.get(line.id, lineId))?.version).toBe(1);
+    // The control: a value of a person that differs is written, and refused on a posted document.
+    await expect(write({ description: 'Other' })).rejects.toMatchObject({
+      issues: [{ path: match.id, code: 'document_posted' }],
+    });
   });
 });
