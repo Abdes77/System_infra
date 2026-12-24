@@ -120,6 +120,22 @@ function readChange(
   return { change, codes };
 }
 
+/** What the server refuses whatever else is sent: a date that has passed, a number below 0. */
+const isRefused = (change: StageChange, now: number): boolean =>
+  [change.graceUntil, change.shutUntil].some((at) => at && Date.parse(at) <= now) ||
+  [change.graceDays, change.shutDays].some((days) => typeof days === 'number' && days < 0);
+
+/** The policy a customer follows with `key` as its own; '' or null: the one of its plan. */
+const policyOf = (
+  policies: BillingPolicy[],
+  key: string | null,
+  planKey: string,
+): BillingPolicy | undefined =>
+  key
+    ? policies.find((p) => p.key === key)
+    : (policies.find((p) => p.plans.includes(planKey)) ??
+      policies.find((p) => p.key === 'default'));
+
 /** Whether what is stored now is what was sent; a field given back to the policy tells nothing. */
 function holds(billing: Billing, change: StageChange): boolean {
   const same = (field: keyof StageChange) => {
@@ -303,17 +319,16 @@ export function StageForm({
       if (version(now.billing) !== version(opened.billing)) {
         return alreadyStored(now, change, why) ? saved() : stale(now);
       }
-      const of = (key: string) => rules.policies.find((p) => p.key === key);
-      const before = of(now.billing.effectivePolicy);
+      const before = rules.policies.find((p) => p.key === now.billing.effectivePolicy);
       const after =
-        change.policy === undefined
-          ? before
-          : change.policy !== null
-            ? of(change.policy)
-            : (rules.policies.find((p) => p.plans.includes(now.planKey)) ?? of('default'));
-      // A policy that is gone: the server refuses it, there is nothing to ask about.
+        change.policy === undefined ? before : policyOf(rules.policies, change.policy, now.planKey);
+      const at = Date.now();
+      // A policy that is gone, a date that has passed: the server refuses it, so nothing would
+      // become read-only or shut and there is nothing to ask about.
       const stage =
-        before && after ? stageToAsk(now.billing, change, before, after, Date.now()) : null;
+        before && after && !isRefused(change, at)
+          ? stageToAsk(now.billing, change, before, after, at)
+          : null;
       if (stage) return setQuestion({ open: true, change, reason: why, stage });
       await send(change, why, now);
     };
@@ -352,6 +367,19 @@ export function StageForm({
             : from[field];
     return t('pageParts.newest', { value: value || t('pageParts.nothing') });
   };
+  /**
+   * With another policy chosen: that a number left as it is moves with the policy, where it may be
+   * the policy's (the server does not say which it is, only one that differs is surely its own).
+   */
+  const movesWith = (field: TextField): string | undefined => {
+    if (field !== 'graceDays' && field !== 'shutDays') return undefined;
+    if (values.policy === from.policy || values[field].trim() !== from[field]) return undefined;
+    const before = list.find((p) => p.key === opened.billing.effectivePolicy);
+    const after = policyOf(list, values.policy, opened.planKey);
+    const now = opened.billing[field];
+    if (!before || !after || before[field] !== now || after[field] === now) return undefined;
+    return t('billingTab.daysMove', { days: after[field], now });
+  };
   const set = (patch: Partial<Values>) => {
     setValues((last) => ({ ...last, ...patch }));
     setIssues(NO_ISSUES);
@@ -360,7 +388,7 @@ export function StageForm({
     <Field
       id={`stage-${field}`}
       label={label}
-      help={[newestOf(field), help].filter(Boolean).join(' ')}
+      help={[newestOf(field), movesWith(field), help].filter(Boolean).join(' ')}
       error={errorOf(field)}
     >
       {(control) => (
@@ -386,8 +414,7 @@ export function StageForm({
     </Field>
   );
 
-  const ofPlan =
-    list.find((p) => p.plans.includes(opened.planKey)) ?? list.find((p) => p.key === 'default');
+  const ofPlan = policyOf(list, null, opened.planKey);
   const known = list.some((p) => p.key === from.policy);
   const target = extended(opened.billing, values.extend);
 

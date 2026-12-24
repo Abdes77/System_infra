@@ -162,7 +162,7 @@ export function ExtendTrial({
       <Field
         id="trial-until"
         label={t('billingTab.newEndInput')}
-        help={t('billingTab.dateHelp', { zone: zone() })}
+        help={t('billingTab.endHelp', { zone: zone() })}
       >
         {(control) => (
           <Input

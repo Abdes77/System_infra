@@ -2208,10 +2208,12 @@
       "graceDaysInput": "Grace period (days)",
       "shutDaysInput": "Shut after (days)",
       "daysHelp": "Leave empty to use the policy's number.",
+      "daysMove": "With the policy chosen this becomes {{days}}, unless {{now}} is this customer's own number.",
       "extendBy": "Days to add (negative to shorten)",
       "extendHelp": "The lock date is {{from}}.",
       "extendTo": "The lock date moves from {{from}} to {{to}}.",
       "dateHelp": "Your time zone: {{zone}}. Leave empty for no fixed date.",
+      "endHelp": "Your time zone: {{zone}}.",
       "reason": "Reason",
       "saved": "Saved.",
       "ask": {
