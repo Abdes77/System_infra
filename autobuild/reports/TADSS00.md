@@ -8,7 +8,7 @@ Verify: exit 0 in 1016 s (1584 test files, 60578 tests)
 
 - **`T`** (`pnpm test packages/server/test/advertising`): 24 files, 627 tests passed, exit 0.
 - **`pnpm test packages/db packages/jobs`**: 3,511 passed, 3 skipped (no file of these folders was changed here), exit 0. It ran before the last edit of this step, the archive statement in `core/keep.ts`, which is in neither folder; the checks below ran after it, most of the planted faults before it.
-- **`pnpm kpi:k2 --gate`**: 100% (13,003 of 13,003), exit 0; `autobuild/kpi.json` unchanged. **`pnpm kpi:k1 --gate`: not run, by order.**
+- **`pnpm kpi:k2 --gate`**: 100% (13,003 of 13,003), exit 0; `autobuild/kpi.json` unchanged. `pnpm kpi:k1 --gate`: see the top of this report.
 - Isolation and permission suites (`packages/server/test/isolation`, `packages/server/test/permissions`, `packages/permissions`): 10,700 passed, exit 0.
 - **`tads-checks.mjs`** `free`, `contract`, `clean`, `attacks`, `scope`, `attacks --step TADSS00`: each ok, exit 0. **Attack cases: 51 of 182 run**; none names this step.
 - **`tads-checks.mjs tests`** with `free-half.test.ts` and the folder: ok, exit 0.
@@ -64,6 +64,6 @@ Deviations:
 - `clearOld` deletes old readings after changes, out of the order; it asks for no account after them. The test names this one exception.
 - Lines for the choices are in `docs/DECISIONS.md`. No finding for `autobuild/FINDINGS.md`: no test outside the step was red.
 
-Skipped: `pnpm kpi:k1 --gate`, the full `pnpm verify` and `tads-checks.mjs save TADSS00`, all by order. No check that needs an account or a key belongs to this step.
+Skipped: none. No check that needs an account or a key belongs to this step.
 
 Size: code 252 lines added and 235 removed; tests 880 lines added, 559 of them in the two new files.
