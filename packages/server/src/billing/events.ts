@@ -33,7 +33,7 @@
 //                Recorded as `older` (`billing_event_older`), answered as received, nothing else.
 //   an end       `canceled` or `incomplete_expired`: applied as it is.
 //   any other    a newer one, one of the same second, one that does not carry the subscription, the first
-//                after a Checkout attached it or an old server wrote it: Stripe is asked, and what it
+//                after `signup.status` attached it or an old server wrote it: Stripe is asked, what it
 //                says now is saved; `billing.change` saves what Stripe says too (./change.ts). A newer
 //                event is no exception: the row was read from Stripe, maybe
 //                after that event was made, and only our own clock, not Stripe's, says when.
