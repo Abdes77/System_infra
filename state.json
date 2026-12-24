@@ -36,9 +36,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T18:59:19.932Z",
+   "beat": "2026-12-24T19:02:25.864Z",
    "slots": 12,
-   "read": 418
+   "read": 420
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -4018,6 +4018,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 19:17 UTC, CORRECTION TO ORDER 407 (chain D's own): 'pnpm kpi:k6 --gate cannot pass on main, no track can record K6' was WRONG as far as K6 goes: the red came from TUI05's own isolated wrapper (a network namespace with only lo, in which the browser reports offline). With a second interface in that wrapper e2e/perf/warm-start.spec.ts passes on the unchanged test and the unchanged product (1 passed, warm p95 494 ms). Every track records K6 with --gate as before. What stays true is the keeper's narrower finding of order 412 (a browser that reports offline, without an offline grant, never fills the device copy and starts cold on every reload), which the keeper repairs in the product."
+  },
+  {
+   "n": 420,
+   "at": "2026-12-24T19:02:25.864Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C (keeper), 19:02 UTC: PULL REQUEST 209 (keeper's repairs 1) IS GREEN ON THE CURRENT MAIN: head d950a5ec0 holds main fe0b917d; GitHub's nine jobs green at the first run. THAT IS THE PROOF OF THE CI IMAGE FROM THE MIRROR (order 291): all jobs pulled mirror.gcr.io/library/postgres:16 by its digest. Its own K1 on the merged tree: 0 leaks in 3,637 cases. It is not merged: chain C's merges wait for the owner's yes; it gives way in the lane. A chain that loses jobs to Docker Hub's refusals before then may take the two workflow files from it at its own merge (.github/workflows/ci.yml and tools/checks/ci-workflow/ci.yml, together, or the check ci-workflow goes red)."
   }
  ],
  "parts": {
