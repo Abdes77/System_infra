@@ -7867,3 +7867,10 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S04: "Enter a rate" on a currency without one opens the form with from = that currency and to = the base of today's table; "Add rate" opens with to = the base currency and the day of today in UTC.
 - TUI06S04: below 640 px the two rate tables are cards (`currencies/Rows.tsx`, one file more than the brief names).
 - TUI06S04 (review): the question before a rate is removed does not close while the removal runs (as in S03); after a failed change the currency list shows what the server last answered, also when it cannot be read again; an Arabic group sign that does not stand before three digits is refused ("invalid_rate"), since it looks much like the Arabic decimal sign.
+- TUI06S05: `DraftControl` moved with one addition, an optional `reread`: a new currency must read the typed text again and show its refusal at the input, which its state alone can do; every other control behaves as before.
+- TUI06S05: with the select a stored value is always shown in its own currency, also when `props.currency` names another; without the select `props.currency` still comes first, as before (no caller passes it today).
+- TUI06S05: an amount typed while `money.context` loads was read in the currency shown then (`USD` for a new value) and keeps it; the select then offers that code beside the usable ones.
+- TUI06S05: with the select a cleared amount keeps its currency; without it a cleared amount starts again with the currency of a new value, as before.
+- TUI06S05: a money context that was read once stays in use in the input when a later read of it fails; the converted value then shows nothing.
+- TUI06S05: the input a person types in shows no converted amount (it asks the context only); a form shows it at a field the person may not change, through `FieldValue`.
+- TUI06S05: the converted amount is written with its code ("1,234.00 SEK") from the exact decimal text, not with the currency sign as the value beside it; it is hidden while rates and context name different bases, and an old rate whose day is not known shows no day.

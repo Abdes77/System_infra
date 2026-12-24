@@ -3183,6 +3183,9 @@
   "money": {
     "converted": "≈ {{amount}}",
     "rateFrom": "rate from {{day}}",
+    "convertedSpoken": "about {{amount}}",
+    "currency": "Currency",
+    "currencyOption": "{{code}} – {{name}}",
     "currencies": {
       "menu": "Currencies",
       "title": "Currencies",

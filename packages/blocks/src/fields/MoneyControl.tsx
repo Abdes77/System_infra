@@ -1,0 +1,128 @@
+// The input of a money value: the amount as typed and its currency. With more than one usable
+// currency (`money.context`) the currency is a select, else a text. Another currency reads the
+// typed amount again in its own minor units and rounds nothing: an amount with too many decimals
+// is refused and stays as typed. Only the money context is asked here, never the rates.
+import { useTranslation } from '@erp/i18n';
+import type { FieldValue as StoredValue, ValueIssueCode } from '@erp/records/model';
+import { useMemo, useRef, useState } from 'react';
+import { useMoney } from '../hooks.ts';
+import { DraftControl, type Parse, type Reread } from './DraftControl.tsx';
+import type { FieldInputProps } from './FieldInput.tsx';
+import { majorToMinor, minorToMajor, sameValue } from './format.ts';
+import { isMoney } from './MoneyValue.tsx';
+
+/** The currency of a new value when neither the field nor the workspace names one. */
+export const DEFAULT_CURRENCY = 'USD';
+
+const NONE: readonly string[] = [];
+
+const format = (v: StoredValue | null | undefined) =>
+  isMoney(v) ? minorToMajor(v.amount, v.currency) : '';
+
+/** Reads a typed amount in the minor units of `currency`. */
+const parseIn =
+  (currency: string): Parse =>
+  (s) => {
+    const amount = majorToMinor(s, currency);
+    return amount === null ? null : { amount, currency };
+  };
+
+/** The names of currencies in a language; the code itself for one without a name. */
+function currencyNames(lang: string): (code: string) => string {
+  let names: Intl.DisplayNames | undefined;
+  return (code) => {
+    try {
+      names ??= new Intl.DisplayNames(lang, { type: 'currency' });
+      return names.of(code) ?? code;
+    } catch {
+      return code;
+    }
+  };
+}
+
+export function MoneyControl(props: FieldInputProps) {
+  const { value } = props;
+  const { t, i18n } = useTranslation('money');
+  // A context that was read stays in use when a later read of it fails.
+  const { context } = useMoney();
+  const usable = context?.currencies ?? NONE;
+  const several = usable.length > 1;
+  const stored = isMoney(value) ? value.currency : undefined;
+  // The currency the person works in when the value does not say it (an amount that is empty or
+  // refused), with the value it belongs to: a value changed from outside ends it.
+  const [held, setHeld] = useState<{ currency: string; value: typeof value } | null>(null);
+  const holding = held && sameValue(held.value, value) ? held.currency : undefined;
+  const fallback = holding ?? props.currency ?? context?.baseCurrency ?? DEFAULT_CURRENCY;
+  const currency = several
+    ? (holding ?? stored ?? fallback)
+    : (props.currency ?? stored ?? fallback);
+  // Codes that are not usable but were selected here, so that the person can go back to them.
+  const [kept, setKept] = useState<readonly string[]>([]);
+  const reread = useRef<Reread>(null);
+
+  // The newly chosen currency while the amount is read in it; else the edit is in `currency`.
+  const reading = useRef<string | null>(null);
+
+  const names = useMemo(() => currencyNames(i18n.language), [i18n.language]);
+  const codes = [...new Set([...usable, ...kept, currency])];
+
+  const report = {
+    onChange(next: StoredValue | null) {
+      // Without a select, a cleared amount starts again with the currency of a new value.
+      setHeld(
+        next === null && !several ? null : { currency: reading.current ?? currency, value: next },
+      );
+      props.onChange(next);
+    },
+    onIssue(issue: ValueIssueCode | null) {
+      if (issue) setHeld({ currency: reading.current ?? currency, value });
+      props.onIssue?.(issue);
+    },
+  };
+  const choose = (next: string) => {
+    if (!usable.includes(currency)) setKept((k) => [...new Set([...k, currency])]);
+    setHeld({ currency: next, value });
+    reading.current = next;
+    reread.current?.(parseIn(next));
+    reading.current = null;
+  };
+
+  return (
+    <span
+      className={several ? 'flex items-start gap-2' : 'flex items-center gap-2'}
+      data-slot="money-input"
+    >
+      <DraftControl
+        {...props}
+        {...report}
+        kind="input"
+        inputMode="decimal"
+        dir="ltr"
+        format={format}
+        parse={parseIn(currency)}
+        reread={reread}
+      />
+      {several ? (
+        <select
+          data-slot="money-currency"
+          aria-label={t('currency')}
+          className="border-input bg-background w-28 shrink-0 rounded-md border px-2 py-1.5 text-sm"
+          disabled={props.disabled}
+          value={currency}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {codes.map((code) => {
+            const name = names(code);
+            return (
+              <option key={code} value={code}>
+                {name === code ? code : t('currencyOption', { code, name })}
+              </option>
+            );
+          })}
+        </select>
+      ) : (
+        <span className="text-muted-foreground text-sm">{currency}</span>
+      )}
+    </span>
+  );
+}

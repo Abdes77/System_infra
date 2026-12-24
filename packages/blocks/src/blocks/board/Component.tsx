@@ -398,7 +398,7 @@ function CardBody({
     <div className="flex flex-col gap-1">
       <div className="font-medium" data-slot="board-card-title">
         {titleField ? (
-          <FieldValue field={titleField} value={row.values[titleField.id]} />
+          <FieldValue field={titleField} value={row.values[titleField.id]} converted={false} />
         ) : (
           untitled
         )}
@@ -407,7 +407,7 @@ function CardBody({
         isEmpty(row.values[f.id]) ? null : (
           <div key={f.id} data-field-id={f.id} className="flex flex-col">
             <span className="text-muted-foreground text-xs">{pickText(f.name, lang) || f.key}</span>
-            <FieldValue field={f} value={row.values[f.id]} />
+            <FieldValue field={f} value={row.values[f.id]} converted={false} />
           </div>
         ),
       )}

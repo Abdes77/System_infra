@@ -3183,6 +3183,9 @@
   "money": {
     "converted": "⟦≈ {{amount}}⟧",
     "rateFrom": "⟦ŕáţé ƒŕöɱ {{day}}⟧",
+    "convertedSpoken": "⟦áƀöüţ {{amount}}⟧",
+    "currency": "⟦Çüŕŕéñçý⟧",
+    "currencyOption": "⟦{{code}} – {{name}}⟧",
     "currencies": {
       "menu": "⟦Çüŕŕéñçíéš⟧",
       "title": "⟦Çüŕŕéñçíéš⟧",

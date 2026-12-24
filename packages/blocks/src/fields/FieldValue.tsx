@@ -2,18 +2,15 @@
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { FieldValue as StoredValue } from '@erp/records/model';
 import { hasPeople, useLabels, usePeopleNames } from '../hooks.ts';
-import {
-  formatDate,
-  formatDateTime,
-  formatMoney,
-  formatNumber,
-  type WidgetField,
-} from './format.ts';
+import { formatDate, formatDateTime, formatNumber, type WidgetField } from './format.ts';
+import { isMoney, MoneyValue } from './MoneyValue.tsx';
 
 export interface FieldValueProps {
   field: WidgetField;
   /** The stored value; `null` or `undefined` when the field has none. */
   value: StoredValue | null | undefined;
+  /** Money: also show the value in the base currency (default true); cells of a list pass false. */
+  converted?: boolean;
 }
 
 function ReferenceValue({ typeId, id }: { typeId: string; id: string }) {
@@ -29,11 +26,7 @@ function UserValue({ id }: { id: string }) {
   return names[id] ? <>{names[id]}</> : <span dir="ltr">{id}</span>;
 }
 
-function isMoney(v: unknown): v is { amount: number; currency: string } {
-  return typeof v === 'object' && v !== null && !Array.isArray(v) && 'amount' in v;
-}
-
-export function FieldValue({ field, value }: FieldValueProps) {
+export function FieldValue({ field, value, converted = true }: FieldValueProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const people = hasPeople();
@@ -84,7 +77,11 @@ export function FieldValue({ field, value }: FieldValueProps) {
     case 'number':
       return <span {...attrs}>{formatNumber(Number(value), lang)}</span>;
     case 'money':
-      return isMoney(value) ? <span {...attrs}>{formatMoney(value, lang)}</span> : null;
+      return isMoney(value) ? (
+        <span {...attrs}>
+          <MoneyValue value={value} converted={converted} />
+        </span>
+      ) : null;
     case 'date':
       return <span {...attrs}>{formatDate(String(value), lang)}</span>;
     case 'dateTime':
