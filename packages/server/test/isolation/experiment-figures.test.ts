@@ -742,6 +742,52 @@ describe('attack 4, revenue_put', () => {
       w.b,
     );
   });
+
+  // What is trusted, again (F4 of the step's report, docs/DECISIONS.md): the subscription id decides whose a
+  // line of an invoice is, also when the invoice holds a line of another company. With B's invoice id a
+  // process stores a line of its own choice under that invoice, for the company of the subscription it
+  // passes, and a refund of the invoice then follows the first stored line. No row of B changes by it.
+  it('TAB2 attack 4: a new line of B’s invoice under A’s subscription is a row of A: B’s line stays B’s, and a refund follows the first line', async () => {
+    const { invoice, line } = invoiceOfB();
+    const [a, b] = [w.a.ids.tenantId, w.b.ids.tenantId];
+    // One that stands after B's own line, and one before it.
+    const [after, before] = [`z_${RUN}`, `a_${RUN}`];
+    const forged = (name: string) => entry(w.a, { source_id: invoice, invoice, line: name });
+    const refundOf = async (): Promise<unknown> => {
+      const refund = entry(w.a, {
+        source: 'refund',
+        source_id: `re_${RUN}_${newId()}`,
+        invoice,
+        amount_minor: -1,
+      });
+      expect(await rawPut([refund])).toEqual([{ added: 1, unknown: 0 }]);
+      const [row] = await storedEntries(refund.source_id);
+      return row?.tenant;
+    };
+    const whose = async () =>
+      Object.fromEntries(
+        (await storedEntries(invoice)).map((row) => [String(row.line), row.tenant]),
+      );
+    try {
+      await untouched(async () => {
+        expect(await rawPut([forged(after)])).toEqual([{ added: 1, unknown: 0 }]);
+      }, w.b);
+      expect(await whose()).toEqual({ [line]: b, [after]: a });
+      // B's own line is the first: the refund is B's.
+      expect(await refundOf()).toBe(b);
+      await untouched(async () => {
+        expect(await rawPut([forged(before)])).toEqual([{ added: 1, unknown: 0 }]);
+        // The forged line is the first now: the refund goes to A, and B gets no row.
+        expect(await refundOf()).toBe(a);
+      }, w.b);
+      expect(await whose()).toEqual({ [line]: b, [after]: a, [before]: a });
+    } finally {
+      await sql(
+        'delete from platform.revenue_entries where source_id = $1 and line = any($2::text[])',
+        [invoice, [after, before]],
+      );
+    }
+  });
 });
 
 describe('attack 5, the callers of the revenue functions', () => {
