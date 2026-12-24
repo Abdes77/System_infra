@@ -16,7 +16,6 @@ import { configQuery, errorCode, meQuery, myTenantsQuery, queryClient } from './
 import { isAppHost } from './host';
 import { pageChunk } from './page-chunk';
 import { homePageId, loadRuntimePage } from './page-data';
-import { BillingPage } from './views/billing/billing';
 import { BillingPending, loadBillingPage } from './views/billing/billing-data';
 import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
@@ -343,14 +342,28 @@ const moduleRoute = createRoute({
   },
 });
 
+// The payment page is a chunk of its own, loaded for a locked workspace too.
+const BillingPage = pageChunk(
+  () => import('./views/billing/billing-page'),
+  (m) => m.BillingPage,
+);
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
   // Fresh status before the page shows; every visit waits (QNAV2.1).
   gcTime: 0,
-  loader: () => loadBillingPage(),
+  // `?checkout=done` is where the payment page returns to; any other value is nothing.
+  validateSearch: (search: Record<string, unknown>): { checkout?: 'done' } =>
+    search.checkout === 'done' ? { checkout: 'done' } : {},
+  // The chunk and the status side by side: neither waits for the other.
+  loader: () =>
+    isAppHost() ? undefined : Promise.all([BillingPage.load(), loadBillingPage()]).then(() => {}),
   pendingComponent: BillingPending,
-  component: () => (isAppHost() ? <NotFound /> : <BillingPage />),
+  component: function Billing() {
+    const { checkout } = billingRoute.useSearch();
+    return isAppHost() ? <NotFound /> : <BillingPage checkoutDone={checkout === 'done'} />;
+  },
 });
 
 // The link of an invitation email; the visitor may not be signed in yet.
