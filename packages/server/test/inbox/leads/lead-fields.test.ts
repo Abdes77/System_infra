@@ -877,8 +877,12 @@ describe('update_lead_fields in a reply turn', () => {
       settings: settingsWith({ hours: { afterHoursMode: 'normal' } }),
     });
     if (!context) throw new Error('no context');
+    const signal = new AbortController().signal;
+    const reach = { db: t.db, features: [] };
     const decide = (leadFacts?: boolean) =>
-      decideTurn(t.tenantId, context, 'auto', new AbortController().signal, 'default', leadFacts);
+      decideTurn(t.tenantId, context, 'auto', signal, 'default', reach, {
+        leads: leadFacts ? parseLeadSettings({}) : null,
+      });
 
     const model = scripted(NOTE, REPLY);
     const noted = await decide(true);

@@ -7,7 +7,7 @@
 // whom a member confirmed as one person, and queues the job `inbox.leads.merge` (`jobs.ts`). A
 // member's request goes through `startMemberMerge`, which also compares whom the member saw.
 // `mergeLeads` does the work, in the eight steps of `merge_cursor.step` (the next one to run):
-//   1 checks; 2 identities and keys; 3 conversations; 4 the assessment row; 5 unread state;
+//   1 checks; 2 identities, keys and bookings; 3 conversations; 4 the assessment row; 5 unread state;
 //   6 the two lead records; 7 nothing points at the merged lead any more, else again from 2;
 //   8 the suggestion `merged`, the other suggestions of the merged lead re-pointed, and an assessment
 //     of the kept lead asked for (`job.ts`).
@@ -22,6 +22,12 @@
 // The ingest cannot leave anything behind on the merged lead: step 2 holds the locks of its keys
 // that the ingest takes to resolve a lead, and the ingest's last change locks the message's identity
 // and starts again on the lead that identity has now (`finish` of `../ingest.ts`).
+//
+// The bookings the system made for the merged lead (`tenant.schedule_holds`, `caller_key`) are the kept
+// one's from step 2 on, under the booking lock (`moveCallerHolds`), which that change takes before any
+// other lock, as a booking and a restore do. A booking that runs at the same moment is written before
+// and moves, or finds the lead merged and writes nothing (`merged.ts`). When both leads have a future
+// booking the kept one has two: a merge cancels none, and no further one is made while either is ahead.
 //
 // The cursor holds step names, field ids, record ids and command ids, never a value of a record or a
 // key, and nothing of it comes from input. Every statement names the run's tenant.
@@ -44,6 +50,7 @@ import {
   type SchemaView,
   type ValuesPatch,
 } from '@erp/records';
+import { moveCallerHolds } from '../../schedule/holds.ts';
 import { type InboxBindings, publishedSchema } from '../binding.ts';
 import { CHANNEL_KINDS } from '../channels/contract.ts';
 import {
@@ -590,12 +597,13 @@ async function lockSuggestion(tx: TenantWriteTx, suggestionId: string) {
 /**
  * One change of the merge: `apply` writes what the step writes and answers the next cursor, stored
  * in the same transaction (null: `apply` ended the merge itself). The audit row and the event name
- * the step and the pair, nothing of the leads.
+ * the step and the pair, nothing of the leads; `more` adds ids to the audit row.
  */
 async function mergeChange(
   run: MergeRun,
   step: MergeStep | 'claim',
   apply: (tx: TenantWriteTx) => Promise<MergeCursor | null>,
+  more: () => Record<string, string[]> = () => ({}),
 ): Promise<void> {
   const next = await commitChange(run.db, {
     actor: run.actor,
@@ -614,7 +622,7 @@ async function mergeChange(
       }
       return cursor;
     },
-    audit: () => ({ step, keepId: run.keepId, mergeId: run.mergeId }),
+    audit: () => ({ step, keepId: run.keepId, mergeId: run.mergeId, ...more() }),
     events: () => [
       { topic: 'inbox.leads.merge', payload: { suggestionId: run.suggestionId, step } },
     ],
@@ -716,17 +724,24 @@ async function leadComing(run: MergeRun): Promise<boolean> {
   return rows.length > 0;
 }
 
-// ---------- 2: identities and keys ----------
+// ---------- 2: identities, keys and bookings ----------
 
 /**
  * Points the identities and keys of the merged lead at the kept one, under the locks of its keys, as
  * the ingest takes them. A key an ingest adds between the read of the keys and the locks is found
  * by step 7. Before that, what only the two sides can tell is written down: whether a proven person
  * is on each, and which of the record's contact values are only a visitor's typed key.
+ *
+ * The bookings move in the same change: from its end on the lead counts as merged for a booking that
+ * waited for the lock (`leadMergedAway` reads the step this change writes).
  */
 async function moveIdentities(run: MergeRun, records: MergeRecords): Promise<undefined> {
   const leads = await readLeads(run, records);
-  await mergeChange(run, 2, async (tx) => {
+  let bookings: string[] = [];
+  const move = async (tx: TenantWriteTx): Promise<MergeCursor> => {
+    // The booking lock first, before the keys', the suggestion's and the identities'.
+    const lead = { kind: 'inbox_lead' as const, key: run.mergeId };
+    bookings = await moveCallerHolds(tx, lead, run.keepId);
     await lockAll(tx, leadLockKeys(tx.tenantId, await keysOf(tx, [run.mergeId])));
     await holdRun(tx, run);
     const cursor: MergeCursor = { ...run.cursor };
@@ -764,7 +779,13 @@ async function moveIdentities(run: MergeRun, records: MergeRecords): Promise<und
       [tx.tenantId, run.mergeId, run.keepId],
     );
     return { ...cursor, step: 3 };
-  });
+  };
+  await mergeChange(
+    run,
+    2,
+    move,
+    (): Record<string, string[]> => (bookings.length > 0 ? { bookings } : {}),
+  );
 }
 
 /** The keys of the leads, for the locks. */
@@ -1213,7 +1234,10 @@ async function checkNothingLeft(
            or exists (select 1 from tenant.inbox_lead_state
                        where tenant_id = $1::uuid and lead_id = $2::uuid and unread_count > 0)
            or exists (select 1 from tenant.inbox_lead_assessments
-                       where tenant_id = $1::uuid and lead_id = $2::uuid) as found`,
+                       where tenant_id = $1::uuid and lead_id = $2::uuid)
+           or exists (select 1 from tenant.schedule_holds
+                       where tenant_id = $1::uuid and caller_kind = 'inbox_lead'
+                         and caller_key = $2::uuid::text and state <> 'cancelled') as found`,
       [tx.tenantId, run.mergeId],
     );
     const again = left?.found === true || conversations.length > 0;

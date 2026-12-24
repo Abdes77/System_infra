@@ -242,3 +242,49 @@ export async function leadScope(
     };
   });
 }
+
+/**
+ * Whether what is asked in `conversationId` may be done for the lead `leadId`: read, book or cancel
+ * its meetings. Asked when a turn is given its tools and again each time one of them runs. Three
+ * things hold:
+ *
+ *  1. The lead is this person's alone (`LeadScope.whole`).
+ *  2. No message waiting for an answer is marked `automated` (a forged sender), and none of the
+ *     conversation is half taken in (`staged`: it may be on show already, but has no place yet).
+ *  3. On email, every message waiting is of a proven sender, who is the person of the conversation
+ *     (`inbox_messages.sender_proven`): anybody can name another person's address in Reply-To or
+ *     From, and their mail is then on that person's lead. The messages are counted against the
+ *     thread's own numbers, so one stored without its proof or its place counts as not proven.
+ *
+ * The other channels prove their sender by the provider's signature or the visitor's session.
+ */
+export async function leadIsTheirs(
+  db: TenantDb,
+  conversationId: string,
+  leadId: string,
+): Promise<boolean> {
+  const [waiting] = await db.read((tx) =>
+    tx.query<{ kind: string | null; expected: number; proven: number; marked: number }>(
+      `select coalesce(c.kind, i.channel_kind) as kind,
+              t.message_seq - t.handled_through_seq as expected,
+              count(m.message_id) filter (where m.sender_proven and m.seq is not null)::int as proven,
+              count(m.message_id) filter (where m.automated is not null
+                                             or m.state = 'staged')::int as marked
+         from tenant.inbox_threads t
+         left join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
+         left join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+         left join tenant.inbox_messages m
+           on m.tenant_id = t.tenant_id and m.conversation_id = t.conversation_id
+          and m.direction = 'in' and (m.seq > t.handled_through_seq or m.state = 'staged')
+        where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid
+        group by c.kind, i.channel_kind, t.message_seq, t.handled_through_seq`,
+      [tx.tenantId, conversationId],
+    ),
+  );
+  if (!waiting || waiting.kind === null || Number(waiting.marked) > 0) return false;
+  if (waiting.kind === 'email') {
+    const expected = Number(waiting.expected);
+    if (expected < 1 || Number(waiting.proven) !== expected) return false;
+  }
+  return (await leadScope(db, conversationId, leadId))?.whole === true;
+}

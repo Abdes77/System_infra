@@ -16,8 +16,8 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
    (`inbox.settings.bindLeads`, `inbox.leads.settings.get`, `.set`, `inbox.leads.assessment.get`,
    `inbox.leads.assessNow`, `inbox.leads.suggestions.list`, `.accept`, `.dismiss`,
    `inbox.leads.merge`) and the jobs `inbox.leads.assess` and `inbox.leads.merge` covered (3
-   tables, 9 procedures, 2 jobs more than `main` with TINB2; TINB4mergeTINB2.md has the counts of the merge). K2: 100 % with `part-36.test.ts`. K4: passes
-   with tenant `3630`, `3631` and `3632` (and TINB2's `3610` to `3617` while they are not on `main`).
+   tables, 9 procedures, 2 jobs more than `main`; `autobuild/reports/TINB4mergeMain.md` has the counts of the merge: a later count is not lower). K2: 100 % with `part-36.test.ts`. K4: passes
+   with tenant `3630` to `3635` among the migrations it applies under load while they are not on `main`.
 2. `K3_STEP=TINB4S10 K5_STEP=TINB4S10 K6_STEP=TINB4S10 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`:
    not worse than `main` (a K3 reading without a ready record index is "not measured", never a reading).
 3. The track's KPIs, full form, one at a time: `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts`
@@ -28,12 +28,13 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
    of the inbox this track changed: `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-channels.test.ts`
    (KINB13: every person one lead; it must pass) and KINB1 three times as `TINB4-common.md` section 6 says
    (recorded with its target; a p95 over 5 s is "missed" and a `FINDINGS:` line with the readings of the
-   merge report beside it, not a reason to stop).
-4. `git diff --stat origin/main -- e2e` is empty (no browser test added; rule 16 and the 2,100 s cap).
+   merge report beside it, not a reason to stop; while the test stops at 200 passes, measured in a copy as that section says).
+4. `git diff --stat $(git merge-base origin/main HEAD) -- e2e` is empty (no browser test added: the track's
+   screens come in its second run, common file section 7; and the 2,100 s cap). Against the merge base, because `main` may have moved on.
 5. `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0;
    no finding of the track open at high.
 6. Each independent review happened: `autobuild/reports/<id>.review.md` exists and is not empty for
-   TINB4S01, S03, S04, S06, S07a, S07b, S08 and S09 (a check of this step). The orchestrator writes
+   TINB4S01, S03, S04, S06, S06b, S06c, S06d, S07a, S07b, S08, S08b, S08c, S08d and S09 (a check of this step). The orchestrator writes
    the `| <id> |` rows of `autobuild/FABLE_OWED.TINB4.md`; you do not edit that file: list each
    missing row in the report under `For the orchestrator:`. A missing review report is reported,
    never written.
@@ -86,13 +87,13 @@ Other repairs (a flaky wait in a test of this track) are made with a test.
 - the full `pnpm verify` exited 0 (the report's `Verify:` line; the gate runs it again) and the
   acceptance command of item 1 exits 0
 - the command of item 2 exits 0, each reading not worse than `main`
-- the three KPI tests of item 3 and KINB13 pass, KINB1 is measured; `git diff --stat origin/main -- e2e` prints nothing
+- the three KPI tests of item 3 and KINB13 pass, KINB1 is measured; `git diff --stat $(git merge-base origin/main HEAD) -- e2e` prints nothing
 - `node tools/checks/frozen.mjs --reviewed` exits 0; every review report of item 6 exists; missing FABLE_OWED rows listed
 - the report has the readings of K1-K7, KINB1, KINB10, KINB11, KINB13, KINB14, the verify time, the requirement lines and `FINDINGS:` (or "none")
 
 ## Out of scope
 
-- The documents (TINB4S11); merging `main` (the closing of the track session).
+- The documents (TINB4S11); merging a newer `main` (the closing of the track session).
 
 This step has no review: every reading is a command the gate repeats. The duplicate-of-main
 check of the track is TINB4S09's review and TINB4S11's.

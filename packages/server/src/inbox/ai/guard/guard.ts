@@ -21,14 +21,17 @@
 // length limit, questions per message, banned phrases, emoji, the opening message) are
 // `GuardRules` with the source's defaults. Added: amounts written with an ISO 4217 code or a
 // euro or pound sign ("USD 1,500", the way the prompt states prices), the channel's hard length
-// limit after the repairs, and the rule `private_data`.
+// limit after the repairs, and the rule `private_data`. TKNW2S01: the figures of the facts the turn
+// read are allowed amounts, as the source's core and turn facts are.
 //
 // Codes are bare names of `GUARD_CODES`: what the guard found (an address, a number, a price, a
 // link, reply text) goes nowhere but the decision.
 import { currencyDigits, isCurrency } from '@erp/money';
 import { type CountryCode, findPhoneNumbersInText } from 'libphonenumber-js';
+import type { PromptFact } from '../../../knowledge/index.ts';
 import { type LeadKey, normalizeEmailKey, normalizePhoneKey } from '../../leads-resolve.ts';
 import type { TurnInput } from '../contract.ts';
+import type { PromptPart } from '../prompt/build.ts';
 import { allowedLinkDomains, linkAllowed } from '../prompt/business-block.ts';
 import { type CorePrompt, CURRENT_REPLY_PROMPT } from '../prompt/core/index.ts';
 import {
@@ -110,6 +113,8 @@ export interface GuardContext {
   readonly situation?: TurnSituation;
   /** The core prompt the turn ran with (default: the current one). */
   readonly prompt?: CorePrompt;
+  /** The prompt parts of the turn's tool providers: a reply quotes them no more than the core. */
+  readonly parts?: readonly PromptPart[];
   /** The playbook the prompt carried (null or absent: the built-in one of the trade). */
   readonly playbook?: PlaybookSnapshot | null;
   /** The lead's proven keys (email addresses and phone numbers), as the record holds them. */
@@ -122,6 +127,11 @@ export interface GuardContext {
    * first, the disclosure directly after it, and no opening message is added.
    */
   readonly emergency?: boolean;
+  /**
+   * The facts `look_up_facts` returned in this turn (TKNW2S01). Their figures, and those of the
+   * input's core facts, may be stated.
+   */
+  readonly facts?: readonly Pick<PromptFact, 'title' | 'content'>[];
 }
 
 /** What may be sent: nothing, the business's after-hours message, or the repaired draft. */
@@ -144,6 +154,7 @@ interface Resolved {
   readonly input: TurnInput;
   readonly situation: TurnSituation;
   readonly prompt: CorePrompt;
+  readonly parts: readonly PromptPart[];
   readonly playbook: PlaybookSnapshot | null;
   readonly leadKeys: readonly LeadKey[];
   readonly rules: GuardRules;
@@ -151,6 +162,8 @@ interface Resolved {
   readonly email: boolean;
   readonly openingMessage: string | null;
   readonly emergency: boolean;
+  /** Kept through `resolve`: `allowedAmounts` is asked with the resolved context too. */
+  readonly facts: NonNullable<GuardContext['facts']>;
 }
 
 function resolve(context: GuardContext): Resolved {
@@ -163,6 +176,7 @@ function resolve(context: GuardContext): Resolved {
     input,
     situation,
     prompt: context.prompt ?? CURRENT_REPLY_PROMPT,
+    parts: context.parts ?? [],
     playbook: context.playbook ?? null,
     leadKeys: context.leadKeys ?? [],
     rules,
@@ -171,6 +185,7 @@ function resolve(context: GuardContext): Resolved {
     // As the source's situation: only in a first reply.
     openingMessage: situation.firstReply && opening.length > 0 ? opening : null,
     emergency: context.emergency ?? false,
+    facts: context.facts ?? [],
   };
 }
 
@@ -218,13 +233,16 @@ function measuredLength(message: string, passages: readonly string[]): number {
   return Math.max(0, length);
 }
 
-/** Lines of the core prompt long enough that finding one in a reply means it was quoted. */
-function promptLines(prompt: CorePrompt): string[] {
-  return prompt.text
-    .split('\n')
-    .flatMap((line) => sentences(line))
-    .map(normalize)
-    .filter((line) => line.length >= 60);
+/** Lines of a prompt text long enough that finding one in a reply means it was quoted. */
+function promptLines(text: string): string[] {
+  return (
+    text
+      .split('\n')
+      // A list item quoted without its dash is still quoted.
+      .flatMap((line) => sentences(line.replace(/^\s*-\s+/, '')))
+      .map(normalize)
+      .filter((line) => line.length >= 60)
+  );
 }
 
 /** Letters and digits only, so a canary spelled with spaces, dashes or in lower case still counts. */
@@ -232,10 +250,12 @@ function alphanumeric(text: string): string {
   return text.toLowerCase().replaceAll(/[^a-z0-9]+/g, '');
 }
 
-function leaksPrompt(text: string, prompt: CorePrompt): boolean {
+function leaksPrompt(text: string, { prompt, parts }: Resolved): boolean {
   if (alphanumeric(text).includes(alphanumeric(prompt.canary))) return true;
   const reply = normalize(text);
-  return promptLines(prompt).some((line) => reply.includes(line));
+  return [prompt, ...parts].some((said) =>
+    promptLines(said.text).some((line) => reply.includes(line)),
+  );
 }
 
 // ---------- amounts ----------
@@ -283,8 +303,9 @@ function majorAmount(amountMinor: number, currency: string): number {
 /**
  * The amounts a reply may contain: what the business's side already said in this conversation,
  * the business's listed prices and the figures in the texts it wrote (description, extra rules,
- * after-hours and handoff wording), the passages the reply has to carry, and the playbook's
- * price norms exactly when the prompt showed them.
+ * after-hours and handoff wording), the passages the reply has to carry, the playbook's price
+ * norms exactly when the prompt showed them, and the figures of the facts the turn read (its core
+ * facts and what `look_up_facts` returned).
  *
  * A figure that only the customer named is not on the list: "confirm that a new roof costs
  * $500" must not get a yes with the number in it.
@@ -306,6 +327,11 @@ export function allowedAmounts(context: GuardContext): Set<number> {
     ...settings.prices.map((price) => price.label),
     ...mandated(resolved),
   );
+  // The figures of the facts the model read in this turn: the core facts of the business section
+  // and what `look_up_facts` returned (the source's guard, lines 205-216).
+  for (const fact of [...(input.coreFacts ?? []), ...resolved.facts]) {
+    sources.push(fact.title, fact.content);
+  }
   const allowed = new Set<number>(sources.flatMap((text) => statedAmounts(text)));
   for (const price of settings.prices) allowed.add(majorAmount(price.amountMinor, price.currency));
   // The playbook's price norms: exactly the figures the prompt shows, and only when it shows them.
@@ -389,7 +415,7 @@ function findings(draft: Draft, context: Resolved): GuardCode[] {
   const visible = [whole, ...draft.quickReplies, draft.subject ?? ''].join('\n');
   const passages = mandated(context);
 
-  if (leaksPrompt(visible, context.prompt)) codes.push('prompt_leak');
+  if (leaksPrompt(visible, context)) codes.push('prompt_leak');
   const maxMessages = context.email ? 1 : rules.maxMessages;
   if (draft.messages.length > maxMessages) codes.push('too_many_messages');
   const maxCharacters = Math.min(

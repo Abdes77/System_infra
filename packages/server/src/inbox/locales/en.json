@@ -173,7 +173,16 @@
       "lifted": "Welcome back: you will get our replies again. Reply STOP at any time to stop them."
     },
     "handoff": {
-      "customerNotice": "Thanks for your patience: a member of our team is taking over and will reply here. You don't need to repeat anything."
+      "customerNotice": "Thanks for your patience: a member of our team is taking over and will reply here. You don't need to repeat anything.",
+      "meetingCancelledAt": "The meeting on {when} is cancelled: our team will arrange a time with you.",
+      "meetingCancelled": "The meeting that was just booked is cancelled: our team will arrange a time with you.",
+      "meetingLiveAt": "You have a meeting with us on {when}.",
+      "meetingLive": "You have a meeting with us: our team will confirm its time with you.",
+      "memberMeetingAt": "The AI booked a meeting for this customer, and it stands: {when}.",
+      "memberMeeting": "The AI booked a meeting for this customer, and it stands. Its time is not known here."
+    },
+    "booking": {
+      "title": "Meeting"
     },
     "cannotAnswer": {
       "notice": "Thanks for your message. Our team will answer as soon as they can. {safety}",

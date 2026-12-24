@@ -386,9 +386,9 @@ export function typeIdsByKeys<K extends string>(
 
 /**
  * A store that answers only for `boundTypeIds`: every method refuses any other type id with
- * `refuse(typeId)` before `inner` is called, `getMany`, `labels` and `history` included. A query
- * object is copied with the checked id, so it cannot show one id to the check and another to the
- * store. The returned store is frozen.
+ * `refuse(typeId)` before `inner` is called, `getMany`, `labels`, `history` and `allows` included.
+ * A query object is copied with the checked id, so it cannot show one id to the check and
+ * another to the store. The returned store is frozen.
  */
 export function restrictStore(
   inner: RecordStore,
@@ -413,6 +413,7 @@ export function restrictStore(
     update: async (typeId, id, input) => inner.update(only(typeId), id, input),
     remove: async (typeId, id, input) => inner.remove(only(typeId), id, input),
     history: async (typeId, id, opts) => inner.history(only(typeId), id, opts),
+    allows: async (typeId, action, recordId) => inner.allows(only(typeId), action, recordId),
     computed: async (typeId, ids, fieldIds) => inner.computed(only(typeId), ids, fieldIds),
     recompute: async (typeId, ids) => inner.recompute(only(typeId), ids),
   };

@@ -422,6 +422,38 @@ export const integrationOauth = tenantSchema.table(
   ],
 );
 
+/**
+ * The API keys of a workspace (track T09A, 0900_api_keys): the SHA-256 of each key's secret, never
+ * the key.
+ */
+export const apiKeys = tenantSchema.table(
+  'api_keys',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    roleId: uuid('role_id').notNull(),
+    secretHash: text('secret_hash').notNull(),
+    last4: text('last4').notNull(),
+    status: text('status').notNull().default('active'),
+    expiresAt: at('expires_at'),
+    auditedUntil: at('audited_until').notNull().default(sql`date_trunc('hour', now(), 'UTC')`),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by').notNull(),
+    revokedAt: at('revoked_at'),
+    revokedBy: uuid('revoked_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('api_keys_name_length', sql`char_length(${t.name}) between 1 and 100`),
+    check('api_keys_secret_hash_check', sql`${t.secretHash} ~ '^[0-9a-f]{64}$'`),
+    check('api_keys_status_check', sql`${t.status} in ('active', 'revoked')`),
+    check('api_keys_version_min', sql`${t.version} >= 1`),
+    index('api_keys_active_idx').on(t.tenantId, t.status, t.createdAt.desc()),
+  ],
+);
+
 /** One row per call a connection made (docs/design/part-08.md §3.1, 0801_connector_calls). */
 export const connectorCalls = tenantSchema.table(
   'connector_calls',
@@ -654,6 +686,57 @@ export const workflowSchedules = tenantSchema.table(
     lastFiredAt: at('last_fired_at'),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.workflowId] })],
+);
+
+/** One row per import that runs on a schedule, from 0950_import_schedules. */
+export const importSchedules = tenantSchema.table(
+  'import_schedules',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    connectionPin: text('connection_pin').notNull(),
+    operation: text('operation').notNull(),
+    input: jsonb('input').notNull().default({}),
+    rows: jsonb('rows').notNull(),
+    mapping: jsonb('mapping').notNull(),
+    typeId: uuid('type_id').notNull(),
+    matchFieldId: uuid('match_field_id'),
+    schedule: jsonb('schedule').notNull(),
+    ownerUserId: uuid('owner_user_id').notNull(),
+    status: text('status').notNull().default('active'),
+    nextAt: at('next_at'),
+    outboxId: uuid('outbox_id'),
+    lastFiredAt: at('last_fired_at'),
+    lastImportId: uuid('last_import_id'),
+    lastCode: text('last_code'),
+    manualFrom: at('manual_from'),
+    manualCount: integer('manual_count').notNull().default(0),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('import_schedules_name_check', sql`char_length(${t.name}) between 1 and 100`),
+    check(
+      'import_schedules_connection_pin_check',
+      sql`char_length(${t.connectionPin}) between 1 and 64`,
+    ),
+    check(
+      'import_schedules_input_check',
+      sql`jsonb_typeof(${t.input}) = 'object' and octet_length(${t.input}::text) <= 16384`,
+    ),
+    check('import_schedules_rows_check', sql`jsonb_typeof(${t.rows}) = 'object'`),
+    check(
+      'import_schedules_mapping_check',
+      sql`case when jsonb_typeof(${t.mapping}) = 'array' then jsonb_array_length(${t.mapping}) between 1 and 100 else false end`,
+    ),
+    check('import_schedules_schedule_check', sql`jsonb_typeof(${t.schedule}) = 'object'`),
+    check('import_schedules_status_check', sql`${t.status} in ('active', 'paused')`),
+    check('import_schedules_last_code_check', sql`char_length(${t.lastCode}) <= 64`),
+  ],
 );
 
 /** One row per incoming-call address of a workflow (0823_workflow_hooks). */
@@ -930,6 +1013,8 @@ export const commandLog = tenantSchema.table(
     objectId: text('object_id').notNull(),
     result: jsonb('result'),
     createdAt: at('created_at').notNull().defaultNow(),
+    /** `apikey:<key id>` for a command of an API key, else null (migration 0902). */
+    actorPrincipal: text('actor_principal'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.commandId] }),
@@ -989,6 +1074,86 @@ export const deviceSettings = tenantSchema.table(
   (t) => [
     primaryKey({ columns: [t.tenantId] }),
     check('device_settings_mode_check', sql`${t.mode} in ('device', 'memory')`),
+  ],
+);
+
+/**
+ * The tenant's network allow-list (migration 1215, design part 12, 3.2), one row per tenant. No
+ * row means no restriction. The ranges are checked in code.
+ */
+export const networkPolicy = tenantSchema.table(
+  'network_policy',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    cidrs: text('cidrs').array().notNull(),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId] })],
+);
+
+/**
+ * One user's chat conversation (migration 1320, docs/design/part-13.md §3): seen only by
+ * `userId`, closed when what the user may see changed (`accessDigest`), expired by `expiresAt`.
+ */
+export const aiConversations = tenantSchema.table(
+  'ai_conversations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    title: text('title').notNull().default(''),
+    accessDigest: text('access_digest').notNull(),
+    closedAt: at('closed_at'),
+    closedReason: text('closed_reason'),
+    messageCount: integer('message_count').notNull().default(0),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'ai_conversations_closed_reason_check',
+      sql`${t.closedReason} is null or ${t.closedReason} in ('access_changed')`,
+    ),
+    index('ai_conversations_user_idx').on(t.tenantId, t.userId, t.updatedAt.desc()),
+    index('ai_conversations_expires_idx').on(t.tenantId, t.expiresAt),
+  ],
+);
+
+/** One message of a conversation (migration 1320); `grounds` maps a type id to record ids. */
+export const aiMessages = tenantSchema.table(
+  'ai_messages',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    seq: integer('seq').notNull(),
+    id: uuid('id').notNull(),
+    role: text('role').notNull(),
+    parts: jsonb('parts').notNull(),
+    stopped: text('stopped'),
+    grounds: jsonb('grounds'),
+    groundsOverflow: boolean('grounds_overflow').notNull().default(false),
+    model: text('model'),
+    tokens: integer('tokens').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.conversationId, t.seq] }),
+    uniqueIndex('ai_messages_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'ai_messages_conversation_fkey',
+      columns: [t.tenantId, t.conversationId],
+      foreignColumns: [aiConversations.tenantId, aiConversations.id],
+    }).onDelete('cascade'),
+    check('ai_messages_role_check', sql`${t.role} in ('user', 'assistant')`),
+    check(
+      'ai_messages_stopped_check',
+      sql`${t.stopped} is null or ${t.stopped} in ('done', 'step_limit', 'declined')`,
+    ),
   ],
 );
 
@@ -1809,6 +1974,12 @@ export const scheduleHolds = tenantSchema.table(
     createdBy: uuid('created_by'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** For whom the system booked (3731); null for a member's, a user's and a Calendly booking. */
+    callerKind: text('caller_kind'),
+    /** `inbox_lead`: the lead's record id; `website_visitor`: SHA-256 (hex) of the token. */
+    callerKey: text('caller_key'),
+    /** The code of a write to the outside calendar that failed for good. */
+    calendarErrorCode: text('calendar_error_code'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.bookingId] }),
@@ -1817,6 +1988,25 @@ export const scheduleHolds = tenantSchema.table(
     check('schedule_holds_source_check', sql`${t.source} in ('manual', 'ai', 'calendly')`),
     check('schedule_holds_external_id_len', sql`char_length(${t.externalId}) <= 500`),
     check('schedule_holds_calendar_event_id_len', sql`char_length(${t.calendarEventId}) <= 500`),
+    check(
+      'schedule_holds_caller_pair_check',
+      sql`(${t.callerKind} is null) = (${t.callerKey} is null)`,
+    ),
+    check(
+      'schedule_holds_caller_kind_check',
+      sql`${t.callerKind} in ('inbox_lead', 'website_visitor')`,
+    ),
+    check(
+      'schedule_holds_caller_key_check',
+      sql`case ${t.callerKind}
+        when 'inbox_lead' then ${t.callerKey} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        when 'website_visitor' then ${t.callerKey} ~ '^[0-9a-f]{64}$'
+      end`,
+    ),
+    check(
+      'schedule_holds_calendar_error_code_check',
+      sql`${t.calendarErrorCode} ~ '^[a-z0-9_]{1,64}$'`,
+    ),
     uniqueIndex('schedule_holds_external_idx')
       .on(t.tenantId, t.externalId)
       .where(sql`${t.externalId} is not null`),
@@ -1827,6 +2017,9 @@ export const scheduleHolds = tenantSchema.table(
       .on(t.tenantId, t.startsAt, t.endsAt)
       .where(sql`${t.state} <> 'cancelled'`),
     index('schedule_holds_state_idx').on(t.tenantId, t.state, t.createdAt),
+    index('schedule_holds_caller_idx')
+      .on(t.tenantId, t.callerKind, t.callerKey, t.endsAt)
+      .where(sql`${t.callerKey} is not null and ${t.state} <> 'cancelled'`),
   ],
 );
 
@@ -1849,6 +2042,93 @@ export const scheduleCalendly = tenantSchema.table(
     check('schedule_calendly_route_key_check', sql`${t.routeKey} ~ '^[A-Za-z0-9_-]{43}$'`),
     check('schedule_calendly_subscription_uri_len', sql`char_length(${t.subscriptionUri}) <= 500`),
     check('schedule_calendly_error_code_len', sql`char_length(${t.errorCode}) <= 64`),
+  ],
+);
+
+/**
+ * The tenant's connected calendar, one row (3730): the integration connection, the chosen calendar
+ * and its busy time. `busyCache` holds spans only, `[{ start, end }]` in ISO UTC: the check
+ * refuses any other key or text, so nothing of an event is stored.
+ */
+export const scheduleCalendars = tenantSchema.table(
+  'schedule_calendars',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    provider: text('provider').notNull(),
+    calendarId: text('calendar_id'),
+    timeZone: text('time_zone'),
+    busyCache: jsonb('busy_cache').notNull().default([]),
+    busyFrom: at('busy_from'),
+    busyUntil: at('busy_until'),
+    syncedAt: at('synced_at'),
+    errorCode: text('error_code'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check(
+      'schedule_calendars_provider_check',
+      sql`${t.provider} in ('google_calendar', 'microsoft_calendar')`,
+    ),
+    check('schedule_calendars_calendar_id_len', sql`char_length(${t.calendarId}) <= 500`),
+    check('schedule_calendars_time_zone_len', sql`char_length(${t.timeZone}) <= 64`),
+    check('schedule_calendars_error_code_check', sql`${t.errorCode} ~ '^[a-z0-9_]{1,64}$'`),
+    check('schedule_calendars_busy_cache_array', sql`jsonb_typeof(${t.busyCache}) = 'array'`),
+    check('schedule_calendars_busy_cache_size', sql`octet_length(${t.busyCache}::text) <= 262144`),
+    check('schedule_calendars_busy_window_check', sql`${t.busyUntil} > ${t.busyFrom}`),
+    check(
+      'schedule_calendars_busy_cache_objects',
+      sql`not jsonb_path_exists(${t.busyCache}, '$[*].type() ? (@ != "object")')`,
+    ),
+    check(
+      'schedule_calendars_busy_cache_spans',
+      sql`not jsonb_path_exists(${t.busyCache}, '$[*] ? (
+        exists(@.keyvalue() ? (@.key != "start" && @.key != "end"))
+        || @.start.type() != "string" || @.end.type() != "string"
+        || !(@.start like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,6})?)?Z$")
+        || !(@.end like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,6})?)?Z$")
+      )')`,
+    ),
+  ],
+);
+
+/**
+ * The times offered to a caller (3732), one row per caller and slot: a booking accepts only a time
+ * offered to that same caller. `callerKey` is the inbox conversation's id, the SHA-256 (hex) of
+ * the visitor's token or the user's id; `slotId` is `slotIdOf` of `@erp/scheduling`.
+ */
+export const scheduleOffers = tenantSchema.table(
+  'schedule_offers',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    callerKind: text('caller_kind').notNull(),
+    callerKey: text('caller_key').notNull(),
+    slotId: text('slot_id').notNull(),
+    expiresAt: at('expires_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.callerKind, t.callerKey, t.slotId] }),
+    check(
+      'schedule_offers_caller_kind_check',
+      sql`${t.callerKind} in ('inbox_lead', 'website_visitor', 'user')`,
+    ),
+    check(
+      'schedule_offers_caller_key_check',
+      sql`case
+        when ${t.callerKind} in ('inbox_lead', 'user')
+          then ${t.callerKey} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        when ${t.callerKind} = 'website_visitor' then ${t.callerKey} ~ '^[0-9a-f]{64}$'
+      end`,
+    ),
+    check(
+      'schedule_offers_slot_id_check',
+      sql`${t.slotId} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z$'`,
+    ),
+    index('schedule_offers_expires_idx').on(t.tenantId, t.expiresAt),
   ],
 );
 
@@ -1980,6 +2260,39 @@ export const knowledgeCrawlPages = tenantSchema.table(
     check('knowledge_crawl_pages_content_hash_check', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
     check('knowledge_crawl_pages_error_len', sql`char_length(${t.errorCode}) <= 64`),
     index('knowledge_crawl_pages_state_idx').on(t.tenantId, t.sourceId, t.state),
+  ],
+);
+
+/**
+ * The tenant's own list for one section of the industry playbook (track TKNW2, migration 3710):
+ * it replaces that section of the published playbook. `baseVersion` is the published version it
+ * was written against.
+ */
+export const knowledgePlaybookOverrides = tenantSchema.table(
+  'knowledge_playbook_overrides',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    section: text('section').notNull(),
+    content: jsonb('content').notNull(),
+    baseVersion: integer('base_version'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.section] }),
+    check(
+      'knowledge_playbook_overrides_section_check',
+      sql`${t.section} in ('commonJobs', 'customerLanguage', 'urgencySignals', 'qualificationQuestions', 'objections', 'seasonalPatterns', 'priceNorms', 'permitsAndRegulations', 'vocabulary')`,
+    ),
+    check('knowledge_playbook_overrides_content_check', sql`jsonb_typeof(${t.content}) = 'array'`),
+    check(
+      'knowledge_playbook_overrides_content_size',
+      sql`octet_length(${t.content}::text) <= 65536`,
+    ),
+    check('knowledge_playbook_overrides_base_version_check', sql`${t.baseVersion} >= 1`),
+    check('knowledge_playbook_overrides_version_check', sql`${t.version} >= 1`),
   ],
 );
 
@@ -2370,5 +2683,326 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_pair_check', sql`${t.quote} <> ${t.base}`),
     check('exchange_rates_rate_check', sql`${t.rate} > 0`),
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
+  ],
+);
+
+export const countryPackEntities = tenantSchema.table(
+  'country_pack_entities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    packId: text('pack_id').notNull(),
+    packVersion: text('pack_version').notNull(),
+    parts: jsonb('parts').notNull().default(sql`'{}'::jsonb`),
+    appliedAt: at('applied_at').notNull().defaultNow(),
+    appliedBy: uuid('applied_by'),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('country_pack_entities_pack_id_check', sql`${t.packId} ~ '^[a-z]{2}$'`),
+    check('country_pack_entities_parts_check', sql`jsonb_typeof(${t.parts}) = 'object'`),
+  ],
+);
+
+/** What the server read from a file given to the assistant, kept for one day (TAS9). */
+export const assistantFiles = tenantSchema.table(
+  'assistant_files',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    fileId: uuid('file_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    state: text('state').notNull().default('waiting'),
+    code: text('code'),
+    sha256: text('sha256'),
+    pages: integer('pages'),
+    // One entry `[page, text]` per line; the line number is the index + 1.
+    lines: jsonb('lines'),
+    notices: jsonb('notices').notNull().default([]),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.fileId] }),
+    check(
+      'assistant_files_kind_check',
+      sql`${t.kind} in ('picture', 'text', 'table', 'document', 'other')`,
+    ),
+    check('assistant_files_state_check', sql`${t.state} in ('waiting', 'ready', 'unreadable')`),
+    check('assistant_files_code_len', sql`char_length(${t.code}) <= 64`),
+    check('assistant_files_code_check', sql`(${t.code} is not null) = (${t.state} = 'unreadable')`),
+    check('assistant_files_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('assistant_files_pages_check', sql`${t.pages} >= 0`),
+    check('assistant_files_lines_check', sql`jsonb_typeof(${t.lines}) = 'array'`),
+    check('assistant_files_lines_size', sql`octet_length(${t.lines}::text) <= 2000000`),
+    check('assistant_files_notices_check', sql`jsonb_typeof(${t.notices}) = 'array'`),
+    check('assistant_files_notices_size', sql`octet_length(${t.notices}::text) <= 2000`),
+    index('assistant_files_expires_idx').on(t.tenantId, t.expiresAt),
+    index('assistant_files_user_idx').on(t.tenantId, t.userId, t.expiresAt),
+  ],
+);
+
+// Sign-in by company (track T12E, docs/design/part-12.md 3.2; migration 1210). `signin_policy`
+// itself is not described here; its two new columns (`sso_required`, `break_glass_user_id`) are
+// read and written by SQL in T12ES05 onward.
+
+/** A domain the company claims, proven by a token in its DNS. */
+export const ssoDomains = tenantSchema.table(
+  'sso_domains',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    domain: text('domain').notNull(),
+    token: text('token').notNull(),
+    verifiedAt: at('verified_at'),
+    lastCheckedAt: at('last_checked_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.domain] })],
+);
+
+/** One identity provider connection; `oidcClientSecret` is a sealed box of the secret box. */
+export const ssoConnections = tenantSchema.table(
+  'sso_connections',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    protocol: text('protocol').notNull(),
+    name: text('name').notNull(),
+    status: text('status').notNull().default('draft'),
+    oidcIssuer: text('oidc_issuer'),
+    oidcClientId: text('oidc_client_id'),
+    oidcClientSecret: jsonb('oidc_client_secret'),
+    samlEntityId: text('saml_entity_id'),
+    samlSsoUrl: text('saml_sso_url'),
+    samlCertificates: text('saml_certificates').array(),
+    claimMap: jsonb('claim_map').notNull().default({}),
+    jit: boolean('jit').notNull().default(true),
+    defaultRoleIds: uuid('default_role_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('sso_connections_protocol_check', sql`${t.protocol} in ('oidc', 'saml')`),
+    check('sso_connections_status_check', sql`${t.status} in ('draft', 'active', 'disabled')`),
+  ],
+);
+
+/** The link between a person of the tenant and a subject of a connection. */
+export const ssoIdentities = tenantSchema.table(
+  'sso_identities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    subject: text('subject').notNull(),
+    userId: uuid('user_id').notNull(),
+    email: text('email').notNull(),
+    linkedAt: at('linked_at').notNull().defaultNow(),
+    lastSignInAt: at('last_sign_in_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.connectionId, t.subject] }),
+    index('sso_identities_user_idx').on(t.tenantId, t.userId),
+  ],
+);
+
+/** A one-time code that proves the owner of an existing account before a subject is linked. */
+export const ssoLinkCodes = tenantSchema.table(
+  'sso_link_codes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    subject: text('subject').notNull(),
+    userId: uuid('user_id').notNull(),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+/** Assertion ids already seen, kept until they expire (replay protection). */
+export const ssoReplay = tenantSchema.table(
+  'sso_replay',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    assertionId: text('assertion_id').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.assertionId] })],
+);
+
+/** A bearer token of the directory feed; only its hash is stored. */
+export const scimTokens = tenantSchema.table(
+  'scim_tokens',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    lastUsedAt: at('last_used_at'),
+    revokedAt: at('revoked_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('scim_tokens_hash_key').on(t.tenantId, t.tokenHash),
+  ],
+);
+
+/** The tenant's copy of a person the directory feeds; `deletedAt` marks a tombstone. */
+export const directoryUsers = tenantSchema.table(
+  'directory_users',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    externalId: text('external_id'),
+    userName: text('user_name').notNull(),
+    active: boolean('active').notNull().default(true),
+    givenName: text('given_name'),
+    familyName: text('family_name'),
+    displayName: text('display_name'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    deletedAt: at('deleted_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('directory_users_user_key').on(t.tenantId, t.userId),
+    index('directory_users_user_name_idx').on(t.tenantId, t.userName),
+  ],
+);
+
+export const directoryGroups = tenantSchema.table(
+  'directory_groups',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    externalId: text('external_id'),
+    displayName: text('display_name').notNull(),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const directoryGroupMembers = tenantSchema.table(
+  'directory_group_members',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    directoryUserId: uuid('directory_user_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.groupId, t.directoryUserId] })],
+);
+
+/** What a directory group gives its members: a role, an org unit or a user group. */
+export const directoryGroupMap = tenantSchema.table(
+  'directory_group_map',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    targetKind: text('target_kind').notNull(),
+    targetId: uuid('target_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.groupId, t.targetKind, t.targetId] }),
+    check(
+      'directory_group_map_target_kind_check',
+      sql`${t.targetKind} in ('role', 'org_unit', 'user_group')`,
+    ),
+  ],
+);
+
+/**
+ * Where a workspace sends its events (docs/design/part-09.md §3.2, 0930_webhooks). `secretBox`
+ * holds the signing secrets sealed; `urlSince` is when `url` last changed.
+ */
+export const webhookEndpoints = tenantSchema.table(
+  'webhook_endpoints',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    url: text('url').notNull(),
+    host: text('host').notNull(),
+    events: text('events').array().notNull(),
+    typeIds: uuid('type_ids').array(),
+    roleId: uuid('role_id').notNull(),
+    secretBox: jsonb('secret_box').notNull(),
+    previousUntil: at('previous_until'),
+    status: text('status').notNull().default('active'),
+    pausedReason: text('paused_reason'),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    version: integer('version').notNull().default(1),
+    urlSince: at('url_since').notNull().defaultNow(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('webhook_endpoints_name_length', sql`char_length(${t.name}) between 1 and 100`),
+    check(
+      'webhook_endpoints_url_check',
+      sql`${t.url} ~ '^https://' and char_length(${t.url}) <= 2000`,
+    ),
+    check('webhook_endpoints_events_count', sql`cardinality(${t.events}) between 1 and 20`),
+    check('webhook_endpoints_status_check', sql`${t.status} in ('active', 'paused', 'disabled')`),
+    check(
+      'webhook_endpoints_paused_reason_check',
+      sql`${t.pausedReason} in ('failing', 'role_gone')`,
+    ),
+    index('webhook_endpoints_active_idx').on(t.tenantId).where(sql`${t.status} = 'active'`),
+  ],
+);
+
+/** One row per event and endpoint (docs/design/part-09.md §3.2, 0930_webhooks, 0931). */
+export const webhookDeliveries = tenantSchema.table(
+  'webhook_deliveries',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    endpointId: uuid('endpoint_id').notNull(),
+    eventId: uuid('event_id').notNull(),
+    topic: text('topic').notNull(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    status: text('status').notNull().default('queued'),
+    attempts: smallint('attempts').notNull().default(0),
+    nextAt: at('next_at'),
+    outboxId: uuid('outbox_id'),
+    lastStatus: integer('last_status'),
+    lastCode: text('last_code'),
+    lastMs: integer('last_ms'),
+    payloadBytes: integer('payload_bytes'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+    deliveredAt: at('delivered_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'webhook_deliveries_status_check',
+      sql`${t.status} in ('queued', 'held', 'delivered', 'failed', 'skipped', 'expired')`,
+    ),
+    check('webhook_deliveries_attempts_check', sql`${t.attempts} <= 7`),
+    uniqueIndex('webhook_deliveries_once_idx').on(t.tenantId, t.endpointId, t.eventId),
+    index('webhook_deliveries_list_idx').on(t.tenantId, t.endpointId, t.createdAt.desc(), t.id),
+    index('webhook_deliveries_age_idx').on(t.tenantId, t.createdAt),
+    index('webhook_deliveries_record_idx')
+      .on(t.tenantId, t.endpointId, t.recordId)
+      .where(sql`${t.deliveredAt} is not null`),
+    index('webhook_deliveries_due_idx')
+      .on(t.tenantId, t.nextAt, t.id)
+      .where(sql`${t.status} = 'queued'`),
   ],
 );

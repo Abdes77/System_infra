@@ -7,20 +7,38 @@
 // conversations are read with `leadTimeline` of `../../leads.ts` through the inbox's system store
 // (`inboxRecords`); the turn is one `inboxModelTurn` (the AI SDK runs the steps) checked by
 // `guardReply`; the after-hours directive and the turn's purpose are `describeSituation`'s;
-// attachments and enrichers are left out (the message record has text only). TINB4S06b: as in the
-// source's `afterHoursResult`, a turn after hours asks the model too, and what the business set for
-// that time is the result unless it is an emergency; the source's follow-up at opening time is not
-// ported.
+// attachments and enrichers are left out (the message record has text only). TKNW2S01: with
+// knowledge on, the context holds the business's core facts (`coreFacts` of the knowledge base)
+// and the turn gets the read-only tool `look_up_facts` of the knowledge module, with the inbox's texts (`../tools/knowledge.ts`).
+// TKNW2S07: with playbooks on, the context holds the published playbook of the tenant's trade with
+// the workspace's own sections (`playbookFor`); the prompt and the guard get that one snapshot.
+// TINB4S06b: as in the source's `afterHoursResult`, a turn after hours asks the model too, and what
+// the business set for that time is the result unless it is an emergency; the source's follow-up at
+// opening time is not ported.
 //
 // No transaction is open while the model runs: every read here is done before the call, and the
 // turn's writes are `commit.ts`'s, after it. No id reaches the model, and nothing the model
 // returns names a conversation: the turn's conversation is the claim's.
+//
+// TSCH2S05b: the turn's tools are the kept ones and those of the tool providers
+// (`../tools/providers.ts`), which get the conversation and lead read here, the claim's mode and the
+// features of the run's runtime row. What a tool did is taken back when the guard refuses the reply.
+// A turn whose words may go to nobody (after hours, `afterHoursDecision`) gets none of the providers'
+// tools: a meeting it booked would be one the customer never heard of (TINB4's merge with TSCH2).
 import type { TenantDb } from '@erp/db';
+import { type PlaybookSnapshot, tradeSegment } from '@erp/knowledge/playbooks';
 import type { AiRoute } from '../../../adapters/model.ts';
+import {
+  coreFacts,
+  LOOK_UP_FACTS,
+  lookUpFactsTool,
+  type PromptFact,
+  playbookFor,
+} from '../../../knowledge/index.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
-import { leadScope } from '../../lead-scope.ts';
+import { leadIsTheirs, leadScope } from '../../lead-scope.ts';
 import { updateLeadFieldsTool } from '../../leads/fields.ts';
-import { type InboxLeadSettings, parseLeadSettings } from '../../leads/settings.ts';
+import type { InboxLeadSettings } from '../../leads/settings.ts';
 import { leadTimeline, TIMELINE_LIMIT_MAX } from '../../leads.ts';
 import type { LeadKey } from '../../leads-resolve.ts';
 import type { InboxRecords } from '../../records.ts';
@@ -33,22 +51,141 @@ import { buildTurnPrompt } from '../prompt/build.ts';
 import { describeSituation, type TurnSituation } from '../prompt/situation.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { turnTools } from '../tools/definitions.ts';
+import { LOOK_UP_FACTS_OPTIONS } from '../tools/knowledge.ts';
+import { type ProvidedTurn, providedForTurn, type TurnLeadRecord } from '../tools/providers.ts';
 import type { CannotAnswerCause } from './cannot-answer.ts';
 import { replyHooks } from './claim.ts';
 
 /** What a turn is built from, read through the system store before the model is asked. */
 export interface ReplyContext {
   input: TurnInput;
-  /** What is worked out in code about the turn: its purpose, the office hours, the channel. */
-  situation: TurnSituation;
+  /**
+   * What is worked out in code about the turn: its purpose, the office hours, the channel. Worked out
+   * from `input` when absent.
+   */
+  situation?: TurnSituation;
+  conversationId: string;
+  /**
+   * The lead's record, for the tools that act for it; null when it is not known to be this person who
+   * writes (`leadIsTheirs`): the lead holds more people than the conversation's scope, or a message
+   * waiting for the answer proves no sender.
+   */
+  lead: TurnLeadRecord | null;
+  /**
+   * What takes the place of these two of `input` in a turn that got tools acting for the lead: nothing
+   * of an unproven sender (`withoutUnproven`). Absent when `lead` is null: no tool acts for the lead then.
+   */
+  toldWithTools?: Pick<TurnInput, 'history' | 'unanswered'>;
   /** The keys of the conversation's scope (email, phone), for the guard's private-data rule. */
   leadKeys: LeadKey[];
+  /**
+   * The tenant's playbook, the same for the prompt and the guard; null or absent (playbooks off,
+   * or nothing published for the trade): the built-in placeholder of the trade.
+   */
+  playbook?: PlaybookSnapshot | null;
 }
 
 const str = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
 function isChannelKind(value: unknown): value is ChannelKind {
   return typeof value === 'string' && (CHANNEL_KINDS as readonly string[]).includes(value);
+}
+
+/** What the message rows say of a message of the timeline. */
+interface MessageState {
+  /** Its thread's `message_seq` when it was stored; null for one older than migration 3618. */
+  seq: number | null;
+  handled: number;
+  /** Not for the AI: marked by its adapter (a forged sender), or not taken in to the end. */
+  hidden: boolean;
+  /** Whether it came by email and proves no sender (`inbox_messages.sender_proven`). */
+  unproven: boolean;
+}
+
+async function messageStates(
+  db: TenantDb,
+  ids: readonly string[],
+): Promise<Map<string, MessageState>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db.read((tx) =>
+    tx.query<{
+      id: string;
+      seq: number | null;
+      handled: number;
+      hidden: boolean;
+      unproven: boolean;
+    }>(
+      `select m.message_id as id, m.seq, coalesce(t.handled_through_seq, 0) as handled,
+              (m.direction = 'in' and (m.automated is not null or m.state = 'staged')) as hidden,
+              (m.direction = 'in' and m.sender_proven is not true
+                 and coalesce(c.kind, i.channel_kind, 'email') = 'email') as unproven
+         from tenant.inbox_messages m
+         left join tenant.inbox_threads t
+           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
+         left join tenant.inbox_channels c on c.tenant_id = m.tenant_id and c.id = m.channel_id
+         left join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where m.tenant_id = $1::uuid and m.message_id = any($2::uuid[])`,
+      [tx.tenantId, [...ids]],
+    ),
+  );
+  return new Map(rows.map(({ id, ...state }) => [id, state]));
+}
+
+/** One message the turn may be told of. */
+interface KeptMessage {
+  item: TurnHistoryItem;
+  conversationId: string;
+  state: MessageState | undefined;
+}
+
+/**
+ * The messages without what an unproven sender said, and without what we (not a member) wrote in a
+ * conversation such a sender wrote in: what a turn with tools may be told. So whoever writes under
+ * this person's address can neither ask for something nor have the AI repeat what they asked. The
+ * whole conversation counts, not the order: the time of an email is its sender's to choose.
+ */
+function withoutUnproven(kept: readonly KeptMessage[]): KeptMessage[] {
+  // A message without a row is nobody's proven word.
+  const proven = ({ item, state }: KeptMessage) =>
+    item.direction === 'out' || state?.unproven === false;
+  const mixed = new Set(kept.filter((m) => !proven(m)).map((m) => m.conversationId));
+  return kept.filter(
+    (m) =>
+      proven(m) &&
+      (m.item.direction === 'in' || m.item.author === 'member' || !mixed.has(m.conversationId)),
+  );
+}
+
+/**
+ * What the turn is told of the messages `kept` (newest first): the customer's waiting ones it answers,
+ * and those before. The waiting ones are known by their places in the thread, which no sender chooses
+ * (the time of an email does); by time only for rows from before they had one.
+ */
+function toldOf(
+  kept: readonly KeptMessage[],
+  turn: { conversationId: string; unanswered: number; settings: InboxAiSettings },
+): Pick<TurnInput, 'history' | 'unanswered'> {
+  const own = kept.filter(
+    (m) => m.conversationId === turn.conversationId && m.item.direction === 'in',
+  );
+  const placed = own
+    .flatMap((message) => {
+      const { seq, handled } = message.state ?? { seq: null, handled: 0 };
+      return seq !== null && seq > handled ? [{ message, seq }] : [];
+    })
+    .sort((x, y) => x.seq - y.seq)
+    .slice(0, turn.unanswered)
+    .map(({ message }) => message);
+  const waiting = new Set(
+    placed.length === turn.unanswered ? placed : own.slice(0, turn.unanswered),
+  );
+  const itemsOf = (messages: readonly KeptMessage[]) => messages.map((m) => m.item).reverse();
+  return {
+    unanswered: itemsOf(kept.filter((m) => waiting.has(m))),
+    history: itemsOf(kept.filter((m) => !waiting.has(m))).slice(
+      -turn.settings.conversation.historyMessages,
+    ),
+  };
 }
 
 /**
@@ -67,6 +204,10 @@ export async function readContext(
     channelKind: ChannelKind;
     unanswered: number;
     settings: InboxAiSettings;
+    /** Whether knowledge is on for the turn (`knowledge.core`, TKNW2S01): the core facts are read. */
+    knowledge?: boolean;
+    /** Whether playbooks are on for the turn (`knowledge.playbooks`, TKNW2S07). */
+    playbooks?: boolean;
   },
 ): Promise<ReplyContext | null> {
   const { store, bindings: b } = records;
@@ -85,31 +226,25 @@ export async function readContext(
     among: scope.conversationIds,
   });
   const conversationField = b.inbox_message.fields.conversation;
+  const states = await messageStates(
+    db,
+    page.items.map((entry) => entry.row.id),
+  );
   /** Newest first, as the timeline gives them. */
-  const kept: { item: TurnHistoryItem; conversationId: string }[] = [];
+  const all: KeptMessage[] = [];
   for (const entry of page.items) {
+    const state = states.get(entry.row.id);
+    // What bears a forged sender is no word of this person, also once a member dealt with it; what is
+    // half taken in is the next turn's.
+    if (state?.hidden) continue;
     const item = historyItem(b, entry, input.channelKind);
     if (!item) continue;
-    kept.push({ item, conversationId: String(entry.row.values[conversationField] ?? '') });
+    all.push({ item, conversationId: String(entry.row.values[conversationField] ?? ''), state });
   }
-  // The newest customer messages of this conversation are the ones this turn answers.
-  const unansweredAt = new Set<number>();
-  for (const [index, entry] of kept.entries()) {
-    if (unansweredAt.size >= input.unanswered) break;
-    if (entry.conversationId === input.conversationId && entry.item.direction === 'in') {
-      unansweredAt.add(index);
-    }
-  }
-  const unanswered = kept
-    .filter((_, index) => unansweredAt.has(index))
-    .map((entry) => entry.item)
-    .reverse();
-  const history = kept
-    .filter((_, index) => !unansweredAt.has(index))
-    .map((entry) => entry.item)
-    .reverse()
-    .slice(-input.settings.conversation.historyMessages);
-  const firstReply = !kept.some(
+  // Asked after everything above was read: what came since, a tool finds when it asks again.
+  const theirs = () => leadIsTheirs(db, conversation.id, lead.id);
+  const acts = scope.whole && (await theirs());
+  const firstReply = !all.some(
     (entry) =>
       entry.conversationId === input.conversationId &&
       entry.item.direction === 'out' &&
@@ -124,6 +259,19 @@ export async function readContext(
   const phone = scope.whole ? str(lead.values[lf.phone]) : null;
   if (email) leadKeys.push({ kind: 'email', value: email } as LeadKey);
   if (phone) leadKeys.push({ kind: 'phone', value: phone } as LeadKey);
+  // The business's core facts, of this tenant only; no id of a fact is kept.
+  const facts: PromptFact[] | null = input.knowledge
+    ? (await coreFacts(db.tenantId)).map(({ category, title, content }) => ({
+        category,
+        title,
+        content,
+      }))
+    : null;
+  // The playbook of the trade the settings name, with this tenant's own sections.
+  const playbook = input.playbooks
+    ? await playbookFor(db.tenantId, tradeSegment(input.settings.playbook.trade))
+    : null;
+  const name = str(lead.values[lf.name]);
   const turn: TurnInput = {
     trigger: 'inbound_message',
     now: replyHooks.now().toISOString(),
@@ -132,15 +280,23 @@ export async function readContext(
       capabilities: CHANNEL_CAPABILITIES[input.channelKind],
     },
     lead: {
-      name: scope.whole ? str(lead.values[lf.name]) : scope.name,
+      name: scope.whole ? name : scope.name,
       channels: Array.isArray(channels) ? channels.filter(isChannelKind) : [],
     },
-    history,
-    unanswered,
+    ...toldOf(all, input),
     settings: input.settings,
     firstReply,
+    ...(facts === null ? {} : { coreFacts: facts }),
   };
-  return { input: turn, situation: describeSituation(turn), leadKeys };
+  return {
+    input: turn,
+    situation: describeSituation(turn),
+    conversationId: conversation.id,
+    lead: acts ? { id: lead.id, name, email, phone, stillTheirs: theirs } : null,
+    ...(acts ? { toldWithTools: toldOf(withoutUnproven(all), input) } : {}),
+    leadKeys,
+    playbook,
+  };
 }
 
 /** The outcomes of `inbox_ai_turns` a reply turn records. */
@@ -249,22 +405,30 @@ function afterHoursDecision(
 const isUrgent = (input: unknown): boolean =>
   typeof input === 'object' && input !== null && 'urgency' in input && input.urgency === 'high';
 
-/** A handover without a reply of the model: in `auto` mode the customer gets the catalog's notice. */
+/**
+ * A handover without a reply of the model: in `auto` mode the customer gets the catalog's notice, and
+ * after it `said`, what became of what the turn's tools did.
+ */
 function handOverWithNotice(
   mode: 'draft' | 'auto',
   rest: Partial<Omit<TurnDecision, 'outcome'>>,
+  said: readonly string[] = [],
 ): TurnDecision {
+  const text = [inboxText('ai.handoff.customerNotice'), ...said].join(' ');
   return plainDecision('handoff', {
     ...rest,
     handOver: true,
-    ...(mode === 'auto'
-      ? { text: inboxText('ai.handoff.customerNotice'), author: 'system' as const }
-      : {}),
+    ...(mode === 'auto' ? { text, author: 'system' as const } : {}),
   });
 }
 
 /** What the job knows of the run and of earlier ones. */
 export interface TurnRun {
+  /**
+   * The qualification settings when the tenant's leads are assessed: the turn then also has the tool
+   * `update_lead_fields` (`leadFactsNoted`), which names the facts they use. Else null or absent.
+   */
+  leads?: InboxLeadSettings | null;
   /** No later attempt follows: a failed model call after hours still gives the fixed result. */
   lastAttempt?: boolean;
   /** The model was asked about these messages before (`stayedSilent`): it is not asked again. */
@@ -275,17 +439,18 @@ export interface TurnRun {
 
 /**
  * Steps 5 and 6: what the turn does. Nothing to answer is `silent`, without a model call. Otherwise
- * one model turn with the kept tools, then the guard: `no_reply` is `silent`; `after_hours_message`
- * the after-hours message; a failed guard hands over with its codes (in `auto` mode with the
- * catalog's notice to the customer); past the daily limit `limit`, the messages left unanswered.
- * Any other failure of the model call is thrown. `leadFacts`: the tenant's leads are assessed, so
- * the turn also has the tool `update_lead_fields` (`leadFactsNoted`), which names the facts
- * `leadSettings` use.
+ * one model turn with the kept tools and the providers', then the guard: `no_reply` is `silent`;
+ * `after_hours_message` the after-hours message; a failed guard hands over with its codes (in `auto`
+ * mode with the catalog's notice to the customer), after what the turn's tools did is taken back;
+ * past the daily limit `limit`, the messages left unanswered. Any other failure of the model call, and
+ * an unexpected one of a provider's tool, is thrown. `reach`: the job's connection and the features of
+ * the runtime row the run read.
  *
  * After hours with `stay_silent` (`silent`, `handled_through_seq` left as it is) or `send_message`
  * (the after-hours message as written, `after_hours`) the model is asked only to find an emergency:
  * a `handoff_to_human` with urgency `high`. An emergency goes the way it goes in office hours;
- * without one the result is the fixed one and nothing the model wrote or called is used. The fixed
+ * without one the result is the fixed one and nothing the model wrote or called is used, so the turn
+ * gets no tool of a provider, which would act before that is known. The fixed
  * result also stands when it was asked about these messages before (`run.asked`), and when it cannot
  * be asked: past the daily limit or on a failure of the last attempt, where the messages stay
  * unanswered and `cannotAnswer` says why (the job adds the safety notice, `cannot-answer.ts`). An
@@ -298,21 +463,46 @@ export async function decideTurn(
   mode: 'draft' | 'auto',
   signal: AbortSignal,
   route: AiRoute,
-  leadFacts = false,
-  leadSettings: InboxLeadSettings = parseLeadSettings({}),
+  reach: Pick<ProvidedTurn, 'db' | 'features'>,
   run: TurnRun = {},
 ): Promise<TurnDecision> {
-  const { input, situation } = context;
+  const { input } = context;
+  const playbook = context.playbook ?? null;
+  const situation = context.situation ?? describeSituation(input);
   if (situation.purpose === 'none') return plainDecision('silent');
   const fixed = afterHoursDecision(situation);
   if (fixed && run.asked) return fixed;
 
   const actions: TurnAction[] = [];
   const noted = { value: false };
-  const tools = turnTools(
-    actions,
-    leadFacts ? { update_lead_fields: updateLeadFieldsTool(noted, leadSettings) } : {},
-  );
+  // Knowledge on (core facts in the input): the read-only `look_up_facts` of this tenant joins the
+  // tools, and what it returns is admitted by the guard. The tools of the providers come beside it.
+  const knowledge = input.coreFacts !== undefined && input.coreFacts !== null;
+  const seen: PromptFact[] = [];
+  const turn: ProvidedTurn = {
+    tenantId,
+    db: reach.db,
+    features: reach.features,
+    conversationId: context.conversationId,
+    lead: context.lead,
+    mode,
+    now: new Date(input.now),
+    onReplyRefused: [],
+    failures: [],
+  };
+  const provided = fixed ? { tools: {}, parts: [] } : await providedForTurn(turn);
+  const tools = turnTools(actions, {
+    ...provided.tools,
+    ...(knowledge
+      ? { [LOOK_UP_FACTS]: lookUpFactsTool(tenantId, seen, LOOK_UP_FACTS_OPTIONS) }
+      : {}),
+    ...(run.leads ? { update_lead_fields: updateLeadFieldsTool(noted, run.leads) } : {}),
+  });
+  // A turn that can act for the lead hears only who is proven. Everything that waits is proven then
+  // (`leadIsTheirs`), so no emergency is kept from it: a mail that proves nobody gets a turn without
+  // these tools, which is told all of it.
+  const told =
+    Object.keys(provided.tools).length > 0 ? { ...input, ...context.toldWithTools } : input;
   // Every call that names an emergency is seen here, also a second one, which `actions` leaves out.
   const urgent = { value: false };
   const handoffTool = tools.handoff_to_human;
@@ -332,7 +522,8 @@ export async function decideTurn(
   let promptVersion: string | null = null;
   let result: Awaited<ReturnType<typeof inboxModelTurn>>;
   try {
-    const prompt = buildTurnPrompt(input, { situation });
+    // The prompt says what the providers that gave tools ask it to; its version names those parts.
+    const prompt = buildTurnPrompt(told, { situation, playbook, parts: provided.parts });
     promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
     result = await inboxModelTurn({
       tenantId,
@@ -380,18 +571,27 @@ export async function decideTurn(
   };
 
   const guard = guardReply(result.text, {
-    input,
+    input: told,
     situation,
+    parts: provided.parts,
     leadKeys: context.leadKeys,
+    playbook,
     emergency,
+    ...(knowledge ? { facts: seen } : {}),
   });
   const handoff = emergency || actions.some((a) => a.type === 'handoff_to_human');
   const end = actions.find((a) => a.type === 'end_conversation');
   const stop = end?.type === 'end_conversation' && end.disposition === 'stop_replying';
 
   if (!guard.ok) {
-    return handOverWithNotice(mode, { ...spent, codes: guardCodesOnly(guard.codes) });
+    const said: string[] = [];
+    for (const takeBack of turn.onReplyRefused) {
+      const what = await takeBack();
+      if (what !== null) said.push(what);
+    }
+    return handOverWithNotice(mode, { ...spent, codes: guardCodesOnly(guard.codes) }, said);
   }
+  if (turn.failures.length > 0) throw turn.failures[0];
   let text: string | null = null;
   let outcome: TurnOutcome;
   if (guard.reply.kind === 'messages') {

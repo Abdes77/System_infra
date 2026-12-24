@@ -1,4 +1,4 @@
-# TINB4S11 · Documents: architecture, how-to, runbook, report, deferred screens, third-party rows, reuse lines
+# TINB4S11 · Documents: architecture, how-to, runbook, report, open screens, third-party rows, reuse lines
 
 **If you review this step: do not open `autobuild/reports/TINB4S11.md` until you have written down your own findings. Read this brief and the diff first, each with a command of its own.**
 
@@ -14,13 +14,14 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   keys and `source = 'conversation'` keys, `resolveLead` using channel keys only, a typed key against a
   proven one as TINB2's part "Who a lead joins, and what reaches across it" says, suggestions once
   per pair and reason; the scope of the AI and how a member's merge widens it,
-  `tenant.inbox_identity_confirmations`; whose words an assessment reads); merging (`startMerge`, `mergeLeads`, its steps and cursor, the job
-  `inbox.leads.merge`, automatic only on channel-proven keys and never for won or lost, the sweeper);
+  `tenant.inbox_identity_confirmations`; whose words an assessment reads, and what an email's sender proves); merging (`startMerge`, `mergeLeads`, its steps and cursor, the job
+  `inbox.leads.merge`, automatic only on channel-proven keys and never for won or lost, the sweeper, and the bookings of the merged lead, which
+  move under the booking lock, so that a kept lead may hold two and books no third);
   the assessment (pure rules of `inbox/leads/assess/*`, the extraction through `inboxModelTurn` with
   the forced tool `record_lead_facts` over the last 200 messages, quotes verified, no lead field
   sent to the model, the `update_lead_fields` hook); the job `inbox.leads.assess` (the 60 s fold,
   ids first, member edits from record history against `written_values`, won/lost/merged untouched,
-  the `inbox_ai_turns` row); tables `3630`, `3631` and `3632`; the nine procedures in one table (feature,
+  the `inbox_ai_turns` row); migrations `3630` to `3635`; the notices to staff (`inbox.unanswered`, the caps, a marked message); the nine procedures in one table (feature,
   grant, effect, input → output; the section 10 rows exist since TINB4S08, so this section adds
   prose); and what main had that was reused instead of ported (the `docs/DECISIONS.md` lines that
   start `- TINB4 (`).
@@ -38,14 +39,16 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   too, with the rows of `tenant.inbox_identity_confirmations`; and one under "## Restore one tenant to a past moment": a restore to a time before a merge brings
   both leads back unmerged with their suggestion (both tables are `restore`), and the next run of
   `inbox.leads.merge` or a member merges them again.
-- `docs/BUILD_REPORT.md`: "## Final build, track TINB4": what was built; what main already had and
+- `docs/BUILD_REPORT.md`: "## Final build, track TINB4" (as the last such section): what was built; what main already had and
   was reused instead of ported (each DECISIONS line); the KPI readings of TINB4S10; what is not
   verified (no live model call: no Anthropic key in the build); the reviews done on Opus with Fable
   owed. The row for the suite `kpi:ai` in the report's suite table came with TINB2: add no second one.
-- `autobuild/UI_DEFERRED.md` (this brief names it): a subsection "### Track TINB4 (lead matching and
-  qualification), added by TINB4S11" under "Screens deferred until the owner's mockups", with the
-  rows of "Screens for later" of `autobuild/SPEC.md` as they stand there, and any `UI_DEFERRED:`
-  line of the step reports.
+- `docs/BUILD_REPORT.md`, in the same part: a subsection "### Screens still open". No new row goes into `autobuild/UI_DEFERRED.md` (builder rule 16 of
+  `autobuild/RULES.md` since 23 December 2026); main's tracks list the screens they left out in their own part of this report. Say first that the three
+  screens of this track are built in a second run of TINB4, once TUI01 (the shared shell) and TUI17 (the inbox) are in main: the assessment panel with 'Assess now',
+  possible duplicates with the merge dialog, and the lead qualification settings. Then a table with the columns Step, What the screen must do, API procedures: the
+  rows of "Screens for later" of `autobuild/SPEC.md` as they stand there, and every `UI_DEFERRED:` line of the step reports (TINB4S08, S08b, and any of S08c, S08d,
+  S09, S10 and the two merge reports), none left out or shortened.
 - `THIRD_PARTY.md`: complete; one row per ported file (`inbox/leads/contract.ts`, `assess/*.ts`,
   `fields.ts`, `settings.ts`, `write.ts`, `job.ts` and the ported tests and labelled
   conversations), no empty cell; every file under `packages/server/src/inbox/leads/` and
@@ -63,16 +66,16 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 - `autobuild/SPEC.md` "Screens for later", QINB.71; `docs/DECISIONS.md` lines starting `- TINB4`
 - `autobuild/reports/TINB4S*.md` (their `Deviations:`, `Skipped:`, `UI_DEFERRED:` lines), `autobuild/reports/TINB4S10.md` (readings)
 - `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings (`grep -n '^## '`) and the TINB3 sections as the model (`## AI replies and takeover in the inbox (track TINB3)`, `## Final build, track TINB3`)
-- `autobuild/UI_DEFERRED.md` lines 256-264 (TINB3's subsection)
+- `docs/BUILD_REPORT.md`, "### Screens left out" of the part of track T12E (how main lists open screens); `autobuild/RULES.md`, builder rule 16
 
 ## Owns
 
-- Added lines in `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `autobuild/UI_DEFERRED.md`, `THIRD_PARTY.md`
+- Added lines in `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`, `docs/DECISIONS.md`, `THIRD_PARTY.md`
 
 ## Do not change
 
 - Code, tests, tools (`packages/**`, `apps/**`, `tools/**`, `templates/**`, `e2e/**`); every frozen
-  file; `docs/HUMAN_TODO.md` (nothing to add: no live check in this track).
+  file; `autobuild/UI_DEFERRED.md`; `docs/HUMAN_TODO.md` (nothing to add: no live check in this track).
 
 ## Interfaces
 
@@ -83,7 +86,7 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 
 - a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line)
 - `grep -q '^## Bind the assessment map' docs/HOWTO.md && grep -q '^## Final build, track TINB4' docs/BUILD_REPORT.md && grep -q '^## Inbox leads: an interrupted merge' docs/RUNBOOK.md` succeeds
-- `grep -q 'inbox.leads.assess' docs/ARCHITECTURE.md && grep -q 'inbox.leads.suggestions.list' autobuild/UI_DEFERRED.md && grep -q 'inbox.settings.bindLeads' autobuild/UI_DEFERRED.md` succeeds
+- `grep -q 'inbox.leads.assess' docs/ARCHITECTURE.md` succeeds, and the subsection "### Screens still open" of the part "## Final build, track TINB4" of `docs/BUILD_REPORT.md` names `inbox.leads.suggestions.list` and `inbox.settings.bindLeads` (the step's check reads only that subsection)
 - every file under `packages/server/{src,test}/inbox/leads/` whose header names the source has its `THIRD_PARTY.md` row, and there are at least 10 (the step's check loops over them)
 - `test $(grep -c '^- TINB4.*reuse existing .* instead of port' docs/DECISIONS.md) -ge 18` succeeds
 - `node tools/checks/report.mjs --extras`, `node tools/checks/owner-docs.mjs`, `node tools/checks/findings.mjs --report` and `pnpm check:licences` exit 0

@@ -16,8 +16,10 @@ export {
   type NumberPattern,
   PATTERN_DIGITS_DEFAULT,
   PATTERN_MAX,
+  type PatternEntity,
   type PatternPart,
   parsePattern,
+  patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
@@ -31,6 +33,12 @@ export {
   fileForDownload,
   type HeldFile,
 } from './store/attachments.ts';
+export {
+  type AuditDetailInput,
+  auditDetailsFor,
+  EVERY_TYPE,
+  RECORD_AUDIT_KIND,
+} from './store/audit-detail.ts';
 export {
   applyDefaults,
   type ComputeContext,
@@ -84,6 +92,7 @@ export {
   backfillVersionsFromAudit,
   commandIdOf,
   hasAuditAfter,
+  typesWrittenByOthers,
   versionActorOf,
 } from './store/history.ts';
 export { createRecordStore } from './store/index.ts';

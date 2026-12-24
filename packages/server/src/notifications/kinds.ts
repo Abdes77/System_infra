@@ -3,6 +3,8 @@
 // of its texts (`notifications/locales/<lang>.json`). Preferences are rows (`prefs.ts`). A kind
 // is defined once, when its module loads; a key defined twice throws there.
 import type { FeatureKey } from '@erp/config';
+import type { RecordStore } from '@erp/records';
+import { meetingForMember } from '../inbox/ai/reply/meeting.ts';
 
 /** The email channel: none, one email per notification, or the daily digest. */
 export type EmailChannel = 'off' | 'instant' | 'digest';
@@ -39,6 +41,11 @@ export interface NotificationKindDef {
   bodyKey?: string;
   /** The body's catalog key for a stored `subject`, when the text depends on it; else `bodyKey`. */
   bodyKeyOf?: (subject: unknown) => string | undefined;
+  /**
+   * A sentence after the body about what the subject names, made when the notification is read,
+   * through the reader's `store`; null for none. Never asked for a record the reader may not read.
+   */
+  bodyDetail?: (subject: unknown, tenantId: string, store: RecordStore) => Promise<string | null>;
   /** True when a caller may store author text (`text`) with the notification (part 8). */
   authorText?: boolean;
   /** The kind's own link, or null; the client builds a record link itself. */
@@ -183,7 +190,11 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
  * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
  * failed guard, the reply limit, a last failure that was not the model's). For the
  * conversation's assignee when they may read it now, else the members with the update right on
- * conversations who may read it. The record is the conversation; the subject holds its id only.
+ * conversations who may read it. The record is the conversation; the subject holds its id, and the
+ * id of a live booking the AI made for the lead when the handover told the customer nothing
+ * (TSCH2S06b): the body names that meeting as the reader's own store gives it. Raised too for a
+ * conversation the AI leaves alone because a forged message waits in it (bundle 4; `subject.cause`
+ * `marked`), which counts under the cap of `inbox.unanswered` below.
  */
 export const INBOX_HANDOFF = defineNotificationKind({
   key: 'inbox.handoff',
@@ -191,6 +202,7 @@ export const INBOX_HANDOFF = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: true },
   titleKey: 'inbox.handoff.title',
   bodyKey: 'inbox.handoff.body',
+  bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
 });
 
 const UNANSWERED_CAUSES = ['limit', 'unreachable', 'opted_out', 'more', 'more_messages'];
@@ -206,7 +218,8 @@ const unansweredCause = (subject: unknown): string | undefined => {
  * up, the AI could not be reached to the reply job's last attempt, or the writer opted out of the
  * AI's answers. Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
  * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
- * conversation; the subject holds its id and the cause's code only.
+ * conversation; the subject holds its id, the cause's code and, as that of `inbox.handoff`, the id of
+ * the lead's live booking.
  *
  * Of website chats only the first few an hour are told one by one (TINB4S08b). The cause `more` stands
  * for the others: one notice per recipient and hour, about no record, whose `count` is brought up to
@@ -227,6 +240,7 @@ export const INBOX_UNANSWERED = defineNotificationKind({
     const cause = unansweredCause(subject);
     return cause === undefined ? undefined : `inbox.unanswered.body.${cause}`;
   },
+  bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
 });
 
 // The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,

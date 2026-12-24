@@ -18,6 +18,12 @@ export interface BuilderContextValue {
   /** The page open in the page editor and the preview. */
   pageId: string | null;
   setPageId(id: string | null): void;
+  /**
+   * The block type chosen last in "Add block" ('' for none). Kept here because the page editor is
+   * unmounted by every change of the section, the preview and the visual mode.
+   */
+  newBlockType: string;
+  setNewBlockType(type: string): void;
   /** The start of the key of an object the editor adds (`DraftSource.keyPrefix`). */
   keyPrefix?: string | undefined;
 }

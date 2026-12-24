@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-18T19:16:25Z",
+  "runner": "016VpDmmLwnyxet4GLjQL6Qy",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TKNW2S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:24:00Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TKNW2S02": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "K4_STEP=TKNW2S02 pnpm kpi:k4 --gate"
+      ],
+      "done_at": "2026-12-22T23:19:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNW2S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:06:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNW2S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:54:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNW2S05b": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live playbooks",
+          "missing": [
+            "ANTHROPIC_API_KEY",
+            "AI_MODEL"
+          ]
+        }
+      ],
+      "done_at": "2026-12-23T01:41:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNW2S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:31:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNW2S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:27:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNW2S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:58:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TKNW2S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:53:23Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TKNW2S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:34:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TKNW2S01",
+    "TKNW2S02",
+    "TKNW2S03",
+    "TKNW2S05",
+    "TKNW2S05b",
+    "TKNW2S06",
+    "TKNW2S07",
+    "TKNW2S08",
+    "TKNW2S09",
+    "TKNW2S10"
+  ],
+  "watchdog": "trig_01U4ZANtSyLv8fm8eRFse9CS",
+  "runner_started_at": "2026-12-18T19:16:30Z",
+  "finished_at": "2026-12-23T12:34:42Z"
+}

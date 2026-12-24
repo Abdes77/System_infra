@@ -45,7 +45,7 @@ import {
   SAFETY_NOTICE,
   withNotice,
 } from './cannot-answer.ts';
-import type { ReplyClaim } from './claim.ts';
+import { markedOnly, type ReplyClaim } from './claim.ts';
 import { plainDecision, type TurnDecision } from './generate.ts';
 import {
   type HandoffNotice,
@@ -513,8 +513,9 @@ export async function turnOutcome(db: JobContext['db'], turnId: string): Promise
 
 /**
  * Staff are told, in a change of its own, that a message stands unanswered which no turn answers:
- * the writer opted out, before the turn or during it. Nothing is written when they were told within
- * the hour, or when the lead is held (a person has it, or was told by the AI's handover).
+ * the writer opted out, before the turn or during it, or a marked message waits beside it. Nothing is
+ * written when they were told within the hour, when the lead is held (a person has it, or was told by
+ * the AI's handover), or when a member answered the marked message meanwhile.
  */
 export async function tellUnanswered(
   ctx: { db: JobContext['db']; actor: Actor },
@@ -524,7 +525,9 @@ export async function tellUnanswered(
 ): Promise<void> {
   if (!notice || notice.userIds.length === 0) return;
   await tellStaff(ctx, conversationId, cause, {
-    told: (tx) => staffTold(tx, conversationId, cause),
+    told: async (tx) =>
+      (cause === 'marked' && !(await markedOnly(tx, conversationId))) ||
+      (await staffTold(tx, conversationId, cause)),
     tell: (tx) => notifyUnanswered(tx, notice, conversationId, cause),
   });
 }

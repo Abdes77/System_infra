@@ -159,8 +159,9 @@ const price = z.strictObject({
 
 /**
  * The trade playbook of the prompt (new here; the source kept the trade on the business's
- * segment and the choice in `pricing.use_playbook_ranges`). `trade` names a built-in playbook
- * ("roofing", "hvac", ...); empty or unknown: the general one. `usePriceNorms`: the playbook's
+ * segment and the choice in `pricing.use_playbook_ranges`). `trade` names the published
+ * playbook with `knowledge.playbooks` on, else a built-in one ("roofing", "hvac", ...); empty or
+ * unknown: the general one. `usePriceNorms`: the playbook's
  * typical price ranges may reach the customer, as general figures (off: the model never sees them).
  */
 const playbook = z.strictObject({

@@ -33,6 +33,27 @@ export function casesOf(report) {
   return { cases, failedFiles };
 }
 
+/**
+ * What failed, one text per failed case (file, title and the start of its error) and per file that
+ * failed to run. `runSuite` removes the report, so without this a case that fails now and then
+ * leaves only a count behind and nobody can name it.
+ */
+export function failuresOf(report) {
+  const start = (text) =>
+    String(text ?? '')
+      .trim()
+      .slice(0, 1200);
+  const out = [];
+  for (const file of report.testResults ?? []) {
+    const failed = (file.assertionResults ?? []).filter((a) => a.status === 'failed');
+    for (const a of failed) out.push(`${file.name}: ${a.title}\n${start(a.failureMessages?.[0])}`);
+    if (file.status === 'failed' && failed.length === 0) {
+      out.push(`${file.name}: the file failed to run\n${start(file.message)}`);
+    }
+  }
+  return out;
+}
+
 /** One line per failed case, its title and the first line of its failure: a red reading names it. */
 export function failedLines(report) {
   return (report.testResults ?? []).flatMap((file) =>
@@ -42,12 +63,16 @@ export function failedLines(report) {
   );
 }
 
-/** Runs the suite through `pnpm test:contract` with the JSON reporter and extra environment. */
+/** The Vitest configuration of the suite's runs: one process per worker, fresh modules per file. */
+export const K1_CONFIG = 'tools/kpi/k1.vitest.config.ts';
+
+/** Runs the suite, contract tests included, with the JSON reporter and extra environment. */
 const spawnSuite = (env) => (paths, outFile) => {
-  spawnSync('pnpm', ['test:contract', ...paths, '--reporter=json', `--outputFile=${outFile}`], {
+  const args = ['exec', 'vitest', 'run', `--config=${K1_CONFIG}`, ...paths];
+  spawnSync('pnpm', [...args, '--reporter=json', `--outputFile=${outFile}`], {
     cwd: repoRoot,
     stdio: ['ignore', 'inherit', 'inherit'],
-    env: { ...process.env, ...env },
+    env: { ...process.env, ERP_CONTRACT: '1', ...env },
   });
 };
 
@@ -57,12 +82,12 @@ const spawnSuite = (env) => (paths, outFile) => {
  * for the tests: it receives the paths and the report file to write.
  */
 export function isolationRun(env = {}, exec = spawnSuite(env)) {
-  const seen = { cases: [], failedFiles: [] };
+  const seen = { cases: [], failedFiles: [], failures: [] };
   const run = (paths, outFile) => {
     exec(paths, outFile);
     if (existsSync(outFile)) {
       const report = JSON.parse(readFileSync(outFile, 'utf8'));
-      Object.assign(seen, casesOf(report));
+      Object.assign(seen, casesOf(report), { failures: failuresOf(report) });
       for (const line of failedLines(report)) console.error(`K1 failed case: ${line}`);
     }
   };
@@ -83,11 +108,12 @@ const ENTRY_MISSING = /\bhas an entry in\b/;
 const RAN = new Set(['passed', 'failed']);
 
 /**
- * Which of the expected tables, procedures and jobs have at least one case; for a job, one that
- * ran (a failed one makes the reading red by itself).
+ * Which of the expected tables, procedures and jobs have at least one case that ran (a failed one
+ * makes the reading red by itself; a skipped one covers nothing).
  */
 export function coverageOf(cases, { tables, procedures, jobs = [] }) {
-  const has = (prefix, name) => cases.some((c) => c.title.startsWith(`${prefix} ${name}:`));
+  const has = (prefix, name) =>
+    cases.some((c) => c.title.startsWith(`${prefix} ${name}:`) && RAN.has(c.status));
   const hasJob = (name) =>
     cases.some(
       (c) =>
@@ -160,9 +186,15 @@ export function k1Reading(summary, seen, expected) {
   };
 }
 
-export async function measureK1({ exec, expected } = {}) {
+export async function measureK1({ exec, expected, log = console.error } = {}) {
   const { run, seen } = isolationRun({}, exec);
-  const summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
+  let summary;
+  try {
+    summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
+  } finally {
+    // also when no reading can be taken: too few cases may mean files that failed to load
+    for (const failure of seen.failures) log(`K1 failed: ${failure}`);
+  }
   return k1Reading(summary, seen, expected ?? (await expectedCoverage()));
 }
 

@@ -1397,7 +1397,7 @@
         },
         "node -e \"const fs=require('fs'),[id,re,n]=process.argv.slice(1),v='.tmp/tinb4-verify-'+id+'.json',p=fs.existsSync(v)?v:'.tmp/tinb4-own.json',r=JSON.parse(fs.readFileSync(p,'utf8')),x=new RegExp(re);const f=r.testResults.filter(t=>x.test(t.name)),s=f.reduce((a,t)=>a+Math.max(0,t.endTime-t.startTime),0)/1000;console.log(p+': success '+r.success+', '+f.length+' of '+n+' files, '+s.toFixed(1)+' s (at most 20)');process.exit(r.success===true&&f.length===Number(n)&&s<=20?0:1)\" TINB4S08d '(packages/server/test/inbox/leads/unconfirmed-facts\\.test\\.ts)$' 1",
         {
-          "cmd": "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/inbox packages/server/test/notifications",
+          "cmd": "pnpm test packages/server/test/inbox/leads packages/server/test/inbox/binding.test.ts packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/api-contract/test packages/server/test/billing-stage/matrix.test.ts packages/server/test/limits/quota.test.ts packages/server/test/request-path/request-path.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/inbox packages/server/test/notifications packages/server/test/schedule",
           "timeout_s": 1800
         },
         {
@@ -1464,7 +1464,10 @@
         "packages/server/test/procedures/inbox-channels-2.test.ts",
         "packages/server/test/inbox/ai/emergency.test.ts",
         "packages/server/test/inbox/leads/decision-maker.test.ts",
-        "packages/server/test/inbox/ai/cannot-answer.test.ts"
+        "packages/server/test/inbox/ai/cannot-answer.test.ts",
+        "packages/server/test/schedule",
+        "packages/server/test/inbox/marked-notice.test.ts",
+        "packages/server/test/inbox/leads/merge-bookings.test.ts"
       ]
     },
     {
@@ -1483,10 +1486,10 @@
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/server/test/ai packages/permissions/test/matrix/part-36.test.ts packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts",
+          "cmd": "pnpm test packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/server/test/ai packages/permissions/test/matrix/part-36.test.ts packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts packages/server/test/schedule packages/server/test/isolation/schedule.test.ts",
           "timeout_s": 1800
         },
-        "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 15",
+        "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 16",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1572,7 +1575,10 @@
         "packages/server/test/inbox/ai/cannot-answer.test.ts",
         "packages/server/test/inbox/notice-cap.test.ts",
         "packages/server/test/inbox/leads/people-key.test.ts",
-        "packages/server/test/inbox/leads/forged-sender.test.ts"
+        "packages/server/test/inbox/leads/forged-sender.test.ts",
+        "packages/server/test/schedule",
+        "packages/server/test/inbox/marked-notice.test.ts",
+        "packages/server/test/inbox/leads/merge-bookings.test.ts"
       ]
     },
     {
@@ -1617,7 +1623,7 @@
           "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/write.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/merge.test.ts && INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-channels.test.ts",
           "timeout_s": 3600
         },
-        "test -z \"$(git diff --stat origin/main -- e2e)\"",
+        "test -z \"$(git diff --stat $(git merge-base origin/main HEAD) -- e2e)\"",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/findings.mjs --schema",
         "for i in 01 03 04 06 06b 06c 06d 07a 07b 08 08b 08c 08d 09; do test -s autobuild/reports/TINB4S$i.review.md || { echo \"missing review of TINB4S$i\"; exit 1; }; done",
@@ -1670,7 +1676,7 @@
     },
     {
       "id": "TINB4S11",
-      "title": "Documents: architecture, how-to, runbook, report, deferred screens, third-party rows, reuse lines",
+      "title": "Documents: architecture, how-to, runbook, report, open screens, third-party rows, reuse lines",
       "milestone": "M5",
       "kind": "accept",
       "model": "sonnet",
@@ -1688,7 +1694,7 @@
           "timeout_s": 900
         },
         "grep -q '^## Bind the assessment map' docs/HOWTO.md && grep -q '^## Final build, track TINB4' docs/BUILD_REPORT.md && grep -q '^## Inbox leads: an interrupted merge' docs/RUNBOOK.md",
-        "grep -q 'inbox.leads.assess' docs/ARCHITECTURE.md && grep -q 'inbox.leads.suggestions.list' autobuild/UI_DEFERRED.md && grep -q 'inbox.settings.bindLeads' autobuild/UI_DEFERRED.md",
+        "grep -q 'inbox.leads.assess' docs/ARCHITECTURE.md && mkdir -p .tmp && awk '/^## /{p=($0 ~ /^## Final build, track TINB4/)} /^###? /{q=(p && $0 ~ /^### Screens still open/)} q' docs/BUILD_REPORT.md > .tmp/tinb4-screens.md && grep -qF 'inbox.leads.suggestions.list' .tmp/tinb4-screens.md && grep -qF 'inbox.settings.bindLeads' .tmp/tinb4-screens.md",
         "n=0; for f in $(grep -rlE 'Abdes77/customer-support|owner.s (own )?repository' packages/server/src/inbox/leads packages/server/test/inbox/leads); do n=$((n+1)); grep -qF \"$f\" THIRD_PARTY.md || { echo \"no THIRD_PARTY row for $f\"; exit 1; }; done; test $n -ge 10 || { echo \"only $n ported files found\"; exit 1; }",
         "test $(grep -c '^- TINB4.*reuse existing .* instead of port' docs/DECISIONS.md) -ge 18",
         "node tools/checks/report.mjs --extras",
@@ -1742,7 +1748,8 @@
         "apps",
         "tools",
         "templates",
-        "docs/HUMAN_TODO.md"
+        "docs/HUMAN_TODO.md",
+        "autobuild/UI_DEFERRED.md"
       ]
     }
   ]

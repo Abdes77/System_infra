@@ -24,6 +24,17 @@ function portalUserRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
 }
 
+/** A new, already expired AI conversation of `tenantId` (an unclosed one of a random user). */
+function aiConversationRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    tenant_id: tenantId,
+    id: newId(),
+    user_id: newId(),
+    access_digest: createHash('sha256').update(newId()).digest('hex'),
+    expires_at: '2020-01-01T00:00:00Z',
+  };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -164,6 +175,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   integration_oauth: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
   }),
+  api_keys: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Test key',
+      role_id: newId(),
+      secret_hash: createHash('sha256').update(newId()).digest('hex'),
+      last4: 'a1b2',
+      created_by: newId(),
+    },
+  }),
   connector_calls: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -243,6 +265,27 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   workflow_usage: (tenantId) => ({ row: { tenant_id: tenantId, day: '2026-12-10' } }),
+  webhook_endpoints: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Test endpoint',
+      url: 'https://hooks.example.com/in',
+      host: 'hooks.example.com',
+      events: ['record.created'],
+      role_id: newId(),
+      secret_box: { v: 1 },
+    },
+  }),
+  webhook_deliveries: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      endpoint_id: newId(),
+      event_id: newId(),
+      topic: 'record.created',
+    },
+  }),
   imports: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -256,6 +299,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   import_chunks: (tenantId) => ({
     row: { tenant_id: tenantId, import_id: newId(), seq: 0, first_row: 0, lines: [] },
+  }),
+  import_schedules: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Nightly import',
+      connection_id: newId(),
+      connection_pin: createHash('sha256').update(newId()).digest('hex'),
+      operation: 'request',
+      rows: { format: 'json', pointer: '' },
+      mapping: [{ from: 'name', fieldId: newId() }],
+      type_id: newId(),
+      schedule: { every: 'day', hour: 8, minute: 0, timeZone: 'UTC' },
+      owner_user_id: newId(),
+    },
   }),
   org_units: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
@@ -311,6 +369,14 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  country_pack_entities: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      legal_entity_id: newId(),
+      pack_id: 'xa',
+      pack_version: '2026-01-01',
+    },
+  }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
@@ -438,7 +504,79 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       absolute_hours: 2160,
     },
   }),
+  // The network allow-list (T12FS01, tenant migration 1215): one row per tenant.
+  network_policy: (tenantId) => ({
+    row: { tenant_id: tenantId, cidrs: ['203.0.113.0/24', '2001:db8::/32'] },
+  }),
+  // T13D (migration 1320): the conversation is already expired (`expires_at` in the past), so the
+  // daily job's case finds one in each other tenant that one tenant's run must not touch.
+  ai_conversations: (tenantId) => ({ row: aiConversationRow(tenantId) }),
+  ai_messages: (tenantId) => {
+    const conversation = aiConversationRow(tenantId);
+    return {
+      parents: [{ table: 'ai_conversations', row: conversation }],
+      row: {
+        tenant_id: tenantId,
+        conversation_id: conversation.id,
+        seq: 1,
+        id: newId(),
+        role: 'user',
+        parts: [{ type: 'text', text: 'How many open orders?' }],
+      },
+    };
+  },
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
+  // Sign-in by company (T12E, tenant migration 1210): the connection, link and replay rows and
+  // the directory feed. No foreign keys, so no parents.
+  sso_domains: (tenantId) => ({
+    row: { tenant_id: tenantId, domain: `d${newId()}.example.test`, token: 'k1' },
+  }),
+  sso_connections: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), protocol: 'oidc', name: 'Company' },
+  }),
+  sso_identities: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      connection_id: newId(),
+      subject: `s-${newId()}`,
+      user_id: newId(),
+      email: 'person@example.test',
+    },
+  }),
+  sso_link_codes: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      connection_id: newId(),
+      subject: 's',
+      user_id: newId(),
+      code_hash: 'h',
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  sso_replay: (tenantId) => ({
+    row: { tenant_id: tenantId, assertion_id: `a-${newId()}`, expires_at: '2030-01-01T00:00:00Z' },
+  }),
+  scim_tokens: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), name: 'Feed', token_hash: `h-${newId()}` },
+  }),
+  directory_users: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), user_id: newId(), user_name: 'person@example.test' },
+  }),
+  directory_groups: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), display_name: 'Everyone' },
+  }),
+  directory_group_members: (tenantId) => ({
+    row: { tenant_id: tenantId, group_id: newId(), directory_user_id: newId() },
+  }),
+  directory_group_map: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      group_id: newId(),
+      target_kind: 'role',
+      target_id: newId(),
+    },
+  }),
   computed_fields: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -624,6 +762,18 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  schedule_calendars: (tenantId) => ({
+    row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },
+  }),
+  schedule_offers: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      caller_kind: 'inbox_lead',
+      caller_key: newId(),
+      slot_id: '2030-01-07T09:00Z',
+      expires_at: '2030-01-08T09:00:00Z',
+    },
+  }),
   // Knowledge base (TKNW, migrations 3700 to 3702).
   knowledge_sources: (tenantId) => {
     const id = newId();
@@ -657,6 +807,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // Playbook overrides (TKNW2, migration 3710). One row per section: the factory's is `commonJobs`.
+  knowledge_playbook_overrides: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      section: 'commonJobs',
+      content: ['Boiler service'],
+      base_version: 1,
+    },
+  }),
   // Customer portal (T20A, migration 2000). Codes and sessions name their portal user.
   portal_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
   portal_users: (tenantId) => ({ row: portalUserRow(tenantId) }),
@@ -700,6 +859,28 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // Part 33 (migration 3301): a placement as an app role may insert it (`flagged`, no table), a
+  // column row `requested`, and a noted id with its whole key (`seq` far above the identity).
+  record_type_placements: (tenantId) => ({
+    row: { tenant_id: tenantId, type_id: newId(), state: 'flagged' },
+  }),
+  record_type_columns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      field_id: newId(),
+      kind: 'text',
+      state: 'requested',
+    },
+  }),
+  record_type_move_dirty: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      seq: 1_000_000_000_000 + Math.floor(Math.random() * 1_000_000_000_000),
+      type_id: newId(),
+      id: newId(),
+    },
+  }),
   script_invocations: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -737,6 +918,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       seq: 0,
       columns: ['tenant_id', 'id', 'type_id'],
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
+    },
+  }),
+  // A file given to the assistant (TAS9, migration 4630), not read yet.
+  assistant_files: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      file_id: newId(),
+      user_id: newId(),
+      kind: 'document',
+      expires_at: '2030-01-01T00:00:00Z',
     },
   }),
 };

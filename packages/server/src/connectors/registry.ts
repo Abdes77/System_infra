@@ -56,7 +56,14 @@ export interface ConnectorOperation {
     conn: ConnectionView,
     input: JsonObject,
   ): EgressRequest & { policy?: Partial<EgressPolicy> };
+  /** Throws `ConnectorInputError` for an answer it refuses: `callConnector` says `invalid_answer`. */
   read(res: EgressResponse, declared?: DeclaredOutput[]): Record<string, Json>;
+  /**
+   * Whether the operation with this input may be called to read rows (a data source, a scheduled
+   * import). Absent means no: a page view or a nightly job must never send a message or cancel a
+   * meeting. Not shown by `connections.types`.
+   */
+  rows?: (input: JsonObject) => boolean;
   /**
    * For an answer of status 400 or more: a small JSON detail of the outside system's error (for
    * the Graph API its `code`, `error_subcode` and `type`), or null. `callConnector` cleans it like

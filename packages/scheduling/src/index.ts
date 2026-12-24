@@ -7,6 +7,21 @@ export {
   type Interval,
   overlaps,
 } from './busy.ts';
+export {
+  type GoogleDateOrTime,
+  type GoogleEvent,
+  googleEventId,
+  isGoogleBookingEvent,
+  normalizeGoogleEvent,
+} from './calendars/google.ts';
+export {
+  allDayDate,
+  type GraphDateTime,
+  type GraphEvent,
+  normalizeGraphEvent,
+  statusOf as graphStatusOf,
+  utcInstant,
+} from './calendars/microsoft.ts';
 export { type HoursValues, hoursOn, type SpecialDay, usFederalHolidays } from './hours.ts';
 export { type Preference, parsePreference, type SlotMoment } from './preference.ts';
 export {
@@ -31,6 +46,7 @@ export {
   searchWindow,
   slotIdOf,
 } from './slots.ts';
+export { inertLine, plainLine } from './text.ts';
 export {
   addDays,
   clock,

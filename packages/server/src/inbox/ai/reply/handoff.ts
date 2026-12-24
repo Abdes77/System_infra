@@ -4,6 +4,8 @@
 // `commit.ts`). When the model could not answer, or the writer opted out of the AI's answers, the
 // same people get `inbox.unanswered` instead (TINB4S06d), which says why: at most once an hour per
 // conversation and cause.
+// The same holds for a conversation in which a message marked `automated` waits (bundle 4: a forged
+// sender), whose notice (cause `marked`) is `inbox.handoff`: the AI leaves the whole conversation to them.
 //
 // Anyone may open a website chat, any number of them, so of the chats of `UNPROVEN_KEY_CHANNELS` at
 // most `CHAT_NOTICES_PER_HOUR` such notices are raised per tenant in any hour (TINB4S08b). Anyone may
@@ -11,16 +13,20 @@
 // their own, `MESSAGE_NOTICES_PER_HOUR` (TINB4S08c): neither uses up the other's (`NOTICE_CAPS`). What a
 // cap holds back is not lost: the recipients get one closing notice of that cap (`more`) that says how
 // many conversations wait, brought up to date for an hour, and each one held back stays a row with no
-// channel on, which is what is counted. The caps never touches `inbox.handoff`, which is also how staff hear at once
-// of an emergency the model named before its call broke off (`tellEmergency` of `commit.ts`). Past the
-// daily limit no model runs, so nothing can tell an emergency among those held back: the closing
-// notice and the writer's safety notice cover them.
+// channel on, which is what is counted. The caps never touch the `inbox.handoff` of a
+// handover, which is also how staff hear at once of an emergency the model named before its call broke
+// off (`tellEmergency` of `commit.ts`). Past the daily limit no model runs, so nothing can tell an
+// emergency among those held back: the closing notice and the writer's safety notice cover them.
+// The notice of cause `marked` counts under its cap and is held back past it: a forged From costs its
+// sender nothing and may name anybody, so without the cap one flood of them would be one email to staff
+// each; no model reads such a mail either, so nothing is held back that is known to be an emergency.
 //
 // The recipients are worked out with no transaction open, before the change that notifies: the
 // conversation's assignee when they may read it now (`recipientAccess`: a member of the tenant now,
 // their own store answers the conversation); else the members with the update right on the
 // conversation type (their policy) whose own store answers the conversation, at most
-// `MAX_RECIPIENTS`. The notification holds the conversation's id only.
+// `MAX_RECIPIENTS`. The notification holds the conversation's id only, and the id of the lead's live
+// booking when the customer was told nothing of it (TSCH2S06b, `meeting.ts`).
 import type { TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { listTenantMembers } from '../../../auth/members.ts';
@@ -35,7 +41,13 @@ import type { CannotAnswerCause } from './cannot-answer.ts';
 export interface HandoffNotice {
   typeId: string;
   userIds: string[];
+  /** The lead's live booking the members are told of; absent when there is none to tell. */
+  bookingId?: string;
 }
+
+/** What a notification says of `notice`'s live booking. */
+const bookingOf = ({ bookingId }: HandoffNotice): { bookingId?: string } =>
+  bookingId === undefined ? {} : { bookingId };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -105,7 +117,11 @@ export async function notifyHandoff(
     userIds: notice.userIds,
     typeId: notice.typeId,
     recordId: conversationId,
-    subject: { conversationId, ...(emergencySeq === null ? {} : { emergencySeq }) },
+    subject: {
+      conversationId,
+      ...bookingOf(notice),
+      ...(emergencySeq === null ? {} : { emergencySeq }),
+    },
   });
 }
 
@@ -134,10 +150,13 @@ export async function notToldYet(
   };
 }
 
-/** Why a customer's message stands unanswered, as staff are told. */
-export type UnansweredCause = CannotAnswerCause | 'opted_out';
+/**
+ * Why a customer's message stands unanswered, as staff are told. `marked`: a message its adapter
+ * marked `automated` (a forged sender) waits in the conversation, so no turn starts there.
+ */
+export type UnansweredCause = CannotAnswerCause | 'opted_out' | 'marked';
 
-/** The most `inbox.unanswered` a tenant's website chats raise one by one within an hour. */
+/** The most notices of an `UnansweredCause` a tenant's website chats raise one by one within an hour. */
 export const CHAT_NOTICES_PER_HOUR = 5;
 /** The same for the conversations of all other channels together. */
 export const MESSAGE_NOTICES_PER_HOUR = 30;
@@ -167,7 +186,7 @@ export async function staffTold(
     `select 1 from tenant.notifications n
       where n.tenant_id = $1::uuid and n.record_id = $3::uuid
         and n.created_at > clock_timestamp() - interval '1 hour'
-        and (n.kind = $2 and n.subject->>'cause' = $4
+        and (n.kind in ($2, $5) and n.subject->>'cause' = $4
              or n.kind = $5 and n.subject ? 'emergencySeq'
                 and ($4 = 'unreachable'
                      or exists (select 1 from tenant.inbox_threads th
@@ -181,9 +200,10 @@ export async function staffTold(
 }
 
 /**
- * `inbox.unanswered` for `notice`'s members, unless they were told within the hour. Inside the
- * caller's change, which holds the thread's row lock, so two runs tell them once; ids and the
- * cause's code only. Past the cap of its channels (`NOTICE_CAPS`) it is held back (`holdBack`).
+ * `inbox.unanswered` (`inbox.handoff` for the cause `marked`) for `notice`'s members, unless they were
+ * told within the hour. Inside the caller's change, which holds the thread's row lock, so two runs tell
+ * them once; ids and the cause's code only. Past the cap of its channels (`NOTICE_CAPS`) it is held
+ * back (`holdBack`), always as `inbox.unanswered`, of which the closing notice is.
  */
 export async function notifyUnanswered(
   tx: TenantWriteTx,
@@ -198,11 +218,11 @@ export async function notifyUnanswered(
     userIds: notice.userIds,
     typeId: notice.typeId,
     recordId: conversationId,
-    subject: { conversationId, cause },
+    subject: { conversationId, cause, ...bookingOf(notice) },
   };
   const reached = await capReached(tx, conversationId);
   if (reached) await holdBack(tx, input, reached);
-  else await notify(tx, input);
+  else await notify(tx, cause === 'marked' ? { ...input, kind: INBOX_HANDOFF.key } : input);
 }
 
 /** An SQL condition: the conversation `conversation` is of a channel of `UNPROVEN_KEY_CHANNELS`. */
@@ -228,11 +248,12 @@ async function capReached(tx: TenantWriteTx, conversationId: string): Promise<No
   const [raised] = await tx.query<{ n: number }>(
     `select count(*)::int as n
        from (select distinct record_id, subject->>'cause' from tenant.notifications
-              where tenant_id = $1::uuid and kind = $2 and record_id is not null
+              where tenant_id = $1::uuid and record_id is not null
+                and (kind = $2 or kind = $4 and subject->>'cause' = 'marked')
                 and created_at > clock_timestamp() - interval '1 hour'
                 and not subject ? 'window') told (conversation_id, cause)
       where ${websiteChatSql('told.conversation_id')} = $3::boolean`,
-    [tx.tenantId, INBOX_UNANSWERED.key, cap.website],
+    [tx.tenantId, INBOX_UNANSWERED.key, cap.website, INBOX_HANDOFF.key],
   );
   return Number(raised?.n ?? 0) >= cap.perHour ? cap : null;
 }

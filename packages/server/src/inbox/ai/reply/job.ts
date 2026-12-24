@@ -48,6 +48,17 @@
 // features): a tenant with `ai.route_eu` and no eu route configured gets no turn, never one on the
 // default route. The turn runs on the route of that same row (passed to `decideTurn`), never on one
 // read again from the runtime reader's cache (inbox route review).
+// TKNW2S01: whether knowledge is on for the turn (`knowledge.core`) is read from that same row too.
+// TKNW2S07: so is whether the playbook of the tenant's trade is (`knowledge.playbooks`).
+// TSCH2S05b: the features of that same row, with the run's connection, are what the tool providers of
+// the turn get (`../tools/providers.ts`).
+// TSCH2S06b: a handover, of whatever cause, names the lead's live booking as it is read then
+// (`meeting.ts`): in the text it sends the customer, or, when it sends none (a draft, the reply limit,
+// a failure, whose fixed notice names nothing), in the members' notification. The members told that a
+// message stands unanswered, or at once of an emergency, hear of the booking the same way: the attempt
+// that booked it may have died before its reply.
+// Bundle 4: a conversation the AI leaves alone only because a waiting message is marked `automated` (a
+// forged sender) is told to staff too (`toldOfMarked`).
 import { platformApi, type TenantDb, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -66,12 +77,14 @@ import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
 import { readLeadBinding } from '../../leads/binding.ts';
 import { type InboxLeadSettings, readLeadSettings } from '../../leads/settings.ts';
 import { type InboxRecords, inboxRecords } from '../../records.ts';
+import { describeSituation } from '../prompt/situation.ts';
 import { type InboxAiSettings, readAiSettings } from '../settings.ts';
 import { type CannotAnswerCause, NoticeNotDue, withNotice, withoutWord } from './cannot-answer.ts';
 import {
   claimTurn,
   debounceSeconds,
   leftByStopWord,
+  markedOnly,
   optedOutWaiting,
   REPLY_LEASE_SECONDS,
   type ReplyClaim,
@@ -98,6 +111,7 @@ import {
   staffTold,
   type UnansweredCause,
 } from './handoff.ts';
+import { type LiveMeeting, liveMeeting, meetingForCustomer } from './meeting.ts';
 import { presenceTarget, showPresence } from './presence.ts';
 
 export { handOver } from './commit.ts';
@@ -148,8 +162,9 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   // A tenant that has no runtime row or is not active gets nothing, not even a confirmation.
   const runtime = await activeRuntime(ctx.tenantId);
   if (!runtime) return;
+  const { features } = runtime;
   // The turn runs on this same route, read from this row, not from the runtime reader's 30 s cache.
-  const route = routeOf(runtime.features);
+  const route = routeOf(features);
   // The one answer to an opt-out change, without a model call.
   const optOut = optOutRequestOf(ctx.event?.payload);
   if (optOut) {
@@ -168,6 +183,10 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   if (!stepsModelReady(route)) return;
   const gate = await readGate(ctx.db, conversationId);
   if (!gate) {
+    if (await ctx.db.read((tx) => markedOnly(tx, conversationId))) {
+      await toldOfMarked(ctx, conversationId);
+      return;
+    }
     const waiting = await optedOutWaiting(ctx.db, conversationId, messageOf(ctx.event?.payload));
     if (waiting.length > 0) {
       const own = await ownRecords(ctx);
@@ -202,6 +221,10 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         channelKind: gate.channelKind as ChannelKind,
         unanswered: claim.seq - gate.handledThroughSeq,
         settings,
+        // Knowledge in replies (TKNW2S01): on or off by the same runtime row as the route.
+        knowledge: features.includes('knowledge.core'),
+        // The published playbook with the workspace's own sections (TKNW2S07), by the same row.
+        playbooks: features.includes('knowledge.playbooks'),
       });
       if (!context) {
         await releaseLease(ctx, claim);
@@ -209,7 +232,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       }
       // After hours the messages a silent turn left unanswered are not asked about again, unless
       // that turn could not reach the model.
-      const { afterHours } = context.situation;
+      const { afterHours } = context.situation ?? describeSituation(context.input);
       const asked =
         afterHours !== 'none' &&
         (await ctx.db.read((tx) => stayedSilent(tx, conversationId, claim.seq, true)));
@@ -231,9 +254,9 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         claim.aiMode,
         signal,
         route,
-        leads !== null,
-        leads ?? undefined,
+        { db: ctx.db, features },
         {
+          leads,
           lastAttempt: ctx.lastAttempt,
           asked,
           onEmergency: () => {
@@ -247,8 +270,8 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       }
     }
   } catch (error) {
-    if (emergency) await emergencyNow(ctx, records, claim);
-    await giveUp(ctx, records, claim, cause);
+    if (emergency) await emergencyNow(ctx, records, claim, features);
+    await giveUp(ctx, records, claim, cause, features);
     throw error;
   }
 
@@ -258,7 +281,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   let notice: HandoffNotice | null = null;
   try {
     if (cause !== null) {
-      notice = await unansweredNotice(ctx, records, conversationId, cause);
+      notice = await unansweredNotice(ctx, records, conversationId, cause, features);
       const said = await withNotice(ctx.db, conversationId, decision);
       try {
         await commitTurn(ctx, records, claim, said, notice, turnId);
@@ -269,7 +292,15 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         await commitTurn(ctx, records, claim, withoutWord(decision), notice, turnId);
       }
     } else {
-      if (decision.handOver) notice = await noticeOf(ctx, records, conversationId);
+      if (decision.handOver) {
+        // After the decision, so after the cancel of a booking the turn made.
+        const meeting = await meetingOf(ctx, records, conversationId, features);
+        const told = meeting?.forCustomer && decision.text !== null && claim.aiMode === 'auto';
+        if (meeting && told) {
+          decision = { ...decision, text: `${decision.text}\n\n${meetingForCustomer(meeting)}` };
+        }
+        notice = await noticeOf(ctx, records, conversationId, told ? null : meeting);
+      }
       await commitTurn(ctx, records, claim, decision, notice, turnId);
     }
   } catch (error) {
@@ -279,14 +310,14 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       await releaseLease(ctx, claim);
       if (error.reason === 'paused') await mirrorAiState(records, conversationId, 'paused');
       if (error.reason === 'opted_out') {
-        if (emergency) await emergencyNow(ctx, records, claim);
+        if (emergency) await emergencyNow(ctx, records, claim, features);
         else if (cause !== null) await tellUnanswered(ctx, conversationId, cause, notice);
       }
       return;
     }
     await undoQueued(ctx, conversationId, turnId);
-    if (emergency) await emergencyNow(ctx, records, claim);
-    await giveUp(ctx, records, claim, cause, turnId);
+    if (emergency) await emergencyNow(ctx, records, claim, features);
+    await giveUp(ctx, records, claim, cause, features, turnId);
     throw error;
   }
 }
@@ -332,6 +363,21 @@ async function tellOptedOut(
   await tellUnanswered(ctx, conversationId, 'opted_out', notice);
 }
 
+/**
+ * Staff are told of a conversation the AI leaves alone only because a waiting message is marked
+ * `automated` (the receiving server calls its sender forged): it stays unanswered and unread, once an
+ * hour and conversation, and within the cap of its channels (`handoff.ts`). The AI is not paused, so
+ * nobody's forgery silences it for the person: it goes on once a member answered, and in their other
+ * conversations. Who hears of it is read anew by a later attempt when it cannot be read now: no
+ * handover and no notice to the writer stands for it.
+ */
+async function toldOfMarked(ctx: JobContext, conversationId: string): Promise<void> {
+  if (await ctx.db.read((tx) => staffTold(tx, conversationId, 'marked'))) return;
+  const records = await ownRecords(ctx);
+  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  await tellUnanswered(ctx, conversationId, 'marked', notice);
+}
+
 /** The tenant's runtime row when it is `active` (read now, not from a cache); else null. */
 export async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
   const runtime = await platformApi().tenant_runtime(tenantId);
@@ -362,6 +408,7 @@ async function giveUp(
   records: InboxRecords | null,
   claim: ReplyClaim,
   cause: CannotAnswerCause | null,
+  features: readonly string[],
   turnId: string | null = null,
 ): Promise<void> {
   const { conversationId } = claim;
@@ -376,8 +423,13 @@ async function giveUp(
     if (records) {
       notice =
         cause === null
-          ? await noticeOf(ctx, records, conversationId)
-          : await unansweredNotice(ctx, records, conversationId, cause);
+          ? await noticeOf(
+              ctx,
+              records,
+              conversationId,
+              await meetingOf(ctx, records, conversationId, features),
+            )
+          : await unansweredNotice(ctx, records, conversationId, cause, features);
     }
     await recordFailure(ctx, records, claim, notice, cause);
   } catch {
@@ -393,38 +445,60 @@ async function emergencyNow(
   ctx: JobContext,
   records: InboxRecords | null,
   claim: ReplyClaim,
+  features: readonly string[],
 ): Promise<void> {
+  const { conversationId } = claim;
   try {
-    await tellEmergency(ctx, claim, await noticeOf(ctx, records, claim.conversationId));
+    const meeting = records && (await meetingOf(ctx, records, conversationId, features));
+    await tellEmergency(ctx, claim, await noticeOf(ctx, records, conversationId, meeting));
   } catch {
     // The run's own failure is what the caller sees; an attempt that hands over tells them.
   }
 }
 
-/** Who hears of a handover of `conversationId` (`inbox.handoff`); none when it cannot be read. */
+/** The lead's live booking, read now; null when there is none or it cannot be read. */
+const meetingOf = (
+  ctx: JobContext,
+  records: InboxRecords,
+  conversationId: string,
+  features: readonly string[],
+): Promise<LiveMeeting | null> =>
+  liveMeeting(records, { db: ctx.db, features, conversationId, now: replyHooks.now() });
+
+/**
+ * Who hears of a handover of `conversationId` (`inbox.handoff`), and of which live booking; none
+ * when it cannot be read.
+ */
 async function noticeOf(
   ctx: JobContext,
   records: InboxRecords | null,
   conversationId: string,
+  meeting: LiveMeeting | null = null,
 ): Promise<HandoffNotice | null> {
   if (!records) return null;
   try {
-    return await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+    const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+    return meeting === null ? notice : { ...notice, bookingId: meeting.bookingId };
   } catch {
     // A handover never waits for its notice: the bound `ai_state` and the hold still show it.
     return null;
   }
 }
 
-/** Who hears that a message stands unanswered; null when staff were told within the hour. */
+/**
+ * Who hears that a message stands unanswered, and with `features` of which live booking of the lead;
+ * null when staff were told within the hour.
+ */
 async function unansweredNotice(
   ctx: JobContext,
   records: InboxRecords,
   conversationId: string,
   cause: UnansweredCause,
+  features: readonly string[] | null = null,
 ): Promise<HandoffNotice | null> {
   if (await ctx.db.read((tx) => staffTold(tx, conversationId, cause))) return null;
-  return noticeOf(ctx, records, conversationId);
+  const meeting = features && (await meetingOf(ctx, records, conversationId, features));
+  return noticeOf(ctx, records, conversationId, meeting);
 }
 
 /**

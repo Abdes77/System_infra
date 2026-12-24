@@ -4,8 +4,8 @@ Read this file whole beside your brief. Where they differ, your brief wins.
 
 ## 1. The gate and the full verify
 
-The gate does not run `pnpm verify`: with every test passing it takes 1,000 to 1,900 s on these
-4-CPU containers, against a gate limit of 1,000 s (`autobuild/COORDINATION.md` section 7,
+The gate does not run `pnpm verify`: with every test passing it takes 1,000 to 2,300 s on these
+4-CPU containers (2,239 s after main was merged in, section 7), against a gate limit of 1,000 s (`autobuild/COORDINATION.md` section 7,
 `autobuild/CHAIN_C.md` difference 8). The gate runs instead:
 
 1. your step's new test files (all must pass, none skipped or `todo`), then the time budget: they
@@ -19,8 +19,9 @@ The gate does not run `pnpm verify`: with every test passing it takes 1,000 to 1
 done. It contains typecheck, lint and check. Run nothing beside it (no test, build, server or second
 run): tests fail under load. With `ID` your step id:
 
-0. With no test running, compact the local test database first; it takes seconds and saves minutes:
-   `su postgres -c "vacuumdb --full --analyze -d erp_test"`.
+0. With no test and no server running, build the local test database anew first (board order 165; it
+   takes under a minute, and a full one turns tests of other tracks red):
+   `su postgres -c "dropdb --force erp_test"; pnpm db:setup && pnpm db:migrate --target test`.
 1. Start it detached (the command returns at once):
    `pg_ctlcluster 16 main start; ID=TINB4S01; mkdir -p .tmp && rm -f .tmp/tinb4-verify-$ID.* && setsid nohup bash -c 's=$(date +%s); pnpm verify > .tmp/tinb4-verify-'$ID'.log 2>&1; c=$?; [ $c -eq 0 ] && cp .tmp/verify/vitest.json .tmp/tinb4-verify-'$ID'.json; echo "exit $c in $(( $(date +%s) - s )) s" >> .tmp/tinb4-verify-'$ID'.log' >/dev/null 2>&1 &`
    The copy is needed: every later `node tools/verify.mjs`, also with `--only`, empties `.tmp/verify/`.
@@ -65,9 +66,9 @@ process you started still runs. Commands of your brief marked "background" are s
   `log-tables`; tests may name them).
 - An AI turn runs on the tenant's route: `routeOf(features)` of `packages/server/src/ai/route.ts`,
   passed as `route` (a tenant with `ai.route_eu` is served in the EU or not at all).
-- TINB2 (WhatsApp, Messenger, Instagram, chat widget) is merged into this branch (section 5): use it.
-  Lead finding (part 39, pull request 50) and matching rows by a field (T09F, part 40) are not: port or
-  import nothing from them.
+- TINB2 (WhatsApp, Messenger, Instagram, chat widget) is merged into this branch (section 5), and so is
+  main of 24 December 2026 (section 7), with matching rows by a field (T09F, part 40): use them. Lead
+  finding (part 39) is not on main: port or import nothing from it.
 - `docs/DECISIONS.md` is very large: `tail -n 20` and append at the very end, never open it whole.
   Every reuse line has the form `- TINB4 (<date>), <step id>: reuse existing <thing> instead of port …`.
 - The source `cs-src` in the scratchpad can be gone after a container change; then `git clone
@@ -151,6 +152,42 @@ at the p95. So a step that touches `ingest.ts` (TINB4S04) or adds a job on `inbo
   spread of the runs) is repaired, not reported. A p95 over 5 s that the tree before it has too at that
   hour is a `FINDINGS:` line, not a reason to stop.
 
+Since main was merged in (24 December) the full form ends in `runJobsUntilIdle: still busy after 200 passes`, on
+main's own tree too: T09E gave the tenants of that test `webhooks.core`, which makes 225 passes and more of the
+first batch (finding `F-TINB4-mergeMain-1`, for the keeper). Until main repairs it, measure "before" and "after" in two copies
+in the scratchpad (`git archive HEAD`, and the same with your files laid over it), with `DEFAULT_MAX_PASSES` of
+`packages/jobs/src/testing.ts` at 1000 in both copies and never in the tree. So measured, the merged tree read
+a stored p95 of 2,695 ms and an `inbox.ingest` p50 of 53 ms, 0 lost.
+
 The command is not in the gate: a slow hour of these machines turns it red for the tree without the
 change too, so it would say nothing about the step. The gate runs the short form
 (`packages/server/test/inbox`).
+
+## 7. main is merged in (d156b873f, 24 December 2026)
+
+`autobuild/reports/TINB4mergeMain.md` says how the two were joined. What a step meets:
+
+| What | Where |
+| --- | --- |
+| The proof of an email's sender, one definition | `inbox/email/sender-proof.ts`, migration `3618`, `provenMailSql` of `inbox/leads-resolve.ts`; its readers: `leadProof`, `leadScope`, `unprovenMail` (merges and assessments) and `leadIsTheirs` (the booking tools) of `inbox/lead-scope.ts`, `messageStates` of `inbox/ai/reply/generate.ts` |
+| The booking tools of a reply turn | `inbox/ai/tools/{providers,schedule}.ts`: only for a lead whose person is known to write, and never in a turn after hours that is asked for an emergency only |
+| What a turn with those tools is told | `ReplyContext.toldWithTools`: nothing of an unproven sender. A mail that proves nobody gets a turn without them, which is told all of it, so an emergency in it is seen |
+| `decideTurn(tenantId, context, mode, signal, route, reach, run)` | `reach`: `{ db, features }`; `run`: `leads` (the settings when leads are assessed), `lastAttempt`, `asked`, `onEmergency` |
+| A message marked `automated` (a forged From) | no turn while it waits (`gatesHold` of `reply/claim.ts`); staff are told by `inbox.handoff` with the cause `marked`, once an hour and conversation, under the cap of 30 (`reply/handoff.ts`) |
+| The lead's live booking in a notice | `HandoffNotice.bookingId`, `inbox/ai/reply/meeting.ts`: in `inbox.handoff` and in `inbox.unanswered` |
+| Bookings in a merge | step 2 of `leads/merge.ts` calls `moveCallerHolds` (`schedule/holds.ts`) under the booking lock, which it takes first; `leadMergedAway` (`leads/merged.ts`) refuses a booking for a lead merged meanwhile |
+
+- `calendarBusy` is a required input of `scheduleSlots`, `scheduleSearch` and `bookSlot`.
+- A fake a test closes gives the shared one back; lint refuses a promise in a test that is neither awaited
+  nor returned; no procedure is named `bind`, `valueOf`, `toString` or `toJSON`.
+- K1 runs with a configuration of its own. A new file under `packages/server/test/isolation` is named in a
+  list of `tools/kpi/k1-selftest.mjs` or in its `LEFT_OUT` with a reason; add cases to an existing file.
+- The scripted model of an isolation case that counts its calls is asked by `inbox.leads.assess` too,
+  because the world binds the lead map: take the binding away for those cases, as `isolation/inbox.test.ts`
+  (TINB3) and `isolation/schedule.test.ts` (TSCH2) do.
+- Builder rule 16 of `autobuild/RULES.md` is another one now: a feature's screen is built with it, and
+  no new row goes into `autobuild/UI_DEFERRED.md`. The three screens of this track (the assessment
+  panel with 'Assess now', possible duplicates with the merge dialog, the lead qualification settings)
+  come in a second run of TINB4, once TUI01 and TUI17 are in main. No step of this run builds one; a
+  step that finds something they need writes a `UI_DEFERRED:` line into its report, and TINB4S11 collects
+  them. The first load, the client and the screens are not touched.
