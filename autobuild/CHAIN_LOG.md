@@ -447,3 +447,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 03:59 UTC: TUI04 1 of 22, S02a in review; a step takes about two hours, most of it full verifies: reminded of the shared verify (order 159).
 - 2026-12-24 04:06 UTC: TVSP2 step 07 done (whole verify 873 of 900 s, under the allowed 1,000 s, over its own target of 850 s; test:split 984 s): it merges main now.
 - 2026-12-24 04:06 UTC: main d156b873f (171, chain C) red in tests (3): `calendars.test.ts` forbids the text 5555 where random ids stand (id ...d5555c...): a chance case, no product fault; failed job re-run once, repair by cause in batch 4 (186).
+- 2026-12-24 04:07 UTC: TVSP2: its merged tree lands as one pull request before its acceptance and documents (08, 09), once verify, test count, K1/K2 and review are good; 186's rebuild of the grown test database stays, TVSP2's compaction goes.
