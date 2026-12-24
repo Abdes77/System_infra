@@ -329,6 +329,18 @@ describe('the start of a sign-in', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('may be started again when "back" brings the page back as it was left', async () => {
+    assigned();
+    await mount();
+    await click(buttonIn() as HTMLButtonElement);
+    expect(buttonIn()?.textContent).toBe(words.opening);
+    const show = Object.assign(new Event('pageshow'), { persisted: true });
+    await act(async () => window.dispatchEvent(show));
+    expect(buttonIn()?.textContent).toBe(say(words.connect));
+    await click(buttonIn() as HTMLButtonElement);
+    expect(starts()).toHaveLength(2);
+  });
+
   it.each(['http://vendor.example/a', 'javascript:alert(1)', '/settings', 'not a url'])(
     'does not open %s',
     async (url) => {
@@ -384,12 +396,31 @@ describe('coming back from the vendor', () => {
     expect(oauthCalls()).toHaveLength(1);
   });
 
+  it('what was said stays while the connections are read again', async () => {
+    fake.statuses = { c1: connected({ connectedAt: at(-9) }) };
+    address('?oauth=ok');
+    await mount();
+    const said = returned();
+    expect(said?.textContent).toBe(say(words.connectedTo));
+    const test = [...(row()?.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === en.connectors.test,
+    );
+    fake.statuses = { c1: connected({ connectedAt: at(-11) }) };
+    await click(test as HTMLButtonElement);
+    expect(oauthCalls().length).toBeGreaterThan(1);
+    // The same element: it did not go and come back, which a screen reader would say again.
+    expect(returned()).toBe(said);
+    expect(said?.textContent).toBe(say(words.connectedTo));
+  });
+
   it.each([
     ['an old connectedAt', connected({ connectedAt: at(-11) })],
     ['a time far ahead', connected({ connectedAt: at(60) })],
     ['no connectedAt', status()],
     ['a fresh time without a token', status({ connectedAt: at(-1) })],
     ['a status that fails', failure('INTERNAL_SERVER_ERROR')],
+    // Its first token comes by itself, never from a person who comes back.
+    ['client credentials', connected({ flow: 'client_credentials', connectedAt: at(-1) })],
   ])('oauth=ok with %s: the neutral sentence', async (_name, answer) => {
     fake.statuses = { c1: answer };
     address('?oauth=ok');

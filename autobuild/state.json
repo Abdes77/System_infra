@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": {
-    "id": "TUI06S14a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ef4401f9188b2866f8894bed3385bde64bbac4a2",
-    "issued": false,
-    "issued_at": "2026-12-24T17:25:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -134,8 +125,12 @@
       "review": "applied"
     },
     "TUI06S14a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T18:22:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TUI06S14b": {
       "status": "todo",
@@ -192,5 +187,5 @@
   ],
   "watchdog": "trig_01FhgpWdUhHwoDhnSHDiDizK",
   "runner_started_at": "2026-12-23T21:03:28Z",
-  "reason": "S13's point goes into S15a"
+  "reason": "the text after a refused renewal"
 }

@@ -311,6 +311,8 @@ export function useOAuthReturn({
 }): ReactNode {
   const { t } = useTranslation('connectors');
   const [back, setBack] = useState<Return | null>(null);
+  // What `oauth=ok` came to, decided once: a later read of the statuses does not change it.
+  const [said, setSaid] = useState<{ connector: string | null } | null>(null);
   useEffect(() => {
     if (!allowed) return;
     const url = new URL(window.location.href);
@@ -324,7 +326,7 @@ export function useOAuthReturn({
     else if (oauth === 'failed') setBack({ ok: false, code });
   }, [allowed]);
 
-  const asked = back?.ok === true && statuses;
+  const asked = back?.ok === true && said === null && statuses;
   const read = useQueries(
     { queries: asked ? (connections ?? []).map((c) => statusQuery(c.id)) : [] },
     queryClient,
@@ -342,23 +344,31 @@ export function useOAuthReturn({
       </Alert>
     );
   }
-  let vendor: string | undefined;
-  if (asked && !listFailed) {
-    // Not said before the statuses are in: the sentence would change under the reader's eyes.
-    if (connections === undefined || read.some((q) => q.isFetching)) return null;
-    let newest = 0;
-    read.forEach((q, i) => {
-      const at = q.data?.connected ? Date.parse(q.data.connectedAt ?? '') : Number.NaN;
-      // Either way round: the clock of this device may be a little off.
-      if (Math.abs(Date.now() - at) <= JUST_NOW_MS && at > newest) {
-        newest = at;
-        vendor = vendorOf(connections[i]?.connector ?? '');
-      }
-    });
+  if (said === null) {
+    let connector: string | null = null;
+    if (asked && !listFailed) {
+      // Not said before the statuses are in: the sentence would change under the reader's eyes.
+      if (connections === undefined || read.some((q) => q.isFetching)) return null;
+      let newest = 0;
+      read.forEach((q, i) => {
+        // Only the flow a person comes back from; client credentials connect by themselves.
+        const mine = q.data?.connected === true && q.data.flow === 'code';
+        const at = mine ? Date.parse(q.data?.connectedAt ?? '') : Number.NaN;
+        // Either way round: the clock of this device may be a little off.
+        if (Math.abs(Date.now() - at) <= JUST_NOW_MS && at > newest) {
+          newest = at;
+          connector = connections[i]?.connector ?? null;
+        }
+      });
+    }
+    setSaid({ connector });
+    return null;
   }
   return (
     <p role="status" className="text-sm" data-slot="oauth-return">
-      {vendor === undefined ? t('oauth.finished') : t('oauth.connectedTo', { vendor })}
+      {said.connector === null
+        ? t('oauth.finished')
+        : t('oauth.connectedTo', { vendor: vendorOf(said.connector) })}
     </p>
   );
 }

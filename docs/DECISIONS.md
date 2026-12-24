@@ -7968,3 +7968,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S14a: client credentials whose first token was refused says "Not connected" with the reason, not "lost": there never was a connection.
 - TUI06S14a: `oauth=ok` shows its sentence once the statuses are read; "the last ten minutes" allows the device's clock to be off by ten minutes either way, and of several fresh ones the newest is named.
 - TUI06S14a: the address is cleaned only when it has `oauth` (then `oauth` and `code` go); a value other than `ok` or `failed` says nothing.
+- TUI06S14a review: what `oauth=ok` came to is decided once, so reading the connections again (a test, a change) neither hides nor changes the sentence; only a connection of the flow `code` counts for "Connected to <vendor>", because client credentials get their first token by themselves.
