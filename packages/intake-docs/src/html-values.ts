@@ -4,8 +4,9 @@
 // browser understands is none, and the one before it holds.
 
 import { COLOR_NAMES } from './html-colors.ts';
-import { type Said, wordsOf } from './html-css.ts';
+import { lettered, partsOf, type Said, wordsOf } from './html-css.ts';
 import type { Level } from './html-select.ts';
+import { isSound } from './html-sound.ts';
 
 /** Text smaller than this, in points, is not seen. */
 export const MIN_POINTS = 2;
@@ -24,6 +25,8 @@ export const WHITE: Color = { red: 255, green: 255, blue: 255, alpha: 1 };
 export const BLACK: Color = { red: 0, green: 0, blue: 0, alpha: 1 };
 /** The black a browser writes in when nobody says a colour, told from a black that was said. */
 export const UNSAID: Color = { ...BLACK };
+/** Letters filled with a colour that is not worked out: perhaps one that is seen. */
+export const FILLED: Color = { ...BLACK };
 export const CLEAR: Color = { red: 0, green: 0, blue: 0, alpha: 0 };
 
 /** What a length hangs on, in points. */
@@ -78,18 +81,22 @@ export interface Values {
   /** True when `left` and the others move it: not for `static`, nor for `sticky`, which stays. */
   placed: boolean;
   /** How far its lines begin off their place; the blocks in it can say otherwise. */
-  'text-indent': Move | null;
+  'text-indent': Move | null | 'inherit';
   left: Move | null;
   top: Move | null;
   right: Move | null;
   bottom: Move | null;
   'margin-left': Move | null;
+  'margin-right': Move | null;
   'margin-top': Move | null;
   /** True when a line ends at the right edge. */
   'text-align': boolean | 'inherit';
   /** How much smaller or larger it makes the text. */
   transform: number;
   scale: number;
+  /** True when `transform`, or `scale`, makes it so much larger that it reaches off the page. */
+  stretched: boolean;
+  larger: boolean;
   rotate: number;
   /** Turned on its side: of a wide line most is off the page. */
   turned: Level;
@@ -107,8 +114,16 @@ export interface Values {
   contain: Level;
   'grid-template-rows': Level;
   /** Handed on to the text in it: pushed together, or shown as dots. */
-  'letter-spacing': Level;
-  '-webkit-text-security': Level;
+  'letter-spacing': Level | 'inherit';
+  '-webkit-text-security': Level | 'inherit';
+  'font-size-adjust': Level | 'inherit';
+  'mask-border': Level;
+  'offset-path': Level;
+  /** True when it is far off. */
+  'transform-origin': boolean;
+  /** True when the back of it is not shown, and when a movement turns that to the front. */
+  'backface-visibility': boolean;
+  flipped: boolean;
   /** True for lines without a height. */
   'line-height': boolean | 'inherit';
   /** True when the letters have a line around them, or a shadow, that can be seen where they are
@@ -125,14 +140,24 @@ export type Name = keyof Values;
 /** A value nobody can tell here. */
 export const UNTOLD = Symbol('untold');
 export type Declaration = {
-  [K in Name]: { name: K; value: Values[K] | typeof UNTOLD; important: boolean };
+  [K in Name]: {
+    name: K;
+    value: Values[K] | typeof UNTOLD;
+    important: boolean;
+    /** Perhaps no browser takes it: then the one before it holds. */
+    isDoubted?: true;
+  };
 }[Name];
 
 /** Other names of the same, for text that runs from left to right and down. */
 const SAME_AS: ReadonlyMap<string, string> = new Map(
   ['inset-inline-start left', 'inset-inline-end right', 'inset-block-start top']
     .concat(['inset-block-end bottom', 'margin-inline-start margin-left'])
-    .concat(['margin-block-start margin-top', 'padding-inline-start padding-left'])
+    .concat([
+      'margin-inline-end margin-right',
+      'margin-block-start margin-top',
+      'padding-inline-start padding-left',
+    ])
     .concat(['inline-size width', 'block-size height'])
     .concat(['max-inline-size max-width', 'max-block-size max-height'])
     .concat(['min-inline-size min-width', 'min-block-size min-height'])
@@ -143,27 +168,43 @@ const SAME_AS: ReadonlyMap<string, string> = new Map(
     .concat(['-webkit-transform transform', '-webkit-filter filter'])
     .concat(['-webkit-background-clip background-clip', '-webkit-opacity opacity'])
     .concat(['-webkit-text-stroke-width -webkit-text-stroke', 'white-space-collapse white-space'])
+    .concat(['-webkit-mask-box-image mask-border', 'offset offset-path'])
+    .concat(['-webkit-mask-box-image-source mask-border', 'mask-border-source mask-border'])
+    .concat(['-webkit-transform-origin transform-origin'])
+    .concat(['-webkit-backface-visibility backface-visibility'])
     .concat(['-webkit-animation animation', '-webkit-animation-name animation-name'])
     .map((pair) => pair.split(' ') as [string, string]),
 );
 /** The names under which a property of several values is kept. */
 const KEPT_AS: Readonly<Record<string, readonly Name[]>> = {
   '-webkit-text-fill-color': ['fill'],
-  transform: ['transform', 'moved', 'turned'],
+  transform: ['transform', 'moved', 'turned', 'flipped', 'stretched'],
+  scale: ['scale', 'larger'],
   rotate: ['rotate', 'turned'],
   position: ['position', 'placed'],
   inset: ['left', 'top'],
   'inset-inline': ['left'],
   'inset-block': ['top'],
-  margin: ['margin-left', 'margin-top'],
-  'margin-inline': ['margin-left'],
+  margin: ['margin-left', 'margin-right', 'margin-top'],
+  'margin-inline': ['margin-left', 'margin-right'],
   'margin-block': ['margin-top'],
   background: ['background-color'],
   font: ['font-size'],
   padding: ['padding-top', 'padding-bottom', 'padding-left'],
+  animation: ['animation', 'held', 'kept'],
   'animation-name': ['animation'],
+  'animation-fill-mode': ['kept'],
 };
+/** These say nothing by themselves that hides, but by what a movement leaves. */
+const OF_MOVEMENTS = new Set<string>(['animation', 'held', 'kept']);
+/** What the element around has of these is not known here. */
+const OF_PLACE =
+  /^(?:left|top|right|bottom|(?:margin|padding|inset)(?:-.*)?|position|clip|overflow|(?:min-|max-)?(?:width|height))$/;
 
+/** So many parts of a movement are read. */
+const MAX_CALLS = 1_000;
+/** From its middle a wide line made larger than this reaches off the page. */
+const MAX_SCALE = 1.2;
 const DISPLAYS = new Set(
   (
     'none contents block inline flow flow-root inline-block flex inline-flex grid inline-grid ' +
@@ -172,6 +213,8 @@ const DISPLAYS = new Set(
     'ruby-text -webkit-box -webkit-inline-box -webkit-flex -webkit-inline-flex'
   ).split(' '),
 );
+/** Names that not all browsers know. */
+const FEW_KNOW = new Set(['overflow-inline', 'overflow-block', '-webkit-animation-name']);
 const FOR_ALL = new Set(['inherit', 'initial', 'unset', 'revert', 'revert-layer']);
 /** The words of `background` that name no colour and no picture. */
 const PLACING =
@@ -180,7 +223,7 @@ const PICTURE =
   /^(?:url|image|image-set|cross-fade|element|paint|[a-z-]+-gradient|[a-z-]+-image-set)\(/;
 
 /** Adds the declarations that `said` makes. One that no browser understands makes none, as there:
- * then the one before it holds. */
+ * then the one before it holds. One of which that is not certain is doubted. */
 export function understand(said: Said, into: Declaration[]): void {
   const { important } = said;
   const name = SAME_AS.get(said.name) ?? said.name;
@@ -190,15 +233,27 @@ export function understand(said: Said, into: Declaration[]): void {
     if (of !== undefined) into.push({ name: key, value: of, important } as Declaration);
   };
   // `revert-layer` asks for what the layers before this one say.
-  if (value !== 'revert-layer') {
+  const isElsewhere =
+    value === 'revert-layer' ||
+    (name === 'font-size' && value === 'math') ||
+    (value === 'inherit' && (name === 'all' || OF_PLACE.test(name)));
+  if (!isElsewhere) {
     tell(name, value, add);
+    const isSure =
+      FOR_ALL.has(value) ||
+      (!FEW_KNOW.has(said.name) && isSound(isAxis(said.name) ? said.name : name, value));
+    if (!isSure) for (const one of into.slice(before)) one.isDoubted = true;
     // A call that is not known here can come out as anything.
     if (into.length > before || !/[a-z\d]\(/.test(value)) return;
   }
-  for (const key of KEPT_AS[name] ?? [name as Name]) {
-    if (NAMES.has(key)) into.push({ name: key, value: UNTOLD, important } as Declaration);
+  const keys = name === 'all' ? NAMES : (KEPT_AS[name] ?? [name]);
+  for (const key of keys) {
+    if (NAMES.has(key) || OF_MOVEMENTS.has(key)) {
+      into.push({ name: key, value: UNTOLD, important } as Declaration);
+    }
   }
 }
+const isAxis = (name: string): boolean => /^overflow-[xy]$/.test(name);
 
 type Add = <K extends Name>(key: K, of: Values[K] | undefined) => void;
 
@@ -227,12 +282,15 @@ function tell(name: string, value: string, add: Add): void {
     case 'left':
     case 'padding-left':
     case 'margin-left':
+    case 'margin-right':
     case 'text-indent':
     case 'top':
     case 'right':
     case 'bottom':
     case 'margin-top':
-      if (value !== 'inherit') add(name, moveOf(value));
+      // Other than the others it is handed on.
+      if (name === 'text-indent' && forAll && value !== 'initial') add(name, 'inherit');
+      else add(name, moveOf(value));
       break;
     case 'inset':
     case 'margin': {
@@ -240,7 +298,7 @@ function tell(name: string, value: string, add: Add): void {
       const isInside = name === 'inset';
       add(isInside ? 'top' : 'margin-top', moveOf(top));
       add(isInside ? 'left' : 'margin-left', moveOf(left));
-      if (isInside) add('right', moveOf(right));
+      add(isInside ? 'right' : 'margin-right', moveOf(right));
       if (isInside) add('bottom', moveOf(bottom));
       break;
     }
@@ -248,10 +306,11 @@ function tell(name: string, value: string, add: Add): void {
     case 'inset-block':
     case 'margin-inline':
     case 'margin-block': {
-      const [start = ''] = wordsOf(value);
+      const [start = '', end = start] = wordsOf(value);
       const isInside = name.startsWith('inset');
       if (name.endsWith('block')) add(isInside ? 'top' : 'margin-top', moveOf(start));
       else add(isInside ? 'left' : 'margin-left', moveOf(start));
+      if (name === 'margin-inline') add('margin-right', moveOf(end));
       break;
     }
     case 'text-align':
@@ -261,6 +320,7 @@ function tell(name: string, value: string, add: Add): void {
     case 'transform': {
       const calls = callsOf(value);
       if (calls.length === 0 && value !== 'none' && !forAll) break;
+      if (calls.length > MAX_CALLS) break;
       const factors = calls.map(factorOf);
       const moves = calls.map(movedBy);
       if (factors.includes(undefined) || moves.includes(undefined)) break;
@@ -270,10 +330,19 @@ function tell(name: string, value: string, add: Add): void {
       );
       add('moved', Math.max(0, ...(moves as Level[])) as Level);
       add('turned', calls.some(isTurn) ? 1 : 0);
+      add('flipped', calls.some(isFlip));
+      add(
+        'stretched',
+        calls.some(
+          ({ called, given }) =>
+            /^(?:scale|matrix)/.test(called) &&
+            given.slice(0, 4).some((one) => Math.abs(plainNumber(one) ?? 0) > MAX_SCALE),
+        ),
+      );
       break;
     }
     case 'translate': {
-      const moves = wordsOf(value).map(awayOf);
+      const moves = wordsOf(value).slice(0, 3).map(awayOf);
       if (moves.length > 0 && !moves.includes(undefined)) {
         add(name, Math.max(...(moves as Level[])) as Level);
       } else if (!value.includes('(')) add(name, 0);
@@ -282,8 +351,11 @@ function tell(name: string, value: string, add: Add): void {
     case 'scale': {
       const parts = wordsOf(value).slice(0, 2).map(plainNumber);
       if (value === 'none' || forAll) add(name, 1);
+      if (value === 'none' || forAll) add('larger', false);
       else if (!parts.includes(undefined) && parts.length > 0) {
-        add(name, Math.min(...parts.map((one) => Math.abs(one as number))));
+        const all = parts.map((one) => Math.abs(one as number));
+        add(name, Math.min(...all));
+        add('larger', Math.max(...all) > MAX_SCALE);
       }
       break;
     }
@@ -292,7 +364,8 @@ function tell(name: string, value: string, add: Add): void {
       const isEdge = first === 'x' || first === 'y' || others.length > 1;
       const angle = angleOf(others.at(-1) ?? first);
       if (!isEdge) add(name, /\(/.test(value) ? undefined : 1);
-      else if (angle !== undefined) add(name, Math.abs(Math.cos(angle)));
+      // Under 0 its back is in front.
+      else if (angle !== undefined) add(name, Math.cos(angle));
       add('turned', !isEdge && Math.abs(Math.sin(angle ?? 0)) > 0.5 ? 1 : 0);
       break;
     }
@@ -331,21 +404,46 @@ function tell(name: string, value: string, add: Add): void {
     case 'grid-template-rows':
       add(name, /^0(?:fr|px|%)?(?:\s|$)/.test(value) ? 1 : 0);
       break;
+    case 'font-size-adjust': {
+      const [last = ''] = wordsOf(value).slice(-1);
+      if (forAll && value !== 'initial') add(name, 'inherit');
+      else add(name, (plainNumber(last) ?? 1) < 0.1 ? 1 : value.includes('(') ? undefined : 0);
+      break;
+    }
+    case 'mask-border':
+    case 'offset-path':
+      add(name, value === 'none' || forAll ? 0 : 1);
+      break;
+    case 'transform-origin':
+      add(
+        name,
+        wordsOf(value).some((word) => {
+          const move = lengthOf(word);
+          return move ? Math.abs(move.by({ ...USUAL, whole: 100 })) > OFF : word.includes('(');
+        }),
+      );
+      break;
+    case 'backface-visibility':
+      add(name, value === 'hidden');
+      break;
     case 'letter-spacing': {
       const own = lengthOf(value);
-      if (own) add(name, own.by(USUAL) <= -MIN_ROOM * USUAL.em ? 1 : 0);
+      if (forAll && value !== 'initial') add(name, 'inherit');
+      else if (own) add(name, own.by(USUAL) <= -MIN_ROOM * USUAL.em ? 1 : 0);
       else if (!value.includes('(')) add(name, 0);
       break;
     }
     case '-webkit-text-security':
-      add(name, value === 'none' || forAll ? 0 : 1);
+      if (forAll && value !== 'initial') add(name, 'inherit');
+      else add(name, value === 'none' || forAll ? 0 : 1);
       break;
     case 'line-height': {
       if (forAll) add(name, value === 'initial' ? false : 'inherit');
       else if (value === 'normal') add(name, false);
       else {
         // A number alone is a part of the size of the letters.
-        const size = /^[\d.]+$/.test(value) ? Number(value) * USUAL.em : lengthOf(value)?.by(USUAL);
+        const times = value.includes('%') ? undefined : plainNumber(value);
+        const size = times === undefined ? lengthOf(value)?.by(USUAL) : times * USUAL.em;
         add(name, size === undefined ? undefined : size < MIN_POINTS);
       }
       break;
@@ -394,10 +492,10 @@ function tell(name: string, value: string, add: Add): void {
     case 'color':
       if (forAll) add(name, value === 'initial' ? UNSAID : 'inherit');
       else if (value === 'currentcolor') add(name, 'inherit');
-      else add(name, colorOf(value));
+      else add(name, colorOf(value) ?? bareColor(value));
       break;
     case 'background-color':
-      add(name, forAll ? CLEAR : groundOf(value));
+      add(name, forAll ? CLEAR : (groundOf(value) ?? bareColor(value)));
       break;
     case 'background-image':
       if (/(?:^|[\s,(])(?:var|attr|if)\(/.test(value) || !isDrawn(value)) break;
@@ -533,6 +631,7 @@ export const HIDES: { readonly [K in Name]?: Values[K] } = {
   right: { by: () => -FAR_OFF, isPart: false },
   bottom: { by: () => -FAR_OFF, isPart: false },
   'margin-left': { by: () => -FAR_OFF, isPart: false },
+  'margin-right': null,
   'margin-top': { by: () => -FAR_OFF, isPart: false },
   transform: 0,
   scale: 0,
@@ -543,6 +642,7 @@ export const HIDES: { readonly [K in Name]?: Values[K] } = {
   ...({ filter: 1, mask: 1, 'mix-blend-mode': 1, content: 1, contain: 1 } as const),
   ...({ 'grid-template-rows': 1, 'letter-spacing': 1, '-webkit-text-security': 1 } as const),
   'line-height': true,
+  ...({ 'font-size-adjust': 1, 'mask-border': 1, 'offset-path': 1 } as const),
 };
 export const SHOWS: { readonly [K in Name]?: Values[K] } = {
   display: '',
@@ -563,11 +663,11 @@ export const SHOWS: { readonly [K in Name]?: Values[K] } = {
   'padding-bottom': true,
   'padding-left': null,
   position: false,
-  fill: null,
+  fill: FILLED,
   'background-clip': false,
   placed: false,
   ...({ 'text-indent': null, left: null, top: null, right: null, bottom: null } as const),
-  ...({ 'margin-left': null, 'margin-top': null } as const),
+  ...({ 'margin-left': null, 'margin-right': null, 'margin-top': null } as const),
   ...({
     transform: 1,
     scale: 1,
@@ -581,12 +681,15 @@ export const SHOWS: { readonly [K in Name]?: Values[K] } = {
   ...({ 'clip-path': 0, 'content-visibility': 0, filter: 0, mask: 0, content: 0 } as const),
   ...({ 'mix-blend-mode': 0, contain: 0, 'grid-template-rows': 0, 'letter-spacing': 0 } as const),
   ...({ '-webkit-text-security': 0, 'line-height': false } as const),
+  ...({ 'font-size-adjust': 0, 'mask-border': 0, 'offset-path': 0 } as const),
+  ...({ 'transform-origin': false, 'backface-visibility': false, flipped: false } as const),
+  ...({ stretched: false, larger: false } as const),
 };
 /** Handed on by the element around, so that what nobody said is not the usual. */
 export const INHERITED: ReadonlySet<Name> = new Set<Name>([
   ...(['visibility', 'font-size', 'color', 'fill', 'white-space', 'text-indent'] as const),
   ...(['text-align', 'letter-spacing', '-webkit-text-security', 'line-height'] as const),
-  ...(['-webkit-text-stroke', 'text-shadow'] as const),
+  ...(['-webkit-text-stroke', 'text-shadow', 'font-size-adjust'] as const),
 ]);
 const NAMES = new Set(Object.keys(HIDES)) as ReadonlySet<string>;
 /** For `@supports`: whether a browser is known to understand `name: value`. */
@@ -651,42 +754,61 @@ const MIN_ROOM = 0.4;
 
 /** A length, also one worked out from others: `calc(1em - 2px)`, `max(1px, 2vw)`. */
 export function lengthOf(value: string): Move | undefined {
-  const by = value.includes('(') ? worked(value, false) : plainLength(value, false);
-  return by && { by, isPart: value.includes('%') };
+  const { by, kind } =
+    (value.includes('(') ? worked(value, false) : plainLength(value, false)) ?? {};
+  return by && kind !== 'number' ? { by, isPart: value.includes('%') } : undefined;
+}
+/** What comes out of a sum; `mixed` is a length and a part of one. */
+type Kind = 'number' | 'length' | 'part' | 'mixed';
+interface Worked {
+  by: Length;
+  kind: Kind;
+}
+/** Of what can stand beside each other in a sum; undefined for what cannot. */
+function kindOf(all: readonly Worked[]): Kind | undefined {
+  const kinds = new Set(all.map(({ kind }) => kind));
+  if (kinds.size === 1) return all[0]?.kind;
+  return kinds.size === 0 || kinds.has('number') ? undefined : 'mixed';
 }
 const moveOf = (value: string): Move | null | undefined =>
   lengthOf(value) ?? (value.includes('(') ? undefined : null);
 
-function plainLength(value: string, isWorked: boolean): Length | undefined {
+function plainLength(value: string, isWorked: boolean): Worked | undefined {
   const [, digits = '', unit = ''] = NUMBER.exec(value) ?? [];
   if (digits === '') return undefined;
   const number = Number(digits);
-  if (unit === '' && isWorked) return () => number;
+  if (unit === '' && isWorked) return { by: () => number, kind: 'number' };
   const points = UNITS.get(unit);
-  if (points !== undefined) return () => number * points;
+  if (points !== undefined) return { by: () => number * points, kind: 'length' };
   const letters = Object.hasOwn(LETTERS, unit) ? LETTERS[unit] : undefined;
-  return letters && ((sizes) => number * letters(sizes));
+  const kind = unit === '%' ? 'part' : 'length';
+  return letters && { by: (sizes) => number * letters(sizes), kind };
 }
 
 /** Reads `calc()` and its like. What it does not know makes it nothing. */
-function worked(value: string, isWorked: boolean, depth = 0): Length | undefined {
+function worked(value: string, isWorked: boolean, depth = 0): Worked | undefined {
   const text = value.trim();
   if (depth > 10 || text.length > 500) return undefined;
   const call = /^([a-z-]*)\(([\s\S]*)\)$/.exec(text);
   if (call && isOneBracket(text)) {
     const [, name = '', inside = ''] = call;
     const parts = commaParts(inside).map((part) => worked(part, true, depth + 1));
-    if (parts.length === 0 || parts.includes(undefined)) return undefined;
-    const [first, second, third] = parts as [Length, Length, Length];
+    const known = parts.filter((part) => part !== undefined);
+    const kind = kindOf(known);
+    if (known.length < parts.length || !kind) return undefined;
     if ((name === 'calc' || name === '' || name === '-webkit-calc') && parts.length === 1) {
-      return first;
+      return known[0];
     }
-    const all = parts as Length[];
-    if (name === 'min') return (sizes) => Math.min(...all.map((one) => one(sizes)));
-    if (name === 'max') return (sizes) => Math.max(...all.map((one) => one(sizes)));
-    if (name === 'abs' && parts.length === 1) return (sizes) => Math.abs(first(sizes));
+    const all = known.map(({ by }) => by);
+    const [first, second, third] = all as [Length, Length, Length];
+    if (name === 'min') return { by: (sizes) => Math.min(...all.map((one) => one(sizes))), kind };
+    if (name === 'max') return { by: (sizes) => Math.max(...all.map((one) => one(sizes))), kind };
+    if (name === 'abs' && parts.length === 1) {
+      return { by: (sizes) => Math.abs(first(sizes)), kind };
+    }
     if (name !== 'clamp' || parts.length !== 3) return undefined;
-    return (sizes) => Math.max(first(sizes), Math.min(second(sizes), third(sizes)));
+    const by: Length = (sizes) => Math.max(first(sizes), Math.min(second(sizes), third(sizes)));
+    return { by, kind };
   }
   if (!isWorked) return undefined;
   // The last sign that stands in no bracket, a sum before a product. A sum has spaces around it.
@@ -712,24 +834,21 @@ function worked(value: string, isWorked: boolean, depth = 0): Length | undefined
   const right = worked(text.slice(at + 1), true, depth + 1);
   if (!left || !right) return undefined;
   const sign = text[at];
-  if (isSum) return (sizes) => left(sizes) + (sign === '+' ? right(sizes) : -right(sizes));
-  return (sizes) => (sign === '*' ? left(sizes) * right(sizes) : left(sizes) / right(sizes));
+  if (isSum) {
+    const kind = kindOf([left, right]);
+    const by: Length = (sizes) => left.by(sizes) + (sign === '+' ? 1 : -1) * right.by(sizes);
+    return kind && { by, kind };
+  }
+  if (right.kind === 'number') {
+    const by: Length = (sizes) =>
+      sign === '*' ? left.by(sizes) * right.by(sizes) : left.by(sizes) / right.by(sizes);
+    return { by, kind: left.kind };
+  }
+  if (sign !== '*' || left.kind !== 'number') return undefined;
+  return { by: (sizes) => left.by(sizes) * right.by(sizes), kind: right.kind };
 }
 
-function commaParts(text: string): string[] {
-  const parts: string[] = [];
-  let level = 0;
-  let from = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '(') level++;
-    else if (text[i] === ')') level--;
-    else if (text[i] === ',' && level === 0) {
-      parts.push(text.slice(from, i));
-      from = i + 1;
-    }
-  }
-  return [...parts, text.slice(from)];
-}
+const commaParts = (text: string): string[] => partsOf(text, ',');
 
 /** Its first bracket ends with it. */
 function isOneBracket(text: string): boolean {
@@ -742,8 +861,10 @@ function isOneBracket(text: string): boolean {
 }
 
 /** A number, or a percentage as a part of one. */
-function plainNumber(value: string): number | undefined {
-  const own = value.includes('(') ? worked(value, false) : plainLength(value, true);
+export function plainNumber(value: string): number | undefined {
+  const { by: own, kind } =
+    (value.includes('(') ? worked(value, false) : plainLength(value, true)) ?? {};
+  if (kind !== 'number' && kind !== 'part') return undefined;
   if (!own || (!value.includes('(') && !/^[-+.\de]+%?$/.test(value))) return undefined;
   const number = own({ em: 0, rem: 0, whole: 1 });
   return Number.isFinite(number) ? number : undefined;
@@ -777,7 +898,7 @@ function fontSizeOf(value: string): Length | undefined {
   return length && ((sizes) => Math.max(0, length({ ...sizes, whole: sizes.em })));
 }
 
-function angleOf(value: string): number | undefined {
+export function angleOf(value: string): number | undefined {
   const [, number = '', unit = ''] =
     /^([-+]?[\d.]+(?:e[-+]?\d+)?)(deg|rad|grad|turn)?$/.exec(value) ?? [];
   if (number === '') return undefined;
@@ -869,13 +990,19 @@ function factorOf({ called, given }: Call): number | undefined {
 const isTurn = ({ called, given: [first = ''] }: Call): boolean =>
   /^rotatez?$/.test(called) && Math.abs(Math.sin(angleOf(first) ?? 0)) > 0.5;
 
+const isFlip = ({ called, given }: Call): boolean =>
+  /^rotate(?:x|y|3d)$/.test(called) && Math.cos(angleOf(given.at(-1) ?? '') ?? 0) < 0;
+
 function movedBy({ called, given }: Call): Level | undefined {
   if (called === 'matrix') {
     const [x, y] = given.slice(4).map((one) => plainNumber(one));
     return x === undefined || y === undefined ? undefined : awayBy(Math.min(x, y) * 0.75, x * 0.75);
   }
-  if (!called.startsWith('translate') || called === 'translatez') return 0;
-  const moves = given.slice(0, 2).map(awayOf);
+  if (!called.startsWith('translate')) return 0;
+  // Before or behind the page: what is seen of it hangs on how far away the eye is.
+  const [deep = ''] = called === 'translatez' ? given : given.slice(2);
+  if (Math.abs(lengthOf(deep)?.by(USUAL) ?? 0) > OFF) return 1;
+  const moves = called === 'translatez' ? [] : given.slice(0, 2).map(awayOf);
   return moves.includes(undefined) ? undefined : (Math.max(0, ...(moves as Level[])) as Level);
 }
 
@@ -973,7 +1100,8 @@ function maskedBy(value: string): Level | undefined {
   if (gradient === undefined) return PICTURE.test(first.trim()) ? 1 : undefined;
   const colors = colorsIn(gradient);
   if (colors === undefined) return undefined;
-  return colors.length > 0 && colors.every(({ alpha }) => alpha <= MIN_OPACITY) ? 2 : 0;
+  // Of a picture that covers it nobody can tell where it lies, or how large it is.
+  return colors.length > 0 && colors.every(({ alpha }) => alpha <= MIN_OPACITY) ? 2 : 1;
 }
 
 // ---------- colours ----------
@@ -1030,14 +1158,41 @@ function flatGradient(value: string): Color | undefined {
     : undefined;
 }
 
+const CHANNEL = /^(?:none|[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?%?)$/;
+const HUE = /^(?:none|[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?(?:deg)?)$/;
+
+/** The three or four numbers of a colour: with commas between all of them, as in old styles, or with
+ * spaces and a stroke before the last. */
+function channelsIn(inside: string, isOld: boolean): string[] | undefined {
+  if (inside.includes(',')) {
+    const parts = inside.split(',').map((one) => one.trim());
+    const isRight = parts.length === 3 || parts.length === 4;
+    return isOld && isRight && !parts.some((one) => /[\s/]|none|^$/.test(one)) ? parts : undefined;
+  }
+  const [main = '', alpha, ...none] = inside.split('/').map((one) => one.trim());
+  const parts = main.split(/\s+/);
+  if (parts.length !== 3 || none.length > 0 || alpha === '') return undefined;
+  return alpha === undefined ? parts : [...parts, alpha];
+}
+
+/** Without a doctype a colour needs no `#`; only `color` and `background-color` take it. Then it is
+ * not certain, as anywhere: `isSound` does not know it. */
+const bareColor = (value: string): Color | undefined => {
+  // One that begins as a number does is filled up with zeros.
+  if (/^\d[\da-f]{0,5}$/.test(value)) return hexColor(value.padStart(6, '0'));
+  return /^(?:[\da-f]{3}|[\da-f]{6})$/.test(value) ? hexColor(value) : undefined;
+};
+
 /** The ways to write a colour that later browsers know
  * (https://www.w3.org/TR/css-color-4/#color-conversion-code). */
 function laterColor(value: string): Color | undefined {
   const [, kind = '', inside = ''] =
     /^(hwb|(?:ok)?lab|(?:ok)?lch|color)\(([^()]*)\)$/.exec(value) ?? [];
-  const words = inside.split(/[\s,/]+/).filter((word) => word !== '');
-  const space = kind === 'color' ? words.shift() : '';
-  if (words.length < 3 || words.length > 4) return undefined;
+  const [, space = '', rest = ''] =
+    kind === 'color' ? (/^\s*([a-z][a-z\d-]*)\s([\s\S]*)$/.exec(inside) ?? []) : ['', '', inside];
+  const words = channelsIn(rest, false);
+  const isAngled = (at: number) => at === (kind === 'hwb' ? 0 : kind.endsWith('lch') ? 2 : -1);
+  if (!words?.every((word, at) => (isAngled(at) ? HUE : CHANNEL).test(word))) return undefined;
   const alpha = part(words[3] ?? '1', 1);
   if (alpha === undefined) return undefined;
   const all = (...channels: number[]): Color => {
@@ -1137,15 +1292,25 @@ export function colorOf(value: string): Color | undefined {
   if (value.startsWith('color-mix(')) return mixedColor(value);
   if (value.startsWith('light-dark(')) {
     // The dark one is for a part of the readers, and only when the page asks for it.
-    return colorOf((commaParts(value.slice(11, -1))[0] ?? '').trim());
+    const [light, dark, ...none] = commaParts(value.slice(11, -1)).map((one) =>
+      colorOf(one.trim()),
+    );
+    return dark && none.length === 0 ? light : undefined;
   }
   const [, kind, inside = ''] = /^(rgb|hsl)a?\(([^()]*)\)$/.exec(value) ?? [];
   if (!kind) return laterColor(value);
-  const parts = inside
-    .split(/[\s,/]+/)
-    .filter((word) => word !== '')
-    .map((word) => (word === 'none' ? '0' : word));
-  if (parts.length < 3 || parts.length > 4) return undefined;
+  const given = channelsIn(inside, true);
+  if (!given) return undefined;
+  // The old way takes parts for all three colours or for none, and always for the last two of `hsl`.
+  const ofParts = given.slice(kind === 'hsl' ? 1 : 0, 3).filter((one) => one.endsWith('%')).length;
+  if (
+    inside.includes(',') &&
+    ofParts !== (kind === 'hsl' ? 2 : 3) &&
+    (kind === 'hsl' || ofParts > 0)
+  ) {
+    return undefined;
+  }
+  const parts = given.map((word) => (word === 'none' ? '0' : word));
   const alpha = part(parts[3] ?? '1', 1);
   if (alpha === undefined) return undefined;
   if (kind === 'rgb') {
@@ -1167,15 +1332,20 @@ export function colorOf(value: string): Color | undefined {
   return { red: channel(0), green: channel(8), blue: channel(4), alpha };
 }
 
+const MIXED_IN =
+  /^in\s+(?:srgb|srgb-linear|display-p3|lab|oklab|xyz|xyz-d50|xyz-d65|(?:hsl|hwb|lch|oklch)(?:\s+(?:shorter|longer|increasing|decreasing)\s+hue)?)$/;
 /** `color-mix(in srgb, red 20%, white)`. In other spaces the mixture is a little darker or lighter
  * than here. */
 function mixedColor(value: string): Color | undefined {
-  const [, ...given] = commaParts(value.slice(value.indexOf('(') + 1, -1));
+  const [space = '', ...given] = commaParts(value.slice(value.indexOf('(') + 1, -1));
+  if (!MIXED_IN.test(space.trim())) return undefined;
   const parts = given.map((one) => {
     const words = wordsOf(one);
     const share = words.find((word) => /^[\d.]+%$/.test(word));
     const color = colorOf(words.find((word) => word !== share) ?? '');
-    return { color, share: share === undefined ? undefined : Number.parseFloat(share) / 100 };
+    const isRight = words.length === (share === undefined ? 1 : 2);
+    const part = share === undefined ? undefined : Number.parseFloat(share) / 100;
+    return { color: isRight && (part ?? 0) <= 1 ? color : undefined, share: part };
   });
   const [one, two] = parts;
   if (!one?.color || !two?.color || parts.length !== 2) return undefined;
@@ -1201,7 +1371,7 @@ const groundOf = (value: string): Color | 'text' | undefined =>
 /** A colour of `<font color>` or `bgcolor`, where any text names one: `ffffff` is white
  * (https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#rules-for-parsing-a-legacy-colour-value). */
 export function attributeColor(given: string): Color | undefined {
-  const value = given.trim().toLowerCase();
+  const value = lettered(given).trim().toLowerCase();
   if (value === '' || value === 'transparent') return undefined;
   const named = COLOR_NAMES.get(value);
   if (named) return hexColor(named);

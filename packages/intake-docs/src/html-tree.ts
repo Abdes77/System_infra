@@ -4,10 +4,22 @@
 // before. After https://html.spec.whatwg.org/multipage/parsing.html, "The rules for parsing
 // tokens in HTML content", without what makes no difference for text.
 import { Tokenizer, type TokenizerCallbacks } from 'htmlparser2';
+import { lettered } from './html-css.ts';
+import { isPaleFormula } from './html-look.ts';
 import { type Before, type Moved, nothingBefore, type Place } from './html-select.ts';
-import { ATTRIBUTES, type Attributes, type Look, type Stand, StyleSheet } from './html-style.ts';
+import {
+  ATTRIBUTES,
+  type Attributes,
+  isWritten,
+  type Look,
+  type Stand,
+  StyleSheet,
+} from './html-style.ts';
 
 const set = (names: string): ReadonlySet<string> => new Set(names.split(' '));
+
+/** Of an element that no tag began. An object with a prototype would have a `constructor`. */
+const NO_ATTRIBUTES: Attributes = Object.freeze(Object.create(null));
 
 /** They begin and end a line, unless their style says other. */
 const BLOCKS = set(
@@ -36,6 +48,8 @@ const LOOSE = set('option optgroup legend dialog');
 const HEADINGS = set('h1 h2 h3 h4 h5 h6');
 /** An end tag inside of one of these ends nothing around it. */
 const BOUNDARIES = set('table caption td th object select template');
+/** In a formula a browser shows only the first of the elements in them. */
+const SHOWS_FIRST = set('semantics maction');
 const VOID = set('area base br col embed hr img input link meta param source track wbr');
 /** They go on in the next block when a block ended them. */
 const FORMATTING = set('a b big code em font i nobr s small strike strong tt u');
@@ -173,11 +187,11 @@ function tagsOf(
       ...SILENT,
       isInForeignContext: () => drawings.inside,
       onopentagname(start, stop) {
-        name = html.slice(start, stop).toLowerCase();
+        name = lettered(html.slice(start, stop)).toLowerCase();
         attributes = Object.create(null);
       },
       onattribname(start, stop) {
-        attribute = html.slice(start, stop).toLowerCase();
+        attribute = lettered(html.slice(start, stop)).toLowerCase();
         value = '';
       },
       onattribdata(start, stop) {
@@ -193,7 +207,7 @@ function tagsOf(
       onopentagend: () => end(false),
       onselfclosingtag: () => end(true),
       onclosetag(start, stop) {
-        const closed = html.slice(start, stop).toLowerCase();
+        const closed = lettered(html.slice(start, stop)).toLowerCase();
         drawings.end(closed);
         to.close(closed);
       },
@@ -246,6 +260,30 @@ function isLoose(html: string): boolean {
   return OLD_DOCTYPE.test(said) || (OLD_ALONE.test(said) && !/["']/.test(rest));
 }
 
+/** Whether a `<meta>` forbids styles that stand in the page
+ * (https://www.w3.org/TR/CSP3/#allow-all-inline): then none of them may hold. */
+function refusesStyles(attributes: Attributes): boolean {
+  if (attributes['http-equiv']?.trim().toLowerCase() !== 'content-security-policy') return false;
+  return (attributes.content ?? '')
+    .toLowerCase()
+    .split(',')
+    .some((policy) => {
+      const said = new Map<string, string[]>();
+      for (const directive of policy.split(';')) {
+        const [name = '', ...sources] = directive.trim().split(/\s+/);
+        if (!said.has(name)) said.set(name, sources);
+      }
+      return ['style-src-elem', 'style-src-attr'].some((name) => {
+        const sources = said.get(name) ?? said.get('style-src') ?? said.get('default-src');
+        if (!sources) return false;
+        return (
+          !sources.includes("'unsafe-inline'") ||
+          sources.some((one) => /^'(?:nonce|sha\d+)-/.test(one))
+        );
+      });
+    });
+}
+
 /** Counts the opening tags of `html`, null when there are more than `max`, and reads the rules of
  * its `<style>` elements, wherever they stand: a rule also holds for what is above it. Those in a
  * `<template>` or `<noscript>` do not hold. */
@@ -261,14 +299,14 @@ function surveyOf(html: string, max: number): Survey | null {
   let asleep = 0;
   let inNoscript = false;
   let text: string | null = null;
-  let given: Attributes = {};
+  let given: Attributes = NO_ATTRIBUTES;
   let drawings = 0;
   /** Of styles with a name only those of the first name hold. */
   let title: string | undefined;
   const end = () => {
     if (text === null) return;
     // In a drawing it can stand in a mark of its own.
-    const css = text.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '');
+    const css = drawings > 0 ? text.replace(/^\s*<!\[CDATA\[|\]\]>\s*$/g, '') : text;
     sheet.add(css, given.media);
     text = null;
   };
@@ -279,6 +317,10 @@ function surveyOf(html: string, max: number): Survey | null {
         count++;
         if (count > max) tokens.pause();
         if (attributes.style) sheet.names(attributes.style, name === 'html');
+        if (attributes.autofocus !== undefined) sheet.focuses();
+        // What stands beside a tree of its own is shown only where that tree says so.
+        if (name === 'template' && attributes.shadowrootmode !== undefined) sheet.open();
+        if (name === 'meta' && refusesStyles(attributes)) sheet.open();
         if (closesItself) return;
         if (name === 'template') asleep++;
         if (name === 'noscript') inNoscript = true;
@@ -288,10 +330,11 @@ function surveyOf(html: string, max: number): Survey | null {
           for (const [key, value] of Object.entries(attributes)) page[name][key] ??= value;
         }
         if (name === 'link' && /\bstylesheet\b/i.test(attributes.rel ?? '')) {
-          if (/^\s*data:/i.test(attributes.href ?? '')) sheet.open();
+          if (isWritten(attributes.href ?? '')) sheet.open();
           else sheet.hasUnread();
         }
-        if (name !== 'style' || !/^\s*(?:text\/css\s*)?$/i.test(attributes.type ?? '')) return;
+        // With a space more it is no style to a browser.
+        if (name !== 'style' || !/^(?:text\/css)?$/i.test(attributes.type ?? '')) return;
         const own = drawings > 0 ? '' : (attributes.title?.trim() ?? '');
         if (own !== '') title ??= own;
         if (own !== '' && own !== title) return;
@@ -369,6 +412,10 @@ class Tree {
   #begun = false;
   /** So has its `<body>`. */
   #inBody = false;
+  /** Those of `SHOWS_FIRST` in which an element stood. */
+  readonly #filled = new WeakSet<Before>();
+  /** Tables of which a style folds a column. */
+  readonly #folded = new WeakSet<Before>();
   /** Where the table stands that rows without one were given, or -1. */
   #lent = -1;
 
@@ -379,7 +426,7 @@ class Tree {
     this.#again = maxElements;
     this.#push('html', html);
     // A browser puts it there when the page has none.
-    this.#push('head', {});
+    this.#push('head', NO_ATTRIBUTES);
     this.#pop();
     this.#push('body', body);
   }
@@ -417,7 +464,7 @@ class Tree {
       // The rows of a table copied without the table.
       if (this.#top.table < 0 && !this.#begun) {
         this.#lent = this.#stack.length;
-        this.#push('table', {});
+        this.#push('table', NO_ATTRIBUTES);
       }
       if (this.#top.table < 0) this.#to.lineEnd();
       else this.#tablePart(name, attributes);
@@ -451,7 +498,7 @@ class Tree {
       return;
     }
     if (name === 'br') {
-      this.open(name, {}, false);
+      this.open(name, NO_ATTRIBUTES, false);
       return;
     }
     if (name === 'table' || TABLE_PARTS.has(name)) {
@@ -473,7 +520,7 @@ class Tree {
       this.#popTo(place - 1);
     } else if (name === 'p') {
       // It ends one that a browser begins for it.
-      this.#push('p', {}, null, true);
+      this.#push('p', NO_ATTRIBUTES, null, true);
       this.#pop();
     }
   }
@@ -484,7 +531,10 @@ class Tree {
       this.#endLent();
       this.#openAgain();
     }
-    this.#to.text(text, this.#around as Element);
+    const around = this.#around as Element;
+    // Of a list to choose from only the choices are shown.
+    const isStray = this.#place('select') > Math.max(this.#place('option'), this.#place('button'));
+    this.#to.text(text, isStray ? { ...around, look: { ...around.look, unsure: true } } : around);
   }
 
   end(): void {
@@ -536,16 +586,25 @@ class Tree {
   }
 
   #tablePart(name: string, attributes: Attributes): void {
-    if (name === 'col') return;
     const { table } = this.#top;
+    if (name === 'col' || name === 'colgroup') {
+      const { look, stand } = this.#top;
+      const own = this.#lookOf(name, attributes, this.#top, stand.within, null).look;
+      const isFolded = own.worlds.some(({ invisible }) => invisible);
+      const within = this.#stack[table]?.stand.within;
+      if (within && isFolded && !look.worlds.every(({ invisible }) => invisible)) {
+        this.#folded.add(within);
+      }
+    }
+    if (name === 'col') return;
     const isIn = (parts: ReadonlySet<string>) =>
       this.#stack.length - 1 === table || parts.has(this.#top.name);
     const wanted = name === 'td' || name === 'th' ? ROWS : name === 'tr' ? SECTIONS : NOTHING;
     while (!isIn(wanted)) this.#pop();
     const isCell = name === 'td' || name === 'th';
     if ((isCell || name === 'tr') && this.#stack.length - 1 === table)
-      this.#push('tbody', {}, null, true);
-    if (isCell && this.#top.name !== 'tr') this.#push('tr', {}, null, true);
+      this.#push('tbody', NO_ATTRIBUTES, null, true);
+    if (isCell && this.#top.name !== 'tr') this.#push('tr', NO_ATTRIBUTES, null, true);
     this.#push(name, attributes);
   }
 
@@ -558,7 +617,18 @@ class Tree {
     moved: Moved,
     home = around,
   ): { look: Look; stand: Stand } {
-    const place: Place = { parent: home?.stand.steps ?? null, before, moved };
+    // What a drawing makes of the page in it, nobody looks at here.
+    const isDrawn = name === 'foreignobject' && around?.text === 'svg';
+    let isDoubted = name === 'mphantom' || isDrawn || isPaleFormula(attributes);
+    if (name === 'td' || name === 'th') {
+      const table = this.#stack[this.#top.table];
+      isDoubted ||= table !== undefined && this.#folded.has(table.stand.within);
+    }
+    if (around && SHOWS_FIRST.has(around.name)) {
+      isDoubted ||= this.#filled.has(around.stand.within);
+      this.#filled.add(around.stand.within);
+    }
+    const place: Place = { parent: home?.stand.steps ?? null, before, moved, isDoubted };
     const { page } = this.#sheet;
     return this.#sheet.lookOf(around?.look ?? page, name, attributes, BLOCKS.has(name), place);
   }
@@ -719,7 +789,7 @@ class Tree {
     }
     // In its place stands nothing that a selector could mean.
     const { look, stand } = around;
-    const attributes = {};
+    const attributes = NO_ATTRIBUTES;
     this.#stack[place] = {
       ...open,
       ...{ name: '', attributes, look, stand, isBlock: false, format: null },

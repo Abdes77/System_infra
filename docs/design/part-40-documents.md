@@ -132,17 +132,20 @@ told from a planted one.
 class, id, `*`, attribute (all seven forms, and `i`), several of them together, ` `, `>`, `+`, `~`,
 lists and nested rules, with weight, order, `!important` and `@layer` as in a browser, so a rule can
 also show again what another hides. `var()` is worked out where its value is set once, on `:root` or
-`html`. A state no element is in when a page opens (`:hover`, `:focus`, `:active`, `:checked` of an
-empty box), a pseudo-element and a rule for print hide nothing. Text under `aria-hidden` is seen by
-a person and given like any other.
+`html`. A state no element is in when a page opens (`:hover`, `:active`, `:checked` of an empty box,
+`:focus` on a page without `autofocus`), a pseudo-element and a rule for print hide nothing. A style
+sheet written in an address (`data:`) may hide all that follows it. Text under `aria-hidden` is seen
+by a person and given like any other.
 
 *Only what is hidden for certain is left out.* Text of which the reader cannot tell it is given, but
 marked: `maybeHidden` on its line, the notice `hidden_unsure`, and no table with such text in a cell
 or in its header (its rows are lines, `table_uncertain`). It is never given as ordinary text. In
 HTML that is what a rule may meet whose selector is not resolved (`:nth-child`, `:not`, `:has`,
 `:is`, one that cannot be parsed), judged by the part that is understood and by everything where
-none is; a hiding value that is not worked out; text of no stated colour on black; a property that
-has no effect where it stands; white text with an outline or a shadow; and all text of a page whose
+none is; a hiding value that is not worked out; what a later value or rule shows again that a browser
+may not take as valid (it then keeps the one before: `left: -9999px; left: nowhere`); a page that
+forbids its own styles; an HTML page inside of a drawing; text of no stated colour on black; a
+property that has no effect where it stands; white text with an outline or a shadow; and all text of a page whose
 rules are more work than the reader does (30 million comparisons, 50,000 selectors). In Word: white
 letters with an outline, a shadow or a glow, text in an element Word does not know whose contents
 stay (`ProcessContent`), a note under a mark that is not seen. In a PDF: a glyph with more letters
@@ -154,7 +157,8 @@ text`).
 *Limits.* HTML is not drawn: text under another element, pushed out of a small box or over a picture
 of its own colour is given, and so is what only a linked style sheet hides. Text that is hidden but
 for some widths of a screen counts as TIMPU1S12 decided. A font of a PDF can draw other letters than
-its text says; telling that needs the drawn page (track TIMPU).
+its text says, and much larger letters can lie over a text, or under it in its own colour; telling either
+needs the drawn page (track TIMPU).
 
 **D9. The answer is structured output, with no tool at all.** `askModel`'s `output` takes the
 schema. A forced tool does not work (section 11, point 6), and a tool would suggest an effect where

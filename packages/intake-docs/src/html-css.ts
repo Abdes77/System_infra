@@ -35,6 +35,13 @@ export function partsOf(css: string, sign: string): string[] {
   return parts;
 }
 
+/** To CSS and to the names of classes these are letters like others, but not to the patterns here; the
+ * last one is a K that becomes a common one in small letters. */
+const NO_SPACES = /[\v\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff\u212a]/g;
+/** `text` with signs in their place that no text means and that are no space anywhere. */
+export const lettered = (text: string): string =>
+  text.replace(NO_SPACES, (sign) => String.fromCharCode(0xe000 + (sign.charCodeAt(0) & 0xfff)));
+
 /** Stands where a comment was: between two values it is a space, in a selector it is none. */
 export const COMMENT = '\f';
 
@@ -42,7 +49,7 @@ export const COMMENT = '\f';
  * stands its place in `strings`, when they are asked for. */
 export function bare(from: string, strings?: string[]): string {
   // The same as a line end to CSS.
-  const css = from.replaceAll(COMMENT, '\n');
+  const css = lettered(from).replaceAll(COMMENT, '\n');
   if (!/["'(]|\/\*/.test(css)) return css;
   let out = '';
   let kept = 0;
@@ -79,7 +86,20 @@ export const withoutEscapes = (text: string): string =>
     ? text.replace(/\\(?:([0-9a-f]{1,6})\s?|\n|([\s\S]))/gi, (_, hex?: string, letter = '') => {
         if (!hex) return letter;
         const code = Number.parseInt(hex, 16);
-        return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+        return code > 0 && code <= 0x10ffff ? lettered(String.fromCodePoint(code)) : '\ufffd';
+      })
+    : text;
+
+/** The same for a value or the name of a rule: a sign written so is a part of a word, and none that
+ * parts two words, begins a number or opens a bracket. */
+export const wordsWithoutEscapes = (text: string): string =>
+  text.includes('\\')
+    ? text.replace(/\\(?:[\da-f]{1,6}\s?|[^\n\da-f])/gi, (sign, at: number) => {
+        const letter = withoutEscapes(sign);
+        const isInside = /[\w\u0080-\uffff-]/.test(text[at - 1] ?? '');
+        return /^(?:[a-z_]|[^\0-\x7f])$/iu.test(letter) || (isInside && /^[\d-]$/.test(letter))
+          ? letter
+          : '\ue0ff';
       })
     : text;
 
@@ -94,10 +114,10 @@ export interface Said {
 export function saidIn(one: string): Said | null {
   const colon = one.indexOf(':');
   if (colon < 0) return null;
-  const own = withoutEscapes(one.slice(0, colon)).trim();
+  const own = wordsWithoutEscapes(one.slice(0, colon)).trim();
   // Only the names a page makes up itself differ by their capitals.
   const name = own.startsWith('--') ? own : own.toLowerCase();
-  const said = withoutEscapes(one.slice(colon + 1)).trim();
+  const said = wordsWithoutEscapes(one.slice(colon + 1)).trim();
   // Without a pattern: one that begins with `\s*` takes hours for a value of many spaces.
   const mark = said.lastIndexOf('!');
   const important =

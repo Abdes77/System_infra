@@ -280,6 +280,16 @@ export class Story implements Visitor {
       case 'v:roundrect':
       case 'v:oval':
         return this.#openShape(element);
+      // A part of a formula that only takes its room.
+      case 'm:phant': {
+        const hiding = this.#hiding;
+        return () => {
+          this.#hiding = hiding;
+        };
+      }
+      case 'm:show':
+        if (/^(?:0|false|off)$/.test(element.get('m:val') ?? '')) this.#hiding++;
+        return undefined;
       // The parts of a fraction and of a power stand in a line here.
       case 'm:den':
         this.#addSign('/');

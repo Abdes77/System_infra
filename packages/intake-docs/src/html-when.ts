@@ -2,7 +2,7 @@
 // written like it. A condition is tried on a set of made-up screens, from a small telephone to a
 // wall. One that all of them meet always holds; one that some meet is a rule for a part of the
 // readers; and of one this file does not know nobody can tell.
-import { partsOf, until } from './html-css.ts';
+import { bare, partsOf, until, wordsWithoutEscapes } from './html-css.ts';
 
 /** Sets of screens, one bit each. `may`: with those of which it cannot be told. */
 export interface When {
@@ -96,7 +96,7 @@ export function conditionOf(
 
 /** Whether `media`, an attribute or the words after `@media`, holds. */
 export function mediaOf(media: string): When {
-  const text = media.trim().toLowerCase();
+  const text = wordsWithoutEscapes(bare(media)).trim().toLowerCase();
   if (text === '') return ALWAYS;
   if (text.length > MAX_LENGTH) return UNSURE;
   return partsOf(text, ',')

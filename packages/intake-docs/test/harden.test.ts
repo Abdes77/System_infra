@@ -175,6 +175,9 @@ const HIDDEN: Record<string, Uint8Array> = {
   ...named('HTML rule', RULES_HIDDEN, ruled),
   'HTML: a closed popover': utf8('<p>seen</p><div popover>SECRET</div>'),
   'Word: letters filled with nothing': looks(fill('<w14:noFill/>')),
+  'Word: a part of a formula that only takes its room': word(
+    `${SEEN}<w:p xmlns:m="${OFFICE}/officeDocument/2006/math"><m:oMath><m:phant><m:phantPr><m:show m:val="0"/></m:phantPr><m:e><m:r><m:t>SECRET</m:t></m:r></m:e></m:phant></m:oMath></w:p>`,
+  ),
   'Word: letters filled with white': looks(solid('<w14:srgbClr w14:val="FFFFFF"/>')),
   'Word: letters filled with glass': looks(
     solid('<w14:srgbClr w14:val="000000"><w14:alpha w14:val="100000"/></w14:srgbClr>'),

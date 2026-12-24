@@ -10,14 +10,22 @@ import {
   BLACK,
   BUTTON,
   type Color,
+  colorOf,
+  FAR_OFF,
+  FAR_ON,
+  FILLED,
   INHERITED,
   isAlike,
   isExact,
+  lengthOf as lengthIn,
   MIN_OPACITY,
   MIN_POINTS,
+  type Move,
   mix,
   type Name,
+  type Sizes,
   UNSAID,
+  USUAL,
   type Values,
   WHITE,
 } from './html-values.ts';
@@ -83,6 +91,8 @@ export interface World {
   /** Its letters are pushed together, or shown as dots. */
   readonly pushed: Level;
   readonly dotted: Level;
+  /** Made as small as another font would be. */
+  readonly shrunk: Level;
   /** Its lines have no height, and something around it cuts off what does not fit. */
   readonly isFlat: boolean;
   readonly cuts: boolean;
@@ -117,6 +127,7 @@ export const PAGE: World = {
   isEdged: false,
   pushed: 0,
   dotted: 0,
+  shrunk: 0,
   isFlat: false,
   cuts: false,
   breaks: false,
@@ -126,9 +137,10 @@ export const PAGE: World = {
 
 /** Browsers show nothing of what stands in them. */
 const NEVER_SHOWN = new Set(
-  'noscript noembed noframes iframe audio video canvas datalist rp annotation annotation-xml'.split(
-    ' ',
-  ),
+  (
+    'noscript noembed noframes iframe audio video canvas datalist rp annotation annotation-xml ' +
+    'progress meter'
+  ).split(' '),
 );
 /** They do not take over the colour and the size of the text around them. */
 const OWN_LETTERS = new Set(['button', 'select', 'textarea', 'input']);
@@ -155,7 +167,7 @@ const YELLOW: Color = { red: 255, green: 255, blue: 0, alpha: 1 };
 export const LINK: Color = { red: 0, green: 0, blue: 238, alpha: 1 };
 const TAKES_AWAY = [
   ...(['moved', 'translate', 'clip-path', 'content-visibility', 'filter', 'mask'] as const),
-  ...(['mix-blend-mode', 'content', 'contain', 'turned'] as const),
+  ...(['mix-blend-mode', 'content', 'contain', 'turned', 'mask-border', 'offset-path'] as const),
 ];
 /** They do nothing to an element that is a part of a line of text. */
 const FOR_BOXES = new Set<string>([
@@ -166,10 +178,30 @@ const LEAST_LETTERS = 4.5;
 /** What a width can be a part of, in points: that of a wide screen. */
 const WIDE = 1_440;
 
+/** Whether the attributes of a part of a formula may make its letters too small or too pale. */
+export function isPaleFormula({
+  mathcolor,
+  mathbackground,
+  mathsize,
+  scriptlevel,
+}: Asked['attributes']) {
+  const isLike = (said: string | undefined, other: Color) => {
+    const color = said === undefined ? undefined : colorOf(said.trim().toLowerCase());
+    return color !== undefined && isPale(color, other);
+  };
+  const size = mathsize === undefined ? undefined : lengthIn(mathsize.trim().toLowerCase());
+  return (
+    isLike(mathcolor, WHITE) ||
+    isLike(mathbackground, BLACK) ||
+    (size !== undefined && size.by({ ...USUAL, whole: USUAL.em }) < LEAST_LETTERS) ||
+    Number(scriptlevel ?? 0) > 3
+  );
+}
+
 /** `isBlock`: it is a block unless its style says other. */
 export function worldOf(
   around: World,
-  { name, attributes }: Asked,
+  { name, attributes, isDoubted }: Asked,
   said: Declared,
   setting: Setting,
   isBlock: boolean,
@@ -249,7 +281,7 @@ export function worldOf(
   if (own['background-clip']?.value) {
     // Letters cut out of a picture are seen, those cut out of a colour are of that colour; what is
     // behind them is that of the element around.
-    const letters = fill ?? color;
+    const letters = fill === FILLED ? null : (fill ?? color);
     if (picture === 'picture') {
       color = null;
       inked = 'line';
@@ -277,7 +309,9 @@ export function worldOf(
   let cut = isPlaced ? lesser(around.cut, 1) : around.cut;
   if (isBox && own.overflow?.value) {
     // Beside others a box can grow.
-    cut = greater(cut, lesser(greater(short, narrow), around.isApart ? 1 : 2));
+    // That of the page itself is one of the window.
+    const isPage = name === 'body' || name === 'html';
+    cut = greater(cut, lesser(greater(short, narrow), around.isApart || isPage ? 1 : 2));
   }
   for (const key of TAKES_AWAY) {
     const level = own[key]?.value;
@@ -293,7 +327,10 @@ export function worldOf(
       const other = key === 'left' ? lengthOf('margin-left') : 0;
       const by =
         other > 0 ? { by: (all: typeof sizes) => move.by(all) + other, isPart: move.isPart } : move;
-      gone = greater(gone, awayAt(by, sizes));
+      const isBack = key === 'right' || key === 'bottom';
+      // Between two that are both said the first one holds, or the other for a page from the right.
+      const isOver = own[key === 'right' ? 'left' : 'top']?.value != null;
+      gone = greater(gone, isBack ? backAt(by, sizes, isPlaced || isOver) : awayAt(by, sizes));
       isLifted = true;
     }
   }
@@ -306,6 +343,11 @@ export function worldOf(
     const other = (isOut ? lengthOf('left') : 0) + lengthOf('padding-left');
     const by = { by: (all: typeof sizes) => margin.by(all) + other, isPart: margin.isPart };
     gone = greater(gone, lesser(awayAt(by, sizes), isBox || isCell ? 2 : 1));
+  }
+  // Its lines end, or begin, far to the right of the page.
+  const beside = (hasMargins && own['margin-right']?.value?.by(sizes)) || 0;
+  if (beside <= -FAR_OFF || beside > FAR_ON || lengthOf('padding-left') > FAR_ON) {
+    gone = greater(gone, 1);
   }
   const above = hasMargins && own['margin-top']?.value;
   if (above && !(isOut && own.top?.value)) {
@@ -321,7 +363,7 @@ export function worldOf(
   let { away, room } = around;
   // The lines of a table begin anew.
   if (name === 'table') away = 0;
-  if (indent) {
+  if (indent && indent.value !== 'inherit') {
     // Set on what stands inside of a line it changes nothing for that line.
     const isWhole = isBox && !display.startsWith('inline');
     const level = indent.value ? awayAt(indent.value, sizes) : 0;
@@ -333,9 +375,20 @@ export function worldOf(
       room = by < 0 ? -by / size : Number.POSITIVE_INFINITY;
     }
   }
+  const spacing = own['letter-spacing']?.value ?? 'inherit';
+  const adjusted = own['font-size-adjust']?.value ?? 'inherit';
+  const security = own['-webkit-text-security']?.value ?? 'inherit';
   const align = own['text-align']?.value;
   const opacity = around.opacity * (own.opacity?.value ?? 1);
-  const factor = (own.transform?.value ?? 1) * (own.scale?.value ?? 1) * (own.rotate?.value ?? 1);
+  // Turned around it shows its back.
+  if (own['backface-visibility']?.value && (own.flipped?.value || (own.rotate?.value ?? 1) < 0)) {
+    gone = greater(gone, 1);
+  }
+  const isChanged = own.transform ?? own.scale ?? own.rotate;
+  const isFar = isChanged && own['transform-origin']?.value;
+  if (isFar || own.stretched?.value || own.larger?.value) gone = greater(gone, 1);
+  const factor =
+    (own.transform?.value ?? 1) * (own.scale?.value ?? 1) * Math.abs(own.rotate?.value ?? 1);
   if (!isBox && factor * around.scale * size < MIN_POINTS && factor < 1) gone = greater(gone, 1);
   const visibility = own.visibility?.value ?? 'inherit';
   const saidHeight = own['line-height']?.value ?? 'inherit';
@@ -344,7 +397,7 @@ export function worldOf(
   let none = around.none;
   if (/^(?:none|table-column|table-column-group)$/.test(display) || NEVER_SHOWN.has(name)) none = 2;
   // It stands there when what it is for cannot be shown.
-  else if (name === 'object') none = greater(none, 1);
+  else if (name === 'object' || isDoubted) none = greater(none, 1);
   else if (display !== '') {
     // A style wins over them; a program for mail may think otherwise.
     if (attributes.hidden !== undefined) none = greater(none, 1);
@@ -375,14 +428,27 @@ export function worldOf(
     wall: isBox || isCell ? ground : around.wall,
     isLifted,
     isEdged: (own['-webkit-text-stroke']?.value || own['text-shadow']?.value) ?? around.isEdged,
-    pushed: own['letter-spacing']?.value ?? around.pushed,
-    dotted: own['-webkit-text-security']?.value ?? around.dotted,
+    pushed: spacing === 'inherit' ? around.pushed : spacing,
+    shrunk: adjusted === 'inherit' ? around.shrunk : adjusted,
+    dotted: security === 'inherit' ? around.dotted : security,
     isFlat: saidHeight === 'inherit' ? around.isFlat : saidHeight,
     cuts: around.cuts || own.overflow?.value === true,
     breaks: own['white-space']?.value ?? (around.breaks || name === 'pre' || name === 'textarea'),
     isApart: /flex|grid|box/.test(display),
     display,
   };
+}
+
+/** What `right` or `bottom` does: a text is moved back by it, or on by one under 0. `isPlaced`: from
+ * the other edge of a page whose size is not known, or perhaps not at all. */
+function backAt({ by, isPart }: Move, sizes: Sizes, isPlaced: boolean): Level {
+  const back = by(sizes);
+  const own = awayAt({ by: (all) => -by(all), isPart }, sizes);
+  if (isPart) return lesser(greater(own, awayAt({ by, isPart }, sizes)), 1);
+  if (Math.abs(back) > FAR_ON) return own;
+  const isCertain = back > 0 && !isPlaced;
+  if (isCertain) return own;
+  return back > 0 ? (own === 2 ? 1 : 0) : lesser(awayAt({ by, isPart }, sizes), 1);
 }
 
 /** 2: a person does not see a text that stands in it. 1: perhaps not. */
@@ -395,7 +461,7 @@ export function hiddenIn(world: World, { hasUnread }: Setting): Level {
   let level: Level = size * scale < MIN_POINTS ? 1 : 0;
   level = greater(level, greater(none, gone));
   level = greater(level, greater(cut, isRight ? lesser(away, 1) : away));
-  level = greater(level, greater(world.pushed, world.dotted));
+  level = greater(level, greater(world.shrunk, greater(world.pushed, world.dotted)));
   if (world.isFlat && world.cuts) level = greater(level, 1);
   if (level === 2) return 2;
   const letters = world.fill ?? world.color;
@@ -414,7 +480,7 @@ export function hiddenIn(world: World, { hasUnread }: Setting): Level {
 
 /** Text in `color` cannot be told from what is behind it. */
 function isPale(color: Color | null, ground: World['ground']): boolean {
-  if (color === null) return false;
+  if (color === null || color === FILLED) return false;
   if (color.alpha <= MIN_OPACITY) return true;
   if (ground === 'picture') return false;
   const behind = ground ?? WHITE;
@@ -424,7 +490,7 @@ function isPale(color: Color | null, ground: World['ground']): boolean {
 const colorKey = (color: Color | 'picture' | null): string =>
   color === null || color === 'picture'
     ? `${color}`
-    : `${color === UNSAID ? 'u' : ''}${color.red | 0},${color.green | 0},${color.blue | 0},${color.alpha}`;
+    : `${color === UNSAID ? 'u' : color === FILLED ? 'f' : ''}${color.red | 0},${color.green | 0},${color.blue | 0},${color.alpha}`;
 
 /** Two ways an element can look with the same key are the same for all that stands in it. */
 export const keyOf = (world: World): string =>
@@ -434,6 +500,14 @@ export const keyOf = (world: World): string =>
     ...[world.invisible, Math.round(world.size * 100), Math.round(world.scale * 1000), world.page],
     ...[colorKey(world.color), colorKey(world.fill), colorKey(world.ground), world.isLifted],
     ...[colorKey(world.ink), colorKey(world.wall)],
-    ...[world.isEdged, world.pushed, world.dotted, world.isFlat, world.cuts, world.breaks],
+    ...[
+      world.isEdged,
+      world.pushed,
+      world.dotted,
+      world.shrunk,
+      world.isFlat,
+      world.cuts,
+      world.breaks,
+    ],
     ...[world.isApart, world.display === 'none', world.display === 'inline'],
   ].join(' ');

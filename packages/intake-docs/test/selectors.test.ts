@@ -331,3 +331,260 @@ it('an ordinary newsletter has no mark', async () => {
     notices: [notice('hidden_text', 'Preview'.length)],
   });
 });
+
+/** Found by the review: each was given as ordinary text, and Chromium shows none of it. */
+describe('what a browser does not take is no declaration, and shows nothing again', () => {
+  const styled = (style: string) => `<!doctype html>seen<p style="${style}">${SECRET}</p>`;
+
+  it.each([
+    ...['position:absolute;left:-9999px;position:nowhere', 'text-indent:-9999px;text-indent:x'],
+    ...['position:absolute;left:-9999px;left:nowhere', 'position:absolute;left:-9999px;left:5'],
+    ...['height:0;overflow:hidden;overflow:x', 'height:0;overflow:hidden;height:x'],
+    ...['height:0;overflow:hidden;padding-bottom:x', 'max-height:0;overflow:hidden;min-height:9'],
+    ...[
+      'clip-path:inset(50%);clip-path:x',
+      'filter:opacity(0);filter:x',
+      'translate:-9999px;translate:x',
+    ],
+    ...[
+      'display:none;display:block none',
+      'display:none;display:run-in',
+      'opacity:0;opacity:calc(1px)',
+      'opacity:0;opacity:1.e0',
+    ],
+    ...['transform:scale(0);transform:scale(1) x', 'transform:scale(0);transform:translate(5)'],
+    ...[
+      'font-size:0;font:14px',
+      'font-size:0;font-size:12',
+      'content-visibility:hidden;content-visibility:x',
+    ],
+    ...[
+      'color:#fff;color:rgb(1,2 3)',
+      'color:#fff;color:hsl(1,2,3)',
+      'color:#fff;color:lab(1px 2 3)',
+    ],
+    ...['color:#123;background:#123;background:red,url(x.png)', 'margin-left:-9999px;margin:x'],
+    'mask-image:linear-gradient(transparent,transparent);mask-image:x',
+  ])('%s', async (style) => {
+    expect(await read(styled(style))).toEqual(MARKED);
+  });
+
+  it('and one that is right does show it', async () => {
+    for (const style of [
+      ...[
+        'position:absolute;left:-9999px;position:static',
+        'position:absolute;left:-9999px;left:5px',
+      ],
+      ...['height:0;overflow:hidden;overflow:visible', 'height:0;overflow:hidden;height:5em'],
+      ...['clip-path:inset(50%);clip-path:none', 'filter:opacity(0);filter:blur(0)'],
+      ...[
+        'transform:scale(0);transform:translate(5px, 0) scale(1)',
+        'font-size:0;font:bold 14px/1.2 Arial, sans-serif',
+      ],
+      ...[
+        'color:#fff;color:rgba(0, 0, 0, .8)',
+        'color:#fff;color:hsl(210 50% 20% / 1)',
+        'display:none;display:inline-block',
+      ],
+      ...['color:#123;background:#123;background:url(x.png) no-repeat center / cover, #fff'],
+      ...[
+        'margin-left:-9999px;margin:0 auto',
+        'opacity:0;opacity:calc(.5 + .5)',
+        'translate:-9999px;translate:0 1px',
+      ],
+    ]) {
+      expect(await read(styled(style)), style).toEqual(SHOWN);
+    }
+  });
+
+  it.each([
+    ...['q:hover(a)', 'q:not', 'q:not()', 'q:not(:unknown)', '[1a]', '[a,b]', 'q::unknown'],
+    ...[
+      'q::before:first-child',
+      'q:nth-child(x)',
+      'q:nth-child(2n+)',
+      'q:lang()',
+      ':-webkit-unknown',
+    ],
+  ])('a list with %s is none', async (selector) => {
+    const css = `p{display:none} p,${selector}{display:block}`;
+    expect(await read(page(css))).toEqual(MARKED);
+  });
+
+  it.each([
+    ...[
+      'q:not(.x)',
+      'q:nth-child(2n + 1)',
+      'q:lang(en-GB)',
+      'q::placeholder',
+      'q:is()',
+      '[a-b="c"]',
+    ],
+    ...['q::-webkit-scrollbar', 'q:first-child'],
+  ])('a list with %s is one', async (selector) => {
+    const css = `p{display:none} p,${selector}{display:block}`;
+    expect(await read(page(css))).toEqual(SHOWN);
+  });
+});
+
+describe('found by the review: a rule that hides', () => {
+  const none = 'display:none';
+  it.each([
+    ['a value named by nothing', ':root{--x:initial} p{display:var(--x,none)}'],
+    ['the declarations after a rule in a rule', 'p{color:red;&{display:block}display:none}'],
+    ['the same after a condition', 'p{@media all{display:block}display:none}'],
+    ['a name of a block with an escape', `@m\\65 dia screen{p{${none}}}`],
+    ['a kind of screen with an escape', `@media sc\\72 een{p{${none}}}`],
+    ['one that hands on its place', '.in{text-indent:-9999px} p{text-indent:0;text-indent:unset}'],
+    ['a move back from the right', 'p{position:relative;right:900px}'],
+  ])('by %s', async (_, css) => {
+    expect(await read(page(css))).toEqual(HIDDEN);
+  });
+
+  it.each([
+    ['a value that comes to nothing', ':root{--x:x} .in{color:#fff} p{color:#000;color:var(--x)}'],
+    [
+      'three that hide only together',
+      'p{position:absolute;left:0}p:not(.q){position:static;left:-9999px}p:is(#t){position:absolute}',
+    ],
+    ['a move that is handed on', '.in{left:-9999px} p{position:absolute;left:inherit}'],
+    ['a layer before it', `@layer x{p{${none}}} p{display:block} p{all:revert-layer}`],
+    [
+      'a movement with a value',
+      '.in{--a:h 1ms forwards} p{animation:var(--a)} @keyframes h{to{opacity:0}}',
+    ],
+    [
+      'a frame with a value',
+      '.in{--z:0} p{animation:h 1ms forwards} @keyframes h{to{opacity:var(--z)}}',
+    ],
+    ['a font made small', 'p{font-size-adjust:0}'],
+    ['a path', "p{offset-path:path('M-9999,0h1')}"],
+    ['its back', 'p{transform:rotateY(180deg);backface-visibility:hidden}'],
+    ['a mask of no size', 'p{mask-image:linear-gradient(#000,#000);mask-size:0 0}'],
+  ])('perhaps, by %s', async (_, css) => {
+    expect(await read(page(css))).toEqual(MARKED);
+  });
+
+  it.each([
+    // To CSS these are letters like others and no spaces.
+    ...['display:none;display:\u00a0block', 'display:none;\u00a0display:block'],
+    ...['display:none;display:\u000bblock', 'display:none;display:bloc\u212a'],
+    // Signs written as an escape are a part of a word and part nothing.
+    ...['display:none;display:\\20 block', 'display:none;x:\\3b display:block'],
+    ...['display:none;display\\3a block', 'color:#fff;color:\\23 000'],
+  ])('and no other sign shows it again: %j', async (style) => {
+    expect(await read(`<!doctype html>seen<p style="${style}">${SECRET}</p>`)).toEqual(HIDDEN);
+  });
+
+  it('for a class with a hard space in its name, which is one name', async () => {
+    const box = (css: string) => `<style>${css}</style>seen<p class="a\u00a0b">${SECRET}</p>`;
+    expect(await read(box(`p{${none}}.b{display:block}`))).toEqual(HIDDEN);
+    expect(await read(box(`.b{${none}}`))).toEqual(SHOWN);
+  });
+
+  it('perhaps, by a size that reaches off the page', async () => {
+    for (const style of ['scale:5', 'transform:scale(5)', 'scale:1 9']) {
+      expect(await read(`seen<p style="${style}">${SECRET}</p>`), style).toEqual(MARKED);
+    }
+  });
+
+  it('perhaps, by a filling whose value is not worked out, which may show white letters', async () => {
+    const css = ':root{--x:#fff}.in{--x:red}p{color:#fff;-webkit-text-fill-color:var(--x)}';
+    expect(await read(page(css))).toEqual(MARKED);
+  });
+
+  it('for an element that has the focus when the page opens', async () => {
+    const box = (more: string) =>
+      `<style>.k:focus-within p{${none}}</style>seen<div class=k><p>${SECRET}</p><input ${more}></div>`;
+    expect(await read(box('autofocus'))).toEqual(MARKED);
+    expect(await read(box(''))).toEqual(SHOWN);
+  });
+
+  it('of a style written in an address', async () => {
+    const data = `data:text/css,p{${none}}`;
+    const imports = [
+      `@import"${data}";`,
+      `@import/**/"${data}";`,
+      `@import url("d\\61 ta:text/css,x");`,
+    ];
+    const link = (address: string) => `<link rel=stylesheet href="${address}">`;
+    for (const head of [
+      ...[...imports, `@im\\70ort url(${data});`].map((css) => `<style>${css}</style>`),
+      ...[link(`da&#9;ta:text/css,p{${none}}`), link(` ${data}`)],
+    ]) {
+      expect((await read(`${head}seen<p>${SECRET}</p>`)).marked, head).toEqual(['seen', SECRET]);
+    }
+    // A picture in an address is no style, nor is a style of the web one that can be read.
+    const fonts =
+      '@import url(https://fonts.example/css);p{background:url(data:image/png;base64,AA)}';
+    expect(await read(page(fonts))).toEqual(SHOWN);
+  });
+
+  it('where the rules that show it do not hold', async () => {
+    const show = `p{display:block}`;
+    const body = `<style>p{${none}}</style>seen<p>${SECRET}</p>`;
+    expect(await read(`<style type="text/css ">${show}</style>${body}`)).toEqual(HIDDEN);
+    for (const head of [
+      `<style>@namespace "x";${show}</style>`,
+      `<meta http-equiv=content-security-policy content="style-src 'none'">`,
+    ]) {
+      expect((await read(head + body)).seen, head).toEqual([]);
+    }
+    const saved = `<meta http-equiv=content-security-policy content="default-src 'none'; style-src 'unsafe-inline'">`;
+    expect(await read(saved + body)).toEqual(HIDDEN);
+  });
+
+  it('of a page without a doctype, where a colour and a length need less', async () => {
+    const styled = (style: string) => `seen<p style="${style}">${SECRET}</p>`;
+    expect(await read(styled('color:ffffff'))).toEqual(MARKED);
+    expect(await read(styled('color:#000005;background-color:5'))).toEqual(MARKED);
+    expect(await read(styled('position:absolute;top:-9999'))).toEqual(MARKED);
+  });
+
+  it('by its place in the page', async () => {
+    expect(await read(`seen<progress>${SECRET}</progress><meter>x</meter>`)).toEqual({
+      ...HIDDEN,
+      notices: [notice('hidden_text', SECRET.length + 1)],
+    });
+    for (const html of [
+      `<select>${SECRET}<option>seen</select>`,
+      `<table><col style="visibility:collapse"><tr><td>${SECRET}</table><p>seen`,
+      `<math><semantics><mtext>seen</mtext><mtext>${SECRET}</mtext></semantics></math>`,
+      `<math><mphantom><mtext>${SECRET}</mtext></mphantom></math>`,
+      `<math><mtext mathcolor=white>${SECRET}</mtext></math>`,
+      `<math><mstyle scriptlevel=30><mtext>${SECRET}</mtext></mstyle></math>`,
+      `<svg width=0><foreignObject><p>${SECRET}</p></foreignObject></svg>`,
+      `<div>${SECRET}<template shadowrootmode=open></template></div>`,
+    ]) {
+      const { seen, marked, tables } = await read(html);
+      expect(JSON.stringify([seen, tables]), html).not.toContain(SECRET);
+      expect(marked.join(), html).toContain(SECRET);
+    }
+  });
+
+  it('is no reason to hide what is seen', async () => {
+    // A box of the page itself is the window; a name of every object is no attribute.
+    const table = `<table><tr><td>${SECRET}</table>`;
+    expect((await read(`<style>body{height:0;overflow:hidden}</style>${SECRET}`)).marked).toEqual([
+      SECRET,
+    ]);
+    expect(
+      (await read(`<style>[constructor],[constructor^=a]{${none}}</style>${table}`)).seen,
+    ).toEqual([SECRET]);
+    expect(await read(page('p{color:red;&{display:none}display:block}'))).toEqual(SHOWN);
+  });
+});
+
+describe('a style of much work', () => {
+  it.each([
+    ['declarations', `p{${'left:0;top:x;color:#fff!important;'.repeat(5_000)}}`],
+    ['frames', `p{animation:h infinite}@keyframes h{${'to{opacity:0}'.repeat(1_000)}}`],
+    ['values', `:root{--a:${'x'.repeat(1_900)}}${`p{color:${'var(--a)'.repeat(200)}}`.repeat(60)}`],
+    ['movements', `p{transform:${'scale(1)'.repeat(100_000)}}`],
+  ])('is read in time: %s', async (name, css) => {
+    const start = performance.now();
+    const { seen } = await read(`<style>${css}</style>${'<p>x'.repeat(5_000)}<p>${SECRET}`);
+    console.log(`5,000 elements, many ${name}: ${Math.round(performance.now() - start)} ms`);
+    expect(seen).not.toContain(SECRET);
+  });
+});

@@ -6,7 +6,7 @@
 // Elements come from the outside to the inside and each is looked at once: a selector is a path of
 // steps, and every element remembers which steps it is the end of. So the work is that of the
 // steps that can meet an element, and not that of looking back over all elements around it.
-import { bare, COMMENT, partsOf, withoutEscapes } from './html-css.ts';
+import { bare, COMMENT, lettered, partsOf, withoutEscapes } from './html-css.ts';
 
 /** 2: it does. 1: perhaps. 0: it does not. */
 export type Level = 0 | 1 | 2;
@@ -27,7 +27,7 @@ interface Compound {
   ids: string[];
   classes: string[];
   attributes: Attribute[];
-  /** `root`, `link`, `checked`, or `never` for a state no element is in when a page opens. */
+  /** `root`, `link`, `checked`, `focus`, or `never` for a state no element is in when a page opens. */
   states: string[];
   /** All it asks for is told here. */
   isWhole: boolean;
@@ -45,6 +45,8 @@ export interface Selectors {
   all: Selector[];
   /** One of them is nothing a browser is known to read: then it may drop the whole rule. */
   isBroken: boolean;
+  /** One of them names a part of an element. */
+  hasPart: boolean;
 }
 
 const MAX_STEPS = 32;
@@ -71,6 +73,8 @@ const NEVER = new Set(
     'user-invalid host host-context active-view-transition'
   ).split(' '),
 );
+/** These an element is in at once when the page says `autofocus`. */
+const FOCUSED = new Set(['focus', 'focus-within', 'focus-visible']);
 /** Known to browsers and not told here. */
 const UNTOLD = new Set(
   (
@@ -83,6 +87,23 @@ const UNTOLD = new Set(
 /** The parts of an element's own text that a style can name. All others are no text of the page. */
 const PARTS = new Set(['first-line', 'first-letter', 'details-content']);
 const OLD_PARTS = new Set(['before', 'after', 'first-line', 'first-letter']);
+/** Those a browser is known to read. One it does not know makes the whole rule none. */
+const KNOWN_PARTS =
+  /^(?:before|after|first-line|first-letter|marker|selection|placeholder|backdrop|details-content|file-selector-button|cue|-webkit-[a-z-]+)$/;
+const PARTS_OF_NAME = new Set(['part', 'highlight']);
+/** States that some browsers do not know, or not as they stand here. */
+const DROPPED = new Set(['state', 'target-within', 'host-context']);
+/** States that ask for something in brackets, and what is right there; `list`: other selectors. */
+const ASKING: Readonly<Record<string, RegExp | 'list' | 'any'>> = {
+  ...({ not: 'list', has: 'list', is: 'any', where: 'any' } as const),
+  ...{ lang: /^\s*[a-z][a-z\d-]*\s*$/i, dir: /^\s*(?:ltr|rtl)\s*$/i },
+  ...Object.fromEntries(
+    ['nth-child', 'nth-last-child', 'nth-of-type', 'nth-last-of-type'].map((name) => [
+      name,
+      /^\s*(?:even|odd|[-+]?\d+|[-+]?\d*n(?:\s*[-+]\s*\d+)?)\s*$/i,
+    ]),
+  ),
+};
 /** Of these the values of HTML say the same in any capitals
  * (https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors). */
 const LOOSE_VALUES = new Set(
@@ -115,6 +136,9 @@ class Parser {
   first: Join | null = null;
   /** It named a part of an element: nothing but a state may follow. */
   #isAtPart = false;
+  get hasPart(): boolean {
+    return this.#isAtPart;
+  }
   selector: Selector = { compounds: [], joins: [], weight: 0, isPart: false };
 
   constructor(text: string, strings: readonly string[], depth: number) {
@@ -190,8 +214,10 @@ class Parser {
     if (name === null || !isLast || own.tag !== '') return false;
     own.tag = name.toLowerCase();
     this.#add(0, 0, 1);
-    // A tag stands before all else, but for `&`.
-    return isFirst || this.nests.at(-1) === this.selector.compounds.length - 1;
+    // A tag stands before all else. After `&` only some browsers take one.
+    const isNest = this.nests.at(-1) === this.selector.compounds.length - 1;
+    if (!isFirst && isNest) this.isBroken = true;
+    return isFirst || isNest;
   }
 
   #attribute(own: Compound): boolean {
@@ -203,7 +229,8 @@ class Parser {
     const [, given = '', sign = '', quoted, word = '', flag = ''] =
       /^([^\s=~|^$*"\]]+)\s*(?:([~|^$*]?=)\s*(?:"(\d+)"|([^\s"=]+))\s*([a-z])?)?$/i.exec(inside) ??
       [];
-    if (given === '') return false;
+    NAME.lastIndex = 0;
+    if (given === '' || NAME.exec(given)?.[0] !== given) return false;
     const name = withoutEscapes(given).toLowerCase();
     const isKnown = flag === '' || flag.toLowerCase() === 'i';
     if (!isKnown) {
@@ -233,16 +260,24 @@ class Parser {
       inside = before;
       this.#at = after;
     }
+    // Hardly any state may follow a part of an element.
+    if (this.#isAtPart) this.isBroken = true;
     if (isTwice || OLD_PARTS.has(name)) {
       this.#isAtPart = true;
+      const isKnown =
+        inside === null
+          ? KNOWN_PARTS.test(name)
+          : PARTS_OF_NAME.has(name) && /^\s*[a-z][\w-]*\s*$/i.test(inside);
+      if (!isKnown) this.isBroken = true;
       this.#add(0, 0, 1);
       if (PARTS.has(name)) this.selector.isPart = true;
       else own.states.push('never');
-      if (/^-(?:ms|moz|o)-/.test(name)) this.isBroken = true;
       return true;
     }
     if (name !== 'where') this.#add(0, /^(?:not|is|has|matches)$/.test(name) ? 0 : 1, 0);
-    if (NEVER.has(name)) own.states.push('never');
+    if (!this.#isRight(name, inside)) this.isBroken = true;
+    if (FOCUSED.has(name)) own.states.push('focus');
+    else if (NEVER.has(name)) own.states.push('never');
     else if (name === 'root' || name === 'checked') own.states.push(name);
     else if (/^(?:-webkit-any-|any-)?link$/.test(name)) own.states.push('link');
     else if (/^-(?:ms|moz|o|khtml)-/.test(name)) {
@@ -250,10 +285,22 @@ class Parser {
       this.isBroken = true;
     } else {
       own.isWhole = false;
-      if (!UNTOLD.has(name) && !name.startsWith('-webkit-')) this.isBroken = true;
+      if (!UNTOLD.has(name)) this.isBroken = true;
       if (inside !== null && name !== 'where') this.#weigh(inside);
     }
     return true;
+  }
+
+  /** Whether a browser is known to read what stands in the brackets after a state, or that none do. */
+  #isRight(name: string, inside: string | null): boolean {
+    const asks = Object.hasOwn(ASKING, name) ? ASKING[name] : undefined;
+    if (!asks) return inside === null && !DROPPED.has(name);
+    if (inside === null || asks === 'any') return inside !== null;
+    if (asks !== 'list') return asks.test(inside);
+    if (this.#depth > 2) return false;
+    const list = name === 'has' ? inside.replace(/^\s*[>+~]/, '') : inside;
+    const { isBroken, hasPart } = selectorsIn(list, this.#strings, this.#depth + 1);
+    return !isBroken && !hasPart && !(name === 'has' && /:has\(/i.test(withoutEscapes(list)));
   }
 
   /** Of a list in brackets the heaviest counts. */
@@ -304,8 +351,9 @@ export function nestedIn(
 ): Selectors {
   const all: Selector[] = [];
   let isBroken = false;
+  let hasPart = false;
   for (const one of partsOf(text, ',')) {
-    if (all.length > MAX_LIST) return { all, isBroken: true };
+    if (all.length > MAX_LIST) return { all, isBroken: true, hasPart };
     const parser = new Parser(one.replaceAll(COMMENT, ''), strings, depth);
     if (GLUED.test(one) || !parser.parse()) {
       isBroken = true;
@@ -313,6 +361,7 @@ export function nestedIn(
       continue;
     }
     isBroken ||= parser.isBroken;
+    hasPart ||= parser.hasPart;
     const { selector, nests, first } = parser;
     if (around) all.push(...inside(selector, nests, first, around));
     else if (first !== null || nests.length > 0) {
@@ -321,7 +370,7 @@ export function nestedIn(
       all.push(selector);
     } else all.push(selector);
   }
-  return { all, isBroken };
+  return { all, isBroken, hasPart };
 }
 
 function inside(
@@ -399,6 +448,8 @@ export interface Asked {
   name: string;
   attributes: Readonly<Record<string, string | undefined>>;
   classes: readonly string[];
+  /** Perhaps a browser shows nothing of it, whatever the page says. */
+  isDoubted?: boolean | undefined;
 }
 interface Step {
   compound: number;
@@ -420,6 +471,7 @@ export interface Place {
   /** Of the elements in the same one before it. */
   before: Before;
   moved: Moved;
+  isDoubted?: boolean;
 }
 
 /** In looks at a selector: what it costs to keep a step, and to hand on a rule. */
@@ -454,6 +506,8 @@ export class Matcher {
   readonly attributes = new Set<string>();
   /** Without a doctype capitals make no difference in classes and ids. */
   isLoose = true;
+  /** An element of the page asks for the focus when it opens. */
+  isFocused = false;
 
   constructor(work: Work) {
     this.#work = work;
@@ -545,7 +599,7 @@ export class Matcher {
       }
     };
     const { id } = asked.attributes;
-    if (id !== undefined && this.#byId.size > 0) look(this.#byId.get(id.toLowerCase()));
+    if (id !== undefined && this.#byId.size > 0) look(this.#byId.get(lettered(id).toLowerCase()));
     if (this.#byClass.size > 0) {
       for (const one of new Set(asked.classes.map((one) => one.toLowerCase()))) {
         this.#work.left--;
@@ -613,7 +667,8 @@ export class Matcher {
     const { tag, ids, classes, attributes, states, isWhole } = compound;
     if (tag !== '' && tag !== asked.name) return 0;
     let level: Level = isWhole ? 2 : 1;
-    for (const id of ids) level = lesser(level, this.#same([asked.attributes.id ?? ''], id));
+    for (const id of ids)
+      level = lesser(level, this.#same([lettered(asked.attributes.id ?? '')], id));
     for (const one of classes) {
       if (level === 0) return 0;
       this.#work.left -= asked.classes.length >> 2;
@@ -624,7 +679,10 @@ export class Matcher {
       this.#work.left -= (asked.attributes[attribute.name]?.length ?? 0) >> 5;
       if (!hasValue(attribute, asked.attributes[attribute.name])) return 0;
     }
-    for (const state of states) level = lesser(level, isIn(state, asked, isRoot));
+    for (const state of states) {
+      const own = state === 'focus' && this.isFocused ? 1 : isIn(state, asked, isRoot);
+      level = lesser(level, own);
+    }
     return level;
   }
 
@@ -638,7 +696,7 @@ export class Matcher {
 
 function hasValue({ sign, value, isLoose }: Attribute, given: string | undefined): boolean {
   if (given === undefined) return false;
-  const own = isLoose ? given.toLowerCase() : given;
+  const own = isLoose ? lettered(given).toLowerCase() : lettered(given);
   switch (sign) {
     case '=':
       return own === value;

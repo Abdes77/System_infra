@@ -225,7 +225,7 @@ const CASES: Record<string, { bytes: Uint8Array; hint?: 'text' | 'eml' }> = {
   'importance with spaces': {
     bytes: utf8('<p>seen<p style="display:none  !  important; display:block">SECRET'),
   },
-  'numbers in a style': { bytes: utf8('<p>seen<p style="opacity:.0">a<p style="opacity:0.e0">b') },
+  'numbers in a style': { bytes: utf8('<p>seen<p style="opacity:.0">a<p style="opacity:0.0e0">b') },
   'a long text': {
     bytes: utf8(`<p>${'x'.repeat(STEP - 1)}\u{1f600}${'x'.repeat(STEP - 2)} y${' '.repeat(STEP)}z`),
   },

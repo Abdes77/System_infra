@@ -3,7 +3,17 @@
 // decides it (https://www.w3.org/TR/css-cascade-5/). Three things stay open here, and then the text
 // is possibly hidden: whether a selector meets an element (html-select.ts), whether a condition
 // holds (html-when.ts), and what a value comes to (html-values.ts).
-import { bare, partsOf, type Said, saidIn, saidOf, until } from './html-css.ts';
+import {
+  bare,
+  lettered,
+  partsOf,
+  type Said,
+  saidIn,
+  saidOf,
+  until,
+  withoutEscapes,
+  wordsWithoutEscapes,
+} from './html-css.ts';
 import {
   type Declared,
   hiddenIn,
@@ -56,6 +66,7 @@ import {
 const KEPT = [
   ...(['id', 'class', 'style', 'hidden', 'open', 'popover', 'href', 'media', 'type'] as const),
   ...(['color', 'size', 'text', 'link', 'bgcolor', 'background', 'colspan', 'rowspan'] as const),
+  ...(['mathcolor', 'mathbackground', 'mathsize', 'scriptlevel'] as const),
 ];
 export type Attributes = { [K in (typeof KEPT)[number]]?: string } & {
   [name: string]: string | undefined;
@@ -107,8 +118,16 @@ interface Around {
   when: When;
   selectors: Selector[] | null;
   depth: number;
+  /** A browser may drop the rule as a whole. */
+  isBroken?: boolean;
 }
 type Toggle = [name: Name, value: unknown, high: number, low: number][];
+/** A value a page names itself and that says so is none (`unset` and its like count as `initial`
+ * there: nothing around the outermost element has one). */
+const NAMES_NOTHING = /^(?:initial|inherit|unset|revert|revert-layer)$/i;
+/** A browser passes over signs of control before an address, and over line ends and tabs in it. */
+export const isWritten = (address: string): boolean =>
+  /^data:/i.test(address.replace(/^[\0- ]+|[\t\n\r]/g, ''));
 
 const newLayer = (): Layer => ({ layers: new Map(), rank: 0 });
 /** Of two rules the heavier selector wins, then the later rule. */
@@ -143,6 +162,30 @@ export interface Stand {
 }
 
 const nowhere = (): Stand => ({ steps: nothingBefore().all, within: nothingBefore() });
+
+/** The addresses that the `@import`s of a style ask for. In a comment they count too: that makes more
+ * marks, never fewer. */
+function importsIn(text: string): string[] {
+  const found: string[] = [];
+  const names = /@((?:[\w-]|\\[\da-f]{1,6}\s?|\\[^\n])+)/gi;
+  for (let one = names.exec(text); one; one = names.exec(text)) {
+    if (withoutEscapes(one[1] as string).toLowerCase() !== 'import') continue;
+    let at = names.lastIndex;
+    for (;;) {
+      while (/\s/.test(text[at] ?? '')) at++;
+      if (!text.startsWith('/*', at)) break;
+      const end = text.indexOf('*/', at + 2);
+      if (end < 0) return found;
+      at = end + 2;
+    }
+    const rest = text.slice(at, at + 200);
+    const [begin = ''] = /^(?:[^\s"'(;]+\(\s*)?/.exec(rest) ?? [];
+    const [address = ''] = /^["']?(?:\\[\s\S]|[^"')\\])*/.exec(rest.slice(begin.length)) ?? [];
+    found.push(withoutEscapes(address.replace(/^["']/, '')));
+    names.lastIndex = at;
+  }
+  return found;
+}
 
 /** The styles of a page. First `add` them all, then `seal`; after that `lookOf` its elements. */
 export class StyleSheet {
@@ -190,6 +233,11 @@ export class StyleSheet {
     this.#isOpen = true;
   }
 
+  /** An element of the page asks for the focus when it opens. */
+  focuses(): void {
+    this.#matcher.isFocused = true;
+  }
+
   /** `link` of the `<body>`. */
   linksIn(color: string): void {
     this.#setting.link = attributeColor(color) ?? this.#setting.link;
@@ -219,9 +267,9 @@ export class StyleSheet {
   add(text: string, media = ''): void {
     const when = mediaOf(media);
     if (when.may === 0) return;
-    if (/@import\s+(?:url\(\s*)?["']?\s*data:/i.test(text)) this.open();
     const strings: string[] = [];
     const css = bare(text, strings);
+    if (importsIn(text).some(isWritten)) this.open();
     this.#block(css, 0, strings, { layer: this.#root, when, selectors: null, depth: 0 });
   }
 
@@ -230,12 +278,22 @@ export class StyleSheet {
     let at = from;
     // An end of nothing is a part of the selector after it, and that rule is none.
     let isBroken = false;
+    // Those after a rule inside of this one come after it
+    // (https://www.w3.org/TR/css-nesting-1/#mixing).
+    let said: Said[] = [];
+    const declare = () => {
+      this.#declare(said, around);
+      said = [];
+    };
     while (at < css.length) {
       const [gap = ''] = /^(?:\s|<!--|-->)*/.exec(css.slice(at, at + 1_000)) ?? [];
       at += gap.length;
       if (gap !== '') continue;
       if (css[at] === '}') {
-        if (around.depth > 0) return at + 1;
+        if (around.depth > 0) {
+          declare();
+          return at + 1;
+        }
         isBroken = true;
         at++;
         continue;
@@ -245,7 +303,8 @@ export class StyleSheet {
       const open = until(css, at, isAt || isInner ? ';{}' : '{}');
       const head = css.slice(at, open);
       if (css[open] !== '{') {
-        if (isAt) this.#order(head, around);
+        if (isAt) this.#order(head, strings, around);
+        else if (isInner) said.push(...saidOf(head));
         // The end of a block is looked at again above.
         at = css[open] === '}' ? open : open + 1;
         if (css[open] === '}' && around.depth === 0) {
@@ -254,6 +313,13 @@ export class StyleSheet {
         }
         continue;
       }
+      if (isInner && isDeclared(head)) {
+        const end = until(css, at, ';}');
+        said.push(...saidOf(css.slice(at, end)));
+        at = css[end] === ';' ? end + 1 : end;
+        continue;
+      }
+      declare();
       if (isAt) at = this.#at(css, head, open + 1, strings, around);
       else {
         const end = isBroken || isDeclared(head) ? until(css, open + 1, '}') : -1;
@@ -261,11 +327,17 @@ export class StyleSheet {
         isBroken = false;
       }
     }
+    declare();
     return at;
   }
 
-  /** `@layer a, b;` says which comes first. */
-  #order(head: string, around: Around): void {
+  /** `@layer a, b;` says which comes first. After `@namespace` of another kind of page the rules mean
+   * no element of this one. */
+  #order(given: string, strings: readonly string[], around: Around): void {
+    const head = wordsWithoutEscapes(given);
+    const space = /^@namespace(?:\s*"(\d+)"|\s*url\((?:"(\d+)")?\))/i.exec(head);
+    const address = strings[Number(space?.[1] ?? space?.[2] ?? -1)];
+    if (space && address !== 'http://www.w3.org/1999/xhtml') this.open();
     const names = /^@layer\s([\s\S]*)$/i.exec(head)?.[1];
     for (const name of names?.split(',') ?? []) this.#layer(name, around.layer);
   }
@@ -286,7 +358,7 @@ export class StyleSheet {
 
   /** A block that begins with `@`; answers where it ends. */
   #at(css: string, head: string, from: number, strings: readonly string[], around: Around): number {
-    const [, name = '', given = ''] = /^@([\w-]+)([\s\S]*)$/.exec(head) ?? [];
+    const [, name = '', given = ''] = /^@([\w-]+)([\s\S]*)$/.exec(wordsWithoutEscapes(head)) ?? [];
     const pass = () => until(css, from, '}') + 1;
     const go = (when: When, layer = around.layer): number => {
       const own = both(around.when, when);
@@ -296,7 +368,6 @@ export class StyleSheet {
         return pass();
       }
       const inner = { ...around, layer, when: own, depth: around.depth + 1 };
-      if (around.selectors) this.#declare(css, from, inner);
       return this.#block(css, from, strings, inner);
     };
     switch (name.toLowerCase()) {
@@ -353,10 +424,10 @@ export class StyleSheet {
     return rule;
   }
 
-  /** The declarations that stand from `from` on belong to all of `around.selectors`. */
-  #declare(css: string, from: number, around: Around, isBroken = false): void {
+  /** `said` belongs to all of `around.selectors`. */
+  #declare(said: Said[], around: Around): void {
     const selectors = around.selectors ?? [];
-    const said = saidOf(css.slice(from, until(css, from, '}')));
+    const { isBroken = false } = around;
     if (said.length === 0 || selectors.length === 0) return;
     if (this.#entries.length + selectors.length > MAX_SELECTORS) {
       this.#isOpen = true;
@@ -412,10 +483,11 @@ export class StyleSheet {
       // What a browser may drop as a whole is not certain, nor what stands in it.
       when: isBroken ? doubted(around.when) : around.when,
       depth: around.depth + 1,
+      isBroken,
     };
-    this.#declare(css, from, inner, isBroken);
     const body = css.slice(from, end);
     if (body.includes('{')) this.#block(css, from, strings, inner);
+    else this.#declare(saidOf(body), inner);
     return end + 1;
   }
 
@@ -450,9 +522,23 @@ export class StyleSheet {
     for (const said of all) {
       if (said.name.startsWith('--')) continue;
       const value = said.value.includes('(') ? this.#valueOf(said.value) : said.value;
+      const before = found.length;
       understand({ ...said, value }, found);
+      if (value === said.value || !/var\(/i.test(said.value)) continue;
+      // One that comes to nothing does not leave the one before it: then nobody said the property.
+      const isNone = found.length === before || found[before]?.isDoubted === true;
+      if (isNone) understand({ ...said, value: 'revert-layer' }, found);
     }
-    return found;
+    // One that is certain ends what was said of the same before it.
+    const later = new Set<string>();
+    return found
+      .reverse()
+      .filter(({ name, important, isDoubted, value }) => {
+        if (later.has(`${name}!`) || (!important && later.has(name))) return false;
+        if (!isDoubted && value !== UNTOLD) later.add(important ? `${name}!` : name);
+        return true;
+      })
+      .reverse();
   }
 
   /** `value` with the values it names; what has not one value stays, and is then not told. */
@@ -466,14 +552,16 @@ export class StyleSheet {
         if (index < at) continue;
         const end = until(value, index + 4, ')');
         const [name = '', ...others] = partsOf(value.slice(index + 4, end), ',');
-        const own = this.#named.get(name.trim());
-        if (own === null) return 'var()';
+        const known = this.#named.get(name.trim());
+        if (known === null) return 'var()';
+        const own = known !== undefined && NAMES_NOTHING.test(known) ? undefined : known;
         // With styles from elsewhere it may have a value there.
         if (own === undefined && this.#setting.hasUnread) return 'var()';
         // A value that is none makes the whole declaration say nothing.
         if (own === undefined && others.length === 0) return 'unset';
         out += `${value.slice(at, index)} ${own ?? others.join(',')} `;
         at = end + 1;
+        if (out.length > MAX_VALUE) return 'var()';
       }
       value = out + value.slice(at);
     }
@@ -510,8 +598,8 @@ export class StyleSheet {
   ): { look: Look; stand: Stand } {
     // Nothing in it can come back.
     if (around.none) return { look: around, stand: nowhere() };
-    const classes = attributes.class ? attributes.class.split(/\s+/).filter(Boolean) : [];
-    const asked: Asked = { name, attributes, classes };
+    const classes = attributes.class ? lettered(attributes.class).split(/\s+/).filter(Boolean) : [];
+    const asked: Asked = { name, attributes, classes, isDoubted: place.isDoubted };
     const hasRules = this.#matcher.size > 0 && !this.#isOpen;
     const { steps, stands } = hasRules
       ? this.#matcher.meet(asked, place)
@@ -531,9 +619,10 @@ export class StyleSheet {
       isSure: boolean,
     ) => {
       const toggle: Toggle = [];
-      for (const { name: key, value, important } of found) {
+      for (const { name: key, value, important, isDoubted } of found) {
         const rank = high(important);
-        if (value === UNTOLD) untold.push([key, rank, low]);
+        if (isDoubted && value !== UNTOLD) toggles.push([[key, value, rank, low]]);
+        else if (value === UNTOLD) untold.push([key, rank, low]);
         else if (isSure) put(sure, key, value, rank, low);
         else toggle.push([key, value, rank, low]);
         if (key === 'animation') isMoving = true;
@@ -542,13 +631,14 @@ export class StyleSheet {
     };
     for (const [at, level] of stands) {
       const { rule, weight, most } = this.#entries[at] as Entry;
+      this.#work.left -= rule.found.length;
       const isSure = level === 2 && most === 2 && rule.when.yes === ALL;
       const high = (important: boolean) => this.#highOf(rule.layer, important);
       const isForSome = level === 2 && most === 2 && isPartial(rule.when);
       if (isForSome) {
         const toggle: Toggle = [];
-        for (const { name: key, value, important } of rule.found) {
-          if (value !== UNTOLD)
+        for (const { name: key, value, important, isDoubted } of rule.found) {
+          if (value !== UNTOLD && !isDoubted)
             toggle.push([key, value, high(important), lowOf(weight, rule.order)]);
         }
         partial.push({ yes: rule.when.yes, toggle });
@@ -566,7 +656,9 @@ export class StyleSheet {
         true,
       );
     }
-    if (isMoving && this.#frames.size > 0) toggles.push(...this.#framesOf(sure, toggles, untold));
+    this.#work.left -= COST_OF_WORLD * toggles.length;
+    if (isMoving && !this.#isOpen && this.#frames.size > 0)
+      toggles.push(...this.#framesOf(sure, toggles, untold));
     if (untold.length > 0) {
       for (const values of [HIDES, SHOWS] as Partial<Record<Name, unknown>>[]) {
         toggles.push(
@@ -603,15 +695,23 @@ export class StyleSheet {
     if (!isHeld && !isUntold && !isKept) return [];
     const names = isUntold ? [...this.#frames.keys()] : words;
     const found: Toggle[] = [];
+    const count = names.reduce((sum, name) => sum + 1 + (this.#frames.get(name)?.length ?? 0), 0);
+    this.#work.left -= COST_OF_WORLD * count;
+    if (this.#work.left < 0) {
+      this.#isOpen = true;
+      return [];
+    }
     for (const name of new Set(names)) {
       for (const { at, rule } of this.#frames.get(name) ?? []) {
         const isLast = /\b(?:to|100%|from|0%)(?![\d.])/.test(at) || !/[a-z%]/.test(at);
         const isEnd = words.includes('reverse') || words.includes('alternate');
         if (!isHeld && !isUntold && !(isLast && (isEnd || !/^(?:from|0%)$/.test(at)))) continue;
-        const toggle = rule.found.flatMap(
-          ({ name: key, value }): Toggle =>
-            value === UNTOLD ? [] : [[key, value, this.#layers + 1.5, rule.order]],
-        );
+        const rank = [this.#layers + 1.5, rule.order] as const;
+        const toggle = rule.found.flatMap(({ name: key, value, isDoubted }): Toggle => {
+          if (isDoubted) return [];
+          if (value !== UNTOLD) return [[key, value, ...rank]];
+          return key in HIDES ? [[key, HIDES[key as keyof typeof HIDES], ...rank]] : [];
+        });
         if (toggle.length > 0) found.push(toggle);
       }
     }
@@ -627,14 +727,19 @@ export class StyleSheet {
     isBlock: boolean,
   ): Look {
     const make = (from: World, own: Declared) => worldOf(from, asked, own, this.#setting, isBlock);
-    // What a certain rule outranks makes no difference, nor what says the same.
-    const outdone = ([key, value, high, low]: Toggle[number]) => {
-      const own = sure[key];
-      if (!own) return isUsual(key, value);
-      return own.high > high || (own.high === high && own.low > low) || own.value === value;
-    };
-    const toggles = given
-      .map((toggle) => toggle.filter((one) => !outdone(one)))
+    // What a certain rule outranks makes no difference, nor what says the same, unless another of
+    // those that are not certain says something else.
+    const others = new Set<Name>();
+    const open = given.map((toggle) =>
+      toggle.filter(([key, value, high, low]) => {
+        const own = sure[key];
+        if (own && (own.high > high || (own.high === high && own.low > low))) return false;
+        if (own ? own.value !== value : !isUsual(key, value)) others.add(key);
+        return true;
+      }),
+    );
+    const toggles = open
+      .map((toggle) => toggle.filter(([key]) => others.has(key)))
       .filter((toggle) => toggle.length > 0);
     let isOpen = around.isOpen || this.#isOpen;
     const [base = PAGE] = around.worlds;
