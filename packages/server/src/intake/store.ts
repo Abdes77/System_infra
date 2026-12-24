@@ -1653,12 +1653,15 @@ export function readTable(
 
 /**
  * Every table that can be imported, as the model's side takes it: named by its key, with all of its
- * profiles and, of table number `n` of the answer, the first `rowsOf(sizes)[n]` rows.
+ * profiles and, of table number `n` of the answer, the first `rowsOf(sizes)[n]` rows. `rowsOf` knows the
+ * average row only, and the first ones may be far larger: so their cells are never more than `bytesMax`
+ * in all, and what is too much is taken off the tables with the most bytes.
  */
 export function tablesToAsk(
   db: TenantDb,
   projectId: string,
   rowsOf: (sizes: readonly Pick<ReadyTable, 'rows' | 'bytes'>[]) => number[],
+  bytesMax: number,
 ): Promise<{ table: SourceTable; profiles: ColumnProfile[] }[]> {
   return db.read(async (tx) => {
     const at = [tx.tenantId, projectId];
@@ -1677,14 +1680,25 @@ export function tablesToAsk(
     );
     const cells = new Map<number, Cell[][]>(objects.map(({ no }) => [no, []]));
     const read = await tx.query<{ no: number; cells: Cell[] }>(
-      `select w.no, r.cells
-         from unnest($3::int[], $4::int[]) as w(no, most)
+      `with sized as (
+         select w.no, r.row_no, r.size,
+                sum(r.size) over (partition by w.no order by r.row_no) as own
+           from unnest($3::int[], $4::int[]) as w(no, most)
+           cross join lateral (
+             select row_no, octet_length(cells::text) as size from tenant.intake_rows
+              where tenant_id = $1::uuid and project_id = $2::uuid and object_no = w.no
+              order by row_no limit w.most) r),
+       summed as (select no, sum(size) over (order by own, no) as upto from sized),
+       kept as (
+         select no, count(*)::int as most from summed where upto <= $5::float8 group by no)
+       select k.no, r.cells
+         from kept k
          cross join lateral (
            select row_no, cells from tenant.intake_rows
-            where tenant_id = $1::uuid and project_id = $2::uuid and object_no = w.no
-            order by row_no limit w.most) r
-        order by w.no, r.row_no`,
-      [...at, objects.map(({ no }) => no), rowsOf(objects)],
+            where tenant_id = $1::uuid and project_id = $2::uuid and object_no = k.no
+            order by row_no limit k.most) r
+        order by k.no, r.row_no`,
+      [...at, objects.map(({ no }) => no), rowsOf(objects), bytesMax],
     );
     for (const row of read) cells.get(row.no)?.push(row.cells);
     return objects.map(({ no, key: name, columns, profiles }) => ({

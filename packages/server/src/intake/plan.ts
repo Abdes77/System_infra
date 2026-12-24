@@ -258,7 +258,7 @@ export function samplesOf(sends: AiSends): MapSamples | null {
   return mayLeave(sends, 'examples') ? 'examples' : 'none';
 }
 
-/** The most rows of a table, and bytes of all of them, that are read for a turn. */
+/** The most rows of a table, and bytes of the cells of all tables, that are read for a turn. */
 export const TURN_ROWS_MAX = 5_000;
 export const TURN_BYTES_MAX = 8 * 1024 * 1024;
 

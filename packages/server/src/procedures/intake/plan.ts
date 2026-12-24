@@ -11,6 +11,7 @@ import {
   needsOf,
   openAfterTurn,
   samplesOf,
+  TURN_BYTES_MAX,
   targetsOfTables,
   turnInput,
   turnRowsOf,
@@ -81,7 +82,7 @@ async function ask(
   samples: MapSamples,
   started: number,
 ): Promise<ProposeResult | null> {
-  const tables = await tablesToAsk(t.db, state.project.id, turnRowsOf);
+  const tables = await tablesToAsk(t.db, state.project.id, turnRowsOf, TURN_BYTES_MAX);
   const input = turnInput({
     tenantId: t.tenant.id,
     userId: t.user.id,

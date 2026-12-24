@@ -2,10 +2,10 @@ STATUS: DONE
 
 # TIMPS1S08 · The model settles what the rules left open
 
-Verify: exit 0 in 3178.8 s
-Added to verify: 15.8 s
+Verify: exit 0 in 3065.8 s
+Added to verify: 15.7 s
 
-The second of two whole runs on this code: `Test Files 2277 passed | 34 skipped (2311)`, `Tests 91846 passed | 63 skipped (91909)`. The first one was red on one test of another track: see "The first whole run". `timps1-gate.mjs verify TIMPS1S08` and `fences`: ok.
+Both lines are of the reviewer's run, after the repair in `TIMPS1S08.review.md` (91,847 passed, 63 skipped). The builder's own run took 3178.8 s, the second of two whole runs on the code before it: `Test Files 2277 passed | 34 skipped (2311)`, `Tests 91846 passed | 63 skipped (91909)`. The first one was red on one test of another track: see "The first whole run". `timps1-gate.mjs verify TIMPS1S08` and `fences`: ok.
 
 `intake.plan.propose` with `goOn: true` asks the model once about what the rules left open and saves the result in the project.
 

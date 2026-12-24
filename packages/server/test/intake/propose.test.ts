@@ -33,6 +33,7 @@ import {
   checkPlan,
   openAfterTurn,
   samplesOf,
+  TURN_BYTES_MAX,
   TURN_ROWS_MAX,
   turnRowsOf,
   wasNobodyAsked,
@@ -492,6 +493,31 @@ describe('what is handed to the model’s side', () => {
     expect(second).toBeLessThan(90);
   });
 
+  it('the bytes that are read have a limit, also when the first rows are far larger than the others', async () => {
+    const heavy = (n: number) => 'x'.repeat(n < 20 ? 10_000 : 1);
+    const list = (text: (n: number) => string) => Array.from({ length: 200 }, (_, n) => text(n));
+    const { projectId } = ok(await as('projects.create', { name: 'Old system' }));
+    await stageTables(ws, projectId, {
+      large: { Blip: list(heavy) },
+      small: { Zork: list((n) => `a${n}`) },
+    });
+    const read = async (bytes: number) =>
+      (await tablesToAsk(ws.db, projectId, (sizes) => sizes.map(({ rows }) => rows), bytes)).map(
+        ({ table }) => table.rows.flat(),
+      );
+    const [large, small] = await read(52_000);
+    // The small table is whole, and of the large one the first rows are here.
+    expect(small).toEqual(list((n) => `a${n}`));
+    expect(large).toEqual(list(heavy).slice(0, 5));
+    expect((await read(1_000_000)).map((rows) => rows.length)).toEqual([200, 200]);
+    expect(await read(0)).toEqual([[], []]);
+
+    // The turn reads by that limit.
+    const asked = await proposed();
+    ok(await goOn(asked));
+    expect(reads).toHaveBeenCalledWith(expect.anything(), asked, turnRowsOf, TURN_BYTES_MAX);
+  });
+
   it('gives a row of a table that has grown since a cell for every column', async () => {
     const projectId = await proposed();
     await sql(
@@ -762,6 +788,17 @@ describe('while the model is asked', () => {
     ];
     expect(refusalOf(await goOn(twice))).toBe('CONFLICT version');
     expect(await get(twice)).toMatchObject({ planVersion: 1, stillToAsk: [] });
+
+    // Nor may the list of a turn that brought nothing take the place of a newer one.
+    const failed = await proposed();
+    turns = [
+      async () => {
+        turns = [{ refusal: true }];
+        ok(await goOn(failed));
+        return { refusal: true };
+      },
+    ];
+    expect(refusalOf(await goOn(failed))).toBe('CONFLICT version');
 
     const read = await proposed();
     turns = [
