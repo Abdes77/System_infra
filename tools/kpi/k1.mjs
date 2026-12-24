@@ -63,12 +63,16 @@ export function failedLines(report) {
   );
 }
 
-/** Runs the suite through `pnpm test:contract` with the JSON reporter and extra environment. */
+/** The Vitest configuration of the suite's runs: one process per worker, fresh modules per file. */
+export const K1_CONFIG = 'tools/kpi/k1.vitest.config.ts';
+
+/** Runs the suite, contract tests included, with the JSON reporter and extra environment. */
 const spawnSuite = (env) => (paths, outFile) => {
-  spawnSync('pnpm', ['test:contract', ...paths, '--reporter=json', `--outputFile=${outFile}`], {
+  const args = ['exec', 'vitest', 'run', `--config=${K1_CONFIG}`, ...paths];
+  spawnSync('pnpm', [...args, '--reporter=json', `--outputFile=${outFile}`], {
     cwd: repoRoot,
     stdio: ['ignore', 'inherit', 'inherit'],
-    env: { ...process.env, ...env },
+    env: { ...process.env, ERP_CONTRACT: '1', ...env },
   });
 };
 
@@ -104,11 +108,12 @@ const ENTRY_MISSING = /\bhas an entry in\b/;
 const RAN = new Set(['passed', 'failed']);
 
 /**
- * Which of the expected tables, procedures and jobs have at least one case; for a job, one that
- * ran (a failed one makes the reading red by itself).
+ * Which of the expected tables, procedures and jobs have at least one case that ran (a failed one
+ * makes the reading red by itself; a skipped one covers nothing).
  */
 export function coverageOf(cases, { tables, procedures, jobs = [] }) {
-  const has = (prefix, name) => cases.some((c) => c.title.startsWith(`${prefix} ${name}:`));
+  const has = (prefix, name) =>
+    cases.some((c) => c.title.startsWith(`${prefix} ${name}:`) && RAN.has(c.status));
   const hasJob = (name) =>
     cases.some(
       (c) =>

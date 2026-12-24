@@ -1,0 +1,30 @@
+--- a/packages/intake-files/test/xlsx.test.ts
++++ b/packages/intake-files/test/xlsx.test.ts
+@@ -588,7 +588,9 @@
+   }
+   const START = '<worksheet><sheetData>';
+   const END = '</sheetData></worksheet>';
+-  const attributes = Array.from({ length: 100_000 }, (_, i) => ` a${i}=""`).join('');
++  /** The names all differ: a name that comes twice is refused for itself, whatever the tag costs. */
++  const attributesOf = (block: number) =>
++    Array.from({ length: 100_000 }, (_, i) => ` a${block}_${i}=""`).join('');
+   /**
+    * `head`, then `piece(i)` and `filler` `count` times, then `tail`. The pieces differ from each other,
+    * unlike those of `repeatedly`; the filler is packed once, since packing each took as long as the read.
+@@ -668,14 +670,14 @@
+       'a tag of millions of attributes',
+       'corrupt',
+       SHEET,
+-      () => repeatedly(`${START}<row`, attributes, 60, `/>${END}`),
++      () => inPieces(`${START}<row`, 25, attributesOf, ' ', `/>${END}`),
+     ],
+     [
+       200,
+       'such a tag with `<` in a value now and then',
+       'corrupt',
+       SHEET,
+-      () => repeatedly(`${START}<row`, `${attributes} b="<"`, 60, `/>${END}`),
++      () => inPieces(`${START}<row`, 25, (i) => `${attributesOf(i)} b${i}="<"`, ' ', `/>${END}`),
+     ],
+     [
+       100,

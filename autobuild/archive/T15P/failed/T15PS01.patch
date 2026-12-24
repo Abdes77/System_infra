@@ -1,0 +1,810 @@
+diff --git a/.env.example b/.env.example
+index 487c63c4e..284de7e77 100644
+--- a/.env.example
++++ b/.env.example
+@@ -197,6 +197,12 @@ FX_SOURCE=
+ # client: the folder of the ECB's rate files (default https://www.ecb.europa.eu/stats/eurofxref/); set
+ # only to point at a mirror.
+ FX_ECB_URL=
++# both: which tax-provider driver computes US sales tax (client and portal): stripe (Stripe Tax) or fake
++# (fixed answers, no network). Empty: fake when APP_ENV is development or test, stripe otherwise.
++TAX_PROVIDER=
++# both: the platform's Stripe key for Stripe Tax (client and portal); it is sent with the tenant's
++# connected account in the Stripe-Account header. Needed when TAX_PROVIDER resolves to stripe.
++STRIPE_TAX_API_KEY=
+ # both: Stripe secret key (client for billing, admin for staff actions on subscriptions).
+ STRIPE_SECRET_KEY=
+ # client: verifies the Stripe webhook calls.
+diff --git a/packages/server/src/adapters/index.ts b/packages/server/src/adapters/index.ts
+index a1a5f4eb5..8851887a6 100644
+--- a/packages/server/src/adapters/index.ts
++++ b/packages/server/src/adapters/index.ts
+@@ -126,3 +126,20 @@ export {
+   scanFile,
+ } from './scan.ts';
+ export { scrubError, scrubSecrets } from './scrub.ts';
++export {
++  normalizeTaxRate,
++  reversedLineTax,
++  TAX_MAX_LINES,
++  type TaxBreakdownEntry,
++  type TaxCalcAnswer,
++  type TaxCalcLine,
++  type TaxCalcRequest,
++  type TaxProvider,
++  type TaxProviderFailure,
++  type TaxTransactionAnswer,
++  taxAccountProblem,
++  taxProviderChoice,
++  taxRecordProblem,
++  taxRequestProblem,
++  taxReverseProblem,
++} from './tax-provider.ts';
+diff --git a/packages/server/src/adapters/tax-provider.ts b/packages/server/src/adapters/tax-provider.ts
+new file mode 100644
+index 000000000..df7953521
+--- /dev/null
++++ b/packages/server/src/adapters/tax-provider.ts
+@@ -0,0 +1,263 @@
++// Tax-provider adapter contract (design part 15, "Country packs re-cut", R4): the one place that knows
++// where US sales tax comes from. Stripe Tax is the first driver and a fake serves local work and tests
++// (`tax-provider-fake.ts`, `tax-provider-stripe.ts`); both implement `TaxProvider` and run the input
++// checks below before they do anything. `taxProviderChoice` is the pure rule that picks a driver from
++// the environment (as `fxAdapter` does in `fx.ts`): `TAX_PROVIDER` is `stripe` or `fake`; unset is
++// fail-safe, `fake` only when APP_ENV is a local environment (development, test), `stripe` otherwise.
++//
++// The adapter never sees tenant data: it receives the tenant's connected Stripe account id (`acct_...`,
++// sent in the `Stripe-Account` header) and figures, never a tenant id, and it logs neither. Amounts are
++// integers in minor units; `rate` is a decimal percent text such as "7.25".
++//
++// A check's detail starts with the stable word `bad_input`, names the field and the rule, and never
++// holds the value: an address, a key or an id never goes into a detail.
++import { roundHalfAway } from '@erp/money';
++
++export type TaxProviderFailure = {
++  ok: false;
++  kind: 'unavailable' | 'invalid_address' | 'not_registered' | 'rejected';
++  detail: string;
++};
++
++export interface TaxCalcRequest {
++  currency: string;
++  taxDate: string;
++  customer: {
++    line1: string;
++    city: string;
++    region: string;
++    postalCode: string;
++    country: string;
++    exempt: boolean;
++  };
++  lines: { reference: string; amount: number; quantity: string; taxCode: string }[];
++}
++
++export type TaxBreakdownEntry = {
++  level: 'country' | 'state' | 'county' | 'city' | 'district';
++  country: string;
++  region: string | null;
++  name: string;
++  code: string | null;
++  rate: string;
++  taxable: number;
++  tax: number;
++  reason: string | null;
++};
++
++export type TaxCalcLine = { reference: string; tax: number; breakdown: TaxBreakdownEntry[] };
++
++export type TaxCalcAnswer =
++  | {
++      ok: true;
++      calculationId: string;
++      expiresAt: string;
++      totalTax: number;
++      lines: TaxCalcLine[];
++    }
++  | TaxProviderFailure;
++
++export type TaxTransactionAnswer = { ok: true; transactionId: string } | TaxProviderFailure;
++
++export interface TaxProvider {
++  provider: 'stripe_tax' | 'fake';
++  calculate(account: string, req: TaxCalcRequest): Promise<TaxCalcAnswer>;
++  recordTransaction(
++    account: string,
++    r: { calculationId: string; reference: string },
++  ): Promise<{ ok: true; transactionId: string } | TaxProviderFailure>;
++  reverseTransaction(
++    account: string,
++    r: {
++      transactionId: string;
++      reference: string;
++      lines?: { reference: string; amount: number }[];
++    },
++  ): Promise<{ ok: true; transactionId: string } | TaxProviderFailure>;
++}
++
++/** Stripe Tax's limit of line items per calculation. */
++export const TAX_MAX_LINES = 100;
++
++const ACCOUNT = /^acct_[A-Za-z0-9]{8,64}$/;
++const CURRENCY = /^[A-Z]{3}$/;
++const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
++const COUNTRY = /^[A-Z]{2}$/;
++const REGION = /^[A-Z0-9]{1,3}$/;
++const POSTAL = /^[A-Za-z0-9 -]{1,20}$/;
++const REFERENCE = /^[A-Za-z0-9._:-]{1,200}$/;
++const QUANTITY = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,6})?$/;
++const TAX_CODE = /^txcd_[0-9]{8}$/;
++const PROVIDER_ID = /^[A-Za-z0-9_]{1,255}$/;
++const MAX_TEXT = 200;
++
++function bad(detail: string): TaxProviderFailure {
++  return { ok: false, kind: 'rejected', detail: `bad_input: ${detail}` };
++}
++
++function isRecord(value: unknown): value is Record<string, unknown> {
++  return typeof value === 'object' && value !== null && !Array.isArray(value);
++}
++
++function matches(value: unknown, re: RegExp): boolean {
++  return typeof value === 'string' && re.test(value);
++}
++
++function isRealDate(value: unknown): boolean {
++  if (typeof value !== 'string') return false;
++  const m = DATE.exec(value);
++  if (!m) return false;
++  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
++  const d = new Date(Date.UTC(year, month - 1, day));
++  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
++}
++
++/** `null` when `account` is a connected Stripe account id, else a `rejected` failure. */
++export function taxAccountProblem(account: unknown): TaxProviderFailure | null {
++  return matches(account, ACCOUNT)
++    ? null
++    : bad('account must be acct_ followed by 8 to 64 letters or digits');
++}
++
++/** `null` when the calculation request is good, else the first problem found. */
++export function taxRequestProblem(req: unknown): TaxProviderFailure | null {
++  if (!isRecord(req)) return bad('request must be an object');
++  if (!matches(req.currency, CURRENCY)) return bad('currency must be 3 upper-case letters');
++  if (!isRealDate(req.taxDate)) return bad('taxDate must be a real date as YYYY-MM-DD');
++  const customer = req.customer;
++  if (!isRecord(customer)) return bad('customer must be an object');
++  if (!matches(customer.country, COUNTRY))
++    return bad('customer.country must be 2 upper-case letters');
++  if (!matches(customer.region, REGION)) {
++    return bad('customer.region must be 1 to 3 upper-case letters or digits');
++  }
++  if (!matches(customer.postalCode, POSTAL)) {
++    return bad('customer.postalCode must be 1 to 20 letters, digits, spaces or hyphens');
++  }
++  for (const field of ['line1', 'city'] as const) {
++    const text = customer[field];
++    if (typeof text !== 'string' || text.length > MAX_TEXT) {
++      return bad(`customer.${field} must be text of at most ${MAX_TEXT} characters`);
++    }
++  }
++  if (typeof customer.exempt !== 'boolean') return bad('customer.exempt must be true or false');
++  const lines = req.lines;
++  if (!Array.isArray(lines) || lines.length < 1 || lines.length > TAX_MAX_LINES) {
++    return bad(`lines must hold 1 to ${TAX_MAX_LINES} entries`);
++  }
++  const seen = new Set<string>();
++  for (const line of lines as unknown[]) {
++    if (!isRecord(line)) return bad('each line must be an object');
++    if (!matches(line.reference, REFERENCE)) {
++      return bad('line reference must be 1 to 200 letters, digits or . _ : -');
++    }
++    if (seen.has(line.reference as string))
++      return bad('line reference must be unique in the request');
++    seen.add(line.reference as string);
++    if (!Number.isSafeInteger(line.amount) || (line.amount as number) < 0) {
++      return bad('line amount must be a whole number of minor units, 0 or more');
++    }
++    if (!matches(line.quantity, QUANTITY) || !/[1-9]/.test(line.quantity as string)) {
++      return bad('line quantity must be a decimal text above 0 with up to 6 decimals');
++    }
++    if (!matches(line.taxCode, TAX_CODE)) return bad('line taxCode must be txcd_ and 8 digits');
++  }
++  return null;
++}
++
++/** `null` when the record request is good, else a `rejected` failure. */
++export function taxRecordProblem(r: unknown): TaxProviderFailure | null {
++  if (!isRecord(r)) return bad('request must be an object');
++  if (!matches(r.calculationId, PROVIDER_ID)) {
++    return bad('calculationId must be 1 to 255 letters, digits or _');
++  }
++  if (!matches(r.reference, REFERENCE)) {
++    return bad('reference must be 1 to 200 letters, digits or . _ : -');
++  }
++  return null;
++}
++
++/** `null` when the reversal request is good, else a `rejected` failure. */
++export function taxReverseProblem(r: unknown): TaxProviderFailure | null {
++  if (!isRecord(r)) return bad('request must be an object');
++  if (!matches(r.transactionId, PROVIDER_ID)) {
++    return bad('transactionId must be 1 to 255 letters, digits or _');
++  }
++  if (!matches(r.reference, REFERENCE)) {
++    return bad('reference must be 1 to 200 letters, digits or . _ : -');
++  }
++  if (r.lines === undefined) return null;
++  const lines = r.lines;
++  if (!Array.isArray(lines) || lines.length < 1 || lines.length > TAX_MAX_LINES) {
++    return bad(`lines must hold 1 to ${TAX_MAX_LINES} entries`);
++  }
++  const seen = new Set<string>();
++  for (const line of lines as unknown[]) {
++    if (!isRecord(line)) return bad('each line must be an object');
++    if (!matches(line.reference, REFERENCE)) {
++      return bad('line reference must be 1 to 200 letters, digits or . _ : -');
++    }
++    if (seen.has(line.reference as string))
++      return bad('line reference must be unique in the request');
++    seen.add(line.reference as string);
++    if (!Number.isSafeInteger(line.amount) || (line.amount as number) <= 0) {
++      return bad('line amount must be a whole number of minor units above 0');
++    }
++  }
++  return null;
++}
++
++/**
++ * The tax of a partial reversal of `amount` out of a line of `lineAmount` that carried `lineTax`:
++ * `lineTax × amount ÷ lineAmount`, an exact half rounded away from zero, on BigInt. Both drivers use
++ * it, so a partial reversal reverses the same tax on both.
++ */
++export function reversedLineTax(lineTax: number, amount: number, lineAmount: number): number {
++  if (
++    !Number.isSafeInteger(lineTax) ||
++    !Number.isSafeInteger(amount) ||
++    !Number.isSafeInteger(lineAmount)
++  ) {
++    throw new RangeError('tax: reversal figures must be safe integers');
++  }
++  if (lineAmount <= 0) throw new RangeError('tax: the line amount must be above 0');
++  if (amount <= 0 || amount > lineAmount) {
++    throw new RangeError('tax: the reversed amount must be above 0 and at most the line amount');
++  }
++  return Number(roundHalfAway(BigInt(lineTax) * BigInt(amount), BigInt(lineAmount)));
++}
++
++const RATE = /^([0-9]{1,3})(?:\.([0-9]{1,6}))?$/;
++
++/**
++ * A percent text of at most 100 without leading zeros and without trailing fractional zeros
++ * ("06.50" gives "6.5", "0.0" gives "0"); `null` when `text` is not such a percent.
++ */
++export function normalizeTaxRate(text: string): string | null {
++  if (typeof text !== 'string') return null;
++  const m = RATE.exec(text);
++  if (!m) return null;
++  const whole = String(Number(m[1]));
++  const fraction = (m[2] ?? '').replace(/0+$/, '');
++  if (Number(whole) > 100 || (whole === '100' && fraction !== '')) return null;
++  return fraction === '' ? whole : `${whole}.${fraction}`;
++}
++
++const LOCAL_ENVS = new Set(['development', 'test']);
++
++/**
++ * The driver TAX_PROVIDER chooses. Unset or empty is fail-safe: `fake` only when APP_ENV is a local
++ * environment (development, test), `stripe` everywhere else, so a hosted deployment never invents
++ * tax. Any other value throws. The start-up check and the refusal of `fake` in production are
++ * `assertTaxProviderConfig` (T15PS05).
++ */
++export function taxProviderChoice(
++  env: Record<string, string | undefined> = process.env,
++): 'stripe' | 'fake' {
++  const raw = (env.TAX_PROVIDER ?? '').trim();
++  if (raw === '') {
++    return LOCAL_ENVS.has((env.APP_ENV ?? '').trim().toLowerCase()) ? 'fake' : 'stripe';
++  }
++  if (raw === 'stripe' || raw === 'fake') return raw;
++  throw new Error('tax: TAX_PROVIDER must be stripe or fake');
++}
+diff --git a/packages/server/src/adapters/tax-provider.type-cases.ts b/packages/server/src/adapters/tax-provider.type-cases.ts
+new file mode 100644
+index 000000000..368ff48ce
+--- /dev/null
++++ b/packages/server/src/adapters/tax-provider.type-cases.ts
+@@ -0,0 +1,106 @@
++// Type cases of the tax-provider contract (design part 15, R4). `pnpm typecheck` is what enforces
++// them: Vitest does not typecheck, and the package's tsconfig includes only `src`, so these cases
++// live here and not in a test file. Each function below is exported and never called; each
++// `@ts-expect-error` line must stay an error, or typecheck fails with "Unused '@ts-expect-error'
++// directive".
++import type {
++  TaxCalcAnswer,
++  TaxCalcRequest,
++  TaxProviderFailure,
++  TaxTransactionAnswer,
++} from './tax-provider.ts';
++
++const entry = {
++  level: 'state',
++  country: 'US',
++  region: 'CA',
++  name: 'California',
++  code: null,
++  rate: '7.25',
++  taxable: 10000,
++  tax: 725,
++  reason: null,
++} as const;
++
++/** An ok answer carries no failure `kind`. */
++export function caseOkWithKind(): TaxCalcAnswer {
++  return {
++    ok: true,
++    calculationId: 'taxcalc_1',
++    expiresAt: '2026-12-20T00:00:00Z',
++    totalTax: 725,
++    lines: [],
++    // @ts-expect-error an ok answer has no `kind`
++    kind: 'rejected',
++  };
++}
++
++/** A failure `kind` is one of the four. */
++export function caseFailureKindOutside(): TaxProviderFailure {
++  // @ts-expect-error 'timeout' is not a failure kind
++  return { ok: false, kind: 'timeout', detail: 'x' };
++}
++
++/** A breakdown `level` is one of the five. */
++export function caseLevelOutside(): TaxCalcAnswer {
++  return {
++    ok: true,
++    calculationId: 'taxcalc_1',
++    expiresAt: '2026-12-20T00:00:00Z',
++    totalTax: 725,
++    // @ts-expect-error 'province' is not a jurisdiction level
++    lines: [{ reference: 'l1', tax: 725, breakdown: [{ ...entry, level: 'province' }] }],
++  };
++}
++
++/** The provider is `stripe_tax` or `fake`. */
++export function caseProviderOutside(): { provider: 'stripe_tax' | 'fake' } {
++  // @ts-expect-error 'avalara' is not a tax provider
++  return { provider: 'avalara' };
++}
++
++/** Amounts are integers in minor units, never text. */
++export function caseAmountString(): TaxCalcRequest['lines'] {
++  return [
++    {
++      reference: 'l1',
++      // @ts-expect-error an amount is a number
++      amount: '10000',
++      quantity: '1',
++      taxCode: 'txcd_99999999',
++    },
++  ];
++}
++
++/** A request line names its product tax code. */
++export function caseLineWithoutTaxCode(): TaxCalcRequest['lines'] {
++  // @ts-expect-error a line needs `taxCode`
++  return [{ reference: 'l1', amount: 10000, quantity: '1' }];
++}
++
++/** A transaction answer carries the transaction id. */
++export function caseTransactionWithoutId(): TaxTransactionAnswer {
++  // @ts-expect-error an ok transaction answer needs `transactionId`
++  return { ok: true };
++}
++
++/** The shapes that are accepted. */
++export function caseAccepted(): [
++  TaxCalcAnswer,
++  TaxCalcAnswer,
++  TaxTransactionAnswer,
++  TaxTransactionAnswer,
++] {
++  return [
++    {
++      ok: true,
++      calculationId: 'taxcalc_1',
++      expiresAt: '2026-12-20T00:00:00Z',
++      totalTax: 725,
++      lines: [{ reference: 'l1', tax: 725, breakdown: [entry] }],
++    },
++    { ok: false, kind: 'unavailable', detail: 'the provider did not answer' },
++    { ok: true, transactionId: 'tax_1' },
++    { ok: false, kind: 'not_registered', detail: 'no registration for the state' },
++  ];
++}
+diff --git a/packages/server/test/adapters/tax-provider.test.ts b/packages/server/test/adapters/tax-provider.test.ts
+new file mode 100644
+index 000000000..b4bc8660c
+--- /dev/null
++++ b/packages/server/test/adapters/tax-provider.test.ts
+@@ -0,0 +1,381 @@
++// Contract of the tax-provider adapter (design part 15, R4): input checks, partial-reversal tax,
++// rate text and the provider choice rule. Later steps add `describe('fake')` and `describe('stripe_tax')`.
++import { readFileSync } from 'node:fs';
++import { dirname, join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { describe, expect, it } from 'vitest';
++import {
++  normalizeTaxRate,
++  reversedLineTax,
++  TAX_MAX_LINES,
++  type TaxCalcRequest,
++  taxAccountProblem,
++  taxProviderChoice,
++  taxRecordProblem,
++  taxRequestProblem,
++  taxReverseProblem,
++} from '../../src/adapters/index.ts';
++
++const here = dirname(fileURLToPath(import.meta.url));
++
++function request(): TaxCalcRequest {
++  return {
++    currency: 'USD',
++    taxDate: '2026-12-20',
++    customer: {
++      line1: '1 Market St',
++      city: 'San Francisco',
++      region: 'CA',
++      postalCode: '94105',
++      country: 'US',
++      exempt: false,
++    },
++    lines: [{ reference: 'line-1', amount: 10000, quantity: '1', taxCode: 'txcd_99999999' }],
++  };
++}
++
++function withCustomer(patch: Record<string, unknown>) {
++  return { ...request(), customer: { ...request().customer, ...patch } };
++}
++
++function withLine(patch: Record<string, unknown>) {
++  return { ...request(), lines: [{ ...request().lines[0], ...patch }] };
++}
++
++function expectRejected(problem: ReturnType<typeof taxRequestProblem>, planted?: string) {
++  expect(problem).not.toBeNull();
++  expect(problem?.ok).toBe(false);
++  expect(problem?.kind).toBe('rejected');
++  expect(problem?.detail.length).toBeGreaterThan(0);
++  expect(problem?.detail.startsWith('bad_input')).toBe(true);
++  if (planted !== undefined) expect(problem?.detail).not.toContain(planted);
++}
++
++describe('contract', () => {
++  describe('taxAccountProblem', () => {
++    it('accepts a connected account id', () => {
++      expect(taxAccountProblem('acct_1A2b3C4d5E')).toBeNull();
++      expect(taxAccountProblem(`acct_${'a'.repeat(64)}`)).toBeNull();
++    });
++
++    it('refuses other shapes without echoing them', () => {
++      for (const bad of [
++        'acct_short',
++        `acct_${'a'.repeat(65)}`,
++        'sk_live_abcdefghijkl',
++        'acct_abc-defghij',
++        '',
++        42,
++        null,
++        undefined,
++      ]) {
++        expectRejected(taxAccountProblem(bad));
++      }
++      expectRejected(taxAccountProblem('acct_SECRETid!!'), 'SECRETid');
++    });
++  });
++
++  describe('taxRequestProblem', () => {
++    it('accepts a good request, empty street and city included', () => {
++      expect(taxRequestProblem(request())).toBeNull();
++      expect(taxRequestProblem(withCustomer({ line1: '', city: '' }))).toBeNull();
++      expect(taxRequestProblem(withCustomer({ postalCode: '94105-1234' }))).toBeNull();
++      expect(taxRequestProblem(withLine({ amount: 0, quantity: '0.000001' }))).toBeNull();
++      expect(taxRequestProblem(withLine({ quantity: '123456789012.123456' }))).toBeNull();
++    });
++
++    it('refuses what is not an object', () => {
++      for (const bad of [null, undefined, 'x', 3, []]) expectRejected(taxRequestProblem(bad));
++      expectRejected(taxRequestProblem({ ...request(), customer: null }));
++    });
++
++    it('refuses a bad currency and a bad or unreal date', () => {
++      for (const currency of ['usd', 'US', 'USDD', 1, undefined]) {
++        expectRejected(taxRequestProblem({ ...request(), currency }));
++      }
++      for (const taxDate of ['2026-02-30', '2026-13-01', '20261220', '2026-12-20T00:00:00Z', 5]) {
++        expectRejected(taxRequestProblem({ ...request(), taxDate }));
++      }
++      expect(taxRequestProblem({ ...request(), taxDate: '2028-02-29' })).toBeNull();
++      expectRejected(taxRequestProblem({ ...request(), taxDate: '2027-02-29' }));
++    });
++
++    it('refuses a bad country, region and postal code, never echoing the value', () => {
++      for (const country of ['us', 'USA', 'U', 1])
++        expectRejected(taxRequestProblem(withCustomer({ country })));
++      for (const region of ['ca', '', 'CALI', 'C-'])
++        expectRejected(taxRequestProblem(withCustomer({ region })));
++      for (const postalCode of ['', 'x'.repeat(21), '94105;DROP', 94105]) {
++        expectRejected(taxRequestProblem(withCustomer({ postalCode })));
++      }
++      expectRejected(taxRequestProblem(withCustomer({ postalCode: '94105#PLANTED' })), 'PLANTED');
++      expectRejected(taxRequestProblem(withCustomer({ postalCode: '94105#PLANTED' })), '94105');
++    });
++
++    it('refuses a street or city over 200 characters or not text, and a non-boolean exempt', () => {
++      expect(taxRequestProblem(withCustomer({ line1: 'x'.repeat(200) }))).toBeNull();
++      expectRejected(taxRequestProblem(withCustomer({ line1: 'x'.repeat(201) })), 'xxxxx');
++      expectRejected(taxRequestProblem(withCustomer({ city: 'y'.repeat(201) })), 'yyyyy');
++      expectRejected(taxRequestProblem(withCustomer({ line1: null })));
++      expectRejected(taxRequestProblem(withCustomer({ city: 5 })));
++      expectRejected(taxRequestProblem(withCustomer({ exempt: 'no' })));
++      expectRejected(taxRequestProblem(withCustomer({ exempt: undefined })));
++    });
++
++    it('refuses no lines and too many lines', () => {
++      expectRejected(taxRequestProblem({ ...request(), lines: [] }));
++      expectRejected(taxRequestProblem({ ...request(), lines: undefined }));
++      const many = (n: number) =>
++        Array.from({ length: n }, (_, i) => ({ ...request().lines[0], reference: `l${i}` }));
++      expect(taxRequestProblem({ ...request(), lines: many(TAX_MAX_LINES) })).toBeNull();
++      expectRejected(taxRequestProblem({ ...request(), lines: many(TAX_MAX_LINES + 1) }));
++      expect(TAX_MAX_LINES).toBe(100);
++    });
++
++    it('refuses a bad or repeated line reference', () => {
++      for (const reference of ['', 'a b', 'x'.repeat(201), 'a/b', 3]) {
++        expectRejected(taxRequestProblem(withLine({ reference })));
++      }
++      expect(taxRequestProblem(withLine({ reference: 'inv.1:line_2-a' }))).toBeNull();
++      const first = request().lines[0];
++      expectRejected(taxRequestProblem({ ...request(), lines: [first, { ...first }] }));
++      expectRejected(taxRequestProblem({ ...request(), lines: [first, null] }));
++    });
++
++    it('refuses a bad amount', () => {
++      for (const amount of [-1, 1.5, '100', Number.NaN, 2 ** 53, undefined]) {
++        expectRejected(taxRequestProblem(withLine({ amount })));
++      }
++    });
++
++    it('refuses a bad quantity, zero in any spelling included', () => {
++      for (const quantity of [
++        '0',
++        '0.0',
++        '0.000000',
++        '',
++        '-1',
++        '01',
++        '1.',
++        '1.1234567',
++        '1234567890123',
++        1,
++      ]) {
++        expectRejected(taxRequestProblem(withLine({ quantity })));
++      }
++    });
++
++    it('refuses a bad product tax code', () => {
++      for (const taxCode of [
++        'txcd_1234567',
++        'txcd_123456789',
++        'TXCD_12345678',
++        '12345678',
++        undefined,
++      ]) {
++        expectRejected(taxRequestProblem(withLine({ taxCode })));
++      }
++    });
++  });
++
++  describe('taxRecordProblem', () => {
++    it('accepts a good request', () => {
++      expect(taxRecordProblem({ calculationId: 'taxcalc_1Abc', reference: 'inv:1' })).toBeNull();
++      expect(
++        taxRecordProblem({ calculationId: 'a'.repeat(255), reference: 'x'.repeat(200) }),
++      ).toBeNull();
++    });
++
++    it('refuses bad ids and references without echoing them', () => {
++      for (const calculationId of ['', 'a'.repeat(256), 'taxcalc-1', 'a b', 1]) {
++        expectRejected(taxRecordProblem({ calculationId, reference: 'r' }));
++      }
++      for (const reference of ['', 'a b', 'x'.repeat(201), undefined]) {
++        expectRejected(taxRecordProblem({ calculationId: 'taxcalc_1', reference }));
++      }
++      expectRejected(taxRecordProblem(null));
++      expectRejected(
++        taxRecordProblem({ calculationId: 'taxcalc_SECRET!', reference: 'r' }),
++        'SECRET',
++      );
++    });
++  });
++
++  describe('taxReverseProblem', () => {
++    const good = { transactionId: 'tax_1Abc', reference: 'cn:1' };
++
++    it('accepts a whole reversal and a partial one', () => {
++      expect(taxReverseProblem(good)).toBeNull();
++      expect(taxReverseProblem({ ...good, lines: [{ reference: 'l1', amount: 500 }] })).toBeNull();
++    });
++
++    it('refuses bad ids and references', () => {
++      for (const transactionId of ['', 'a'.repeat(256), 'tax-1', 3]) {
++        expectRejected(taxReverseProblem({ ...good, transactionId }));
++      }
++      for (const reference of ['', 'a b', undefined])
++        expectRejected(taxReverseProblem({ ...good, reference }));
++      expectRejected(taxReverseProblem(undefined));
++      expectRejected(taxReverseProblem({ ...good, transactionId: 'tax_SECRET!' }), 'SECRET');
++    });
++
++    it('refuses bad lines', () => {
++      expectRejected(taxReverseProblem({ ...good, lines: [] }));
++      expectRejected(taxReverseProblem({ ...good, lines: 'x' }));
++      const many = Array.from({ length: TAX_MAX_LINES + 1 }, (_, i) => ({
++        reference: `l${i}`,
++        amount: 1,
++      }));
++      expectRejected(taxReverseProblem({ ...good, lines: many }));
++      for (const amount of [0, -5, 1.5, '5', undefined]) {
++        expectRejected(taxReverseProblem({ ...good, lines: [{ reference: 'l1', amount }] }));
++      }
++      expectRejected(taxReverseProblem({ ...good, lines: [{ reference: 'a b', amount: 5 }] }));
++      expectRejected(
++        taxReverseProblem({
++          ...good,
++          lines: [
++            { reference: 'l1', amount: 5 },
++            { reference: 'l1', amount: 6 },
++          ],
++        }),
++      );
++    });
++  });
++
++  describe('reversedLineTax', () => {
++    it('rounds an exact half away from zero', () => {
++      expect(reversedLineTax(5, 1, 2)).toBe(3);
++      expect(reversedLineTax(-5, 1, 2)).toBe(-3);
++      expect(reversedLineTax(7, 1, 4)).toBe(2);
++      expect(reversedLineTax(10, 1, 3)).toBe(3);
++    });
++
++    it('gives the whole tax for a whole refund and none for no tax', () => {
++      expect(reversedLineTax(725, 10000, 10000)).toBe(725);
++      expect(reversedLineTax(0, 3, 10)).toBe(0);
++    });
++
++    it('does not lose precision beyond 2^53', () => {
++      const big = 9_007_199_254_740_991;
++      expect(reversedLineTax(big, big, big)).toBe(big);
++      expect(reversedLineTax(big, 1, big)).toBe(1);
++    });
++
++    it('throws a RangeError on figures out of range', () => {
++      for (const args of [
++        [1, 0, 10],
++        [1, -1, 10],
++        [1, 11, 10],
++        [1, 1, 0],
++        [1, 1, -5],
++        [1.5, 1, 10],
++        [1, 1.5, 10],
++        [1, 1, 10.5],
++        [Number.NaN, 1, 10],
++        [2 ** 53, 1, 10],
++        [1, 1, 2 ** 53],
++      ] as [number, number, number][]) {
++        expect(() => reversedLineTax(...args)).toThrow(RangeError);
++      }
++    });
++  });
++
++  describe('normalizeTaxRate', () => {
++    it('writes a rate without leading or trailing zeros', () => {
++      const cases: [string, string][] = [
++        ['06.50', '6.5'],
++        ['7.250', '7.25'],
++        ['0.0', '0'],
++        ['8', '8'],
++        ['000', '0'],
++        ['00.000001', '0.000001'],
++        ['100', '100'],
++        ['100.000', '100'],
++        ['10.123456', '10.123456'],
++      ];
++      for (const [input, output] of cases) expect(normalizeTaxRate(input)).toBe(output);
++    });
++
++    it('returns null for anything else', () => {
++      for (const bad of [
++        '',
++        '.5',
++        '5.',
++        '-1',
++        '1,5',
++        '1.1234567',
++        '1000',
++        '100.5',
++        '101',
++        '7%',
++        ' 7',
++        'abc',
++      ]) {
++        expect(normalizeTaxRate(bad)).toBeNull();
++      }
++    });
++  });
++
++  describe('taxProviderChoice', () => {
++    it('is fail-safe when TAX_PROVIDER is empty: fake only in a local environment', () => {
++      for (const APP_ENV of ['development', 'test', ' Test ', 'DEVELOPMENT']) {
++        expect(taxProviderChoice({ APP_ENV })).toBe('fake');
++        expect(taxProviderChoice({ APP_ENV, TAX_PROVIDER: '  ' })).toBe('fake');
++      }
++      for (const APP_ENV of ['production', 'staging', 'preview', '', undefined]) {
++        expect(taxProviderChoice({ APP_ENV })).toBe('stripe');
++      }
++      expect(taxProviderChoice({})).toBe('stripe');
++    });
++
++    it('gives a Vercel preview with TAX_PROVIDER unset the stripe driver', () => {
++      expect(taxProviderChoice({ VERCEL_ENV: 'preview', APP_ENV: 'staging' })).toBe('stripe');
++      expect(taxProviderChoice({ VERCEL_ENV: 'preview', APP_ENV: 'production' })).toBe('stripe');
++    });
++
++    it('takes stripe or fake as written, trimmed, whatever APP_ENV is', () => {
++      for (const APP_ENV of ['development', 'test', 'production', undefined]) {
++        expect(taxProviderChoice({ APP_ENV, TAX_PROVIDER: 'stripe' })).toBe('stripe');
++        expect(taxProviderChoice({ APP_ENV, TAX_PROVIDER: ' fake ' })).toBe('fake');
++      }
++    });
++
++    it('throws on any other value', () => {
++      for (const TAX_PROVIDER of ['avalara', 'Stripe', 'stripe_tax', 'off', '1']) {
++        expect(() => taxProviderChoice({ APP_ENV: 'test', TAX_PROVIDER })).toThrow(
++          'tax: TAX_PROVIDER must be stripe or fake',
++        );
++      }
++    });
++
++    it('reads process.env by default', () => {
++      const saved = { ...process.env };
++      try {
++        process.env.TAX_PROVIDER = 'fake';
++        expect(taxProviderChoice()).toBe('fake');
++        process.env.TAX_PROVIDER = '';
++        process.env.APP_ENV = 'production';
++        expect(taxProviderChoice()).toBe('stripe');
++      } finally {
++        process.env = saved;
++      }
++    });
++  });
++
++  describe('type cases and isolation', () => {
++    it('keeps at least six @ts-expect-error lines in the type-cases file', () => {
++      const text = readFileSync(
++        join(here, '../../src/adapters/tax-provider.type-cases.ts'),
++        'utf8',
++      );
++      expect((text.match(/@ts-expect-error/g) ?? []).length).toBeGreaterThanOrEqual(6);
++    });
++
++    it('never imports tenant data or names a tenant in the contract file', () => {
++      const text = readFileSync(join(here, '../../src/adapters/tax-provider.ts'), 'utf8');
++      expect(text).not.toMatch(/@erp\/(db|records)/);
++      expect(text).not.toMatch(/getTenantDb|tenantId/);
++    });
++  });
++});

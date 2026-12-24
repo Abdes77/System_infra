@@ -132,6 +132,11 @@ export interface PrintContext {
   list?(query: RecordsQuery): readonly RecordRow[];
   /** The label of a referenced record, when it was loaded. */
   label(typeId: string, id: string): string | undefined;
+  /**
+   * The name of the company (`legalEntity`) with this id, or `undefined` when the workspace has
+   * none. Left out when the names could not be loaded: a `legalEntity` value then prints its id.
+   */
+  entity?(id: string): string | undefined;
   /** A text of the `records` catalog. */
   t(key: string): string;
 }

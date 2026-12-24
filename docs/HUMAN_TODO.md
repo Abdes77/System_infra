@@ -311,6 +311,12 @@ explains each one in one line. Make each secret fresh, for example with
    - (from T07AS15) Claude, at go-live: `pnpm push:keys`, then store the keys: `VAPID_PUBLIC_KEY`,
      `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in the client project and the
      worker.
+   - (from T15PS05, track T15P) Claude: to switch the tax provider on (needed once T15U posts US
+     invoices, not before a merge or a deployment), set `STRIPE_TAX_API_KEY` (the value per
+     `docs/ACCOUNTS.md`: the stored key) in the client project, the portal project and the worker,
+     and redeploy. Without the key everything starts, logs `tax provider off: STRIPE_TAX_API_KEY is
+     not set`, and every tax call answers `unavailable` (`key_missing`). `TAX_PROVIDER` may stay
+     unset (`stripe` on the hosting); `fake` is allowed on the hosted test, never in production.
 5.2 **Admin project**: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` (both the pooled
    `erp_admin` URL), `APP_DOMAIN=<domain>`, `APP_ENV=production`, `AUTH_SECRET`,
    `ADMIN_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `SENTRY_DSN` (optional), and also `RESEND_API_KEY`
@@ -834,6 +840,70 @@ run `pg_control_system()` on both sides (the two `psql` commands are in `docs/RU
 copy"). When neither side can, the proof that the URL is a copy is the weaker one.
    - Confirm: both commands print the same `system_identifier`, or both are refused and that is noted in
      `docs/DECISIONS.md`.
+9.T12E-1 (from T12ES01, track T12E) **Check the openid-client 6 and node-saml 5 options against their
+   documentation.** The build read only the npm READMEs and type declarations of the installed
+   packages; GitHub was not reachable. Compare the option and function names of
+   `docs/research/company-sign-on.md` ("Options") with https://github.com/panva/openid-client
+   (docs) and https://github.com/node-saml/node-saml (README), then run
+   `pnpm test packages/server/test/sso/sso-library-facts.test.ts`.
+   - Confirm: the names match and the command passes.
+9.T12E-2 (from T12ES12a, track T12E) **Check the SCIM requests against the directories' documentation.** The
+   requests of Entra ID and Okta in `packages/server/test/scim/protocol.test.ts` were written from memory: the
+   build could reach neither vendor's documentation (GitHub refused the repository, other hosts are closed).
+   Compare the bodies, filters and both patch styles with Microsoft's "Develop and plan provisioning for a SCIM
+   endpoint" and Okta's "SCIM 2.0 protocol reference", correct what differs, then run
+   `pnpm test packages/server/test/scim/protocol.test.ts`.
+   - Confirm: the requests match and the command passes.
+9.T12E-3 (from T12ES15, track T12E) **Live company sign-on check.** Company sign-on and SCIM: test once with a real
+   Microsoft Entra ID and Okta tenant (free developer tenants) before selling them: `pnpm test:live sso`; also sign in
+   once by hand through each and run `node tools/idp-mock/directory.mjs` against a test tenant's `/api/scim/v2` from
+   the vendor's provisioning page. In each vendor's console register a web application (confidential, authorization code
+   flow) with the redirect address
+   `https://app.vanyretechnologies.com/api/sso/oidc/callback/0190f300-0000-7000-8000-0000000550e1` (set
+   `LIVE_APP_DOMAIN` if the platform's domain is another; the last part is the fixed connection id of the check:
+   every connection has a redirect address of its own); for the sign-in by hand add the redirect address the saved
+   connection of the test workspace shows, `https://<workspace host>/api/sso/oidc/callback/<connection id>`, too.
+   - Entra ID (https://entra.microsoft.com, App registrations > New registration): `SSO_LIVE_ENTRA_ISSUER` is
+     `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0` (never `common` or `organizations`, which are
+     refused), `SSO_LIVE_ENTRA_CLIENT_ID` the Application (client) ID, `SSO_LIVE_ENTRA_CLIENT_SECRET` the value of a
+     secret under Certificates & secrets.
+   - Okta (https://developer.okta.com, Applications > Create App Integration > OIDC, Web Application):
+     `SSO_LIVE_OKTA_ISSUER` is the organisation's address (`https://<your-org>.okta.com`, or with `/oauth2/default`
+     when the application uses that authorization server), `SSO_LIVE_OKTA_CLIENT_ID` and `SSO_LIVE_OKTA_CLIENT_SECRET`
+     from the application's General tab.
+   The check signs nobody in and does not cover SAML: in the sign-in by hand, try SAML too. Skipped in the build
+   because no developer tenant exists. The console page names above were written from memory.
+   - Confirm: the command passes with no case skipped, both sign-ins by hand open the workspace, and the provisioning
+     requests are answered without an error.
+
+9.TKNW2-1 (from TKNW2S05b) **Live playbook research check.** Run `ANTHROPIC_API_KEY=<key> AI_MODEL=claude-opus-5-5 pnpm test:live playbooks` with the key of item 5.5. It researches one trade with the real model and its web search (some minutes, one generation's tokens), expects a draft that passes every rule and deletes its row. Item 5.5 sets the two variables in the client project; playbook generation needs them on the staff worker and in the admin project too. Generation runs only in the staff worker process (`pnpm worker:staff`), not in the admin cron: without that process a generation stays waiting, and without the variables the worker says `playbook research is off` and ends it `playbook_search_unavailable`.
+   - Confirm: the command passes with no skip.
+
+9.24 (from T09ES09, track T09E) **Live webhook check.** `LIVE_WEBHOOK_URL=<a request bin you control>
+   pnpm test:live webhook` sends one signed `webhook.test` event through the gate. It is signed with a test
+   value of `packages/server/test/live/webhook.live.test.ts`, not with a workspace's secret. Skipped in the
+   build: no address was given.
+   - Confirm: the command passes and the bin shows one `POST` with `webhook-id`, `webhook-timestamp` and
+     `webhook-signature`.
+9.T15P-1 (from T15PS05, track T15P) **Owner: the Stripe Connect platform profile.** The one part
+   only the owner can do: in the Stripe Dashboard, complete the Connect platform profile (business
+   details, accepting Connect's terms) for the platform account, so connected accounts can be
+   created. Tenants' own onboarding is a later track with the owner's mockups.
+   - Confirm: Connect shows the platform profile as complete.
+9.T15P-2 (from T15PS05, track T15P) **Claude: live Stripe Tax check.** Claude, with the Stripe
+   test-mode key already stored (`docs/ACCOUNTS.md`; never ask the owner for it), after 9.T15P-1:
+   turn on Stripe Tax in test mode with a California registration; create a test-mode connected
+   account registered for California; set `STRIPE_TAX_API_KEY` (the stored test key) and
+   `STRIPE_TAX_LIVE_ACCOUNT` (its `acct_...`), then run
+   `TAX_PROVIDER=stripe pnpm test:live tax-provider`. Skipped in the build because no key and no
+   connected account exist.
+   - Confirm: the command passes.
+9.T15P-3 (from T15PS06, track T15P) **Claude: check the Stripe Tax shapes.** What T15PS06 checked
+   against the installed SDK and what stays unverified (its `docs/DECISIONS.md` line, "T15PS06:
+   vendor check"), compared with Stripe's API reference (`docs.stripe.com/api/tax/calculations`,
+   `/tax/transactions`).
+   - Confirm: with 9.T15P-2, the address error, `not_collecting` and `txcd_00000000` are answered
+     as the driver maps them (`packages/server/src/adapters/tax-provider-stripe.ts`).
 
 ## 10. CI workflow
 
@@ -919,6 +989,28 @@ runs no online steps.
 
 11.5 (from TWEMS06, track TWEM; Claude, no work for you) **After you give the website chat a new key, a visitor who opened the chat in that same moment may have to reload.** Such a page shows "reconnecting" and its messages fail, and are marked as failed, until the page is loaded again, the page restarts the chat, or 12 hours have passed. The browser cannot tell "ended" from "offline" there, and asking for a new session each time would flood the server. If it should end sooner: the server gives the refusal of the website chat a sign the page can read (finding F-TWEM-1), which changes what a stranger's website can learn and needs its own review.
    - Confirm: nothing to do; you know that turning the key ends every visitor's conversation, and that a reload always helps.
+
+11.6 (from T12ES19, track T12E; Claude, no work for you) **A directory token outlives the rights of the
+admin who made it** (finding F-T12E-1, T12E-F3). Whether its maker covers every role is asked only when
+the token is made; somebody demoted or removed afterwards still knows it and can use it. Repair: revoke
+the tokens a member made and no longer covers when they lose a role or are removed. `signin.scim` enters
+no plan before it is done. Until then an admin revokes the tokens of an admin who leaves
+(`docs/RUNBOOK.md`, "Company sign-on and SCIM (track T12E)").
+   - Confirm: nothing to do; the finding is closed by a test before `signin.scim` is put in a plan.
+
+11.T12E-1 (from T12ES19, track T12E; the owner's choice, design part 12, 8) **Decide which plans hold
+`signin.sso` and `signin.scim`.** Both start off. `signin.scim` enters no plan before findings T12E-F3
+and T12E-F4 are closed (`autobuild/FINDINGS.md`; T12E-F9, the missing fair-use limits, is to be closed
+before it too).
+   - Confirm: the plans are named, or that no plan holds them yet.
+
+11.T12E-2 (from T12ES19, track T12E) **`TENANT_SECRETS_KEYS` is already required; company sign-on seals
+OIDC client secrets with it.** Move it to a key-management service when the first enterprise customer
+asks (decision 025).
+   - Confirm: you know this; nothing to set now beyond item 5.6b.
+
+11.T09E-1 (from T09ES09, track T09E) The webhook signature was **not checked against the reference package** (`standardwebhooks` on npm): its source was read while planning and nothing of it was run. Check one real delivery with a Standard Webhooks library.
+   - Confirm: the library accepts the signature, or you wrote down the difference.
 
 ## 12. Before the first paying customer
 
@@ -1090,6 +1182,18 @@ runs no online steps.
 12.TSCHS06-1 (from TSCHS06) **Calendly live check**: a Calendly account and a personal access token (Calendly, Integrations, API and webhooks) in `CALENDLY_LIVE_TOKEN`, then `pnpm test:live schedule-calendly`.
    - Confirm: the test passes (it calls `current_user` and `event_types`).
    - The connector's request and answer shapes were not checked against Calendly's documentation (it was not reachable during the build); this test is the first proof against the real API.
+12.TSCH2-1 (from TSCH2S02, track TSCH2) **Google Calendar: the OAuth app and the live check.** In Google Cloud: switch on the Google Calendar API, add the scopes `https://www.googleapis.com/auth/calendar.calendarlist.readonly` and `https://www.googleapis.com/auth/calendar.events` to the consent screen, and make an OAuth client of type web application with the redirect address `https://app.<APP_DOMAIN>/api/connections/oauth/callback`. Set its id and secret as `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET` in the client project and on the worker host (not the `GOOGLE_CLIENT_ID` pair of the member sign-in, item 5.T05-1). Publish the consent screen before tenants connect: while it is in "Testing", Google ends each sign-in after 7 days. Then run `GOOGLE_CALENDAR_LIVE_TOKEN=… pnpm test:live schedule-google` with an access token of a test account for both scopes.
+   - Confirm: the test passes (it lists the calendars and reads a week of busy times; it writes nothing). Without the two variables everything runs as before and a sign-in is refused with `oauth_not_configured`.
+   - Checked in the build against Google's documentation (TSCH2S02): the API methods, parameters, event id rules and OAuth URLs; not found there, and not proven by the live check: the 409, 404 and 410 answers of a repeated insert and of a delete. Run the live check with `pnpm test:live schedule-google`.
+12.TSCH2-2 (from TSCH2S03, track TSCH2) **Microsoft (Outlook) Calendar: the app registration and the live check.** In Microsoft Entra, register an app for accounts in any organisation and personal Microsoft accounts, with the delegated permissions `offline_access` and `Calendars.ReadWrite`, a web redirect address `https://app.<APP_DOMAIN>/api/connections/oauth/callback` and a client secret. Set the application id and the secret as `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET` in the client project and on the worker host (not the `MICROSOFT_CLIENT_ID` pair of the member sign-in). Note the day the secret expires. Then run `MICROSOFT_CALENDAR_LIVE_TOKEN=… pnpm test:live schedule-microsoft` with an access token of a test account.
+   - Confirm: the test passes (it lists the calendars and reads a week of busy times; it writes nothing). Without the two variables everything runs as before and a sign-in is refused with `oauth_not_configured`.
+   - Not proven by Microsoft's documentation, and the live check only reads: what Graph answers to a second create with the same `transactionId` (built: it answers the first event; another answer, such as an error, stops that booking's event with its code), and whether an all-day event asked for in UTC comes back shifted. With the test account, create one event twice and read one all-day event before the first tenant connects.
+   - Checked in the build against Microsoft's documentation (TSCH2S03): the calendar, event, paging and sign-in requests; the narrower scope list of F-3731 was not re-read there. Run the live check with `pnpm test:live schedule-microsoft`.
+   - With the same test account, also try (the live check only reads): what a second create with the same `transactionId` answers, and one delete in a calendar shared by someone else (`/me/events/{id}` may answer 404 there and leave the event).
+12.TSCH2-3 (from TSCH2S10, track TSCH2) **Try the booking conversation with the real model.** It was proven with scripted models only. Before `inbox.ai.reply` and `schedule.core` are switched on together for a tenant, run one conversation with the real model: ask for a time, pick one in a later message (the model must call `offer_times` again before `book_meeting`), then cancel.
+   - Confirm: the booking appears after the pick and is gone after the cancel.
+12.TSCH2-4 (Claude, before `inbox.ai.reply` and `schedule.core` are switched on together for a tenant with an email channel; nothing for the owner) **Look at one real mail from a Google and one from a Microsoft mailbox, then add the entry.** Send one mail from another provider to each mailbox and read its raw headers as the inbox gets them: the provider's own `Authentication-Results` must stand on top, also of a mail that brings one of the sender's own, with `dmarc=pass` and `header.from`. Google: compare it with the form in `RECEIVERS` (`packages/server/src/inbox/email/sender-proof.ts`). Microsoft: only when it stamps every message, also one through a connector or gateway, take `off` out of its entry. Until then a Microsoft mailbox proves no sender and its customers get no booking tools by email.
+   - Confirm: the two headers stand as cases in `packages/server/test/inbox/email/sender-proof.test.ts`.
 - [x] (done 18 Dec 2026: TDSNS14b was blocked only by a shallow checkout; the track session fetched the full history and TDSNS14c ran the same acceptance green, `autobuild/archive/TDSN/reports/TDSNS14c.md`) Autobuild could not build step TDSNS14b "Acceptance of track TDSN (after the warm-start repair of TDSNS14a): verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs and QDSN.8, the documents, the build report section": its builder reported BLOCKED again after a rescue. One check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes. Brief: autobuild/steps/TDSNS14b.md. Its partial work is saved as autobuild/failed/TDSNS14b.patch (apply with "git apply").
 - [x] (Resolved 18 December 2026: TKNWS12b replaced this step with the two diff checks measured from the merge base, and passed; see docs/DECISIONS.md "TKNW rescue of TKNWS12". Nothing for the owner to do.) Autobuild could not build step TKNWS12 "Acceptance": it failed every attempt and its one rescue. Last failure: "test -z "$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)"" exited with code 1 (twice in a row). Last output: Left out because they depend on it: TKNWS13. Brief: autobuild/steps/TKNWS12.md. Its partial work is saved as autobuild/failed/TKNWS12.patch (apply with "git apply").
 12.T06C-1 (from T06C, design part 6 section 8) **Request limits count per API process.** When a Redis account exists, add a `RateStore` for it (`packages/server/src/limits/rate.ts`). Until then each API process keeps its own buckets (`memoryRateStore`), so with several processes a tenant gets the limit once per process.
@@ -1278,22 +1382,40 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
 12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
 
+## Offline use on real phones (track T21C)
+
+13.T21C-1 (**owner**, after the device page and the offline banner of `autobuild/UI_DEFERRED.md` exist, and with `offline.use` on for tenant number one) **Try offline use on real phones**: an iPhone (Safari, app added to the home screen) and an Android phone (Chrome, installed). Enrol, use the app, switch to airplane mode, close and reopen the app the next day, make three changes, reconnect. The build proved this with unit and API-level tests only, with a fake IndexedDB and no browser test (chain B); the browser facts of `docs/design/part-21.md` section 8 (a non-extractable `CryptoKey` stored in IndexedDB, `navigator.storage.persist()` and Safari's clearing rule, Web Locks and `BroadcastChannel`) were kept from memory, because the vendors' documentation cannot be reached from the build machine.
+   - Confirm: on both phones the last screen appears offline, and the three changes are sent once.
+13.T21C-2 (with 13.T21C-1) **If Safari's storage rules cleared a copy in that test, note it**: the device page must then say that the browser may clear offline data (`navigator.storage.persisted()` false).
+   - Confirm: the result is noted as an `OWNER:` line of `docs/DECISIONS.md`.
+
 ## Part 45: websites and the shared knowledge base
 
 From `docs/design/part-45.md`, section 17. Nothing is switched on before these are done; the build runs against stand-ins.
 
 12.TWS1-1 (**owner**, before the first site is online) **Buy a separate domain for the websites** (question C45-1), at least two years ahead, and set `SITES_DOMAIN` in the hosting projects `client`, `admin` and `site`.
    - Confirm: the name is not the app's domain nor under it.
-12.TWS1-2 (Claude, after 12.TWS1-1) **Create the hosting project `site`** from `apps/site`, set `HOSTING_SITE_PROJECT_ID`, add the wildcard `*.<sites-domain>`: either the hosting company's nameservers, or its `_acme-challenge` delegation at the present ones; certificates then renew by themselves. Set `SITES_SIGNING_KEY` (32 random bytes) and no payment, model or connection key in this project.
-   - Confirm: an unknown name under the domain answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache.
-12.TWS3-1 (**owner, with a lawyer**, before `sites.tracking` is switched on) **Have the consent question and the base privacy text read** in Swedish and English: two purposes, the four cookies of the design's section 7, how long things are kept. The company with the website answers for its visitors' data; the data-processing agreement names websites, forms, orders and visits.
+12.TWS1-2 (Claude, after 12.TWS1-1) **Create the hosting project `site`** from `apps/site`, set `HOSTING_SITE_PROJECT_ID`, add the wildcard `*.<sites-domain>`: either the hosting company's nameservers, or its `_acme-challenge` delegation at the present ones; certificates then renew by themselves. Set `SITES_SIGNING_KEY` (32 random bytes), with TWS15 also `VISITOR_TOKEN_KEY` (32 random bytes, the same in the project `client`; it signs only the link from the owner's price page to signup), and no payment, sign-in, model or connection key in this project.
+   - Confirm: an unknown name under the domain answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache; a second request for a page answers `x-vercel-cache: HIT`.
+12.TWS3-1 (**owner, with a lawyer**, before `sites.tracking` is switched on) **Have the consent question and the base privacy text read** in Swedish and English: two purposes, the four cookies of the design's section 7, how long things are kept. The lawyer must also know this: when somebody sends a form, books or buys, the campaign's name in the page's own address (its `utm` values) is kept with the enquiry **also after a refusal** or without an answer; click ids, the landing address and the referring page are not. The company with the website answers for its visitors' data; the data-processing agreement names websites, forms, orders and visits.
    - Confirm: the texts' version is noted as `wording` 1.
 12.TWS9-1 (**owner**, before `payments.tenant` is switched on) **Switch on Stripe Connect** in the Stripe account: fill in the platform profile; choose accounts whose fees and losses Stripe handles; add the webhook for connected accounts; set `STRIPE_CONNECT_SECRET_KEY` and `STRIPE_CONNECT_WEBHOOK_SECRET` in the project `client` only, never in `site`.
    - Confirm: Claude runs `pnpm test:live payments` with a test account: pay, refund, dispute.
 12.TWS10-1 (**owner, with a lawyer**, before `sites.shop` is switched on) **Have the sales terms read** that a shop offers a company as a start: order with obligation to pay, the right of withdrawal and its button (required since 19 June 2026), delivery, complaints.
    - Confirm: the text's version is noted.
+12.TWS10-2 (Claude, before `sites.shop` is switched on) **Set `WITHDRAW_LINK_KEY`** (32 random bytes) in the project `client` only. When it is changed, the old value goes into `WITHDRAW_LINK_KEY_PREVIOUS` for as long as orders can be withdrawn from.
+   - Confirm: the link in a test order's mail opens the order.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
+12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyretechnologies.com` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
+   - Confirm: both names show the website, `app.` and `admin.` still work, and mail still arrives.
+
+## Part 47: each user's own app
+
+From `docs/design/part-47.md`, section 16. No account, key or paid service is needed.
+
+12.TUP2-1 (Claude prepares, **owner** reads, with the lawyer who reads the other privacy texts, before `personal.fields` is switched on for customers) **Name users' own fields in the privacy notice and the data-processing agreement**: a member can keep notes on the company's customers that colleagues and the company's admins do not see in the app; the company's full export and recorded staff access contain them; they are deleted 30 days after the member leaves. When a customer asks to be forgotten, all members' own notes on that customer are deleted with it; when a customer asks what is stored about them, the owner's staff give the company these notes on request, because the company's admins cannot see them. A company must know this to answer such a person in time.
+   - Confirm: both texts say it, in Swedish and English.
 
 ## Stored AI conversations (track T13D)
 
@@ -1306,6 +1428,11 @@ From `docs/design/part-13.md`, section 8.
 
 - **TS6A-1** Before the first database with stored credentials: generate 32 random bytes (`openssl rand -base64 32`), set `DATABASE_SECRET_KEYS=k1:<value>` in both Vercel projects and as a GitHub Actions secret. Keep a copy in the password manager: without it the stored credentials cannot be opened. The portal project and the two job workers need it too: docs/HOWTO.md, "Register a database and its credentials", names every place.
 - **TS6A-2** Run `pnpm db:databases set --id main --host neon --provider-ref '{"projectId":"<id>"}'` once (branches for exports and restores).
+
+## API keys and the public API (track T09A)
+
+- [ ] **Owner: decide which plans get `api.keys`** (the public API under `/api/v1` and the workspace's API keys). It starts off in every plan. Until then grant it per workspace: staff application, the tenant, Overrides, `api.keys` on. There are no screens for keys yet (`autobuild/UI_DEFERRED.md`); they are made with `apiKeys.create`.
+  - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`.
 
 ## Parts 48 to 57: industry modules (the owner's plan of 23 December 2026)
 
@@ -1324,5 +1451,23 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 
-Each platform must approve the owner's company's app for publishing posts and reading comments on behalf of its customers: Meta (Facebook Pages and Instagram), LinkedIn (company pages), Google (Business Profile), then TikTok, X and YouTube. Where advertising (part 41) already asks the same platform, the two requests are made together. Until an approval exists the channel is built against a stand-in and stays off; the design of part 58 lists the exact permissions to ask for.
+Each platform must approve the owner's company's app before it may publish posts and read comments for customers. Until then a channel is built against a stand-in and stays off. The design is `docs/design/part-58.md`; what was read on each platform's pages is in its section 3. Where advertising (part 41) asks the same platform, make both requests together. None of this blocks the build.
 
+12.TPO-1 (**owner**, with 41-4) **Meta: ask for the permissions for posts and comments.** In the App Review of our app: `pages_show_list`, `pages_manage_posts`, `pages_read_engagement`, `pages_read_user_content`, `pages_manage_engagement`, `pages_manage_metadata`, `read_insights`, `instagram_basic`, `instagram_content_publish`, `instagram_manage_contents`, `instagram_manage_comments`, `instagram_manage_insights`, all with Advanced Access. Then a second configuration of Facebook Login for Business with them; Claude sets its number as `POSTS_META_CONFIG_ID`.
+   - Confirm: the app's page at Meta shows each permission as approved.
+12.TPO-2 (**owner**, with 41-9) **LinkedIn: ask for the Community Management API.** LinkedIn takes the first request only from a new app that has no other product: make a second app with the same company page, ask for the Development tier, later for the Standard tier with a film of each use (Claude prepares the script), then for Standard on the advertising app. A refused app cannot ask again, so ask 12.TPO-3 first.
+   - Confirm: the product stands under "Products" of the app, with the tier.
+12.TPO-3 (**owner**; Claude writes the letter) **LinkedIn: ask these questions in writing.** Its terms forbid to "automate posting". (1) May a post that a person wrote and released go out at a later time he chose? (We found no rule against it and wait out of care.) (2) May a post written by our AI, which a person has seen and released, be published? (3) Do our database backups, kept for their normal time, break the rule that members' comments are kept at most 48 hours? Until the answers: no planned posts on LinkedIn, no automatic ones in any case, and comments are shown but not kept.
+   - Confirm: the answer is kept, and `docs/DECISIONS.md` has a line for each question.
+12.TPO-4 (**owner**, before track TPO8 is switched on) **TikTok: ask for the audit of the Content Posting API.** TikTok calls a tool that only posts to the accounts one's own team manages "not acceptable"; describe the app as what it is, a product for many companies. Before the audit it posts only privately.
+   - Confirm: the audit's answer.
+12.TPO-5 (**owner**, with 41-2) **Google: ask for access to the Business Profile APIs** (a form; before it the quota is 0) and add the permission `business.manage` to the consent screen; for YouTube `youtube.upload` and `youtube.force-ssl`, which Google verifies.
+   - Confirm: the Cloud console shows a quota above 0.
+12.TPO-6 (**owner**, only when X is wanted) **X: open a developer account and put in credit.** Read on 23 December 2026: 1.5 US cents a post, 20 cents with a link. Then set the monthly ceiling for all customers together in the admin app; without it X stays off.
+   - Confirm: the ceiling is set, and one post of the company's own account went out.
+12.TPO-7 (**owner** decides, Claude compares; question C58-1) **Choose who makes the AI's pictures** (a paid service). Track TPO17 waits for it, nothing else. Wanted: processing in the EU, no training on our requests, commercial use, a mark in the file that says "made by AI". Until then posts use the company's own pictures.
+   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md` and the provider is in `docs/ACCOUNTS.md`; after TPO17 set the monthly ceiling in the admin app.
+12.TPO-8 (Claude, after each approval) **Run each network's live check once** with a page of our own: `node tools/posts/live-<network>.mjs`. It posts, looks, changes, answers a comment and deletes. It also settles what the pages left open (design 3.4), above all the length limits of Facebook and Google, whether deleting works for our app, and whether a post can be made public in a second step.
+   - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
+12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
+   - Confirm: the texts are in the catalog and the notice.

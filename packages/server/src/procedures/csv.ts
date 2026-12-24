@@ -9,6 +9,8 @@
 // value the store returned (so a hidden field never reaches it); the import ignores the column. A
 // `multiReference` cell is the record ids joined by `;`, read back the same way and checked id by
 // id by the store. The value of a field with `autoNumber` is given by the store, never by the file.
+// A `legalEntity` cell is the legal entity's code in an export, because people read it; a file read
+// in may hold the code or the id (design part 14, 4.5).
 // `records.importStart` takes a file of up to `import.rows` rows for the job `records.import`
 // (design part 6, 2.11): the same checks as `importCsv`, then the import, its rows in chunks of 500
 // (each row with the command id its write will claim) and the job's event in one `commitChange`.
@@ -42,6 +44,7 @@ import {
   type RecordStore,
   type RecordTypeDef,
 } from '@erp/records';
+import { entitiesIn } from '@erp/records/entities';
 import { plansOf } from '@erp/records/formula/server';
 import type { SchemaView } from '@erp/records/model';
 import { cancelImport, prepareImport, writeImport } from '../imports/start.ts';
@@ -52,6 +55,7 @@ import { impl } from './base.ts';
 import {
   type Column,
   columnsOf,
+  dryRowOf,
   fieldKeys,
   IMPORT_INLINE_MAX_ROWS,
   IMPORT_MAX_BYTES,
@@ -60,6 +64,7 @@ import {
   type ImportError,
   type ImportMode,
   type ImportNotice,
+  importEntities,
   isBlankRow,
   LIST_SEPARATOR,
   lockedFields,
@@ -71,6 +76,7 @@ import {
   REFERENCE_SEPARATOR,
   readHeader,
   readRow,
+  resolveEntities,
   rowErrors,
   rowsToCreate,
   UUID,
@@ -160,8 +166,31 @@ async function fileNames(
   return new Map(found.map((f) => [fileKey(f.record_id, f.field_id, f.id), f.name]));
 }
 
+type EntityCodes = ReadonlyMap<string, string>;
+
+/**
+ * The codes of the entities in the `legalEntity` values of `rows` (as the store returned them, so
+ * without hidden fields), by id, archived ones too: one read of the tenant's own legal entities.
+ */
+async function entityCodes(
+  db: TenantDb,
+  columns: readonly Column[],
+  rows: readonly RecordRow[],
+): Promise<EntityCodes> {
+  const fields = columns.filter((c) => c.field.type === 'legalEntity').map((c) => c.field.id);
+  const ids = rows.flatMap((row) =>
+    fields.flatMap((fieldId) => {
+      const value = row.values[fieldId];
+      return typeof value === 'string' ? [value] : [];
+    }),
+  );
+  if (ids.length === 0) return new Map();
+  const found = await db.read((tx) => entitiesIn(tx, ids));
+  return new Map([...found].map(([id, entity]) => [id, entity.code]));
+}
+
 /** The text of one cell of an export. Numbers and booleans are not text: no quote in front. */
-function cellOf(column: Column, row: RecordRow, names: FileNames): string {
+function cellOf(column: Column, row: RecordRow, names: FileNames, codes: EntityCodes): string {
   const value = row.values[column.field.id];
   if (value === undefined || value === null) return '';
   if (column.field.type === 'attachment') {
@@ -171,6 +200,10 @@ function cellOf(column: Column, row: RecordRow, names: FileNames): string {
       return name ? [name] : [];
     });
     return neutralise(listed.join(FILE_SEPARATOR));
+  }
+  // An id that names no legal entity of the tenant stays as it is.
+  if (column.field.type === 'legalEntity') {
+    return neutralise(codes.get(String(value)) ?? String(value));
   }
   if (column.field.type === 'money') {
     if (!isMoney(value)) return '';
@@ -240,12 +273,13 @@ async function readExport(
   let truncated = false;
   for (;;) {
     const names = await fileNames(db, type, columns, page.rows);
+    const codes = await entityCodes(db, columns, page.rows);
     for (const row of page.rows) {
       if (count >= EXPORT_MAX_ROWS) {
         truncated = true;
         break;
       }
-      lines.push(csvLine([row.id, ...columns.map((c) => cellOf(c, row, names))]));
+      lines.push(csvLine([row.id, ...columns.map((c) => cellOf(c, row, names, codes))]));
       count += 1;
     }
     if (truncated || page.nextCursor === null) break;
@@ -358,13 +392,21 @@ export const csvProcedures = {
       }
 
       const keyOf = fieldKeys(type);
-      const dry = input.dryRun ? { rule, locked: lockedFields(rule) } : undefined;
+      const locked = lockedFields(rule);
+      const entities = await importEntities(ctx.db, type, columns, locked, input.dryRun);
+      const dry = input.dryRun ? dryRowOf(ctx, type, rule, locked, entities) : undefined;
       let created = 0;
       let updated = 0;
       for (const [index, cells] of body.entries()) {
         const rowNumber = index + 2;
         if (isBlankRow(cells)) continue;
-        const parsed = readRow(columns, cells, keyOf);
+        const parsed = resolveEntities(
+          readRow(columns, cells, keyOf),
+          columns,
+          entities,
+          locked,
+          keyOf,
+        );
         if (parsed.errors.length > 0) {
           failed += 1;
           for (const e of parsed.errors) fail(rowNumber, e.field, e.message);

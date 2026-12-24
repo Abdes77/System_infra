@@ -6,6 +6,9 @@
 // pass ("drain mode", docs/design/part-02.md section 2.7): when the dispatch URL is set and no
 // `worker` heartbeat is younger than 30 seconds. With a live worker the drain does not touch the
 // queue. The sweep gets what is left of the 20 seconds.
+// After the sweep the queue `webhooks` has a pass of its own (T09ES01b): its jobs call customers'
+// receivers, and one that hangs must not use up the time of everybody's jobs. It runs only when
+// the first pass did and enough of the 20 seconds are left for a whole call and its result.
 import { platformApi } from '@erp/db';
 import { dispatchConfigured } from '@erp/db/queue';
 import {
@@ -29,6 +32,10 @@ export const CRON_BUDGET_MS = 20_000;
 export const CRON_CURSOR = 'cron.sweep';
 /** The part of the call's budget the drain may use. */
 export const DRAIN_BUDGET_MS = 12_000;
+/** The pass over `webhooks` is asked for only with at least this much of the budget left. */
+export const WEBHOOK_DRAIN_MIN_MS = 12_000;
+/** A webhook job starts only with this much left: a call of 10 seconds and saving its result. */
+export const WEBHOOK_START_MS = 11_000;
 const PAGE = 100;
 
 /** What the answer says about the drain. */
@@ -48,6 +55,19 @@ const clientDrain: CronDrain = (budgetMs) => {
   });
 };
 
+/** The pass over `webhooks` alone; it dispatches, so this minute's deliveries go out now. */
+const clientWebhookDrain: CronDrain = (budgetMs) => {
+  registerServerJobs();
+  return drainOnce({
+    budgetMs,
+    role: 'client',
+    kind: 'worker',
+    queues: ['webhooks'],
+    dispatch: true,
+    minStartMs: WEBHOOK_START_MS,
+  });
+};
+
 export interface CronRouteOptions {
   jobs?: readonly CronJob[];
   /** Default 20 s. */
@@ -56,6 +76,11 @@ export interface CronRouteOptions {
   now?: () => number;
   /** The drain before the sweep; `false` switches it off (tests). Default: the client drain. */
   drain?: false | CronDrain;
+  /**
+   * The pass over `webhooks` after the sweep; `false` switches it off. Default: the client's
+   * pass, or none when `drain` is given (tests).
+   */
+  webhookDrain?: false | CronDrain;
   /**
    * The name of the sweep's cursor; default `cron.sweep`. Tests give each file its own, since the
    * files run in parallel on one test database and a shared cursor would move under them.
@@ -96,6 +121,11 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
           remainingMs: () => Math.max(0, budgetMs - (now() - started)),
           expired: () => now() - started >= budgetMs,
         };
+        // A pass that throws is logged and reported; the call goes on.
+        const passFailed = (key: string, message: string, error: unknown) => {
+          console.error(message, scrubError(error));
+          throttledReport(report, key, reportableError(error, message), { requestId });
+        };
         // The drain first; one that throws is logged and the sweep still runs.
         let drain: CronDrainSummary = { ran: false, jobs: 0, failed: 0 };
         if (options.drain !== false && dispatchConfigured()) {
@@ -103,10 +133,7 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
             const r = await (options.drain ?? clientDrain)(Math.min(DRAIN_BUDGET_MS, budgetMs));
             drain = { ran: r.ran, jobs: r.jobs, failed: r.failed };
           } catch (error) {
-            console.error('cron: drain failed', scrubError(error));
-            throttledReport(report, 'cron:drain', reportableError(error, 'cron: drain failed'), {
-              requestId,
-            });
+            passFailed('cron:drain', 'cron: drain failed', error);
           }
         }
         const api = platformApi();
@@ -154,6 +181,17 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
             reportableError(error, `cron job ${name} failed (${code}) for ${n} tenants`),
             { requestId },
           );
+        }
+        // `drain.ran`: no worker is alive. The answer keeps the numbers of the first pass.
+        const webhookDrain =
+          options.webhookDrain ?? (options.drain === undefined ? clientWebhookDrain : false);
+        const left = budget.remainingMs();
+        if (drain.ran && webhookDrain !== false && left >= WEBHOOK_DRAIN_MIN_MS) {
+          try {
+            await webhookDrain(left);
+          } catch (error) {
+            passFailed('cron:webhook-drain', 'cron: webhook drain failed', error);
+          }
         }
         await settleReports();
         return c.json({ done, tenants, failures, drain });
