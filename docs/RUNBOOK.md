@@ -408,7 +408,7 @@ no code is shown.
 | `database-unavailable` | The database did not answer the role check or `select 1` within 5 s. | Check the database host and the `CLIENT_*DATABASE_URL` settings; see "Restore a backup or a point in time" if the data is lost. |
 | `database-role-unsafe` | The client role may do more than it should (for example it is a superuser or owns tables). | Fix the connection string so the client uses the client role; `GET /api/health` names the reason. |
 | `migrations-pending` | Migration files are not applied. | Run `pnpm db:migrate` as in "Run migrations and online steps". |
-| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
+| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s, counted from the time it was due; work planned for later is no lag. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
 | `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
 
