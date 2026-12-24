@@ -1986,6 +1986,70 @@ TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there fi
 6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
    `pnpm verify`.
 
+## Give a record another owner
+
+`setRecordOwner` of `@erp/records` (contract: `docs/contracts/records.md` §6.17; built:
+`docs/ARCHITECTURE.md` section 6). Use it when the person who made a record, and still owns it, hands it
+to a colleague. It is not for taking a record, for passing on someone else's, or for the records of a
+person who left: each of those needs its own clause and review. `update` cannot change the owner.
+
+The function does not know who is a member. The caller checks that the new owner is one, and compares
+the owner first: handing a record to the owner it already has is written like any other hand-over (a new
+version, a history row, an audit row and an event).
+
+```ts
+import {
+  createRecordStore,
+  type RecordRow,
+  type RecordStoreDeps,
+  setRecordOwner,
+  ValidationError,
+} from '@erp/records';
+
+export async function giveRecord(
+  deps: RecordStoreDeps,
+  typeId: string,
+  id: string,
+  input: { expectedVersion: number; ownerId: string; commandId: string },
+  isMember: (userId: string) => Promise<boolean>,
+): Promise<RecordRow> {
+  const record = await createRecordStore(deps).get(typeId, id);
+  // Nothing to do. This also answers a repeat of a hand-over that went through.
+  if (record !== null && record.ownerId === input.ownerId) return record;
+  if (!(await isMember(input.ownerId))) {
+    throw new ValidationError([{ path: 'ownerId', code: 'not_a_member' }]);
+  }
+  return setRecordOwner(deps, typeId, id, input);
+}
+```
+
+`deps` are those of `createRecordStore` for the signed-in person. `expectedVersion` is the version the
+person saw; there is no merge.
+
+Errors, in this order:
+
+- `NotFoundError`: no such type or record, or one the person may not read.
+- `ForbiddenError`: the person did not make the record or no longer owns it, or the `update` rule does not
+  hold on the stored row or on the row with the new owner (a person whose rule admits only their own
+  records cannot give one away).
+- `ValidationError`: `expectedVersion` `out_of_range`, `ownerId` `invalid_id` (a lower-case UUID).
+- `ConflictError`: the stored version is another; it carries the current row as the person may see it.
+- `ValidationError` of a `save` field or a rule of the type on the new row (`currency_mix`,
+  `rule_failed`, `rule_error`). A `commandId` used for something else is `key_reused`.
+
+Two do not stand in that order. The `update` rule on the row with the new owner is tested on the written
+row, so that `ForbiddenError` comes last, after the conflict and the rules of the type; nothing is kept.
+The `commandId` is claimed first, so for a known type `key_reused` comes before every other refusal, and a repeat of a
+hand-over that went through is answered before the input is looked at: with the record, or with
+`NotFoundError` when the giver may no longer read it. So a `NotFoundError` on a retry does not mean that the
+hand-over failed. A repeat sent with another `ownerId` is no error either: compare `ownerId` of the answer
+with the one you wanted.
+
+A new caller needs three things before it merges: its line in the frozen list
+`packages/records/test/contract/owner-callers.allow.json`, a change of records.md §6.17 (both with their
+record lines, "How to change a frozen contract"), and an independent review. A workflow on `updated` with neither `fields` nor
+`when` starts on a hand-over (design case 52): settle that first.
+
 ## Add a component to answers
 
 A component is what an answer of `ai.converse` shows after its text (`docs/ARCHITECTURE.md`,
