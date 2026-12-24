@@ -40,10 +40,16 @@ async function withScratch(
       env[key] = url.toString();
     }
     await use(name, env);
-  } finally {
-    await dropDatabase(name);
-    standing.delete(name);
+  } catch (error) {
+    // The case's own error is the one to report; a drop that fails too is left to the hook.
+    await dropDatabase(name).then(
+      () => standing.delete(name),
+      () => {},
+    );
+    throw error;
   }
+  await dropDatabase(name);
+  standing.delete(name);
 }
 
 /** A migrations folder with the platform files and the tenant files before `0253`. */

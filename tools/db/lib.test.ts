@@ -50,10 +50,23 @@ describe('dropDatabase', () => {
       where wait_event = 'ProcSignalBarrier' and query like ${literal(`%${name}%`)}
         and pid <> pg_backend_pid()`;
     while ((await psqlAsync(waits)) !== '1') expect(ended).toBe(false);
+    expect(ended).toBe(false);
     // ...which this process can still serve (here: end it).
     client.destroy();
     await drop;
     expect(exists(name)).toBe(false);
+  }, 30_000);
+
+  it('drops a database that has a client', async () => {
+    const name = `erp_dblib_${randomBytes(4).toString('hex')}`;
+    psql(`create database "${name}"`);
+    made.push(name);
+    const inside = psqlAsync('select pg_sleep(60)', { db: name }).catch((e: Error) => e.message);
+    const clients = `select count(*) from pg_stat_activity where datname = ${literal(name)}`;
+    while ((await psqlAsync(clients)) !== '1');
+    await dropDatabase(name);
+    expect(exists(name)).toBe(false);
+    expect(await inside).toContain('terminating connection');
   }, 30_000);
 
   it('passes over a name that does not exist, and quotes the name', async () => {

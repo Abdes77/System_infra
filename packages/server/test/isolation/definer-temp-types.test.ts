@@ -515,7 +515,10 @@ async function expiryDatabase(copy: FeedCopy): Promise<Database> {
   const definers = read.definers.filter((d) => d.key === EXPIRE);
   for (const database of databases) {
     const shared = database.definers.filter((d) => d.key === EXPIRE);
-    if (shared.length > 0 && JSON.stringify(shared) !== JSON.stringify(definers)) {
+    // Every tenant database has it, as the definer function that was called; a platform database of
+    // its own (a split run) has none.
+    const needed = shared.length > 0 || database.targets.some((t) => t !== 'platform');
+    if (needed && JSON.stringify(shared) !== JSON.stringify(definers)) {
       missing.push(`${EXPIRE} of ${database.db} is not the one called in ${read.db}`);
     }
   }

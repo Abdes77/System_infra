@@ -46,7 +46,7 @@ export interface ScratchMigrateOptions {
 }
 
 export interface ScratchDb {
-  /** The database's name: the prefix and 8 hex. */
+  /** The database's name: the prefix, the time it was made and 8 hex. */
   name: string;
   /** The URL variables of the client, the admin and the migrator, each naming this database. */
   env: Record<string, string>;
@@ -68,14 +68,55 @@ export interface ScratchDatabases {
   createMigrated(): Promise<ScratchDb>;
 }
 
-const PREFIX_RULE = /^erp_[a-z0-9_]{1,40}_$/;
+const PREFIX_RULE = /^erp_[a-z0-9_]{1,39}_$/;
+/** How long the hook of a file waits for its drops; a drop itself takes as long as it takes. */
+const DROP_WAIT_MS = 5_000;
+/** A database of an earlier run is taken for left behind when it is older than this. */
+const LEFT_BEHIND_S = 2 * 60 * 60;
 const ROLE_PREFIX: Record<ScratchRole, string> = {
   client: 'CLIENT_',
   admin: 'ADMIN_',
   migrator: 'MIGRATOR_',
 };
 
-/** Scratch databases named `<prefix><8 hex>`, dropped (with every connection) after the file. */
+/**
+ * Drops `names` side by side and answers after `waitMs` at the latest. On a loaded machine a drop
+ * takes seconds, and tidying up says nothing about the cases that ran: past the wait the drops go on
+ * in processes of their own, and what a killed run leaves is taken by the next one (`leftBehind`).
+ * A drop that fails within the wait fails the hook.
+ */
+export async function dropWithin(
+  names: string[],
+  waitMs = DROP_WAIT_MS,
+  drop: (name: string) => Promise<void> = dropDatabase,
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, waitMs);
+  });
+  try {
+    await Promise.race([Promise.all(names.map((name) => drop(name))), waited]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The databases of `prefix` that a killed run left (by the time in the name). */
+export function leftBehind(prefix: string): string[] {
+  return psql(
+    `select datname from pg_database
+      where datname ~ '^${prefix}[0-9]{10}_[0-9a-f]{8}$'
+        and substr(datname, ${prefix.length + 1}, 10)::bigint
+            < extract(epoch from now()) - ${LEFT_BEHIND_S}`,
+  )
+    .split('\n')
+    .filter(Boolean);
+}
+
+/**
+ * Scratch databases named `<prefix><unix seconds>_<8 hex>`, dropped (with every connection) after
+ * the file.
+ */
 export function scratchDatabases(prefix: string): ScratchDatabases {
   if (!PREFIX_RULE.test(prefix)) {
     throw new Error(`a scratch prefix is erp_, lower-case letters, digits and _, ending in _`);
@@ -127,14 +168,15 @@ export function scratchDatabases(prefix: string): ScratchDatabases {
   };
 
   const fresh = (): string => {
-    const name = `${prefix}${randomBytes(4).toString('hex')}`;
+    const seconds = Math.floor(Date.now() / 1000);
+    const name = `${prefix}${seconds}_${randomBytes(4).toString('hex')}`;
     created.push(name);
     return name;
   };
 
   afterAll(async () => {
     for (const sql of conns.splice(0)) await sql.end({ timeout: 5 });
-    for (const name of created.splice(0)) await dropDatabase(name);
+    await dropWithin([...created.splice(0), ...leftBehind(prefix)]);
     for (const dir of folders.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
