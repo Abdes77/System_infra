@@ -37,6 +37,8 @@ const signatureOf = (status: Status) =>
     status.pastDueSince,
     status.plan.key,
     status.seats.limit,
+    // The first payment also makes the payment customer; the seat limit may stay the same.
+    status.portal === false,
   ].join('|');
 
 /** The payment page, "Add payment" and the sentences around them: the billing user's part. */
@@ -105,15 +107,17 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
     void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
   }, [signature]);
 
-  // Back from the payment page (`?checkout=done`). The payment has arrived when the trial no
-  // longer waits for one and, where this tab kept how things stood, the status has moved. Until
+  // Back from the payment page (`?checkout=done`). The payment has arrived when the workspace no
+  // longer waits for its first one and, where this tab kept how things stood, the status has moved. Until
   // then the page waits; after `CHECK_AFTER_MS` it offers "Check again" with the kept terms, or
   // the form when they are not known. A way back from long ago is the usual page.
   const [kept] = useState(() => (checkoutDone ? readTerms() : undefined));
   const terms = kept === 'old' ? undefined : kept;
   const [over, setOver] = useState(kept === 'old');
   const [due, setDue] = useState(false);
-  const unpaid = trial === 'cardless' || trial === 'ended';
+  // Without a payment customer nothing was ever paid here. An older server does not say.
+  const noCustomer = status.portal === false;
+  const unpaid = trial === 'cardless' || trial === 'ended' || noCustomer;
   const arrived = !unpaid && terms?.signature !== signature;
   const returning = checkoutDone && !over && !arrived;
   useEffect(() => {
@@ -235,14 +239,8 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   const offersInstead = (error: unknown) =>
     !held && !paid && !subscribed && errorCode(error) === 'NOT_FOUND';
   const portalMissing = portal.isError && offersInstead(portal.error);
-  // The server says there is no payment customer yet. An older server does not say.
-  const noCustomer = status.portal === false;
   const mayPay =
-    !processing &&
-    !held &&
-    !paid &&
-    !subscribed &&
-    (unpaid || noCustomer || portalMissing || notProcessed);
+    !processing && !held && !paid && !subscribed && (unpaid || portalMissing || notProcessed);
   // With the plan cards, "Continue to payment" stands there; without their answer, the button.
   const canAdd = mayPay && (!selfService || plansFailed);
   // While a payment may be under way only a known subscription can be changed, nothing new paid.
@@ -528,7 +526,9 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
         ? t('page.stateTrialEnded')
         : data.state === 'trialing'
           ? t('page.stateTrial')
-          : t('page.stateOk');
+          : data.portal === false
+            ? t('page.stateNoPayment')
+            : t('page.stateOk');
   // After an ended trial there are no payment details yet to update.
   const payer = data.payer
     ? t(trial === 'ended' ? 'page.payerTrial' : 'page.payer', {
