@@ -1,0 +1,366 @@
+// The website source (TUI18S12; Q37.5): one address, how its reading goes, "Read the site now" and
+// "Remove". `add` and `crawl` cost, so one press makes one call, and after an answer that did not
+// say what happened the list is read before either is offered again.
+import { useTranslation } from '@erp/i18n';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+} from '@erp/ui';
+import { useQuery } from '@tanstack/react-query';
+import { useId, useRef, useState } from 'react';
+import { api, errorCode, queryClient } from '../../../../api';
+import type { PageMe } from '../../../../page-chunk';
+import { formatWhen } from '../../connections';
+import { ActionButton } from '../parts/action-button';
+import { type Refusal, refusalsOf, useErrorText } from '../parts/error-text';
+import { AS_LOADED } from '../parts/queries';
+import { QueryState } from '../parts/query-state';
+import { isReadOnly, ReadOnlyNote } from '../parts/read-only';
+import { useFocusAfter } from '../parts/use-focus-after';
+import { useSend } from '../parts/use-send';
+import { FACTS_KEY } from './FactForm';
+import {
+  isRunning,
+  SOURCES_KEY,
+  type Source,
+  sourcesQuery,
+  storedSource,
+  useSourceWatch,
+} from './use-source';
+
+const STATE_WORDS = {
+  idle: 'website_source.state.idle',
+  queued: 'website_source.state.queued',
+  crawling: 'website_source.state.crawling',
+  ready: 'website_source.state.ready',
+  failed: 'website_source.state.failed',
+} as const satisfies Record<Source['status'], string>;
+
+/** The codes a source gets (`lastErrorCode`); any other is named in the general sentence. */
+const FAILURES: ReadonlySet<string> = new Set([
+  'knowledge_crawl_failed',
+  'robots_unavailable',
+  'knowledge_url_refused',
+  'timeout',
+  'connect_failed',
+  'dns_failed',
+  'tls',
+  'response_too_large',
+  'address_not_public',
+  'host_not_allowed',
+  'host_blocked',
+  'self_host',
+]);
+
+/** The refusals of `add` and `crawl` that have words of this part. */
+const REFUSALS: Readonly<Record<string, string>> = {
+  knowledge_url_refused: 'website_source.refused.knowledge_url_refused',
+  knowledge_one_source: 'website_source.refused.knowledge_one_source',
+  knowledge_crawl_limit: 'website_source.refused.knowledge_crawl_limit',
+  feature_off: 'website_source.refused.feature_off',
+};
+
+/** Why the last press did not do what it asked. */
+interface Problem {
+  of: 'add' | 'crawl' | 'remove';
+  error: unknown;
+  /** When the source was last read, as the page showed it at the press. */
+  before: string | null;
+}
+
+const reread = () => queryClient.refetchQueries({ queryKey: SOURCES_KEY });
+const put = (source: Source) =>
+  queryClient.setQueryData(SOURCES_KEY, { sources: [source] satisfies Source[] });
+
+function SourceArea({
+  me,
+  source,
+  unread,
+}: {
+  me: PageMe;
+  source: Source | null;
+  /** The list could not be read since it was last shown. */
+  unread: boolean;
+}) {
+  const { t, i18n } = useTranslation('channels');
+  const errorText = useErrorText();
+  const id = useId();
+  const readOnly = isReadOnly(me);
+  const readOnlyId = readOnly ? `${id}-read-only` : undefined;
+  const [address, setAddress] = useState('');
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [stillSaid, setStillSaid] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const [removed, setRemoved] = useState(false);
+  const watch = useSourceWatch(source);
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  // A button or form that held the focus is gone: go on from the heading.
+  useFocusAfter(!watch.waiting, heading);
+  useFocusAfter(source === null, heading);
+  useFocusAfter(source !== null, heading);
+
+  const forget = () => {
+    setProblem(null);
+    setStillSaid(false);
+    setRemoved(false);
+  };
+
+  const add = useSend<Source, string>({
+    mutationFn: (url) => api.knowledge.sources.add({ url }),
+    onMutate: forget,
+    onSuccess: (made) => {
+      put(made);
+      setAddress('');
+      watch.started();
+    },
+    onError: async (error) => {
+      await reread();
+      setProblem({ of: 'add', error, before: null });
+    },
+  });
+  const crawl = useSend<Source, Source>({
+    mutationFn: (now) => api.knowledge.sources.crawl({ id: now.id }),
+    onMutate: forget,
+    onSuccess: (queued) => {
+      put(queued);
+      watch.started();
+    },
+    onError: async (error, now) => {
+      await reread();
+      if (refusalsOf(error).some((r) => r.code === 'knowledge_crawl_running')) {
+        // No error: a reading is under way.
+        setStillSaid(true);
+        if (isRunning(storedSource())) watch.started();
+      } else {
+        setProblem({ of: 'crawl', error, before: now.lastCrawlAt });
+      }
+    },
+  });
+  const remove = useSend<unknown, Source>({
+    mutationFn: (now) => api.knowledge.sources.remove({ id: now.id, expectedVersion: now.version }),
+    onMutate: forget,
+    onSuccess: () => {
+      queryClient.setQueryData(SOURCES_KEY, { sources: [] });
+      setRemoved(true);
+      void queryClient.invalidateQueries({ queryKey: FACTS_KEY });
+    },
+    onError: async (error, now) => {
+      await reread();
+      // An answer that got lost may have removed it all the same.
+      if (storedSource() === null) void queryClient.invalidateQueries({ queryKey: FACTS_KEY });
+      setProblem({ of: 'remove', error, before: now.lastCrawlAt });
+    },
+  });
+
+  // An answer that got lost says nothing when the list shows that the press went through.
+  const lost = problem !== null && errorCode(problem.error) === undefined;
+  const wentThrough =
+    lost &&
+    (problem.of === 'add'
+      ? source !== null
+      : problem.of === 'remove'
+        ? source === null
+        : watch.waiting || (source !== null && source.lastCrawlAt !== problem.before));
+  const words = ({ code, path }: Refusal) => {
+    const own = code === undefined ? undefined : REFUSALS[code];
+    return own === undefined ? errorText(code, path) : t(own);
+  };
+  const said =
+    problem === null || wentThrough ? '' : refusalsOf(problem.error).map(words).join(' ');
+  const unreadId = lost && unread ? `${id}-unread` : undefined;
+  const offBecause = readOnlyId ?? unreadId;
+  const problemId = `${id}-problem`;
+  const addRefused = problem?.of === 'add' && said !== '';
+
+  return (
+    <div className="flex flex-col gap-3">
+      <h2
+        ref={heading}
+        tabIndex={-1}
+        id={`${id}-title`}
+        className="m-0 text-base font-bold outline-none"
+      >
+        {t('website_source.title')}
+      </h2>
+      {readOnlyId ? <ReadOnlyNote id={readOnlyId} /> : null}
+      {source === null ? (
+        <form
+          noValidate
+          className="flex flex-col gap-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (offBecause === undefined) add.send(address);
+          }}
+        >
+          <p className="m-0 text-[13px] text-muted-foreground">{t('website_source.none')}</p>
+          <label htmlFor={`${id}-address`} className="text-sm font-semibold">
+            {t('website_source.address')}
+          </label>
+          <Input
+            id={`${id}-address`}
+            dir="ltr"
+            inputMode="url"
+            autoComplete="url"
+            spellCheck={false}
+            className="max-md:h-11"
+            aria-invalid={addRefused || undefined}
+            aria-describedby={`${addRefused ? `${problemId} ` : ''}${id}-help`}
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+          />
+          <p id={`${id}-help`} className="m-0 text-[13px] text-muted-foreground">
+            {t('website_source.help')}
+          </p>
+          <ActionButton
+            type="submit"
+            className="mt-1.5 self-start"
+            data-action="add-source"
+            working={add.working}
+            workingLabel={t('saving')}
+            offBecause={offBecause}
+          >
+            {t('website_source.add')}
+          </ActionButton>
+        </form>
+      ) : (
+        <div className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card px-4 py-3.5 text-card-foreground">
+          <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+            <dt className="font-semibold">{t('website_source.address')}</dt>
+            <dd data-slot="source-address" dir="ltr" className="m-0 break-all rtl:text-end">
+              {source.url}
+            </dd>
+            <dt className="font-semibold">{t('website_source.stateLabel')}</dt>
+            <dd className="m-0">
+              <span role="status" data-slot="source-state">
+                {t(STATE_WORDS[source.status])}
+              </span>
+            </dd>
+            <dt className="font-semibold">{t('website_source.lastRun')}</dt>
+            <dd data-slot="source-last-run" className="m-0">
+              {source.lastCrawlAt === null
+                ? t('website_source.never')
+                : formatWhen(source.lastCrawlAt, i18n.language)}
+            </dd>
+          </dl>
+          {source.pagesFound > 0 ? (
+            <p data-slot="source-pages" className="m-0 text-sm">
+              {t('website_source.pages', { count: source.pagesFound })}
+            </p>
+          ) : null}
+          {source.status === 'ready' && source.pagesFound === 0 ? (
+            <p data-slot="source-empty" className="m-0 text-sm">
+              {t('website_source.noPages')}
+            </p>
+          ) : null}
+          {source.status === 'failed' && source.lastErrorCode !== null ? (
+            <p data-slot="source-failure" className="m-0 text-sm text-destructive">
+              {FAILURES.has(source.lastErrorCode)
+                ? t(`website_source.failure.${source.lastErrorCode}`)
+                : t('website_source.failure.unknown', { code: source.lastErrorCode })}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {watch.waiting ? null : (
+              <ActionButton
+                data-action="read-site"
+                working={crawl.working}
+                workingLabel={t('saving')}
+                offBecause={offBecause}
+                onClick={() => crawl.send(source)}
+              >
+                {t('website_source.readNow')}
+              </ActionButton>
+            )}
+            <ActionButton
+              variant="outline"
+              data-action="remove-source"
+              working={remove.working}
+              workingLabel={t('saving')}
+              offBecause={readOnlyId}
+              onClick={() => {
+                opener.current = document.activeElement as HTMLElement | null;
+                setAsked(true);
+              }}
+            >
+              {t('website_source.remove')}
+            </ActionButton>
+          </div>
+        </div>
+      )}
+      <p role="status" data-slot="source-said" className="m-0 text-sm empty:-mt-3">
+        {watch.stalled
+          ? t('website_source.stalled')
+          : stillSaid && watch.waiting
+            ? t('website_source.stillReading')
+            : removed && source === null
+              ? t('website_source.removedSaid')
+              : ''}
+      </p>
+      <p
+        id={problemId}
+        role="alert"
+        data-slot="source-problem"
+        className="m-0 text-[13px] text-destructive empty:-mt-3"
+      >
+        {said}
+      </p>
+      {unreadId ? (
+        <p
+          id={unreadId}
+          data-slot="source-unread"
+          className="m-0 text-[13px] text-muted-foreground"
+        >
+          {t('website_source.unread')}
+        </p>
+      ) : null}
+      <Dialog open={asked && source !== null} onOpenChange={setAsked}>
+        <DialogContent
+          closeLabel={t('common:close')}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            (opener.current?.isConnected ? opener.current : heading.current)?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('website_source.confirm.title')}</DialogTitle>
+            <DialogDescription>{t('website_source.confirm.text')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <ActionButton variant="outline" onClick={() => setAsked(false)}>
+              {t('common:cancel')}
+            </ActionButton>
+            <ActionButton
+              data-action="confirm-remove"
+              onClick={() => {
+                setAsked(false);
+                if (source !== null) remove.send(source);
+              }}
+            >
+              {t('website_source.confirm.remove')}
+            </ActionButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export function WebsiteSource({ me }: { me: PageMe }) {
+  const query = useQuery({ ...sourcesQuery(), ...AS_LOADED }, queryClient);
+  return (
+    <div data-slot="website-source" className="max-w-3xl">
+      <QueryState query={query}>
+        {({ sources }) => (
+          <SourceArea me={me} source={sources[0] ?? null} unread={query.error !== null} />
+        )}
+      </QueryState>
+    </div>
+  );
+}

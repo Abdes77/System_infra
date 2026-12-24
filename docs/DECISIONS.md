@@ -9688,3 +9688,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S11: the edit form sends only the fields that were changed and nothing for an untouched save, since any update marks a website fact as edited; after a `CONFLICT` the fields nobody touched take what was just read.
 - TUI18S11: `LimitsTab` finds the knowledge page in the table of setup pages by its label, not its address, so that `routes.tsx` stays the one file that names the addresses.
 - TUI18S11: (review) a move that stopped is said at its fact, as every other refused action, since the text above a long list is off the screen; a fact that was archived or put elsewhere in the meantime is shown there (the archive opens) and takes the focus.
+- TUI18S12: the website source stands above "Try a question", which stands above the facts: the two short parts stay in reach, the long list comes last.
+- TUI18S12: once the server has taken a press or answered `knowledge_crawl_running`, only the page's own 30 minutes end that wait, not the age of `updatedAt`, so a visitor's clock that runs ahead does not call a new reading stopped.
+- TUI18S12: a hidden page asks nothing; shown again it asks once before it judges how long it waited, so a reading that finished meanwhile shows as finished.
+- TUI18S12: the words of the source's codes and of its refusals stand under `channels:website_source.*`, not under `channels:errors`, since `feature_off` and the others mean something of their own here.
+- TUI18S12: a question over 500 characters stays in the field and is refused by a sentence, rather than cut off by the field; an empty one is not sent.
+- TUI18S12: a new question may be asked while the one before is on its way (only the latest answer is shown); the same question is sent once.

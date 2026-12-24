@@ -4512,6 +4512,72 @@
         "add": "Add",
         "save": "Save"
       }
+    },
+    "website_source": {
+      "title": "Your website",
+      "none": "Give the address of your company’s website and have it read. Facts found there are added below.",
+      "address": "Website address",
+      "help": "For example www.example.com. Only public websites can be read, one per workspace, at most 3 times a day.",
+      "add": "Add and read the site",
+      "stateLabel": "State",
+      "state": {
+        "idle": "Not read yet",
+        "queued": "Waiting to be read",
+        "crawling": "Being read",
+        "ready": "Read",
+        "failed": "The reading failed"
+      },
+      "lastRun": "Last reading finished",
+      "never": "None yet",
+      "pages_one": "{{count}} page read",
+      "pages_other": "{{count}} pages read",
+      "noPages": "No page was read. The site may refuse to be read, or it has no pages with text.",
+      "failure": {
+        "knowledge_crawl_failed": "The reading broke off before it was done. Try reading the site again.",
+        "robots_unavailable": "The site did not give its rules for automated readers (robots.txt), so it was not read. Try again later.",
+        "knowledge_url_refused": "This address cannot be read. Only public websites can.",
+        "timeout": "The site took too long to answer.",
+        "connect_failed": "The site could not be reached.",
+        "dns_failed": "No site was found under this name. Check the spelling of the address.",
+        "tls": "A secure connection to the site could not be made. Check the site’s certificate.",
+        "response_too_large": "The site’s answer was too large to read.",
+        "address_not_public": "This address does not lead to a public website.",
+        "host_not_allowed": "The site pointed to a name that may not be read.",
+        "host_blocked": "This site may not be read.",
+        "self_host": "This address belongs to this service itself, so it cannot be read.",
+        "unknown": "The site could not be read ({{code}})."
+      },
+      "refused": {
+        "knowledge_url_refused": "This address cannot be read. Give the address of a public website, at most 300 characters.",
+        "knowledge_one_source": "A website was added already. Remove it to add another.",
+        "knowledge_crawl_limit": "This site was asked to be read 3 times today already. Try again tomorrow.",
+        "feature_off": "Your plan does not include reading your website."
+      },
+      "readNow": "Read the site now",
+      "stillReading": "The site is still being read.",
+      "stalled": "The reading seems to have stopped. You can have the site read again.",
+      "unread": "It is not known whether that went through. Read the list again first.",
+      "remove": "Remove the website",
+      "removedSaid": "The website is removed.",
+      "confirm": {
+        "title": "Remove the website?",
+        "text": "The pages read from the site are deleted and the facts read from it are archived. Facts a person edited stay.",
+        "remove": "Remove"
+      }
+    },
+    "question": {
+      "title": "Try a question",
+      "help": "Ask what a customer might ask, in at most {{max}} characters, and see which facts the AI would find.",
+      "label": "A customer’s question",
+      "ask": "Ask",
+      "asking": "Looking…",
+      "empty": "Type a question first.",
+      "long": "A question can have at most {{max}} characters. Shorten it.",
+      "found_one": "{{count}} fact found.",
+      "found_other": "{{count}} facts found.",
+      "nothing": "No fact matches this question. Pinned and basic facts are still given to the AI.",
+      "factsTitle": "Facts found for this question",
+      "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does."
     }
   }
 }
