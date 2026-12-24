@@ -171,6 +171,13 @@ const SURFACE: Record<string, Surface> = {
   // CF-8 too: the platform's default design pack (track TDSNS, migration 0060): no argument, one
   // pack key, the same for every caller.
   design_default: at('CF-8'),
+  // CF-8 too: the place catalogue in use (track TLFC, migration 3900; pg_temp last): no argument,
+  // one release name or null, the same for every caller. Its three writers are not on this list.
+  finder_catalogue_active: at('CF-8'),
+  // CF-8 too: the same with the hashes of its index files, and which of the given place ids staff took
+  // out of the catalogue (track TLFC, migration 3902; pg_temp last): public data of no tenant.
+  finder_catalogue_in_use: at('CF-8'),
+  finder_removed: at('CF-8'),
   // CF-8 too: the inbox routes of track TINB (migration 3600; pg_temp last), claimed, released
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
@@ -442,11 +449,21 @@ async function handoffRow(opts: {
 describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
-    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3).
+    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3)
+    // and the writers of the place catalogue (track TLFC, migrations 3900 and 3902).
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
-    expect(notClient.sort()).toEqual(['branding_set', 'signup_create_staff']);
+    expect(notClient.sort()).toEqual([
+      'branding_set',
+      'finder_catalogue_activate',
+      'finder_catalogue_clean',
+      'finder_catalogue_put',
+      'finder_database_id',
+      'finder_removal_add',
+      'finder_removal_take_back',
+      'signup_create_staff',
+    ]);
   });
 
   it('CF-1: every function of platform_api and platform is owned by erp_migrator with pg_temp last in its search_path, never overloaded, and builds no SQL', () => {
@@ -525,6 +542,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'text[]': 'text[]',
       text: 'text',
       int: 'int4',
+      bigint: 'int8',
       jsonb: 'jsonb',
       timestamptz: 'timestamptz',
       boolean: 'bool',
@@ -1153,6 +1171,28 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(design ?? {})).toEqual([
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
+      const [catalogue] = await rowsOf(q, 'finder_catalogue_active', [], []);
+      expect(Object.keys(catalogue ?? {})).toEqual(['finder_catalogue_active']);
+      expect(String(catalogue?.finder_catalogue_active)).toMatch(
+        /^(null|20\d{2}-\d{2}-\d{2}\.\d{1,3})$/,
+      );
+      const [inUse] = await rowsOf(q, 'finder_catalogue_in_use', [], []);
+      const { release, index, ...more } = (
+        inUse && 'finder_catalogue_in_use' in inUse ? { release: 'none', index: {} } : inUse
+      ) as { release: string; index: Record<string, string> };
+      expect(more).toEqual({});
+      expect(release).toMatch(/^(none|20\d{2}-\d{2}-\d{2}\.\d{1,3})$/);
+      for (const [country, hash] of Object.entries(index)) {
+        expect(`${country} ${hash}`).toMatch(/^[A-Z]{2} [0-9a-f]{64}$/);
+      }
+      // With every id of B: none of them is a place, and nothing of the list comes back.
+      const [removed] = await rowsOf(
+        q,
+        'finder_removed',
+        ['text[]'],
+        [array(Object.values(w.b.ids).filter((id) => typeof id === 'string'))],
+      );
+      expect(removed).toEqual([]);
     });
   });
 

@@ -370,6 +370,19 @@ describe('no record data in a staff answer', () => {
       'experiments.setShares': { testId: newId(), tenantId, shares: {} },
       'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
       'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
+      // Lead finding: public data and changes of the platform; both writes are refused (no release
+      // of that day, no change of that id), so the catalogue every file shares stays as it is.
+      'finder.catalogue.list': {},
+      'finder.catalogue.activate': {
+        release: '2000-01-01.0',
+        content: '0'.repeat(32),
+        reason: 'sentinel test',
+      },
+      'finder.changes.list': {},
+      'finder.changes.undo': { id: newId(), reason: 'sentinel test' },
+      'finder.removals.list': {},
+      // Refused too: a dataset without the id in it.
+      'finder.removals.add': { source: 'meta', reason: 'sentinel test' },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(
@@ -487,6 +500,20 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
+    for (const name of ['finder.catalogue.activate', 'finder.changes.undo']) {
+      expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    }
+    expect(refusal('finder.removals.add')).toMatchObject({
+      status: 422,
+      data: issue('recordId', 'required'),
+    });
+    expect(succeeded).toEqual(
+      expect.arrayContaining([
+        'finder.catalogue.list',
+        'finder.changes.list',
+        'finder.removals.list',
+      ]),
+    );
 
     // No playbook was written: each write was refused for the reason pinned by its input.
     expect(succeeded).toContain('staff.playbooks.list');

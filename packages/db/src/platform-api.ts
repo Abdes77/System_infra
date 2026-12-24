@@ -1354,6 +1354,18 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const r = await first('select platform_api.design_default() as pack');
       return String((r as Row).pack);
     },
+    async finder_catalogue_active() {
+      const r = await first('select platform_api.finder_catalogue_active() as release');
+      return (r as Row).release as string | null;
+    },
+    async finder_catalogue_in_use() {
+      const r = await first('select platform_api.finder_catalogue_in_use() as in_use');
+      return (r as Row).in_use as { release: string; index: Record<string, string> } | null;
+    },
+    async finder_removed(ids) {
+      const r = await first('select platform_api.finder_removed($1::text[]) as removed', [ids]);
+      return (r as Row).removed as string[];
+    },
   };
 }
 

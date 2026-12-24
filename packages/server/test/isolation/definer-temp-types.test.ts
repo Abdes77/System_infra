@@ -31,7 +31,9 @@ import './faults.ts';
 import type { DbTarget } from '@erp/db';
 import {
   newTenantId,
+  TEMP_ROLES,
   type TempConn,
+  type TempRole,
   tenantDatabases,
   withConn,
   withTempObjects,
@@ -78,6 +80,7 @@ const SQL_TYPE: Record<ArgType, string> = {
   uuid: 'pg_catalog.uuid',
   text: 'pg_catalog.text',
   int: 'pg_catalog.int4',
+  bigint: 'pg_catalog.int8',
   jsonb: 'pg_catalog.jsonb',
   timestamptz: 'pg_catalog.timestamptz',
   date: 'pg_catalog.date',
@@ -90,6 +93,7 @@ const CATALOG_TYPE: Record<ArgType, string> = {
   uuid: 'uuid',
   text: 'text',
   int: 'integer',
+  bigint: 'bigint',
   jsonb: 'jsonb',
   timestamptz: 'timestamp with time zone',
   date: 'date',
@@ -110,6 +114,7 @@ const BAD: Record<ArgType, (string | null)[]> = {
   ],
   text: [null, '', 'not-a-uuid', '2026-02-30', `k1${'x'.repeat(300)}`, '%_\\'],
   int: [null, '-2147483648', '2147483647', '0', '-1'],
+  bigint: [null, '-9223372036854775808', '9223372036854775807', '0', '-1'],
   jsonb: [null, '{}', '[]', '"x"', 'null', '[null]'],
   timestamptz: [
     null,
@@ -542,9 +547,9 @@ async function runCalls(c: TempConn, calls: Call[], logged: boolean): Promise<Ca
   return out;
 }
 
-const appRole = (role: string): 'client' | 'admin' | 'dispatch' | null => {
+const appRole = (role: string): TempRole | null => {
   const short = role.slice('erp_'.length);
-  return short === 'client' || short === 'admin' || short === 'dispatch' ? short : null;
+  return TEMP_ROLES.find((r) => r === short) ?? null;
 };
 
 afterAll(() => {
@@ -625,7 +630,7 @@ beforeAll(async () => {
   // Short sessions: one per role, database and form; the shadows planted once per session.
   runs = [];
   for (const visit of visits) {
-    const short = appRole(visit.role) as 'client' | 'admin' | 'dispatch';
+    const short = appRole(visit.role) as TempRole;
     const baseline = await withTempObjects(short, visit.target, (c) =>
       runCalls(c, visit.calls, false),
     );

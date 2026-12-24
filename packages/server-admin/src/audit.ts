@@ -70,6 +70,9 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'experiments.list',
   'experiments.get',
   'experiments.events',
+  'finder.catalogue.list',
+  'finder.changes.list',
+  'finder.removals.list',
   'advertisingManagers.list',
 ]);
 
