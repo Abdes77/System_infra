@@ -946,3 +946,1090 @@ index 000000000..397a93320
 -- 
 2.43.0
 
+From 89ca65bc6e3217d7cc99a36003c2e4f71a02298e Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 20:59:00 +0000
+Subject: [PATCH] local only: S11b review
+
+---
+ autobuild/reports/TUI05S11b.review.md         |  92 ++++++++++
+ docs/ARCHITECTURE.md                          |   2 +-
+ docs/DECISIONS.md                             |   2 +
+ packages/server/src/procedures/formulas.ts    | 162 ++++++++++-------
+ .../procedures/formulas-draft-types.test.ts   | 167 ++++++++++++++++--
+ 5 files changed, 344 insertions(+), 81 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S11b.review.md
+
+diff --git a/autobuild/reports/TUI05S11b.review.md b/autobuild/reports/TUI05S11b.review.md
+new file mode 100644
+index 000000000..14671de14
+--- /dev/null
++++ b/autobuild/reports/TUI05S11b.review.md
+@@ -0,0 +1,92 @@
++# Review of TUI05S11b (R11b, independent, did not see the work)
++
++Verify: shared run, not run yet
++
++Verdict: the step as built opens no new leak. The older leak the builder reported (point 5 of the order) is real. It was proven, mended and tested here.
++
++## Found and changed
++
++1. **MUST, older than the step: a hidden field that the draft moves to another PUBLISHED type the caller reads was shown.** The draft accepts the move; only publishing refuses it (`type_changed`). New tests on the code as built: 8 red. An administrator and a reader could check `x_to_deals`, published on a type nobody reads, on the deals, and also a new calculated field over it. This held with the feature `builder` off too, where the person cannot read the draft elsewhere.
++2. **MUST, the same cause: a published field hidden because it is calculated from a hidden field was shown once the draft rewrote its formula on the same type** (`x_rewritten`). This is condition (b), "also when the draft changed its fields".
++3. **SHOULD: a version published during the request that drops the moved field made it look like a new one**, so it was shown for that one request.
++4. **SHOULD, a test that depended on the clock:** "without records.formulas" used an app whose tenant state is kept for 30 s. On a slow run it was read again and the test went red (it did here). It now turns the feature off and on again itself.
++
++Mend for 1 to 3, in `packages/server/src/procedures/formulas.ts` only: `draftPolicy` now also hides, on every type the caller reads, each field the published rights hide on the type it is published on (`keptBack`). This happens before `effectivePolicy`, and with or without `builder`. While a version changes under the request, fields that version does not hold are hidden too. It never shows more than the built code did. A template field that the workspace had removed and takes back on the same type answers as before (tested, so nothing working was lost). `callerHolder`, `publishedHolder`, `hiddenFor`, `visibleSchema`, the contract, the output and the error codes are untouched.
++
++Cost: with `builder` off, one more small version query per check (with it on there was one already). No new SQL text.
++
++Also changed: two lines in `docs/DECISIONS.md`, half a sentence in `docs/ARCHITECTURE.md`, and 28 more tests in `formulas-draft-types.test.ts` (107 now). No frozen contract file changed.
++
++## The four conditions
++
++Each fault was planted in a throw-away copy inside tui05-iso.sh and taken out; none was ever in the worktree. 23 faults, each turned at least one test red.
++
++**(a) Without `config.edit.data`: today's answer. Holds.** On the code from before the step the answer is FORBIDDEN (403), byte for byte the same for a draft-only type and for a type of nothing; that test passes on the old and the new code.
++- Grant taken off the procedure: red "without config.edit.data: FORBIDDEN, as for a type that does not exist".
++- Grant not asked in `draftPolicy`: red "adds none for a holder without config.edit.data" (unit test; through the API the procedure refuses first).
++- `builder` gate forgotten: red "without the feature builder: like a type that does not exist".
++
++**(b) A published type keeps its published rights. Holds after the mend**, not before (findings 1 and 2). By name, by type id and in every message. A field cannot be asked for by its id: a formula resolves names by key only (read in `check/resolve.ts`).
++- Rule widened to every type: 23 red, among them "a published type ...".
++- Own document forgotten: 20 red. Template layers forgotten: 4 red ("of a template layer", "of a switched-off feature").
++- Tombstones forgotten: red "adds none that stands in the tenant document in any form" (unit test only).
++- Moves to a published type forgotten: 8 red ("kept on the published deals ...").
++- Moved field always shown: 18 red. Always hidden: 11 red. Judged by the new type: 11 red. Judged by the plain policy: 3 red (`x_rewritten`, `x_moved_computed`).
++- Restored field hidden: 3 red. Removed field shown on another type: red "hides a field that stands in the published stack ..." (unit test only).
++- Version not compared: 2 red. New type added while it changes: 1 red. Unknown field shown while it changes: 1 red.
++- Rights of the request (preview) used: red "a preview, read-only as a role that hides the amount ...".
++
++**(c) Another workspace's draft-only type: not found. Holds.** Drafts are one per workspace, not one per person, so there is no other person's draft.
++- A draft kept across workspaces: red "from another workspace: its administrator does not find the type, nor its fields".
++
++**(d) A new type over a published hidden field: it stays hidden. Holds.**
++- Published hidden list dropped: 7 red ("for each purpose, reader: amount in ISBLANK(x_deal.?)" and others).
++- New type added after `effectivePolicy`: 11 red. `effectivePolicy` left out: 11 red.
++- An issue code that differs for something hidden: 47 red.
++
++The DECISIONS line quotes "checked against the caller's draft" and says the change brings the procedure to it: yes.
++
++## The question of the order
++
++With `builder` on, `builder.draftGet` gives every holder of `config.edit.data` the whole draft and its layers, so the new type tells them nothing new. With it off, the only change against the time before the step is that more is hidden.
++
++- **Roles in the draft:** the caller's draft roles giving themselves everything changed nothing (run).
++- **Row rules, `all`:** row rules do not matter, as the check answers no records. `all` never comes out of `buildAccessPolicy`; an entry made from it keeps its hidden list (both read, not run).
++- **Staff:** with a support session, the whole draft, as before. I did not run a staff member without a support session by hand; a call without a member session is 401.
++- **No session, API key:** both 401, the same for a real and a missing type (run, with a made-up key). A holder without a user has no grants and reads no type.
++- **Portal member:** a portal role gives no grants and no member policy (read); the isolation suite passes.
++- **Odd ids:** `__proto__`, `constructor`, an upper-case id and an empty id are 400; the same words as names are unknown names or syntax errors (run).
++- **Chains and totals:** new type to unreadable type to readable type, and totals over the unreadable type: the answer of a missing name (tests added).
++- **Different pins:** a type that only a newer template version in the draft has counts as new; the same person gets that layer from `builder.draftGet` (read, not run).
++- **Removed, published without, then added again:** counts as new, with only the draft's own content (read).
++- **Time:** medians of 60 calls, in ms, two rounds: hidden type 55 and 62, no type 53 and 51; hidden name 61 and 69, missing name 67 and 67; moved field 73 and 67, missing 65 and 68. The noise is larger than any steady difference; the machine was busy, so this rules out a large difference, not a small one. The built code took about as long (52 to 71).
++
++Point 6 (`builder` off, a draft-only field on a readable published type is accepted): unchanged, not worse; a test now records it (`x_deal_new`).
++
++Forms, and state kept in the browser: the step has no screen and keeps nothing on the client, so those questions do not apply.
++
++## Open
++
++- `workflows.check` filters its draft with the same published rights (`visibleSchema`), so a hidden field moved to a readable published type is probably shown there too. Read, not proven; outside this step. It deserves its own order.
++- For the orchestrator: the shared full verify, the `autobuild/FABLE_OWED.md` row, and `pnpm kpi:k1 --gate` after a prune and a vacuum. None was run or written here.
++- The builder's report still says 79 tests and lists the moved field as not repaired; this review replaces both.
++
++## What I ran (all through `heavy` and tui05-iso.sh)
++
++| Command | Exit | Result |
++| --- | --- | --- |
++| step's test file on the code before the step, `-t "who gets no answer"` | 1 | 3 passed, 1 failed as expected (the new type is not known there) |
++| step's test file, new tests, on the code as built | 1 | 99 passed, 8 failed (findings 1 to 3) |
++| the brief's three test files, first mend | 1 | 125 passed, 2 failed (finding 4, and a unit test whose sample document is not valid; the mend now reads the document only when needed) |
++| the brief's three test files, final files | 0 | 127 passed |
++| step's test file, once per planted fault (23) | 1 each | every fault red |
++| `pnpm test packages/server/test/isolation` | 0 | 68 files, 3,614 passed |
++| `pnpm test` on `contract/preview-rights.test.ts`, `packages/api-contract/test`, `packages/server/test/api-keys` | 0 | 23 files, 359 passed, 1 skipped |
++| `node tools/verify.mjs --only typecheck`, `lint`, `check`, final files | 0, 0, 0 | |
++| probe (draft roles, odd ids, no session, key, times), mended and built code | 0, 0 | not kept in the repository |
++
++After the isolation, contract and fault runs only the title and table of one test changed; the product code is the same. The step's file has no `fc.assert`.
++
++## What I read
++
++`CLAUDE.md`; `docs/REQUIREMENTS.md` section 12; `autobuild/RULES.md`; the brief; the conditions; the builder's report (opened after I had read the code and formed my view and the plan of the mend, before I wrote the new tests). In `packages/server/src`: `procedures/formulas.ts`, and parts of `procedures/builder.ts`, `procedures/workflows.ts`, `workflows/caller-holder.ts`, `workflows/publish-check.ts`, `context.ts`, `middleware/context.ts`. Parts of `packages/config/src` (`ops.ts`, `format/stack.ts`, `server/loader.ts`), `packages/permissions/src/policy.ts`, `packages/records/src/formula/classify.ts`, `packages/formula/src/check/resolve.ts`, `packages/api-contract/src/contract/{formulas,builder}.ts`. The tests `formulas-draft-types`, `formulas` (procedures and isolation), `preview-rights`, and their support files. `draftPolicy` and `formulaCheck` have no caller outside `formulas.ts` and its test.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 74ee26791..af59a6332 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -7406,7 +7406,7 @@ of the scope `<period>|<per>` in `tenant.record_counter_scopes` in the create's
+ 
+ | Procedure | Feature | Grant | Does |
+ | --- | --- | --- | --- |
+-| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen`; a record type that stands only in the draft is known to it for a member who reads the draft in the builder (feature `builder`), every other type and field by the member's published rights |
++| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen`; a record type that stands only in the draft is known to it for a member who reads the draft in the builder (feature `builder`), every other type and field by the member's published rights, also where the draft moved the field to another type |
+ | `formulas.functions` | `records.formulas` | none | the function list |
+ | `formulas.plans` | `core` | none | plans the caller may see in full; a rule over something hidden comes with `plan: null` and its message |
+ | `formulas.status` | `records.formulas` | `config.edit.data` | `computed_fields` states with `done`, `total`, `error` |
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index e902b7f67..cf73d419e 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -10672,3 +10672,5 @@ Where the design leaves the first cut or the build report; all decisions with th
+ - TUI05S11b: the design and the contract say of `formulas.check` that a formula is "checked against the caller's draft"; for a record type that stands only in the draft it was not (the type has no published rights, so it counted as unreadable). This change brings the procedure to that sentence: such a type is known to a holder of `config.edit.data` where the feature `builder` is on, because only then do they read the same draft (`builder.draftGet`).
+ - TUI05S11b: "only in the draft" is judged by ids: no entry of the published tenant document (body, patch or tombstone, of any kind) nor of a published template layer has the type's id, and none of the caller's published roles has a rule for it. A field of such a type whose id is published is shown only when the published rights show it on its published type.
+ - TUI05S11b: when a version is published between the start of the request and the check, no draft-only type is added for that request (the answer is the one of before); the next request answers.
++- TUI05S11b review: in `formulas.check` a field that the published configuration hides from the caller stays hidden wherever the draft moved it, also to another published type the caller reads, and also when the draft rewrote the formula that made it hidden; with and without the feature `builder`. It only ever hides more. A field that a workspace had removed from a template type and takes back in the draft on the same type answers as before.
++- TUI05S11b review: when a version is published between the start of the request and the check, a field that the version does not hold is not shown for that request either (it could be a hidden one the version dropped); the next request answers.
+diff --git a/packages/server/src/procedures/formulas.ts b/packages/server/src/procedures/formulas.ts
+index 7e0baba0c..387dc2d49 100644
+--- a/packages/server/src/procedures/formulas.ts
++++ b/packages/server/src/procedures/formulas.ts
+@@ -7,7 +7,8 @@
+ //   published configuration (as `workflows.check` reads them, never `ctx.policy`, which a preview
+ //   header replaces): a record type the caller cannot read and a field hidden from them (a computed
+ //   field over a hidden input included, `effectivePolicy`) are taken out of the draft schema
+-//   first, so each is answered exactly like one that does not exist. A record type that stands only
++//   first, so each is answered exactly like one that does not exist, also where the draft moved
++//   such a field to a type they read (`draftPolicy`). A record type that stands only
+ //   in the draft has no published rights: it is shown to a holder of `config.edit.data` where the
+ //   feature `builder` is on, as `builder.draftGet` shows it (`draftPolicy`; step TUI05S11b).
+ //   Staff's work is checked against the whole draft. It writes nothing.
+@@ -17,7 +18,13 @@
+ //   caller's effective policy shows, and rule messages only of readable types. Never the text.
+ // - `status` reads `tenant.computed_fields`; `retry` restarts a `failed` field in one
+ //   `commitChange` that also queues `formula.recalc` for its type.
+-import { type ConfigStack, type EffectiveConfig, effectiveConfig, toSchemaView } from '@erp/config';
++import {
++  CONFIG_SCHEMA_VERSION,
++  type ConfigStack,
++  type EffectiveConfig,
++  effectiveConfig,
++  toSchemaView,
++} from '@erp/config';
+ import { loadConfigInput } from '@erp/config/server';
+ import { type Change, commitChange, ValidationError } from '@erp/db';
+ import type { FormulaIssue, FType, Node, Plan } from '@erp/formula';
+@@ -56,6 +63,7 @@ const NO_FIELD = '';
+ /** The feature that shows a member the draft (`builder.draftGet`). */
+ const BUILDER_FEATURE = 'builder';
+ const DENY: AccessRule = { allow: false };
++const NO_OBJECTS = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
+ 
+ /**
+  * The formula type a default of a field of this type must have; a type that is absent (a
+@@ -196,71 +204,96 @@ export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): Form
+ }
+ 
+ /**
+- * The holder's policy with an entry for each record type of the draft schema `all` that is only in
+- * the draft: its id is that of no entry of the published stack, in the tenant's document (whole
+- * bodies, patches and tombstones alike) or in a template layer, and the holder's published roles
+- * have no rule for it. The holder must have `config.edit.data`; without it, or without such a type,
+- * the policy is returned as it is. Every other type keeps its published entry, or none.
++ * Whether the published configuration keeps a field of the draft schema from a holder of `policy`,
++ * on whatever record type the draft has it (`typeId`): a published field by the holder's effective
++ * rights on the type it is published on; one whose id stands in the published stack without being
++ * a live field (removed, or an object of another kind) unless the template layers have it on this
++ * very type: the draft then only took back what the workspace had removed. When `published` may
++ * not be the version the draft was read on (`settled` false), also every field it does not hold.
++ */
++function keptBack(
++  published: ConfigStack,
++  known: ReadonlySet<string>,
++  policy: AccessPolicy,
++  settled: boolean,
++): Hidden {
++  /** The type each live field names, also one whose type is not live. */
++  const homes = (effective: EffectiveConfig): Map<string, string> =>
++    new Map(effective.objects.flatMap((o) => (o.kind === 'field' ? [[o.id, o.body.typeId]] : [])));
++  const live = effectiveConfig(published);
++  const hidden = hiddenFor({ policy: effectivePolicy(policy, toSchemaView(live)) });
++  const home = homes(live);
++  /** The same in the template layers alone; read only for a field that is not live. */
++  let below: Map<string, string> | undefined;
++  const belowOf = (fieldId: string) => {
++    below ??= homes(effectiveConfig({ layers: published.layers, doc: NO_OBJECTS }));
++    return below.get(fieldId);
++  };
++  return (typeId, fieldId) => {
++    const at = home.get(fieldId);
++    if (at !== undefined) return hidden(at, fieldId);
++    if (!settled) return true;
++    return known.has(fieldId) && belowOf(fieldId) !== typeId;
++  };
++}
++
++/**
++ * The holder's policy for a check against the draft schema `all`. Two things differ from the one
++ * of the published configuration:
+  *
+- * Such an entry allows reading and nothing else. It hides each field whose id does stand in the
+- * published stack (one the draft moved here) unless the holder's published rights show that field
+- * on its published type. Give the result to `effectivePolicy`, which then also hides what is
+- * computed from a hidden field. Pure: no I/O.
++ * - With `builder` (the holder reads the same draft in the builder), a holder of
++ *   `config.edit.data` reads each record type that is only in the draft: its id is that of no entry
++ *   of the published stack, in the tenant's document (whole bodies, patches and tombstones alike)
++ *   or in a template layer, and the holder's published roles have no rule for it. Such an entry
++ *   allows reading and nothing else. Not when `settled` is false: `published` may then not be the
++ *   version the draft was read on.
++ * - A field the published configuration hides from the holder stays hidden on every type, wherever
++ *   the draft moved it and whatever formula the draft gave it (`keptBack`).
++ *
++ * Every other type keeps its published entry, or none. Give the result to `effectivePolicy`, which
++ * then also hides what is computed from a hidden field. Pure: no I/O.
+  */
+ export function draftPolicy(
+   published: ConfigStack,
+   all: SchemaView,
+   holder: PublishHolder,
++  { builder = true, settled = true }: { builder?: boolean; settled?: boolean } = {},
+ ): AccessPolicy {
+   const { policy, grants } = holder;
+-  if (grants['config.edit.data'] !== true) return policy;
+   const known = entryIds(published.doc);
+   for (const layer of published.layers) for (const id of entryIds(layer.doc)) known.add(id);
+-  const added = all.types.filter((t) => !known.has(t.id) && !Object.hasOwn(policy.types, t.id));
+-  if (added.length === 0) return policy;
+-
+-  // The published fields the holder may see, worked out only when the draft moved one.
+-  let shown: Set<string> | undefined;
+-  const shownFields = (): Set<string> => {
+-    const schema = toSchemaView(effectiveConfig(published));
+-    const hidden = hiddenFor({ policy: effectivePolicy(policy, schema) });
+-    return new Set(
+-      schema.types.flatMap((t) => t.fields.filter((f) => !hidden(t.id, f.id)).map((f) => f.id)),
+-    );
+-  };
+-  const isHidden = (fieldId: string): boolean => {
+-    if (!known.has(fieldId)) return false;
+-    shown ??= shownFields();
+-    return !shown.has(fieldId);
+-  };
+   const types = { ...policy.types };
+-  for (const type of added) {
+-    types[type.id] = {
+-      read: { allow: true },
+-      create: DENY,
+-      update: DENY,
+-      delete: DENY,
+-      hidden: type.fields.map((f) => f.id).filter(isHidden),
+-      readonly: [],
+-    };
++  let changed = false;
++  if (builder && settled && grants['config.edit.data'] === true) {
++    for (const { id } of all.types) {
++      if (known.has(id) || Object.hasOwn(policy.types, id)) continue;
++      types[id] = {
++        read: { allow: true },
++        create: DENY,
++        update: DENY,
++        delete: DENY,
++        hidden: [],
++        readonly: [],
++      };
++      changed = true;
++    }
+   }
+-  return { ...policy, types };
+-}
+-
+-/**
+- * The draft schema as the holder may see it (the whole one for staff). `published`: the published
+- * stack, for a holder who reads the draft in the builder; null when they do not, and a type that
+- * is only in the draft is then answered like one that does not exist.
+- */
+-function draftSchemaFor(
+-  effective: EffectiveConfig,
+-  holder: PublishHolder | null,
+-  published: ConfigStack | null,
+-): SchemaView {
+-  const all = toSchemaView(effective);
+-  if (holder === null) return all;
+-  const policy = published === null ? holder.policy : draftPolicy(published, all, holder);
+-  return visibleSchema(all, hiddenFor({ policy: effectivePolicy(policy, all) }));
++  let hidden: Hidden | undefined;
++  const kept: Hidden = (typeId, fieldId) => {
++    hidden ??= keptBack(published, known, policy, settled);
++    return hidden(typeId, fieldId);
++  };
++  for (const type of all.types) {
++    const entry = Object.hasOwn(types, type.id) ? types[type.id] : policy.all;
++    if (entry?.read?.allow !== true) continue;
++    const more = type.fields
++      .map((f) => f.id)
++      .filter((id) => !entry.hidden.includes(id) && kept(type.id, id));
++    if (more.length === 0) continue;
++    types[type.id] = { ...entry, hidden: [...entry.hidden, ...more] };
++    changed = true;
++  }
++  return changed ? { ...policy, types } : policy;
+ }
+ 
+ export interface TypePlansOut {
+@@ -416,15 +449,18 @@ export const formulas = {
+       if (!found) throw (errors as unknown as Raise).NOT_FOUND?.();
+       const draft: ConfigStack = { layers: found.layers, doc: found.draft.doc };
+       const holder = await callerHolder(t);
++      const all = toSchemaView(effectiveConfig(draft));
++      // Staff's work is checked against the whole draft.
++      if (holder === null) return formulaCheck(all, input);
+       // Kept per version by the loader, so this and the read of `callerHolder` give one object.
+-      const now =
+-        holder !== null && t.features.includes(BUILDER_FEATURE)
+-          ? await loadConfigInput(t.db.tenantId)
+-          : null;
+-      // A version published since the request began could make a type the draft had taken from the
+-      // published configuration look like one that was never in it: nothing is added then.
+-      const published = now?.version === t.configVersion ? now : null;
+-      const schema = draftSchemaFor(effectiveConfig(draft), holder, published);
++      const published = await loadConfigInput(t.db.tenantId);
++      const policy = draftPolicy(published, all, holder, {
++        builder: t.features.includes(BUILDER_FEATURE),
++        // A version published since the request began could make what the draft had taken from the
++        // published configuration look like something that was never in it.
++        settled: published.version === t.configVersion,
++      });
++      const schema = visibleSchema(all, hiddenFor({ policy: effectivePolicy(policy, all) }));
+       return formulaCheck(schema, input);
+     }),
+   ),
+diff --git a/packages/server/test/procedures/formulas-draft-types.test.ts b/packages/server/test/procedures/formulas-draft-types.test.ts
+index 397a93320..f6ce79e3f 100644
+--- a/packages/server/test/procedures/formulas-draft-types.test.ts
++++ b/packages/server/test/procedures/formulas-draft-types.test.ts
+@@ -5,6 +5,7 @@
+ // stands in the published configuration keeps its published rights, also when the draft moved it,
+ // changed it or added it again, and is answered byte for byte like something that does not exist.
+ // The draft is one per workspace, not one per person.
++import { join } from 'node:path';
+ import type { ConfigObject, ConfigStack } from '@erp/config';
+ import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
+ import { newId } from '@erp/db/id';
+@@ -12,6 +13,7 @@ import { grantsOf } from '@erp/permissions';
+ import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+ import type { AccessPolicy, SchemaView } from '@erp/records/model';
+ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+ import { draftPolicy } from '../../src/procedures/formulas.ts';
+ import { testApp } from '../../src/testing.ts';
+ import type { PublishHolder } from '../../src/workflows/publish-check.ts';
+@@ -50,6 +52,7 @@ afterEach(() => {
+   between.run = null;
+ });
+ 
++const TEMPLATE = (readTemplate(join(templatesDir, 'crm')) as { id: string }).id;
+ const id = (n: number) => `0190f300-0000-7000-8000-0000000b1${String(n).padStart(3, '0')}`;
+ const EDITOR_ROLE = id(1);
+ // Published by the workspace itself; no role reads them.
+@@ -63,10 +66,20 @@ const RETURNED_CODE = id(14);
+ const MOVED_SHOWN = id(20);
+ /** Calculated from the amount when it was published. */
+ const MOVED_COMPUTED = id(21);
++/** Published on SECRET, moved in the draft to the published deals. */
++const TO_DEALS = id(15);
++/** Published on companies, moved in the draft to the published deals. */
++const FROM_COMPANY = id(16);
++/** Calculated on deals from the amount when it was published; the draft rewrote its formula. */
++const REWRITTEN = id(22);
++/** Published on SECRET later, by the last test. */
++const LATER = id(17);
+ // Only in the draft.
+ const PROJECT = id(30);
+ /** The template's booking type: its feature `schedule.core` is off for the workspace. */
+ const BOOKING = objectOf('record_type', 'schedule_booking').id;
++/** A field of the template's deals that the workspace had removed; its draft takes it back. */
++const RESTORED = objectOf('field', 'description', DEAL);
+ 
+ const typeBody = (name: string) => ({
+   name: { en: name },
+@@ -112,6 +125,17 @@ const extra: ConfigObject[] = [
+   published(
+     field(MOVED_COMPUTED, 'x_moved_computed', DEAL, 'money', computed('ROUND(amount * 2, 2)')),
+   ),
++  published(field(TO_DEALS, 'x_to_deals', SECRET, 'number')),
++  published(field(FROM_COMPANY, 'x_from_company', COMPANY, 'number')),
++  published(field(REWRITTEN, 'x_rewritten', DEAL, 'money', computed('ROUND(amount * 2, 2)'))),
++  {
++    id: RESTORED.id,
++    kind: 'field',
++    key: RESTORED.key,
++    rev: RESTORED.rev + 1,
++    base: { layer: TEMPLATE, rev: RESTORED.rev },
++    removed: true,
++  } as ConfigObject,
+ ];
+ 
+ const draftOps = [
+@@ -130,6 +154,21 @@ const draftOps = [
+   add(field(id(40), 'x_project', DEAL, 'reference', ref(PROJECT))),
+   add(field(id(41), 'x_project', SECRET, 'reference', ref(PROJECT))),
+   add(field(id(42), 'x_added', SECRET, 'number')),
++  // From the type nobody reads on to a type that is read.
++  add(field(id(45), 'x_to_deal', SECRET, 'reference', ref(DEAL))),
++  // On the published deals: calculated from a field moved there, and one of the draft's own.
++  add(field(id(43), 'x_over_to_deals', DEAL, 'number', computed('x_to_deals + 1'))),
++  add(field(id(44), 'x_deal_new', DEAL, 'number')),
++  { op: 'restore', id: RESTORED.id },
++  ...[
++    { fieldId: TO_DEALS, key: 'x_to_deals', more: {} },
++    { fieldId: FROM_COMPANY, key: 'x_from_company', more: {} },
++    { fieldId: REWRITTEN, key: 'x_rewritten', more: computed('1 + 1') },
++  ].map(({ fieldId, key, more }) => ({
++    op: 'update',
++    id: fieldId,
++    body: field(fieldId, key, DEAL, 'number', more).body,
++  })),
+   ...[
+     { fieldId: MOVED_HIDDEN, key: 'x_moved_hidden', kind: 'number', more: {} },
+     { fieldId: MOVED_SHOWN, key: 'x_moved_shown', kind: 'number', more: {} },
+@@ -159,8 +198,6 @@ let ws: Workspace;
+ let other: Workspace;
+ /** The app of a workspace with `records.formulas` and `builder`. */
+ let app: App;
+-/** The one before `records.formulas` was turned on. */
+-let without: App;
+ let staff: Session;
+ /** Holds `config.edit.data` and nothing else: reads no record type. */
+ let editor: Session;
+@@ -212,9 +249,6 @@ async function applyIn(workspace: Workspace, ops: unknown[]) {
+ 
+ beforeAll(async () => {
+   ws = await crmWorkspace('standard', extra);
+-  without = freshApp();
+-  // The state of the tenant is read before the feature is turned on.
+-  await call(ws.members.admin.session, 'me.get', undefined, { on: without });
+   await overrideFeatures(ws.tenantId, {
+     'records.formulas': true,
+     'builder.role_preview': true,
+@@ -259,11 +293,12 @@ async function expectUnknownName(
+   name: string,
+   formula: (name: string) => string,
+   purposes: readonly string[] = ['rule'],
++  options: Options = {},
+ ): Promise<void> {
+   const nothing = 'q'.repeat(name.length);
+   for (const purpose of purposes) {
+-    const got = await check(session, typeId, formula(name), {}, { purpose });
+-    const missing = await check(session, typeId, formula(nothing), {}, { purpose });
++    const got = await check(session, typeId, formula(name), options, { purpose });
++    const missing = await check(session, typeId, formula(nothing), options, { purpose });
+     const label = `${purpose} ${formula(name)}`;
+     expect(got.status, label).toBe(200);
+     expect(got.data.ok, `${label} ${JSON.stringify(got.data)}`).toBe(false);
+@@ -350,6 +385,8 @@ describe('what the published configuration hides stays hidden', () => {
+     'ISBLANK(x_hidden_link.x_code)',
+     'ISBLANK(x_hidden_link.x_added)',
+     'COUNT(x_secret) > 0',
++    'ISBLANK(x_hidden_link.x_to_deal.name)',
++    'SUM(x_secret.x_added) > 0',
+     'ISBLANK(x_total)',
+     'ISBLANK(x_chain)',
+     'ISBLANK(x_moved_hidden)',
+@@ -388,6 +425,10 @@ describe('what the published configuration hides stays hidden', () => {
+       // A field the draft added to the unreadable published type.
+       [who, 'x_added', 'ISBLANK(x_hidden_link.?)'],
+       [who, 'x_secret', 'COUNT(?) > 0'],
++      [who, 'x_secret', 'SUM(?.x_added) > 0'],
++      // A chain through the unreadable type to a type that may be read.
++      [who, 'name', 'ISBLANK(x_hidden_link.x_to_deal.?)'],
++      [who, 'x_to_deal', 'ISBLANK(x_hidden_link.?.name)'],
+       // Calculated by the new type from a hidden field that the draft moved to it.
+       [who, 'x_over_moved', 'ISBLANK(?)'],
+     ]),
+@@ -413,6 +454,73 @@ describe('what the published configuration hides stays hidden', () => {
+     await expectUnknownName(SESSIONS[who](), DEAL, name, (n) => formula.replace('?', n));
+   });
+ 
++  // Hidden where it is published, and moved to, or rewritten on, a published type the caller reads.
++  const ON_PUBLISHED: HiddenCase[] = [
++    ['admin', 'x_to_deals', 'ISBLANK(?)'],
++    ['reader', 'x_to_deals', 'ISBLANK(?)'],
++    ['admin', 'x_over_to_deals', 'ISBLANK(?)'],
++    ['reader', 'x_over_to_deals', 'ISBLANK(?)'],
++    ['reader', 'x_from_company', 'ISBLANK(?)'],
++    ['reader', 'x_rewritten', 'ISBLANK(?)'],
++  ];
++  it.each(ON_PUBLISHED)('kept on the published deals, %s: %s in %s', async (who, name, formula) => {
++    await expectUnknownName(SESSIONS[who](), DEAL, name, (n) => formula.replace('?', n), [
++      'computed',
++      'default',
++      'showWhen',
++      'rule',
++    ]);
++    await expectUnknownName(SESSIONS[who](), PROJECT, name, (n) => `ISBLANK(x_deal.${n})`);
++    await expectUnknownName(
++      SESSIONS[who](),
++      PROJECT,
++      name,
++      (n) => `COUNT(deal, ISBLANK(${n})) > 0`,
++    );
++  });
++
++  it('kept there also without the feature builder; what is not hidden still answers', async () => {
++    await overrideFeatures(ws.tenantId, { builder: false });
++    try {
++      const options = { on: freshApp() };
++      for (const [who, name, formula] of ON_PUBLISHED) {
++        await expectUnknownName(
++          SESSIONS[who](),
++          DEAL,
++          name,
++          (n) => formula.replace('?', n),
++          ['rule'],
++          options,
++        );
++      }
++      for (const name of ['probability', 'x_deal_new', RESTORED.key]) {
++        const answer = await check(reader, DEAL, `ISBLANK(${name})`, options);
++        expect(answer.data, name).toMatchObject({ ok: true });
++      }
++    } finally {
++      await overrideFeatures(ws.tenantId, { builder: true });
++    }
++  });
++
++  it.each<[Who | 'staff', string]>([
++    ['staff', 'x_to_deals'],
++    ['staff', 'x_over_to_deals'],
++    ['staff', 'x_from_company'],
++    ['admin', 'x_from_company'],
++    ['admin', 'x_rewritten'],
++    ['admin', 'x_deal_new'],
++    ['admin', RESTORED.key],
++    ['reader', 'x_deal_new'],
++    ['reader', RESTORED.key],
++  ])('but shown on the published deals, %s: %s', async (who, name) => {
++    const answer = await check(
++      { ...SESSIONS, staff: () => staff }[who](),
++      DEAL,
++      `ISBLANK(${name})`,
++    );
++    expect(answer.data).toMatchObject({ ok: true });
++  });
++
+   it.each<[Who, string]>([
+     ['admin', 'x_total'],
+     ['admin', 'x_chain'],
+@@ -485,10 +593,16 @@ describe('who gets no answer', () => {
+   });
+ 
+   it('without records.formulas: NOT_FOUND', async () => {
+-    for (const session of [admin, editor]) {
+-      await expectUnknownType(session, PROJECT, { on: without });
+-      // Also for a published type the caller reads: it is the procedure that is not there.
+-      expect((await check(session, DEAL, '1 + 1', { on: without })).status).toBe(404);
++    await overrideFeatures(ws.tenantId, { 'records.formulas': false });
++    try {
++      const options = { on: freshApp() };
++      for (const session of [admin, editor]) {
++        await expectUnknownType(session, PROJECT, options);
++        // Also for a published type the caller reads: it is the procedure that is not there.
++        expect((await check(session, DEAL, '1 + 1', options)).status).toBe(404);
++      }
++    } finally {
++      await overrideFeatures(ws.tenantId, { 'records.formulas': true });
+     }
+   });
+ 
+@@ -651,12 +765,20 @@ describe('draftPolicy', () => {
+ 
+ // Last: it publishes.
+ describe('a version published while the request runs', () => {
++  const publishDraft = async (rev: number) => {
++    const versions = await listVersions(ws.db);
++    await publish(ws.db, seedActor, {
++      baseVersion: Math.max(...versions.map((v) => v.version)),
++      expectedRev: rev,
++    });
++  };
++
+   it('does not turn a published type of the draft that was read into a new one', async () => {
+     await expectUnknownType(editor, RETURNED);
+     const publishWithoutIt = async () => {
+       const draft = await getDraft(ws.db);
+       const own = draftOps.map((o) => ('object' in o ? (o.object as { id: string }).id : ''));
+-      const moved = [MOVED_HIDDEN, MOVED_SHOWN, MOVED_COMPUTED];
++      const moved = [MOVED_HIDDEN, MOVED_SHOWN, MOVED_COMPUTED, TO_DEALS, FROM_COMPANY, REWRITTEN];
+       const gone = [...own.filter((o) => o !== '' && o !== PROJECT && o !== RETURNED), ...moved];
+       const view = await applyIn(ws, [
+         ...gone.map((o) => ({ op: 'remove', id: o })),
+@@ -664,11 +786,7 @@ describe('a version published while the request runs', () => {
+         { op: 'remove', id: RETURNED },
+       ]);
+       expect(view.rev).toBeGreaterThan(draft?.rev ?? 0);
+-      const versions = await listVersions(ws.db);
+-      await publish(ws.db, seedActor, {
+-        baseVersion: Math.max(...versions.map((v) => v.version)),
+-        expectedRev: view.rev,
+-      });
++      await publishDraft(view.rev);
+     };
+     let ran = false;
+     between.run = async () => {
+@@ -681,4 +799,19 @@ describe('a version published while the request runs', () => {
+     // Published without it, it is what does not exist.
+     await expectUnknownType(editor, RETURNED);
+   });
++
++  it('does not show a hidden field that the draft had moved, when the version drops it', async () => {
++    const onSecret = field(LATER, 'x_later', SECRET, 'number');
++    await publishDraft((await applyIn(ws, [add(onSecret)])).rev);
++    const onDeals = { op: 'update', id: LATER, body: field(LATER, 'x_later', DEAL, 'number').body };
++    await applyIn(ws, [onDeals]);
++    await expectUnknownName(admin, DEAL, 'x_later', (n) => `ISBLANK(${n})`);
++    let ran = false;
++    between.run = async () => {
++      ran = true;
++      await publishDraft((await applyIn(ws, [{ op: 'remove', id: LATER }])).rev);
++    };
++    await expectUnknownName(admin, DEAL, 'x_later', (n) => `ISBLANK(${n})`);
++    expect(ran).toBe(true);
++  });
+ });
+-- 
+2.43.0
+
+From 8d73343848f44c44fb15764204a63701014cc326 Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 21:56:04 +0000
+Subject: [PATCH] local only: S11b second review
+
+---
+ autobuild/reports/TUI05S11b.review.md         | 105 +++++++
+ .../procedures/formulas-draft-types.test.ts   | 290 +++++++++++++++++-
+ 2 files changed, 392 insertions(+), 3 deletions(-)
+
+diff --git a/autobuild/reports/TUI05S11b.review.md b/autobuild/reports/TUI05S11b.review.md
+index 14671de14..0f940a9bd 100644
+--- a/autobuild/reports/TUI05S11b.review.md
++++ b/autobuild/reports/TUI05S11b.review.md
+@@ -90,3 +90,108 @@ After the isolation, contract and fault runs only the title and table of one tes
+ ## What I read
+ 
+ `CLAUDE.md`; `docs/REQUIREMENTS.md` section 12; `autobuild/RULES.md`; the brief; the conditions; the builder's report (opened after I had read the code and formed my view and the plan of the mend, before I wrote the new tests). In `packages/server/src`: `procedures/formulas.ts`, and parts of `procedures/builder.ts`, `procedures/workflows.ts`, `workflows/caller-holder.ts`, `workflows/publish-check.ts`, `context.ts`, `middleware/context.ts`. Parts of `packages/config/src` (`ops.ts`, `format/stack.ts`, `server/loader.ts`), `packages/permissions/src/policy.ts`, `packages/records/src/formula/classify.ts`, `packages/formula/src/check/resolve.ts`, `packages/api-contract/src/contract/{formulas,builder}.ts`. The tests `formulas-draft-types`, `formulas` (procedures and isolation), `preview-rights`, and their support files. `draftPolicy` and `formulaCheck` have no caller outside `formulas.ts` and its test.
++
++## Second review
++
++By R11d, who saw neither the building nor the first review. I read the code and formed my view before I opened this file.
++
++Verdict: the mend is right. No fault found in `formulas.ts`, and it is unchanged. One property test was added to `formulas-draft-types.test.ts` (108 tests now): it caught two planted faults that the other 107 tests did not.
++
++### Does it only ever hide more?
++
++Yes, with one harmless addition to the wording of the question. The new test makes 600 random published stacks (a template layer, own objects, removed ones), drafts (fields moved, rewritten, removed, taken back, new; new types) and policies. It compares the answer with the filter of before the step, and with rights worked out in the test without `effectivePolicy`. While I built it, it ran over 3,000 samples.
++
++- Without the grant `config.edit.data`, without `builder`, or while a version changes: nothing is visible that was hidden before.
++- With all three in order, what is newly visible is: a type only in the draft with its fields, **and a calculated field on a published type the holder reads, when it reads such a new type or field** (for example `COUNT` over the new type). That is one step wider than "its own new fields". It shows nothing hidden: the test proves that a calculated field that is shown reads only what is shown. A calculated field whose formula cannot be planned can also appear, but only for a holder from whom nothing at all is hidden.
++- A field hidden where it is published is never visible, on whatever type.
++
++### Does it refuse something it should not?
++
++No false refusal found. In the test each field that is no longer shown has a reason: it, or something its formula reads, is kept back by the published rights. A holder who sees all that is published keeps the whole draft. Through the API: an administrator still sees a rewritten field, a field moved between two types they read, a new field, and a template field taken back.
++
++Two refusals are meant, and stay until the draft is published:
++- A calculated field that was hidden because of its published formula stays hidden after the draft gives it a harmless formula. Condition (b) asks for this. The formula of the field itself can still be checked; only other formulas cannot name it.
++- A template field that the workspace had removed, taken back on ANOTHER type, is hidden, also from somebody who sees everything. Publishing refuses that move anyway (`type_changed`).
++
++### Cost and time
++
++- One more read of the version number (`select published_version from tenant.config_state`, tenant schema only) per check: 1.9 to 2.9 ms. The stack itself is cached per version. No SQL joins platform and tenant.
++- `draftPolicy` works out the published configuration again for each check, not cached: 2.2 to 2.6 ms on the CRM template. A whole check took about 70 ms on this busy machine, so I left it.
++- Staff return before this read.
++- Hidden against missing, 200 calls each, order swapped every other time, medians in ms: type 68.0 and 70.3; name 70.5 and 67.5; moved field 70.2 and 69.4. No steady difference. The code does the same work before it looks at the type or the formula asked for, so there is no cause for one.
++
++### Planted faults
++
++17, each in a throw-away copy; every one turned a test red.
++
++| Fault | Red tests |
++| --- | --- |
++| a removed field taken back on any type is shown | 1 (only the new test) |
++| moved fields forgotten for a policy with `all` | 1 (only the new test) |
++| unknown fields shown while a version changes | 2 |
++| each new field counts as kept back | 11 |
++| published types left out | 9 |
++| the role's own hidden list dropped | 8 |
++| the plain policy used for the published rights | 4 |
++| the layers alone read with the workspace's document | 4 |
++| the caller says the version is always settled | 3 |
++| the caller says `builder` is always on | 1 |
++| `effectivePolicy` left out in the caller | 11 |
++| new types added while a version changes | 2 |
++| a role's rule for a new type overwritten | 2 |
++| the hidden fields kept between two calls | 8 |
++| the policy returned unchanged when only fields were added | 3 |
++| a field that stayed on its type not judged | 3 |
++| published calculated fields not known as published | 3 |
++
++### workflows.check
++
++**Proven: it shows both.** Older than this step, not mended here.
++
++Steps, through the API:
++1. Publish a type `x_secret` that no role reads, with the number field `x_to_deals`; and on deals the calculated field `x_rewritten` = `IF(ISBLANK(amount), 1, 2)`.
++2. The caller holds `config.edit.data` and `config.edit.workflows`, and reads deals without `amount`.
++3. Ask `workflows.check` for a record workflow on deals with `trigger.fields` = [stage, the field's id] and one condition step `x_to_deals > 0` (then the same with `x_rewritten > 0`).
++4. In the draft: move `x_to_deals` to deals, and give `x_rewritten` the formula `1 + 1`. Ask again.
++
++| Asked | Before the draft | With the draft |
++| --- | --- | --- |
++| `x_to_deals` | `unknown_name` at the step, `missing_ref` at `trigger.fields.1` | `{"issues":[],"features":[]}` |
++| `x_rewritten` | the same two issues | `{"issues":[],"features":[]}` |
++| `amount` (control) | the same two issues | the same two issues |
++| a name and id of nothing (control) | the same two issues | the same two issues |
++
++The answer was the same with `builder` on and off. With it off, `builder.draftGet` answered the caller 404, so they cannot read the draft there. `formulas.check` with the same rights and draft answered `unknown_name` for both fields. A type only in the draft is still unknown to `workflows.check`.
++
++What it tells: that the field exists on that type in the draft, and its type through type errors. Never a value.
++
++Other callers, read and not run:
++- `webhooks.ts` uses the published configuration only: not affected.
++- `workflowPublishIssues` (`builder.publish`) judges with `hiddenFor` over the stack being published. A moved field is refused by `type_changed`; a rewritten one is really visible once that publish is done. Not the same fault.
++- `print/load.ts` and `workflows/plans.ts` do not judge a draft. `server-admin/src/config/upgrade-check.ts` is staff's.
++- `ai-builder.ts` reads the draft without this filter, but asks for the feature `builder` first.
++
++Suggestion for the order: `draftPolicy` can serve `workflows.check` as it is. With `builder: false` it only hides more; whether new types should be known there is a decision of its own.
++
++### Open
++
++- `workflows.check` needs its own order (above).
++- The shared full verify, the row in `autobuild/FABLE_OWED.md` and `pnpm kpi:k1 --gate`: not run or written by me.
++
++### What I ran (all in tui05-iso.sh)
++
++| Command | Exit | Result |
++| --- | --- | --- |
++| the property test alone, 3,000 samples | 0 | 1 passed (an earlier run was red through a gap in the test's own list of reasons, not in the code) |
++| `formulas-draft-types.test.ts`, unchanged code | 0 | 108 passed |
++| the same, once per planted fault (17) | 1 each | table above |
++| the property test at 600 samples: unchanged code, then 5 of the faults | 0, then 1 each | |
++| throw-away probe (`workflows.check`, cost, time), twice | 0, 0 | not left in the tree |
++| final files: the brief's three test files, `isolation/workflows`, `workflows/check-procedure`, `workflows/publish-check-computed`, `packages/server/test/contract` | 0 | 11 files, 199 passed |
++| `node tools/verify.mjs --only typecheck`, `lint`, `check`, final files | 0, 0, 0 | |
++
++Not run: the whole isolation folder (the first review ran it, and the product code is the same since). The step's file has no `fc.assert`; `packages/server` has no fast-check, so the test uses its own seeded numbers and names the seed when it fails.
++
++### What I read
++
++`CLAUDE.md`, `autobuild/RULES.md` (reviewers), the brief, the conditions, the builder's report. In `packages/server/src`: `procedures/formulas.ts`, parts of `procedures/{workflows,builder,webhooks,ai-builder}.ts`, `workflows/{caller-holder,publish-check,plans}.ts`, `context.ts`, `middleware/context.ts`, `print/load.ts`. In other packages: parts of `config/src/format/stack.ts`, `config/src/server/{loader,tenant-store}.ts`, `config/src/workflow-check.ts`, `records/src/formula/{classify,plans}.ts`, `server-admin/src/config/upgrade-check.ts`. The step's tests and `workflows/check-procedure.test.ts`.
+diff --git a/packages/server/test/procedures/formulas-draft-types.test.ts b/packages/server/test/procedures/formulas-draft-types.test.ts
+index f6ce79e3f..78c1bdaaf 100644
+--- a/packages/server/test/procedures/formulas-draft-types.test.ts
++++ b/packages/server/test/procedures/formulas-draft-types.test.ts
+@@ -6,17 +6,19 @@
+ // changed it or added it again, and is answered byte for byte like something that does not exist.
+ // The draft is one per workspace, not one per person.
+ import { join } from 'node:path';
+-import type { ConfigObject, ConfigStack } from '@erp/config';
++import { type ConfigObject, type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
+ import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
+ import { newId } from '@erp/db/id';
+ import { grantsOf } from '@erp/permissions';
+ import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+-import type { AccessPolicy, SchemaView } from '@erp/records/model';
++import { plansOf } from '@erp/records/formula/server';
++import { type AccessPolicy, effectivePolicy, type SchemaView } from '@erp/records/model';
+ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+ import { draftPolicy } from '../../src/procedures/formulas.ts';
++import { visibleSchema } from '../../src/procedures/workflows.ts';
+ import { testApp } from '../../src/testing.ts';
+-import type { PublishHolder } from '../../src/workflows/publish-check.ts';
++import { entryIds, hiddenFor, type PublishHolder } from '../../src/workflows/publish-check.ts';
+ import { supportSession } from '../device/support.ts';
+ import { overrideFeatures } from '../permissions/support.ts';
+ import { removeSupportStaff } from '../support/staff-member.ts';
+@@ -763,6 +765,288 @@ describe('draftPolicy', () => {
+   });
+ });
+ 
++describe('draftPolicy over random configurations and rights', () => {
++  const none = { allow: false };
++  const TYPES = [0, 1, 2, 3, 4, 5, 6].map((n) => id(200 + n));
++  const FIELDS = Array.from({ length: 22 }, (_, n) => id(220 + n));
++  /** The last types and fields are never published. */
++  const PUBLISHED_TYPES = 5;
++  const PUBLISHED_FIELDS = 14;
++  const typeKey = (n: number) => `x_t${n}_`;
++  const fieldKey = (n: number) => `x_f${n}_`;
++  type Entry = { id: string; kind: string; body?: Record<string, unknown> } & object;
++  type Doc = Map<string, Entry>;
++  type FieldBody = {
++    typeId: string;
++    computed?: { formula: string };
++    autoNumber?: { dateFieldId?: string };
++  };
++
++  /** Numbers that a seed decides (mulberry32), so that a failure can be run again. */
++  const randomOf = (seed: number) => {
++    let a = seed;
++    return () => {
++      a = (a + 0x6d2b79f5) | 0;
++      let t = Math.imul(a ^ (a >>> 15), 1 | a);
++      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
++      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
++    };
++  };
++
++  function sample(seed: number) {
++    const random = randomOf(seed);
++    const chance = (p: number) => random() < p;
++    const below = (n: number) => Math.floor(random() * n);
++    const pick = <T>(from: readonly T[]): T => from[below(from.length)] as T;
++
++    const typeEntry = (n: number): Entry => ({
++      id: TYPES[n] as string,
++      kind: 'record_type',
++      key: typeKey(n),
++      rev: 1,
++      body: typeBody(typeKey(n)),
++    });
++    /** Field `n` on type `t`: it reads only fields before it, so no formula is on a cycle. */
++    const fieldEntry = (n: number, t: number, types: number): Entry => {
++      const more = (): Record<string, unknown> => {
++        const what = random();
++        if (n < 3 || what < 0.35) return { type: n % 3 === 0 ? 'date' : 'number' };
++        if (what < 0.5) return { type: 'reference', targetTypeId: TYPES[below(types)] };
++        if (what < 0.6) {
++          const dateFieldId = FIELDS[below(n)];
++          return { type: 'text', autoNumber: { pattern: '{YYYY}-{####}', dateFieldId } };
++        }
++        const a = fieldKey(below(n));
++        const b = fieldKey(below(n));
++        const formula = pick([
++          '1 + 1',
++          `IF(ISBLANK(${a}), 1, 2)`,
++          `IF(ISBLANK(${a}), 1, 2)`,
++          `IF(ISBLANK(${a}.${b}), 1, 2)`,
++          `COUNT(${typeKey(below(types))}, ISBLANK(${a}))`,
++        ]);
++        return { type: 'number', computed: { formula } };
++      };
++      const body = { typeId: TYPES[t], name: { en: fieldKey(n) }, order: n, ...more() };
++      return { id: FIELDS[n] as string, kind: 'field', key: fieldKey(n), rev: 1, body } as Entry;
++    };
++    const removed = (entry: Entry): Entry => {
++      const { body: _body, ...head } = entry;
++      return { ...head, base: { layer: id(90), rev: 1 }, removed: true } as Entry;
++    };
++
++    const layer: Doc = new Map();
++    const own: Doc = new Map();
++    for (let n = 0; n < PUBLISHED_TYPES; n += 1) {
++      const entry = typeEntry(n);
++      (chance(0.5) ? layer : own).set(entry.id, entry);
++    }
++    for (let n = 0; n < PUBLISHED_FIELDS; n += 1) {
++      const entry = fieldEntry(n, below(PUBLISHED_TYPES), PUBLISHED_TYPES);
++      (chance(0.5) ? layer : own).set(entry.id, entry);
++      if (chance(0.15)) own.set(entry.id, removed(entry));
++    }
++    if (chance(0.2)) own.set(TYPES[0] as string, removed(typeEntry(0)));
++
++    const draft: Doc = new Map(own);
++    for (let n = PUBLISHED_TYPES; n < TYPES.length; n += 1) {
++      if (chance(0.8)) draft.set(TYPES[n] as string, typeEntry(n));
++    }
++    for (let n = 0; n < FIELDS.length; n += 1) {
++      const fieldId = FIELDS[n] as string;
++      if (n >= PUBLISHED_FIELDS || chance(0.3)) {
++        // New, moved, taken back, or with another formula.
++        const now = draft.get(fieldId) ?? layer.get(fieldId);
++        const home = TYPES.indexOf(String(now?.body?.typeId));
++        const t = home >= 0 && chance(0.4) ? home : below(TYPES.length);
++        draft.set(fieldId, fieldEntry(n, t, TYPES.length));
++      } else if (chance(0.1)) draft.delete(fieldId);
++    }
++    if (chance(0.3)) draft.delete(TYPES[0] as string);
++
++    const stackOf = (doc: Doc): ConfigStack => ({
++      layers: [
++        { templateId: id(90), version: 1, doc: { schemaVersion: 1, objects: [...layer.values()] } },
++      ],
++      doc: { schemaVersion: 1, objects: [...doc.values()] },
++    });
++
++    const everything = chance(0.15);
++    const rights = () => ({
++      read: { allow: everything || chance(0.8) },
++      create: none,
++      update: none,
++      delete: none,
++      hidden: everything ? [] : FIELDS.slice(0, PUBLISHED_FIELDS).filter(() => chance(0.12)),
++      readonly: [],
++    });
++    const policy: AccessPolicy = { types: {} };
++    for (const typeId of TYPES.slice(0, PUBLISHED_TYPES)) {
++      if (everything || chance(0.85)) policy.types[typeId] = rights();
++    }
++    if (chance(0.05)) policy.types[TYPES[PUBLISHED_TYPES] as string] = rights();
++    if (chance(0.1)) policy.all = rights();
++    return {
++      published: stackOf(own),
++      draft: stackOf(draft),
++      layers: stackOf(new Map()),
++      policy,
++      edits: chance(0.85),
++      builder: chance(0.8),
++      settled: chance(0.85),
++      everything,
++    };
++  }
++
++  /** The fields and types that the text of a formula names. */
++  const readsOf = (body: FieldBody): string[] => [
++    ...(body.computed?.formula.match(/x_f\d+_/g) ?? []).map(
++      (key) => FIELDS[Number(key.slice(3, -1))] as string,
++    ),
++    ...(body.computed?.formula.match(/x_t\d+_/g) ?? []).map(
++      (key) => TYPES[Number(key.slice(3, -1))] as string,
++    ),
++  ];
++
++  /** Worked out here without `effectivePolicy`: whether `policy` shows a field of a stack. */
++  function rightsOn(stack: ConfigStack, policy: AccessPolicy) {
++    const effective = effectiveConfig(stack);
++    const schema = toSchemaView(effective);
++    const home = new Map<string, FieldBody>();
++    for (const o of effective.objects) if (o.kind === 'field') home.set(o.id, o.body as FieldBody);
++    const live = new Set(schema.types.map((t) => t.id));
++    const planned = new Set(
++      [...plansOf(schema).types.values()].flatMap((t) => [...t.computed.keys()]),
++    );
++    const entryOf = (typeId: string) =>
++      Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
++    const reads = (typeId: string) => entryOf(typeId)?.read?.allow === true;
++    const listed = (typeId: string, fieldId: string) =>
++      entryOf(typeId)?.hidden.includes(fieldId) === true;
++    const hidesSomething = schema.types.some(
++      (t) => !reads(t.id) || t.fields.some((f) => listed(t.id, f.id)),
++    );
++    const shows = (fieldId: string): boolean => {
++      const body = home.get(fieldId);
++      if (body === undefined || !reads(body.typeId) || listed(body.typeId, fieldId)) return false;
++      const date = body.autoNumber?.dateFieldId;
++      if (date !== undefined && home.get(date)?.typeId === body.typeId && !shows(date)) {
++        return !live.has(body.typeId);
++      }
++      if (body.computed === undefined || !live.has(body.typeId)) return true;
++      if (!planned.has(fieldId)) return !hidesSomething;
++      return readsOf(body).every((read) => (TYPES.includes(read) ? reads(read) : shows(read)));
++    };
++    return { home, shows, listed, hidesSomething, planned };
++  }
++
++  const seenIn = (schema: SchemaView) =>
++    new Set(schema.types.flatMap((t) => [t.id, ...t.fields.map((f) => `${t.id} ${f.id}`)]));
++
++  it('hides what it hid before and what is hidden where it is published, and nothing else', () => {
++    const met = { opened: 0, kept: 0, whole: 0, extra: 0, same: 0 };
++    for (let seed = 1; seed <= 600; seed += 1) {
++      const { published, draft, layers, policy, edits, builder, settled, everything } =
++        sample(seed);
++      const all = toSchemaView(effectiveConfig(draft));
++      const holder = {
++        policy,
++        grants: grantsOf([
++          { id: id(91), grants: edits ? { 'config.edit.data': true } : {}, rules: {} },
++        ]),
++      } as PublishHolder;
++      const before = JSON.stringify([published, all, policy]);
++      const given = draftPolicy(published, all, holder, { builder, settled });
++      expect(JSON.stringify([published, all, policy]), `seed ${seed}`).toBe(before);
++      const filtered = (p: AccessPolicy) =>
++        visibleSchema(all, hiddenFor({ policy: effectivePolicy(p, all) }));
++      const then = seenIn(filtered(policy));
++      const now = seenIn(filtered(given));
++
++      const pub = rightsOn(published, policy);
++      const below = rightsOn(layers, policy);
++      const next = rightsOn(draft, given);
++      const known = new Set([...entryIds(published.doc), ...entryIds(published.layers[0]?.doc)]);
++      const onlyInDraft = (typeId: string) =>
++        !known.has(typeId) && !Object.hasOwn(policy.types, typeId);
++      const opens = edits && builder && settled;
++      /** Why a field of the draft is kept back, on type `typeId`. */
++      const keptBack = (fieldId: string, typeId: string) =>
++        pub.home.has(fieldId)
++          ? !pub.shows(fieldId)
++          : !settled || (known.has(fieldId) && below.home.get(fieldId)?.typeId !== typeId);
++      /** Whether `test` holds for the field or for something its formula reads. */
++      const reaches = (fieldId: string, test: (id: string) => boolean): boolean => {
++        const body = next.home.get(fieldId);
++        if (test(fieldId)) return true;
++        if (body === undefined) return false;
++        const date = body.autoNumber?.dateFieldId;
++        return [...readsOf(body), ...(date === undefined ? [] : [date])].some((read) =>
++          reaches(read, test),
++        );
++      };
++
++      for (const t of all.types) {
++        const label = `seed ${seed}, type ${t.id}`;
++        if (now.has(t.id) && !then.has(t.id)) {
++          met.opened += 1;
++          expect(opens && onlyInDraft(t.id), label).toBe(true);
++        }
++        // No type is lost, and every type that is only in the draft is there.
++        if (then.has(t.id) || (opens && onlyInDraft(t.id))) expect(now.has(t.id), label).toBe(true);
++        for (const { id: fieldId } of t.fields) {
++          const pair = `${t.id} ${fieldId}`;
++          const what = `${label}, field ${fieldId}`;
++          const shown = now.has(pair);
++          if (shown) {
++            // Nothing the published rights keep back, whatever type it is on now.
++            expect(keptBack(fieldId, t.id), what).toBe(false);
++            // A formula reads only what is shown.
++            const body = next.home.get(fieldId) as FieldBody;
++            if (next.planned.has(fieldId)) {
++              for (const read of readsOf(body)) {
++                const at = next.home.get(read)?.typeId;
++                expect(now.has(at === undefined ? read : `${at} ${read}`), what).toBe(true);
++              }
++            }
++          }
++          if (shown && !then.has(pair)) {
++            met.extra += 1;
++            const why =
++              onlyInDraft(t.id) ||
++              reaches(
++                fieldId,
++                (x) => onlyInDraft(x) || onlyInDraft(next.home.get(x)?.typeId ?? x),
++              ) ||
++              !next.hidesSomething;
++            expect(opens && why, what).toBe(true);
++          }
++          if (!shown && (then.has(pair) || (opens && onlyInDraft(t.id)))) {
++            met.kept += 1;
++            const why = reaches(fieldId, (x) => {
++              const body = next.home.get(x);
++              if (body === undefined) return TYPES.includes(x) && !now.has(x);
++              const at = body.typeId;
++              if (keptBack(x, at) || !now.has(at) || next.listed(at, x)) return true;
++              return body.computed !== undefined && !next.planned.has(x) && next.hidesSomething;
++            });
++            expect(why, what).toBe(true);
++          }
++          if (shown && then.has(pair)) met.same += 1;
++        }
++      }
++      // Whoever sees all that is published keeps all, but for what was removed and is put elsewhere.
++      if (everything && opens && [...pub.home.keys()].every(pub.shows)) {
++        met.whole += 1;
++        const back = all.types.flatMap((t) => t.fields.filter((f) => keptBack(f.id, t.id)));
++        if (back.length === 0)
++          expect(filtered(given), `seed ${seed}`).toEqual(visibleSchema(all, () => false));
++      }
++    }
++    for (const [what, n] of Object.entries(met)) expect(n, what).toBeGreaterThan(20);
++  }, 60_000);
++});
++
+ // Last: it publishes.
+ describe('a version published while the request runs', () => {
+   const publishDraft = async (rev: number) => {
+-- 
+2.43.0
+

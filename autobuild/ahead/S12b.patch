@@ -1,6 +1,6 @@
-From b2a2521f1cad1bde5c641ca93f204a5fe442edd6 Mon Sep 17 00:00:00 2001
+From 0700ddaafc8d085b69f55fb8004a700bfd14e29f Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 17:54:51 +0000
+Date: Thu, 24 Dec 2026 21:58:35 +0000
 Subject: [PATCH] local only: S12b
 
 ---
@@ -239,13 +239,13 @@ index 143051404..a6421df39 100644
  | `detail` | record type, `recordId`, 1 to 20 sections of fields with titles, `showPdf` (accepted, no button) | `recordId` as a page variable; a field twice |
  | `text` | Markdown per language; holds children | a link, picture or HTML that works |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index ab2ac4724..f974e1395 100644
+index 74221da29..bc09e55be 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -10663,3 +10663,9 @@ Where the design leaves the first cut or the build report; all decisions with th
- - TUI05S14: the visual editor raises a block that is new to the page as well as one whose settings or version differ, when it is a copy of an edited one: Puck still holds the old `v` there, and it would be stored as version 1 with the new settings. A copy of a block nobody edited, and one removed and brought back by an undo, keep version and settings as stored, as in the tree editor (changed by the review: raised, it would count as an edit of the template's block and cut it off from later template updates).
- - TUI05S14: an edit undone in either editor leaves the block at its new version with its old settings migrated (defaults written out); the version is not lowered again.
- - TUI05S14: `designRuntime` and `DesignRuntime` take the draft's views as a parameter, which nobody passes yet: `FormLookups.views` and `PuckEditor.tsx`'s wiring come with S15.
+@@ -11226,3 +11226,9 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
+ - 2026-12-24 TLFCmerge: `finder-catalogue.yml` is the third workflow on the list of check `ci-workflow`, with a reviewed copy, a literal of every key and rules of its own. The workflow took the plain form the copies are read in (the cron value without quotes, `''` for the empty default, the version above each pinned action), so the parser of the test stays as it was.
+ - 2026-12-24 TLFCmerge review: `erp_finder_import` gets no `EXECUTE` on `databases_list` and `database_endpoint` of main's registry: `docs/contracts/tenancy.md` 1.10 gives it three functions and nothing else. `packages/db/test/registry/grants.test.ts` asked for both from every new login role; it now names this role beside `erp_dispatch` and holds that both exist and may run neither.
+ - 2026-12-24 TLFCmerge review: the `rules` part of the fleet tick evaluates eleven rules: five of T11D, the canary of TLFC and five of T11F. `packages/server-admin/test/lifecycle/alert-rules.test.ts` counted ten, before the two tracks met.
 +- TUI05S12b: a screen of the assistant still needs the grouping and measure of a chart and the measure of a figure (`lackedSettings`, `askColumns` in `screen-versions.ts`, one line in `screens.ts`), because their JSON schema no longer asks for them; without it chain A's existing refusal would have been lost.
 +- TUI05S12b: a chart never shows an id: a record without a label, a member without a name, a unit, a company and a removed option are `records:chart.unnamed` with the group's number; a member who left is "Former member".
 +- TUI05S12b: a chart names a period of a date as the month or year, any other period by the day it starts on.
@@ -1732,7 +1732,7 @@ index 000000000..2255c63fc
 +  });
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 4ad65726a..fbbbd0403 100644
+index 2cf3ed689..c1dabc444 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
 @@ -664,6 +664,7 @@
@@ -1744,7 +1744,7 @@ index 4ad65726a..fbbbd0403 100644
          "typeId": "⟦Ŕéçöŕð ţýþé⟧",
          "filter": "⟦Ƒíļţéŕ⟧",
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 50496dbb6..6222df9a9 100644
+index 44b876960..144c2192f 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
 @@ -664,6 +664,7 @@

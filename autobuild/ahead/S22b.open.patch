@@ -9,6 +9,19 @@ index 000000000..ff10ff611
 +Verify: shared run, not run yet
 +
 +(in progress)
+diff --git a/autobuild/steps/tui05-iso-inner.sh b/autobuild/steps/tui05-iso-inner.sh
+index 7a5b215e9..793cb849e 100644
+--- a/autobuild/steps/tui05-iso-inner.sh
++++ b/autobuild/steps/tui05-iso-inner.sh
+@@ -18,6 +18,8 @@ try:
+     fcntl.ioctl(s,0x8916,struct.pack('16sHH4s8x',b'away0',2,0,socket.inet_aton('10.99.0.2')))
+ except OSError as e: print('iso: only lo:',e)
+ P
++# A name is refused at once, as with `lo` alone: nothing listens on this port of the namespace.
++mkdir -p "$ISO_DIR"; echo "nameserver 127.0.0.1" > "$ISO_DIR/resolv.conf"; mount --bind "$ISO_DIR/resolv.conf" "$(readlink -f /etc/resolv.conf)"
+ rm -rf "$ISO_DIR/up" "$ISO_DIR/work"; mkdir -p "$ISO_DIR/up" "$ISO_DIR/work" "$ISO_DIR/tmp"
+ mount -t overlay overlay -o "lowerdir=$repo,upperdir=$ISO_DIR/up,workdir=$ISO_DIR/work" $repo
+ mkdir -p "$ISO_DIR/dottmp" $repo/.tmp; mount --bind "$ISO_DIR/dottmp" $repo/.tmp
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index 2dac3f15f..c331a3142 100644
 --- a/docs/DECISIONS.md
@@ -490,7 +503,7 @@ index dc6b7ff3a..f1961973c 100644
    return (
 diff --git a/packages/builder/test/assist/proposal.test.tsx b/packages/builder/test/assist/proposal.test.tsx
 new file mode 100644
-index 000000000..a2cb20b50
+index 000000000..4a1f8b0a7
 --- /dev/null
 +++ b/packages/builder/test/assist/proposal.test.tsx
 @@ -0,0 +1,676 @@
@@ -1107,9 +1120,9 @@ index 000000000..a2cb20b50
 +      ],
 +      // What the proposal uncovers, the roles by their names.
 +      confirm: [
++        o.t('assist.issue.roles_widened', { name: 'Menu', roles: 'Office' }),
 +        o.t('assist.issue.roles_removed', { name: 'Deals' }),
 +        o.t('assist.issue.roles_removed', { name: inBlock }),
-+        o.t('assist.issue.roles_widened', { name: 'Menu', roles: 'Office' }),
 +      ],
 +      left: [o.t('assist.issue.kind_not_allowed')],
 +      draft: [o.t('assist.issue.other', { name: 'Deals', code: 'something_new' })],
