@@ -369,6 +369,17 @@ databases again):
 - The package's tests take 14.9 s of the 17 s allowed at TADKS13; over 17 s after TADKS14 means a small extra step.
 - Merge `origin/main`, set `START` in tadk-checks.mjs to it, `seal`, build the test databases again.
 
+## After TADKS17 (24 December 2026)
+
+1. **Exchange rates.** The zero violations of TADKS17 rested on a stand-in that knew the rates of months to come. The rule is
+   now one a server can keep (Q41.129, 2): the highest rate fixed so far plus 10 %. TADKS17B builds it into the stand-in and lets the
+   rates differ by up to 9.4 %. TADKS18 uses the same rule in its own model.
+2. **For the ready message (TADS):** that margin; a change sent again after a lost answer is told to `itemAfter` once; a refused second attempt is
+   read back 60 seconds later at the earliest.
+3. **Time.** The machine became slower, so the tests were made cheaper without losing a case (`reports/TADKS17-time.md`, reviewed in
+   `reports/TADKS17-time.review.md`). 44 test files became 27: the names `kad1-1` to `kad1-4` of the brief of TADKS17 are `kad1/kad1.test.ts`.
+4. Dates at the end of the year 9999 can make three functions throw: mended in TADKS18.
+
 ## After TADKS16 (24 December 2026)
 
 The review of TADKS16 saw a limit passed only in histories without the watchdog (4 of 32,000, mended). Q41.130, TADKS17 and

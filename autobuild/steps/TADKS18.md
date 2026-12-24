@@ -15,7 +15,7 @@ Design 10.1 asks for exactly this before the track is merged.
 - the vendors' pages in `CAPABILITIES[...].sources`
 
 **Do not open, before your own proof has run:** `packages/ads/test/months*.test.ts`, `test/month-inputs.ts`, `test/story-guard.ts`, `test/story-watch.ts`, `test/later.test.ts`, `packages/ads/test/kad1/**`, `packages/ads/src/simulate/**`,
-`packages/ads/test/reference/**`, and the reports and reviews of TADKS09 and TADKS15 to TADKS17B. Say in
+`packages/ads/test/reference/**`, and the reports and reviews of TADKS09 and TADKS15 to TADKS17B (TADKS17-time too). Say in
 the report that you kept to it (`Not opened: `). Afterwards you may read everything.
 
 ## Owns
@@ -56,6 +56,13 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
 - Also a raise that works late on the day it was confirmed, a budget and an end day sent again just before midnight, and a raise
   minutes after a pause (decision 30). Every change, pauses too, reaches the platform 0 to 60 minutes after its verdict, often 60, above all around week and month ends. A start on the day on which the budget was lowered while the campaign was paused is the
   caller's to avoid.
+- **Rates**: your caller gives the guard, per currency, the highest rate of the months in which an account stands, plus 10 %, never a
+  rate of a month to come (Q41.129, 2); your months' rates may lie up to 9 % above each other.
+- **Known and open, mend it here**: `guardChanges`, `largestBudget` and `fundedUntil` can throw for dates at the end of the year 9999
+  (docs/DECISIONS.md, "TADKS17 time review"); Q41.116 says they never throw. They fail closed: refused, 0 or null as Q41.116 has it.
+  Look also at the year 0001.
+- **Time**: the package's tests take 26 to 30 of the 30 s allowed. Your short test and `hostile.test.ts` together take at most 1.5 s;
+  the long histories belong in `run.ts`. When more is needed, make older tests cheaper with the same cases first.
 - Hostile input for every exported function (`checkPlan`, `parseLanding`, `planChanges`,
   `planVersionProblems` included): largest amounts, thousands of items and rows, empty lists, doubled
   ids, odd zones, strange text, frozen objects. None may throw where the spec says it does not, take

@@ -681,8 +681,8 @@ range.
      change the guard allowed for that account before the end of `M`.
   2. **Total and month**: the same for the sum over the accounts, each with **its own** month `M`, also after some
      of them have left it (the sum is taken from the platform's side, never from `GuardInput`), converted
-     exactly with that month's rates, against the budget. (The stand-in gives the guard, per
-     currency, the higher of this and the next month's rate.)
+     exactly with that month's rates, against the budget. (**[stricter, after TADKS17]** The caller gives the guard, per currency, the highest rate it
+     has already fixed for a month an account stands in or a later one, **plus 10 %**, rounded up; no rate of a month to come is known. It holds while no later rate is over that.)
   3. **Funds, at every moment**: all spending of managed accounts ever ≤ the money received as it
      was at the last raising change allowed for a managed account. A dispute can take money that is
      already spent; it can never let more be spent.

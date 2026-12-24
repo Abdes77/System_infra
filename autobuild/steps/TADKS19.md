@@ -36,13 +36,15 @@ outside this repository; autobuild/kpi.json, docs/KPI_LOG.md and docs/acceptance
   `largestMovableDaily`, `planVersionProblems`) and which budget to plan with at Google, what the caller of
   `planChanges` and `planVersionProblems` owes (every saved version, `dates` at a running `startDay`, a last
   day that is over), `@erp/ads/simulate` for tests only, how KAD1 and the independent histories
-  prove it, and what they cannot prove (design 4.10).
+  prove it, and what they cannot prove (design 4.10). What the caller owes also names: the margin of 10 % on exchange rates and
+  that beyond it only the watchdog holds the total; a change sent again after a lost answer is one change for `itemAfter`
+  (TADKS16 review); a refused second attempt is read back 60 seconds later at the earliest (TADKS17).
 - docs/HOWTO.md, at the end: `## Change a platform's spending rule` and `## Read a failing KAD1 history`
   (Q41.134); in "Commands" one row for `node tools/kpi/ads-kernel.mjs`.
 - docs/DECISIONS.md, under the track's heading: `- TADKS19 (spec decision 1): ...` to
   `(spec decision 6): ...`, each in one or two plain sentences with the reason; and one line for each
   settled detail of a report that has no line yet.
-- docs/BUILD_REPORT.md, at the end: `## Final build, track TADK`, the form of T17P: what was added, the 27
+- docs/BUILD_REPORT.md, at the end: `## Final build, track TADK`, the form of T17P: what was added, the 28
   steps, commands with results, KPIs (KAD1 with the planted faults, the watchdog's 2,000 histories of TADKS16B, K6;
   K1 to K5 and K7 "not run: no table, procedure, job or migration, nothing imports the package") and
   "Not verified" (values with `confirmed: false`; a platform that breaks its own rule; `pnpm test:e2e`

@@ -50,6 +50,16 @@ fault is found. This is the number the owner's money rests on.
 - A smaller `--histories` writes no reading as KAD1 either, or one that does not pass: choose, and test it.
 - The pure parts (arguments, division into chunks, adding up, verdict, row) are exported and tested in
   tools/kpi/test/ads-kernel.test.ts in under 2 s, without running the histories.
+- **Exchange rates, first of all** (Q41.129, 2; docs/DECISIONS.md, "TADK plan (after TADKS17)"). `rates` in
+  `test/kad1/state.ts` gives the guard the highest rate of all later months, which no server can know. It now gives, per
+  currency, the highest rate of the months in which an account stands at that instant, plus 10 % (exact decimal arithmetic,
+  rounded up, at most 12 digits), and reads no rate of a month in which no account stands yet. The generator draws the months' rates within
+  45 per mille of the base in place of 30, so that a later rate can be up to 9.4 % higher: the margin is nearly used up. All shares and
+  properties hold with it; `higher-rate-in-the-third-month.json` stays. A test shows that without the margin a case is violated
+  (a kept history), and one that the stand-in never reads a rate of a month to come.
+- **Counts**: add the workers' lines with `addCounts` and judge with `missedShares` of `packages/ads/test/kad1/shares.ts`. The
+  extra faults (`MORE_FAULTS`) are not part of `--plant all`: `no_new_week` is found about once in 10,000 histories; each has its kept case.
+- **Time**: the package's tests take 26 to 30 of the 30 s allowed, by the speed of the machine. A test you add there is cheap.
 - A violation in the 100,000: shrink, keep as a case in `test/kad1/cases/`, mend, run again.
 
 ## Done when
