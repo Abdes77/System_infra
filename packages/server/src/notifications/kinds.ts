@@ -3,6 +3,8 @@
 // of its texts (`notifications/locales/<lang>.json`). Preferences are rows (`prefs.ts`). A kind
 // is defined once, when its module loads; a key defined twice throws there.
 import type { FeatureKey } from '@erp/config';
+import type { RecordStore } from '@erp/records';
+import { meetingForMember } from '../inbox/ai/reply/meeting.ts';
 
 /** The email channel: none, one email per notification, or the daily digest. */
 export type EmailChannel = 'off' | 'instant' | 'digest';
@@ -35,6 +37,11 @@ export interface NotificationKindDef {
   titleKey: string;
   /** Catalog key of the body, if the kind has one. */
   bodyKey?: string;
+  /**
+   * A sentence after the body about what the subject names, made when the notification is read,
+   * through the reader's `store`; null for none. Never asked for a record the reader may not read.
+   */
+  bodyDetail?: (subject: unknown, tenantId: string, store: RecordStore) => Promise<string | null>;
   /** True when a caller may store author text (`text`) with the notification (part 8). */
   authorText?: boolean;
   /** The kind's own link, or null; the client builds a record link itself. */
@@ -180,7 +187,9 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
  * failed guard, the reply limit, the last failure) and, once a UTC day (`dedupeKey`
  * `inbox.handoff:ai_limit:<day>`), when the tenant's daily AI limit stopped a turn. For the
  * conversation's assignee when they may read it now, else the members with the update right on
- * conversations who may read it. The record is the conversation; the subject holds its id only.
+ * conversations who may read it. The record is the conversation; the subject holds its id, and the
+ * id of a live booking the AI made for the lead when the handover told the customer nothing
+ * (TSCH2S06b): the body names that meeting as the reader's own store gives it.
  */
 export const INBOX_HANDOFF = defineNotificationKind({
   key: 'inbox.handoff',
@@ -188,6 +197,7 @@ export const INBOX_HANDOFF = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: true },
   titleKey: 'inbox.handoff.title',
   bodyKey: 'inbox.handoff.body',
+  bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
 });
 // The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
 // with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
@@ -240,4 +250,18 @@ export const REPORT_FAILED = defineNotificationKind({
   defaults: { inbox: true, email: 'off', push: false },
   titleKey: 'report.failed.title',
   link: outputsLink,
+});
+
+/**
+ * A member of the platform's staff looked at the tenant's own tests (design part 43; TAB1S09a): raised
+ * by `commitStaffRead` (`experiments/staff-read.ts`) for the tenant's administrators, once per staff
+ * member and UTC day (`dedupeKey`). Its feature is the inbox and not `experiments.core`: staff can read
+ * the tests of a tenant that lost that feature. It names nobody, has no subject and leads nowhere.
+ */
+export const STAFF_READ_TESTS = defineNotificationKind({
+  key: 'staff.read_tests',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'digest', push: false },
+  titleKey: 'staff.read_tests.title',
+  bodyKey: 'staff.read_tests.body',
 });

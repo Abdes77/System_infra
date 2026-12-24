@@ -1,4 +1,5 @@
-// The text block in the page: Markdown of the user's language as elements, never as HTML.
+// The text block in the page: Markdown of the user's language as elements, never as HTML. On a
+// surface that only shows (`ShowOnlyContext`) links, italic and code are their plain words.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { BlockProps } from '../../contract.ts';
 import { MarkdownView } from './markdown-view.tsx';

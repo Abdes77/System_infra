@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./markdown": "./src/blocks/text/markdown-view.tsx"
+    "./markdown": "./src/blocks/text/markdown-view.tsx",
+    "./blocks/text/markdown": "./src/blocks/text/markdown.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
