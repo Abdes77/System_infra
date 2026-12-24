@@ -45,6 +45,7 @@ const expected = {
     'scheduling',
     'knowledge',
     'ledger',
+    'ads-text',
     'intake',
     'ads-wire-linkedin',
     'ads-wire-meta',

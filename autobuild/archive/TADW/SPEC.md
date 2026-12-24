@@ -46,10 +46,13 @@ Every existing file the track edits, and who else has unmerged work there:
 | File | Edit | Others |
 | --- | --- | --- |
 | `tools/checks/layout.mjs` | `'ads-text'` in `expected.packages` | every new package of parts 40, 41 |
+| `tools/checks/pins.mjs` | `'get-east-asian-width': '1'` in `allowedMajor` | every track that adds a catalog line |
 | `.dependency-cruiser.cjs` | `'packages/ads-text'` in `folders`; `'packages/ads-text': []` in `allowed`; `T('ads-text')` in the list of `packages/server` | the same; in the server's list also TADS, TADP, bindings |
 | `pnpm-workspace.yaml`, `pnpm-lock.yaml` | one catalog line, `get-east-asian-width` | part 40, TADK, TADN, TADB, TADY |
 | `packages/server/package.json` | `"@erp/ads-text": "workspace:*"` | part 40, later tracks of 41 |
 | `packages/config/src/features.ts` | one entry | TADH, TADY, other chains |
+| `packages/api-contract/test/contract.test.ts` | the key in the exact list of `FEATURES` and the test's title | every track with a feature key |
+| `packages/server/src/testing.ts`, `packages/server/test/billing/support.ts` | one exclusion each for `advertising.text`, as for `ai.route_eu` | every track with a feature key |
 | `packages/server/src/ai/tasks.ts` | one name, one row | T13E, T13F, part 40 |
 | `packages/server/test/ai/tasks.test.ts` | the test that lists the tasks | T13E, T13F |
 | `packages/server/test/ai-eval/cli.ts` | one import and one early branch at the top of `runEval` | T13E, T13F both rewrite `runEval` below it |
@@ -141,8 +144,8 @@ Q41.9 (the checker and the writer; TADA uses them) and the text half of Q41.17.
   rule stands behind it. Doubt is an error (design 14.7): a warning is used only for advice.
 - **Q41.307 Style.** The eight `style` checks as the rule files set them per platform, with `max`
   and `severity`: `exclamation` (number in one line), `capitals` (words of four or more capitals
-  that are no own brand, no word of `facts.proven` and no entry of the rule file's own short list
-  such as HVAC), `repeated_punctuation`, `symbols` (decoration, letters replaced by signs),
+  that are no own brand, no word of `facts.proven` and no entry of the short list
+  `src/data/acronyms.json` such as HVAC; the frozen `TextRule` has no member for it), `repeated_punctuation`, `symbols` (decoration, letters replaced by signs),
   `phone_in_text`, `url_in_text` (also a bare domain), `emoji`, `duplicate` (two lines of the ad
   equal after normalising). Each at least where a page asks for it; `phone_in_text`, `url_in_text`
   and `duplicate` on all platforms, since the phone and the address have fields of their own.
@@ -162,22 +165,31 @@ Q41.9 (the checker and the writer; TADA uses them) and the text half of Q41.17.
     home"). `credit`: any rate, payment, loan term or down payment in the text is
     `credit_terms_missing`, because such a figure alone calls for the full terms by law. It is
     allowed only inside a proven claim that holds the whole wording.
+  - Claims of credentials and trust ("licensed", "insured", "certified", "trusted", "con licencia",
+    "autorizado") are `superlative_unproven` with rule ids `words.<language>.superlative_unproven.credential.*`,
+    lifted by a proven claim like the others (TADWS12b).
   - The category `political` gives one `political` error whatever the text says.
 - **Q41.309 Facts.** A price, percentage or number (any digits, with sign, currency or unit), and
   each match of a rule with `unlessProven: true`, is allowed only when its place in the line lies
   inside an occurrence, word for word after the same normalising and with borders, of an entry of
   `facts.proven`; so proven "from $49" allows "from $49" and refuses "only $49". A place inside an
-  occurrence of an own brand (`facts.brands`) or of `businessName` is allowed too. No other
+  occurrence of an own brand (`facts.brands`) is allowed too ("1st Street Plumbing"; a deviation from
+  design 14.7, which names `facts.proven` alone); a place inside `businessName` is **not**. No other
   code is lifted by a proven claim: an address or a phone number stays refused. A number with a
   currency, and a percentage off, is `price_unproven`; any other number is `number_unproven`.
   `facts.otherBrands` give `other_brand` wherever they occur, unless inside an own brand.
-  `businessName` itself is checked for length, control characters and `other_brand` only.
+  `businessName` itself is checked for length, control characters, `other_brand`, `phone_in_text`,
+  `url_in_text`, `symbols`, `emoji`, `repeated_punctuation`, `platform_name` and `shocking`: it comes from
+  outside and must be no way out for planted text. It is not checked for `guarantee`, superlatives or
+  numbers, because a legal name may hold them.
   Entries of `facts` shorter than 2 characters, or without a letter or digit, are ignored.
 - **Q41.310 The example set.** `packages/ads-text/test/fixtures/examples/*.json`, written **before**
   the rules of Q41.307 to Q41.309 by an agent that does not write them: at least 400 lines, half
   that must be refused (each with the expected code) and half that must pass; at least 15 for every
   code above, 100 in Spanish, and 60 near misses that must pass ("best" inside "Bestway" as an own
-  brand, "asbestos", "book a visit", "1st Street" when proven). A run prints two figures: bad lines
+  brand, "asbestos", "book a visit", "1st Street" when proven). A run gives two figures (printed,
+  and written to `.tmp/ads-text-examples.json`, since vitest hides the output of passing tests from an
+  agent): bad lines
   passed (**0 allowed**) and good lines refused (at most 5 %). A wrong expectation may be corrected
   only with its reason in the step report, never to make a rule pass.
 
@@ -204,19 +216,23 @@ Q41.9 (the checker and the writer; TADA uses them) and the text half of Q41.17.
 - **Q41.312 `writeAdTexts`.** `packages/server/src/ai/ads-text/index.ts`, the signature of design
   14.7. In this order:
   1. The input is put through the checks that need no model (category `political`, platform, kind,
-     language): refused as `{ ok: false, reason: 'not_valid', issues }` with no request counted.
+     language, and the business name of point 4): refused as `{ ok: false, reason: 'not_valid', issues }`
+     with no request counted and no model asked.
   2. The tenant's runtime (`runtimeReader`), of `db.tenantId`. No runtime, `advertising.text` not
      on, or a billing stage `restricted` or `shut`: `ai_off`. `countDaily` says no: `allowance`.
      One call of `writeAdTexts` counts as one request, as one question of `ai.ask` does.
   3. The first try on `routeOf(features)` with `maxRetries: 0`. The answer is parsed again with the
      schema (the stand-in does not check it). A `refusal`: `refused`. An answer that does not fit
      the schema (`NoObjectGeneratedError` of the AI SDK, or `max_tokens`) is a failed try.
-  4. `businessName` is never the model's: the code puts in `business.name` when it fits, else the
-     first of `facts.brands` that fits, else the name cut at a word.
+  4. `businessName` is never the model's; the code puts it in, chosen at point 1: `business.name` when it
+     passes every check Q41.309 names for it, else the first entry of `facts.brands` that does, else, when
+     `business.name` is only too long, the name cut at a word and checked again, else `not_valid`. An
+     issue of `businessName` is never sent to a repair.
   5. Each text goes through `checkAdText`. A text equal to one of `earlier` or to another variant
      gets a `duplicate` error with `ruleId` `core.repeats_text`. Missing texts are failed texts.
   6. Texts with an `error` are repaired together, at most 2 times. The conversation goes on: the
-     model's answer, then a user message that starts `Repair <n> of 2` and lists only the failed
+     model's answer, then a user message that starts with `<repair n>` (a marker no input
+     can write, since `<` is escaped) and lists only the failed
      texts by number with field, line, code, the words found and the length and limit. The answer
      holds the repaired texts in that order. Good texts are not asked again.
   7. After the last repair, single lines with an `error` are dropped when the field keeps its `min`,
@@ -229,7 +245,9 @@ Q41.9 (the checker and the writer; TADA uses them) and the text half of Q41.17.
   less than 4,000 left. Out of time after a first answer: go to point 7 with what is there. Out of
   time or `ModelUnavailableError('provider')` before any answer: throw
   `ModelUnavailableError('provider')`, so that the caller's job is retried by the queue;
-  `ModelUnavailableError('route')` is `ai_off`. Any other error is thrown as it is. `ai_requests`
+  `ModelUnavailableError('route')` is `ai_off`. Any other error is thrown as a new one
+  that holds the original's name and status only, no cause and nothing of its message: an `APICallError`
+  of status 400 carries the whole prompt in `requestBodyValues`. `ai_requests`
   and the figures of `countModelUsage(counters, 'ads.text', …)` of every try, failed ones too as
   far as the error carries them, are written with `writeUsage` in a `finally`. Never called inside
   a transaction. No log line and no error holds input or text. Test hooks (`runtime`, `usage`,
@@ -269,7 +287,7 @@ Q41.9 (the checker and the writer; TADA uses them) and the text half of Q41.17.
   gets one early branch for `ads.text`. The suite `packages/server/test/ai-eval/ads-text.test.ts`
   has one test per case, titled `[<kind>] <id>`, on own test tenants with `advertising.text` on
   and a high allowance. `pnpm ai:eval --task ads.text` works on the stand-in and with `--live`;
-  live it leaves out the cases with `firstTry: false`, whose point is the script, and the
+  live it leaves out the `quality` cases with `firstTry: false`, whose point is the script, and the
   `permission` cases, which ask no model.
   `tools/kpi/ads-text.mjs` runs the suite and records KAD9 (command, targets and gate below); its
   own test feeds it a report with a failing case and one that is missing.
@@ -289,7 +307,7 @@ Q41.9 (the checker and the writer; TADA uses them) and the text half of Q41.17.
 | KAD9a texts inside the length limits after the loop | 100 % | `node tools/kpi/ads-text.mjs --gate` |
 | KAD9b texts that pass all rules at the first try (the 60 `firstTry` briefs) | at least 95 % | the same run; the reading says "recorded answers" |
 | KAD9c texts with an error that were given out | 0 | the same run, over every case |
-| Example set (Q41.310) | 0 bad lines passed; at most 5 % good lines refused | `pnpm test packages/ads-text` prints both |
+| Example set (Q41.310) | 0 bad lines passed; at most 5 % good lines refused | `pnpm test packages/ads-text`, `.tmp/ads-text-examples.json` |
 | KX1, KX2 (the chat evaluation) | 100 %, unchanged | `pnpm kpi:ai --gate` |
 | K6 bundle | not worse than at the start (no app imports the package) | `pnpm kpi:k6 --gate` |
 
@@ -346,6 +364,10 @@ None. Showing texts as they will look belongs to the staff screen "One tenant" (
 
 ## Step outline
 
+`autobuild/plan.json` is the plan; it splits this outline further (TADWS09a to 09d, TADWS10a and 10b, acceptance
+and documents apart) and raises some reviews. The case format there also has `setup` (what a `permission` case
+switches) and `seed` (the markers a `canary` case stores first).
+
 Gates follow `autobuild/CHAIN_C.md` difference 8: the step's own tests plus `node tools/verify.mjs
 --only typecheck`, `--only lint`, `--only check`, and the report line `Verify: exit 0`.
 
@@ -363,6 +385,7 @@ Gates follow `autobuild/CHAIN_C.md` difference 8: the step's own tests plus `nod
 | TADWS10 | Write, check, repair | build | `ai/ads-text/index.ts` and its tests: each reason, each point of Q41.312, time, usage | opus, high | opus, high, independent; Fable owed | Q41.312, Q41.313 |
 | TADWS11 | Running the evaluation, KAD9 | build | `ads-text/{run,check,eval}.ts`, `ads-text.test.ts`, the branch in `cli.ts`, `tools/kpi/ads-text.mjs` with its test; first reading of KAD9 | opus, medium | opus, medium | Q41.314, Q41.315 |
 | TADWS12 | Harden | harden | by an agent that did not see the work: texts that slip past the checker (letters of another script, hidden characters, spaced words, split numbers, long inputs that make it slow: 100,000 characters within 200 ms), briefs that steer the model; each finding a named example or case, repaired | opus, high | opus, high, independent | Q41.306 to Q41.314 |
+| TADWS12b | Claims of credentials and trust need a proven fact | build | four word rules in English and Spanish; `credentials.test.ts`; examples | opus, high | opus, high | Q41.303, Q41.308 to Q41.310 |
 | TADWS13 | Licences, acceptance, documents | accept | `pnpm check:licences`, `THIRD_PARTY.md` if a file was copied; `pnpm accept:run --only verify,check:selftest --strict`; the KPI readings; the lines of Q41.316 | sonnet, high | sonnet, medium | Q41.316, and all |
 
 Order: as numbered. TADWS04 needs only TADWS01 and TADWS02 and may run beside TADWS03. TADWS08

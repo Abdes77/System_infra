@@ -8,6 +8,7 @@ const folders = [
   'apps/portal',
   'apps/worker',
   'packages/ads-signals',
+  'packages/ads-text',
   'packages/experiments',
   'packages/ads-wire-linkedin',
   'packages/ads-wire-meta',
@@ -83,6 +84,7 @@ const allowed = {
   'packages/ads-wire-google': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
+  'packages/ads-text': [],
   'packages/automations': [],
   'packages/ads-wire-tiktok': [],
   'packages/ads-wire-microsoft': [],
@@ -204,6 +206,7 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('ads-text'),
     T('experiments'),
     T('site'),
     T('intake'),
