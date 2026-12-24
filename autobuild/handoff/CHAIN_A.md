@@ -69,3 +69,9 @@ In main or named as open: the guard of protected files (`ab.mjs`) and the guard 
 - TAB2: 26 of 27, head a1d5588d9 (TAB1's head merged, no full verify on it yet), `autobuild/HANDOVER_TAB2.md`; next TAB2S12, closing.
 - T13B: ready, pull request 185, pushed merge 840058bc9 (main 3dc414200), traps in `autobuild/archive/T13B/HANDOVER.md`.
 - T20B: ready, pull request 195, 5e9ee3628 (main cc4631227), deploy: nothing; before a tenant opens a portal to real customers the two editor warnings T20B-F19 and F20 must exist.
+- TS7B: 21 of 21, READY, pull request 192, head b0c04a8bf (main cc4631227); condition: GitHub green on it; at its next merge of main `packages/server/src/auth/instance.ts` is read by an independent reviewer (git joined both sides there). TS6B joins on this head. Before the release: the query of HUMAN_TODO 9.TS7B-4. Before North America: TS7B-F2 and F4.
+- TS9B: 19 of 19, in pull request 199. `totals.rollups` stays off until the online step 0250_records_split is finished. TS9C: its spec's KT1 and KT2 are TS9B-KT1 and TS9B-KT2.
+- T20B: in pull request 199 with its last commit fb4b23306.
+- TVSP2: the planted leak was shown red with its undo blocks (187, 2 and 12 cases); K1 0 of 3,384, K2 100 % on 486ce89d9.
+- TUI10: 5 of 20 closed, S06 built and NOT reviewed, head 39119680a, `autobuild/handoff/TUI10.md`.
+- TS10B: 15 of 41, `autobuild/RUN.md`; before TS10BS14 merge main and correct the plan of TS10BS15 (an index on left(f, 200) or a numeric column is never used under row security; md5(f) is). Check-in trig_01XGAMALkeciT2pgLJJo4RUY.
