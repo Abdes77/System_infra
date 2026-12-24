@@ -444,7 +444,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-1 | TSAL1 | `holdUnit`, `changeHold`, `releaseUnit` in the caller's change, also from a job, with the purposes `online_order`, `auction` and, for an accepted fixed-price offer of the market, `offer`; the end as `expiresAt`, and `replaces`; `availabilityOf` | agreed (part 52, 4.1, 5.3) |
 | A56-52-2 | TSAL1 | event `unit.hold.changed { unitId, purpose, source, how }` | agreed |
 | A56-52-3 | TSAL2, TSAL17 | `offerForCustomer`, `answerOffer` with version and hash; one link, theirs | agreed (part 52, 5.4) |
-| A56-52-4 | TSAL2, TSAL10 | `openSaleInChange`, `cancelSaleInChange` with an origin, one sale per origin, `holdOf`; the draft invoice comes from a follower; with `won` and an open customer check the whole change is refused (`check_open`) | agreed, the last point asked |
+| A56-52-4 | TSAL2, TSAL10 | `openSaleInChange`, `cancelSaleInChange` with an origin, one sale per origin, `holdOf`; the draft invoice comes from a follower; with `won` and an open customer check the whole change is refused (`check_open`); it takes the total and refuses lines that do not add up to it (`total_changed`) | agreed |
 | A56-52-7 | TSAL10 | held money (`security`) whose source is the sale is used on the final bill when it is posted | agreed (part 52, 6.5) |
 | A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` (for jobs of the platform only) | agreed; the company may still tick "checked by hand" |
 | A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |

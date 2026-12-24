@@ -30,7 +30,7 @@ Everything above; no package.
 - **Q56.1506 The job.** News `deal_agreed` makes the record `market_deal` and queues `market.settle { dealId }` in the same change, on each side for itself. It reads the deal through the door, never from the news. Everything a side writes has the origin `{ kind: 'market_deal', id }` and the key `market_deal:<id>`. Twice, late or killed at any point ends the same.
 - **Q56.1507 Order on the seller's side.**
   1. Read deal and confirmation; compare hashes.
-  2. **One change**, locks in this order: the own `market_deal` row, the lock of Q56.1509, the unit. Customer found or made; `openSaleInChange` with `holdOf` the own `market_listing`, one line (the unit, the price of the deal, with or without tax as the listing said), `won: true`, `invoice: true`; `settle_state` `settled`; `market.deal.file` queued. All or nothing.
+  2. **One change**, locks in this order: the own `market_deal` row, the lock of Q56.1509, the unit. Customer found or made; `openSaleInChange` with `holdOf` the own `market_listing`, one line (the unit, the price of the deal, with or without tax as the listing said), `won: true`, `invoice: true`, `priceEntry` and `total` as in the deal (`total_changed` would be a fault of ours); a check of this customer that has not passed throws `check_open`: nothing is written, the side stands at `blocked` with that word and is tried again on `customer.check.decided` and by *Settle now*; `settle_state` `settled`; `market.deal.file` queued. All or nothing.
   3. At the platform: paper `handover`; `seller_booked` true; news `deal_changed`.
   4. `told` true. A stop after 2 is finished by the next run from 3.
 - **Q56.1508 Order on the buyer's side.**

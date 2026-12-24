@@ -15,7 +15,7 @@ Read: design without 2.4, specs of TSHO1 to TSHO5 and TSHO8 to TSHO13. Verdict: 
 | 5 | No way to record money given back outside the provider | `onlineOrders.paidBackOtherwise` |
 | 6 | One order per address had no guard against two presses at once | A unique partial index |
 | 7 | The company's own page went on saying "for sale" under a claim that changes no state | `registerShowroomClaims` (TSHO1), filled by TSHO5 |
-| 8 | An open customer check would leave the money booked and the sale not won | Asked of part 52: the whole change is refused (`check_open`) |
+| 8 | An open customer check would leave the money booked and the sale not won | Agreed with part 52: the whole change is refused (`check_open`) |
 | 9 | Paying back asked only for the order's right, not for the right to pay | `decide` and `pay` |
 | 10 | The invoice was missing in the order of locks | Added |
 | 11 | "Stock and forms embedded" (19.07) had become stock only | The enquiry form and *Offer us yours* work inside the frame (D11, TSHO9, TSHO3) |
