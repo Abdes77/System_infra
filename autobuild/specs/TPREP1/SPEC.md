@@ -1,25 +1,27 @@
 # Spec of track TPREP1: checklists and condition reports
 
-Part 50 (`docs/design/part-50.md`, sections 4, 4.1, 5.1, 6.1, 6.2, 8 and 13). An admin writes checklists; people fill them in by section on any record, with readings and photos, stop and go on later, and complete them; a completed one can be locked and printed (build report 06.01).
+Part 50 (`docs/design/part-50.md`, sections 4, 4.1, 5.1, 6.1, 6.2, 8, 10, 13 and 14). An admin writes checklists; people fill them in by section on any record, with readings and photos, stop and go on later, and complete them; a completed one can be locked and printed (build report 06.01).
 
 Step ids are `TPREP1S01` and so on; requirement ids `Q50.<n>`. Migrations 5000 to 5009. Feature key `checklists.core`, off. Branch `claude/final-build-tprep1`.
-Needs: nothing. No step names a unit. Read besides this page `CLAUDE.md`, the named sections of the design (they hold the exact names) and the files a step names.
+Needs: TIP14 in `main` (the panel, S12 only; TIP14 itself needs nothing). No step names a unit; TIP1, TIP2 and TIP8 are not needed. Read besides this page `CLAUDE.md`, the named sections of the design (they hold the exact names) and the files a step names.
 
 ## Where the track starts
 
 - Comments (`packages/server/src/comments/store.ts`) are the pattern for a thing that hangs on any record: the record is read with the person's store first, then our rows.
-- Files: `packages/server/src/files/complete.ts` (`checkUploadStart`, `completeUpload`), `tenant.file_objects`, job `files.scan`. The daily sweep (`packages/server/src/jobs/file-jobs.ts`) deletes files with an empty `record_id` **and** an empty `attached_at` after 24 hours; a save of a record takes only files whose `uploaded_by` is the person.
-- No screen uploads a file today. `renderPdf` (`packages/server/src/adapters/pdf.ts`) prints a ready document. `claimCommand` and `completeCommand` (`packages/db/src/command-log.ts`) answer a repeated command.
+- Files: `packages/server/src/files/complete.ts` (`checkUploadStart`, `completeUpload`), `tenant.file_objects`, job `files.scan`. The daily sweep (`packages/server/src/jobs/file-jobs.ts`) deletes files with an empty `record_id` **and** an empty `attached_at` after 24 hours; a save of a record takes only files whose `uploaded_by` is the person; a write of the **system** (`packages/records/src/store/attachments.ts`) takes files without an uploader and without a record: Q50.107 closes that for ours. Every file that is not deleted counts in `storage.bytes`.
+- No screen uploads a file today. `renderPdf` (`packages/server/src/adapters/pdf.ts`) prints a ready document. `claimCommand` and `completeCommand` (`packages/db/src/command-log.ts`) know a repeated command; they keep ids only, never an answer.
+- TIP14: `registerRecordPanel({ on, key, feature, labelKey, order, Component })` of `@erp/blocks`, `Component` gets `{ typeId, recordId }`.
 - `packages/preparation` does not exist: the first step makes it, with its lines in `tools/checks/layout.mjs` and `.dependency-cruiser.cjs`.
 
 ## Rules that hold for every step
 
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; times in UTC; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`. Conditions are JSON.
-- Order inside every procedure: feature on; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
+- Order inside every procedure: feature on and not stopped; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) with what happens after a restore (design section 4), in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. Migrations are additive and use this track's numbers only.
 - Every procedure names its feature key, has a K1 case (`tenant procedure <path>:`), a K2 case for each right it checks, and a row with its class (design 6.1) in `packages/server/src/assistant/rules/checklists.ts` if part 46 is in `main`; else the row waits in the branch notes and the closing step says so.
-- Neighbours (parts 48, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-ins keep the neighbour's promises. Neutral words in code; words of one trade only in a pack. Built-in text from the catalog, labels are language maps, logical directions, colours from tokens.
-- A screen is built from the mock-up in `autobuild/designs/vanyre/` that design section 8 names, with loading, empty, error and no-right states, at 360 points and on a desk, in both text directions, and has a case in `pnpm test:a11y`.
+- Neighbours (parts 48, 49, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-in keeps the neighbour's promises. **Nothing of part 48 is made here**: no state, event, table or function of a unit, no pack, no layer format. A unit is written only in a job of ours, in the order of locks of design 5.2.
+- Neutral words in code, checked by `neutral-words` once TIP1 is in `main`; words of one trade only in a pack. Built-in text from the catalog, "unit" as `$t(words:unit.one)` once TIP11 is in `main` and as the neutral word before; labels are language maps; logical directions; colours from tokens.
+- **A screen is built with its feature**, as design section 8 describes it: the parts, every state (loading, empty, error, locked, no right), `can` from the server, from 360 points and on a desk, both text directions, keyboard and screen reader, texts in the catalog, a case in `pnpm test:a11y`. One browser file per screen as named there, one flow in it; the track adds at most 60 seconds of browser time; the other states are component tests. No line goes into `autobuild/UI_DEFERRED.md`.
 - Events and logs carry ids and states, never text, names, prices or tokens. A job may be killed at any point and may run twice.
 - A missing variable switches the feature off and says so; it never stops an app. Lists that several tracks add to get one line, in the order of the key.
 - Gate of a build step: its own tests and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the report carries `Verify: exit 0`. Closing: `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, the KPIs below, K1, K2 and, with a migration, K4, with the current `main` merged in.
@@ -27,20 +29,21 @@ Needs: nothing. No step names a unit. Read besides this page `CLAUDE.md`, the na
 ## Requirements
 
 - **Q50.101 The document of a checklist.** `packages/preparation/src/checklist.ts`: the schema of design 4.1 with its limits, `parseChecklistDoc`, `checkAnswer(item, answer)`, `incomplete(doc, answers, photos)`, `sameKeys(old, next)` (a key kept in a later version keeps its kind and, for a choice, the meaning of its options' keys: an option may be added or removed, never reused after removal). Pure; runs in the browser and on the server.
-- **Q50.102 Tables.** Migrations 5000 to 5005 as design section 4, with the two triggers: a published version never changes; of a locked checklist nothing changes but `report_file_id` from null, and none of its answers and photos may be inserted, changed or deleted (the trigger looks at the parent's `locked_at`), except by the removal of Q50.111.
-- **Q50.103 Templates.** `checklists.templates.*`: a draft is saved with `expectedVersion`; publishing checks `sameKeys` against every published version and writes a new immutable one with its SHA-256; archiving hides it from "start". 200 per company.
+- **Q50.102 Tables.** Migrations 5000 to 5005 as design section 4, with the two triggers: a published version never changes; of a locked checklist nothing changes but `report_file_id` from null, and none of its answers and photos may be inserted, changed or deleted (the trigger looks at the parent's `locked_at`), except by the removals of Q50.111 and Q50.121, which set a mark for the transaction in `packages/server/src/checklists/erase.ts`, the only file that names it.
+- **Q50.103 Templates.** `checklists.templates.*`: a draft is saved with `expectedVersion`; publishing checks `sameKeys` against every published version and writes a new immutable one with its SHA-256; archiving hides it from "start". 200 per company. `ensureChecklistTemplate` (design 5.1 and 10): one row per `origin_key`, a new version only for a new SHA-256 and only while `changed_at` is empty; eight at once make one; for modules' code only, the key begins with the module's name, `pack.` or `neutral.`. `templates.list` shows own templates and those of every registered source that are not written yet; the source of this track is `packages/preparation/src/defaults.ts` (design 10: "Arrival check", "Before handing over"); TPREP2 registers the pack as a second one. `.takeOrigin` makes a draft of the industry's newer version.
 - **Q50.104 Starting.** `startChecklist(c, …)` and `checklists.start`: the caller may change the subject; the template is live and offered for the record type and class. The checklist pins the version.
-- **Q50.105 Saving.** `checklists.save` exactly as design 6.2, points 1 to 7. Input: at most 100 answers and 100 photos, 256 kB. The named filler needs only read.
+- **Q50.105 Saving.** `checklists.save` exactly as design 6.2, points 1 to 7, a repeated command included (it answers the present state with `repeated: true`). `not_applicable` with a note finishes an item of any kind unless `mayNotApply` is false (`checkAnswer`, `incomplete`). Input: at most 100 answers and 100 photos, 256 kB. The named filler needs only read.
 - **Q50.106 Two answers.** `checklists.choose({ id, itemKey, take: 'stored' | 'rival', expectedVersion })`; the other one stays in the audit row. While a rival exists, completing answers `two_answers` with the items.
-- **Q50.107 Taking a file.** `takeFiles(c, { fileIds, by })` in `packages/server/src/files/take.ts`, for every module that keeps files outside a record: only files of this person (or of this link) that no record and no module holds and that are not infected; sets `uploaded_by` null and `attached_at` now with one conditional update. `releaseFiles` gives them to the sweep. A photo becomes visible only when its state is `clean`; an infected one is marked and its bytes are gone.
+- **Q50.107 Taking a file.** `takeFiles(c, { fileIds, by })` in `packages/server/src/files/take.ts`, for every module that keeps files outside a record: only files of this person (or of this link) that no record and no module holds and that are not infected; sets `uploaded_by` null and `attached_at` now with one conditional update. A save of a record, the system's included, claims a file only while `attached_at` is empty (`attachments.ts`, contract records 6.8, half a sentence; design 21). `releaseFiles` gives them to the sweep. A photo becomes visible only when its state is `clean`; an infected one is marked and its bytes are gone.
 - **Q50.108 Looking at photos.** `checklists.photoLinks({ id, photoIds })`: subject readable, photo of this checklist, `clean`; 60-second addresses, at most 60 per call.
 - **Q50.109 Complete, reopen, lock.** Completing needs `incomplete` empty. Reopening asks for a reason, only before the lock. `lockChecklist` needs it complete, attaches `by` as a subject and answers the version. Events `checklist.completed`, `.reopened`, `.locked`.
 - **Q50.110 On several records.** `attachChecklists(c, { from, to })`, for modules only. Readable through any readable subject; changeable through any subject the person may change. At most 10.
 - **Q50.111 The record goes.** Job `checklists.subject_gone` on `record.deleted`: 30 days later, when no subject exists any more, the checklist, its answers and photos are deleted in one transaction and the files released. A restored record keeps its checklists.
 - **Q50.112 Uploading from the browser.** `packages/runtime/src/files/upload.ts`: `uploadFile(file, { onProgress, signal })` with start, one PUT, complete, two repeats; `smallerPicture(file)` by canvas to 2,048 points, JPEG quality 0.82, turned upright. `accept="image/jpeg,image/png,image/webp"`. If the browser cannot read the picture, the person is told; the original is not sent.
-- **Q50.113 Report.** `checklists.report`: a PDF of the checklist with state, answers, notes, small photos and who and when, in the reader's language; once locked, stored once and served again.
-- **Q50.114 Screens.** `checklist_list`, filling, template editor (design section 8). Filling saves by itself 2 seconds after the last change and when a section is left; it says "saved" only after the server's answer.
+- **Q50.113 Report.** `checklists.report`: a PDF of the checklist with state, answers, "does not apply", notes, small photos (never one that was set aside, but a line that says so) and who and when, in the reader's language; once locked, stored once and served again.
+- **Q50.114 Screens.** Design 8.2, screens 1 to 3: `ChecklistFill` and `ChecklistView` as parts of `@erp/blocks` that other modules use, opened over the page by the address parameter `checklist`; the block `checklist_list`, registered as a panel for `unit`, `customer`, `person`, `purchase` and `work_order` with order 30 (design 8.1); the route `/settings/checklists`. `can` from `checklists/can.ts`. Filling saves by itself 2 seconds after the last change and when a section is left; it says "saved" only after the server's answer.
 - **Q50.115 Setting.** Module `preparation` in `MODULE_SETTINGS`; entries `cardFields`, `idleDays`, `closeReadyDays` come with TPREP2.
+- **Q50.121 A person must be forgotten.** `eraseChecklists(c, { subject } | { id })` and `checklists.erase({ id, reason })`: design section 4. Locked ones and photos from a link too; the bytes go with `releaseFiles` and the sweep; the audit row holds id, reason and counts. A checklist that hangs on more than one record is erased whole when it is named by `id`, and only taken off the record when it is named by `subject` and another subject is left.
 
 ## Questions answered
 
@@ -61,27 +64,27 @@ Needs: nothing. No step names a unit. Read besides this page `CLAUDE.md`, the na
 
 ## What changes for people using the app
 
-Nothing until `checklists.core` is on. Then an admin finds "Checklists" in the settings, and a record page can carry the block.
+Nothing until `checklists.core` is on. Then an admin finds "Checklists" in the settings with two ready ones, and the pages of a customer, a person and, once parts 48, 49 and 54 bring theirs, a unit, a purchase and a work order have the tab "Checklists".
 
 ## Independent review
 
-**Fable, high** (a new rule for who may read and change something; files outside a record): another company, a record one may not read, a file of someone else, a checklist changed after the lock, two people at once.
+**Fable, high** (a new rule for who may read and change something; files outside a record): another company, a record one may not read, a file of someone else, a checklist changed after the lock, two people at once, a photo reached by a record's save, erasing what someone else still needs.
 
 ## Frozen clauses changed
 
-None (design section 21). If the work needs one after all, record the clause and the reason in `docs/DECISIONS.md` and have it independently reviewed.
+`docs/contracts/records.md` 6.8, attachments: a save claims a file only while `attached_at` is empty (design section 21). S07 records it with its reason in `docs/DECISIONS.md`; its review is the independent one.
 
 ## Owns
 
-`packages/preparation/src/checklist.ts`, `packages/server/src/checklists/`, `packages/server/src/files/take.ts`, `packages/runtime/src/files/upload.ts`, the block `checklist_list`, migrations 5000 to 5009, `tools/kpi/preparation.mjs`.
+`packages/preparation/src/checklist.ts`, `packages/server/src/checklists/`, `packages/server/src/files/take.ts`, `packages/runtime/src/files/upload.ts`, the blocks' folder `checklists` with `ChecklistFill`, `ChecklistView` and `checklist_list`, `packages/preparation/src/defaults.ts`, migrations 5000 to 5009, `tools/kpi/preparation.mjs`.
 
 ## Out of scope
 
-Work without a connection (TPREP6), photos through a link (TPREP4 and its users), signatures (TSAL4), guided photos with an outline (TLST2), money in a checklist.
+Work without a connection (TPREP6), photos through a link (TPREP4 and its users), the pack's section and words, readings on a unit (TPREP2), signatures (TSAL4), guided photos with an outline (TLST2), money in a checklist.
 
 ## Early starts
 
-All steps: the track needs nothing. Order 61 holds back the tracks of parts 49 to 57 because of the unit record; this one never touches it, so the chain session can ask for its release first.
+All steps before TIP8 is in `main`; S12 when TIP14 is. Order 61 holds back the tracks of parts 49 to 57 because of the unit record; this one never touches it, so the chain session can ask for its release first.
 
 ## Step outline
 
@@ -89,20 +92,22 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TPREP1S01 | The document, pure | `packages/preparation`, `checklist.ts` | every item kind, limits, `incomplete`, keys that change their meaning | opus, high | opus, high | Q50.101 |
+| TPREP1S01 | The document, pure | `packages/preparation`, `checklist.ts`, `defaults.ts` | every item kind, limits, `incomplete`, "does not apply", keys that change their meaning | opus, high | opus, high | Q50.101 |
 | TPREP1S02 | Tables | 5000 to 5005, manifests, row factories | K1 for six tables; the triggers refuse a changed version and a change after the lock | opus, high | opus, high | Q50.102 |
-| TPREP1S03 | Templates | `checklists.templates.*` | two editors at once; publish twice; a reused key | opus, high | opus, high | Q50.103 |
-| TPREP1S04 | Start and read | `startChecklist`, `checklistOf`, `checklistsOn`, `.start`, `.on`, `.get` | a record one may not read; archived template; the filler | opus, high | fable, high | Q50.104, Q50.110, Q50.116 |
-| TPREP1S05 | Saving | `.save` | all seven points of 6.2; the same command twice; eight at once | opus, high | fable, high | Q50.105 |
-| TPREP1S06 | Two answers, complete, reopen, lock | `.choose`, `.reopen`, `lockChecklist`, `attachChecklists` | complete while someone saves; lock while someone saves; missing items | opus, high | opus, high | Q50.106, Q50.109, Q50.110 |
-| TPREP1S07 | Files | `takeFiles`, `releaseFiles`, `.photoLinks`, `.setPhotoAside`, `addChecklistPhotos` | a file of someone else, one held by a record, taken twice at once, infected; the sweep leaves it alone | opus, high | fable, high | Q50.107, Q50.108 |
+| TPREP1S03 | Templates | `checklists.templates.*`, `ensureChecklistTemplate` | two editors at once; publish twice; a reused key; eight that write one origin; a changed one keeps its own; a key of another module | opus, high | opus, high | Q50.103 |
+| TPREP1S04 | Start and read | `startChecklist`, `checklistOf`, `checklistsOn`, `.start`, `.on`, `.get`, `can.ts` | a record one may not read; archived template; the filler; `can` against every procedure | opus, high | fable, high | Q50.104, Q50.110, Q50.116 |
+| TPREP1S05 | Saving | `.save` | all seven points of 6.2; the same command twice, with a change of someone else between; eight at once | opus, high | fable, high | Q50.105 |
+| TPREP1S06 | Two answers, complete, reopen, lock | `.choose`, `.reopen`, `.removeDraft`, `lockChecklist`, `attachChecklists` | complete while someone saves; lock while someone saves; missing items; attached inside a change that holds other locks | opus, high | opus, high | Q50.106, Q50.109, Q50.110 |
+| TPREP1S07 | Files | `takeFiles`, `releaseFiles`, `attachments.ts`, `.photoLinks`, `.setPhotoAside`, `addChecklistPhotos` | a file of someone else, one held by a record, taken twice at once, infected; the sweep leaves it alone; a system write cannot take it | opus, high | fable, high | Q50.107, Q50.108 |
 | TPREP1S08 | Uploading from the browser | `upload.ts`, `smallerPicture` | broken off, repeated, turned picture, no position left in the bytes | opus, high | opus, high | Q50.112 |
-| TPREP1S09 | The record goes; the report | job `checklists.subject_gone`, `.report` | killed half-way; restored in time; right-to-left report | opus, high | opus, high | Q50.111, Q50.113 |
-| TPREP1S10 | Screen: filling | the page for filling, the block, hook `useChecklists` | browser test on a phone's size: stop, go on, two people, camera refused | opus, high | opus, high | Q50.114 |
-| TPREP1S11 | Screen: templates | settings page and editor | make, preview, publish, new version while one is in use | opus, high | opus, high | Q50.114, Q50.115 |
-| TPREP1S12 | Measuring | KPREP1, KPREP11 in `tools/kpi/preparation/`; the missing K1 and K2 cases; time of K1 | each KPI finds a fault planted for it | opus, high | opus, high | all |
-| TPREP1S13 | Acceptance and documents | ARCHITECTURE, THREAT_MODEL (files outside a record), HOWTO "how a module keeps files"; the "ready" message with its Deploy line | the acceptance below as API tests, the main path as a browser test | sonnet, medium | opus, high | all |
-| TPREP1S14 | Independent review of the track | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
+| TPREP1S09 | The record goes, the person goes | job `checklists.subject_gone`, `eraseChecklists`, `.erase` | killed half-way; restored in time; a locked one; a second subject; no other file can pass the trigger | opus, high | fable, high | Q50.111, Q50.121 |
+| TPREP1S10 | The report | `.report` | right-to-left; 300 photos within the job's memory; the same file once locked; a photo set aside | opus, high | opus, high | Q50.113 |
+| TPREP1S11 | Screen: filling in | `ChecklistFill`, hook `useChecklists`, the address parameter | `e2e/checklists-fill.spec.ts`: stop, go on, two people; component tests: camera refused, two answers, locked meanwhile, no connection | opus, high | opus, high | Q50.114 (screen 1) |
+| TPREP1S12 | Screen: checklists of a record | `checklist_list`, `ChecklistView`, the panel | no trace without the right or the feature; start with one and with several templates; each state | opus, high | opus, high | Q50.114 (screen 2) |
+| TPREP1S13 | Screen: settings | `/settings/checklists`, the editor, module `preparation` | `e2e/checklists-settings.spec.ts`: make, preview, publish; a new version while one is in use; two editors | opus, high | opus, high | Q50.114, Q50.115 (screen 3) |
+| TPREP1S14 | Measuring | KPREP1, KPREP11 in `tools/kpi/preparation/`; the missing K1 and K2 cases; time of K1 | each KPI finds a fault planted for it | opus, high | opus, high | all |
+| TPREP1S15 | Acceptance and documents | ARCHITECTURE, THREAT_MODEL (files outside a record), HOWTO "how a module keeps files" and "how a module uses a checklist"; the "ready" message with its Deploy line | the acceptance below as API tests | sonnet, medium | opus, high | all |
+| TPREP1S16 | Independent review of the track | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
 
 ## Acceptance of the track
 
@@ -111,7 +116,9 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 3. Two people fill one checklist at once; every answer is there, and where they disagree someone must choose.
 4. A completed checklist that is locked cannot be changed by anyone, also not in the database by the app's role.
 5. Someone without the right to the record sees no trace of the checklist.
-6. All KPIs of this page pass; `pnpm verify` exits 0.
+6. A point that does not apply can be answered so with a note, and the checklist can be completed.
+7. After the erasure of a person's record no answer or photo of its checklists is left, locked or not.
+8. All KPIs of this page pass; `pnpm verify` exits 0.
 
 ## Deploy
 

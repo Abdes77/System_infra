@@ -3,7 +3,7 @@
 Part 50 (`docs/design/part-50.md`, sections 9, 12 and 13). A checklist is filled in and photographed without a connection and sent later, nothing lost and nothing twice (build report 02.05, 06.01). What is added to the device is general: any module can use it.
 
 Step ids are `TPREP6S01` and so on; requirement ids `Q50.<n>`. Migrations: none (5050 to 5059 stay spare). Feature key `checklists.offline`, off; it needs `checklists.core` and `offline.use`. Branch `claude/final-build-tprep6`.
-Needs: TPREP1 and T21C in `main`. Read besides this page `CLAUDE.md`, the named sections of the design (they hold the exact names) and the files a step names.
+Needs: TPREP1 in `main` (T21C is there already). Read besides this page `CLAUDE.md`, the named sections of the design (they hold the exact names) and the files a step names.
 
 ## Where the track starts
 
@@ -15,11 +15,12 @@ Needs: TPREP1 and T21C in `main`. Read besides this page `CLAUDE.md`, the named 
 ## Rules that hold for every step
 
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; times in UTC; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`. Conditions are JSON.
-- Order inside every procedure: feature on; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
+- Order inside every procedure: feature on and not stopped; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) with what happens after a restore (design section 4), in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. Migrations are additive and use this track's numbers only.
 - Every procedure names its feature key, has a K1 case (`tenant procedure <path>:`), a K2 case for each right it checks, and a row with its class (design 6.1) in `packages/server/src/assistant/rules/checklists.ts` if part 46 is in `main`; else the row waits in the branch notes and the closing step says so.
-- Neighbours (parts 48, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-ins keep the neighbour's promises. Neutral words in code; words of one trade only in a pack. Built-in text from the catalog, labels are language maps, logical directions, colours from tokens.
-- A screen is built from the mock-up in `autobuild/designs/vanyre/` that design section 8 names, with loading, empty, error and no-right states, at 360 points and on a desk, in both text directions, and has a case in `pnpm test:a11y`.
+- Neighbours (parts 48, 49, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-in keeps the neighbour's promises. **Nothing of part 48 is made here**: no state, event, table or function of a unit, no pack, no layer format. A unit is written only in a job of ours, in the order of locks of design 5.2.
+- Neutral words in code, checked by `neutral-words` once TIP1 is in `main`; words of one trade only in a pack. Built-in text from the catalog, "unit" as `$t(words:unit.one)` once TIP11 is in `main` and as the neutral word before; labels are language maps; logical directions; colours from tokens.
+- **A screen is built with its feature**, as design section 8 describes it: the parts, every state (loading, empty, error, locked, no right), `can` from the server, from 360 points and on a desk, both text directions, keyboard and screen reader, texts in the catalog, a case in `pnpm test:a11y`. One browser file per screen as named there, one flow in it; the track adds at most 60 seconds of browser time; the other states are component tests. No line goes into `autobuild/UI_DEFERRED.md`.
 - Events and logs carry ids and states, never text, names, prices or tokens. A job may be killed at any point and may run twice.
 - **What a device keeps is guarded.** Everything new is sealed under the offline key of T21C, stands on every list of what is wiped, and is reviewed on the stronger model.
 - A missing variable switches the feature off and says so; it never stops an app. Lists that several tracks add to get one line, in the order of the key.
@@ -36,7 +37,7 @@ Needs: TPREP1 and T21C in `main`. Read besides this page `CLAUDE.md`, the named 
 - **Q50.607 What a refusal means.** Design section 9: no connection or 5xx, wait; signed out, wait for sign-in; `not_found`, `locked`, `complete`, `forbidden`, feature off, shown to the person with "keep the photos" and "throw away"; too many requests, wait as told. A clash is never a refusal.
 - **Q50.608 Times.** `answered_at` from the device; in the future or more than 14 days back it is replaced by the server's.
 - **Q50.609 Wiping.** Sign-out, end of the window, lost right, removed device, other person: the store of files is emptied with the queue, by the same code. Before a wanted sign-out the person is told what was not sent.
-- **Q50.610 Screens.** On the filling page: "kept on this device", how many wait, what was refused, how full it is (warning at 80 %), and what cannot be done now, with the reason.
+- **Q50.610 Screens.** Design 8.2, screen 14, on the screen that fills in: "kept on this device", how many wait, what was refused, how full it is (warning at 80 %), and what cannot be done now, with the reason.
 
 ## Questions answered
 
@@ -76,7 +77,7 @@ Any other action offline, cards and transports offline, sending while the app is
 
 ## Early starts
 
-S01 to S03 as soon as T21C is in `main`: they use a test command and no checklist. Not earlier: they change three files T21C still works on. TUI24 is not needed to merge, only for people to use it.
+The whole track before TIP8 is in `main`. S01 to S03 at once: they use a test command and no checklist. S04 needs TPREP1S08, S05 needs TPREP1S05 and S06 needs TPREP1S11. TUI24 is not needed to merge, only for people to use it.
 
 ## Step outline
 
@@ -88,10 +89,10 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TPREP6S02 | New form of the queue | `QUEUE_FORMAT`, reader | a queue of the old app is sent whole; the old app meets the new form | opus, high | opus, high | Q50.602 |
 | TPREP6S03 | The store of files | `files-store.ts`, `DEVICE_DB_VERSION`, wiping | sealed; every wipe empties it; every old store is still there after the update; full | opus, high | fable, high | Q50.603, Q50.609 |
 | TPREP6S04 | Files, then the command | upload in the replay | broken at each byte range; file gone after 24 hours; signed out | opus, high | opus, high | Q50.606, Q50.607 |
-| TPREP6S05 | Checklists on the device | templates and checklists with the working sets, both commands, `merge` | start on a record that was not sent; clash with someone else; locked meanwhile | opus, high | opus, high | Q50.604, Q50.605, Q50.608 |
-| TPREP6S06 | Screen | states on the filling page | browser test: offline, 60 photos, kill, online; refused item; 80 % | opus, high | opus, high | Q50.610 to Q50.612 |
+| TPREP6S05 | Checklists on the device | templates (the company's and its industry's) and checklists with the working sets, both commands, `merge` | start on a record that was not sent; start from a template nobody has used yet; clash with someone else; locked meanwhile | opus, high | opus, high | Q50.604, Q50.605, Q50.608 |
+| TPREP6S06 | Screen: without a connection | states on the screen that fills in | `e2e/checklists-offline.spec.ts`: offline, photos, kill, online; component tests: refused item, 80 %, full, right-to-left | opus, high | opus, high | Q50.610 to Q50.612 (screen 14) |
 | TPREP6S07 | Measuring | KPREP2, KPREP11 in `tools/kpi/preparation/`; the missing K1 and K2 cases; time of K1 | each KPI finds a fault planted for it | opus, high | opus, high | all |
-| TPREP6S08 | Acceptance and documents | THREAT_MODEL (a lost phone), HOWTO "how a module works offline", ARCHITECTURE; the "ready" message with its Deploy line | the acceptance below as API tests, the main path as a browser test | sonnet, medium | opus, high | all |
+| TPREP6S08 | Acceptance and documents | THREAT_MODEL (a lost phone), HOWTO "how a module works offline", ARCHITECTURE; the "ready" message with its Deploy line | the acceptance below as API tests | sonnet, medium | opus, high | all |
 | TPREP6S09 | Independent review of the track | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
 
 ## Acceptance of the track

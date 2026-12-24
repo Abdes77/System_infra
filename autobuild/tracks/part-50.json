@@ -1,12 +1,14 @@
 {
- "about": "The tracks of part 50, inspection and preparation (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. Corrected to the design (docs/design/part-50.md, section 17) on 23 December 2026: seven tracks instead of five, 78 steps instead of 51, because checklists (TPREP1) and links for outsiders (TPREP4) know no unit and serve tracks of parts 52, 54 and 55, and because screens, uploads from the browser and files on the device were not counted. The specs are in autobuild/specs/TPREP<n>/SPEC.md. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 50, inspection and preparation (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. Corrected to the design (docs/design/part-50.md, section 17) on 23 December 2026 and fitted to the design of part 48 on 24 December: seven tracks instead of five, 87 steps instead of 51, because checklists (TPREP1) and links for outsiders (TPREP4) know no unit and serve tracks of parts 52, 54 and 55, and because screens, uploads from the browser and files on the device were not counted. The specs are in autobuild/specs/TPREP<n>/SPEC.md. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TPREP1",
    "part": 50,
    "name": "Checklists and condition reports by section on any record, with readings, photos and drafts, a lock and a printed report, before or after purchase (B: 06.01)",
-   "needs": [],
-   "steps_estimate": 14,
+   "needs": [
+    "TIP14"
+   ],
+   "steps_estimate": 16,
    "branch": "claude/final-build-tprep1",
    "priority": 4
   },
@@ -16,9 +18,10 @@
    "name": "Processes per branch and class with required, optional and side-by-side steps, owners, approvers and times, and a board with one card per unit made at intake that moves as steps are finished (B: 06.02, 06.03, 06.04, 06.06)",
    "needs": [
     "TPREP1",
-    "TIP2"
+    "TIP2",
+    "TIP8"
    ],
-   "steps_estimate": 15,
+   "steps_estimate": 19,
    "branch": "claude/final-build-tprep2",
    "priority": 4
   },
@@ -29,7 +32,7 @@
    "needs": [
     "TPREP2"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tprep3",
    "priority": 4
   },
@@ -52,7 +55,7 @@
     "TPREP2",
     "TIP3"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 13,
    "branch": "claude/final-build-tprep5",
    "priority": 4
   },
@@ -61,8 +64,7 @@
    "part": 50,
    "name": "Checklists filled in and photographed without a connection: commands and files in the device's queue, for every module (B: 02.05, 06.01)",
    "needs": [
-    "TPREP1",
-    "T21C"
+    "TPREP1"
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tprep6",

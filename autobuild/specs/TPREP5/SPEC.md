@@ -1,6 +1,6 @@
 # Spec of track TPREP5: transport orders
 
-Part 50 (`docs/design/part-50.md`, sections 4, 5.2, 5.3, 6.1, 6.5, 8 and 13). A transport of one or several units is ordered, by hand or through a carrier's system, and its booking number, dates and cost are on each unit (build report 06.05).
+Part 50 (`docs/design/part-50.md`, sections 4, 5.2, 5.3, 6.1, 6.5, 8 and 13) and part 48 (`docs/design/part-48.md`, 10.2). A transport of one or several units is ordered, by hand or through a carrier's system, and its booking number, dates and cost are on each unit (build report 06.05).
 
 Step ids are `TPREP5S01` and so on; requirement ids `Q50.<n>`. Migrations 5040 to 5049. Feature keys `transports.core`, `transports.booking`, off. Branch `claude/final-build-tprep5`.
 Needs: TPREP2 and TIP3 in `main`. Read besides this page `CLAUDE.md`, the named sections of the design (they hold the exact names) and the files a step names.
@@ -8,17 +8,19 @@ Needs: TPREP2 and TIP3 in `main`. Read besides this page `CLAUDE.md`, the named 
 ## Where the track starts
 
 - Suppliers: a company's own keys in `packages/server/src/connectors/{store,secret-box,registry}.ts`; every request outside through `egress().request(req, policy)`; stand-ins by `FAKE_EGRESS_DIR`. The pattern for "source, stand-in or off" is `adapters/einvoice.ts`.
-- TIP3 (assumed, A48-54-5): `addUnitCost(c, { unitId, kind, amount, legalEntityId, date, source, key })`; the same `key` twice changes nothing. TIP2 (A48-50-4): `moveUnitToBranch`.
+- TIP3 (part 48, 10.2): `addUnitCost(c, { unitId, kind, amount: Money, legalEntityId, date, holdingId?, source, key })`, the same `key` twice changes nothing; `reverseUnitCost(c, { costId, key })` takes the whole entry back; `unitCostEntries` (member `reversed`), `unitHoldings`, both with `unitsJobCtx`; `lockUnits`. TIP2: `moveUnitToBranch(c, { unitId, orgUnitId, at, source })`, the field `received_on`.
+- A48-50-6 (design 5.2) is asked for; S08 and S09 begin by reading what part 48 made of it.
 - TPREP2: `finishStep`, steps with `finishedBy: 'transport'`, `ports.ts`.
 
 ## Rules that hold for every step
 
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; times in UTC; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`. Conditions are JSON.
-- Order inside every procedure: feature on; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
+- Order inside every procedure: feature on and not stopped; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) with what happens after a restore (design section 4), in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. Migrations are additive and use this track's numbers only.
 - Every procedure names its feature key, has a K1 case (`tenant procedure <path>:`), a K2 case for each right it checks, and a row with its class (design 6.1) in `packages/server/src/assistant/rules/transports.ts` if part 46 is in `main`; else the row waits in the branch notes and the closing step says so.
-- Neighbours (parts 48, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-ins keep the neighbour's promises. Neutral words in code; words of one trade only in a pack. Built-in text from the catalog, labels are language maps, logical directions, colours from tokens.
-- A screen is built from the mock-up in `autobuild/designs/vanyre/` that design section 8 names, with loading, empty, error and no-right states, at 360 points and on a desk, in both text directions, and has a case in `pnpm test:a11y`.
+- Neighbours (parts 48, 49, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-in keeps the neighbour's promises. **Nothing of part 48 is made here**: no state, event, table or function of a unit, no pack, no layer format. A unit is written only in a job of ours, in the order of locks of design 5.2.
+- Neutral words in code, checked by `neutral-words` once TIP1 is in `main`; words of one trade only in a pack. Built-in text from the catalog, "unit" as `$t(words:unit.one)` once TIP11 is in `main` and as the neutral word before; labels are language maps; logical directions; colours from tokens.
+- **A screen is built with its feature**, as design section 8 describes it: the parts, every state (loading, empty, error, locked, no right), `can` from the server, from 360 points and on a desk, both text directions, keyboard and screen reader, texts in the catalog, a case in `pnpm test:a11y`. One browser file per screen as named there, one flow in it; the track adds at most 60 seconds of browser time; the other states are component tests. No line goes into `autobuild/UI_DEFERRED.md`.
 - Events and logs carry ids and states, never text, names, prices or tokens. A job may be killed at any point and may run twice.
 - A missing variable switches the feature off and says so; it never stops an app. Lists that several tracks add to get one line, in the order of the key.
 - Gate of a build step: its own tests and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the report carries `Verify: exit 0`. Closing: `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, the KPIs below, K1, K2 and, with a migration, K4, with the current `main` merged in.
@@ -27,20 +29,22 @@ Needs: TPREP2 and TIP3 in `main`. Read besides this page `CLAUDE.md`, the named 
 
 - **Q50.501 Tables.** Migrations 5040 to 5043 as design section 4.
 - **Q50.502 Places.** `transports.places.*`: name, address, contact, branch; 2,000 per company. An order keeps its own copy of address and contact from the moment it is booked.
-- **Q50.503 The order.** `transports.save`: from, to, wanted days, 1 to 20 subjects, note; the person may change every subject and is a booker (setting `transports.bookers`; empty: holders of `customize`). Pure state machine in `packages/preparation/src/transport.ts`; `transports.record` moves it by hand with booking number, price, collected, delivered.
+- **Q50.503 The order.** `transports.save`: from, to, wanted days, 1 to 20 subjects, note; the person may change every subject and is a booker (setting `transports.bookers`; empty: holders of `customize`). Pure state machine in `packages/preparation/src/transport.ts`; `transports.record` moves it by hand with booking number, price, which units bear the cost, collected, delivered. Money is `{ amount, currency }`, as part 48 writes it.
 - **Q50.504 Who sees it.** `transports.get` when the person may read at least one subject; the others appear as "and 2 more"; the price only for bookers. The list and the block follow the same rule.
 - **Q50.505 The carrier's interface.** `carriers/types.ts` and `registry.ts` as design 6.5; fixed hosts per carrier; answers read by a schema; no address in an answer is ever called. Stand-in `example` with faults: silent, slow, double, wrong order, price changed.
 - **Q50.506 Quote and book.** `transports.quote` (nothing is stored but the choice), `transports.book({ id, quoteId, highestPrice, commandId })`: state `asked`, `reference` fixed, job `transports.book`. The job: `find`, then `book`, then `booked`. No answer: `unclear`, looked up after 1, 5, 15 and 60 minutes, then a person decides ("it was booked, number …" or "it was not").
 - **Q50.507 Following.** Job `transports.follow` every 30 minutes, at most 60 days, plans itself in the change it writes; an event counts once.
 - **Q50.508 Cancelling.** By hand: a state. Through the carrier: `cancel`, its fee stays as cost.
-- **Q50.509 Cost on the unit.** Shares as design 6.5 through `addUnitCost`, `kind: 'outside'`; a changed price books the difference; a subject that is no unit gets no cost, the order still shows it.
-- **Q50.510 Arrival.** `finishStep` with source `transport_order` and the order's id; `moveUnitToBranch` when the place has a branch; both in the job `transports.arrived`, each once.
-- **Q50.511 Screens.** Block `transport_list`, the order, places (design section 8).
+- **Q50.509 Cost on the unit.** Job `transports.cost`, exactly as design 6.5: kind `transport`, on the open own or consigned holding, one entry per unit that stands; another amount: `reverseUnitCost`, then a new entry in the next round; taken back by somebody else: `taken_over`, never booked again; a customer's or stored unit, or a subject that is no unit, gets no cost and the order still shows its share.
+- **Q50.510 Arrival.** Job `transports.arrived`, exactly as design 6.5: `finishStep` with source `{ typeId: 'transport_order', id }` in one change; `moveUnitToBranch` in the next, when the place has a branch; a unit that was never received (`received_on` empty) is not taken in: `transport.attention` to who made the order and who is responsible for the card, with the way to part 48's drawer.
+- **Q50.511 Screens.** Design 8.2, screens 10 to 13: `transport_list` as a panel for `unit` with order 34 and in its form for a page, the order, the page *Transports* of the module's layer (`preparation_transports`, key `transports.core` in `features`, table `transport_orders` in `tables`; A48-50-8), `/settings/transports`. `can` from `transports/can.ts`.
 
 ## Questions answered
 
-- **Q50.512 What if the price is in another currency than the unit's costs?** `addUnitCost` takes the amount with its currency and the date; TIP3 converts. Nothing is converted here.
-- **Q50.513 The carrier's bill?** An ordinary supplier's bill (T17I). The booking number is what connects them; nothing is paid here.
+- **Q50.512 What if the price is in another currency than the unit's costs?** `addUnitCost` takes the amount with its currency and the date; part 48 converts and keeps the rate. Nothing is converted here.
+- **Q50.513 The carrier's bill?** An ordinary supplier's bill (T17I, on the unit by part 49's TBUY5). Its preview shows our cost and can take its place (A49-2); then our entry is `taken_over`. Until part 49 does that, the order warns when another transport cost stands. Nothing is paid here.
+- **Q50.517 Who pays when the customer pays for the transport?** Nobody ticks "Cost on the unit"; the amount goes on a work order or an invoice.
+- **Q50.518 A unit bought but not here yet is collected at the seller's.** It is own already (part 48: `orderUnit`), so the cost goes on its holding; when it is delivered somebody takes it in.
 - **Q50.514 A unit is sold while on the road.** The order stays; its cost goes to the unit with its date.
 - **Q50.515 Does a carrier call us?** Not in this version (design section 19).
 - **Q50.516 Whose contract with the carrier?** The company's own keys, as with other connections. A contract of the owner's company for all is question C50-3.
@@ -49,7 +53,7 @@ Needs: TPREP2 and TIP3 in `main`. Read besides this page `CLAUDE.md`, the named 
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KPREP10 | 500 orders with silent, slow, double and wrong answers, killed at every step: 0 double bookings, 0 double or missing costs, 0 bookings above the confirmed price | `node tools/kpi/preparation.mjs --only KPREP10 --gate` |
+| KPREP10 | 500 orders with silent, slow, double and wrong answers, killed at every step: 0 double bookings, 0 double or missing costs (one entry of the right amount stands, also after price changes and after another module took one back), 0 bookings above the confirmed price | `node tools/kpi/preparation.mjs --only KPREP10 --gate` |
 | K1, K2 | pass, with the cases this track adds; the time of K1 before and after is written into the report | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 | K4 | 0 requests failed during the upgrade | `pnpm kpi:k4 --gate` |
 
@@ -75,7 +79,7 @@ A real carrier (after the contract: one file, one step), planning routes, paying
 
 ## Early starts
 
-S01 to S06 without TPREP2 and TIP3: orders by hand, the interface and the stand-in name subjects, not units. S07 and S08 need `addUnitCost`, `finishStep` and `moveUnitToBranch`.
+S01 to S07 and S10 before TIP8, TIP3 and TPREP2: orders by hand, the interface, the stand-in and following name subjects, not units. S08 needs `addUnitCost`, S09 `finishStep` and `moveUnitToBranch`, S11 the layer (TPREP2S16).
 
 ## Step outline
 
@@ -85,25 +89,28 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | --- | --- | --- | --- | --- | --- | --- |
 | TPREP5S01 | The states, pure; tables | `transport.ts`, 5040 to 5043 | every move of a state; K1 for four tables | opus, high | opus, high | Q50.501, Q50.503 |
 | TPREP5S02 | Places | `transports.places.*` | archived place in an order; copy at booking | sonnet, medium | opus, high | Q50.502 |
-| TPREP5S03 | Orders by hand | `.save`, `.record`, `.cancel`, `.get`, `.list`, `.on` | no right on one of three units; two at once | opus, high | opus, high | Q50.503, Q50.504 |
+| TPREP5S03 | Orders by hand | `.save`, `.record`, `.cancel`, `.get`, `.list`, `.on`, `can.ts` | no right on one of three units; two at once | opus, high | opus, high | Q50.503, Q50.504 |
 | TPREP5S04 | Who sees the price | setting `transports.bookers`, answers without price | price in no answer, event or error for others | opus, high | opus, high | Q50.504 |
 | TPREP5S05 | The carrier's interface | `carriers/`, stand-in `example`, connection | wrong host refused; address in an answer not called; no keys | opus, high | opus, high | Q50.505 |
 | TPREP5S06 | Quote and book | `.quote`, `.book`, job `transports.book` | killed at every point; silent; price higher; `unclear` never books again | opus, high | opus, high | Q50.506 |
-| TPREP5S07 | Following and cost | job `transports.follow`, shares, cancelling | event twice; price changed twice; remainder of a division; fee | opus, high | opus, high | Q50.507 to Q50.509 |
-| TPREP5S08 | Arrival | job `transports.arrived` | twice; no step; place without a branch | opus, high | opus, high | Q50.510 |
-| TPREP5S09 | Screens | `transport_list`, order, places | browser test: by hand and through the stand-in | opus, high | opus, high | Q50.511 |
-| TPREP5S10 | Measuring, acceptance and documents | KPREP10; the acceptance; ARCHITECTURE, HOWTO "how to add a carrier"; the "ready" message with its Deploy line | the KPI finds a planted double booking | opus, high | opus, high | all |
-| TPREP5S11 | Independent review of the track | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | opus, high | all |
+| TPREP5S07 | Following and cancelling | job `transports.follow`, cancelling, the fee | event twice; 60 days over; cancelled while it follows | opus, high | opus, high | Q50.507, Q50.508 |
+| TPREP5S08 | Cost on the unit | job `transports.cost` | price changed twice; killed between taking back and booking; taken over by a bill; the rest of a division; a customer's unit; sold and bought again; locks against a change that holds two of the units | opus, high | fable, high | Q50.509 |
+| TPREP5S09 | Arrival | job `transports.arrived`, notice `transport.attention` | twice; no step; place without a branch; a unit that was never taken in | opus, high | opus, high | Q50.510 |
+| TPREP5S10 | Screen: a transport, and those of a unit | `transport_list` as panel, the order, hook `useTransports` | `e2e/transports.spec.ts`: by hand, then through the stand-in; component tests: unclear, price changed, no booker, one unit hidden, phone | opus, high | opus, high | Q50.511 (screens 10, 11) |
+| TPREP5S11 | Screens: the page and the settings | page `preparation_transports`, `/settings/transports` | empty, filters, archived place, no carrier connected, phone | opus, high | opus, high | Q50.511 (screens 12, 13) |
+| TPREP5S12 | Measuring, acceptance and documents | KPREP10; the acceptance; ARCHITECTURE, HOWTO "how to add a carrier"; the "ready" message with its Deploy line | the KPI finds a planted double booking and a planted double cost | opus, high | opus, high | all |
+| TPREP5S13 | Independent review of the track | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | opus, high | all |
 
 ## Acceptance of the track
 
 1. An order for two units through the stand-in puts its booking number and each share of the cost on both units (06.05).
 2. Saved addresses, contacts, collection and delivery dates and costs are kept and used again (06.05).
 3. Without any carrier the same is possible by hand.
-4. When the unit arrives, its step is finished once and it stands at the new branch.
-5. A carrier that does not answer never causes a second booking.
-6. All KPIs of this page pass; `pnpm verify` exits 0.
+4. When the unit arrives, its step is finished once and it stands at the new branch; one that was never here is taken in by a person, not by the transport.
+5. A changed price leaves one cost of the right amount on each unit, with the old one taken back in its history.
+6. A carrier that does not answer never causes a second booking.
+7. All KPIs of this page pass; `pnpm verify` exits 0.
 
 ## Deploy
 
-Deploy: migrations 5040 to 5043 run; no variable is needed; nothing changes until `transports.core` is on, and `transports.booking` stays off until a carrier's contract exists.
+Deploy: migrations 5040 to 5043 run; the module `preparation` gets a new version with the page *Transports*, which companies get with the next upgrade; no variable is needed; nothing changes until `transports.core` is on, and `transports.booking` stays off until a carrier's contract exists.

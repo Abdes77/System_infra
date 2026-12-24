@@ -13,11 +13,12 @@ Needs: TPREP2 and TPREP4 in `main`. Read besides this page `CLAUDE.md`, the name
 ## Rules that hold for every step
 
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; times in UTC; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`. Conditions are JSON.
-- Order inside every procedure: feature on; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
+- Order inside every procedure: feature on and not stopped; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) with what happens after a restore (design section 4), in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. Migrations are additive and use this track's numbers only.
 - Every procedure names its feature key, has a K1 case (`tenant procedure <path>:`), a K2 case for each right it checks, and a row with its class (design 6.1) in `packages/server/src/assistant/rules/processes.ts` if part 46 is in `main`; else the row waits in the branch notes and the closing step says so.
-- Neighbours (parts 48, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-ins keep the neighbour's promises. Neutral words in code; words of one trade only in a pack. Built-in text from the catalog, labels are language maps, logical directions, colours from tokens.
-- A screen is built from the mock-up in `autobuild/designs/vanyre/` that design section 8 names, with loading, empty, error and no-right states, at 360 points and on a desk, in both text directions, and has a case in `pnpm test:a11y`.
+- Neighbours (parts 48, 49, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-in keeps the neighbour's promises. **Nothing of part 48 is made here**: no state, event, table or function of a unit, no pack, no layer format. A unit is written only in a job of ours, in the order of locks of design 5.2.
+- Neutral words in code, checked by `neutral-words` once TIP1 is in `main`; words of one trade only in a pack. Built-in text from the catalog, "unit" as `$t(words:unit.one)` once TIP11 is in `main` and as the neutral word before; labels are language maps; logical directions; colours from tokens.
+- **A screen is built with its feature**, as design section 8 describes it: the parts, every state (loading, empty, error, locked, no right), `can` from the server, from 360 points and on a desk, both text directions, keyboard and screen reader, texts in the catalog, a case in `pnpm test:a11y`. One browser file per screen as named there, one flow in it; the track adds at most 60 seconds of browser time; the other states are component tests. No line goes into `autobuild/UI_DEFERRED.md`.
 - Events and logs carry ids and states, never text, names, prices or tokens. A job may be killed at any point and may run twice.
 - **This track opens a company's data to outsiders.** The last step is a review on the stronger model.
 - A missing variable switches the feature off and says so; it never stops an app. Lists that several tracks add to get one line, in the order of the key.
@@ -26,7 +27,7 @@ Needs: TPREP2 and TPREP4 in `main`. Read besides this page `CLAUDE.md`, the name
 ## Requirements
 
 - **Q50.701 Tables.** Migrations 5060 and 5061. A task is the subject of the link (`partner_task`), with 1 to 50 steps of at most 20 units, all of one company, fixed when it is made.
-- **Q50.702 Giving work out.** `processes.partners.create({ stepIds, partnerName, partnerEmail, language, days, fieldIds, message, commandId })`: change on every unit; `fieldIds` at most 5, only fields the maker may read, never of type person, money, file or relation; the step's owner stays. Days 1 to 90, default 30.
+- **Q50.702 Giving work out.** `processes.partners.create({ stepIds, partnerName, partnerEmail, language, days, fieldIds, message, commandId })`: change on every unit; `fieldIds` at most 5, only fields the maker may read, never of type person, money, file or relation, never one with the tag `personal` or `unit_cost`, and never `holding`, `holder_person` or `holder_company` of a unit; the step's owner stays. Days 1 to 90, default 30.
 - **Q50.703 What the partner sees.** The action `process.partner`: the company's name, the message, per unit its title and the chosen fields, per step label, help, state, photos the partner sent, and the checklist if the step has one and the setting `partnerFillsChecklists` is on (off by default). In that checklist only the answers and photos given through this link are shown, never those of staff; a different answer of staff to the same item is kept beside it (design 6.2) without telling the partner. Units and fields are read with the maker's present rights: a unit or field the maker may no longer read is left out. Other steps, stages, owners, notes, prices and other partners never appear.
 - **Q50.704 What the partner does.** A union: `confirm`, `add_files { stepId, fileIds, note }`, `save_checklist { stepId, answers, photos }`, `finish { stepId, note }`. A step outside the task is `refused`. `finish` goes through `applyStep` with the link's command as source, with the same demands (checklist, photos, approver) as for staff.
 - **Q50.705 Several units.** Each is finished alone; "all of them" on the page is several commands.
@@ -34,10 +35,12 @@ Needs: TPREP2 and TPREP4 in `main`. Read besides this page `CLAUDE.md`, the name
 - **Q50.707 The link in an e-mail.** The address must exist when the e-mail is written and is stored nowhere: `partners.send` makes the link and sends in one run; if it is killed between, the next run makes a new link that ends the first (`replaces`). So two e-mails can arrive, and only the last link works.
 - **Q50.708 Renew, end, close.** `.renew` makes a new link and ends the old; `.end` ends it. A task closes by itself, and its link with it, when all its steps are finished or the card is closed or cancelled; a step that is reopened within the link's time can be done again.
 - **Q50.709 Staff see.** On the card: partner, sent, confirmed, done, "by link"; a late partner step is late work like any other.
-- **Q50.710 Screens.** "Give to a partner" on the card, also from the board for several cards; the partner's page (design section 8).
+- **Q50.710 Screens.** Design 8.2, screens 15 and 16: "Give to a partner" on the card, also from the board for ticked cards; the partner's page.
+- **Q50.716 The person at the partner must be forgotten.** `erasePreparationPerson(c, { email })` empties name and address of tasks and of contacts at places (design section 4).
 
 ## Questions answered
 
+- **Q50.717 The unit leaves while the partner still works.** Its card ends (Q50.213), the task closes and the link says "This link has ended" for that unit; other units of the task go on.
 - **Q50.711 May the partner see the other partner's work on the same unit?** No.
 - **Q50.712 Can a partner choose another day?** They write it in a note; the owner changes the plan.
 - **Q50.713 Two people of the partner use the link at once.** Both can; a step is finished once.
@@ -75,7 +78,7 @@ Accounts for partners, chat, prices and bills of partners, their calendars.
 
 ## Early starts
 
-S01 when the tables of TPREP2 are in the lane, S02 when TPREP4 S01 and S02 are: both are server code without an open door. The rest waits for both tracks in `main`.
+S01 when the tables of TPREP2 are in the lane, S02 when TPREP4 S01 and S02 are: both are server code without an open door, and need no unit and no TIP8. The rest waits for both tracks in `main`.
 
 ## Step outline
 
@@ -83,13 +86,13 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TPREP7S01 | Tables and making a task | 5060, 5061, `.create`, `.list` | no right on one unit of three; a hidden field; 51 steps | opus, high | fable, high | Q50.701, Q50.702 |
-| TPREP7S02 | What the partner sees | action `process.partner`, `view` | maker loses a field, a unit, the membership; strict output | opus, high | fable, high | Q50.703, Q50.711 |
+| TPREP7S01 | Tables and making a task | 5060, 5061, `.create`, `.list`, `erasePreparationPerson` | no right on one unit of three; a hidden field; a field that may not be shown; 51 steps | opus, high | fable, high | Q50.701, Q50.702, Q50.716 |
+| TPREP7S02 | What the partner sees | action `process.partner`, `view`, `title` | maker loses a field, a unit, the membership; strict output | opus, high | fable, high | Q50.703, Q50.711 |
 | TPREP7S03 | What the partner does | `run`, all four kinds | step outside the task; finish twice at once; approver; missing photo | opus, high | fable, high | Q50.704, Q50.705, Q50.713 |
 | TPREP7S04 | Sending | job `partners.send`, e-mail in the catalog | killed between link and mail; blocked address; 21st mail; an address in the message | opus, high | opus, high | Q50.706, Q50.707 |
-| TPREP7S05 | Renew, end, close | `.renew`, `.end`, closing | card cancelled while the partner uploads; step reopened | opus, high | opus, high | Q50.708 |
-| TPREP7S06 | Screen for staff | "Give to a partner", states on the card | browser test for one and for three units | opus, high | opus, high | Q50.709, Q50.710 |
-| TPREP7S07 | The partner's page | view `partner` | browser test on a phone's size: confirm, photo, finish; right-to-left | opus, high | opus, high | Q50.710 |
+| TPREP7S05 | Renew, end, close | `.renew`, `.end`, closing | card cancelled while the partner uploads; the unit leaves; step reopened | opus, high | opus, high | Q50.708, Q50.717 |
+| TPREP7S06 | Screen: give to a partner | the sheet, states on the card and the board | `e2e/partners-staff.spec.ts`: one unit and three; component tests: every refusal, preview of the fields, phone | opus, high | opus, high | Q50.709, Q50.710 (screen 15) |
+| TPREP7S07 | Screen: the partner's page | view `partner` | `e2e/partners-link.spec.ts` on a phone's size: confirm, photo, finish; component tests: one of three refused, waits for approval, right-to-left | opus, high | opus, high | Q50.710 (screen 16) |
 | TPREP7S08 | Measuring, acceptance and documents | KPREP8 with this action, KPREP3 with partners; the acceptance; THREAT_MODEL; the "ready" message with its Deploy line | the attack program finds a planted unit of someone else | opus, high | opus, high | all |
 | TPREP7S09 | Independent review on the stronger model | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
 
