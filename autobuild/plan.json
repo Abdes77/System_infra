@@ -925,6 +925,80 @@
       }
     },
     {
+      "id": "TPO9S09c",
+      "title": "Findings of the first wire track",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "It hardens the contract four wire tracks rely on, across the check, the pretended networks and the samples; an easy wrong way (fitting one judge to the other) is caught by no command.",
+      "depends_on": [
+        "TPO9S09b"
+      ],
+      "covers": [
+        "Q58.905",
+        "Q58.908"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate --seed 7",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs plants",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/posts.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "TPO9S10",
       "title": "Acceptance",
       "milestone": "M5",
@@ -938,7 +1012,8 @@
         "TPO9S07",
         "TPO9S08b",
         "TPO9S09",
-        "TPO9S09b"
+        "TPO9S09b",
+        "TPO9S09c"
       ],
       "covers": [
         "Q58.901",
