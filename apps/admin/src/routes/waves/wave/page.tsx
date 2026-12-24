@@ -1,6 +1,6 @@
 // `/upgrades/waves/$rolloutId?state=&wave=`: one upgrade in waves with its report (QU19.4). Needs
 // `upgrades.run`; the template's name also needs `templates.read`. This file holds the queries and
-// the address; `wave-view.tsx` draws what it is handed. The page changes nothing.
+// the address; `wave-view.tsx` draws what it is handed. The actions stand in `../control`.
 import type { RolloutDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -120,7 +120,14 @@ function Report({
       // `VALIDATION` is the answer to an address whose id is none.
       notFound={code === 'NOT_FOUND' || code === 'VALIDATION'}
       noTemplates={noTemplates}
-      control={(shown) => <WaveControl rollout={shown} />}
+      control={(shown) => (
+        <WaveControl
+          rollout={shown}
+          template={template}
+          readAt={detail.dataUpdatedAt}
+          stale={detail.isRefetchError}
+        />
+      )}
       targets={{
         filter: search,
         states: TARGET_STATES,

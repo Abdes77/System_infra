@@ -38,7 +38,15 @@ export function ConfirmCare({
   subject: ReactNode;
   names?: readonly string[] | undefined;
   more?: number | undefined;
-  reason?: { label: string; min: number; max: number } | undefined;
+  /** `refuse` says why a text within the bounds may not be given, or nothing. */
+  reason?:
+    | {
+        label: string;
+        min: number;
+        max: number;
+        refuse?: (why: string) => string | undefined;
+      }
+    | undefined;
   children?: ReactNode;
   confirm: string;
   cancel?: string | undefined;
@@ -71,6 +79,7 @@ export function ConfirmCare({
   const why = typed.trim();
   const tooShort = reason !== undefined && why.length < reason.min;
   const tooLong = reason !== undefined && why.length > reason.max;
+  const refused = reason?.refuse?.(why);
   const others = more + Math.max(0, names.length - NAMED);
   return (
     <ConfirmDialog
@@ -82,7 +91,7 @@ export function ConfirmCare({
       busy={busy}
       problem={problem}
       destructive={destructive}
-      confirmDisabled={confirmDisabled || tooShort || tooLong}
+      confirmDisabled={confirmDisabled || tooShort || tooLong || refused !== undefined}
       onClose={onClose}
       onConfirm={() => {
         // A question that was answered stays drawn while it fades out: `open` holds a click there.
@@ -119,7 +128,7 @@ export function ConfirmCare({
               ? t('pageParts.issue.too_long')
               : tooShort && why !== ''
                 ? t('care.tooShort', { count: reason.min })
-                : undefined
+                : refused
           }
         >
           {(control) => (

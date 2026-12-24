@@ -24,15 +24,18 @@ export const rolloutsQuery = (state: RolloutEntry['state'] | null) =>
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
-/** While the server plans, its page reads again this often (not in a hidden window). */
-export const PLANNING_POLL_MS = 5_000;
+/** While an upgrade is open, its page reads it again this often (not in a hidden window). */
+export const OPEN_POLL_MS = 5_000;
+/** The states in which an upgrade can still change by itself or by somebody's action. */
+const OPEN_STATES: readonly RolloutEntry['state'][] = ['planning', 'ready', 'running', 'paused'];
 export const TARGETS_PAGE = 50;
 
 export const waveQuery = (rolloutId: string) =>
   queryOptions({
     queryKey: [...ROLLOUTS_KEY, 'one', rolloutId],
     queryFn: () => api.rollouts.get({ rolloutId }),
-    refetchInterval: (query) => (query.state.data?.state === 'planning' ? PLANNING_POLL_MS : false),
+    refetchInterval: ({ state: { data } }) =>
+      data && OPEN_STATES.includes(data.state) ? OPEN_POLL_MS : false,
   });
 
 export const waveTargetsKey = (rolloutId: string) => [...ROLLOUTS_KEY, 'targets', rolloutId];
@@ -55,12 +58,12 @@ export const waveTargetsQuery = (
         limit: TARGETS_PAGE,
       }),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    refetchInterval: planning ? PLANNING_POLL_MS : false,
+    refetchInterval: planning ? OPEN_POLL_MS : false,
   });
 
 /** The open upgrade in waves of a template; null when none is found. */
 export async function findOpenRollout(templateId: string): Promise<RolloutEntry | null> {
-  for (const state of ['planning', 'ready', 'running', 'paused'] as const) {
+  for (const state of OPEN_STATES) {
     let cursor: string | null = null;
     for (let read = 0; read < LOOK_PAGES; read += 1) {
       const page: Awaited<ReturnType<typeof api.rollouts.list>> = await api.rollouts.list({

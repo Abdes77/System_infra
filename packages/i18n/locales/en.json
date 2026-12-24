@@ -2907,6 +2907,151 @@
         "portal_role_grant": "A role for people of the customer portal gives a right it may not give.",
         "audience_changed": "Who may hold a published role may not change."
       }
+    },
+    "wavesRun": {
+      "progress": "Progress of the upgrade",
+      "action": {
+        "start": "Start",
+        "pause": "Pause",
+        "resume": "Go on",
+        "cancel": "Cancel the upgrade"
+      },
+      "ask": {
+        "keep": "Leave it as it is",
+        "start": {
+          "title": "Start this upgrade?",
+          "confirm": "Start the waves",
+          "touches_one": "{{count}} customer gets this version.",
+          "touches_other": "{{count}} customers get this version, wave by wave.",
+          "text": "After each wave the server watches and checks before it goes on. You can pause at any time."
+        },
+        "pause": {
+          "title": "Pause this upgrade?",
+          "confirm": "Pause the waves",
+          "touches_one": "{{count}} customer still to be upgraded waits.",
+          "touches_other": "{{count}} customers still to be upgraded wait.",
+          "text": "Customers who are being upgraded at this moment are finished first. Nobody loses the new version.",
+          "reason": "Why do you pause?",
+          "reserved": "This word is the server's own. Write the reason in other words."
+        },
+        "resume": {
+          "title": "Go on with this upgrade?",
+          "confirm": "Go on with the waves",
+          "touches_one": "{{count}} customer is still to be upgraded.",
+          "touches_other": "{{count}} customers are still to be upgraded.",
+          "accepts": "{{wave}}: the check found this: {{found}}. Going on accepts it, and this wave is not checked again.",
+          "text": "Customers who failed are not tried again."
+        },
+        "cancel": {
+          "title": "Cancel this upgrade?",
+          "confirm": "Cancel the upgrade",
+          "touches_one": "{{count}} customer still to be upgraded stays on the old version.",
+          "touches_other": "{{count}} customers still to be upgraded stay on their old version.",
+          "text": "Customers already upgraded keep the new version until it is taken back. A cancelled upgrade cannot go on."
+        },
+        "takeBack": {
+          "title": "Take this upgrade back?",
+          "confirm": "Take back",
+          "touches_one": "{{count}} customer goes back to the version before this upgrade.",
+          "touches_other": "{{count}} customers go back to the version before this upgrade.",
+          "text": "Each gets back the configuration from before the upgrade. Records are not changed. Who has changed the configuration since then is refused and stays as it is."
+        }
+      },
+      "said": {
+        "start": "{{name}} is started.",
+        "pause": "{{name}} is paused.",
+        "resume": "{{name}} goes on.",
+        "cancel": "{{name}} is cancelled."
+      },
+      "issue": {
+        "not_ready": "Not started: the upgrade is no longer waiting for its start. Somebody else was faster. The newest state is shown.",
+        "not_running": "Not paused: the upgrade is no longer running. The newest state is shown.",
+        "not_paused": "Not continued: the upgrade is no longer paused. Somebody else was faster. The newest state is shown.",
+        "not_open": "Not cancelled: the upgrade has already ended. The newest state is shown.",
+        "unknown": "The server did not confirm this. Look at the state before you try again.",
+        "forbidden": "Nothing was changed: your role may not do this.",
+        "not_found": "Nothing was changed: this upgrade no longer exists."
+      },
+      "found": {
+        "wave_failures": "more customers failed than allowed",
+        "job_failures": "background jobs of an upgraded customer failed",
+        "errors": "an upgraded customer had too many new errors"
+      },
+      "started": "Started.",
+      "wave": {
+        "watched": {
+          "running": "Watched until {{time}}. Then the server checks this wave.",
+          "paused": "Watched until {{time}}. The server checks this wave after the waves go on."
+        },
+        "notChecked": "Not checked: the upgrade was cancelled first.",
+        "checkFine": "The check found nothing.",
+        "checkStopped": "The check stopped the waves: {{found}}.",
+        "checkFound": "The check found this: {{found}}.",
+        "wentOn": "Went on although the check failed: {{found}}."
+      },
+      "status": {
+        "planning": "The server is looking at the customers.",
+        "ready": "Waits for its start. Nothing changes at a customer before that.",
+        "running": "{{wave}} is being upgraded.",
+        "watching": "{{wave}} is upgraded and watched until {{time}}.",
+        "finishing": "{{wave}} is upgraded. The server ends this wave.",
+        "stopped": "{{wave}}: the check stopped the waves: {{found}}. Go on, or cancel.",
+        "paused": "Paused by staff.",
+        "pausedWhy": "Paused by staff: {{reason}}",
+        "done": "Every wave is done. Customers who have the version: {{applied}}, failed: {{failed}}.",
+        "cancelled": "Cancelled.",
+        "cancelledAt": "Cancelled at {{time}}.",
+        "empty": "There was nothing to upgrade, so no wave was made."
+      },
+      "ticks": "The server works in steps, about 30 seconds apart. This page reads its state every 5 seconds.",
+      "underWay_one": "{{count}} customer was being upgraded when the upgrade was cancelled and is finished first.",
+      "underWay_other": "{{count}} customers were being upgraded when the upgrade was cancelled and are finished first.",
+      "readAgain": "Read again",
+      "takenBack_one": "Taken back from {{count}} customer. The waves above count only customers who still have the version.",
+      "takenBack_other": "Taken back from {{count}} customers. The waves above count only customers who still have the version.",
+      "takeBack": {
+        "title": "Take back",
+        "intro_one": "{{count}} customer has this version from this upgrade.",
+        "intro_other": "{{count}} customers have this version from this upgrade.",
+        "whom": "From whom",
+        "from": {
+          "all": "Everybody who has it",
+          "wave": "One wave",
+          "chosen": "Chosen customers"
+        },
+        "pickWave": "Choose a wave",
+        "customers": "Customers who have it",
+        "more": "Load more customers",
+        "chosen_one": "{{count}} customer chosen",
+        "chosen_other": "{{count}} customers chosen",
+        "ask": "Take back..."
+      },
+      "taking": {
+        "title": "Taking back",
+        "ended": "Result of taking back",
+        "reading": "Reading which customers have the version...",
+        "done": "Asked for: {{done}} of {{total}} customers",
+        "sums": "Taken back: {{back}}, refused: {{refused}}",
+        "others_one": "{{count}} customer no longer had the version when it was asked for.",
+        "others_other": "{{count}} customers no longer had the version when they were asked for.",
+        "waits": "The upgrade is busy with something else. The same request is sent again every {{seconds}} seconds, {{times}} times at most.",
+        "stay": "Keep this page open. Closing it stops after the request under way.",
+        "stop": "Stop after this request",
+        "left_one": "Not asked for, or without an answer: {{count}} customer. It can be taken back later.",
+        "left_other": "Not asked for, or without an answer: {{count}} customers. They can be taken back later.",
+        "refusedList": "Refused customers",
+        "end": {
+          "busy": "Stopped: the upgrade was still busy with something else. Wait two minutes and try again.",
+          "running": "Stopped: the waves are running again. Pause them first.",
+          "unread": "The customers could not be read. Nothing was taken back. Try again.",
+          "failed": "Stopped: a request had no proper answer. Its customers may have been taken back; the counts on this page are read again.",
+          "stopped": "Stopped, as you asked."
+        }
+      },
+      "refused": {
+        "not_upgraded": "The configuration was changed since this upgrade, or was already taken back",
+        "workflow_issues": "Going back would give the workflows issues"
+      }
     }
   },
   "emails": {

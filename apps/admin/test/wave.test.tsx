@@ -116,6 +116,8 @@ async function visit(answers: Answers = {}, permissions = OWNER, address = '/upg
   return { ...page, staff };
 }
 
+/** The page's own word for an old answer; the progress by phase has a line of that name too. */
+const STALE = '[data-slot="stale"][role="alert"]';
 const text = () => document.body.textContent ?? '';
 const one = (selector: string) => document.querySelector(selector)?.textContent ?? '';
 const row = (id: string) => one(`[data-target="${id}"]`);
@@ -177,15 +179,18 @@ describe('the report of one upgrade in waves', () => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     await act(async () => window.dispatchEvent(new Event('visibilitychange')));
 
-    // Planning ends: the customers are read once more for their waves, and then nothing polls.
+    // Planning ends: the customers are read once more for their waves, and then no longer by the
+    // clock. The upgrade itself is read as long as it is open (S06).
     staff.answers['rollouts.get'] = detailOf();
     staff.answers['rollouts.targets'] = listOf([targetOf(1, { wave: 1 })]);
     await later(5_000);
     await until(() => expect(row('t-1')).toContain(tx('waves.waveN', { wave: 1 })));
     expect(document.querySelector('[data-slot="planning"]')).toBeNull();
-    const after = [staff.count('rollouts.get'), staff.count('rollouts.targets')];
+    const customers = staff.count('rollouts.targets');
+    const upgrade = staff.count('rollouts.get');
     await later(30_000);
-    expect([staff.count('rollouts.get'), staff.count('rollouts.targets')]).toEqual(after);
+    expect(staff.count('rollouts.targets')).toBe(customers);
+    expect(staff.count('rollouts.get')).toBeGreaterThan(upgrade);
   });
 
   it('reads the customers again when the state has changed, also without its clock', async () => {
@@ -397,7 +402,7 @@ describe('the report of one upgrade in waves', () => {
     await until(() => expect(text()).toContain(tx('wave.targets.moreFailed')));
     expect(row('t-1')).not.toBe('');
     // The list itself was read: only the button says that something is missing.
-    expect(document.querySelector('[data-slot="stale"]')).toBeNull();
+    expect(document.querySelector(STALE)).toBeNull();
     staff.answers['rollouts.targets'] = listOf([targetOf(2)]);
     await click(button(document.body, tx('waves.more')));
     await shown('t-2');
@@ -429,20 +434,18 @@ describe('the report of one upgrade in waves', () => {
   it('says that a later read failed while the old answer stays', async () => {
     const { staff, client } = await visit();
     await shown('t-1');
-    expect(document.querySelector('[data-slot="stale"]')).toBeNull();
+    expect(document.querySelector(STALE)).toBeNull();
     for (const code of ['INTERNAL', 'FORBIDDEN']) {
       staff.answers['rollouts.get'] = refusal(code);
       staff.answers['rollouts.targets'] = refusal(code);
       await act(async () => client.invalidateQueries({ queryKey: ['rollouts'] }));
-      await until(() =>
-        expect(document.querySelectorAll('[data-slot="stale"][role="alert"]')).toHaveLength(2),
-      );
+      await until(() => expect(document.querySelectorAll(STALE)).toHaveLength(2));
       expect(row('t-1')).not.toBe('');
     }
     staff.answers['rollouts.get'] = detailOf();
     staff.answers['rollouts.targets'] = listOf([targetOf(1)]);
     for (const retry of buttonsIn(document.body, 'Try again')) await click(retry);
-    await until(() => expect(document.querySelector('[data-slot="stale"]')).toBeNull());
+    await until(() => expect(document.querySelector(STALE)).toBeNull());
   });
 
   it('says that the customers or the upgrade could not be loaded, and loads them again', async () => {

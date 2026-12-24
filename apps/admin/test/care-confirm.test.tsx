@@ -106,6 +106,20 @@ describe('ConfirmCare', () => {
     expect(dialog().textContent).toContain(tx('care.more', { count: 32 }));
   });
 
+  it('refuses a reason that the page does not take, at its field', async () => {
+    await ask({
+      reason: { ...why, refuse: (is) => (is === 'errors' ? 'Not this word' : undefined) },
+    });
+    const reason = field(dialog(), 'Why?');
+    await type(reason, ' errors ');
+    expect(refusalAt(reason)).toBe('Not this word');
+    expect(yes().disabled).toBe(true);
+    await type(reason, 'errors in the mail');
+    expect(refusalAt(reason)).toBeUndefined();
+    await click(yes());
+    expect(confirmed.mock.calls).toEqual([['errors in the mail']]);
+  });
+
   it('takes a reason within its own bounds, without the spaces around it', async () => {
     await ask({ reason: why });
     const reason = field(dialog(), 'Why?');
