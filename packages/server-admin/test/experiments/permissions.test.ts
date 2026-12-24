@@ -9,11 +9,10 @@ import {
   contractToJson,
   STAFF_PERMISSIONS,
 } from '@erp/api-contract-admin';
-import { AUDIT_LOG_SOURCE, getTenantDb, type SqlRunner, setDbRole } from '@erp/db';
+import { setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
-import { createSupportSession } from '@erp/server/auth';
-import { seedTenant, signInAs, testApp } from '@erp/server/testing';
+import { seedTenant, testApp } from '@erp/server/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   asTenantOwner,
@@ -25,45 +24,18 @@ import {
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
-import { redeemedSupportHandoff } from '../../../server/test/notifications/support.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
 import { adminTestApp, staffApp } from '../../src/testing.ts';
+import { recordFaults } from './faulty-record.ts';
 import { deleteTests } from './platform-home.ts';
+import { auditOf as auditIn, LOOK, NOTHING, staffMember, tenantCookies } from './staff-tools.ts';
 import { testInput } from './stories/input.ts';
 
-/** Which half of the record of a look cannot be written: the tenant's change, or the staff audit. */
-const faults = vi.hoisted(() => ({ tenant: false, staffAudit: false }));
-vi.mock('@erp/db', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@erp/db')>();
-  const failing = (tx: SqlRunner): SqlRunner => ({
-    ...tx,
-    query: async (text, params) => {
-      if (faults.staffAudit && text.includes('insert into platform.staff_audit')) {
-        throw new Error('the staff audit is away');
-      }
-      return tx.query(text, params);
-    },
-  });
-  return {
-    ...real,
-    commitChange: (...[db, change]: Parameters<typeof real.commitChange>) =>
-      real.commitChange(db, {
-        ...change,
-        audit: (result) => {
-          if (faults.tenant) throw new Error('the audit log of the tenant is away');
-          return change.audit(result);
-        },
-      }),
-    authDb: (...args: Parameters<typeof real.authDb>) => {
-      const db = real.authDb(...args);
-      return {
-        ...db,
-        transaction: <T>(fn: (tx: SqlRunner) => Promise<T>) =>
-          db.transaction((tx) => fn(failing(tx))),
-      };
-    },
-  };
-});
+vi.mock('@erp/db', async (importOriginal) =>
+  (await import('./faulty-record.ts')).faultyRecord(
+    await importOriginal<typeof import('@erp/db')>(),
+  ),
+);
 
 type Json = Record<string, unknown>;
 type Home = 'platform' | 'tenant';
@@ -94,19 +66,7 @@ const sql = <R extends Json = Json>(text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query<R>(text, params));
 
 /** Someone of the staff with this role, whom no log knows yet. */
-function member(role: string) {
-  const staffId = newId();
-  const reported: unknown[] = [];
-  const app = adminTestApp({
-    session: { staffId, roleKey: keyOf(role), secondFactor: true },
-    rolePermissions: tableRolePermissions(),
-    reportError: (error) => void reported.push(error),
-  });
-  return {
-    staffId,
-    call: (procedure: string, input: unknown) => app.call(`experiments.${procedure}`, input),
-  };
-}
+const member = (role: string) => staffMember(keyOf(role));
 
 let undoKinds: () => void;
 let tenantId = '';
@@ -168,23 +128,7 @@ async function stored(): Promise<string> {
   return JSON.stringify([tests, platform, switches]);
 }
 
-/** The actions a member of the staff left in the staff audit and in the tenant's audit log. */
-async function auditOf(staffId: string): Promise<{ staff: string[]; tenant: string[] }> {
-  const staff = await sql<{ action: string }>(
-    'select action from platform.staff_audit where staff_id = $1::uuid order by id',
-    [staffId],
-  );
-  const tenant = await getTenantDb(tenantId, 'admin').read((tx) =>
-    tx.query<{ action: string }>(
-      `select action from ${AUDIT_LOG_SOURCE} a
-        where tenant_id = $1::uuid and actor_staff_id = $2::uuid order by id`,
-      [tenantId, staffId],
-    ),
-  );
-  return { staff: staff.map((r) => r.action), tenant: tenant.map((r) => r.action) };
-}
-const NOTHING = { staff: [], tenant: [] };
-const LOOK = 'experiments.staff_read';
+const auditOf = (staffId: string) => auditIn(tenantId, staffId);
 
 /** Every procedure of `names` is refused as FORBIDDEN, says nothing, and leaves nothing anywhere. */
 async function allRefused(role: string, names: readonly string[]): Promise<void> {
@@ -232,8 +176,8 @@ beforeAll(async () => {
   setDbRole('admin');
 }, 60_000);
 afterEach(() => {
-  faults.tenant = false;
-  faults.staffAudit = false;
+  recordFaults.tenant = false;
+  recordFaults.staffAudit = false;
 });
 afterAll(async () => {
   setDbRole('client');
@@ -329,7 +273,7 @@ describe('attack 9, the staff', () => {
     async (half) => {
       const target = await targets('tenant');
       const who = member('support');
-      faults[half] = true;
+      recordFaults[half] = true;
       for (const name of READS) {
         for (let again = 0; again < 2; again += 1) {
           const { status, data } = await who.call(name, inputs('tenant', target)[name]);
@@ -340,7 +284,7 @@ describe('attack 9, the staff', () => {
         }
       }
       expect((await auditOf(who.staffId)).staff).toEqual([]);
-      faults[half] = false;
+      recordFaults[half] = false;
       const { status } = await who.call('get', inputs('tenant', target).get);
       expect(status).toBe(200);
       expect(await auditOf(who.staffId)).toEqual({ staff: [LOOK], tenant: [LOOK] });
@@ -351,14 +295,7 @@ describe('attack 9, the staff', () => {
     const target = await targets('tenant');
     const input = inputs('tenant', target);
     const before = await stored();
-    const client = await signInAs(email, host);
-    const handoff = await redeemedSupportHandoff(ownerId, tenantId);
-    const support = await createSupportSession(ownerId, tenantId, handoff.id, handoff.staffId);
-    const cookies = {
-      nobody: '',
-      client: client.cookie,
-      support: support.setCookie.split(';')[0] as string,
-    };
+    const { cookies, staffId } = await tenantCookies({ tenantId, host, ownerId, email });
     const staff = staffApp({ reportError: () => {} });
     const app = testApp();
     for (const [who, cookie] of Object.entries(cookies)) {
@@ -377,7 +314,7 @@ describe('attack 9, the staff', () => {
         expect(own.status, `${who}, own app: ${path}`).toBe(404);
       }
     }
-    expect(await auditOf(handoff.staffId)).toEqual(NOTHING);
+    expect(await auditOf(staffId)).toEqual(NOTHING);
     expect(await stored()).toBe(before);
   });
 

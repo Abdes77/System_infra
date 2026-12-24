@@ -6290,6 +6290,8 @@ a unit and a test that did not fail still has due units. A test whose slice fail
 run of the process; no answer in what others left of the time is not a failure, unless it failed before. More than
 2 % missing results are reported once per test and day by the kind and the code `experiment_figures_missing`, without a figure or a tenant; there is no fleet alert. `tickTenantTest` does the same for
 one test at once, for a kind that handed in totals, and answers its report.
+A run commits each change with `commitChange`, not `ctx.commit`, which would record the event of the run done with the
+first change: the retry of a step that failed, and the run `again` asks for, would be skipped (`tenant-tick.ts`).
 
 **Staff read the figures** (track TAB2). `experiments.report` and `experiments.forecast` of the staff API need
 `experiments.read`. The report and the totals come from one reading (`reportAndFigures`, `tenantReportAndFigures`), so

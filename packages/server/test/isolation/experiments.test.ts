@@ -20,10 +20,8 @@ import './faults.ts';
 import {
   type Actor,
   commitChange,
-  type DbTarget,
   getTenantDb,
   platformApi,
-  setDbRole,
   type TenantDb,
   writeEvent,
 } from '@erp/db';
@@ -72,13 +70,21 @@ import {
 } from '../experiments/platform-tests.ts';
 import { standIns, useStandInKinds } from '../experiments/stand-in-kinds.ts';
 import {
+  attemptIn,
+  DENIED,
+  inStaffProcess,
+  logged,
+  placesOf,
+  refusal,
+  statementsOn,
+} from './experiment-tools.ts';
+import {
   asTableOwner,
   changed,
   createWorld,
   fingerprint,
   leaksOf,
   type Tenant,
-  tenantTables,
   type World,
 } from './world.ts';
 
@@ -102,8 +108,7 @@ const SYSTEM: Actor = { userId: null, staffId: null, requestId: 'k1-experiments'
 const STAFF: Actor = { userId: null, staffId: newId(), requestId: 'k1-experiments' };
 const STOPPED = { outcome: 'stopped', code: 'by_hand' } as const;
 const SHARES = { a: 8000, b: 2000 };
-/** The codes of a refused right, of a refused change and of a relation or function that is not there. */
-const DENIED = '42501';
+/** The code of a refused change. */
 const KEPT = '23001';
 
 let w: World;
@@ -151,31 +156,6 @@ const noted = (db: TenantDb, testId: string, units: readonly string[]) =>
     events: ({ added }) => [{ topic: 'k1.note_units', payload: { added } }],
   });
 
-/** Everything an error says: its own fields too (`detail`, `hint`, `where` of the database). */
-function wordsOf(error: unknown): string {
-  const e = error as Error;
-  const own = Object.fromEntries(Object.getOwnPropertyNames(e).map((k) => [k, (e as never)[k]]));
-  delete own.stack;
-  // The statement and its parameters are the caller's own.
-  delete own.query;
-  delete own.parameters;
-  delete own.args;
-  return JSON.stringify({ name: e.name, ...own });
-}
-interface Refusal {
-  code: string;
-  message: string;
-  words: string;
-}
-/** The refusal `call` ends with; fails when it is answered. */
-async function refusal(call: Promise<unknown>): Promise<Refusal> {
-  const [result] = await Promise.allSettled([call]);
-  if (result.status === 'fulfilled') {
-    throw new Error(`the attack was answered: ${JSON.stringify(result.value)}`);
-  }
-  const { code, message } = result.reason as { code?: string; message?: string };
-  return { code: String(code), message: String(message), words: wordsOf(result.reason) };
-}
 /** Runs `attack` and expects that nothing of tenant B changed. */
 async function untouched<T>(attack: () => Promise<T>, of: Tenant = w.b): Promise<T> {
   const before = await fingerprint(of);
@@ -194,15 +174,6 @@ const rawPut = (tenant: string | null, test: string | null, rev: number | null) 
     ),
   );
 
-/** Runs `fn` as the staff process does. */
-async function inStaffProcess<T>(fn: () => Promise<T>): Promise<T> {
-  setDbRole('admin');
-  try {
-    return await fn();
-  } finally {
-    setDbRole('client');
-  }
-}
 const staffOf = (roleKey: string) =>
   adminTestApp({
     session: { staffId: newId(), roleKey, secondFactor: true },
@@ -242,24 +213,6 @@ const setFeature = (tenantId: string, on: boolean) =>
       [tenantId, on],
     ),
   );
-
-/** What the console got while `fn` ran. */
-async function logged(fn: () => Promise<void>): Promise<string> {
-  const lines: string[] = [];
-  const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
-    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
-      lines.push(
-        args.map((x) => (x instanceof Error ? wordsOf(x) + x.stack : String(x))).join(' '),
-      );
-    }),
-  );
-  try {
-    await fn();
-  } finally {
-    for (const spy of spies) spy.mockRestore();
-  }
-  return lines.join('\n');
-}
 
 // ---------- the world ----------
 
@@ -768,55 +721,6 @@ describe('attack 5, the job of a tenant and the tick of the fleet', () => {
 });
 
 describe('attack 6, a mark in A', () => {
-  /** The tables outside schema `tenant` that hold `mark`, and those of B inside it. */
-  async function placesOf(mark: string): Promise<{ found: string[]; looked: string[] }> {
-    const found: string[] = [];
-    const looked: string[] = [];
-    for (const target of ['platform', 'tenant'] as const) {
-      const tables = await withConn('migrator', target, (c) =>
-        c.query<{ name: string }>(
-          `select format('%I.%I', n.nspname, c.relname) as name
-             from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where c.relkind in ('r', 'p') and not c.relispartition
-              and n.nspname not like 'pg\\_%' and n.nspname not in ('information_schema', 'tenant')
-            order by 1`,
-        ),
-      );
-      // The queue's schemas belong to the dispatcher.
-      let rest = tables.map(({ name }) => name);
-      for (const role of ['migrator', 'dispatch'] as const) {
-        if (role === 'dispatch' && target === 'platform') break;
-        const refused: string[] = [];
-        await withConn(role, target, async (c) => {
-          for (const name of rest) {
-            try {
-              const [row] = await c.query<{ n: number }>(
-                `select count(*)::int as n from ${name} x where x::text ilike $1`,
-                [`%${mark}%`],
-              );
-              looked.push(name);
-              if (row?.n) found.push(name);
-            } catch (error) {
-              if ((error as { code?: string }).code !== DENIED) throw error;
-              refused.push(name);
-            }
-          }
-        });
-        rest = refused;
-      }
-      if (target === 'tenant') expect(rest, 'tables nobody could read').toEqual([]);
-    }
-    for (const table of await tenantTables()) {
-      const rows = await asTableOwner(
-        w.b.ids.tenantId,
-        `select 1 from tenant."${table}" x where x::text ilike $1 limit 1`,
-        [`%${mark}%`],
-      );
-      if (rows.length > 0) found.push(`tenant.${table} of B`);
-    }
-    return { found, looked };
-  }
-
   it('TAB1 attack 6: what A writes into its tests is in no platform table, queue row, failure, staff audit, log line or answer for B', async () => {
     const mark = `mark${RUN}`;
     const { a, b } = w;
@@ -920,7 +824,7 @@ describe('attack 6, a mark in A', () => {
     expect(own).toEqual([{ tests: 1, units: 1, events: 1 }]);
     expect(reports.length, 'the index row that failed was reported').toBeGreaterThan(0);
 
-    const { found, looked } = await placesOf(mark);
+    const { found, looked } = await placesOf(mark, w.b);
     expect(looked).toEqual(
       expect.arrayContaining([
         'platform.experiment_index',
@@ -1009,24 +913,7 @@ describe('attack 7, the kept lists', () => {
 });
 
 describe('attack 8, the tables', () => {
-  /** The SQLSTATE of one statement as `role`, with A's tenant set, or how many rows it answered. */
-  const attempt = (
-    role: 'client' | 'admin' | 'migrator',
-    target: DbTarget,
-    text: string,
-    params: unknown[] = [],
-  ): Promise<string | number> =>
-    withConn(role, target, async (c) => {
-      await c.query('begin');
-      try {
-        await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
-        return (await c.query(text, params)).length;
-      } catch (error) {
-        return String((error as { code?: string }).code ?? error);
-      } finally {
-        await c.query('rollback');
-      }
-    });
+  const attempt: ReturnType<typeof attemptIn> = (...args) => attemptIn(w.a.ids.tenantId)(...args);
   const tablesOf = async (schema: 'platform' | 'tenant') =>
     (
       await withConn('migrator', schema, (c) =>
@@ -1051,18 +938,7 @@ describe('attack 8, the tables', () => {
       ),
     );
     for (const { table, first } of tables) {
-      for (const text of [
-        `select ${first} from ${table}`,
-        `select count(*) from ${table}`,
-        `select 1 from ${table} for update`,
-        `insert into ${table} default values`,
-        `update ${table} set ${first} = ${first}`,
-        `delete from ${table}`,
-        `truncate ${table}`,
-        `merge into ${table} t using (values (1)) v(i) on false when not matched then insert default values`,
-        `copy ${table} to stdout`,
-        `create trigger k1 before insert on ${table} for each row execute function pg_catalog.suppress_redundant_updates_trigger()`,
-      ]) {
+      for (const text of statementsOn(table, first)) {
         expect(await attempt('client', 'platform', text), text).toBe(DENIED);
       }
     }
@@ -1140,10 +1016,23 @@ describe('attack 8, the tables', () => {
     }
   });
 
-  it('TAB1 attack 8: with A’s tenant set neither app role reads, changes or adds a row of B in the three tables', async () => {
+  it('TAB1 attack 8: with A’s tenant set neither app role reads, changes or adds a row of B in the four tables', async () => {
     const b = w.b.ids.tenantId;
     const tables = await tablesOf('tenant');
-    expect(tables).toHaveLength(3);
+    // `experiment_totals` came with TAB2 (migration 4311).
+    expect(tables).toHaveLength(4);
+    for (const [t, test] of [
+      [w.a, open.a],
+      [w.b, open.b],
+    ] as const) {
+      await asTableOwner(
+        t.ids.tenantId,
+        `insert into tenant.experiment_totals
+           (tenant_id, test_id, goal, stage, version, source, n, sum, squares, hits)
+         values ($1::uuid, $2::uuid, 'k1', 1, 'a', 'k1', 1, 1, 1, 1)`,
+        [t.ids.tenantId, test],
+      );
+    }
     for (const role of ['client', 'admin'] as const) {
       for (const { table } of tables) {
         const read = `select 1 from ${table} where tenant_id = $1::uuid`;
