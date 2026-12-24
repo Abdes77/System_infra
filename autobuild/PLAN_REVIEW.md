@@ -64,3 +64,4 @@ One round, 23 December 2026: three critics who did not write the plan, each find
 - **The ladder** (C2): `autobuild/COORDINATION.md` section 13 sends a step that failed once to Opus at high. `ab.mjs` gives a Sonnet step a second try on Sonnet at high first and Opus at high on the third. A track may not edit `ab.mjs`; it concerns S07, S09 and S10 only.
 - `ab.mjs validate`: 0 errors, one warning, "the last step should be kind accept": the documents come last, as the assignment asks.
 - K1 has little room: 218.8 s of 240 s before this track adds a table, four procedures and a job. S02 and S05 write its seconds down.
+- TAS3S08 was reviewed on Fable at high on 24 December 2026 (chain E; weekly usage 0.04 at the start). `models` and its `review` are back on Opus, so no later step reaches Fable.

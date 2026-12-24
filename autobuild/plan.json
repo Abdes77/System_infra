@@ -7,8 +7,7 @@
   "max_attempts": 3,
   "models": [
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "notes": [
     "The gate of a step does not run pnpm verify (skip_verify): the builder runs it once to its end and the gate checks the log (autobuild/COORDINATION.md section 7). Expect about 30 minutes a run.",
@@ -668,7 +667,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true
