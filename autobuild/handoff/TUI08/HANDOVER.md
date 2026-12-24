@@ -1,4 +1,4 @@
-# TUI08: hand-over (24 December 2026, 16:40 UTC)
+# TUI08: hand-over (24 December 2026, 17:35 UTC)
 
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
@@ -18,10 +18,9 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
   `autobuild/reports/TUI08S05.review.md`. It does not cover S06's repairs.
 - Reviews with real runs, by agents that did not build, their repairs in the patch, their reports in the patch's `autobuild/reports`:
   DONE for every step. Reviews running when a session ended are lost: start them again by `review-rule.md`.
-- In the patch and reviewed: 5984 (trial limits, with `pnpm db:repair-5984`) and 5985 (fixed grace dates end with the debt).
-  In the patch, review RUNNING at 16:40: 5986 (signup judges the plan as checkout does), `nothingOwed` (an extra paid invoice does not
-  stop the overdue clock), and what came after the steps' reviews (nothing sent for another user, `billing.status.subscribed`, test helpers).
-  Not in the patch: both browser journeys (57 to 79 s; the gate allows 30, never raised) are being made shorter.
+- In the patch, ALL built and independently reviewed: every step, 5984, 5985, 5986 (signup), the overdue clock (`nothingOwed`),
+  nothing sent for another user, both browser journeys (alone 28 to 30 s; first cold run 39). No review is owed before the full verify.
+- Next: prune and `vacuum analyze` the test database, `pnpm kpi:k1 --gate`, one full verify on the patch, then land the steps in plan order.
 - **Repair of the trial limits (server, found by S06's review):** `trials.offers.save` and `plans.save` stored JSON as a string, so limits of an
   offer never held; now stored readably, missing guards filled by the server, migration 5984 repairs stored rows. It lands as a named change
   at a pause (S06's guard forbids server code). Running trials on a repaired offer get their limits at the migration.

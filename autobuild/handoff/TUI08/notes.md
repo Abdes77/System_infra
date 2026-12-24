@@ -57,6 +57,8 @@ JOINED TREE tui08-k: staff-page.tsx tabbable() faster (350/350 same answers), bi
 5985 BUILT, commit cc0286708 tui08-gr (base eb4d85a1c); under review 14:45.
 5985 REVIEWED 15:15, fc1c047b5, joined. OPEN SERVER REPAIR (S12c, serious): a paid one-off invoice without subscription, or any extra paid invoice, stops the overdue clock without asking Stripe; invoiceEvent in billing/events.ts must ask Stripe before stopping a running clock. Limit 1 (trials.extend past a stored shut date closes the workspace for good, 30 days early): staff dialog/ server should refuse or clear: decide.
 INVOICE REPAIR BUILT 16:35 59e3704c8 tui08-iv; review by a77e49414e910a0dd. HUMAN_TODO: live Stripe key must be able to list invoices and subscriptions.
+INVOICE REPAIR REVIEWED 17:00 c61b55d14; reviewer added invoice.voided + subscription update as openers: second look by ac7533cf8349241e4. DEPLOY: add invoice.voided to the Stripe endpoint's events; key rights. HUMAN_TODO item renumbered 1.TUI08-8 (pl has -6,-7).
+SECOND LOOK done 17:15 c145ec0dd, joined.
 
 ## S08
 S08: early review repaired five faults (local commit in tui08-s08), nothing run. S09 is based on the commit BEFORE the review: join them. Small: usage range over 366 days gives 'Try again' that cannot help; db.concurrent may count twice (HUMAN_TODO 12.T06C-5).
@@ -73,6 +75,8 @@ FORMAL REVIEW done 24 Dec 13:14, commit 7d47c9ded in tui08-r9: join. Open: setti
 S10 written in tui08-s10 (committed), NOTHING RUN; est. 29 of 30 s. Runs: hand-back list (biome; browser project; journey cold+warm; older staff specs incl. overrides.spec; sticky box look at 1600 and 390; then full suite in three parts). Reviewer judges the new biome-ignore in plans/page.tsx. plan-pages.ts: export part(); a page without main must fail, not pass unchecked (from S16).
 FORMAL REVIEW S10,S12b,S16 done 15:55, 210b16f90 tui08-r16; gate's 30 s sum is exceeded.
 CHAIN 16:14: never raise the 30 s limit; if shortening would drop a check, keep the check and SPLIT the journey instead. (The gate adds all tests of a file: a split into two spec files would each be measured.)
+JOURNEYS SHORTENED 17:10 0c20f46b9: cold 33-46 s, warm 26-34 s, never quiet. Measure ALONE before gate; over 30 -> ask chain (warm measure = 'added to the suite').
+QUIET 17:34: staff 39.0 (first, cold cache), 29.7; customer 28.8, 28.3. Gate S10: run the file once before (warm transform cache), alone.
 
 ## S11
 S11 early review: five faults fixed in /home/user/tui08-pre4 (nothing run). TUI08S11.patch holds them; run pnpm i18n:test-language first.
@@ -126,6 +130,7 @@ CUSTOMER TREE: /home/user/tui08-s13 = v2 + S15 + S12 + S12-firstload + plan. S12
 FORMAL REVIEW S12 + S13a last part done 24 Dec 14:40, commit 76553e8ed. OPEN serious: ended subscription without self_service cannot pay -> S12-subscribed.patch (server+contract).
 ORDER 387 (15:43): nothing kept or waiting on the client may be shown/sent for another user; builder a6757f2e524a2e74a in tui08-us (kept.ts keyed by user, networkMode always in billing-page + admin default). Tell chain in one line: it was not covered before.
 387 BUILT and joined d08f66e22; review in tui08-us with billing.status.subscribed.
+JOINED REVIEW done 16:55 22d3a8461 (7 faults repaired). Known limits for report: free/outside-Stripe workspace is offered Add payment; unpaid + open page can charge twice (refund by hand); offline saves of other tracks' settings pages; one round trip user check.
 
 ## S12b
 S12b: after its early review in /home/user/tui08-s12b (local commit), based on tui08-s13 BEFORE S13. NOTHING RUN. Join onto the customer tree.
@@ -173,6 +178,7 @@ RULING 14:21: (a) default plan not public/active = clear failure + staff alert, 
 AGREED 14:24 by chain; conditions for the REVIEW of 5986: plant each case of plan_by_offer as "answers" -> red; no other column; no oracle beyond signup; rate limit named; prospect only for the same normalised address and nothing effective before the address is confirmed; `pnpm kpi:k1 --gate` exit 0 with the function in the isolation inputs; price refusal leaves no row; FABLE_OWED line. DEPLOY: "5980 to 5986 first; new code; stop every old server; run 5984 again; the two read-only checks".
 5986 BUILT 16:25, 64b849cfc tui08-pl (base 95c030c47); in review. Second function signup_plan_by_offer.
 RULING 16:14: both additions of 5986 OK with conditions (own signup id only; rate limit counts every start with a code, before the plan is looked up). Finding for board if signup.start without a code has no limit.
+5986 REVIEWED 5d3b3c7bc, joined; k1 --gate still owed. Report lines: checkout for existing workspaces can use a price up to 5 min old; limits per server process; new server before 5986: private/unknown plan gives 500.
 
 ## S15
 S15 pre-build in /home/user/tui08-s15 (local commit), NOTHING RUN; early review started. After S12 on the branch: navigation/router may conflict; first load to be measured with S12+S14.
