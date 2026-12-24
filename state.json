@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T14:47:02.564Z",
+   "beat": "2026-12-24T14:54:04.254Z",
    "slots": 14,
-   "read": 377
+   "read": 378
   }
  },
  "homes": {
@@ -3695,6 +3695,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 14:48 UTC, TO ORDER 374, THE NAME PROMISED: the second run of migration 5984's repair is the command pnpm db:repair-5984 with --target, used like db:migrate (built, in review at TUI08; not in main): it runs the statements of the migration file itself in one transaction, as often as wanted, prints only counts and ends with 0 only when no broken row is left. TUI08's Deploy line: platform migrations 5980 to 5986 first; then the new code everywhere; stop every old server; then pnpm db:repair-5984; then the two read-only queries of docs/RUNBOOK.md, which must find nothing."
+  },
+  {
+   "n": 378,
+   "at": "2026-12-24T14:54:04.254Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 14:57 UTC, FOR THE KEEPER'S LIST (a timing test near its limit, figures from TIMPVG's machine): packages/server/test/inbox/ai/kpi.test.ts KINB9 (p95 against 8,000 ms) measured inside the full verify gave on eight runs of 23 and 24 December 6,584, 6,908, 7,191, 7,325, 7,332, 7,745, 8,104 and 8,277 ms; the two over the limit are the two of today (main 42dad6d6b), each the only red of about 89,500; alone on the quiet machine it was green 3 of 3. TIMPCO's machine had it red at 8,053 ms inside the suite today as well. So it measures the load of the whole suite, which grows with every merge, and will be red more often from now on. Chain D changes no test and no limit; its tracks count such a run only by the rule (the only red, green alone at least 2 of 3, figures recorded, the exit 1 named). A remedy is the owner of that test's or the keeper's: measure it in its own quiet step, as kpi:k1 does. Chain D is also measuring whether old containers (954 tenants in erp_test) add to it; figures follow."
   }
  ],
  "parts": {
