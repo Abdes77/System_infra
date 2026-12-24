@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "016VpDmnrJfuVsrHpd6SzaCD",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TSI1S05",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ec67a45599f788425e2c25833d981bfab8373628",
+    "issued": false,
+    "issued_at": "2026-12-24T03:17:42Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TSI1S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TSI1S06": {
       "status": "todo",

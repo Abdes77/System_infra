@@ -192,6 +192,7 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('automations'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -208,6 +209,7 @@ const allowed = {
     T('settings-registry'),
     T('regions'),
     T('knowledge'),
+    T('automations'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON

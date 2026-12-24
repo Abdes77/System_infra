@@ -1328,6 +1328,9 @@ importers:
       '@erp/api-contract':
         specifier: workspace:*
         version: link:../api-contract
+      '@erp/automations':
+        specifier: workspace:*
+        version: link:../automations
       '@erp/config':
         specifier: workspace:*
         version: link:../config
@@ -1473,6 +1476,9 @@ importers:
       '@erp/api-contract-admin':
         specifier: workspace:*
         version: link:../api-contract-admin
+      '@erp/automations':
+        specifier: workspace:*
+        version: link:../automations
       '@erp/config':
         specifier: workspace:*
         version: link:../config

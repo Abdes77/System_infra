@@ -15,6 +15,7 @@
     "@better-auth/passkey": "catalog:",
     "@erp/api-contract": "workspace:*",
     "@erp/api-contract-admin": "workspace:*",
+    "@erp/automations": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/jobs": "workspace:*",

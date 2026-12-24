@@ -12,6 +12,7 @@ export {
 } from './ai/builder-help.ts';
 export { countDailyKey } from './ai-limit.ts';
 export { type AppDeps, createApp } from './app.ts';
+export { AUTOMATION_DEFINITIONS, baseSha256, contentSha256 } from './automations/index.ts';
 export {
   DEFAULT_GRACE_DAYS,
   DEFAULT_SHUT_DAYS,

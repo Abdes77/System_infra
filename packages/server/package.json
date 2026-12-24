@@ -30,6 +30,7 @@
     "@better-auth/passkey": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@erp/api-contract": "workspace:*",
+    "@erp/automations": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/country-packs": "workspace:*",
     "@erp/db": "workspace:*",
