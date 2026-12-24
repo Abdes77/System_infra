@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/billing-policies`, `/trials`, `/limits`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
   createRootRoute,
@@ -27,6 +27,7 @@ import { validateLimitsSearch } from './routes/limits/queries';
 import { OperationsPage } from './routes/operations/page';
 import { PlanPage, PlansPage } from './routes/plans/page';
 import { planQuery, plansListQuery } from './routes/plans/queries';
+import { validatePresetsSearch } from './routes/setting-presets/queries';
 import { TemplatePage } from './routes/templates/detail';
 import { EditPage } from './routes/templates/edit';
 import { LibraryPage } from './routes/templates/library';
@@ -267,6 +268,17 @@ const limitsRoute = createRoute({
   component: lazyRouteComponent(() => import('./routes/limits/page'), 'LimitsPage'),
 });
 
+const settingPresetsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/setting-presets',
+  // `?preset=`. Typed as no search of its own, as `/trials` is. No loader: the page asks.
+  validateSearch: validatePresetsSearch as (raw: Record<string, unknown>) => object,
+  component: lazyRouteComponent(
+    () => import('./routes/setting-presets/page'),
+    'SettingPresetsPage',
+  ),
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -338,6 +350,7 @@ export const router = createRouter({
       billingPoliciesRoute,
       trialsRoute,
       limitsRoute,
+      settingPresetsRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,

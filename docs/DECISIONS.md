@@ -8388,3 +8388,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI08S08: the plan column shows the plan's key, as `limits.report` answers it (names would need `plans.list` and `tenants.read`). The menu entry "Limits" (`usage.read`) stands after Trials.
 - TUI08S08: a range is three buttons, not the pills of `/trials`, which are local to that page. "Today" stands for `days=1`, the server's one UTC day.
 - TUI08S08: in the usage tab the "last day" of a limit is the newest day of the chosen range with a value above 0. The tab also got the loading state and "Try again" of `PageState` and keeps its table when a later read fails.
+- TUI08S09: a value is set in a drawer and removed after a question; the cards show the built-in and the preset's value through the shared setting field, disabled. "Set" and "Remove" are the same words for a plan's and a named preset; without `plans.write` a row offers "View".
+- TUI08S09: the number of workspaces on a plan is `plans.list`'s `tenantCount`, which counts closed workspaces; the page says so, and says it in the drawer and in the question before a removal.
+- TUI08S09: who changed a value is shown as the staff id the procedure answers; names would need `staffUsers.list` and `staff.manage`.
+- TUI08S09: the box for a new name only opens the preset, a name that exists included; nothing is stored until a first value is set. The menu entry "Setting presets" (`tenants.read`) stands after Limits, and the route has no loader.
+- TUI08S09: the plan tab changes the preset in a box and asks for the names when it opens, so the tab makes no further call when it is opened; the names are read with `settingPresets.list` of the workspace's plan preset (`limit` 1).
+- TUI08S09: a change that gets no answer is checked by reading again (the preset's rows, or `overrides.get`); it is said saved when the stored value equals the sent one, else not saved, or "could not be checked" when the read fails too.

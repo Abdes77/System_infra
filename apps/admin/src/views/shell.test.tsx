@@ -83,9 +83,16 @@ afterEach(() => {
 
 const ALWAYS = ['/tenants', '/templates', '/upgrades', '/email', '/connectors'];
 /** The entries that `tenants.read` adds. */
-const READER = ['/plans', '/billing-policies', '/trials', '/design'];
+const READER = ['/plans', '/billing-policies', '/trials', '/setting-presets', '/design'];
 /** The same with `usage.read`: Limits stands before Design. */
-const READER_WITH_LIMITS = ['/plans', '/billing-policies', '/trials', '/limits', '/design'];
+const READER_WITH_LIMITS = [
+  '/plans',
+  '/billing-policies',
+  '/trials',
+  '/limits',
+  '/setting-presets',
+  '/design',
+];
 
 /** The permission a procedure of the staff contract names. */
 const permissionOf = (path: string): string | undefined =>

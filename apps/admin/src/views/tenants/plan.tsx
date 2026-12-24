@@ -38,6 +38,7 @@ import {
   TOUCH,
 } from '../page-parts';
 import { overridesQuery } from './overrides-query';
+import { PresetSection } from './preset';
 
 type Feature = Overrides['features'][number];
 type Limit = Overrides['limits'][number];
@@ -494,6 +495,8 @@ function PlanView({
           </span>
         )}
       </section>
+
+      <PresetSection tenantId={tenantId} data={data} canWrite={canWrite} />
 
       <section className="flex min-w-0 flex-col gap-3">
         <h2 className="m-0 text-lg font-semibold">{t('planTab.features')}</h2>
