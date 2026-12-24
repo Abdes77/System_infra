@@ -33,12 +33,14 @@ import {
   parseConfigDoc,
   previewDoc,
   type ResolvedConfig,
-  resolveConfig,
   rolesOf,
   type ThemeBody,
   toSchemaView,
 } from '../index.ts';
-import { copyStoredPages, type LiveSide, resolvePreview } from '../resolve.ts';
+import { policyShape } from '../member-policy.ts';
+import { isMemberRole, portalConfigFeatures, type RoleAudience } from '../portal.ts';
+import { portalPolicy } from '../portal-policy.ts';
+import { copyStoredPages, type LiveSide, resolvePreview, resolveWithin } from '../resolve.ts';
 import { getDraft, getPublished } from './store.ts';
 import { layersOf } from './tenant-store.ts';
 
@@ -50,7 +52,8 @@ export { rolesOf, toSchemaView };
  * and theme laid over its document (`previewDoc`). Records are answered from the published
  * version either way (`loadAccess`). `readOnly`: the access policy refuses every write.
  * `asRoles`: a preview as these roles (§8.3): the ids of live roles of the preview stack count,
- * others are ignored; with none of them left it is the preview of the user's own roles.
+ * others are ignored; with none of them left it is the preview of the user's own roles. A portal
+ * role counts only when no member role is among them; the preview is then drawn as the portal is.
  */
 export interface PreviewOptions {
   stack: 'full' | 'pages';
@@ -101,7 +104,8 @@ function remember(tenantId: string, loaded: LoadedConfig): void {
   }
 }
 
-async function loadPublished(db: TenantDb): Promise<LoadedConfig> {
+/** The published version of the tenant of `db`; throws `not_provisioned` without a configuration. */
+export async function loadPublished(db: TenantDb): Promise<LoadedConfig> {
   const version = await db.read(publishedVersionIn);
   if (version === null) throw notProvisioned();
   const hit = published.get(db.tenantId);
@@ -187,7 +191,7 @@ export async function loadTheme(tenantId: string): Promise<ThemeBody | null> {
   return theme;
 }
 
-function effectiveOf(loaded: ConfigStack): EffectiveConfig {
+export function effectiveOf(loaded: ConfigStack): EffectiveConfig {
   let effective = effectives.get(loaded);
   if (!effective) {
     effective = effectiveConfig(loaded);
@@ -244,27 +248,35 @@ const RESOLVED_MAX_BYTES = 2 * 1024 * 1024;
  * insertion order and a hit moves its entry to the end). Never read and never written for a
  * preview. Nothing in a result depends on the user beyond `id === null` (`resolveConfig` reads
  * `user` only through `buildAccessPolicy`, which gives an empty policy for `null`), and a user
- * with `id: null` holds no roles, so the held role ids stand for the user.
+ * with `id: null` holds no roles, so the held role ids stand for the user; so does, for a member
+ * whose own policy opens less than their roles do, its shape in the key (`ownShape`). The same
+ * holds for a portal user (`loadPortalAccess`): their linked record goes into the policy only, and
+ * a shape holds no condition, so it never names them or their record.
  */
 const resolvedCache = new Map<string, ResolvedConfig>();
 let resolvedRuns = 0;
 let resolvedHits = 0;
 
 /**
- * The key of a resolved configuration: tenant id, published version, the feature keys sorted
- * (each once: `resolveConfig` reads them as a set) and the ids of the held roles sorted. It is
- * the JSON text of that list of four, so no two different inputs give one string: JSON writes
+ * The key of a resolved configuration: tenant id, published version, the audience (a member and a
+ * portal user, both without roles, are shown different things), the feature keys sorted (each
+ * once: `resolveConfig` reads them as a set) and the ids of the held roles sorted. It is the
+ * JSON text of that list, so no two different inputs give one string: JSON writes
  * every string in quotes with its own quotes and backslashes escaped, so no id or feature key,
- * whatever characters it holds, can run into its neighbour or into the next part.
+ * whatever characters it holds, can run into its neighbour or into the next part. `shape` is that
+ * of a user whose policy opens less than their roles do (`ownShape`): the sixth of the list.
  */
 function resolvedKey(
   tenantId: string,
   version: number,
+  audience: RoleAudience,
   features: readonly string[],
   heldRoleIds: readonly string[],
+  shape: string | undefined,
 ): string {
   const sorted = (list: readonly string[]) => [...new Set(list)].sort();
-  return JSON.stringify([tenantId, version, sorted(features), sorted(heldRoleIds)]);
+  const parts = [tenantId, version, audience, sorted(features), sorted(heldRoleIds)];
+  return JSON.stringify(shape === undefined ? parts : [...parts, shape]);
 }
 
 function deepFreeze<T>(value: T): T {
@@ -299,11 +311,12 @@ function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
 const EXPANDED_MAX = 500;
 /**
  * What a loaded stack keeps for its roles: the schema of that stack with its tag unions
- * (`toSchemaView`, made when a held role first carries a tag rule) and, by the sorted ids of the
- * held roles, those roles with their tag rules expanded (design part 12, 2.12), least recently
- * used first, frozen. Keyed by the stack object, which `loadConfigInput` keeps per tenant and
- * published version: a new version, another tenant or a preview (its own object each time) never
- * reads another stack's entry, and an entry goes with its stack.
+ * (`toSchemaView`, made when a held role first carries a tag rule) and, by the audience and the
+ * sorted ids of the asked roles, those of them that audience holds with their tag rules expanded
+ * (design part 12, 2.12), least recently used first, frozen. Keyed by the stack object, which
+ * `loadConfigInput` keeps per tenant and published version: a new version, another tenant or a
+ * preview (its own object each time) never reads another stack's entry, and an entry goes with its
+ * stack.
  */
 interface StackRoles {
   schema: SchemaView | undefined;
@@ -314,16 +327,21 @@ let expansionRuns = 0;
 let expansionHits = 0;
 
 /**
- * `rolesOf` of the stack for these role ids, with the tag rules expanded with the schema of the
- * same stack, computed once per stack object and role set (an id given twice counts once).
+ * `rolesOf` of the stack for these role ids and this audience, with the tag rules expanded with the
+ * schema of the same stack, computed once per stack object, audience and role set (an id given
+ * twice counts once).
  */
-function heldRolesOf(loaded: ConfigStack, roleIds: readonly string[]): readonly RoleDef[] {
+export function heldRolesOf(
+  loaded: ConfigStack,
+  roleIds: readonly string[],
+  audience: RoleAudience,
+): readonly RoleDef[] {
   let entry = stackRoles.get(loaded);
   if (!entry) {
     entry = { schema: undefined, roles: new Map() };
     stackRoles.set(loaded, entry);
   }
-  const key = JSON.stringify([...new Set(roleIds)].sort());
+  const key = JSON.stringify([audience, [...new Set(roleIds)].sort()]);
   const hit = entry.roles.get(key);
   if (hit) {
     entry.roles.delete(key);
@@ -339,7 +357,7 @@ function heldRolesOf(loaded: ConfigStack, roleIds: readonly string[]): readonly 
     return kept.schema;
   };
   // A deep copy, frozen: an unexpanded role shares its rules with the loaded documents.
-  const roles = deepFreeze(structuredClone(rolesOf(effective, roleIds, schemaOf)));
+  const roles = deepFreeze(structuredClone(rolesOf(effective, roleIds, schemaOf, audience)));
   entry.roles.set(key, roles);
   while (entry.roles.size > EXPANDED_MAX) {
     const oldest = entry.roles.keys().next().value;
@@ -359,7 +377,7 @@ let taggedSchemas = new WeakMap<ConfigStack, SchemaView>();
  * frozen, so this is not repeated per request (K3). Keyed as `stackRoles` above, and the same for
  * every role of the stack. Any other view is made anew, as before.
  */
-function requestSchemaOf(loaded: ConfigStack, effective: EffectiveConfig): SchemaView {
+export function requestSchemaOf(loaded: ConfigStack, effective: EffectiveConfig): SchemaView {
   const kept = taggedSchemas.get(loaded);
   if (kept) return kept;
   const view = toSchemaView(effective);
@@ -396,7 +414,9 @@ export function loaderStats(): { resolved: number; hits: number } {
  * `readOnlyPolicy` of the intersection of the user's own policy and the policy of those roles as
  * published, whatever `readOnly` says: it never allows more than the user's own policy, a role
  * only the draft has allows nothing, and nothing is written. The user keeps their own id, so
- * "own records" are the user's.
+ * "own records" are the user's. A preview as portal roles alone is drawn as the portal draws them
+ * (§5.13, with `portalConfigFeatures`); the member stands for no record, so their
+ * `user.portalRecord` is null, and like a portal user they have no attributes in those rules.
  */
 export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const { tenantId, features, preview } = input;
@@ -412,54 +432,86 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   const member: PolicyUser = attributes === null ? user : { ...attributes, id: user.id };
   const effective = effectiveOf(live);
   // Their tag rules are expanded with the published schema.
-  const held = user.id === null ? [] : heldRolesOf(live, roleIds);
+  const held = user.id === null ? [] : heldRolesOf(live, roleIds, 'members');
   const schema = requestSchemaOf(live, effective);
   const policy = buildAccessPolicy(held, member);
   if (preview === undefined) {
-    return { config: resolvedFor(input, live, held, user), schema, policy, attributes };
+    const within = attributes === null ? undefined : policy;
+    return {
+      config: resolvedFor(tenantId, live, held, user, features, 'members', within),
+      schema,
+      policy,
+      attributes,
+    };
   }
 
   // What is drawn. A preview neither reads nor writes the cache of resolved configurations.
   const drawn = await loadConfigInput(tenantId, { preview });
-  const drawnInput: ConfigInput = { layers: drawn.layers, doc: drawn.doc, features };
-  const viewed =
+  const { roleIds: viewed, audience } =
     preview.asRoles && user.id !== null
-      ? rolesOf(effectiveOf(drawn), preview.asRoles).map((r) => r.id)
-      : [];
+      ? viewedRoles(effectiveOf(drawn), preview.asRoles)
+      : { roleIds: [], audience: 'members' as const };
+  const drawnInput: ConfigInput = {
+    layers: drawn.layers,
+    doc: drawn.doc,
+    features: audience === 'portal' ? portalConfigFeatures(features) : features,
+  };
   resolvedRuns += 1;
   const side: LiveSide = { effective, held };
   if (viewed.length > 0) {
     // Their rules as published: a role only the draft has is not among them and allows nothing.
-    const theirs = heldRolesOf(live, viewed);
+    const theirs = heldRolesOf(live, viewed, audience);
+    const viewer: PolicyUser = audience === 'portal' ? { id: user.id, portalRecord: null } : member;
+    const built = buildAccessPolicy(theirs, viewer);
+    const seen = audience === 'portal' ? portalPolicy(built, schema) : built;
+    const both = intersectPolicies(policy, seen);
+    const drawnBy = { ...side, viewed: theirs, member: both };
     return {
-      ...resolvePreview(drawnInput, viewed, user, { ...side, viewed: theirs }),
+      ...resolvePreview(drawnInput, viewed, user, drawnBy, { audience }),
       schema,
-      policy: readOnlyPolicy(intersectPolicies(policy, buildAccessPolicy(theirs, member))),
+      policy: readOnlyPolicy(both),
       attributes,
     };
   }
   return {
-    ...resolvePreview(drawnInput, roleIds, user, side),
+    ...resolvePreview(drawnInput, roleIds, user, { ...side, member: policy }),
     schema,
     policy: preview.readOnly ? readOnlyPolicy(policy) : policy,
     attributes,
   };
 }
 
-/** Whether a stack has a live role with a role variable, computed once per stack object. */
+/**
+ * The roles a preview as roles is drawn with (§8.3): the live roles of the preview stack among
+ * `asked`, whoever they are for. When one of them is a member role the portal roles among them are
+ * left out, because nobody holds both; when all are portal roles the audience is `portal`.
+ */
+function viewedRoles(
+  drawn: EffectiveConfig,
+  asked: readonly string[],
+): { roleIds: string[]; audience: RoleAudience } {
+  const schemaOf = () => toSchemaView(drawn);
+  const live = rolesOf(drawn, asked, schemaOf, 'any').map((r) => r.id);
+  const ofMembers = rolesOf(drawn, live, schemaOf, 'members').map((r) => r.id);
+  if (ofMembers.length > 0 || live.length === 0) return { roleIds: ofMembers, audience: 'members' };
+  return { roleIds: live, audience: 'portal' };
+}
+
+/** Whether a stack has a live member role with a role variable, computed once per stack object. */
 const roleVarFlags = new WeakMap<ConfigStack, boolean>();
 
 /**
- * Whether some live role of the stack allows an action with a condition that names a role
- * variable (design part 12, 2.7, 2.8), read from the raw rules as stored (`usesRoleVars`). For a
+ * Whether some live role of members allows an action with a condition that names a role variable
+ * (design part 12, 2.7, 2.8), read from the raw rules as stored (`usesRoleVars`). For a
  * published version it is computed once per tenant and version (the stack object `loadConfigInput`
- * keeps). Without it no attribute is read.
+ * keeps). Without it no attribute is read. A portal role is skipped: no member holds it and a portal
+ * user has no attributes, so it costs the tenant's members no read.
  */
 export function roleVarsUsed(stack: ConfigStack): boolean {
   const known = roleVarFlags.get(stack);
   if (known !== undefined) return known;
   const flag = effectiveOf(stack).objects.some((o) => {
-    if (o.kind !== 'role') return false;
+    if (o.kind !== 'role' || !isMemberRole(o.body)) return false;
     const rules: unknown = (o.body as { rules?: unknown }).rules;
     if (typeof rules !== 'object' || rules === null) return false;
     return Object.values(rules).some((rule: unknown) => {
@@ -498,22 +550,53 @@ export async function holderAttributes(
   return cache.get(db, userId);
 }
 
+/** The shape of the policy of a role set without attributes, by the array `heldRolesOf` keeps. */
+const roleShapes = new WeakMap<readonly RoleDef[], string>();
+
 /**
- * The published configuration resolved for the held roles: from the cache, or computed and kept.
- * Never called for a preview.
+ * The shape of `policy`, built with a user's attributes, when it opens less than the roles do for
+ * a user without any (a condition was refused for them), else undefined: nearly every member, who
+ * then shares the result of their roles. For the portal the roles open what `portalPolicy` leaves,
+ * as `policy` does.
  */
-function resolvedFor(
-  input: LoadAccessInput,
+function ownShape(
   loaded: LoadedConfig,
-  held: readonly { id: string }[],
+  held: readonly RoleDef[],
+  policy: AccessPolicy,
+  audience: RoleAudience,
+): string | undefined {
+  let ofRoles = roleShapes.get(held);
+  if (ofRoles === undefined) {
+    // Any id: a shape holds no condition, so it names no user.
+    const built = buildAccessPolicy(held, { id: 'anyone' });
+    ofRoles = policyShape(
+      audience === 'portal'
+        ? portalPolicy(built, requestSchemaOf(loaded, effectiveOf(loaded)))
+        : built,
+    );
+    roleShapes.set(held, ofRoles);
+  }
+  const own = policyShape(policy);
+  return own === ofRoles ? undefined : own;
+}
+
+/**
+ * The published configuration resolved for the held roles of an audience, within `policy` when it
+ * was built with the user's attributes or, for the portal, their linked record: from the cache, or
+ * computed and kept. Never called for a preview.
+ */
+export function resolvedFor(
+  tenantId: string,
+  loaded: LoadedConfig,
+  held: readonly RoleDef[],
   user: PolicyUser,
+  features: readonly string[],
+  audience: RoleAudience,
+  policy?: AccessPolicy,
 ): ResolvedConfig {
-  const key = resolvedKey(
-    input.tenantId,
-    loaded.version,
-    input.features,
-    held.map((r) => r.id),
-  );
+  const ids = held.map((r) => r.id);
+  const shape = policy === undefined ? undefined : ownShape(loaded, held, policy, audience);
+  const key = resolvedKey(tenantId, loaded.version, audience, features, ids, shape);
   const hit = resolvedCache.get(key);
   if (hit) {
     resolvedCache.delete(key);
@@ -523,8 +606,9 @@ function resolvedFor(
   }
   resolvedRuns += 1;
   const { layers, doc } = loaded;
-  const ids = held.map((r) => r.id);
-  return keepResolved(key, resolveConfig({ layers, doc, features: input.features }, ids, user));
+  const stack = { layers, doc, features };
+  const within = shape === undefined ? undefined : policy;
+  return keepResolved(key, resolveWithin(stack, ids, user, within, { audience }));
 }
 
 /**

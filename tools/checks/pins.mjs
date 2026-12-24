@@ -44,6 +44,8 @@ const allowedMajor = {
   'squawk-cli': '2',
   'dependency-cruiser': '18',
   'license-checker-rseidelsohn': '5',
+  // Speed and weight of the public pages in tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
+  lighthouse: '13',
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',
@@ -122,6 +124,9 @@ const allowedMajor = {
   // MIT-0 and MIT).
   'postal-mime': '4',
   htmlparser2: '12',
+  // Types of the schema.org data of the public pages, packages/site/src/structured.ts (TWS7S07;
+  // Apache-2.0, development only).
+  'schema-dts': '2',
   // robots.txt rules of the knowledge base crawl, packages/knowledge/src/robots.ts only (TKNWS01,
   // design part 37 M1; MIT).
   'robots-parser': '3',
@@ -174,6 +179,21 @@ const allowedMajor = {
   '@types/yauzl': '3',
   // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
   'fast-check': '5',
+  // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
+  'openid-client': '6',
+  // The SAML service provider of company sign-on (T12ES01, design part 12 2.16; MIT).
+  '@node-saml/node-saml': '5',
+  // Signs the SAML responses of the stand-in tools/idp-mock/saml.mjs (T12ES01; MIT, development only).
+  'xml-crypto': '6',
+  // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
+  // (TLFCS01, design part 39 section 1.4; MIT).
+  '@duckdb/node-api': '2',
+};
+
+// A package whose every version carries a suffix, with the one exact form it must match. Every
+// other package keeps x.y.z (docs/DECISIONS.md, "Final build, track TLFC").
+const exactForms = {
+  '@duckdb/node-api': /^\d+\.\d+\.\d+-r\.\d+$/,
 };
 
 const errors = [];
@@ -197,7 +217,8 @@ for (let i = start + 1; i < lines.length; i++) {
   catalog[m[1] ?? m[2]] = m[3];
 }
 for (const [name, ver] of Object.entries(catalog)) {
-  if (!exact.test(ver)) errors.push(`catalog ${name}: "${ver}" is not an exact version`);
+  const form = Object.hasOwn(exactForms, name) ? exactForms[name] : exact;
+  if (!form.test(ver)) errors.push(`catalog ${name}: "${ver}" is not an exact version`);
   const major = allowedMajor[name];
   if (major === undefined) {
     errors.push(`catalog ${name}: not in the SPEC section 4 list`);

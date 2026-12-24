@@ -8,6 +8,7 @@ const folders = [
   'apps/portal',
   'apps/worker',
   'packages/ads-signals',
+  'packages/experiments',
   'packages/ads-wire-linkedin',
   'packages/ads-wire-meta',
   'packages/ads-wire-tiktok',
@@ -46,6 +47,7 @@ const folders = [
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
+  'packages/site',
   'packages/stock',
   'packages/tax',
   'packages/ui',
@@ -72,6 +74,7 @@ const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/ads-signals': [],
   'packages/experiment-rules': [T('ads-signals')],
+  'packages/experiments': [],
   'packages/ads-wire-meta': [],
   // The website chat in a visitor's browser (TWEM): no dependency at all.
   'packages/inbox-widget-client': [],
@@ -82,7 +85,8 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
-  'packages/knowledge': [],
+  // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
+  'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
   // Server-only reading of documents (TIMPU1): imports no workspace package.
@@ -198,6 +202,9 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('experiments'),
+    T('site'),
+    T('intake'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -213,11 +220,20 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('experiments'),
+    T('knowledge'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
   // of workflow.
   'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
+  // Tenant websites as data (TWS7S01): pure, and rendered on the server only.
+  'packages/site': [
+    T('blocks', { subs: ['blocks/text/markdown'] }),
+    T('config', { subs: ['design'] }),
+    T('i18n', { subs: ['text'] }),
+    T('workflow', { subs: ['canonical'] }),
+  ],
   'packages/workflow': [],
   // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
   'apps/worker': [T('db'), T('jobs'), T('server')],
@@ -240,6 +256,7 @@ const serverOnly = [
   'packages/ai-evals',
   'packages/regions',
   'packages/intake-docs',
+  'packages/site',
   'packages/intake-files',
 ];
 for (const f of folders) {
@@ -475,6 +492,19 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/portal/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws
+// and notes a unit, so nobody goes round its limits. Tests and the measurements may too.
+forbidden.push({
+  name: 'experiment-units-only-guard',
+  comment:
+    'packages/server/src/experiments/units.ts may be imported only by arm.ts beside it, by tests and by tools/kpi',
+  severity: 'error',
+  from: {
+    pathNot: '^(packages/server/src/experiments/arm\\.ts$|(packages|apps)/[^/]+/test/|tools/kpi/)',
+  },
+  to: { path: '^packages/server/src/experiments/units\\.ts$' },
 });
 
 const ruleSet = {

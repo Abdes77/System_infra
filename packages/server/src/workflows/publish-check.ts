@@ -22,6 +22,7 @@ import {
   type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
+  isMemberRole,
   type LiveObject,
   liveRoleDef,
   type RoleSchemas,
@@ -262,6 +263,21 @@ export function conditionIssues(holder: PublishHolder, role: RoleDef): CoverIssu
  */
 export const roleDefOf = (role: LiveRole, schema: SchemaView): RoleDef =>
   liveRoleDef(role, () => schema);
+
+/**
+ * Why `holder` may not have something act as `role`, on `schema`: what the role allows beyond
+ * the holder's own rights (`coverIssues`, on the policy as built) and what its conditions name
+ * that is hidden from them (`conditionIssues`, on the policy as the record store applies it).
+ * Empty: the holder may. Publishing asks it of a workflow's service role (2.25, 2.26).
+ */
+export function serviceRoleIssues(
+  holder: PublishHolder,
+  schema: SchemaView,
+  role: RoleDef,
+): CoverIssue[] {
+  const seen = { ...holder, policy: effectivePolicy(holder.policy, schema) };
+  return [...coverIssues(holder, role), ...conditionIssues(seen, role)];
+}
 
 /**
  * Whether the role `roleId` gives something else in `next` than in `prev`: it is not live in one
@@ -632,7 +648,9 @@ function newFormulaIssues(
  * well when it writes or reads beyond the holder (`triggerWriteIssues`, then `triggerReadIssues`,
  * the message their JSON); any checked
  * workflow is `missing_ref` when it names a record type or field hidden from the holder
- * (`hiddenNameIssues`, the message the JSON of the body paths). Per workflow the order is
+ * (`hiddenNameIssues`, the message the JSON of the body paths). A checked workflow whose service
+ * role is a portal role is `missing_ref` at its path `runAs.roleId`, as for a role that does not
+ * exist (design part 20, 2.10): each of its runs would end `role_gone`. Per workflow the order is
  * `run_as_exceeds`, `missing_ref`, `invalid_formula`. Such a workflow that is unchanged is still `invalid_formula` when the schema
  * of `after` makes one of its formulas name what the holder cannot see and that of `before` did
  * not: the write changes what the formula means; run as the triggering user, it is
@@ -755,9 +773,9 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
         }
         continue;
       }
-      if (role !== undefined) {
-        const def = roleDefOf(role, schema);
-        const exceeds = [...coverIssues(holder, def), ...conditionIssues(seenIn(schema), def)];
+      const roleUnusable = role !== undefined && !isMemberRole(role.body);
+      if (role !== undefined && !roleUnusable) {
+        const exceeds = serviceRoleIssues(holder, schema, roleDefOf(role, schema));
         if (exceeds.length > 0) {
           issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
         }
@@ -767,7 +785,10 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
           ...triggerReadIssues(seenIn(schema), schema, w.body),
         ]);
       }
-      missingIssue(path, hiddenNameIssues(seenIn(schema), w.body));
+      missingIssue(path, [
+        ...hiddenNameIssues(seenIn(schema), w.body),
+        ...(roleUnusable ? ['runAs.roleId'] : []),
+      ]);
       formulaIssue(path, workflowFormulaIssues(schema, w.body, { hidden }));
     }
   }

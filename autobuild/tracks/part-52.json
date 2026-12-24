@@ -10,7 +10,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tsal1",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TSAL2",
@@ -25,7 +25,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tsal2",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TSAL3",
@@ -37,7 +37,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tsal3",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TSAL4",
@@ -50,7 +50,7 @@
    ],
    "steps_estimate": 15,
    "branch": "claude/final-build-tsal4",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TSAL5",
@@ -64,7 +64,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tsal5",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TSAL6",
@@ -77,7 +77,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tsal6",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TSAL7",
@@ -86,7 +86,7 @@
    "needs": [],
    "steps_estimate": 11,
    "branch": "claude/final-build-tsal7",
-   "priority": 4
+   "priority": 6
   }
  ]
 }

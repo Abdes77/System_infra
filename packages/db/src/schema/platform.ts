@@ -6,6 +6,7 @@
 
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -302,6 +303,122 @@ export const designSettings = platformSchema.table(
 );
 
 /**
+ * The releases of the place catalogue of lead finding (track TLFC, migration 3900): no tenant, at
+ * most one `active`. `cleanedAt`: its files are gone. erp_admin only reads it; the switch is
+ * `platform_api.finder_catalogue_activate`, erp_client reads `platform_api.finder_catalogue_active`.
+ */
+export const finderCatalogues = platformSchema.table(
+  'finder_catalogues',
+  {
+    release: text('release').primaryKey(),
+    source: text('source').notNull(),
+    state: text('state').notNull(),
+    places: bigint('places', { mode: 'number' }),
+    countries: jsonb('countries').notNull().default({}),
+    measured: jsonb('measured').notNull().default({}),
+    importedAt: at('imported_at'),
+    activatedAt: at('activated_at'),
+    cleanedAt: at('cleaned_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'finder_catalogues_release_check',
+      sql`${t.release} ~ '^20[0-9]{2}-[0-9]{2}-[0-9]{2}[.][0-9]{1,3}$'`,
+    ),
+    check('finder_catalogues_source_check', sql`${t.source} in ('overture')`),
+    check(
+      'finder_catalogues_state_check',
+      sql`${t.state} in ('importing', 'ready', 'active', 'old')`,
+    ),
+    check('finder_catalogues_places_check', sql`${t.places} >= 0`),
+    check('finder_catalogues_countries_check', sql`jsonb_typeof(${t.countries}) = 'object'`),
+    check('finder_catalogues_measured_check', sql`jsonb_typeof(${t.measured}) = 'object'`),
+    check(
+      'finder_catalogues_active_files_check',
+      sql`${t.state} <> 'active' or ${t.cleanedAt} is null`,
+    ),
+    uniqueIndex('finder_catalogues_active_idx').on(t.state).where(sql`${t.state} = 'active'`),
+  ],
+);
+
+/**
+ * Every change of lead finding that holds for all tenants (track TLFC, migration 3901), with what
+ * undoes it: no tenant. erp_admin inserts and reads, and never changes a row. `before` and `after`
+ * are null for "no value"; `undoOf` names the change this one undid.
+ */
+export const finderChanges = platformSchema.table(
+  'finder_changes',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    undoOf: uuid('undo_of').references((): AnyPgColumn => finderChanges.id),
+    createdAt: at('created_at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check('finder_changes_kind_check', sql`${t.kind} ~ '^[a-z][a-z_]{1,39}$'`),
+    check('finder_changes_subject_check', sql`char_length(${t.subject}) between 1 and 200`),
+    check('finder_changes_before_check', sql`jsonb_typeof(${t.before}) <> 'null'`),
+    check('finder_changes_after_check', sql`jsonb_typeof(${t.after}) <> 'null'`),
+    check('finder_changes_reason_check', sql`char_length(${t.reason}) between 1 and 500`),
+    unique('finder_changes_undo_of_key').on(t.undoOf),
+    index('finder_changes_newest_idx').on(t.createdAt.desc(), t.id.desc()),
+  ],
+);
+
+/**
+ * One row, the id of this database, which the import of the place catalogue writes into the bucket
+ * (migration 3902). Only erp_migrator reads it; `platform_api.finder_database_id` gives the id to
+ * the import.
+ */
+export const finderIdentity = platformSchema.table(
+  'finder_identity',
+  {
+    onlyRow: boolean('only_row').primaryKey().default(true),
+    id: uuid('id').notNull().default(sql`gen_random_uuid()`),
+  },
+  (t) => [check('finder_identity_only_row_check', sql`${t.onlyRow}`)],
+);
+
+/**
+ * The businesses staff took out of the place catalogue (migration 3902): ids and the reason, never a
+ * name or an address, and no tenant. erp_admin reads it and writes it through
+ * `platform_api.finder_removal_add` and `finder_removal_take_back`; the reader of the catalogue
+ * asks `platform_api.finder_removed`. erp_finder_import reads the three columns of ids.
+ */
+export const finderRemovals = platformSchema.table(
+  'finder_removals',
+  {
+    id: uuid('id').primaryKey(),
+    placeId: text('place_id'),
+    source: text('source'),
+    recordId: text('record_id'),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    at: at('at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    check(
+      'finder_removals_names_check',
+      sql`(${t.source} is null) = (${t.recordId} is null) and (${t.placeId} is not null or ${t.source} is not null)`,
+    ),
+    check('finder_removals_place_id_check', sql`char_length(${t.placeId}) between 1 and 200`),
+    check('finder_removals_source_check', sql`char_length(${t.source}) between 1 and 100`),
+    check('finder_removals_record_id_check', sql`char_length(${t.recordId}) between 1 and 500`),
+    check('finder_removals_reason_check', sql`char_length(${t.reason}) between 3 and 500`),
+    unique('finder_removals_place_key').on(t.placeId),
+    unique('finder_removals_record_key').on(t.source, t.recordId),
+    index('finder_removals_newest_idx').on(t.at.desc(), t.id.desc()),
+  ],
+);
+
+/**
  * A provider's account id held by one tenant's inbox channel (track TINB, migration 3600):
  * reached by erp_client only through `platform_api.inbox_route_*`.
  */
@@ -515,6 +632,25 @@ export const oauthStates = platformSchema.table(
 );
 
 /**
+ * The use of one API key in one UTC hour (track T09A, migration 0901); reached by erp_client only
+ * through `platform_api.api_key_usage_*`.
+ */
+export const apiKeyHours = platformSchema.table(
+  'api_key_hours',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    keyId: uuid('key_id').notNull(),
+    hour: at('hour').notNull(),
+    calls: integer('calls').notNull().default(0),
+    errors: integer('errors').notNull().default(0),
+    addresses: text('addresses').array().notNull().default(sql`'{}'::text[]`),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.keyId, t.hour] })],
+);
+
+/**
  * One setting of a preset (track TSET, migration 3791): `plan:<plan key>` or a named preset,
  * written by staff; reached by erp_client only through `platform_api.module_setting_presets_of`.
  */
@@ -544,6 +680,67 @@ export const moduleSettingPresets = platformSchema.table(
 );
 
 /**
+ * One version of a segment's industry playbook (track TKNW2, migration 3711), written by staff;
+ * reached by erp_client only through `platform_api.knowledge_playbook_published`.
+ */
+export const knowledgePlaybooks = platformSchema.table(
+  'knowledge_playbooks',
+  {
+    segment: text('segment').notNull(),
+    version: integer('version').notNull(),
+    status: text('status').notNull(),
+    origin: text('origin').notNull(),
+    /** What staff asked for; a generation whose lease was lost starts again from it. */
+    brief: jsonb('brief').notNull().default({}),
+    document: jsonb('document'),
+    sources: jsonb('sources').notNull().default([]),
+    errorCode: text('error_code'),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    leaseUntil: at('lease_until'),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    publishedAt: at('published_at'),
+    publishedBy: uuid('published_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.segment, t.version] }),
+    check('knowledge_playbooks_segment_check', sql`${t.segment} ~ '^[a-z][a-z0-9-]{0,39}$'`),
+    check('knowledge_playbooks_version_check', sql`${t.version} >= 1`),
+    check(
+      'knowledge_playbooks_status_check',
+      sql`${t.status} in ('generating', 'draft', 'published', 'retired', 'failed')`,
+    ),
+    check('knowledge_playbooks_origin_check', sql`${t.origin} in ('generated', 'edited')`),
+    check(
+      'knowledge_playbooks_document_check',
+      sql`(${t.document} is not null) = (${t.status} in ('draft', 'published', 'retired'))`,
+    ),
+    check(
+      'knowledge_playbooks_error_check',
+      sql`(${t.errorCode} is not null) = (${t.status} = 'failed')`,
+    ),
+    check('knowledge_playbooks_error_code_check', sql`${t.errorCode} ~ '^[a-z][a-z0-9_]{0,63}$'`),
+    check(
+      'knowledge_playbooks_published_check',
+      sql`${t.publishedAt} is not null or ${t.status} not in ('published', 'retired')`,
+    ),
+    check('knowledge_playbooks_tokens_check', sql`${t.tokens} >= 0`),
+    check('knowledge_playbooks_attempts_check', sql`${t.attempts} >= 0`),
+    check('knowledge_playbooks_document_size', sql`octet_length(${t.document}::text) <= 262144`),
+    check('knowledge_playbooks_brief_size', sql`octet_length(${t.brief}::text) <= 4096`),
+    uniqueIndex('knowledge_playbooks_published_idx')
+      .on(t.segment)
+      .where(sql`${t.status} = 'published'`),
+    uniqueIndex('knowledge_playbooks_generating_idx')
+      .on(t.segment)
+      .where(sql`${t.status} = 'generating'`),
+    index('knowledge_playbooks_lease_idx').on(t.status, t.leaseUntil),
+  ],
+);
+
+/**
  * A Calendly route key held by one tenant's scheduling connection (track TSCH, migration 3722):
  * reached by erp_client only through `platform_api.schedule_route_*`.
  */
@@ -566,5 +763,197 @@ export const scheduleHookRoutes = platformSchema.table(
       sql`char_length(${t.externalId}) between 1 and 320`,
     ),
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
+  ],
+);
+
+// Tests with real visitors, companies or cases (track TAB1, migration 4300, docs/design/part-43.md):
+// the tests about things of the platform; schema `tenant` has the same three tables. The database
+// refuses a change of what is tested after the start.
+export const experiments = platformSchema.table(
+  'experiments',
+  {
+    id: uuid('id').primaryKey(),
+    key: text('key'),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    name: text('name').notNull(),
+    delivery: text('delivery').notNull(),
+    watchedBy: text('watched_by').notNull(),
+    state: text('state').notNull(),
+    versions: jsonb('versions').notNull(),
+    stages: jsonb('stages').notNull(),
+    goals: jsonb('goals').notNull(),
+    forecast: jsonb('forecast'),
+    minDays: integer('min_days').notNull(),
+    maxDays: integer('max_days').notNull(),
+    limitsRev: integer('limits_rev'),
+    waived: text('waived').array().notNull().default(sql`'{}'::text[]`),
+    waivedBy: uuid('waived_by'),
+    waivedRev: integer('waived_rev'),
+    winner: text('winner'),
+    outcome: text('outcome'),
+    outcomeCode: text('outcome_code'),
+    origin: text('origin').notNull(),
+    staffId: uuid('staff_id'),
+    startedAt: at('started_at'),
+    intakeUntil: at('intake_until'),
+    watchFrom: at('watch_from'),
+    watchedUntil: at('watched_until'),
+    endedAt: at('ended_at'),
+    rev: integer('rev').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('experiments_key_key').on(t.key),
+    uniqueIndex('experiments_open_idx')
+      .on(t.kind, t.subject)
+      .where(sql`${t.state} in ('running', 'waits', 'watching')`),
+    index('experiments_list_idx').on(t.createdAt.desc(), t.id.desc()),
+    index('experiments_ended_idx').on(t.endedAt).where(sql`${t.endedAt} is not null`),
+    check('experiments_key_len', sql`char_length(${t.key}) <= 120`),
+    check('experiments_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`),
+    check('experiments_kind_len', sql`char_length(${t.kind}) <= 80`),
+    check('experiments_subject_len', sql`char_length(${t.subject}) between 1 and 200`),
+    check('experiments_name_len', sql`char_length(${t.name}) between 1 and 200`),
+    check('experiments_delivery_check', sql`${t.delivery} in ('drawn', 'outside')`),
+    check('experiments_watched_by_check', sql`${t.watchedBy} in ('engine', 'kind')`),
+    check(
+      'experiments_state_check',
+      sql`${t.state} in ('draft', 'running', 'waits', 'watching', 'ended')`,
+    ),
+    check(
+      'experiments_versions_check',
+      sql`case jsonb_typeof(${t.versions}) when 'array' then jsonb_array_length(${t.versions}) between 2 and 4 and not jsonb_path_exists(${t.versions}, 'strict $[*] ? (@.type() != "object")') else false end`,
+    ),
+    check(
+      'experiments_stages_check',
+      sql`case jsonb_typeof(${t.stages}) when 'array' then jsonb_array_length(${t.stages}) >= 1 and not jsonb_path_exists(${t.stages}, 'strict $[*] ? (@.type() != "object")') else false end`,
+    ),
+    check(
+      'experiments_goals_check',
+      sql`case jsonb_typeof(${t.goals}) when 'array' then jsonb_array_length(${t.goals}) between 1 and 4 and not jsonb_path_exists(${t.goals}, 'strict $[*] ? (@.type() != "object")') else false end`,
+    ),
+    check('experiments_days_check', sql`${t.minDays} >= 1 and ${t.maxDays} >= ${t.minDays}`),
+    check('experiments_waived_len', sql`octet_length(${t.waived}::text) <= 4096`),
+    check('experiments_winner_check', sql`${t.winner} in ('a', 'b', 'c', 'd')`),
+    check(
+      'experiments_outcome_check',
+      sql`${t.outcome} in ('applied', 'returned', 'no_better', 'no_difference', 'undecided', 'broken', 'declined', 'stopped')`,
+    ),
+    check('experiments_outcome_code_len', sql`char_length(${t.outcomeCode}) <= 80`),
+    check('experiments_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind')`),
+    check('experiments_draft_check', sql`(${t.state} = 'draft') = (${t.startedAt} is null)`),
+    check('experiments_intake_check', sql`(${t.intakeUntil} is null) = (${t.startedAt} is null)`),
+    check('experiments_ended_at_check', sql`(${t.state} = 'ended') = (${t.endedAt} is not null)`),
+    check(
+      'experiments_ended_outcome_check',
+      sql`(${t.state} = 'ended') = (${t.outcome} is not null)`,
+    ),
+  ],
+);
+
+/** Who keeps which version of a test. */
+export const experimentUnits = platformSchema.table(
+  'experiment_units',
+  {
+    testId: uuid('test_id').notNull(),
+    unit: text('unit').notNull(),
+    version: text('version').notNull(),
+    stage: integer('stage').notNull(),
+    share: integer('share').notNull(),
+    counted: boolean('counted').notNull().default(true),
+    userId: uuid('user_id'),
+    seenAt: at('seen_at').notNull(),
+    goalsDone: integer('goals_done').notNull().default(0),
+    dueAt: at('due_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.testId, t.unit] }),
+    index('experiment_units_due_idx').on(t.testId, t.dueAt).where(sql`${t.dueAt} is not null`),
+    index('experiment_units_user_idx').on(t.userId).where(sql`${t.userId} is not null`),
+    check('experiment_units_unit_len', sql`char_length(${t.unit}) between 1 and 120`),
+    check('experiment_units_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_units_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_units_share_check', sql`${t.share} between 0 and 10000`),
+    check('experiment_units_goals_done_check', sql`${t.goalsDone} >= 0`),
+  ],
+);
+
+/** What happened to a test: rows are only added, the database refuses a change. */
+export const experimentEvents = platformSchema.table(
+  'experiment_events',
+  {
+    id: uuid('id').primaryKey(),
+    testId: uuid('test_id').notNull(),
+    event: text('event').notNull(),
+    detail: jsonb('detail').notNull().default({}),
+    origin: text('origin').notNull(),
+    staffId: uuid('staff_id'),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('experiment_events_test_idx').on(t.testId, t.at, t.id),
+    check('experiment_events_event_check', sql`${t.event} ~ '^[a-z_]+$'`),
+    check('experiment_events_event_len', sql`char_length(${t.event}) <= 40`),
+    check('experiment_events_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
+    check('experiment_events_detail_len', sql`octet_length(${t.detail}::text) <= 4096`),
+    check('experiment_events_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind', 'watch')`),
+  ],
+);
+
+/** Where testing is switched off: scope `all`, `kind:<kind>` or `tenant:<id>`. */
+export const experimentSwitches = platformSchema.table(
+  'experiment_switches',
+  {
+    scope: text('scope').primaryKey(),
+    tenantId: uuid('tenant_id'),
+    off: boolean('off').notNull(),
+    reason: text('reason').notNull(),
+    setBy: uuid('set_by').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'experiment_switches_scope_check',
+      sql`${t.scope} = 'all' or (${t.scope} ~ '^kind:[a-z][a-z0-9_.:]*$' and char_length(${t.scope}) <= 85) or ${t.scope} ~ '^tenant:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`,
+    ),
+    check(
+      'experiment_switches_tenant_check',
+      sql`case when ${t.scope} like 'tenant:%' then ${t.tenantId} is not null and ${t.scope} = 'tenant:' || ${t.tenantId}::text else ${t.tenantId} is null end`,
+    ),
+    check('experiment_switches_reason_len', sql`char_length(${t.reason}) between 3 and 500`),
+  ],
+);
+
+/** One row per test of a tenant, so that staff find it; the truth is the tenant's own row. */
+export const experimentIndex = platformSchema.table(
+  'experiment_index',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    testId: uuid('test_id').notNull(),
+    kind: text('kind').notNull(),
+    state: text('state').notNull(),
+    outcome: text('outcome'),
+    rev: integer('rev').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.testId] }),
+    unique('experiment_index_test_key').on(t.testId),
+    index('experiment_index_open_idx')
+      .on(t.tenantId)
+      .where(sql`${t.state} in ('running', 'waits', 'watching')`),
+    index('experiment_index_list_idx').on(t.updatedAt.desc(), t.testId),
+    check('experiment_index_kind_check', sql`${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`),
+    check('experiment_index_kind_len', sql`char_length(${t.kind}) <= 80`),
+    check(
+      'experiment_index_state_check',
+      sql`${t.state} in ('draft', 'running', 'waits', 'watching', 'ended')`,
+    ),
+    check(
+      'experiment_index_outcome_check',
+      sql`${t.outcome} in ('applied', 'returned', 'no_better', 'no_difference', 'undecided', 'broken', 'declined', 'stopped')`,
+    ),
   ],
 );

@@ -1,77 +1,140 @@
 {
- "about": "The tracks of part 54, service, work orders and staff time (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-54.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 54, service, work orders and staff time (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. The tracks follow docs/design/part-54.md section 15; the specs are autobuild/specs/TWRK<n>/SPEC.md. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
+  {
+   "id": "TWRK6",
+   "part": 54,
+   "name": "Messages between staff, direct and in groups, with files, mentions and links to records that respect the reader's rights (B: 02.08)",
+   "needs": [
+    "TUI01"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-twrk6",
+   "priority": 6
+  },
   {
    "id": "TWRK1",
    "part": 54,
-   "name": "Work orders for a customer or for the company itself, with or without a unit: tasks, photos, readings, types, priorities and states, in a service module that works without the sales modules (B: 13.01, 13.02, 13.03)",
+   "name": "Work orders for a customer or for the company itself, with or without a unit: tasks, photos, readings, types, priorities and states, in a service module that works without the sales modules, with its screens (B: 13.01, 13.02, 13.03)",
    "needs": [
-    "TIP2"
+    "TIP2",
+    "T15D",
+    "TIP14",
+    "TUI01"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 24,
    "branch": "claude/final-build-twrk1",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK2",
    "part": 54,
-   "name": "Estimates and job templates with rates and fixed prices, approved by the customer and never billed with unpriced work, and a signed, locked service report (B: 13.04, 14.05)",
+   "name": "Rates and ready-made jobs, estimates the customer answers line by line, and one draft invoice from finished work, never with unpriced work and never twice, with their screens (B: 13.03, 13.04)",
    "needs": [
     "TWRK1",
-    "TPREP1",
-    "TSAL4",
-    "T15I"
+    "T15I",
+    "T15Q",
+    "TFIN13"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 17,
    "branch": "claude/final-build-twrk2",
-   "priority": 4
+   "priority": 6
   },
   {
    "id": "TWRK3",
    "part": 54,
-   "name": "Planning calendar per person with capacity, overlap and absence, the worker's day on a phone with start and stop of time, and clocking in, leave and its approval (B: 13.05, 13.06, 13.07)",
+   "name": "Planning per person with capacity, overlaps shown, days off and leave whose reason only the person and the approver see, with its screens (B: 13.05, 13.07)",
    "needs": [
     "TWRK1"
    ],
    "steps_estimate": 15,
    "branch": "claude/final-build-twrk3",
-   "priority": 4
+   "priority": 6
+  },
+  {
+   "id": "TWRK8",
+   "part": 54,
+   "name": "A worker starts and stops time on a job, enters it afterwards and clocks in with a code at the entrance; a manager approves; no margins on the worker's phone; with its screens (B: 13.06, 13.07)",
+   "needs": [
+    "TWRK3"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-twrk8",
+   "priority": 6
   },
   {
    "id": "TWRK4",
    "part": 54,
-   "name": "Parts on a job: stock with places and reservations, taking and returning, prices with alerts below cost, and parts catalogues and technical data services per trade behind an adapter with a stand-in (B: 14.01, 14.02, 14.03, 14.04, 14.07)",
+   "name": "Parts on a job: chosen with unit, cost and price, held for one job, taken and given back so that quantity and cost come back exactly, sales below cost listed per branch, with its screens (B: 14.01, 14.03, 14.04, 14.07)",
    "needs": [
     "TWRK2",
-    "TRNT4",
-    "T16C",
-    "T17S"
+    "T16C"
    ],
-   "steps_estimate": 15,
+   "steps_estimate": 12,
    "branch": "claude/final-build-twrk4",
-   "priority": 4
+   "priority": 6
+  },
+  {
+   "id": "TWRK7",
+   "part": 54,
+   "name": "The service report with checks, readings, photos and advice, signed and locked, and an estimate the customer answers on a phone without an account, with its screens (B: 14.05)",
+   "needs": [
+    "TWRK2",
+    "TPREP1",
+    "TPREP4"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-twrk7",
+   "priority": 6
   },
   {
    "id": "TWRK5",
    "part": 54,
-   "name": "Jobs on own units: costs booked on the unit and the right preparation stage moved, units lent during a job, and one service reminder per visit from the job history (B: 06.06, 13.08, 13.09, 14.06)",
+   "name": "A finished job on a unit of our own raises that unit's cost by our own work and parts, once and in the right month, moves its preparation stage once and makes no invoice, with its screen (B: 06.06, 14.06)",
    "needs": [
     "TWRK4",
-    "TPREP2",
-    "TSAL1"
+    "TWRK8",
+    "TIP3",
+    "TPREP2"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 9,
    "branch": "claude/final-build-twrk5",
-   "priority": 4
+   "priority": 6
   },
   {
-   "id": "TWRK6",
+   "id": "TWRK11",
    "part": 54,
-   "name": "Direct and group messages between staff with files, mentions and links to records that respect the reader's rights (B: 02.08)",
-   "needs": [],
+   "name": "A unit lent to a customer during a job, which cannot be sold, rented or lent again until its return and reading are written, and own units kept while a job runs, with its screen (B: 13.08)",
+   "needs": [
+    "TWRK1",
+    "TSAL1"
+   ],
    "steps_estimate": 7,
-   "branch": "claude/final-build-twrk6",
-   "priority": 4
+   "branch": "claude/final-build-twrk11",
+   "priority": 6
+  },
+  {
+   "id": "TWRK9",
+   "part": 54,
+   "name": "Parts, repair times and jobs from a supplier of the trade through an adapter with a stand-in, every line with its source and time, and jobs kept elsewhere brought in once, with its screen (B: 14.01, 14.02)",
+   "needs": [
+    "TWRK2",
+    "TIP7"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-twrk9",
+   "priority": 6
+  },
+  {
+   "id": "TWRK10",
+   "part": 54,
+   "name": "One reminder per visit for the next service, replaced by a later visit, told to staff or sent to customers who agree, with its screen (B: 13.09)",
+   "needs": [
+    "TWRK1"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-twrk10",
+   "priority": 6
   }
  ]
 }

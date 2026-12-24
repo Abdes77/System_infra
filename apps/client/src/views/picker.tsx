@@ -54,8 +54,7 @@ export function TenantPicker() {
         <Button
           variant="link"
           onClick={async () => {
-            await signOut();
-            await router.navigate({ to: '/login' });
+            if (await signOut()) await router.navigate({ to: '/login' });
           }}
         >
           {t('auth:signOut')}
