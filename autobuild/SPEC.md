@@ -522,7 +522,7 @@ range.
   allowance for the rest of the month, at Meta, TikTok and LinkedIn for the rest of the week **[corrected:
   M1, T, L]**, so a campaign that spent early may spend **more** after a
   small cut. Such a cut is judged by rule 6 (not by rule 4). When it is refused, a pause or a deeper
-  cut (`largestBudget`) is allowed.
+  cut (`largestBudget`) is allowed; **[stricter, TADKS18]** over a limit, while in doubt (`isInDoubt`), only the pause.
 - **Q41.121 Same answer always** (Q41.5). Same input: same bytes of `JSON.stringify`. Any order of
   `accounts`, `items`, `days`, `spend`, `edits`, `inFlight` and `approved` gives the same bytes. The
   input is not changed (tests run on deep-frozen input).

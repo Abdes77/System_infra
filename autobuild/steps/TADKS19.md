@@ -38,7 +38,12 @@ outside this repository; autobuild/kpi.json, docs/KPI_LOG.md and docs/acceptance
   day that is over), `@erp/ads/simulate` for tests only, how KAD1 and the independent histories
   prove it, and what they cannot prove (design 4.10). What the caller owes also names: the margin of 10 % on exchange rates and
   that beyond it only the watchdog holds the total; a change sent again after a lost answer is one change for `itemAfter`
-  (TADKS16 review); a refused second attempt is read back 60 seconds later at the earliest (TADKS17).
+  (TADKS16 review); a refused second attempt is read back 60 seconds later at the earliest (TADKS17). And from TADKS18 and its
+  review: ask `watchSpend` once more, with the raise in `inFlight`, before a raise is sent; `days` of an item hold the
+  highest budget of all changes on their way, each worked or lost (not one applied after the other); a campaign is "in
+  doubt" while nobody knows when its last change worked, at Google for the rest of a month in which an end day was moved:
+  then a harmless cut can be refused at a full limit, and over a limit (as after a tenant lowers it) every cut is refused
+  and `largestBudget` is 0, so the caller pauses; a pause is never refused.
 - docs/HOWTO.md, at the end: `## Change a platform's spending rule` and `## Read a failing KAD1 history`
   (Q41.134); in "Commands" one row for `node tools/kpi/ads-kernel.mjs`.
 - docs/DECISIONS.md, under the track's heading: `- TADKS19 (spec decision 1): ...` to
@@ -51,6 +56,9 @@ outside this repository; autobuild/kpi.json, docs/KPI_LOG.md and docs/acceptance
   and GitHub's checks, which the closing runs). KAD1's readings are those of TADKS18 while
   `git log -1 --format=%H -- packages/ads/src` is not newer than TADKS18; the gate measures again with
   another seed. The BUILD_REPORT table also names steps that were replaced (`<id>a`).
+  "Not verified" also names: the time of the package's tests (`time 30`) depends on the machine, 19 to 33 s on the same
+  tree on 24 December, and why it is not much cheaper (second part of autobuild/reports/TADKS18.review.md); 3,000 changes on
+  one campaign take 2.9 s in `guardChanges`.
 - docs/HUMAN_TODO.md, after `41-15`: `- **TADK-1** ...` as Q41.134 says, with the names of the values that
   are still `confirmed: false`.
 - The report has the line `Ready message: ` with every point of the list "For the ready message" in

@@ -344,7 +344,14 @@ Test seconds: 23 at TADKS15C (20.0 in the review of TADKS15B), then as before: T
 18. **People's campaigns without an end day** count next month as the dearest month there can be, so a raise beside them can be
     refused with `next_month_cap` though the real next month would fit. A verdict's `accountNextMinor` shows that figure;
     `worstCase` shows the real next month.
-19. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.
+19. **TADS: over a limit a cut can be refused** (TADKS18): while a campaign is in doubt, at Google for the rest of a month in
+    which an end day was moved, no cut is small enough and `largestBudget` is 0. After a tenant lowers a limit TADS tries the
+    cut and pauses when it is refused; a pause is never refused.
+20. **TADS asks `watchSpend` once more before it sends a raise**, with the raise in `inFlight`, and does not send it when an
+    account gets `pause`. `days` hold the highest budget of all changes on their way, each worked or lost.
+21. **TADS: exchange rates** carry the 10 % margin of Q41.129, 2; beyond it only the watchdog holds the total. A change sent
+    again after a lost answer is told to `itemAfter` once; a refused second attempt is read back after 60 s at the earliest.
+22. `Deploy: nothing`; the outside failures `TADK-F<n>` of autobuild/FINDINGS.md.
 
 ## Pause of 22 December 2026, 16:50 UTC (the owner: one plan for the three accounts)
 
@@ -368,6 +375,14 @@ databases again):
 - `guardChanges` takes 4.1 to 5.1 ms (median) against the 5 ms of Q41.132: plan room, never a higher target.
 - The package's tests take 14.9 s of the 17 s allowed at TADKS13; over 17 s after TADKS14 means a small extra step.
 - Merge `origin/main`, set `START` in tadk-checks.mjs to it, `seal`, build the test databases again.
+
+## After TADKS18 (24 December 2026)
+
+| Point | What was decided | Where |
+| --- | --- | --- |
+| Over a limit and in doubt no cut passes | Kept: the stricter side; only the pause is left. Loosening it needs a rule that judges a cut by what it costs once it worked, and both proofs | Q41.120; TADKS19; ready message 19 |
+| Duties of the caller | The watchdog is asked before a raise is sent; `days` hold the highest budget possible | TADKS19; ready message 20 |
+| `time 30` | Not loosened. Medians from 19.3 to 32.2 s on nearly the same tree in one day, by the machine. When it fails in the gate of TADKS19, the reading is repeated later; no check changes | TADKS19 "Not verified" |
 
 ## After TADKS17 (24 December 2026)
 
