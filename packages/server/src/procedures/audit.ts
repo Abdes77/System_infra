@@ -16,7 +16,9 @@
 // without it a reader sees the members every member reads elsewhere (`MONEY_SHOWN`). The values of
 // module settings are read with that grant alone (`settings.module.*`), so they are cut as well, and
 // so is the content of an offline working set: its stored filter may name a field hidden from the
-// reader since, which `offline.policy` keeps from them.
+// reader since, which `offline.policy` keeps from them. Tax registrations and the history of VAT
+// number checks are read with that grant alone too (`finance.tax.registrations.list`,
+// `finance.vat.history`): without it the detail of their rows is `{}`.
 // The row of a raised number counter says how many records were numbered: its values are for a reader
 // who sees that counter in `money.numbering.list` (the grant, the field, a scope of its present
 // pattern, the record it is kept for).
@@ -80,6 +82,11 @@ const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
  * settings (`settings-module/store.ts`) and offline working sets (`offline/settings.ts`).
  */
 const CUSTOMIZE_KINDS: ReadonlySet<string> = new Set(['module_setting', 'offline_working_set']);
+/**
+ * The object kinds whose detail only a reader with the grant `customize` sees at all: tax
+ * registrations (`finance/registrations.ts`) and VAT number checks (`finance/vat.ts`).
+ */
+const CUSTOMIZE_DETAILS: ReadonlySet<string> = new Set(['tax_registration', 'vat_check']);
 /** The object kind of the rows of uploads (`procedures/files.ts`, `jobs/file-jobs.ts`). */
 const FILE_KIND = 'file';
 /** The object kind of the rows of stored document files (`finance/renders.ts`). */
@@ -229,8 +236,9 @@ async function aboutOf(
  * now, those values are not shown. Rows that count records are cut to what the member may read
  * (`aboutOf`). The row of a stored document file is `{}` for a reader who cannot read the document.
  * The name of a file is never shown, nor the size and the hash of a document's file. A reader without `customize` sees the rows of
- * money settings cut to `MONEY_SHOWN` and those of `CUSTOMIZE_KINDS` without their values. The row
- * of a raised counter is `{}` for a reader who does not see that counter.
+ * money settings cut to `MONEY_SHOWN`, those of `CUSTOMIZE_KINDS` without their values and those of
+ * `CUSTOMIZE_DETAILS` as `{}`. The row of a raised counter is `{}` for a reader who does not see
+ * that counter.
  */
 export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]): Promise<Json[]> {
   const about = await aboutOf(t, rows);
@@ -254,6 +262,7 @@ export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]):
     if (kind === COUNTER_AUDIT_KIND) return counters.has(rows[i]?.object_id ?? '') ? detail : {};
     if (kind === FILE_KIND) return without(detail, ['name']);
     if (t.grants.customize) return detail;
+    if (CUSTOMIZE_DETAILS.has(kind)) return {};
     if (CUSTOMIZE_KINDS.has(kind)) return without(detail, ['before', 'after']);
     const shown = MONEY_SHOWN.get(kind);
     return shown ? shownChanges(detail, shown) : detail;

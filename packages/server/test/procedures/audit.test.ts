@@ -251,6 +251,9 @@ beforeAll(async () => {
     'audit.log': true,
     'money.entities': true,
     'money.currencies': true,
+    'money.packs': true,
+    'finance.tax': true,
+    'invoicing.core': true,
     'files.attachments': true,
     'records.csv': true,
   });
@@ -718,6 +721,73 @@ describe('audit.list: money settings only `customize` reads', () => {
       expect(JSON.stringify(cut)).not.toContain(secret);
       expect(text).not.toContain(secret);
     }
+  });
+});
+
+describe('audit.list: tax registrations and VAT checks only `customize` reads', () => {
+  it('shows a reader without customize that a row was written, and nothing of it', async () => {
+    const admin = app.as(ws.members.admin.session, ws.host);
+    const done = async <T>(path: string, input: unknown): Promise<T> => {
+      const res = await answer<T>(admin.call(path, input));
+      expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
+      return res.data;
+    };
+    const { id: legalEntityId } = await done<{ id: string }>('money.entities.create', {
+      code: 'TAX',
+      name: 'Taxed entity',
+      baseCurrency: 'SEK',
+      country: 'SE',
+    });
+    await done('money.packs.apply', { legalEntityId });
+    const made = await done<{ id: string; version: number }>('finance.tax.registrations.create', {
+      legalEntityId,
+      country: 'DE',
+      scheme: 'vat',
+      vatNumber: 'DE123456788',
+      validFrom: '2026-01-01',
+    });
+    await done('finance.tax.registrations.update', {
+      id: made.id,
+      expectedVersion: made.version,
+      patch: { validTo: '2030-12-31' },
+    });
+    await done('finance.tax.registrations.remove', { id: made.id });
+    await done('finance.vat.check', { vatNumber: 'DE123456788', legalEntityId });
+    await done('invoicing.settings.set', { legalEntityId, patch: { paymentTermsDays: 17 } });
+
+    // The auditor reads neither from its own procedure, and the invoicing settings as any member.
+    const own = app.as(auditor.session, ws.host);
+    expect((await own.call('finance.tax.registrations.list', { legalEntityId })).status).toBe(403);
+    expect((await own.call('finance.vat.history', { vatNumber: 'DE123456788' })).status).toBe(403);
+    expect((await own.call('invoicing.settings.get', { legalEntityId })).status).toBe(200);
+
+    const kinds = [
+      [
+        'tax_registration',
+        ['create', 'update', 'remove'].map((a) => `finance.tax.registration.${a}`),
+      ],
+      ['vat_check', ['finance.vat.asked', 'finance.vat.checked']],
+    ] as const;
+    for (const [objectKind, actions] of kinds) {
+      const full = await walk({ objectKind }, 100, ws.members.admin);
+      const cut = await walk({ objectKind }, 100, auditor);
+      expect(full.map((i) => i.action).sort(), objectKind).toEqual([...actions].sort());
+      for (const row of full) {
+        const country = 'DE';
+        expect(row.detail, row.action).toMatchObject({ country, legalEntityId });
+      }
+      expect(cut).toEqual(full.map((row) => ({ ...row, detail: {} })));
+    }
+    for (const format of ['csv', 'jsonl'] as const) {
+      const lines = (await exported(format, auditor)).split('\n');
+      const about = lines.filter((l) => /tax_registration|vat_check/.test(l));
+      expect(about, format).toHaveLength(5);
+      for (const line of about) expect(line, format).not.toContain(legalEntityId);
+    }
+
+    const settings = { objectKind: 'invoicing_settings' };
+    const [row] = await walk(settings, 100, auditor);
+    expect(row?.detail).toEqual({ changes: { paymentTermsDays: [30, 17] } });
   });
 });
 
