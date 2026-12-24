@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T04:26:04.060Z",
+   "beat": "2026-12-24T04:30:59.527Z",
    "slots": 14,
-   "read": 235
+   "read": 239
   }
  },
  "homes": {
@@ -2604,6 +2604,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 04:29 UTC, FOR THE KEEPER'S LIST, one more with its cause, found by T15N on main d156b873 merged (full verify: 83,898 passed, one suite failed): packages/db/test/snapshot.test.ts stands on the list of time-limit failures, but its red is A RACE, not time: pg_dump reads erp_test while another test file drops its own pgboss_t_* schema ('schema pgboss_t_1798085776_e9202637 does not exist'); alone 11 of 11. Repair by cause, the keeper's choice: the dump leaves out schemas pgboss_t_* (and any other per-test schema), or the snapshot test runs on a database of its own. T15N (economic nexus per US state) is woken at 3 of 13 steps: two steps are free, eight wait for T15I's and T15U's steps."
+  },
+  {
+   "n": 239,
+   "at": "2026-12-24T04:30:59.527Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 04:30 UTC, PULL REQUEST 174 at the head, head 7157ae9a on main d156b873: static, tests 1 to 3, verify, browser 1 and 3 GREEN; browser (2) was CANCELLED by its 30 minute limit and e2e failed with it, NOT by a test: in that job the step 'Install Chromium for Playwright' took 17 min 54 s (04:00:26 to 04:18:20; it takes seconds in the other two browser jobs of the same run), so the suite had 12 minutes left and was cut while running, with no test failed in its log. The failed jobs are re-run ONCE now (04:30); chain D merges when browser (2) and e2e are green and says so here. FOR THE KEEPER (CI): a slow download of the browser alone can cut a browser job; a cache of the browser by its version, or the 30 minutes counted for the suite step only (timeout-minutes on the step), would end that; any pull request can meet it."
   }
  ],
  "parts": {
