@@ -28,7 +28,7 @@ Without a change of a maker this changes nothing. `tools/seed/crm-exports.test.t
 
 Expected values are written from the invented person, not by the code of the import. The workspace is one in the United States with US dollars for an English export, one in Sweden with Swedish kronor for a Swedish one; both have the time zone Europe/Stockholm. An address is joined from its columns with a comma and a space in the order street, second line, city, state, postal code, country.
 
-A column has no field (`to: null`) only for a reason a profile may give: the old system's own bookkeeping, a duplicate, a private matter, a number on another scale, or a second choice for a field that has its first. A column of the customer's own is marked `own: true`; no profile names it. The other columns, with what each fills, are those of `autobuild/steps/timpp-noted.json`.
+A column has no field (`to: null`) only for a reason a profile may give: the old system's own bookkeeping, a duplicate, a private matter, a number on another scale, or a second choice for a field that has its first. A column of the customer's own is marked `own: true`; no profile names it. The other columns, with what each fills, are those of `autobuild/archive/TIMPP/steps/timpp-noted.json`.
 
 ### hubspot-en
 
