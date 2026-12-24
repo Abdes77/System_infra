@@ -68,7 +68,8 @@ export interface TestClient {
   get(path: string): Promise<Response>;
 }
 export interface TestApp {
-  fetch(request: Request): Promise<Response>;
+  /** `env` is what the listener of a Node server gives the app beside the request (`outgoing`). */
+  fetch(request: Request, env?: object): Promise<Response>;
   /** A client on one hostname, with a session's cookie or (null) without one. */
   as(session: { cookie: string } | null, host: string): TestClient;
 }
@@ -372,7 +373,8 @@ async function setPlatformDesignRow(c: SqlRunner, row: PlatformDesignRow | null)
 /** The client API made by `createApp`, without a network. */
 export function testApp(deps?: AppDeps): TestApp {
   const app = createApp(deps);
-  const fetch = async (request: Request): Promise<Response> => app.fetch(request);
+  const fetch = async (request: Request, env?: object): Promise<Response> =>
+    app.fetch(request, env);
   return {
     fetch,
     as(session, host) {
