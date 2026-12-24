@@ -435,7 +435,8 @@ async function syncRefunds(
  * throws, and all that was found before is booked.
  *
  * Stripe is read outside the lock, so two syncs can finish in another order than they read. What was
- * lost outside is booked only by an answer that no other sync has overtaken; else it is read again.
+ * lost outside, and what a refund of ours brings back, is booked only by an answer that no other sync
+ * has overtaken; else it is read again.
  */
 export async function syncInvoice(
   invoiceId: string,
@@ -504,6 +505,8 @@ async function syncOnce(
       const isStale = (await versionOf(tx, chargeId)) !== version;
       const stage = await syncReceived(tx, facts, await chargeOf(tx, chargeId), funding, now);
       const refunds = await syncRefunds(tx, lossFacts, chargeId, opts, now);
+      // A loss that another sync found no room for wants that money, and this answer may not show it.
+      if (isStale && refunds.booked > 0) throw new StaleFacts();
       const losses = lossFacts
         ? await syncLosses(tx, lossFacts, { invoiceId, charge: found, isStale }, now)
         : NO_LOSS;

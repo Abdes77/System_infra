@@ -25,6 +25,7 @@ import {
   agreedTenant,
   aroundList,
   Crash,
+  change,
   chargesOf,
   crashAt,
   eventsOf,
@@ -86,6 +87,14 @@ const sync = (invoiceId: string, stripe = rig.stripe) =>
   syncInvoice(invoiceId, { ...rig.deps(), stripe });
 const heldEvents = async (): Promise<Stripe.Event[]> =>
   (await fetch(`${rig.mock.url}/mock/events/held`)).json() as Promise<Stripe.Event[]>;
+/** A promise and what settles it. */
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
 const inDays = (days: number) => new Date(rig.now().getTime() + days * DAY * 1_000);
 
 /** A tenant in collection with one paid invoice. */
@@ -504,6 +513,76 @@ describe('dispute: while a refund is pending', () => {
     const held = new Map((await heldEvents()).map(({ type, id }) => [type as string, id]));
     const ids = order.split(', ').map((type) => held.get(type));
     await rig.control('/mock/events/release', { ids });
+    await expectBooked(tenant);
+  });
+
+  it('an answer older than the dispute brings our refund back only with the dispute', async () => {
+    const tenant = await pending();
+    const { db, invoiceId, refundId } = tenant;
+    await mode('drop');
+    const [hasRead, goOn] = [gate(), gate()];
+    let late: Promise<unknown> | undefined;
+    // Reads that our refund has failed and that there is no dispute, and is then overtaken.
+    const old = aroundList(rig.stripe, 'disputes.list', {
+      after: async () => {
+        hasRead.open();
+        await goOn.opened;
+      },
+    });
+    // Reads that our refund is on its way, and later the dispute, which finds no room yet.
+    const other = aroundList(rig.stripe, 'refunds.list', {
+      after: async () => {
+        if (late) return;
+        await rig.control(`/mock/refunds/${refundId}/fail`);
+        late = sync(invoiceId, old);
+        await hasRead.opened;
+        await dispute(invoiceId);
+      },
+    });
+    await sync(invoiceId, other);
+    expect(await disputedOf(tenant)).toEqual([['dispute 1', 0, 0, 0]]);
+    goOn.open();
+    await late;
+    expect((await leftMoments(db)).slice(1).every(([left]) => left === 0)).toBe(true);
+    expect(await disputedOf(tenant)).toEqual([
+      ['dispute 1', 0, 0, 0],
+      ['dispute 2', -MEDIA, -FEE, -TAX],
+    ]);
+    expect(alarms.map(({ code }) => code).sort()).toEqual(['dispute', 'refund_failed']);
+    await expectSettled(tenant, invoiceId);
+  });
+
+  it('while the change is open nobody reads that our refund came back', async () => {
+    const tenant = await pending();
+    const { db, invoiceId } = tenant;
+    await mode('drop');
+    await dispute(invoiceId);
+    await failRefund(tenant.refundId);
+    const before = await ledgerRows(db);
+    const [isHeld, letGo] = [gate(), gate()];
+    // The sync writes the charge last: whoever holds that row keeps its change open.
+    const holder = change(db, async (tx) => {
+      await tx.query(
+        'select 1 from tenant.ads_charges where tenant_id = $1::uuid and id = $2::uuid for update',
+        [tx.tenantId, tenant.paid[0]?.chargeId],
+      );
+      isHeld.open();
+      await letGo.opened;
+    });
+    await isHeld.opened;
+    const syncing = sync(invoiceId);
+    const isWaiting = () =>
+      db.read((tx) =>
+        tx.query(
+          `select 1 from pg_stat_activity
+            where wait_event_type = 'Lock' and query like 'update tenant.ads_charges%'`,
+        ),
+      );
+    await expect.poll(async () => (await isWaiting()).length).toBeGreaterThan(0);
+    expect(await ledgerRows(db)).toEqual(before);
+    expect(await leftOf(db)).toBe(0);
+    letGo.open();
+    await Promise.all([holder, syncing]);
     await expectBooked(tenant);
   });
 

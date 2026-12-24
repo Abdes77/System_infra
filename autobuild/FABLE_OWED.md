@@ -373,3 +373,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADY | TADYS10 | second look at charging without a person: once per month, two workers, the lost webhook (independent review done on Opus at high) | git log --oneline --grep '^TADYS10' |
 | TADY | TADYS11a | second look at paying out: order of ledger and Stripe, repeats, failed and refused refunds (independent review done on Opus at high) | git log --oneline --grep '^TADYS11a' |
 | TADY | TADYS11b | second look at when money goes back without a person (independent review done on Opus at high) | git log --oneline --grep '^TADYS11b' |
+| TADY | TADYS12 | second look at losses from outside: never twice, never missed, never above the rest (independent review done on Opus at high) | git log --oneline --grep '^TADYS12' |

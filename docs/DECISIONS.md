@@ -5732,6 +5732,8 @@ Choices of the steps:
 - TADYS12: the tax of a rest after a loss needs no rule of its own (question of S11a): `splitLoss` rounds media and fee of the loss up, so the rest never has less tax than Stripe works out for the rest of media and fee, and our credit note over it is accepted. Up to two minor units of tax can stay in the ledger, and as much with us.
 - TADYS12: credit notes, refunds and disputes are read for every paid invoice, no longer only for a charge with a refund row (S11a): three calls more per paid charge and day.
 - TADYS12: the live check takes only keys that begin with `sk_test_`; a restricted test key (`rk_test_`) is refused too. The guard stands in a file of its own, so that a test can import it without the live cases.
+- TADYS12 review: a sync whose answer another one has overtaken also books nothing back of a refund of ours, but reads again: a dispute that found no room for the money of that refund may be missing in the old answer, and the money would look as if it were left until the next reading.
+- TADYS12 review: that the rest after a loss from outside never has less tax than Stripe's credit note over it (above) holds at 25% worked out on the sum, as in the stand-in, not always. In a trial over random amounts (five rates) the rest was short by one minor unit in up to 0.15% of the cases, by the way of rounding. Then our refund of that rest ends in `tax_above_rest`: nothing is booked, one alarm, and staff pay it by hand. Changing it needs `refund.ts` or `splitLoss`, which this step may not touch; it is for S15.
 
 ## Preview repair for main
 

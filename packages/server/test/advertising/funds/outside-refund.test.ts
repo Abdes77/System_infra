@@ -204,7 +204,8 @@ describe('outside refund', () => {
       const view = await tenant.db.read(ledgerOf);
       expect(view).toMatchObject({ leftMinor: 0, feeMinor: 0 });
       // Media and fee of the loss were rounded up, so the tax can keep up to two cents that Stripe
-      // has not in its credit note; it is never the other way round, which Stripe would refuse.
+      // has not in its credit note. At 25% on the sum it is never the other way round; at another
+      // rate, or with the tax rounded by line, it can be, by one cent: that refund is refused.
       expect(view.taxMinor).toBeGreaterThanOrEqual(0);
       expect(view.taxMinor).toBeLessThanOrEqual(2);
       await expectAgreed(tenant);
