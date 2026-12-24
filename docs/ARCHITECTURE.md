@@ -7828,7 +7828,7 @@ raise and never hold back a pause. `worstCase` is the same sum for the real next
 
 **Why a lower budget can cost more.** Google and Microsoft allow the rest of the month anew after every budget change
 (the new budget times the days left, whatever was spent before), Meta the rest of the week (plus 25 % of the budget);
-TikTok and LinkedIn publish no limit for the rest. At Google a moved end day does the same, nearer or later. A campaign that spent early may so spend more after a small cut. Example (case E4):
+TikTok, LinkedIn and Amazon publish no limit for the rest. At Google a moved end day does the same, nearer or later. A campaign that spent early may so spend more after a small cut. Example (case E4):
 Google, 1,000 a day, 16,000 read for the 1st to the 8th, cut to 950 on the 10th: the month can cost 40,900, without the
 cut 30,400. Such a change is judged like a raise. While nobody knows when the last change worked (a campaign "in
 doubt", `isInDoubt` in `src/guard.ts`), every change that starts a week or a month anew is judged by the caps; at
@@ -7856,8 +7856,9 @@ with an end day). That touches people's campaigns in connected accounts, not the
 `planVersionProblems` (what a next version of a plan changes that `planChanges` cannot see). **At Google a budget is
 planned with `largestMovableDaily`, not `largestDaily`**: with `largestDaily` the guard refuses every later move of the
 end day in a month of 30 or 31 days. With `moveBy: 3` it is 87 % of `largestDaily` (Google, a limit of 60,000) and holds whatever was spent, for a
-campaign alone in its account whose budget is not changed in that month and whose end day is moved early enough on a
-day. It looks at the account limit only, not at the total or the funds. A running campaign whose move is refused: ask
+campaign alone in its account whose budget is not changed in that month and whose end day is moved once a month, on one
+of its days 1 to `moveBy`, early enough on that day to work on it (60 minutes on the way counted). With `moveBy: 3` an
+end day planned 35 days ahead is then moved in time. It looks at the account limit only, not at the total or the funds. A running campaign whose move is refused: ask
 `largestBudget` with that `endDay`, send the cut, and once it is confirmed the move, on the same local day.
 
 **What the caller of the guard and the watchdog owes** (Q41.110 and the reviews). The functions cannot see what is left

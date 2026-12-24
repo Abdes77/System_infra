@@ -490,7 +490,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
 | `pnpm kpi:k3 --scoped [--gate]` | the scoped-read benchmark: a list under the role scopes `orgUnits` and `orgUnitsBelow` at 13, 201, 2,000 and 10,000 unit ids over a ready indexed `orgUnit` field; writes `docs/acceptance/k3-scoped.json`; `--gate` exits 1 when a size needs more than 300 ms (list p95 plus policy build) |
 | `node tools/kpi/k4-compare.mjs --base <commit> [--head <commit>] [--rounds <n>] [--gate]` | runs K4 on a base commit and on the head (default: the working tree) in alternating rounds (default 3) on this machine and writes `docs/acceptance/k4-vs-base.json`; `--gate` exits 1 when the verdict is `above level` |
-| `node tools/kpi/ads-kernel.mjs [--histories <n>] [--seed <n>] [--plant <name>\|all] [--gate]` | KAD1: the spending guard of `@erp/ads` against the simulated platforms, 100,000 histories by default (seed 17; about 8 to 12 minutes on 4 processors), with `autobuild/kpi.json` and a row in `docs/KPI_LOG.md` (step from `KL_STEP`); `--plant` plays at most 20,000 histories and writes no reading; `--gate` exits 1 on a violation, a missed share or a fault not found ("Read a failing KAD1 history") |
+| `node tools/kpi/ads-kernel.mjs [--histories <n>] [--seed <n>] [--plant <name>\|all] [--gate]` | KAD1: the spending guard of `@erp/ads` against the simulated platforms, 100,000 histories by default (seed 17; about 8 to 12 minutes on 4 processors), with `autobuild/kpi.json` and a row in `docs/KPI_LOG.md` (step from `KL_STEP`; neither under 100,000 histories); `--plant` plays at most 20,000 histories and writes no reading; a fault not found exits 1; `--gate` also exits 1 on a violation, a missed share, a `guardChanges` over 5 ms or a run over 30 minutes ("Read a failing KAD1 history") |
 | `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` | deletes the closed test tenants past the cutoff from the local test databases; refuses any hosted URL or host; prints `deleted <n>, failed <n>, left <n>` |
 | `pnpm kpi:k1:selftest` | plants three leaks and requires the isolation suite to fail on each |
 | `pnpm accept:run [--extras]` | runs every suite and records `pass`, `fail`, `missed`, `not built` or `skipped` in `docs/acceptance/suites.json` |
@@ -1626,6 +1626,9 @@ pages disagree or say nothing.
    `confirmed`; `false` when the page does not confirm the value). Raise a number when the page allows more than
    stands there; when it allows less, leave it. `test/capabilities.test.ts` holds the numbers of design 14.4: change
    them there with the page. The type is fixed by design 14.4, so no member is added.
+   "Leave it" is for `spend` and `figureDelayMinutes`, where a higher number is the stricter one. `edits` and
+   `minDailyUsdCents` are what the platform refuses: there a stricter page (fewer edits, a longer gap, a higher
+   smallest budget) is taken over.
 3. **The two kinds of constants.** What the table cannot say stands in `src/spend.ts`, each with its page: what a change
    starts anew (`AFTER_NEW_BUDGET`, `END_DAY_STARTS_ANEW`) and what only one platform has (`META_EXTRA`,
    `NO_WEEK_WITH_END_DAY`). The dearest month of Q41.119 is worked out from the table and these; `FULL_WEEK` is the
@@ -1639,7 +1642,9 @@ pages disagree or say nothing.
    `docs/DECISIONS.md`.
 6. **Run.** `pnpm test packages/ads/`; `node tools/kpi/ads-kernel.mjs --gate` and
    `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --gate`; then
-   `node --import tsx packages/ads/test/independent/run.ts --histories 20000 --seed <n>`; then `pnpm verify`. KAD1
+   `node --import tsx packages/ads/test/independent/run.ts --histories 20000 --seed <n>`; then `pnpm verify`. The first
+   of the KAD1 commands writes `autobuild/kpi.json` and a row of `docs/KPI_LOG.md`: set `KL_STEP` to your step, else
+   the row names TADKS17B. KAD1
    cannot see a wrong day factor or delay (its simulator reads them from `CAPABILITIES`): the independent proof with
    `PAGES` is what can.
 7. **Independent review** by a Claude that did not see the work, before real money is spent: it reads the page, works

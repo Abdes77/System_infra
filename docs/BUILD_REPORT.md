@@ -4553,7 +4553,10 @@ TADKS18); inputs that threw or took very long (TADKS17B, TADKS18).
 | `pnpm check:licences` | exit 0 (TADKS19) |
 | `node tools/checks/frozen.mjs --reviewed` | exit 0 (TADKS19) |
 | `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 (TADKS19) |
-| `pnpm kpi:k6 --gate`, `pnpm check:selftest`, both KAD1 commands with seed 19 | run by the gate of TADKS19, not by its builder |
+| `node tools/kpi/ads-kernel.mjs --seed 19 --gate` | 0 violations in 100,000 histories, 456 s on 4 processors (gate of TADKS19; `autobuild/kpi.json`) |
+| `node tools/kpi/ads-kernel.mjs --plant all --histories 20000 --seed 19 --gate` | 11 of 11 planted faults found (gate of TADKS19) |
+| `pnpm check:selftest` | pass, 203 fixtures of 37 checks (gate of TADKS19; `docs/acceptance/suites.json`) |
+| `pnpm kpi:k6 --gate` | pass (gate of TADKS19; the K6 row below) |
 | `pnpm test:e2e` | not run by this step; the track's closing runs it |
 
 | KPI | Target | Before (main) | After (track) | Verdict |
@@ -4561,7 +4564,7 @@ TADKS18); inputs that threw or took very long (TADKS17B, TADKS18).
 | KAD1 limits and funds hold | 0 violations in 100,000 histories with the shares of Q41.130; `guardChanges` <= 5 ms; at most 30 minutes | not applicable (the package is new) | 0 violations (seed 18; 0 without the watchdog); 941305 months and 55748763 moments checked; a raise allowed in 87.7 %, refused in 94.4 %; watchdog dead in 49.8 % of the histories; 0.46 ms, 0.47 ms at a month end; 619 s | met |
 | KAD1 is not blind | each of the 11 planted faults found within 20,000 histories | not applicable | 11 of 11; histories needed with seed 17: forget_in_flight 550, forget_open_days 38, no_next_month 2, no_total 2, no_funds 11, ignore_since 57, free_lowering 38, linkedin_as_tiktok 187, utc_days 317, half_rate 20, forget_left_month 181 | met |
 | Watchdog alone | 0 of 2,000 histories over a limit with a platform that keeps only its day rule | not applicable | 0 of 2,000 stories, 53,082 looks, pauses in 42.4 % of them (review of TADKS16B) | met |
-| K6 navigation and shell size | not worse than at the start | main's reading | not read by the builder of TADKS19; no app imports `@erp/ads`, so it is not in the client bundle | the gate measures it |
+| K6 navigation and shell size | not worse than at the start | navigation p95 80.3 ms, shell 319.71 kB gzip | navigation p95 53.7 ms, shell 319.7 kB gzip (gate of TADKS19); no app imports `@erp/ads`, so it is not in the client bundle | met |
 | K1 tenant isolation | 0 leaks over >= 40 cases | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
 | K2 permission matrix | 100 % of >= 500 cases | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
 | K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | main's reading | not run | not run: no table, procedure, job or migration, nothing imports the package |
