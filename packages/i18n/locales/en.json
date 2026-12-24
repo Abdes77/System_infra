@@ -2323,11 +2323,12 @@
       "loadMore": "Load more",
       "refusal": {
         "belowZero": "This would take out more than is left. Nothing was changed.",
-        "spendOpen": "Spending may still come in, or lead finding is still running. Nothing was paid back; try again later.",
+        "spendOpen": "Spending may still come in while the advertising runs and for a time after it stopped, or lead finding is still running. Nothing was paid back; try again later.",
         "unknownPlan": "This plan does not exist.",
         "validation": "The server did not accept the input.",
         "notFound": "There is no such workspace.",
-        "other": "It did not work. The data was read again."
+        "other": "It did not work.",
+        "noAnswer": "No clear answer came back, so it may have been done. Check the page before you try again."
       },
       "fees": {
         "title": "Fees per plan",
@@ -2369,7 +2370,7 @@
       "compare": {
         "title": "Compare with platform invoices",
         "lines": "Invoice lines",
-        "help": "One line for each account and month: workspace id, account id, month (YYYY-MM), invoiced amount, currency. Split by commas, semicolons or tabs; at most 500 lines.",
+        "help": "One line for each account and month: workspace id, account id, month (YYYY-MM), invoiced amount, currency. Split by commas, semicolons or tabs; at most 500 lines. The ledger shows 0 for a workspace whose money is in another currency.",
         "run": "Compare",
         "badLine": "Line {{line}} cannot be read.",
         "noLines": "Paste at least one line.",
@@ -2507,6 +2508,7 @@
         "currency": "Currency",
         "chooseCurrency": "Choose a currency",
         "currencyRefused": "The server did not accept this currency.",
+        "currencyNow": "The currency of this workspace is now {{currency}}. Check the amount.",
         "direction": "Direction",
         "up": "Put money in",
         "down": "Take money out",
@@ -2529,7 +2531,7 @@
         "confirm": "Pay back",
         "resend": "No new money is paid back. Refunds to {{name}} whose answer was lost are sent again.",
         "nothing": "Nothing is left to pay back.",
-        "nothingNew": "No new money was to be paid back.",
+        "nothingNew": "No new money was paid back. A refund that failed is in the list with its code.",
         "done": "{{amount}} of advertising money is being paid back."
       }
     }

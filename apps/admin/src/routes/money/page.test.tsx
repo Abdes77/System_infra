@@ -167,6 +167,15 @@ describe('money page', () => {
     expect(one('[data-slot="toast"]').textContent).toBe('The fee of plan standard is now 7.25 %.');
   });
 
+  it('says the fee the server answered', async () => {
+    fake.setPlan.mockResolvedValue({ planKey: 'standard', feeBp: 700 });
+    await render();
+    await click(one('[aria-label="Edit the fee of plan standard"]'));
+    await type('#money-fee', '7.25');
+    await click(confirm());
+    expect(one('[data-slot="toast"]').textContent).toBe('The fee of plan standard is now 7 %.');
+  });
+
   it('offers no change for the fee a plan already has, and names a refused plan', async () => {
     await render();
     await click(one('[aria-label="Edit the fee of plan free"]'));

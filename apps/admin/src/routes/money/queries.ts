@@ -21,21 +21,28 @@ export const CHARGEABLE_CURRENCIES: readonly string[] = `AED AMD AOA ARS AUD AWG
   PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SEK SGD SHP SLE SRD SZL THB TJS TOP TRY TTD TWD TZS UAH
   USD UYU UZS VND VUV WST XAF XCD XCG XOF XPF ZAR ZMW`.split(/\s+/);
 
+// The answers are read again after each action, also while the browser says it is offline: a read that
+// waited for the network would keep the dialog of a failed action shut in its waiting state.
+const networkMode = 'offlineFirst' as const;
+
 export const feesQuery = () =>
   queryOptions({
     queryKey: ['money', 'fees'],
+    networkMode,
     queryFn: () => api.advertisingFunds.fees.list({}),
   });
 
 export const fundsQuery = (tenantId: string) =>
   queryOptions({
     queryKey: ['money', 'tenant', tenantId, 'funds'],
+    networkMode,
     queryFn: () => api.advertisingFunds.funds.get({ tenantId }),
   });
 
 export const ledgerQuery = (tenantId: string) =>
   infiniteQueryOptions({
     queryKey: ['money', 'tenant', tenantId, 'ledger'],
+    networkMode,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.advertisingFunds.funds.list({

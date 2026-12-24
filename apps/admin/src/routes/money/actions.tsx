@@ -64,6 +64,12 @@ export function ConfirmAction(props: ConfirmProps) {
   const { t } = useTranslation('admin');
   const [shown, setShown] = useState(false);
   const running = useRef(false);
+  // The content stays on the page while it fades out: from then on its button sends nothing.
+  const closed = useRef(true);
+  const show = (next: boolean) => {
+    closed.current = !next;
+    setShown(next);
+  };
   const call = useMutation({
     mutationFn: (send: () => Promise<string>) => send(),
     // Never held back while offline and sent later: the person decides again.
@@ -71,12 +77,12 @@ export function ConfirmAction(props: ConfirmProps) {
     retry: false,
     onSuccess: async (text) => {
       await props.reread();
-      setShown(false);
+      show(false);
       props.notify({ kind: 'ok', text });
     },
     onError: async (error) => {
       if (props.onUnknown && !isRefusal(error)) {
-        setShown(false);
+        show(false);
         props.onUnknown();
       }
       await props.reread();
@@ -92,7 +98,7 @@ export function ConfirmAction(props: ConfirmProps) {
       call.reset();
       props.onOpen?.();
     }
-    setShown(next);
+    show(next);
   };
   return (
     <Dialog open={shown} onOpenChange={change}>
@@ -117,7 +123,7 @@ export function ConfirmAction(props: ConfirmProps) {
           {props.children(call.error)}
           {call.isError ? (
             <p role="alert" className="m-0 text-sm text-destructive">
-              {t(refusalKey(call.error))}
+              {t(isRefusal(call.error) ? refusalKey(call.error) : 'moneyPage.refusal.noAnswer')}
             </p>
           ) : null}
         </div>
@@ -128,10 +134,10 @@ export function ConfirmAction(props: ConfirmProps) {
           <Button
             type="button"
             data-slot="confirm"
-            disabled={!props.ready || call.isPending}
+            disabled={!props.ready || call.isPending || !shown}
             onClick={() => {
-              // A second click before the button is drawn as off sends nothing.
-              if (running.current) return;
+              // A second click before the button is drawn as off, or gone, sends nothing.
+              if (running.current || closed.current) return;
               running.current = true;
               call.mutate(props.send);
             }}
@@ -168,7 +174,8 @@ export function FeeDialog(props: {
   current: number | null;
   /** The current fee is already the one set here, so the same value changes nothing. */
   isOwn: boolean;
-  save: (feeBp: number) => Promise<unknown>;
+  /** Answers the fee as the server has it now. */
+  save: (feeBp: number) => Promise<{ feeBp: number | null }>;
   reread: () => Promise<unknown>;
   notify: Notify;
 }) {
@@ -188,8 +195,7 @@ export function FeeDialog(props: {
       reread={props.reread}
       notify={props.notify}
       send={async () => {
-        const feeBp = bp as number;
-        await props.save(feeBp);
+        const { feeBp } = await props.save(bp as number);
         return t('moneyPage.fee.saved', { subject: props.subject, fee: percent(feeBp) });
       }}
     >
@@ -282,6 +288,8 @@ export function CorrectDialog({
     >
       {(error) => {
         const wrongCurrency = issuesOf(error).some((issue) => issue.path === 'currency');
+        // Someone else gave the workspace its currency meanwhile: the field is gone, the amount stays.
+        const hasOther = wrongCurrency && funds.currency !== null;
         return (
           <>
             {funds.currency === null ? (
@@ -333,9 +341,15 @@ export function CorrectDialog({
                 inputMode="decimal"
                 autoComplete="off"
                 aria-invalid={amount !== '' && currency !== '' && !valid}
+                aria-describedby={hasOther ? 'money-currency-error' : undefined}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
+              {hasOther ? (
+                <span id="money-currency-error" className="text-destructive">
+                  {t('moneyPage.correct.currencyNow', { currency })}
+                </span>
+              ) : null}
             </div>
             <div className="flex flex-col gap-1">
               <Label htmlFor="money-reason">{t('moneyPage.correct.reason')}</Label>

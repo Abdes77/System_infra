@@ -450,6 +450,39 @@ describe('money of a workspace: actions', () => {
     expect(fake.adjust).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['booked', async () => ({ leftMinor: 1 }), 1],
+    ['without an answer', () => Promise.reject(new TypeError('Failed to fetch')), 1],
+    ['cancelled', null, 0],
+  ])('sends nothing from a dialog that fades out: %s', async (_, answer, calls) => {
+    // The browser keeps the content for its closing animation; here the animation never ends.
+    const real = window.getComputedStyle.bind(window);
+    const style = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      (element, pseudo) =>
+        new Proxy(real(element, pseudo), {
+          get: (target, key) =>
+            key === 'animationName'
+              ? (element.getAttribute('data-state') ?? 'none')
+              : Reflect.get(target, key, target),
+        }),
+    );
+    try {
+      if (answer) fake.adjust.mockImplementation(answer);
+      await render();
+      await correct('5');
+      const pressed = confirm();
+      await click(answer ? pressed : button('Cancel', dialog() as HTMLElement));
+      expect(dialog()?.getAttribute('data-state')).toBe('closed');
+      expect(pressed.isConnected).toBe(true);
+      expect(pressed.disabled).toBe(true);
+      pressed.disabled = false;
+      await click(pressed);
+      expect(fake.adjust).toHaveBeenCalledTimes(calls);
+    } finally {
+      style.mockRestore();
+    }
+  });
+
   it('takes no amount or reason the server would refuse', async () => {
     await render();
     for (const [amount, reason] of [
@@ -507,6 +540,25 @@ describe('money of a workspace: actions', () => {
     });
   });
 
+  it('says that the workspace has another currency now, when someone else gave it one', async () => {
+    fake.get.mockResolvedValue(overview({ currency: null }));
+    await render();
+    await correct('10');
+    await type('#money-currency', 'CHF');
+    fake.adjust.mockRejectedValueOnce({
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'currency', code: 'invalid_value' }] },
+    });
+    fake.get.mockResolvedValue(overview({ currency: 'EUR' }));
+    await click(confirm());
+    expect(document.querySelector('#money-currency')).toBeNull();
+    expect(one('#money-currency-error').textContent).toBe(
+      'The currency of this workspace is now EUR. Check the amount.',
+    );
+    expect(one('#money-amount').getAttribute('aria-describedby')).toBe('money-currency-error');
+    expect(dialog()?.textContent).toContain('€10.00 (EUR) is added');
+  });
+
   it('says both refusals in words and keeps the dialog', async () => {
     await render();
     fake.adjust.mockRejectedValue({ code: 'CONFLICT', data: { reason: 'below_zero' } });
@@ -557,6 +609,24 @@ describe('money of a workspace: actions', () => {
     expect(fake.adjust).toHaveBeenCalledTimes(1);
   });
 
+  it('says at once, also offline, that a payment back without an answer may have been made', async () => {
+    const { onlineManager } = await import('@tanstack/react-query');
+    fake.refund.mockRejectedValue(new TypeError('Failed to fetch'));
+    await render();
+    await click(button('Pay back what is left'));
+    act(() => onlineManager.setOnline(false));
+    try {
+      await click(confirm());
+      expect(dialog()?.textContent).toContain('No clear answer came back');
+      expect(confirm().disabled).toBe(false);
+      await click(button('Cancel', dialog() as HTMLElement));
+      expect(dialog()).toBeNull();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    expect(fake.refund).toHaveBeenCalledTimes(1);
+  });
+
   it('pays back once, naming amount and workspace, and shows the amount answered', async () => {
     await render();
     await click(button('Pay back what is left'));
@@ -574,7 +644,10 @@ describe('money of a workspace: actions', () => {
     expect(dialog()?.textContent).toContain('€25.00 (EUR)');
     await doubleClick(confirm());
     expect(fake.refund).toHaveBeenCalledTimes(1);
-    expect(toast()).toBe('No new money was to be paid back.');
+    // The answer is also 0 when the refund failed at once, so it does not say that none was due.
+    expect(toast()).toBe(
+      'No new money was paid back. A refund that failed is in the list with its code.',
+    );
   });
 
   it('offers no payment back when nothing is left, but sends a lost refund again', async () => {
