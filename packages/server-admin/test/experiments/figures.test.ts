@@ -11,6 +11,7 @@ import { resetReportThrottle } from '@erp/jobs/testing';
 import { defineTestKind, type TestKind, type TestRow } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
+import { idFromAhead } from '../../../server/test/experiments/planted-tests.ts';
 import {
   changePlatformTest,
   storedPlatformTest,
@@ -98,9 +99,9 @@ async function open(
   { units = [], rows }: { units?: readonly PlannedUnit[]; rows?: readonly Handed[] } = {},
   over: Partial<TestRow> = {},
 ): Promise<string> {
-  const id = newId();
+  const { id = newId() } = over;
   made.push(id);
-  await storedPlatformTest({ id, ...evenly, kind: KEY, goals: [goal('chosen_1d')], ...over });
+  await storedPlatformTest({ ...evenly, kind: KEY, goals: [goal('chosen_1d')], ...over, id });
   if (units.length > 0) await plantUnits(id, units);
   if (rows) await put(id, rows);
   return id;
@@ -415,7 +416,11 @@ describe('verdicts', () => {
   });
 
   it('a budget that ends does the rest at the next tick', async () => {
-    const ids = [await ahead(), await ahead(), await ahead()].sort();
+    // Behind the tests of every other file: the position moves on past those too, so one that another file plants
+    // between the second and the third would stand in it.
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i += 1) ids.push(await ahead({ id: idFromAhead() }));
+    ids.sort();
     expect(await run(verdictsStep, START, budgetFor(2))).toEqual({ units: 2, stopped: 'budget' });
     expect(workedOut()).toEqual(ids.slice(0, 2));
     expect(await cursorOf(verdictsStep)).toMatchObject({

@@ -32,6 +32,7 @@ import { settleReports } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import {
   createTenantTest,
+  defineTestKind,
   EXPERIMENTS_TENANT_TICK_JOB,
   noteTenantUnits,
   openTenantTests,
@@ -46,9 +47,16 @@ import {
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mendIndexRows } from '../../../server-admin/src/experiments/steps/mend-index.ts';
-import { experimentsPart } from '../../../server-admin/src/experiments/tick.ts';
+import { purgeUnitsStep } from '../../../server-admin/src/experiments/steps/purge-units.ts';
+import {
+  experimentsPart,
+  PLATFORM_TICK_STEPS,
+  type PlatformTickStep,
+} from '../../../server-admin/src/experiments/tick.ts';
 import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { testInput, version } from '../../../server-admin/test/experiments/stories/input.ts';
+import { passGatesForTests } from '../../src/experiments/gates.ts';
+import { removeTestKindForTests } from '../../src/experiments/kinds.ts';
 import { openSeamForTests } from '../../src/experiments/open.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { testApp } from '../../src/testing.ts';
@@ -68,7 +76,7 @@ import {
   platformUnits,
   storedPlatformTest,
 } from '../experiments/platform-tests.ts';
-import { standIns, useStandInKinds } from '../experiments/stand-in-kinds.ts';
+import { standIns } from '../experiments/stand-in-kinds.ts';
 import {
   attemptIn,
   DENIED,
@@ -101,7 +109,24 @@ vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
 
 type Json = Record<string, unknown>;
 const RUN = newId().replaceAll('-', '').slice(-12);
-const KIND = standIns().tenant.key;
+/**
+ * erp_test is shared, and the steps of the platform look past `tenantIds`: they judge every open test whose kind
+ * this process knows. So the kind of the platform tests is this file's own, and that of the other files is not
+ * defined here; a tick would leave its events on their tests.
+ */
+const KINDS = {
+  tenant: standIns().tenant,
+  platform: { ...standIns().platform, key: `k1.platform.r${RUN}` },
+};
+const KIND = KINDS.tenant.key;
+const platformTest = () => storedPlatformTest({ kind: KINDS.platform.key });
+/** `purge-units` knows no kinds: it runs as of 1970, or it would take the units another file is about to count. */
+const STEPS = PLATFORM_TICK_STEPS.map(
+  (step): PlatformTickStep =>
+    step === purgeUnitsStep
+      ? { ...step, run: (ctx) => step.run({ ...ctx, now: new Date(0) }) }
+      : step,
+);
 /** The highest `rev` the column can hold. */
 const TOP = 2_147_483_647;
 const SYSTEM: Actor = { userId: null, staffId: null, requestId: 'k1-experiments' };
@@ -112,7 +137,7 @@ const SHARES = { a: 8000, b: 2000 };
 const KEPT = '23001';
 
 let w: World;
-let undoKinds: () => void;
+let closeGates: (() => void)[] = [];
 /** The first running test of each; B's id is one of `w.b.ownIds`. */
 const open = { a: '', b: '' };
 /** Tenants made here, beside the world's. */
@@ -188,7 +213,7 @@ const cursors = `k1exp_${RUN}`;
 const tick = (tenantIds: readonly string[]) => {
   ticks += 1;
   return inStaffProcess(() =>
-    experimentsPart().run({
+    experimentsPart({ steps: STEPS }).run({
       now: new Date(),
       left: () => 60_000,
       cursorPrefix: `${cursors}_${ticks}`,
@@ -219,7 +244,8 @@ const setFeature = (tenantId: string, on: boolean) =>
 beforeAll(async () => {
   resetJobs();
   registerServerJobs();
-  undoKinds = useStandInKinds();
+  for (const kind of Object.values(KINDS)) defineTestKind(kind);
+  closeGates = Object.values(KINDS).map(({ key }) => passGatesForTests(key));
   w = await createWorld(testApp());
   for (const [key, t] of [
     ['a', w.a],
@@ -236,7 +262,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 afterAll(async () => {
-  undoKinds?.();
+  for (const close of closeGates) close();
+  for (const { key } of Object.values(KINDS)) removeTestKindForTests(key);
   await closeJobsHarness();
   await deletePlatformTests();
   const ids = [w?.a.ids.tenantId, w?.b.ids.tenantId, ...extra].filter(Boolean) as string[];
@@ -452,7 +479,7 @@ describe('attack 3, the units of a platform test', () => {
   };
 
   it('TAB1 attack 3: with the unit of another person the stored version is answered, six fields and no id, and nothing changes', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const [victim, attacker] = [person(), person()];
     await note(id, { ...victim, version: 'a' });
     const before = await platformUnits(id);
@@ -467,7 +494,7 @@ describe('attack 3, the units of a platform test', () => {
   // has a row, and its version, stage, share, `counted` and time. Never whose it is, no list of
   // units and nothing of a unit the caller does not name in full.
   it('TAB1 attack 3: a caller can ask whether a unit has a row without leaving one, and only with its whole name', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const victim = person();
     await note(id, { ...victim, version: 'a' });
     const before = await platformUnits(id);
@@ -488,7 +515,7 @@ describe('attack 3, the units of a platform test', () => {
     }
     expect((await refusal(probe(`user:${newId()}`, victim.unit))).message).toBe('USER_REQUIRED');
     // The same unit in a test it is not in, and a test that is none.
-    const { id: other } = await storedPlatformTest();
+    const { id: other } = await platformTest();
     expect((await refusal(note(other, { unit: victim.unit, share: 0 }))).message).toBe(
       'INVALID_DRAW',
     );
@@ -498,7 +525,7 @@ describe('attack 3, the units of a platform test', () => {
   });
 
   it('TAB1 attack 3: the row of a visitor who has a person, and the row of a person, cannot be taken over', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const [victim, attacker, named] = [person(), person(), person()];
     const [taken, marked] = [`visitor:${newId()}`, `visitor:${newId()}`];
     await note(id, { unit: taken, version: 'a' });
@@ -523,7 +550,7 @@ describe('attack 3, the units of a platform test', () => {
 
   // Trusted: a visitor nobody has taken yet goes to the first caller that names it whole.
   it('TAB1 attack 3: a visitor without a person goes to the first who names it, once', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const [first, second] = [person(), person()];
     const visitor = `visitor:${newId()}`;
     await note(id, { unit: visitor, version: 'a' });
@@ -822,7 +849,8 @@ describe('attack 6, a mark in A', () => {
       [`%${mark}%`],
     );
     expect(own).toEqual([{ tests: 1, units: 1, events: 1 }]);
-    expect(reports.length, 'the index row that failed was reported').toBeGreaterThan(0);
+    // Named, because the tick also reports the kinds of the tests of other files, which it does not know.
+    expect(reports.join('\n'), 'the index row that failed was reported').toContain('index row');
 
     const { found, looked } = await placesOf(mark, w.b);
     expect(looked).toEqual(
@@ -945,7 +973,7 @@ describe('attack 8, the tables', () => {
   });
 
   it('TAB1 attack 8: neither app role changes or deletes an event, not even one of its own', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     for (const [target, roles] of [
       ['tenant', ['client', 'admin']],
       ['platform', ['admin']],
@@ -972,7 +1000,7 @@ describe('attack 8, the tables', () => {
   });
 
   it('TAB1 attack 8: after the start no role changes the id, the kind, the subject, the goals or the content', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const sets = [
       `id = gen_random_uuid()`,
       `kind = 'another.kind'`,
@@ -1064,7 +1092,7 @@ describe('attack 10, the callers of the functions', () => {
   ];
 
   it('TAB1 attack 10: temporary tables, types and functions of the caller’s own are not used by a definer function', async () => {
-    const { id } = await storedPlatformTest();
+    const { id } = await platformTest();
     const user = newId();
     await platformApi('client').experiment_unit_note(id, `user:${user}`, null, 'a', 1, 5000, user);
     const units = await platformUnits(id);
