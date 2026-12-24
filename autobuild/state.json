@@ -3,9 +3,63 @@
   "status": "running",
   "started_at": "2026-12-24T23:47:22Z",
   "runner": "016RdqYiPTR5jn1bhv3vzDAE",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TPO12S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2b86e9f9b2832973f62fc416baa9306cce7f09b2",
+    "issued": false,
+    "issued_at": "2026-12-24T23:47:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TPO12S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TPO12S01b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO12S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO12S02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO12S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO12S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO12S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO12S06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO12S06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO12S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO12S08": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TPO12S01",
     "TPO12S01b",
