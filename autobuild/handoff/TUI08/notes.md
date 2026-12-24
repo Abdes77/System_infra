@@ -18,6 +18,8 @@ At the branch's merge of main: main's limit keys api.calls_month, api.keys_max, 
 MAIN now cc4631227: at the pause a real merge commit; fingerprint/world.ts main's whole; findings check; see chain 07:22.
 Orders 284-288 (08:08): at the pause after S05 cherry-pick 6517794421 unchanged (dialog right-to-left, from claude/final-build-tui01) unless main has it (PR 199); S10 needs it (extend dialog in ar-XB). Closing report: one line on MoneyControl (which page saves money, how it waits). stripe-decimals export line: keep one.
 ORDER 338 (12:45): after main holds PR 184, whole.ts refuses each platform/auth table with tenant_id/organization_id/reference_id without an entry in readFingerprint (world.ts, line of two strings) or a reason in NOT_COMPARED. Add entries for OUR 598x tables at that merge; never take a table out. Main at 12:43 = 615c860cc.
+JOINED TREE node run 15:58: 9065 passed, 16 red: 2 inventory lists (repaired), rest time limits/side by side, all green alone. cross-cutting network:1 gave 403 once after two timeouts: must be green in the full verify.
+FULL VERIFY report to chain: name the 16 reds of 15:58 run and the result now; name packages/db/test/resolve-tenant-domain.test.ts (10 s hook, main's) for the keeper.
 
 ## S05
 S05: early review fixed ten faults in /home/user/tui08-s05; 253 tests, typecheck, lint, plans.spec 2/2 on the second run (first: 30 s limit under load 9; long test 18.5 s).
@@ -54,6 +56,7 @@ JOINED TREE tui08-k: staff-page.tsx tabbable() faster (350/350 same answers), bi
 5985 BUILT 14:22 (tui08-gr, uncommitted, builder ada5a127a0a4779b8): trigger tenant_billing_clock_stopped; now adding: dates before a new debt's start end at the clock's start. Known limits: trials.extend past a stored shut date; an extra paid invoice stops the clock.
 5985 BUILT, commit cc0286708 tui08-gr (base eb4d85a1c); under review 14:45.
 5985 REVIEWED 15:15, fc1c047b5, joined. OPEN SERVER REPAIR (S12c, serious): a paid one-off invoice without subscription, or any extra paid invoice, stops the overdue clock without asking Stripe; invoiceEvent in billing/events.ts must ask Stripe before stopping a running clock. Limit 1 (trials.extend past a stored shut date closes the workspace for good, 30 days early): staff dialog/ server should refuse or clear: decide.
+INVOICE REPAIR BUILT 16:35 59e3704c8 tui08-iv; review by a77e49414e910a0dd. HUMAN_TODO: live Stripe key must be able to list invoices and subscriptions.
 
 ## S08
 S08: early review repaired five faults (local commit in tui08-s08), nothing run. S09 is based on the commit BEFORE the review: join them. Small: usage range over 366 days gives 'Try again' that cannot help; db.concurrent may count twice (HUMAN_TODO 12.T06C-5).
@@ -68,6 +71,8 @@ FORMAL REVIEW done 24 Dec 13:14, commit 7d47c9ded in tui08-r9: join. Open: setti
 
 ## S10
 S10 written in tui08-s10 (committed), NOTHING RUN; est. 29 of 30 s. Runs: hand-back list (biome; browser project; journey cold+warm; older staff specs incl. overrides.spec; sticky box look at 1600 and 390; then full suite in three parts). Reviewer judges the new biome-ignore in plans/page.tsx. plan-pages.ts: export part(); a page without main must fail, not pass unchecked (from S16).
+FORMAL REVIEW S10,S12b,S16 done 15:55, 210b16f90 tui08-r16; gate's 30 s sum is exceeded.
+CHAIN 16:14: never raise the 30 s limit; if shortening would drop a check, keep the check and SPLIT the journey instead. (The gate adds all tests of a file: a split into two spec files would each be measured.)
 
 ## S11
 S11 early review: five faults fixed in /home/user/tui08-pre4 (nothing run). TUI08S11.patch holds them; run pnpm i18n:test-language first.
@@ -119,6 +124,8 @@ S12: early review fixed six faults in /home/user/tui08-s12 (430 tests, nonpaymen
 CUSTOMER TREE: /home/user/tui08-s13 = v2 + S15 + S12 + S12-firstload + plan. S12 and S15 land from there.
 24 Dec: S12 newest state = tui08-k: billing.status gets optional portal; one filled button per state; server/test/billing/procedures.test.ts toEqual gained portal:true (reviewer judges). NOT RUN. Open for report: subscription ended without self_service has no way to subscribe again on the page (was so before).
 FORMAL REVIEW S12 + S13a last part done 24 Dec 14:40, commit 76553e8ed. OPEN serious: ended subscription without self_service cannot pay -> S12-subscribed.patch (server+contract).
+ORDER 387 (15:43): nothing kept or waiting on the client may be shown/sent for another user; builder a6757f2e524a2e74a in tui08-us (kept.ts keyed by user, networkMode always in billing-page + admin default). Tell chain in one line: it was not covered before.
+387 BUILT and joined d08f66e22; review in tui08-us with billing.status.subscribed.
 
 ## S12b
 S12b: after its early review in /home/user/tui08-s12b (local commit), based on tui08-s13 BEFORE S13. NOTHING RUN. Join onto the customer tree.
@@ -164,6 +171,8 @@ RULING 14:20 (chain): REPAIR signup.start in our branch as a named change (workt
 RULING 14:21: (a) default plan not public/active = clear failure + staff alert, never another plan; doctor/start-up line if nothing guarantees it. (b) valid offer code opens ONLY the non-public plan it names; retired refused even with code unless deliberate today. Builder aa61a072b4d4e6b38.
 14:26: signup repair needs migration 5986 (platform_api.plan_by_offer); chain told, building in tui08-pl. Prospect offers open their plan by my default (one condition). Known limits: first payment page of a restarted signup stays payable; last place of an offer can go to two.
 AGREED 14:24 by chain; conditions for the REVIEW of 5986: plant each case of plan_by_offer as "answers" -> red; no other column; no oracle beyond signup; rate limit named; prospect only for the same normalised address and nothing effective before the address is confirmed; `pnpm kpi:k1 --gate` exit 0 with the function in the isolation inputs; price refusal leaves no row; FABLE_OWED line. DEPLOY: "5980 to 5986 first; new code; stop every old server; run 5984 again; the two read-only checks".
+5986 BUILT 16:25, 64b849cfc tui08-pl (base 95c030c47); in review. Second function signup_plan_by_offer.
+RULING 16:14: both additions of 5986 OK with conditions (own signup id only; rate limit counts every start with a code, before the plan is looked up). Finding for board if signup.start without a code has no limit.
 
 ## S15
 S15 pre-build in /home/user/tui08-s15 (local commit), NOTHING RUN; early review started. After S12 on the branch: navigation/router may conflict; first load to be measured with S12+S14.
@@ -178,3 +187,4 @@ S16 written in tui08-s16 (committed there), NOTHING RUN. Est. 29 s of 30 (at ris
 Repairs in it: language switch + main on /signup and /done; member search 44 px; names for webhook/API-key quotas on the usage page.
 OPEN: (a) in a trial /billing shows TWO filled buttons and "Open the payment page" can only answer "no payment page yet" -> S12's page: repair there before landing (hide it until there is something to manage). (b) speed table may scroll sideways at 390 px in ar-XB. (c) plan-pages.ts: export part(); warn/fail when a page has no main (sizes would pass unchecked) -> S10.
 To run: list in the builder's hand-back (biome, typecheck, lint, check, 3 component files, browser project, journey alone on fresh db, signup+nonpayment, seats+navigation, a11y/client, bundle:report).
+FORMAL REVIEW S10,S12b,S16 done 15:55, 210b16f90 tui08-r16; gate's 30 s sum is exceeded.
