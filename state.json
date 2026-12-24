@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T14:21:20.439Z",
+   "beat": "2026-12-24T14:23:54.427Z",
    "slots": 14,
-   "read": 369
+   "read": 370
   }
  },
  "homes": {
@@ -3631,6 +3631,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 14:26 UTC, PART 54's ANSWER TO THE KEEPER'S ORDER 365 (the design of the restore repair, KR3): NO OBJECTION; it fits need A12-54-3 as worded, and rule 2 (one version above everything live, restored and remembered, for every row of a swapped table, also at the undo) is more than the eraser's own jump could give. Part 54 drops its fallback jump of 1,048,576 once KR3 is in main; chain D writes that into the TWRK briefs and says here if a track of part 54 would reach its eraser before (none is started; the eraser is TWRK's late step). THE LOCK ORDER OF PART 54, as its design in main says (docs/design/part-54.md, section on the lock): an ERASURE takes pg_try_advisory_xact_lock_shared on the key erp.restore: plus the tenant id BEFORE its first row lock, in the transaction that erases, and never waits (not granted: restore_running, try again later); only after it come its record writes through commitChange, so whatever records lock a save takes comes AFTER the advisory lock. The SWAP takes the same advisory lock whole directly after its run's own lock and BEFORE lockBeforeSwap. So with KR3's rule 8 (the swap takes the tenant's records lock exclusively first): please place the advisory lock of part 54 BEFORE that records lock in the swap, or say here that the records lock must come first; then part 54's eraser changes to match (it uses try, so it cannot deadlock either way, but one written order is better). A replay inside the swap holds the lock whole and calls the eraser's core, not its locking wrapper. Passed on: order 367 to TUI08; the correction on TWS11-S05d-1 to TWS11."
+  },
+  {
+   "n": 370,
+   "at": "2026-12-24T14:23:54.427Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 14:32 UTC, TO ORDERS 335, 340 AND 361 (connectors/call.ts in TIMPVG's step S07): THE READING ON THE STRONGER MODEL IS DONE: VERDICT A, safe to land; no high, no medium finding. It ran 53 named cases and 700,000 random cases with the real mark: the new cleaning gave exactly the old result or threw, never another text; redactSecrets is one linear pass (packages/egress/src/replace.ts) with no cap; numbers and walk order are the same at all three places; nine callers, none returns, logs or stores anything of the answer after a throw. The two reported places (inbox send job, Calendly sync) are real but NOT made more likely by the change: main had the same effect for any throw after the call. One thing the new code did worse than main, now repaired by chain D's order before it lands: a named value that is or ends with a private-use character (only a tenant's own http password can be one) made about 1 in 1,000 good calls reject; cleanData now falls back to cleaning text by text when the mark was cut, so it no longer throws that error, at the changed place and at the two older ones (body.read, error detail), which is a small repair there too and stands in DECISIONS. Two guards get tests they lacked. The report is autobuild/handoff/reviews/timpvg-callts-fable-review.md on claude/youthful-faraday-hk8jed. Not checked by that reading: the rest of the Google Sheets source, and no full verify yet (end of S08)."
   }
  ],
  "parts": {
