@@ -18,6 +18,13 @@ import { effectivePolicy } from '../formula/classify.ts';
 import { validateValues } from '../model/values.ts';
 import { dropLocked, type WriteAccess, writeAccessOrNull } from './access.ts';
 import { applyDefaults, dropComputed } from './computed.ts';
+import { defaultEntityIn, type LegalEntity } from './entities.ts';
+import {
+  checkEntityValues,
+  fillDefaultEntity,
+  givenByDefaultEntity,
+  withoutLockedEntityIssues,
+} from './entity-values.ts';
 import { get, readAccessOrNull, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
 import { dropNumbered, withoutNumberedRequired } from './numbering.ts';
 import { checkOrgUnitValues } from './org-units.ts';
@@ -107,7 +114,9 @@ function settable(type: RecordTypeDef, access: WriteAccess, values: Record<strin
  * `createRecordStore`, so a computed field that reads a hidden field is hidden here too.
  *
  * `values`: the sent keys only, normalised (a default the store will add is not in it; a key sent
- * without a value is `null`, so it still counts as sent when the values are given to `create`).
+ * without a value is `null`, so it still counts as sent when the values are given to `create`). A
+ * `required` `legalEntity` field sent without a value holds the tenant's default entity of now, as
+ * the store fills it: a `null` says that the record gets no value.
  * `row`: the stored record of an update, as the caller sees it; `null` for a create.
  *
  * What is decided on the written row stays with the real write: the create condition, the update
@@ -138,13 +147,18 @@ export async function checkWrite(
     }
   }
   if (!access) throw new ForbiddenError();
-  // As `create` sees the type: a numbered field is never required of the caller.
+  // As `create` sees the type: a numbered field is never required of the caller, and neither is a
+  // `legalEntity` field without a default formula while the tenant has a default entity.
   const asked = write.action === 'create' ? withoutNumberedRequired(type) : type;
-  if (
-    write.action === 'create' &&
-    asked.fields.some((f) => f.required && access.locked.has(f.id))
-  ) {
-    throw new ForbiddenError();
+  let entity: LegalEntity | undefined;
+  const cannotGive =
+    write.action === 'create'
+      ? asked.fields.filter((f) => f.required && access.locked.has(f.id))
+      : [];
+  if (cannotGive.length > 0) {
+    if (!cannotGive.every(givenByDefaultEntity)) throw new ForbiddenError();
+    entity = (await ctx.db.read((tx) => defaultEntityIn(tx))) ?? undefined;
+    if (entity === undefined) throw new ForbiddenError();
   }
 
   const given: unknown = write.values;
@@ -155,14 +169,31 @@ export async function checkWrite(
     throw new ValidationError([{ path: 'values', code: 'required' }]);
   }
   const { sent, issues } = settable(type, access, given as Record<string, unknown>);
-  // The defaults fill the fields without a sent value first: a required one is not missing.
-  const full = write.action === 'create' ? applyDefaults(ctx, type, sent, { id: newId() }) : sent;
+  const hasEntity = type.fields.some((f) => f.type === 'legalEntity');
+  // The defaults fill the fields without a sent value first: a required one is not missing. Then
+  // the default entity fills an empty required `legalEntity` field, a locked one too.
+  let full = sent;
+  if (write.action === 'create') {
+    const defaulted = applyDefaults(ctx, type, sent, { id: newId() });
+    full = hasEntity
+      ? await ctx.db.read((tx) => fillDefaultEntity(tx, type, defaulted, entity))
+      : defaulted;
+  }
   const result = validateValues(asked, full, write.action);
-  issues.push(...result.issues);
+  issues.push(
+    ...(write.action === 'create'
+      ? withoutLockedEntityIssues(type, result.issues, access.locked)
+      : result.issues),
+  );
   if (issues.length > 0) throw new ValidationError(issues);
   // Each org unit given must be a live unit of this tenant; one that stays is kept.
   if (type.fields.some((f) => f.type === 'orgUnit' && Object.hasOwn(result.values, f.id))) {
     await ctx.db.read((tx) => checkOrgUnitValues(tx, type, result.values, row?.values));
+  }
+  // So must each legal entity; a refused value of a field the creator may not write is the store's.
+  if (hasEntity) {
+    const locked = write.action === 'create' ? access.locked : undefined;
+    await ctx.db.read((tx) => checkEntityValues(tx, type, result.values, row?.values, locked));
   }
   const values: ValuesPatch = {};
   for (const key of Object.keys(sent)) values[key] = result.values[key] ?? null;

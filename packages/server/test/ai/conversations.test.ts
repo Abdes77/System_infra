@@ -42,7 +42,10 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { grant } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 // Every model turn goes through this spy; `probe` runs before a turn is answered, and `beforeRead`
 // before the handler looks the question up (a read it makes before the model).

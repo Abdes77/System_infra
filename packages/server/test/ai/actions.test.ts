@@ -77,6 +77,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { contextOf } from './actions-support.ts';
 import { grant } from './support.ts';
 
@@ -269,6 +270,7 @@ beforeEach(() => {
   usage.length = 0;
 });
 afterAll(() => setMockFixtures([]));
+afterAll(removeSupportStaff);
 
 let seq = 0;
 const call = (name: string, input: unknown): ModelToolCall => ({

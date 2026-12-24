@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-15T16:47:52Z",
+  "runner": "016VpDmneYyxFyhp4iuMspVL",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TINB2S01": {
+      "status": "done",
+      "attempts": 4,
+      "flaky_checks": [
+        "K4_STEP=TINB2S01 pnpm kpi:k4 --gate"
+      ],
+      "done_at": "2026-12-17T15:22:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S15a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:16:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S15b": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-17T18:55:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T21:09:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:38:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:49:52Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TINB2S03": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live inbox-meta",
+          "missing": [
+            "META_LIVE_ACCESS_TOKEN",
+            "META_LIVE_PHONE_NUMBER_ID",
+            "META_LIVE_BUSINESS_ACCOUNT_ID"
+          ]
+        }
+      ],
+      "done_at": "2026-12-18T01:30:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T02:59:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T04:25:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T06:02:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T07:54:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T09:04:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T10:58:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T12:22:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T13:35:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T15:06:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T16:43:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T18:29:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TINB2S13": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TINB2S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:38:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TINB2S13a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T00:02:19Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TINB2S13b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2 --strict"
+      ],
+      "done_at": "2026-12-23T02:10:10Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TINB2S01",
+    "TINB2S15a",
+    "TINB2S15b",
+    "TINB2S16",
+    "TINB2S17",
+    "TINB2S02",
+    "TINB2S03",
+    "TINB2S04",
+    "TINB2S05",
+    "TINB2S06",
+    "TINB2S07",
+    "TINB2S08a",
+    "TINB2S08b",
+    "TINB2S09",
+    "TINB2S18",
+    "TINB2S10",
+    "TINB2S11",
+    "TINB2S12",
+    "TINB2S13a",
+    "TINB2S13b",
+    "TINB2S14"
+  ],
+  "watchdog": "trig_01Tc4C16toQr6oN8T4FjDCLB",
+  "runner_started_at": "2026-12-15T16:48:02Z",
+  "finished_at": "2026-12-23T02:38:47Z"
+}

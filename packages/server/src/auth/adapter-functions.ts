@@ -761,6 +761,12 @@ function memberUser(where: Clause[]): string | null {
   return c ? (c.value as string).toLowerCase() : null;
 }
 
+/** Deletes one `verification` row by its id. */
+export async function deleteVerification(db: SqlRunner, id: string): Promise<void> {
+  recordAuthCall('verification', 'clearCode', 'id');
+  await callRows(db, 'auth_verification_delete', ['uuid[]'], [[id]]);
+}
+
 /** How often one process deletes the expired `verification` rows (the library's own interval). */
 export const SWEEP_SECONDS = 60;
 let nextSweepAt = 0;

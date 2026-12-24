@@ -7,6 +7,7 @@ import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@e
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { heldConn } from '../../db/test/held-conn.ts';
 import {
   type AccessPolicy,
   type AccessRule,
@@ -63,37 +64,52 @@ beforeAll(async () => {
   db = getTenantDb(tenant.tenantId);
 });
 afterAll(async () => {
+  owner.close();
   await purgeTenant(tenant.tenantId);
 });
 
-const deps = (policy: AccessPolicy) => ({
-  db,
-  schema,
+/** Where a write goes: the tenant of the file and the schema above, unless a test has its own. */
+interface Place {
+  tenant: TestTenant;
+  schema: SchemaView;
+}
+const here = (): Place => ({ tenant, schema });
+
+const deps = (policy: AccessPolicy, at: Place = here()) => ({
+  db: getTenantDb(at.tenant.tenantId),
+  schema: at.schema,
   policy,
   actor: { userId: USER, staffId: null, requestId: 'test.check-write' },
 });
 
+/** One connection for all the counts below: a new one per count took most of this file's time. */
+const owner = heldConn('admin', 'tenant');
+
 /** Every record, audit row and event of the tenant. */
-async function counts() {
-  const { records } = await recordTablesOf(db);
-  const [row] = await asOwner<Record<string, number>>(
-    tenant,
-    `select (select count(*)::int from ${records}) as json_rows,
+async function counts(of: TestTenant) {
+  const { records } = await recordTablesOf(getTenantDb(of.tenantId));
+  return owner.run(async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [of.tenantId]);
+    const [row] = await c.query<
+      Record<string, number>
+    >(`select (select count(*)::int from ${records}) as json_rows,
             (select count(*)::int from tenant.rt_sample) as table_rows,
             (select count(*)::int from tenant.audit_log) as audits,
             (select count(*)::int from tenant.outbox) as events,
-            (select count(*)::int from tenant.record_counters) as counters`,
-  );
-  return row;
+            (select count(*)::int from tenant.record_counters) as counters`);
+    await c.query('commit');
+    return row;
+  });
 }
 
 /** `checkWrite`, proven to write nothing, whether it passes or refuses. */
-async function dry(policy: AccessPolicy, write: DryWrite) {
-  const before = await counts();
+async function dry(policy: AccessPolicy, write: DryWrite, at: Place = here()) {
+  const before = await counts(at.tenant);
   try {
-    return await checkWrite(deps(policy), write);
+    return await checkWrite(deps(policy, at), write);
   } finally {
-    expect(await counts()).toEqual(before);
+    expect(await counts(at.tenant)).toEqual(before);
   }
 }
 
@@ -212,6 +228,7 @@ describe.each(STORAGES)('checkWrite on %s storage', (storage) => {
     const inputs: [ValuesPatch, string[]][] = [
       [{ ...byId({ needed: 1, number: 'x', choice: 'nope' }), nope: 1 } as never, []],
       [byId({ needed: null, state: null }), ['required', 'required']],
+      [byId({ needed: 'x', date: '0000-01-01' }), ['invalid_format']],
       [byId({ needed: 'x', unit: newId() }), ['unknown_org_unit']],
       [byId({ needed: 'x', unit: gone }), ['archived_org_unit']],
     ];
@@ -225,6 +242,167 @@ describe.each(STORAGES)('checkWrite on %s storage', (storage) => {
       expect(byPath(onUpdate)).toEqual(byPath(await issuesOf(real)));
       if (codes.length > 0) expect(onCreate.map((i) => i.code)).toEqual(codes);
       else expect(onCreate).toHaveLength(4);
+    }
+  });
+
+  // The field type `legalEntity` (records.md §6.8, §6.9): the store fills an empty required one with
+  // the tenant's default entity, also one the caller may not write, and checks each value.
+  it('agrees with the store about legal entities', async () => {
+    const added = { company: newId(), payer: newId() };
+    const schemaWith = (company: Partial<FieldDef>, payer: Partial<FieldDef> = {}) => ({
+      types: schema.types.map((t) => {
+        if (t.id !== type.id) return t;
+        const entity = { type: 'legalEntity' as const };
+        const fields: FieldDef[] = [
+          { id: added.company, key: 'company', ...entity, ...company },
+          { id: added.payer, key: 'payer', ...entity, ...payer },
+        ];
+        return { ...t, fields: [...t.fields.filter((x) => x.key !== 'needed'), ...fields] };
+      }),
+    });
+    const entityIn = async (of: TestTenant, code: string, isDefault: boolean, gone = false) => {
+      const id = newId();
+      await asOwner(
+        of,
+        `insert into tenant.legal_entities
+           (tenant_id, id, code, name, base_currency, is_default, archived_at)
+         values ($1::uuid, $2::uuid, $3, $3, 'EUR', $4, case when $5 then now() end)`,
+        [of.tenantId, id, code, isDefault, gone],
+      );
+      return id;
+    };
+    const { company, payer } = added;
+    const plain = schemaWith({});
+    const required = schemaWith({ required: true });
+    const [with_, without] = [await createTestTenant(), await createTestTenant()];
+    try {
+      const main = await entityIn(with_, 'MAIN', true);
+      const second = await entityIn(with_, 'SECOND', false);
+      const gone = await entityIn(with_, 'GONE', false, true);
+      const foreign = await entityIn(without, 'THEIRS', false);
+      // A default that reads a field the caller sends, so each case says what it gives.
+      const formula = { defaultValue: { formula: 'user' } };
+      const chosen = schemaWith(formula);
+      const by = (user: string): ValuesPatch => ({ [f('user')]: user });
+      const no = 'ForbiddenError';
+      const lockedBy = [typed({ readonly: [company] }), typed({ hidden: [company] })];
+      const mine = typed();
+
+      /** A create: what both answer, then the company the record gets (`undefined`: none). */
+      const creating: [
+        string,
+        TestTenant,
+        SchemaView,
+        AccessPolicy,
+        ValuesPatch,
+        string | Record<string, string>,
+        string?,
+      ][] = [
+        ['required, absent, a default entity', with_, required, mine, {}, 'ok', main],
+        ['required, sent empty', with_, required, mine, { [company]: null }, 'ok', main],
+        ['required, sent blank', with_, required, mine, { [company]: ' ' }, 'ok', main],
+        ['required, given', with_, required, mine, { [company]: second }, 'ok', second],
+        ['in capitals', with_, plain, mine, { [company]: second.toUpperCase() }, 'ok', second],
+        ['required, no default entity', without, required, mine, {}, { [company]: 'required' }],
+        ['optional, absent', with_, plain, mine, {}, 'ok'],
+        ['no id', with_, plain, mine, { [company]: 'x' }, { [company]: 'invalid_format' }],
+        ['archived', with_, plain, mine, { [company]: gone }, { [company]: 'archived_entity' }],
+        [
+          'two that are none, one of another tenant',
+          with_,
+          plain,
+          mine,
+          { [company]: newId(), [payer]: foreign },
+          { [company]: 'unknown_entity', [payer]: 'unknown_entity' },
+        ],
+        [
+          'a default that is no entity',
+          with_,
+          chosen,
+          mine,
+          by(newId()),
+          { [company]: 'unknown_entity' },
+        ],
+        ...lockedBy.flatMap((policy): typeof creating => [
+          ['locked, a default entity', with_, required, policy, {}, 'ok', main],
+          ['locked, no default entity', without, required, policy, {}, no],
+          [
+            'locked, required, a default formula',
+            with_,
+            schemaWith({ required: true, ...formula }),
+            policy,
+            by(second),
+            no,
+          ],
+          ['locked, optional, a default', with_, chosen, policy, by(second), 'ok', second],
+          ['locked, optional, no entity', with_, chosen, policy, by(newId()), 'ok'],
+          ['locked, optional, archived', with_, chosen, policy, by(gone), 'ok'],
+          [
+            'locked, optional, no id',
+            with_,
+            chosen,
+            policy,
+            by('no id'),
+            { [f('user')]: 'invalid_format' },
+          ],
+        ]),
+        [
+          'locked beside another required field',
+          with_,
+          schemaWith({ required: true }, { required: true, ...formula }),
+          typed({ readonly: [company, payer] }),
+          by(second),
+          no,
+        ],
+      ];
+      /** `ok`, the issues by path, or the name of any other error. */
+      const said = async (p: Promise<unknown>) => {
+        const e = await errorOf(p);
+        if (e === null) return 'ok';
+        if (!(e instanceof ValidationError)) return (e as Error).name;
+        return Object.fromEntries(e.issues.map((i) => [i.path, i.code]));
+      };
+      for (const [name, of, view, policy, values, expected, stored] of creating) {
+        const at = { tenant: of, schema: view };
+        expect(await said(dry(policy, creates(values), at)), name).toEqual(expected);
+        const store = createRecordStore(deps(policy, at));
+        expect(await said(store.create(type.id, { values })), name).toEqual(expected);
+        if (expected !== 'ok') continue;
+        // What is checked is what is written, also when the default entity is another one then.
+        const checked = await dry(policy, creates(values), at);
+        expect(Object.keys(checked.values), name).toEqual(Object.keys(values));
+        const row = await store.create(type.id, { values: checked.values });
+        const all = createRecordStore(deps(systemPolicy(), at));
+        expect((await all.get(type.id, row.id))?.values[company], name).toBe(stored);
+        if (Object.hasOwn(values, company)) expect(checked.values[company], name).toBe(stored);
+      }
+
+      const updating: [string, ValuesPatch, string | Record<string, string>][] = [
+        ['a live one', { [company]: second }, 'ok'],
+        ['the archived one it has', { [company]: gone, [payer]: main }, 'ok'],
+        ['another field only', { [f('text')]: 'New' }, 'ok'],
+        ['archived', { [payer]: gone }, { [payer]: 'archived_entity' }],
+        ['none', { [payer]: newId() }, { [payer]: 'unknown_entity' }],
+        ['of another tenant', { [payer]: foreign }, { [payer]: 'unknown_entity' }],
+        ['cleared, required', { [company]: null }, { [company]: 'required' }],
+        ['cleared, optional', { [payer]: null }, 'ok'],
+      ];
+      const at = { tenant: with_, schema: required };
+      const store = createRecordStore(deps(mine, at));
+      for (const [name, values, expected] of updating) {
+        const row = await insertRawRecord(
+          getTenantDb(with_.tenantId),
+          type.id,
+          { [company]: gone } as never,
+          { ownerId: USER, schema: required },
+        );
+        expect(await said(dry(mine, updates(row.id, values), at)), name).toEqual(expected);
+        const real = store.update(type.id, row.id, { expectedVersion: 1, values });
+        expect(await said(real), name).toEqual(expected);
+      }
+    } finally {
+      await purgeTenant(with_.tenantId);
+      await purgeTenant(without.tenantId);
     }
   });
 

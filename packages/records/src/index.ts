@@ -32,6 +32,13 @@ export {
   type HeldFile,
 } from './store/attachments.ts';
 export {
+  type AuditDetailInput,
+  auditDetailsFor,
+  EVERY_TYPE,
+  RECORD_AUDIT_KIND,
+} from './store/audit-detail.ts';
+export {
+  applyDefaults,
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,
@@ -83,6 +90,7 @@ export {
   type CommandWrite,
   commandIdOf,
   hasAuditAfter,
+  typesWrittenByOthers,
   versionActorOf,
   versionOfCommand,
 } from './store/history.ts';
