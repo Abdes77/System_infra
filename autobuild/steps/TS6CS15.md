@@ -38,7 +38,7 @@ to the code: check each statement against the file it describes.
 - What a step that was not built would have made is left out, and `docs/BUILD_REPORT.md` says so (`autobuild/state.json` holds which). If TS6CS10 was
   not built, `docs/HUMAN_TODO.md` says that sleeping must stay off.
 - `docs/BUILD_REPORT.md`: "Final build, track TS6C": what was built, readings against targets, what is not verified, blocked or left out.
-- `docs/KPI_LOG.md` is TS6CS14's; `.env.example` is TS6CS12's: check that both say what the code does.
+- `docs/KPI_LOG.md` is TS6CS14b's; `.env.example` is TS6CS12's: check that both say what the code does.
 
 ## Read
 

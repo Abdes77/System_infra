@@ -97,6 +97,6 @@ brief names.
 - Run the step's `Done when` commands and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only
   check`, and the tests of the packages you changed yourself. **No full `pnpm verify`**, whatever you changed: rule 4
   for reviewers ("keep the verify command passing") means the commands of this line. The next step's builder and
-  TS6CS14 run it over your changes.
+  TS6CS14b run it over your changes.
 - A second implementation of something the repository already has is a finding you must fix.
 - List every changed frozen contract file by its full path.

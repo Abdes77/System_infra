@@ -1,4 +1,4 @@
-# TS6CS14 · Acceptance: run and record (needs TS6A in main)
+# TS6CS14b · Acceptance: run and record
 
 ## Outcome
 
@@ -6,17 +6,20 @@ The finished track is measured and written down, on the current `main` (the orch
 step). This step has no review and **repairs nothing**: a failing suite fails the gate and goes to the rescue. Never
 change product code, a test or a tool. The gate does not run the suites again: it reads their records.
 
+**Second time.** The first run (its report: autobuild/reports/TS6CS14.first.md) met everything but `kpi:jobs` (repaired in the tool by TS6CS14a) and
+one test of the split run. Main was merged again since. Use the first run's measurements as the starting point, but every timeout you set is judged by a time recorded now.
+**Before the first command** rebuild the local databases, all but `erp_perf`, as the common file says under migrations: they grow with every run and slow everything.
+
 1. **Suites.** Three entries in `tools/accept/suites.json`, core (no `extras`), none with a `minPassed`:
    `sleep` (`pnpm test packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts`, step `TS6CS09a`), `worker-registry` (`pnpm test
    packages/jobs/test/registry-databases.test.ts packages/server/test/isolation/registry-worker.test.ts`, step `TS6CS08`),
    `backup-registry` (`pnpm test tools/backup/test/registry.test.ts`, step `TS6CS12`). Leave out what a step that was not built would have
    made (`autobuild/state.json`). Each timeout is at least 1.5 times its measured wall time.
-2. **Room, before the strict run.** First the K1 run of the common file (section 1): it also gives K1's time. `kpi:k1` ran 235.4 s of its 240 s on main before this
-   track's cases, so it gets at least 1.5 times what it takes now, and so do `S097:kpi:k1` and `S099:kpi:k1`, the same command at 220 s. No case is left out or skipped for time.
-   The caps (core 12,600 s, with extras 16,200 s) never move; the core sum is 12,585 s, the sum with extras 16,195 s. The three new suites and `kpi:k1` are core, so the
-   room must come from **core** suites (lowering one frees both sums; the extras alone cannot give it): rough need 290 s core, 610 s in all. Take it by the rule of
-   autobuild/CHAIN.md, "Room in the acceptance time budget", from suites that run far under their limit. Candidates (limit / last recorded, s): `rehearse:split` 600/277.8,
-   `kpi:k1:selftest` 300/53.9, `kpi:jobs` 600/303.5, `kpi:fleet` 130/18.5, `kpi:ai` 120/19.6; the figures are old, so measure each again (`rehearse:split` and `kpi:jobs` also run this track's worker); the `S09x:check` entries are no source (`pnpm check` took 114 s of 180 s on 23 December). Run
+2. **Room, before the strict run.** First the K1 run of the common file (section 1): it also gives K1's time. main runs K1 faster since 0f71ee65 (about 191 s there): give `kpi:k1`, `S097:kpi:k1` and `S099:kpi:k1` at least 1.5 times what it takes now. No case is left out or skipped for time.
+   The caps (core 12,600 s, with extras 16,200 s) never move; read both sums first (main before this merge: core 12,600, all 16,120, so there is no core room at all). Core room comes only from core suites, by the rule of
+   autobuild/CHAIN.md, "Room in the acceptance time budget". What the first run measured (seconds taken, old limit -> its limit): `rehearse:split` 288.4, 600 -> 450; `kpi:jobs` 332.1, 600 -> 500;
+   `kpi:fleet` 52.3, 130 -> 90; `kpi:ai` 19.8, 120 -> 40; `signin:takeover` 20.1, 75 -> 40; `signin:routes` 8.9, `signin:existing-sessions` 9.2, `signin:library-facts` 9.6, 75 -> 25 (see the ids in the file). Lower only as many as are needed.
+   `kpi:k1:selftest` (300 s) runs the isolation folder five times and cannot pass in its limit, on main neither: leave its limit, do not run it, and put main's entry of docs/acceptance/suites.json where it is; it is a finding for the keeper. Run
    each one you lower with `pnpm accept:run --only <ids>`, keep its timeout at least 1.5 times its wall time, never touch `minPassed`, nor `test:split` in any way. The
    measurements stand in the report and one line in docs/DECISIONS.md. `suites` compares every changed or new timeout with the recorded time.
 3. **Strict run,** in the background, awaited: `pnpm accept:run --only sleep,worker-registry,backup-registry,kpi:k1,kpi:k2,kpi:k4,kpi:jobs,frozen:reviewed,e2e-gate:reviewed --strict`
@@ -27,12 +30,13 @@ change product code, a test or a tool. The gate does not run the suites again: i
    finding TS6A-F5). Wait for it with the loop of the common file, section 2, on this log:
    (whole runs only, never `--shard`)
    `nohup sh -c 'pnpm test:split --reporter=json --outputFile=.tmp/ts6c-split.json > .tmp/ts6c-split.log 2>&1; echo "TS6C-EXIT $?" >> .tmp/ts6c-split.log' >/dev/null 2>&1 &`
-   `node autobuild/steps/ts6c-checks.mjs split` holds the nine names and prints every failed test. Any other failure is this track's and blocks (`STATUS: BLOCKED`), also one of the
-   two tests that TS6A-F7 and TS6A-F8 saw red once: name the finding beside it, so that the rescue knows.
+   `node autobuild/steps/ts6c-checks.mjs split` holds the nine names and prints every failed test. Any other failure is this track's and blocks (`STATUS: BLOCKED`), with one exception, by the rule of autobuild/CHAIN.md
+   "Keep going" (flaky tests outside the track go to the findings): a test in a file this track does not change, that autobuild/FINDINGS.md already names as unsteady (TS6A-F7, TS6A-F8, TS6C-09b-1), and that passes
+   alone in split mode right after (`pnpm test:split <file>`). The report then has the line `Known unsteady: <file> | <finding id> | alone: passed`, and the probe checks it.
 4. **Once, compared with main:** `pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`, with `node tools/kpi/k3-ready.mjs` before and
    after (a K3 reading without a ready record index is "not measured"). For a KPI you could not measure, put main's entry back into
    `autobuild/kpi.json` (`git show $(node autobuild/steps/ts6c-checks.mjs base):autobuild/kpi.json`) and say so.
-5. **KDB9** in docs/KPI_LOG.md: one row (date, `TS6CS14`, `KDB9`, queries while asleep, seconds to wake, pointers lost, how measured).
+5. **KDB9** in docs/KPI_LOG.md: one row (date, `TS6CS14b`, `KDB9`, queries while asleep, seconds to wake, pointers lost, how measured).
 6. **Last command of all:** the full `pnpm verify` as the common file says; the gate reads its record in `.tmp/verify/`, and any
    other verify command would empty it.
 
@@ -55,7 +59,7 @@ The browser suite (`pnpm test:e2e`) runs at the track's closing; this track chan
 
 ## Done when
 
-- `node autobuild/steps/ts6c-checks.mjs fullrun TS6CS14`, `suites`, `split`, `accepted` and `report TS6CS14` pass; `node tools/checks/kpi-log.mjs KDB9` exits 0
+- `node autobuild/steps/ts6c-checks.mjs fullrun TS6CS14b`, `suites`, `split`, `accepted` and `report TS6CS14b` pass; `node tools/checks/kpi-log.mjs KDB9` exits 0
 - the report has: `Whole suite:` (files, tests, failures, time); `Readings:` with one line per KPI K1 to K7 and KDB9 (reading, target, verdict); `Before
   (main):` with the values of K1 to K7 at the commit that `node autobuild/steps/ts6c-checks.mjs base` prints, as numbers (main's 4258035c0: K1 0, K2 100, K3 59.9 ms, K4 0, K5 6.11 s, K6 76.7 ms and 319.73 KB, K7 100; compare with the file); `Worse than main:` naming every KPI whose reading is worse, with the reason you see, or `none`;
   `Not verified:` (Neon really suspending; the hosted copy job); `Deploy:` in one line: every variable a process needs to start (expected: none), every

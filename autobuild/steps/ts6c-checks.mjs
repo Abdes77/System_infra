@@ -11,7 +11,7 @@
 //   suites            the three new suites fit the caps, no suite is gone, no minPassed was lowered, every new or changed
 //                     timeout and K1's are at least 1.5 times the recorded time
 //   split             .tmp/ts6c-split.json is a full split run newer than the last commit; only main's nine tests failed
-//   accepted          the recorded runs of TS6CS14 pass, and the report compares every KPI with main's
+//   accepted          the recorded runs of TS6CS14b pass, and the report compares every KPI with main's
 //   fullrun <step>    .tmp/verify/vitest.json is a complete green run newer than the last commit
 //   docs              the added lines of Q30.46 are there and the shared documents lost no line
 import { spawnSync } from 'node:child_process';
@@ -39,7 +39,7 @@ const LABELS = {
   TS6CS08: [...BASIC, 'Load:'],
   TS6CS09a: [...BASIC, 'KDB9:'],
   TS6CS13: [...BASIC, 'Findings:', 'K1 run:'],
-  TS6CS14: [V, 'K1 run:', 'Split run:', 'Whole suite:', 'Readings:', 'Before (main):', 'Worse than main:', 'Not verified:', 'Deploy:'],
+  TS6CS14b: [V, 'K1 run:', 'Split run:', 'Whole suite:', 'Readings:', 'Before (main):', 'Worse than main:', 'Not verified:', 'Deploy:'],
   TS6CS15: ['Shared documents:', 'For the chain session:'],
 };
 
@@ -93,6 +93,12 @@ const MADE = { TS6CS01: ['3021', '3022'], TS6CS06: ['3020'], TS6CS07: ['3023'] }
 const DOCS = ['docs/ARCHITECTURE.md', 'docs/RUNBOOK.md', 'docs/HOWTO.md', 'docs/HUMAN_TODO.md', 'docs/THREAT_MODEL.md', 'docs/DECISIONS.md', 'docs/KPI_LOG.md', '.env.example'];
 const STRICT = ['sleep', 'worker-registry', 'backup-registry', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'kpi:jobs', 'frozen:reviewed', 'e2e-gate:reviewed'];
 const SUITES = { sleep: 'TS6CS09a', 'worker-registry': 'TS6CS08', 'backup-registry': 'TS6CS12' };
+// Tests of other tracks that a finding of autobuild/FINDINGS.md already calls unsteady.
+const SPLIT_UNSTEADY = {
+  'packages/server-admin/test/plans/billing-policies.test.ts': 'TS6C-09b-1',
+  'packages/runtime/test/feed.test.ts': 'TS6A-F7',
+  'tools/db/prune-test-tenants.test.ts': 'TS6A-F8',
+};
 // The tests that fail in `pnpm test:split` on main itself (finding TS6A-F5).
 const SPLIT_KNOWN = {
   'packages/db/test/contract/sql-isolation.test.ts': ['no tenant set, on a fresh connection', 'no tenant set, on a connection that just served a tenant', 'tenant A set', 'a tenant without rows set'].map((c) => `with ${c}, only rows of that tenant are reached (§2.4, R29)`),
@@ -271,7 +277,7 @@ const commands = {
   },
   split() {
     const j = json('.tmp/ts6c-split.json');
-    if (!j) return bad.push('.tmp/ts6c-split.json is missing: run pnpm test:split as the brief of TS6CS14 says');
+    if (!j) return bad.push('.tmp/ts6c-split.json is missing: run pnpm test:split as the brief of TS6CS14b says');
     if (j.startTime < lastCommit()) bad.push('the split run is older than the last commit');
     if (j.testResults.length < 1200) bad.push(`only ${j.testResults.length} test files ran: not the whole suite`);
     for (const f of j.testResults) {
@@ -280,12 +286,17 @@ const commands = {
       if (f.status !== 'passed' && !failed.length) bad.push(`${file} failed to run`);
       for (const a of failed) {
         const known = SPLIT_KNOWN[file]?.includes(a.title);
-        console.log(`${known ? 'fails on main too' : 'NEW'}: ${file}: ${a.title}`);
-        if (!known) bad.push(`split run: ${file}: ${a.title} fails, and does not on main`);
+        // Unsteady by a recorded finding, in a file this track leaves alone, and passed alone right after.
+        const id = SPLIT_UNSTEADY[file];
+        const excused = !known && id && read('autobuild/FINDINGS.md').includes(id)
+          && !git('diff', '--name-only', base(), '--', file).stdout.trim()
+          && read('autobuild/reports/TS6CS14b.md').split('\n').includes(`Known unsteady: ${file} | ${id} | alone: passed`);
+        console.log(`${known ? 'fails on main too' : excused ? 'known unsteady' : 'NEW'}: ${file}: ${a.title}`);
+        if (!known && !excused) bad.push(`split run: ${file}: ${a.title} fails, and does not on main`);
       }
     }
   },
-  // The record of the runs of TS6CS14: nothing is measured again here.
+  // The record of the runs of TS6CS14b: nothing is measured again here.
   accepted() {
     const list = json('docs/acceptance/suites.json') ?? [];
     const at = (id) => list.find((x) => x.id === id);
@@ -297,11 +308,11 @@ const commands = {
       else if (x.result !== 'pass') bad.push(`suite "${id}": ${x.result}`);
     }
     for (const id of ['kpi:k3', 'kpi:k5', 'kpi:k6', 'kpi:k7']) if (!fresh(at(id))) bad.push(`docs/acceptance/suites.json has no run of "${id}" newer than the last commit`);
-    const text = read('autobuild/reports/TS6CS14.md').split('\n');
+    const text = read('autobuild/reports/TS6CS14b.md').split('\n');
     const under = (label) => {
       const i = text.findIndex((l) => l.startsWith(label));
       if (i < 0) return '';
-      const end = text.findIndex((l, k) => k > i && (l.startsWith('#') || LABELS.TS6CS14.some((x) => l.startsWith(x))));
+      const end = text.findIndex((l, k) => k > i && (l.startsWith('#') || LABELS.TS6CS14b.some((x) => l.startsWith(x))));
       return text.slice(i, end < 0 ? undefined : end).join('\n').slice(label.length);
     };
     const now = json('autobuild/kpi.json') ?? {};

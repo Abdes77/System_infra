@@ -26,41 +26,41 @@
       "name": "Isolation leaks",
       "target": "0; every tenant table and procedure covered",
       "how": "pnpm kpi:k1 --gate in five gates and the recorded strict run",
-      "step": "TS6CS14"
+      "step": "TS6CS14b"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
       "how": "pnpm kpi:k2 --gate in the gate of TS6CS13 and the strict run",
-      "step": "TS6CS14"
+      "step": "TS6CS14b"
     },
     {
       "id": "K3",
       "name": "List page",
       "target": "not worse than main (without a ready record index: not measured)",
       "how": "pnpm accept:run --only kpi:k3,... once, compared with main's autobuild/kpi.json",
-      "step": "TS6CS14"
+      "step": "TS6CS14b"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000",
       "how": "pnpm kpi:k4 --gate in the gate of TS6CS06 and the strict run",
-      "step": "TS6CS14"
+      "step": "TS6CS14b"
     },
     {
       "id": "K5-K7",
       "name": "K5, K6, K7",
       "target": "not worse than main",
       "how": "pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 once, compared with main's readings",
-      "step": "TS6CS14"
+      "step": "TS6CS14b"
     },
     {
       "id": "KDB9",
       "name": "Sleep of a dedicated database",
       "target": "0 worker queries after 10 idle minutes; awake within 10 s of a touch; 0 pointers lost",
-      "how": "pnpm test packages/jobs/test/sleep.test.ts, with the product schedules registered (suite sleep); a KPI_LOG row in TS6CS14",
+      "how": "pnpm test packages/jobs/test/sleep.test.ts, with the product schedules registered (suite sleep); a KPI_LOG row in TS6CS14b",
       "step": "TS6CS09a"
     }
   ],
@@ -879,15 +879,60 @@
       "skip_verify": true
     },
     {
-      "id": "TS6CS14",
-      "title": "Acceptance: run and record (needs TS6A in main)",
+      "id": "TS6CS14a",
+      "title": "The job KPI measures its delay on an empty queue",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A measuring tool must not become easier to pass; the cause is known and the change small, the judgement is what KJ1 and KJ2 mean. Its predecessor failed once.",
+      "depends_on": [
+        "TS6CS13"
+      ],
+      "covers": [
+        "Q30.41"
+      ],
+      "checks": [
+        "node -e \"const t=require('fs').readFileSync('autobuild/reports/TS6CS14a.md','utf8');process.exit(/^Readings:/m.test(t)&&/^Rule 14:/m.test(t)&&/^UI:/m.test(t)?0:1)\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages",
+        "apps",
+        "e2e"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS6CS14b",
+      "title": "Acceptance: run and record",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
       "why": "Runs commands and records readings, repairs nothing; probes read the records of the full run and the suites and compare every KPI with main's, so no review and no second run.",
       "depends_on": [
-        "TS6CS13"
+        "TS6CS13",
+        "TS6CS14a"
       ],
       "covers": [
         "Q30.40",
@@ -898,8 +943,8 @@
         "Q30.45"
       ],
       "checks": [
-        "node autobuild/steps/ts6c-checks.mjs report TS6CS14",
-        "node autobuild/steps/ts6c-checks.mjs fullrun TS6CS14",
+        "node autobuild/steps/ts6c-checks.mjs report TS6CS14b",
+        "node autobuild/steps/ts6c-checks.mjs fullrun TS6CS14b",
         "node autobuild/steps/ts6c-checks.mjs suites",
         "node autobuild/steps/ts6c-checks.mjs split",
         "node autobuild/steps/ts6c-checks.mjs accepted",

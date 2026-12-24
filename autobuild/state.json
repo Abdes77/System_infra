@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:52:07Z",
   "runner": "016VpDmjoQDKJWxhD1cWgXez",
   "lean": true,
@@ -125,11 +125,22 @@
     },
     "TS6CS14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TS6CS15": {
       "status": "todo",
       "attempts": 0
+    },
+    "TS6CS14a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TS6CS14b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -147,9 +158,19 @@
     "TS6CS11",
     "TS6CS12",
     "TS6CS13",
-    "TS6CS14",
+    "TS6CS14a",
+    "TS6CS14b",
     "TS6CS15"
   ],
   "watchdog": "trig_01CFe8HFNUtnHDUBGNzLMcfW",
-  "runner_started_at": "2026-12-22T21:52:09Z"
+  "runner_started_at": "2026-12-22T21:52:09Z",
+  "last_failure": {
+    "id": "TS6CS14",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6CS14.md) says:\nEvery run of the brief was made and recorded. Two things are red, and nothing was repaired or run again to get them green.\n\n1. `kpi:jobs` missed in the strict run: KJ2 p95 3.01 s against a target of 3 s (max 5.31 s). `lost 0, twice 0`, KJ3 1.43 s met. The same command passed earlier in this step (KJ2 p95 1.49 s, the room run), and docs/KPI_LOG.md shows 1.26 to 2.81 s before. The cause was not traced; a near-limit timing is likely, a slowdown of this track is not excluded.\n2. `pnpm test:split` has one failure outside the nine of TS6A-F5: `packages/server-admin/test/plans/billing-policies.test.ts`, \"edits default with the values it has; there is no procedure that removes a policy\". It passes alone (9 of 9 with `pnpm test:split <file>`). It is the known shared-list race, findings TADF-04b-1, TS7A-F2 and TS6C-09b-1 (the file compares the whole list of plans while other files add plans). No file of it or of `packages/server-admin/src/plans` is changed by this track.\n\n## Done when\n\n- `node autobuild/steps/ts6c-checks.mjs suites`: fails with one line, `suite \"kpi:jobs\" has no passed run newer than the last commit to judge its timeout by` (item 1). Core sum 12,390 s of 12,600, with extras ",
+    "log": null,
+    "at": "2026-12-23T23:36:27Z"
+  },
+  "reason": "merge of the newest main before TS6CS14a"
 }
