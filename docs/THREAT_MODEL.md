@@ -671,3 +671,18 @@ proposal is the control against injected text.
 Proof: `packages/server/test/ai/builder-help.test.ts`, `builder-help-matrix.test.ts`,
 `ai-builder.test.ts`, `packages/server/test/permissions/ai-builder-grants.test.ts`,
 `packages/server-admin/test/templates/ai-propose.test.ts`.
+
+## Stored totals (track TS9B)
+
+A new copy of record data: `tenant.totals_rollup_members` holds, per counted record, its id, version,
+date bucket and up to four field values and ten amounts; `tenant.totals_rollup_rows` holds their sums.
+Actors: a member who may not see some records or fields; a member of another tenant; code running as
+`erp_client`; staff.
+
+| Row | Threat | Control | Verdict | Proof |
+| --- | --- | --- | --- | --- |
+| ST-1 (TS9B) | a stored total shows a caller a record, field or amount their read rule or hidden fields withhold | only the public `store.totals` of a signed-in request reads the rows; the caller's own rule is reduced from the same rule the live SQL uses, else the answer is live; refusals are those of the live path | closed; the one exception to "ids re-checked" (permissions.md §5.2) | `packages/records/test/rollup/store-answer.test.ts` (`role-change:`, `field-hidden:`, `hidden-scope:`, `link-rule-live:`), `packages/permissions/test/matrix/part-32.test.ts` (K2) |
+| ST-2 (TS9B) | rows or members of another tenant read or written; a job applies another tenant's changes; staff reach a rollup through the wrong tenant | `tenant_fn.protect` on all three tables, the tenant named in the statements, jobs on the run's own handle, staff procedures read through `getTenantDb` | closed | `packages/server/test/isolation/part-32.test.ts` (K1), `packages/db/test/totals-tables.test.ts` |
+| ST-3 (TS9B) | the copy outlives the record: a change, delete, erasure, removed field, restore, export or the feature switched off | members follow the change log; rebuild on `config` and `restore`; `transient` for restore and export; `totals.check` purges a tenant without the key | closed, with two limits: upkeep and deletion are not instant (the key off: within a day); an erasure that bypasses the change log must call `rebuildRollups` and purge (`docs/HOWTO.md`), and no such erasure exists yet | `packages/server-admin/test/totals-lifecycle.test.ts`, `packages/server/test/background/totals-check.test.ts` (`key-off-purge:`), `packages/records/test/rollup/switch-off.test.ts` |
+| ST-4 (TS9B) | a stale or wrong number is served as current | a rollup of another epoch, with a cursor above the horizon or no pass for an hour is not used; pending changes allow 120 seconds, none with `fresh`; the daily comparison replaces a rollup that differs | one known case left open: records made visible without a change-log row (finding TS9B-16-2) make a total too low until the comparison or a rebuild | `store-answer.test.ts` (`stale-live:`, `epoch-live:`, `cursor-ahead-live:`), `packages/server/test/background/totals-check.test.ts` (`check-rebuild:`) |
+| ST-5 (TS9B) | record values leak into logs, audit rows, events or advice | they hold ids, counts and fixed words only | closed | `packages/server/test/isolation/part-32.test.ts` (`advice-holds-nothing:`) |

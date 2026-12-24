@@ -2241,3 +2241,72 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## Stored totals: switching on, reading, repairing (track TS9B)
+
+Stored totals make `totals` of large record types faster. The feature is `totals.rollups`. It is off
+and in no plan. There is no screen yet: the staff procedures are called on the staff API.
+Design: `docs/ARCHITECTURE.md`, "Stored totals in the record store".
+
+**Before you grant it to a workspace.** The online step `0250_records_split` must be finished:
+`select id, status from meta.online_steps where id = '0250_records_split';` shows it done, and
+`pnpm db:storage status` does not show the workspace as `copying`. A workspace that gets stored
+totals before the step has adopted it can show totals that are too low (below, "Totals that are too
+low").
+
+**Switch it on for one workspace.** In the staff application open the tenant, then Overrides, and set
+`totals.rollups` to on (see "Turn a feature on or off for one customer"). A job worker must run (see
+"Run the job workers"). What happens within a day:
+
+1. `totals.plan` runs at its daily time, or at once when the workspace publishes. It plans totals
+   only for figure and chart blocks on published pages, over record types with 40,000 live records or
+   more. A workspace without them gets none.
+2. `totals.sync` starts and builds them. A rollup goes from `building` to `live`. On the build
+   machine one rollup over 2,000,000 records took about 7 minutes.
+3. To not wait for the daily plan, store a definition by hand: `totalsRollups.create` with
+   `{ tenantId, typeId, dateField, dims, measures }`.
+
+**Read the state.** `totalsRollups.tenant` with `{ tenantId }` answers `feature` and one entry per
+rollup: `id`, `typeKey`, `dateField`, `grain`, `dims`, `measures`, `source`, `state`, `reason`,
+`rowCount`, `memberCount`, `syncedAt`, `checkedAt`, `createdAt`. A healthy rollup is `live` and its
+`syncedAt` is at most about 10 minutes old. After one hour without a pass its totals are computed
+live: check the workers.
+
+| `state`, `reason` | Meaning | What to do |
+| --- | --- | --- |
+| `building` | being filled | wait |
+| `live` | used | nothing |
+| `disabled`, `no_saving` | it would hold more than 1 row per 4 records | nothing; the plan does not make it again |
+| `disabled`, `unused` | no page asked for it for 7 days | nothing |
+| `disabled`, `config`, `epoch`, `horizon`, `mismatch`, `restore`, `rebuild` | replaced or given up; a newer entry usually stands beside it | nothing |
+| `disabled`, `staff` | a staff member switched it off | `setEnabled` to switch it on again |
+| `disabled`, `feature_off` | the feature was off | the plan brings it back with the feature |
+| `failed`, `data` | the database refused a record's value | find the record (log line `totals.data_error` has the error code), correct it, then `totalsRollups.rebuild` |
+
+**The log line `totals.mismatch`** holds `tenantId`, `rollupId` and `kind` (`rows`, `members` or
+`apply`). The stored totals did not fit the records. The rollup was already replaced by a new one, and
+answers are computed live until it is `live`. Nothing needs repair by hand. Note the line: if it comes
+again for the same workspace, switch the feature off for it and report it as a defect. The line holds
+ids only, so it can be passed on.
+
+**Replace one rollup.** `totalsRollups.rebuild` with `{ tenantId, rollupId }` (permission
+`totals.manage`, role `owner`). It answers the id of the new rollup.
+
+**Switch one rollup off or on.** `totalsRollups.setEnabled` with `{ tenantId, rollupId, enabled }`.
+"Off" from staff is the last word: the plan does not make the definition again, also when you asked
+it of an older row. Switching off or on can change a rollup's id, so read `totalsRollups.tenant`
+again after it.
+
+**Switch the feature off.** Set the override back to off or "none". Stored totals are ignored at once.
+The stored copies of record values are deleted by the daily job `totals.check`, so within a day.
+
+**After a database restore or failover** run `pnpm feed:reset -- --all`, as in "Live updates: after a
+restore or failover". The raised epoch also makes every rollup rebuild; until then its totals are
+computed live.
+
+**Totals that are too low.** Two operations make records visible without a change-log row: the step
+`0250_records_split` adopting a workspace that had no state row yet, and `pnpm db:storage revert
+--tenant <workspace id>` for such a workspace. Upkeep cannot see those records. The daily comparison
+reaches them only after up to (live records of the type / 2,000) days per rollup. After a revert of a
+workspace with `totals.rollups`, call `totalsRollups.rebuild` for each of its `building` and `live`
+rollups, or run `pnpm feed:reset -- --tenant <workspace id>`, which makes all of them rebuild.
