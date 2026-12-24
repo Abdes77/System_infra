@@ -4,8 +4,8 @@
 //
 // The 12 columns of 100,000 amounts are measured in CPU time of the process, the best of three, as
 // `decide/speed.test.ts` does, so that other work beside the suite does not decide the result. The
-// room is known: about 0.5 s of the 2 s on a container of 4 CPUs, so only a cost of about four
-// times today's turns it red there.
+// room is known: 0.3 to 0.6 s of the 2 s on a container of 4 CPUs, so only a cost of about four
+// times today's turns it red there; one of twice today's shows in the figure it prints and no more.
 import { getEventListeners } from 'node:events';
 import { withConn } from '@erp/db/testing';
 import {

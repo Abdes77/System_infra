@@ -19,15 +19,23 @@ Branch `claude/chain-d-repairs-1`, from main 1a4435b2. Reports to the chain sess
 | b, one CPU | not measured | 690, 752 ms |
 | b, half a CPU | 982, 1,075 ms | 717, 734, 763, 828, 884, 1,071 ms |
 
-The figures of a are those inside the test's own clock. At half a CPU one run of nine of a was still over 2 s: it measures wall time, so another process on its CPU counts. What is left of a is mostly the set of 100,000 different texts of each column, which the rule of 10,000 different cells needs.
+The figures of a above are wall time inside the test's own clock. By the chain session's ruling a is measured in CPU time now, best of three, as b is:
+
+| CPU time, best of three | quiet | one CPU, 10 runs | half a CPU, 10 runs | old code back |
+|---|---|---|---|---|
+| a | 337 to 533 ms (5 runs) | 316 to 541 ms | 371 to 590 ms | 831 to 846 ms (3 runs) |
+| b | 685 to 746 ms (3 runs) | 680 to 1,010 ms | 766 to 981 ms | 930 to 1,071 ms (5 runs) |
 
 ## Done
 
-- Causes found, code changed, old and new compared on generated data (all the same), decision written, 987 tests of `ai-map*` and `decide` green, typecheck of `@erp/server` green.
+- Causes, code, old against new on generated data, decisions.
+- First independent review: accepted, no difference in results; the test gaps it named are closed, but for two that are left: `<` for `<=` at exactly 10,000 cells in `provenSigns`, and `NaN`, which no stored value is.
+- Test a in CPU time.
 
 ## Next
 
-1. The chain session's answer on how a is measured (nothing is changed without it).
-2. Independent review, its repairs, a second look.
-3. Prune the local test database, `vacuum analyze`, one full `pnpm verify`, `pnpm kpi:k1 --gate`.
-4. Report "ready".
+1. The reviewer's second look (the change of test a and its line in `docs/DECISIONS.md`, the new cases).
+2. Prune the local test database, `vacuum analyze`, one full `pnpm verify`, `pnpm kpi:k1 --gate`.
+3. Report "ready".
+
+Not ours to repair, only to report: `decide/pure.test.ts:16` still allows `sameValue` of `@erp/settings-registry`, which nothing in `decide` imports now.
