@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T21:26:55.784Z",
+   "beat": "2026-12-24T21:34:33.892Z",
    "slots": 20,
    "read": 439
   },
@@ -115,12 +115,6 @@
    "chain": "e",
    "at": "2026-12-22T14:06:34.196Z",
    "session": "session_01LiNewzqJ7G1wHSipk44WoT"
-  },
-  "TADH": {
-   "chain": "c",
-   "at": "2026-12-23T15:56:04.041Z",
-   "session": "session_01Mqro94uEwWaSpyCR2Y7Y1i",
-   "branch": "claude/final-build-tadh-c"
   },
   "TADG": {
    "chain": "e",
@@ -583,14 +577,6 @@
  },
  "lane": [
   {
-   "pr": 184,
-   "track": "TADH",
-   "branch": "claude/final-build-tadh-c",
-   "chain": "c",
-   "deploy": "migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start",
-   "at": "2026-12-24T01:58:14.752Z"
-  },
-  {
    "pr": 189,
    "track": "TIMPL1",
    "branch": "claude/final-build-timpl1",
@@ -695,7 +681,7 @@
    "at": "2026-12-24T21:26:55.784Z"
   }
  ],
- "laneHeadSince": "2026-12-24T18:05:36.044Z",
+ "laneHeadSince": "2026-12-24T21:34:33.892Z",
  "orders": [
   {
    "n": 1,

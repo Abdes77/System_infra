@@ -446,20 +446,19 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 184, TADH, chain c. Deploy: migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start
-2. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
-3. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
-4. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
-5. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
-6. Pull request 210, chain D repairs 1: three time-dependent tests of part 40 repaired by cause (ai-map-limits, decide/speed, ai-map 'settles'; order 405), chain d. Deploy: nothing
-7. Pull request 211, keeper's repairs 1b: one JSON encoding on every database connection (the cause of orders 344, 358, 367), with a check json-types in pnpm check; plans.ts, trials.ts and stored rows untouched (TUI08's), chain c. Deploy: no migration, variable or online step; safe before or after TUI08's 5984; best this release first, then 5984 once the last old server stopped; trial-offer limits start to hold (query in docs/BUILD_REPORT.md)
-8. Pull request 135, TLFR, chain e. Deploy: nothing
-9. Pull request 139, TADW, chain e. Deploy: nothing
-10. Pull request 138, T20C, chain e. Deploy: nothing
-11. Pull request 124, TADG, chain e. Deploy: nothing
-12. Pull request 132, TADB, chain e. Deploy: nothing
-13. Pull request 128, chain E's records and the catalog entries of TADR and TADQ (documents only), chain e. Deploy: nothing
-14. Pull request 212, T06D, chain e. Deploy: platform migration 0670_billing_meter.sql (additive: one table, five functions); an hourly job that bills nothing until staff set ai.overage = 1; no variable
+1. Pull request 189, TIMPL1, chain d. Deploy: five additive platform migrations 4030, 4031, 4032, 4033, 4034 (4032 and 4034 build an index concurrently, if not exists); no variable, no step by hand
+2. Pull request 200, repair of chain C's Stripe Tax driver (T15P): amounts converted at the border for the thirteen currencies Stripe counts in hundredths (order 224 point 1); brings the shared packages/server/src/adapters/stripe-decimals.ts, byte for byte TUI08's 20f7fd2f8, chain c. Deploy: nothing: no migration, no variable, no start-up check; the tax provider stays off without its key
+3. Pull request 201, repair of order 263: VAT rule 4 (services under OSS), packages/tax only, chain c. Deploy: nothing
+4. Pull request 208, T15K: tax settings per legal entity, tax registrations and VAT number checks (part 15); feature finance.tax off, chain c. Deploy: tenant migrations 1500_tax_entity_settings, 1501_tax_registrations, 1502_tax_vat_checks (additive); no variable, no start-up check, no online step; with VIES_SOURCE unset a hosted app asks VIES on a call only
+5. Pull request 210, chain D repairs 1: three time-dependent tests of part 40 repaired by cause (ai-map-limits, decide/speed, ai-map 'settles'; order 405), chain d. Deploy: nothing
+6. Pull request 211, keeper's repairs 1b: one JSON encoding on every database connection (the cause of orders 344, 358, 367), with a check json-types in pnpm check; plans.ts, trials.ts and stored rows untouched (TUI08's), chain c. Deploy: no migration, variable or online step; safe before or after TUI08's 5984; best this release first, then 5984 once the last old server stopped; trial-offer limits start to hold (query in docs/BUILD_REPORT.md)
+7. Pull request 135, TLFR, chain e. Deploy: nothing
+8. Pull request 139, TADW, chain e. Deploy: nothing
+9. Pull request 138, T20C, chain e. Deploy: nothing
+10. Pull request 124, TADG, chain e. Deploy: nothing
+11. Pull request 132, TADB, chain e. Deploy: nothing
+12. Pull request 128, chain E's records and the catalog entries of TADR and TADQ (documents only), chain e. Deploy: nothing
+13. Pull request 212, T06D, chain e. Deploy: platform migration 0670_billing_meter.sql (additive: one table, five functions); an hourly job that bills nothing until staff set ai.overage = 1; no variable
 
 ## Who builds what
 
@@ -482,7 +481,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADC: chain c, since 2026-12-23T15:51Z
 - TADF2: chain e, since 2026-12-23T00:48Z
 - TADG: chain e, since 2026-12-22T14:06Z
-- TADH: chain c, since 2026-12-23T15:56Z
 - TADI: chain c, since 2026-12-23T15:51Z
 - TADK: chain c, since 2026-12-23T16:19Z
 - TADL2: chain e, since 2026-12-23T00:48Z
@@ -545,7 +543,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 439; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T21:24Z, orders read 438 of 439; 12 places
 - d: last heard from 2026-12-24T21:24Z, orders read 437 of 439; 13 places
-- e: last heard from 2026-12-24T21:26Z, orders read 439 of 439; 20 places
+- e: last heard from 2026-12-24T21:34Z, orders read 439 of 439; 20 places
 
 ## Held by the owner
 
