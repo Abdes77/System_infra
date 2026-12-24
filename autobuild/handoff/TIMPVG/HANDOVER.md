@@ -4,16 +4,16 @@ Branch `claude/final-build-timpvg`; push to no other. Spec `autobuild/SPEC.md`, 
 
 ## Where it stands
 
-- Steps 01 to 06 and 05a (7 of 12): built, each reviewed by an agent that did not see the build, gate passed, pushed. Nothing is unreviewed; no agent is running when this is written.
-- TIMPVGS07 is built but NOT gated and NOT reviewed: the commit "TIMPVGS07 (unfinished)" holds it, with its report. Open: `run.test.ts` "nested without end" is red until the chain rules
-  (asked 24 December: change that one expectation, or let the error leave `callConnector`). Never run the gate on a BLOCKED report again: S07 has used its rescue. Its review reads from 06cb95d67.
+- Steps 01 to 07 and 05a (8 of 12): built, each reviewed by an agent that did not see the build, gate passed, pushed. S07 is 419019225, its review 3588b23be; nothing is unreviewed.
+- S07 changed `connectors/call.ts` (another chain's file) by the chain's ruling: only the swap to `cleanData` and the option `numbers`, no catch. The chain has it read on a stronger model
+  (`git diff 06cb95d67 3588b23be`). For its owner: TIMPVG-F1 to F3 in `autobuild/FINDINGS.md`. No figure of S07 comes from a green full run.
 - Merged on 24 December: TIMPV1 8858454a1 (`f90d80f1b`), then main 42dad6d6b, which holds TIMPV1 (pull request 154). After it: typecheck, lint, check 0; 4,116 tests of
   connectors, intake, contract, config and i18n pass; K1 with `--gate` 0 leaks, 3,490 cases.
 
 ## Next, in order
 
-1. TIMPVGS07, the Sheets source. Its one full `pnpm verify` also proves S06 and S05a: its gate wants google-sheets.test.ts, google-sheets-cells.test.ts and google-connectors.test.ts in it, passed.
-2. TIMPVGS08 (Contacts source), 09 (harden; its review is owed on the stronger model), 10 (acceptance, live test file), 11 (documents).
+1. TIMPVGS08 (Contacts source). Its one full `pnpm verify` also proves S05a, S06 and S07: its gate wants their test files and call.test.ts in it, passed.
+2. TIMPVGS09 (harden; its review is owed on the stronger model), 10 (acceptance, live test file), 11 (documents).
 3. Closing: archive to `autobuild/archive/TIMPVG/`, last checks, "ready" to the chain.
 
 ## Rulings not yet built (chain session)
@@ -46,7 +46,8 @@ TIMPV1's repair of TIMPVM-F1 in `runRead` (a page with only deleted ids is no em
 - Nothing was ever checked against Google: every fact is from the notes of part 40, the types of the npm packages or memory (list "Not confirmed" in the head of google.ts, report of S01).
 - **No green full `pnpm verify` since S05** (1,698 s, 23 December). On S06's work four finished runs were red, only outside the track: 1,812 s (definer-temp-types, lock timeout; alone 6 of 6),
   2,676 s (kpi.test.ts hook, delegation, request-path), 3,235 s (ads-wire-tiktok answers.test.ts "createAdGroup", invalid-index), 3,678 s (kpi.test.ts, answers.test.ts). The others passed alone,
-  kpi and request-path only after `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`. None counts as green.
+  kpi and request-path only after `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`. None counts as green. The run on S07's first build (24 December, main 42dad6d6b, 3,743 s): 89,429 passed, 2 failed:
+  KINB9, outside the track, and our own timing test of google-sheets-cells.test.ts, repaired in S07 (shortest of five readings, limit unchanged).
 
 ## Traps
 

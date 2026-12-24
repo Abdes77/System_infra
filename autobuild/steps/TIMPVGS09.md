@@ -12,8 +12,8 @@ The repository's typecheck leaves test files out, so check yours with a command 
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS09.json` and
 write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
-whole suite, none failed, this step's tests in it. If only tests outside the track fail, by time or load, run
-`pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `taskset -c 0-2 pnpm verify` (one CPU stays free), and name both runs. Raise no
+whole suite, none failed, this step's tests in it. Right before it write `uptime`, `free -m`, `df -h /`, the number of databases and the tenants in erp_test into your report.
+If it is red only in files outside the track, run those files alone up to three times, write all of it down, end with STATUS: BLOCKED and start no second full run. Raise no
 limit and change no other test for it. Stop what you started.
 
 **Reviewer.** Try to break it: run the step's tests yourself, follow each call to everyone who can make it, and feed each rule an input it was not written for (a throwaway test,
@@ -55,6 +55,8 @@ Look at each row, try it, and give the report a table `| H1 | what was tried | t
   and 304 in the middle of every list read by cursor is `bad_answer`, never its end; a million empty rows or cells in 4 MiB
 - H5 a sheet that changes at every page; one of 10,000,000 rows without content; `rowCount` that grows for ever: the read ends and says so; 429 in the
   middle of `objects` and `fields`, which have no pace (a known limit): the same cursor works later
+- H5, more, from the review of TIMPVGS07: a row moved from below the last row handed on to above it, while another above it is deleted, is missing without a word, since that row, the header and `rowCount` stay; and a search of `fields`
+  in small pieces compares nothing between two pages. Say whether a cheap check closes either (no more calls, no customer text in a cursor); if one does, build it with a test, else put it under `Known limits:`
 - H6 slow patterns: every regular expression on text of 100,000 characters under 50 ms; no quadratic work over 1,000 rows of 500 columns
 - H7 row numbers and ids: no id twice in one read; a deleted id is never a row of the same page; the hexadecimal fallback on huge numbers and `c0`
 - H8 dates: day 60 and 1900, the hour skipped and repeated in Stockholm, zones by offset, an unknown zone, 23:59:59.7, years outside 1 to 9999

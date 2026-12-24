@@ -11,12 +11,11 @@ The repository's typecheck leaves test files out, so check yours with a command 
 
 This step's full run also covers TIMPVGS05a, TIMPVGS06 and TIMPVGS07, which had none that was green: google-connectors.test.ts, google-sheets-cells.test.ts, google-sheets.test.ts and connectors/call.test.ts must be in it, passed.
 Right before it write into your report: `uptime`, `free -m`, `df -h /`, the number of databases, the tenants in erp_test, and that nothing else runs. If the run is red only in files outside the track, run those files alone up to three
-times, write all of it down, end with STATUS: BLOCKED and start no second full run (this wins over the sentence about `taskset` below).
+times, write all of it down, end with STATUS: BLOCKED and start no second full run.
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS08.json` and
 write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
-whole suite, none failed, this step's tests in it. If only tests outside the track fail, by time or load, run
-`pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `taskset -c 0-2 pnpm verify` (one CPU stays free), and name both runs. Raise no
+whole suite, none failed, this step's tests in it. Raise no
 limit and change no other test for it. Stop what you started.
 
 **Reviewer.** Try to break it: run the step's tests yourself, follow each call to everyone who can make it, and feed each rule an input it was not written for (a throwaway test,

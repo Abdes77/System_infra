@@ -12,8 +12,8 @@ The repository's typecheck leaves test files out, so check yours with a command 
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS10.json` and
 write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
-whole suite, none failed, `google-harden.test.ts` in it, and that the run began after the last commit of TIMPVGS09. If only tests outside the track fail, by time or load, run
-`pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `taskset -c 0-2 pnpm verify` (one CPU stays free), and name both runs. Raise no
+whole suite, none failed, `google-harden.test.ts` in it, and that the run began after the last commit of TIMPVGS09. Right before it write `uptime`, `free -m`, `df -h /`, the number of databases and the tenants in erp_test into your report.
+If it is red only in files outside the track, run those files alone up to three times, write all of it down, end with STATUS: BLOCKED and start no second full run. Raise no
 limit and change no other test for it. Stop what you started.
 
 **Reviewer.** Read the live test (no token, cell or name printed; no request without its variables), the lines of `.env.example` and the rows of the log. Rerun no
