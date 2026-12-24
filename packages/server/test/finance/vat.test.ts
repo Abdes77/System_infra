@@ -355,9 +355,75 @@ describe('stored evidence', () => {
     await evidence(f, VALID, 20 * DAY, { status: 'invalid' });
     expect(await stored()).toMatchObject({ status: 'invalid' });
     expect(await stored({}, 'vies')).toBeNull();
-    expect(await stored({ legalEntityId: id })).toBeNull();
+    // An entity with a number of its own takes no one else's valid check, but anyone's invalid one.
+    expect(await stored({ legalEntityId: id })).toMatchObject({ status: 'invalid' });
     await evidence(f, VALID, 90 * DAY, { requester: SE_ONE });
+    expect(await stored({ legalEntityId: id })).toMatchObject({ status: 'invalid' });
+    await evidence(f, VALID, 10 * DAY, { requester: SE_TWO });
+    expect(await stored({ legalEntityId: id })).toMatchObject({ status: 'invalid' });
+    await evidence(f, VALID, 5 * DAY, { requester: SE_ONE });
     expect(await stored({ legalEntityId: id })).toMatchObject({ status: 'valid' });
+  });
+
+  it.each([
+    ['nobody', ''],
+    ['another entity', SE_TWO],
+  ])(
+    'a newer invalid check asked by %s is not passed over by an entity with its own number',
+    async (_, by) => {
+      const f = await fresh();
+      const requester = { legalEntityId: await entity(f) };
+      const vies = adapter();
+      const input = { vatNumber: VALID, requester, maxAgeDays: 30 };
+      await evidence(f, VALID, 20 * DAY, { requester: SE_ONE });
+      expect(await checkVatNumber(f.ctx, input, { adapter: vies })).toMatchObject({
+        status: 'valid',
+      });
+      // Older than a day: it hides the valid check, and VIES is asked again.
+      await evidence(f, VALID, 2 * DAY, { requester: by, status: 'invalid' });
+      expect(vies.calls).toHaveLength(0);
+      const again = adapter({ answer: () => ({ status: 'invalid' }) });
+      expect(await checkVatNumber(f.ctx, input, { adapter: again })).toMatchObject({
+        status: 'invalid',
+      });
+      expect(again.calls).toHaveLength(1);
+      // Within the day another entity's is answered as it is stored, without a call.
+      const g = await fresh();
+      const mine = { ...input, requester: { legalEntityId: await entity(g) } };
+      await evidence(g, VALID, 2 * HOUR, { requester: SE_ONE });
+      await evidence(g, VALID, HOUR, { requester: by, status: 'invalid' });
+      expect(await checkVatNumber(g.ctx, mine, { adapter: vies })).toMatchObject({
+        status: 'invalid',
+      });
+      expect(vies.calls).toHaveLength(0);
+    },
+  );
+
+  it('every read of the checks names its tenant itself, beside row level security', async () => {
+    const f = await fresh();
+    const texts: { text: string; params: readonly unknown[] }[] = [];
+    const watched = {
+      ...f.db,
+      read: (fn: (tx: unknown) => unknown) =>
+        f.db.read(
+          (tx) =>
+            fn({
+              tenantId: tx.tenantId,
+              query: (text: string, params: readonly unknown[] = []) => {
+                texts.push({ text, params });
+                return tx.query(text, params as unknown[]);
+              },
+            }) as Promise<unknown>,
+        ),
+    } as unknown as TenantDb;
+    await storedVatCheck(watched, { vatNumber: VALID, maxAgeDays: 1 }, { adapter: adapter() });
+    await vatHistory(watched, VALID);
+    const reads = texts.filter(({ text }) => text.includes('tenant.tax_vat_checks'));
+    expect(reads).toHaveLength(2);
+    for (const { text, params } of reads) {
+      expect(text).toContain('tenant_id = $1::uuid');
+      expect(params[0]).toBe(f.t.tenantId);
+    }
   });
 
   it('vatHistory answers the newest 50 of the number, newest first', async () => {
