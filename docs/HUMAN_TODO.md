@@ -1455,6 +1455,7 @@ None blocks the build (`docs/design/part-54.md`, section 17).
 
 - **54-1. A supplier of parts and technical data.** One contract per trade and country, with the right to show its data inside our app. Until then only the stand-in answers and the feature `work.catalogues` stays off.
 - **54-2. A lawyer's look at staff data**, per country, before `work.time`, `work.attendance` and `messages.staff` are sold there: rules for recording working time and how long it is kept, reasons of absence (illness is health data), agreement with staff representatives, private messages at work.
+- **54-3. To know, nothing to do.** Until track T12I (erasing a person, part 12) is built, forgetting a customer or a member empties the workshop's records but not their change history and audit log. Until then no company should be told that a person was forgotten completely.
 
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 

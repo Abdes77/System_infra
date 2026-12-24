@@ -42,7 +42,7 @@ Needs: TWRK1 in `main`. This page quotes what the track needs from other documen
 - **Q54.307 Deciding.** `work.absence.decide({ id, approve, comment })` with the action `approve` on that absence, never one's own unless `selfApproval`; the person gets a notice. Only approved absences take capacity away, for their exact span.
 - **Q54.308 Who sees what.** Planners get spans only. Kind and note are read through the record store, by the person and by those with `approve`. Audit rows, events, notices and history shown to others hold neither.
 - **Q54.309 The worker's orders.** Column `slots` on the order (5424, system, at most 100), written in the change that saves or removes the slot, both orders locked by id; the worker's rule is `via: slots` with `person = user.id` on the slot (design 7). The lines come through the store for one order (Q54.119). Losing the slot takes the right at once: reading for an order of another branch, changing for one of the own.
-- **Q54.314 Capacity for part 57, and a member who goes.** `capacityTotals(ctx, { from, to, by, orgUnitId? })`; in the form of TFIG3's Q57.63 (design 5.3). Kind and note of an absence carry the tag `absence_reason`, hidden for planner, service desk and the admins' role (design 7). The member eraser of design 4.5 for hours, costs, slots and absences, with its handler for the replay of the kind `member`.
+- **Q54.314 Capacity for part 57, and a member who goes.** `capacityTotals(ctx, { from, to, by, orgUnitId? })`; in the form of TFIG3's Q57.63 (design 5.3). Kind and note of an absence carry the tag `absence_reason`, hidden for planner, service desk and the admins' role (design 7). The lines of the core (design 4.5) for a row `member`: hours, costs, slots and absences; the replay runs them by itself.
 - **Q54.315 Screens.** The plan, people and days off, leave (screens 8 to 10).
 
 ## Questions answered
@@ -108,7 +108,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWRK3S06 | The plan | `.board` | limits; hidden titles; slot in absence marked | opus, high | opus, high | Q54.304, Q54.308 |
 | TWRK3S07 | Suggesting | `.suggest` | respects everything the board shows; none found | sonnet, medium | opus, high | Q54.305 |
 | TWRK3S08a | Days off and capacity | `work_day_off`, `daysOff`, `capacityTotals` | branch and all; days across a change of the clock; per person refused | opus, high | opus, high | Q54.302, Q54.314 |
-| TWRK3S08b | A member who leaves | member eraser and its handler for the replay | hours, costs, future slots, absences; erased and restored through the real swap | opus, high | fable, high | Q54.314 |
+| TWRK3S08b | A member who leaves | the core's lines for a member | hours, costs, future slots, absences; erased and restored through the real swap | opus, high | fable, high | Q54.314 |
 | TWRK3S09 | Screen: the plan | screen 8 of design section 16 | component tests of every state; `e2e/work-plan.spec.ts` (new); plan by keyboard; "Away" and no reason | opus, high | opus, high | Q54.315 |
 | TWRK3S10 | Screen: people and days off | screen 9 of design section 16 | component tests of every state; `e2e/work-people.spec.ts` (new); without the action the page is not there | opus, high | opus, high | Q54.315 |
 | TWRK3S11 | Screen: leave | screen 10 of design section 16 | component tests of every state; `e2e/work-leave.spec.ts` (new); ask, decide as another person | opus, high | opus, high | Q54.315 |
@@ -123,7 +123,7 @@ From the reading of the design on 24 December 2026; the step named does it and t
 - S03: if the system write of a multi-reference writes no link rows, this step repairs it in the record store, with an independent isolation review.
 - S02: `work_people_costs` stores the currency beside the amount and refuses another than the entity's.
 - S08b: a future slot goes together with the order's `slots` and its link rows.
-- S08b: each handler of the member eraser runs in the replay through the real swap, not against the core alone.
+- S08b: tested through the real swap, not against the core alone.
 - S03: a slot keeps its order from being removed (`order` with `onDelete: block`).
 
 ## Acceptance of the track

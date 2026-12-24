@@ -35,7 +35,7 @@ Needs: TWRK1 and TSAL1 in `main`. This page quotes what the track needs from oth
 - **Q54.1102 Lending.** `work.loans.out({ orderId, unitId, borrower, dueAt, reading, ratePerDay?, commandId })`: a unit whose holder is `own`, `holdUnit` with `purpose: 'loan'` and `to: null`, row in `rt_unit_loan`, reading with `key` `<loan>:out`. Order, then unit. At most 5 open per order.
 - **Q54.1103 Coming back.** `work.loans.back({ id, at, reading, commandId })`: both required; writes the reading, ends the hold and adds a line of kind `fee` with days begun × rate, all in one change. No rate: no line. A closed order takes no line: `order_closed` and the way to reopen it. `.cancel` only before anything was billed, with a reason.
 - **Q54.1104 In the way.** An open loan stands in the way of `closed` and `cancelled` (`loan_open`), not of `done`; so a billed order stays `done` until the unit is back. Overdue: one notice to the responsible on the day after, one each week.
-- **Q54.1105 Forgetting.** The eraser empties borrower and note of a loan that is back; an open one refuses (`loan_open`).
+- **Q54.1105 Forgetting.** The core empties borrower and note; as an erasure it refuses while a loan is out (`loan_open`), in a replay never (design 4.5, 4.6).
 - **Q54.1106 Screen.** Loan (screen 17).
 
 ## Questions answered

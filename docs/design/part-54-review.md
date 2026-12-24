@@ -5,11 +5,11 @@ Each round: a fresh reviewer that did not see the writing attacks the design, th
 ## Hand-over (kept up to date; read this first)
 
 - **Where it stands.** Branch `claude/part-54-design-b`, documents only. It holds `main` 6eb2b25d1; the chain session merges the newer `main` when the design is in the lane. **Part 54 is held: no pull request is open.** `origin/claude/part-54-design` never lands (board order 81); nothing is taken from it.
-- **Who read what.** Rounds 1 and 2: independent reviewers, all repaired (`0ebdc0cc6`). First reading on the stronger model of `0ebdc0cc6`: may land after 6 MUSTs; repaired (`ad7954a8d`). Round 4, one fresh reviewer, looked twice: 4 and 3 more MUSTs; repaired (`9c30c0a3a`, `bb6c14c09`). Second, narrow reading on the stronger model of `0ebdc0cc6..bb6c14c09`: **may land after 5 MUSTs**; repaired by a cut (round 5 below).
-- **NOT yet read again:** every commit after `bb6c14c09`: sections 4.5 and 4.6 whole, 6.6 "Credited, and billed again", A12-54-2, A50-54-4 and the points of round 5. A fresh reviewer read `a2cc0e719` (its text, round 6 below): 8 MUST, 4 SHOULD, all repaired; **those repairs were read by nobody but their writer.** Next: the chain session has all of it read once more on the stronger model.
-- **Ruling of the chain session.** If that next reading finds a MUST in erasure with restore again: **take the one list** (the last sentences of A12-54-2: `redactLater`, one `keep` table in `privacy/`, one replay hook) **and stop patching**. Part 54 then drops `redacted_at`, `stamp`, the source and the asking for the operation.
-- **Needs on the board.** A12-54-2 must be asked of chain A again in its final wording (order 295: order 285 is not to be answered). New: A50-54-4. **Withdrawn: A16-54-2** (T16I; not to be built). Changed since they were first asked: A16-54-3 (names the column `given_value`), A57-54-1 (parts sold). Accepted: A12-54-1 (order 256), A48-54-10 and A48-54-11 (order 271; in `main` as section 18 of `part-48.md`). The exact words are in the design, 5.4.
-- **To record on the board before TWRK1S14a is built:** the lock `erp.restore` in `packages/server-admin/src/restore/swap.ts`, which every eraser should take in its shared form.
+- **Who read what.** Rounds 1 and 2: independent reviewers, all repaired. The stronger model has read three times: `0ebdc0cc6` (may land after 6 MUSTs), `bb6c14c09` (after 5 MUSTs), `e4286670b` (**verdict C: rewrite erasure with restore on one principle; the rest may land**; the whole report is `autobuild/handoff/reviews/part54-fable-review-3.md`). Between them fresh reviewers in rounds 4 and 6. Everything found is repaired or replaced.
+- **NOT yet read again:** every commit after `e4286670b`: 4.5 from "The principle" on, 4.6, A12-54-2, A50-54-4, TWRK1S14a and S14b, Q54.117, and four small corrections in 6.3 and 6.6. Round 7 below says which of it a fresh reviewer has read.
+- **Ruling of the chain session, the end of this.** The nine points are read once more on the stronger model. No MUST: the whole design lands. A MUST in the principle: the design lands at once **without** it: 4.5 from "The principle" on, 4.6, TWRK1S14a, S14b and KWRK15 are marked "open: not to be built before its own design review", TWRK1 may merge without them, and nothing more is patched.
+- **Needs on the board.** A12-54-2 in its new wording (one list, no choice; earlier wordings are not to be answered). A50-54-4 with two added clauses. A00-54-1 now says 61 procedures. Withdrawn: A16-54-2. Changed since first asked: A16-54-3 (names the column `given_value`), A57-54-1 (parts sold). Accepted: A12-54-1 (order 256), A48-54-10 and A48-54-11 (order 271; in `main` as section 18 of `part-48.md`). The exact words are in the design, 5.4.
+- **To record on the board before TWRK1S14a is built:** the lock `erp.restore` in `packages/server-admin/src/restore/swap.ts`, which every eraser takes in its shared form, and the step up of versions inside a swap.
 - **Owner questions** C54-1 to C54-6 are in `docs/OPEN_QUESTIONS.md`, each with a default that is built until it is answered. C54-1 was reworded in round 5.
 - **Not checked by anybody:** part 52's design; the code of T16C, T16I and T12I; the object store's deletion job after a restore; the mock-ups.
 
@@ -199,3 +199,18 @@ Verdict: **may not land yet**. 8 MUST, 4 SHOULD, 2 NOTE. The lock, the stamps, t
 | Notes | `restore_stage` of a run never carried out; an erasure reported as done while a loan is out | Said in 4.6 |
 
 Not checked: part 50's text, T15Q, T16C and T16I code, workflow runs, assistant tables, inbox and webhook copies, role grants for the replay, the two time limits. Three of the eight MUSTs (M1, M2, M4) are in erasure with restore proper, so the ruling in the hand-over is close.
+
+## Round 7: the third reading on the stronger model, and the rewrite (24 December 2026, `e4286670b`)
+
+Verdict: **(C)**. On the ordinary paths the text held, but three of the eight repairs of round 6 collided with each other or with their own test, text survived on three narrow paths, a formula could roll a restore back, and four terms were undefined. The replay was a set of devices and no rule. So 4.5 (from "The principle" on) and 4.6 are written anew on the report's nine points.
+
+| Gone | What takes its place |
+| --- | --- |
+| `stamp`, `redacted_at`, the source with `pending` and `done`, the daily asking | One list for all modules in `privacy/`, marked done in the transaction that blanks (A12-54-2) |
+| `until`, the clock read last, three rules about clocks | Every row of the named fields is blanked, whatever its time; the price stands in "What this does not guarantee" |
+| `open`, all handling of loans | Nothing: an erasure is refused while a loan is out, so one that a restore shows as out was already back |
+| The daily job | A second pass two minutes later |
+| "Not later than its person's row", "writes no row `subject`" | A replay changes no `at` |
+
+Also from the report: an order always goes with everything that hangs on it; comments are marked deleted; formulas are calculated as the system; no `record.updated`; the lock directly after the run's own; `credited in full` asks for one credit line per invoice; the words about goods on an earlier invoice; a taken part after a partial credit; the reason of `work.billing.skip` is a code; 61 procedures counted. **Added by the writer:** the second pass takes only what was last written not later than `at` plus one minute, else a late job would empty new text.
+
