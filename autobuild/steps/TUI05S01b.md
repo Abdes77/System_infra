@@ -47,12 +47,12 @@ Every later step finds its texts in place, in every language file.
 
 ## Interfaces
 
-- 267 keys, texts exactly as in the JSON file; with those of S01 all 297. A dot separates levels. `views` is a new top-level namespace, last in `en.json` and in `NAMESPACES`. Keep the order and style of the file; put each group beside its neighbours, new groups at the end of their parent. A key that a unit test calls unused: report it, do not add a use. A third locale file in the checkout gets the same keys in its language.
+- 275 keys (267 of the plan and 8 that S08, S09, S10 and S12 found missing while they were built ahead), texts exactly as in the JSON file; with those of S01 all 305. A dot separates levels. `views` is a new top-level namespace, last in `en.json` and in `NAMESPACES`. Keep the order and style of the file; put each group beside its neighbours, new groups at the end of their parent. A key that a unit test calls unused: report it, do not add a use. A third locale file in the checkout gets the same keys in its language.
 - They were built ahead with S01 and cut from it: when they are brought in, look at the difference, generate `ar-XB.json` again and run the commands anew.
 
 ## Done when
 
-- `node autobuild/steps/tui05-checks.mjs keys TUI05S01b` prints 267 keys and `node autobuild/steps/tui05-checks.mjs keys` 297; `pnpm i18n:test-language` run again changes nothing
+- `node autobuild/steps/tui05-checks.mjs keys TUI05S01b` prints 275 keys and `node autobuild/steps/tui05-checks.mjs keys` 305; `pnpm i18n:test-language` run again changes nothing
 - `git diff --stat` shows only the files under "Owns" and the report
 - the step's commands and the full verify of the gate note pass, and their lines stand in the report
 

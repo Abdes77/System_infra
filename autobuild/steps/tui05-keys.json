@@ -295,5 +295,13 @@
  "builder.assist.part.order": "order",
  "builder.assist.part.other": "other settings",
  "builder.assist.part.block": "block \"{{type}}\"",
- "admin.templatesPage.viewsNote": "A workspace needs the function \"Saved views\". Without it, a block with a view says that the view is not available."
+ "admin.templatesPage.viewsNote": "A workspace needs the function \"Saved views\". Without it, a block with a view says that the view is not available.",
+ "builder.data.formula.stored.ownRecord": "Or it uses only its own record: then turn this off, the result is saved with the record anyway.",
+ "builder.data.formula.pattern.unique": "The values of this field must be unique, so new records cannot be numbered.",
+ "builder.data.formula.pattern.entity": "{ENTITY}, {FY} and {FYY} are the code and the fiscal year of a company. They need a required legal entity field under \"Count separately for each\", and {FY} and {FYY} cannot stand beside {YYYY}, {YY} or {MM}.",
+ "formula.editor.loadFailed": "The formula editor could not be loaded.",
+ "formula.editor.loadFailedAgain": "The formula editor still could not be loaded. Copy what you typed in this form, then load the page again.",
+ "formula.editor.loadAgain": "Try again",
+ "builder.forms.expr.kept": "This condition stays as it is, but it reads fields that cannot be chosen here: {{fields}}.",
+ "records.list.filterTooLarge": "This filter is too large together with the filter of the list."
 }

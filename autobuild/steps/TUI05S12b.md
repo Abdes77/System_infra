@@ -75,6 +75,7 @@ The review tries to get any `records.totals` or `records.list` call for a view t
 
 ## Notes of the steps before
 
+- S12: raising the version of `board`, `chart` or `kpi`/figure needs, for screens of the assistant, one entry each in `packages/server/src/assistant/screen-versions.ts` and one line `viewId: { is: 'refused' }` each in `SCREEN_REFS` (`screen-refs.ts`), with the tests of S12 extended to them; nothing else in packages/server/src/assistant (chain A's files: small, additive, no existing refusal changed). Two version tests in `packages/server/test/assistant/screens.test.ts` use the figure as a block of version 1 and need another one.
 - Review of S07: the shell stood at 322.85 kB after S07, +1.58 kB over the baseline of 321.27 kB, of the 4 kB the whole track may add. Measure it (`pnpm bundle:report`) and give both numbers in the report.
 
 ## Out of scope

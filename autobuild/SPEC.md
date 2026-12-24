@@ -24,7 +24,7 @@ Contents: 1 Rules · 2 Settled between the parts · 3 Boundaries with TUI09, TUI
 - Blocks get data only through the hooks of `@erp/blocks`. Staff-only code only in `blocks-staff`, `api-contract-admin`, `server-admin`, `apps/admin`.
 - Editors load their code only when they are opened (K6, KU5c).
 - Every text comes from the catalogs. `en.json` and `ar-XB.json` are the only two today; the keys of this file stand in
-  `autobuild/steps/tui05-keys.json`: the 30 of the formula editor (`tui05-keys-s01.json`) are added by S01, the other 267 by S01b. A later step that needs one more key adds it to `en.json` and runs `pnpm i18n:test-language`; `ar-XB.json` is
+  `autobuild/steps/tui05-keys.json`: the 30 of the formula editor (`tui05-keys-s01.json`) are added by S01, the other 275 by S01b. A later step that needs one more key adds it to `en.json` and runs `pnpm i18n:test-language`; `ar-XB.json` is
   never edited by hand. When main has brought another locale file by then, the same keys go there too.
 - Logical directions (`ms-`, `me-`, `ps-`, `pe-`, `text-start`, `start`, `end`), colours from tokens only. Amber (`signal`) is for AI only.
 - Every screen has its loading, empty, error and no-permission state, works at phone width (390 x 844), by keyboard and with a screen reader.
