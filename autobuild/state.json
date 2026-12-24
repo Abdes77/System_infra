@@ -4,15 +4,7 @@
   "started_at": "2026-12-23T21:15:29Z",
   "runner": "01Mqro99HeRzV6vraUPcnS3H",
   "lean": true,
-  "current": {
-    "id": "TUI17S20",
-    "phase": "rescue",
-    "attempt": 1,
-    "base": "e2318f1ce2f7953fb00a4a1fe27cad5db5bcc3cf",
-    "issued": false,
-    "issued_at": "2026-12-24T16:49:52Z",
-    "rescue_reason": "blocked_report"
-  },
+  "current": null,
   "steps": {
     "TUI17S01": {
       "status": "done",
@@ -201,7 +193,7 @@
     },
     "TUI17S20": {
       "status": "todo",
-      "attempts": 1,
+      "attempts": 0,
       "merge_settled_protected": [
         "e2e/README.md",
         "tools/seed/index.mjs"
@@ -220,6 +212,11 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "applied"
+    },
+    "TUI17S19b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -247,6 +244,7 @@
     "TUI17S17b",
     "TUI17S18",
     "TUI17S19",
+    "TUI17S19b",
     "TUI17S20",
     "TUI17S21"
   ],
