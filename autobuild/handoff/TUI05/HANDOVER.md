@@ -2,11 +2,11 @@
 
 Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file. Plan: autobuild/plan.json (35 steps, order as listed), briefs autobuild/steps/, spec autobuild/SPEC.md. Chain session D: `session_01Mqro95Ett8VU4D2ZEMwCTN`.
 
-## Where it stands (17:45 UTC)
-- Closed (gated, reviewed, pushed; 16 of 35): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12, S14. The run is PAUSED. Main 1a4435b2d (with part A) is merged in.
-- S12b: built, in review (wt-S12b). S11: in the build (wt-S11).
+## Where it stands (18:45 UTC)
+- Closed (gated, reviewed, pushed; 16 of 36): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12, S14. The run is PAUSED. Main 1a4435b2d (with part A) is merged in.
+- S12b: built, reviewed (wt-V7). S11: built, in review (wt-V7). S11b (new: a formula on a record type that is only in the draft), S15, S21: in the build (their worktrees).
 - Not begun: S15, S21, S22, S22b, S24, S25, S30, S31, S13, S16-S19, S26-S29.
-- Then their shared full verify and gates; then S15, S21 (build on S12b).
+- Then the shared full verify V7 (S12b, S11, S11b) and their gates; then S15, S21, S22, S22b, S24.
 
 ## Where the unfinished work lies: autobuild/ahead/
 `<step>.patch` = its local commits (built, each review) for `git am -3`; made on main 6eb2b25d1 and later; `<step>.open.patch` = uncommitted work of a running agent. Reports lie in the patches. `tools.tar.gz` = scripts and all notes (`todo-between-steps.md`: read it), newest briefs (`plan-draft`). Order to apply: S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12.

@@ -1,30 +1,31 @@
-From 9ebfa2e62ddad5735272b8698a1513cc1cb3c098 Mon Sep 17 00:00:00 2001
+From ee2e239ea8f479a14eba831bf265aa719e93850c Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 16:52:24 +0000
-Subject: [PATCH] local only: S12b built ahead
+Date: Thu, 24 Dec 2026 17:54:51 +0000
+Subject: [PATCH] local only: S12b
 
 ---
- autobuild/reports/TUI05S12b.md                |  56 ++++
+ autobuild/reports/TUI05S12b.md                |  56 +++
+ autobuild/reports/TUI05S12b.review.md         |  90 +++++
  docs/BLOCKS.md                                |   8 +-
- docs/DECISIONS.md                             |   4 +
- .../blocks/src/blocks/board/Component.tsx     |  35 ++-
+ docs/DECISIONS.md                             |   6 +
+ .../blocks/src/blocks/board/Component.tsx     |  35 +-
  .../blocks/src/blocks/board/definition.ts     |   2 +-
  packages/blocks/src/blocks/board/model.ts     |  20 +-
  packages/blocks/src/blocks/board/settings.ts  |   5 +
- .../blocks/src/blocks/chart/Component.tsx     |  57 +++-
+ .../blocks/src/blocks/chart/Component.tsx     |  59 ++-
  .../blocks/src/blocks/chart/definition.ts     |   2 +-
- packages/blocks/src/blocks/chart/names.ts     |  91 ++++++
+ packages/blocks/src/blocks/chart/names.ts     | 100 ++++++
  packages/blocks/src/blocks/chart/query.ts     |  22 +-
- packages/blocks/src/blocks/chart/settings.ts  |  69 +++--
+ packages/blocks/src/blocks/chart/settings.ts  |  69 ++--
  .../blocks/src/blocks/figure/Component.tsx    |  84 +++--
- .../blocks/src/blocks/figure/ViewGate.tsx     |  52 ++++
+ .../blocks/src/blocks/figure/ViewGate.tsx     |  52 +++
  .../blocks/src/blocks/figure/definition.ts    |   2 +-
- packages/blocks/src/blocks/figure/query.ts    |  35 ++-
+ packages/blocks/src/blocks/figure/query.ts    |  35 +-
  packages/blocks/src/blocks/figure/settings.ts |   8 +-
  packages/blocks/test/board/definition.test.ts |   9 +-
  packages/blocks/test/figures/figures.test.tsx |  29 ++
- packages/blocks/test/figures/groups.test.tsx  | 239 +++++++++++++++
- packages/blocks/test/view/blocks.test.tsx     | 290 ++++++++++++++++++
+ packages/blocks/test/figures/groups.test.tsx  | 282 +++++++++++++++
+ packages/blocks/test/view/blocks.test.tsx     | 336 ++++++++++++++++++
  packages/i18n/locales/ar-XB.json              |   1 +
  packages/i18n/locales/en.json                 |   1 +
  .../runtime/test/nav/views-prefetch.test.tsx  |  83 +++++
@@ -33,16 +34,17 @@ Subject: [PATCH] local only: S12b built ahead
  .../server/src/assistant/screen-versions.ts   |  29 +-
  packages/server/src/assistant/screens.ts      |   3 +-
  .../fixtures/screens/board-version-1.json     |  66 ++++
- .../fixtures/screens/chart-version-1.json     |  88 ++++++
+ .../fixtures/screens/chart-version-1.json     |  88 +++++
  .../fixtures/screens/every-block.json         |   6 +-
  .../fixtures/screens/figure-version-1.json    |  67 ++++
- .../test/assistant/screen-versions.test.ts    |  94 ++++--
+ .../test/assistant/screen-versions.test.ts    | 100 ++++--
  packages/server/test/assistant/screens-gen.ts |   3 +-
  .../test/assistant/screens-procedure.test.ts  |  20 ++
- .../test/assistant/screens-review.test.ts     |  52 ++++
+ .../test/assistant/screens-review.test.ts     |  99 ++++++
  .../server/test/assistant/screens.test.ts     |  34 +-
- 37 files changed, 1588 insertions(+), 142 deletions(-)
+ 38 files changed, 1829 insertions(+), 146 deletions(-)
  create mode 100644 autobuild/reports/TUI05S12b.md
+ create mode 100644 autobuild/reports/TUI05S12b.review.md
  create mode 100644 packages/blocks/src/blocks/chart/names.ts
  create mode 100644 packages/blocks/src/blocks/figure/ViewGate.tsx
  create mode 100644 packages/blocks/test/figures/groups.test.tsx
@@ -113,6 +115,102 @@ index 000000000..c4eff5fc7
 +## Skipped
 +
 +None.
+diff --git a/autobuild/reports/TUI05S12b.review.md b/autobuild/reports/TUI05S12b.review.md
+new file mode 100644
+index 000000000..f9d3bc548
+--- /dev/null
++++ b/autobuild/reports/TUI05S12b.review.md
+@@ -0,0 +1,90 @@
++# TUI05S12b review: a saved view in board, chart and figure
++
++Verdict: ships. No way found to see, order, filter, group or total by something hidden. Three small faults in the names of a chart's groups repaired, and holes in the tests closed.
++
++Verify: shared run, not run yet
++
++## What I changed
++
++1. **Low, repaired: blank group names.** `records.labels` answers `''` for a record whose label field is hidden from the reader (`packages/records/src/store/labels.ts`). The chart then drew groups without any name, not to be told apart, against the step's own decision line. They are "Unnamed (n)" now (`chart/names.ts`). Test: `groups.test.tsx`, "records whose label is hidden from the reader are told apart, not blank".
++2. **Low, repaired: an id of a field type the code does not know was printed as it is.** A later type of ids (as `legalEntity` was) would have shown bare ids in a chart. A key that is an id is "Unnamed (n)" there; the value of a text field stays. Test: "a field type this code does not know shows its values, and is no measure".
++3. **Low, repaired: the month or year of a period in a language with another calendar.** The server cuts periods by the Gregorian calendar; `fa` would have shown 2030 as 1408. No such language ships today. One word in `periodName`; test in "created per month".
++4. **Tests missing, added** (the product code was right; each fault below was green before and is red now):
++   - A view changed, made of another type, or taken away while only the configuration is new and the block's node is the same object. With `view` left out of the `useMemo` in `ViewGate.tsx` the block went on asking with the old view, and all 145 tests stayed green.
++   - A board leaves a field computed on read out of the sort of the view.
++   - No id while labels are read; none of a removed option; numbers and dates formatted.
++   - Assistant: versions zero, negative, broken, huge or no number for all four blocks (was the list only); what a view holds (filter, grouping, measure, sum, column field), written into a board, chart or figure of version 1 and 2, is refused as an invented field is.
++5. `chart/Component.tsx`: an unused parameter and a lint comment without effect, both from this step (two warnings fewer).
++6. Two lines in `docs/DECISIONS.md` for 1 to 3.
++
++Frozen contract files changed by the step or by me: none. No file was copied; `THIRD_PARTY.md` needs no row. No form and no state kept on the client in this step, so the questions on those have nothing to ask.
++
++## (A) The three blocks with a view
++
++- **Something the person may not see:** no. A throw-away test (not kept) drew 600 random pages with the real `resolveConfig`, the real runtime and the real prefetch: views with random filter, sort, grouping, measures, type and roles; random hidden fields; own settings of every kind. 278 readers had the view, 151 had not (86 of them with hidden fields), 171 had no page. Without the view: no call, on the page or ahead. With it: the view's filter in every query, no hidden field that only the view could have brought in any query or on the page, and in 246 of 246 cases no further call after the view was taken away on the open page.
++- **View of another type, removed, not given, too large:** the text and no call. Each guard taken out turns tests red.
++- **A field only the policy hides (F-38):** `config.resolved` still gives such a view. The block then sends a query that the store refuses (`totals.ts`, `resolve`: unknown and hidden are one). Read in the code, not run with a view in a page. The same as for a block's own settings, and as in S12.
++- **What a total or a name tells:** a group of records without read right has no label and is "Unnamed (n)"; that the group exists is what `records.totals` already gives this reader under their own read rule. A removed option and a unit are "Unnamed (n)", a member who left "Former member".
++- **Joining:** view and own filter by `and`; the view's sort, grouping and first measure win, gaps come from the block; page parameters are bound over the result, in the block and ahead. As SPEC B3.1.
++- **Version 1:** the same `records.list` and `records.totals` (`QU05.40`). New, and meant: a chart by a reference or a person also asks for the names.
++- **Prefetch:** the same keys ahead and drawn in all 429 pages that opened, also where the block then says "not available".
++- **System fields:** owner, creator, dates and version are right, in `en` and in `ar-XB` (drawn once with the real `ar-XB` catalog: month and money in Arabic form, "Unnamed" and "Former member" in the test language, no id). There is no system field for unit, company or status; fields of those types show "Unnamed (n)", or the option's name for a status.
++- **"Being calculated":** chart and figure ask every 5 seconds and stop when another refusal comes, when the view is taken away and when the block goes (throw-away test). `records.totals` has no mark "partial", so there is none to show; the marks on a board's cards are S07b's, unchanged.
++- **One function per total:** `formatSum` (board), `fmt` (chart, its table), `figureText` (figure). The chart's axis and tooltip show raw numbers, as before this step (see Open).
++
++## packages/server/src/assistant
++
++- **Small and additive, nothing renamed or moved, no refusal changed:** holds. Entries in two tables, one new function, one branch in `askColumns`, and in `screens.ts` one import and one line. Test: `screen-versions.test.ts`, "is judged, cut and answered as before, for every role, over 1,500 screens" (the server with the four catalogue entries of before beside today's: same issues, cut and `removed`).
++- **A stored screen of version 1 is read as before with the same rights:** holds. The same test; over HTTP `screens-procedure.test.ts`, "keeps a stored %s of version 1 whole, and drops one with a saved view".
++- **`viewId` in a screen is refused, in both versions, for every role, for a real and an invented view, alone and in tabs:** holds. `screen-versions.test.ts`, "a %s with a saved view"; `screens.test.ts`, "takes no saved view in a board, a chart or a figure either"; `screens-review.test.ts`, "is answered as a view that never existed, and no query is tried".
++- **Unknown, future, zero, negative, non-integer and huge versions are refused:** holds. "a future or unknown one is refused, of every block"; "zero, negative, broken, huge and no number at all is no screen" (now all four blocks); "lets a block be of the version of the catalogue or of the table, and of no other".
++- **Beyond the brief's entries, needed:** yes. The JSON schema of version 2 no longer asks for a chart's grouping and measure or a figure's measure. With the entries alone a chart without grouping, refused before, would be accepted and drawn as "not available". `lackedSettings` taken out: 3 tests red ("a %s without %s is refused and cut, as before").
++- **The smallest way:** I found no smaller one. The other place, the catalogue, is generated from the block and cannot say "or a view". The name `askColumns` is now narrower than what it does; left, to keep the change small.
++- **What `get_blocks` tells the model is true and enough:** holds. Word for word as before for all four blocks: grouping and measure required, no default told, `viewId` not told ("get_blocks tells the model of a %s what it told before"). Taking out the branch, or leaving the default in, turns 2 tests red.
++- **The cases of `TAS10S08.review.md` on version 2:** hidden by the policy alone, by the role, by nothing, against an invented twin: `screens-review.test.ts`, "a saved view gives a %s of a screen nothing", with the new case "what such a view holds, written into the block itself, is judged as before"; and the generated 5,000 screens with both versions and planted `viewId` (`screens.test.ts`, `SCREENS_KPI=1`: 0 leaks, 0 differences).
++
++## (C) Bundle
++
++`pnpm bundle:report`, in this tree with my changes: client shell **321.81 kB**, 0.54 kB over the 321.27 kB of the start; the track may add 4 kB. (The builder measured 321.49 kB; I did not look for the 0.32 kB between.) The view gate and the names of a chart are in lazy chunks.
++
++## Open
++
++- `packages/server/src/totals/shapes.ts` (stored totals, part 32) reads only a block's own settings. For a chart or figure with a view it would plan the wrong totals or none. Nothing calls it but its tests today, and answers stay right; whoever wires it must apply the view first.
++- The chart's axis and tooltip show money in minor units (12345 for 123.45), as before this step. TUI06 or the design track should send both through `fmt`.
++- `screen-refs.ts` still says of the kind `view` "No block has such a setting yet"; the file is the other chain's (noted in S12).
++- The builder's open points stand: names of units and companies, the AI builder help that no longer reports a missing grouping, calculated fields in the prefetch, `test:a11y`.
++
++## What I ran
++
++All through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh R12b` (or `R12bf`), with my changes in the tree.
++
++| Command | Result |
++| --- | --- |
++| The brief's `pnpm test` command | exit 0, 18 files, 287 tests (one more test came after it and ran in the next line) |
++| `pnpm test` on all of `packages/blocks/test`, `packages/runtime/test`, `packages/builder/test`, `tools/ai`, and server `assistant`, `isolation`, `ai` | exit 0, 277 files, 7,377 tests |
++| `pnpm test packages/server/test/assistant packages/server/test/totals tools/ai` | exit 0, 16 files, 597 tests |
++| `SCREENS_KPI=1 pnpm test packages/server/test/assistant` | **exit 1**: 528 passed, 1 failed. `screens=5000 roles=6 leaks=0 differences=0 hidden_sorts=0 free_texts=0`. The red one is a time limit, "judges the largest screens in little time" (50 ms), judged only with this variable, while another chain's step may have run beside it |
++| The two time tests alone on the machine (`heavy --alone`), `SCREENS_KPI=1`, three times | exit 0 each; the largest judged value 19.0 ms of 50 ms |
++| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
++| `tui05-checks.mjs asserts TUI05S12b` | exit 0 |
++| `pnpm test:e2e e2e/blocks-board.spec.ts e2e/home.spec.ts` | exit 0, 6 passed |
++| `pnpm bundle:report` | exit 0, shell 321.81 kB |
++| Throw-away: 600 random pages; repeated asking of chart and figure; charts in `ar-XB` | exit 0, 4 tests. A first run of the random pages was red by a fault of the test itself (a key with a capital letter) |
++
++35 faults planted one at a time in the throw-away copy; 34 are red now. Red tests per fault (of 145 to 148 client, 365 server tests):
++
++- Client: no view draws its own settings 9; `useMemo` without the view 0, now 3; needs fall back to own settings 7; no type check 14; board looks at the type before the view 1; board sums without the view's filter 5; board's sort not declared 2; unknown field kept in the sort 2; field computed on read kept 0, now 1; view's grouping lost 5; needs without a grouping 1; blank label 1; unknown id 1; other calendar 1; loading label 0, now 1; removed option 0, now 1; member without name 4; unit 1; number 0, now 1; date 0, now 1; "being calculated" off in chart 1, in figure 1; capped count 3; chart without both accepted 1; chart version 1 22.
++- Server: `viewId` plain in board 11, in figure 12; any version 23; any older version 2; board version 1 not read 4; `lackedSettings` off 3; figure's measure not asked 2; `get_blocks` rule off 2, default told 2.
++- Still green: the sort left out of the key of the board's "being calculated". It only decides whether that text stays for one read after the sort changes; no test added.
++
++Not run: the full `pnpm verify` (shared run), `pnpm test:a11y`, `pnpm ai:catalogue` again (`--only check` ran; I changed no setting).
++
++I did not run the time test on the code of before this step: overwriting the copy from `git show` was refused to the builder by the permission system.
++
++## What I read
++
++- The diff of the step without the generated files and fixtures; `RULES.md` (reviewers), `ahead-rules.md`, the brief, the builder's report, `TUI05S12.review.md`, `TAS10S08.review.md`, SPEC section 3 (TUI06) and B2, B3.1, B3.2, B5 to B7.
++- `packages/blocks/src`: `blocks/view.ts`, `blocks/{board,chart,figure}/**` (but the board's drag files), `blocks/list/query.ts`, `fields/{FieldValue,ComputedValue}.tsx`, `hooks.ts`, `fields/{format,computed}.ts` (in part).
++- `packages/runtime/src`: `nav/prefetch.ts`, `render/AnswerScreen.tsx`, `data/{RuntimeDataProvider.tsx,views.ts,queries.ts}` (in part).
++- `packages/server/src/assistant/{screen-versions.ts,screens.ts,screen-tools.ts}` (the last two in part), the diff of `screen-refs.ts`, `src/totals/shapes.ts`, `src/ai/builder-help.ts` (in part); `packages/records/src/store/{totals.ts,totals-sql.ts,labels.ts}`, `contract.ts` (in part); `packages/config/src/resolve.ts` (views).
++- Callers followed: `BlockDefinition.data` (the prefetch), `viewedSettings`, `useWithView`, `figureNeeds`, `chartNeeds`, `boardNeeds`, `measureSettings`, `lackedSettings`, `askColumns`, `readsVersion`, and every reader of the settings of the three blocks outside `packages/blocks` (`shapes.ts`, `screens.ts`; print has blocks of its own).
 diff --git a/docs/BLOCKS.md b/docs/BLOCKS.md
 index 143051404..a6421df39 100644
 --- a/docs/BLOCKS.md
@@ -141,17 +239,19 @@ index 143051404..a6421df39 100644
  | `detail` | record type, `recordId`, 1 to 20 sections of fields with titles, `showPdf` (accepted, no button) | `recordId` as a page variable; a field twice |
  | `text` | Markdown per language; holds children | a link, picture or HTML that works |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 18ed24f78..299851181 100644
+index ab2ac4724..f974e1395 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -10115,3 +10115,7 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S12: a list of version 1 in a screen of the assistant stays: `SCREEN_OLDER_VERSIONS` (`packages/server/src/assistant/screen-versions.ts`) names by block type the older versions whose settings the current version reads unchanged; the server judges them by today's rules and keeps `v: 1`, and only the client migrates, when it draws. Rejected: raising `v` on the server, a second place that migrates, and one a browser still on the old code could not draw.
- - TUI05S12: the settings form lets the last column of a list go (it may come from a view) and then says "a list needs a column or a saved view"; until S15 the setting "Saved view" is a plain text box there.
- - TUI05S12 (rule on untouched forms): a default the form shows is sent, so the store works out the defaults of fields that are not on the form from what the person saw; without the form they may stay empty. Kept: what is shown is what is saved (QU05.8).
+@@ -10663,3 +10663,9 @@ Where the design leaves the first cut or the build report; all decisions with th
+ - TUI05S14: the visual editor raises a block that is new to the page as well as one whose settings or version differ, when it is a copy of an edited one: Puck still holds the old `v` there, and it would be stored as version 1 with the new settings. A copy of a block nobody edited, and one removed and brought back by an undo, keep version and settings as stored, as in the tree editor (changed by the review: raised, it would count as an edit of the template's block and cut it off from later template updates).
+ - TUI05S14: an edit undone in either editor leaves the block at its new version with its old settings migrated (defaults written out); the version is not lowered again.
+ - TUI05S14: `designRuntime` and `DesignRuntime` take the draft's views as a parameter, which nobody passes yet: `FormLookups.views` and `PuckEditor.tsx`'s wiring come with S15.
 +- TUI05S12b: a screen of the assistant still needs the grouping and measure of a chart and the measure of a figure (`lackedSettings`, `askColumns` in `screen-versions.ts`, one line in `screens.ts`), because their JSON schema no longer asks for them; without it chain A's existing refusal would have been lost.
 +- TUI05S12b: a chart never shows an id: a record without a label, a member without a name, a unit, a company and a removed option are `records:chart.unnamed` with the group's number; a member who left is "Former member".
 +- TUI05S12b: a chart names a period of a date as the month or year, any other period by the day it starts on.
 +- TUI05S12b: `figureText` takes `t` as a fourth argument (the capped count is a catalog text).
++- TUI05S12b review: a chart also gives "Unnamed (n)" to records whose label is hidden from the reader (`records.labels` answers `''`) and to an id in a field type it does not know; the value of a text field stays as it is, also when it looks like an id.
++- TUI05S12b review: the month or year of a period is written in the Gregorian calendar in every language, because the server cuts the periods by it.
 diff --git a/packages/blocks/src/blocks/board/Component.tsx b/packages/blocks/src/blocks/board/Component.tsx
 index 53b8d2383..d30f59007 100644
 --- a/packages/blocks/src/blocks/board/Component.tsx
@@ -312,7 +412,7 @@ index 13b66def7..e3dad25b4 100644
  
  export type BoardSettings = z.infer<typeof boardSettings>;
 diff --git a/packages/blocks/src/blocks/chart/Component.tsx b/packages/blocks/src/blocks/chart/Component.tsx
-index e221b8b9e..5c8dc1720 100644
+index e221b8b9e..709ce7577 100644
 --- a/packages/blocks/src/blocks/chart/Component.tsx
 +++ b/packages/blocks/src/blocks/chart/Component.tsx
 @@ -19,8 +19,13 @@ import {
@@ -407,12 +507,14 @@ index e221b8b9e..5c8dc1720 100644
          <p className="text-muted-foreground text-sm">{t('list.loading')}</p>
        ) : totals.status === 'error' ? (
          <p role="alert" className="text-destructive text-sm">
-@@ -95,7 +121,8 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>)
+@@ -94,8 +120,9 @@ export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>)
+                     nameKey="name"
                      isAnimationActive={false}
                    >
-                     {rows.map((r, i) => (
+-                    {rows.map((r, i) => (
 -                      <Cell key={r.name} fill={COLORS[i % COLORS.length]} />
-+                      // biome-ignore lint/suspicious/noArrayIndexKey: two groups may have the same name
++                    {rows.map((_, i) => (
++                      // By position: two groups may have the same name.
 +                      <Cell key={i} fill={COLORS[i % COLORS.length]} />
                      ))}
                    </Pie>
@@ -441,15 +543,16 @@ index 8a17d0039..69892dafd 100644
    settings: chartSettings,
 diff --git a/packages/blocks/src/blocks/chart/names.ts b/packages/blocks/src/blocks/chart/names.ts
 new file mode 100644
-index 000000000..e5e560248
+index 000000000..6055c7ef4
 --- /dev/null
 +++ b/packages/blocks/src/blocks/chart/names.ts
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,100 @@
 +// What a chart calls its groups: the text the cell of the grouped field would show, and never an
 +// id as it is. Records, people and owners are named through the hooks the cells use.
 +import { text as pickText, useTranslation } from '@erp/i18n';
 +import { formatDate, formatNumber, type WidgetField } from '../../fields/format.ts';
 +import { hasPeople, type TotalsGroupState, useLabels, usePeopleNames } from '../../hooks.ts';
++import { UUID } from '../figure/settings.ts';
 +import type { ChartSettings } from './settings.ts';
 +
 +type Key = TotalsGroupState['key'];
@@ -465,7 +568,9 @@ index 000000000..e5e560248
 +  const at = new Date(`${day}T00:00:00Z`);
 +  if (Number.isNaN(at.getTime())) return day;
 +  const month = period === 'month' ? ({ month: 'long' } as const) : {};
-+  return new Intl.DateTimeFormat(lang, { year: 'numeric', ...month, timeZone: 'UTC' }).format(at);
++  // The server cuts periods by the Gregorian calendar, whatever calendar the language prefers.
++  const how = { calendar: 'gregory', year: 'numeric', ...month, timeZone: 'UTC' } as const;
++  return new Intl.DateTimeFormat(lang, how).format(at);
 +}
 +
 +/**
@@ -519,7 +624,8 @@ index 000000000..e5e560248
 +      case 'date':
 +        return formatDate(String(key), lang);
 +      case 'reference':
-+        return records.labels[String(key)] ?? (records.loading ? '…' : unnamed(key));
++        // The label is '' when its field is hidden from the reader.
++        return records.labels[String(key)] || (records.loading ? '…' : unnamed(key));
 +      case 'user': {
 +        const id = String(key);
 +        if (!people) return unnamed(key);
@@ -530,9 +636,14 @@ index 000000000..e5e560248
 +      case 'orgUnit':
 +      case 'legalEntity':
 +        return unnamed(key);
-+      default:
-+        // Text, and a field type this code does not know: the value itself.
++      case 'text':
++      case 'email':
++      case 'phone':
++      case 'url':
 +        return String(key);
++      default:
++        // A field type this code does not know shows its value, but no id.
++        return UUID.test(String(key)) ? unnamed(key) : String(key);
 +    }
 +  };
 +}
@@ -992,10 +1103,10 @@ index cee0c4d85..5d30483b3 100644
      const d = chartData(
 diff --git a/packages/blocks/test/figures/groups.test.tsx b/packages/blocks/test/figures/groups.test.tsx
 new file mode 100644
-index 000000000..e8ab17240
+index 000000000..1fbef6261
 --- /dev/null
 +++ b/packages/blocks/test/figures/groups.test.tsx
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,282 @@
 +// What a chart calls its groups (QU05.41): system fields are drawn, ids are shown as names and
 +// never as they are; and chart and figure wait for a field that is still being calculated
 +// (QU05.15).
@@ -1011,9 +1122,19 @@ index 000000000..e8ab17240
 +  type TotalsState,
 +} from '../../src';
 +import { chartBlock } from '../../src/blocks/chart/definition.ts';
++import { periodName } from '../../src/blocks/chart/names.ts';
 +import { figureBlock } from '../../src/blocks/figure/definition.ts';
 +import { type Mounted, mount } from '../contract/helpers.tsx';
-+import { itemType, type ListRuntime, listRuntime, QTY, TYPE, wait } from '../list/helpers.tsx';
++import {
++  itemType,
++  type ListRuntime,
++  listRuntime,
++  QTY,
++  STATUS,
++  TITLE,
++  TYPE,
++  wait,
++} from '../list/helpers.tsx';
 +
 +const ID = '0190a2c4-0000-7000-8000-0000000000b1';
 +const PARTNER = '0190a2c4-0000-7000-8000-000000000021';
@@ -1021,6 +1142,7 @@ index 000000000..e8ab17240
 +const BUYER = '0190a2c4-0000-7000-8000-000000000023';
 +const DONE = '0190a2c4-0000-7000-8000-000000000024';
 +const ODD = '0190a2c4-0000-7000-8000-000000000025';
++const DUE = '0190a2c4-0000-7000-8000-000000000026';
 +const TARGET = '0190a2c4-0000-7000-8000-000000000003';
 +const uuid = (n: number) => `0190a2c4-0000-7000-8000-${String(n).padStart(12, '0')}`;
 +
@@ -1042,6 +1164,7 @@ index 000000000..e8ab17240
 +    extra(BUYER, 'user', 'Buyer'),
 +    extra(DONE, 'boolean', 'Done'),
 +    extra(ODD, 'geoPoint', 'Place'),
++    extra(DUE, 'date', 'Due'),
 +  );
 +  return t;
 +};
@@ -1120,6 +1243,8 @@ index 000000000..e8ab17240
 +    expect(rows()).toEqual(['January 2030', 'February 2030', '—']);
 +    await show('chart', chart('createdAt', 'year'), runtimeOf(['2030-01-01']));
 +    expect(rows()).toEqual(['2030']);
++    // Gregorian periods keep their year in a language with another calendar (here 1408).
++    expect(periodName('2030-01-01', 'year', 'fa-u-nu-latn')).toBe('2030');
 +    await show('chart', chart('updatedAt', 'week'), runtimeOf(['2030-01-07']));
 +    expect(head()).toBe('Updated');
 +    expect(rows()).toEqual(['Jan 7, 2030']);
@@ -1160,6 +1285,30 @@ index 000000000..e8ab17240
 +    expect(Math.max(...last.map(([, ids]) => ids.length))).toBe(200);
 +  });
 +
++  it('QU05.41: records whose label is hidden from the reader are told apart, not blank', async () => {
++    const labels = { [uuid(1)]: '', [uuid(2)]: '', [uuid(3)]: 'Seen' };
++    const rt = runtimeOf([uuid(1), uuid(2), uuid(3)]);
++    rt.runtime.useLabels = () => ({ status: 'success', labels });
++    await show('chart', chart(PARTNER), rt);
++    expect(rows()).toEqual(['Unnamed (1)', 'Unnamed (2)', 'Seen']);
++  });
++
++  it('QU05.41: no id while the labels are read, and none of an option that was removed', async () => {
++    const rt = runtimeOf([uuid(1), uuid(2)]);
++    rt.runtime.useLabels = () => ({ status: 'pending', labels: {} });
++    await show('chart', chart(PARTNER), rt);
++    expect(rows()).toEqual(['…', '…']);
++    await show('chart', chart(STATUS), runtimeOf(['open', 'gone']));
++    expect(rows()).toEqual(['Open', 'Unnamed (2)']);
++  });
++
++  it('QU05.41: numbers and dates as their cells show them', async () => {
++    await show('chart', chart(QTY), runtimeOf([1234.5, null]));
++    expect(rows()).toEqual(['1,234.5', '—']);
++    await show('chart', chart(DUE), runtimeOf(['2030-01-07']));
++    expect(rows()).toEqual(['Jan 7, 2030']);
++  });
++
 +  it('QU05.41: a unit has no name here yet, and yes or no are words', async () => {
 +    await show('chart', chart(UNIT), runtimeOf([uuid(7), uuid(8)]));
 +    expect(rows()).toEqual(['Unnamed (1)', 'Unnamed (2)']);
@@ -1171,6 +1320,11 @@ index 000000000..e8ab17240
 +    await show('chart', chart(ODD), runtimeOf(['north']));
 +    expect(head()).toBe('Place');
 +    expect(rows()).toEqual(['north']);
++    // A type of ids that comes later shows no id; a text that looks like one is still a text.
++    await show('chart', chart(ODD), runtimeOf([uuid(1), uuid(2)]));
++    expect(rows()).toEqual(['Unnamed (1)', 'Unnamed (2)']);
++    await show('chart', chart(TITLE), runtimeOf([uuid(1)]));
++    expect(rows()).toEqual([uuid(1)]);
 +    const sum = { fn: 'sum', field: ODD };
 +    await show('chart', { ...chart(QTY), measure: sum }, runtimeOf(['1']));
 +    expect(view.host.textContent).toBe('This chart is not available.');
@@ -1237,10 +1391,10 @@ index 000000000..e8ab17240
 +});
 diff --git a/packages/blocks/test/view/blocks.test.tsx b/packages/blocks/test/view/blocks.test.tsx
 new file mode 100644
-index 000000000..553ffbc6a
+index 000000000..2255c63fc
 --- /dev/null
 +++ b/packages/blocks/test/view/blocks.test.tsx
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,336 @@
 +// The board, chart and figure blocks with a saved view (QU05.40 to .45): the view's filter on top of
 +// the block's own, the board's sort, the chart's grouping and measure, the figure's measure; and
 +// without the view a text and no query at all. The runtime records every query.
@@ -1374,8 +1528,15 @@ index 000000000..553ffbc6a
 +afterEach(() => host.unmount());
 +
 +const q = (sel: string) => host.host.querySelector(sel);
-+async function draw(c: Case, runtime: BoardRuntime, settings: object, v = 2) {
-+  const node = { id: NODE_ID, type: c.type, v, settings } as BlockNode;
++const nodeOf = (c: Case, settings: object, v = 2) =>
++  ({ id: NODE_ID, type: c.type, v, settings }) as BlockNode;
++async function draw(
++  c: Case,
++  runtime: BoardRuntime,
++  settings: object,
++  v = 2,
++  node = nodeOf(c, settings, v),
++) {
 +  await host.render(
 +    <BlockRuntimeContext.Provider value={runtime.runtime}>
 +      <BlockBoundary registry={registry} node={node} emit={() => {}} />
@@ -1437,12 +1598,26 @@ index 000000000..553ffbc6a
 +  });
 +
 +  it('QU05.44: follows a view that is changed while the block is open', async () => {
-+    await show(c, [viewOf()], settings);
++    // Only the view is new, as when a new configuration keeps what did not change.
++    const node = nodeOf(c, settings);
++    rt = boardRuntime({ views: [viewOf()] });
++    await draw(c, rt, settings, 2, node);
 +    const DONE = eq(STATUS, 'done');
 +    rt = boardRuntime({ views: [viewOf({ filter: { v: 1, root: DONE } })] });
-+    await draw(c, rt, settings);
++    await draw(c, rt, settings, 2, node);
 +    expect(rt.totals.length).toBeGreaterThan(0);
 +    for (const query of [...rt.records, ...rt.totals]) expect(query.filter).toEqual(and(DONE, FEW));
++    // It became one of another record type, came back, and is taken away.
++    for (const [views, text] of [
++      [[viewOf({ typeId: OTHER })], c.none],
++      [[viewOf()], null],
++      [[], NOT_GIVEN],
++    ] as const) {
++      rt = boardRuntime({ views });
++      await draw(c, rt, settings, 2, node);
++      if (text === null) expect(asked()).toEqual(c.viewed);
++      else expectNothingAsked(c, text);
++    }
 +  });
 +
 +  it('QU05.43: a view of another record type is the block that is not available, without a query', async () => {
@@ -1516,6 +1691,31 @@ index 000000000..553ffbc6a
 +    expect(rt.records.at(-1)?.sort).toEqual([{ field: QTY, dir: 'desc' }]);
 +  });
 +
++  it('QU05.44: a board leaves a field computed on read out of the sort of the view', async () => {
++    rt = boardRuntime({
++      views: [
++        viewOf({
++          sort: [
++            { field: PRICE, dir: 'asc' },
++            { field: QTY, dir: 'desc' },
++          ],
++        }),
++      ],
++    });
++    const plans = {
++      computed: { [PRICE]: { plan: {}, mode: 'read' } },
++      defaults: {},
++      showWhen: {},
++      rules: [],
++    };
++    rt.runtime.formulas = {
++      usePlans: () => plans,
++      useComputed: () => ({ values: {}, loading: false, error: null }),
++    } as never;
++    await draw(board, rt, { ...board.settings, viewId: VIEW });
++    expect(rt.records.at(-1)?.sort).toEqual([{ field: QTY, dir: 'desc' }]);
++  });
++
 +  it('QU05.44: the sums of a board are those of the filtered cards, and a move still saves', async () => {
 +    rt = boardRuntime({ views: [viewOf()] });
 +    rt.totalsState = {
@@ -1532,10 +1732,10 @@ index 000000000..553ffbc6a
 +  });
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index b2723227c..404a8da61 100644
+index 4ad65726a..fbbbd0403 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -638,6 +638,7 @@
+@@ -664,6 +664,7 @@
        "unavailable": "⟦Ţĥíš çĥáŕţ íš ñöţ áṽáíļáƀļé.⟧",
        "loadFailed": "⟦Ţĥé çĥáŕţ çöüļð ñöţ ƀé ļöáðéð.⟧",
        "noData": "⟦Ñö ðáţá ţö šĥöŵ.⟧",
@@ -1544,10 +1744,10 @@ index b2723227c..404a8da61 100644
          "typeId": "⟦Ŕéçöŕð ţýþé⟧",
          "filter": "⟦Ƒíļţéŕ⟧",
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index cc2701778..bf41bc6be 100644
+index 50496dbb6..6222df9a9 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -638,6 +638,7 @@
+@@ -664,6 +664,7 @@
        "unavailable": "This chart is not available.",
        "loadFailed": "The chart could not be loaded.",
        "noData": "No data to show.",
@@ -2164,7 +2364,7 @@ index 000000000..985ec7fd9
 +  "slots": "children"
 +}
 diff --git a/packages/server/test/assistant/screen-versions.test.ts b/packages/server/test/assistant/screen-versions.test.ts
-index 2ae09f4a4..87e17fc53 100644
+index 2ae09f4a4..17645d230 100644
 --- a/packages/server/test/assistant/screen-versions.test.ts
 +++ b/packages/server/test/assistant/screen-versions.test.ts
 @@ -1,6 +1,7 @@
@@ -2337,6 +2537,19 @@ index 2ae09f4a4..87e17fc53 100644
    });
  });
  
+@@ -222,9 +280,9 @@ describe('any other version', () => {
+   it('zero, negative, broken, huge and no number at all is no screen', async () => {
+     const wrong = [0, -1, -2, 0.5, 1.5, 2 ** 53, 1e308, Number.NaN, Number.POSITIVE_INFINITY];
+     for (const v of [...wrong, '1', '2', '', null, true, [1], {}]) {
+-      for (const [, place] of PLACES) {
+-        const input = place(list({}, v));
+-        const what = `${typeof v} ${v}`;
++      for (const [type, place] of RAISED.flatMap((t) => PLACES.map(([, p]) => [t, p] as const))) {
++        const input = place(node(type, example(type), { v }));
++        const what = `${type} ${typeof v} ${v}`;
+         expect(new Set(issues(input).map(([, code]) => code)), what).toEqual(new Set(['shape']));
+         const cut = await trimScreen(contextOf('full'), input);
+         expect(cut, what).toEqual({ screen: null, removed: 1 });
 diff --git a/packages/server/test/assistant/screens-gen.ts b/packages/server/test/assistant/screens-gen.ts
 index ea3fd749c..9de546be0 100644
 --- a/packages/server/test/assistant/screens-gen.ts
@@ -2383,10 +2596,10 @@ index 49e4dfaa0..531ad5335 100644
      const old = { ...list([NAME, AMOUNT], { sort: [{ field: NAME, dir: 'asc' }] }), v: 1 };
      const alone: ScreenDoc = { format: 1, title: 'Deals', root: old };
 diff --git a/packages/server/test/assistant/screens-review.test.ts b/packages/server/test/assistant/screens-review.test.ts
-index bae618680..ea5f80c8d 100644
+index bae618680..822c64ec5 100644
 --- a/packages/server/test/assistant/screens-review.test.ts
 +++ b/packages/server/test/assistant/screens-review.test.ts
-@@ -324,3 +324,55 @@ describe('a saved view gives a list of a screen nothing', () => {
+@@ -324,3 +324,102 @@ describe('a saved view gives a list of a screen nothing', () => {
      }
    });
  });
@@ -2440,6 +2653,53 @@ index bae618680..ea5f80c8d 100644
 +    expect(answer).toMatchObject({ shown: false });
 +    expect(run.screen).toBeNull();
 +    expect(base.store.asked).toEqual([]);
++  });
++
++  it('what such a view holds, written into the block itself, is judged as before', async () => {
++    const some = (field: string) => ({
++      v: 1,
++      root: { op: 'not', arg: { op: 'empty', arg: { field } } },
++    });
++    const parts: [string, (field: string) => Settings][] = [
++      ['a filter', (field) => ({ ...own, filter: some(field) })],
++      ...(type === 'board'
++        ? [['a sum', (field: string) => ({ ...own, sumFieldId: field })] as never]
++        : [['a measure', (field: string) => ({ ...own, measure: { fn: 'sum', field } })] as never]),
++    ];
++    const state: typeof parts = [['a filter', (field) => ({ ...own, filter: some(field) })]];
++    if (type === 'board')
++      state.push(['the columns', (field) => ({ ...own, columnFieldId: field })]);
++    if (type === 'chart') {
++      state.push(['a grouping', (field) => ({ ...own, groupBy: { field } })]);
++    }
++    // The price is hidden from the first two, the state, which `own` names, from the second only.
++    const cases = [
++      [memberOf(ROLE_VARS_MAX_IDS + 1), JOB.price, parts],
++      [contextOf('hidden'), JOB.price, parts],
++      [contextOf('hidden'), JOB.state, state],
++    ] as const;
++    for (const [person, field, tried] of cases) {
++      for (const [part, of] of tried) {
++        for (const v of [1, 2]) {
++          const what = `${part}, version ${v}`;
++          const blockWith = (name: string) => {
++            const whole = draft(type, { typeId, ...of(name) });
++            for (const node of whole.root.children ?? []) node.v = v;
++            return whole;
++          };
++          expect(checkScreen(contextOf('full'), blockWith(field)), what).toHaveProperty('screen');
++          const refused = checkScreen(person, blockWith(field));
++          const twin = checkScreen(person, blockWith(newId()));
++          expect(refused, what).toMatchObject({
++            issues: expect.arrayContaining([{ path: expect.any(String), code: 'not_available' }]),
++          });
++          expect(refused, what).toEqual(twin);
++          const cut = await trimScreen(person, blockWith(field));
++          expect(cut.removed, what).toBe(1);
++          expect(JSON.stringify(cut), what).not.toContain(field);
++        }
++      }
++    }
 +  });
 +});
 diff --git a/packages/server/test/assistant/screens.test.ts b/packages/server/test/assistant/screens.test.ts
