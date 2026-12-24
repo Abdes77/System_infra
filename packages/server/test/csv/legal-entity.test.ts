@@ -589,6 +589,12 @@ describe('the job records.import and a legalEntity column', () => {
     return ok<Report & { status: string }>(main, m, 'records.importStatus', { importId });
   };
 
+  // The first run also takes the events of every record the cases above wrote, and opens the queue:
+  // here, not in the time of the first case.
+  beforeAll(async () => {
+    await runJobsUntilIdle({ tenantIds: [main.ws.tenantId] });
+  }, 60_000);
+
   it('reads the cells as the import in the request does', async () => {
     const [code, id, unknown, blank, archived] = [newId(), newId(), newId(), newId(), newId()];
     const set = await create({ [OPTIONAL]: south });
