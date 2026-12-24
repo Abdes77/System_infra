@@ -178,6 +178,10 @@ function boxesOf(index: IndexFile): Box[] {
   return boxes;
 }
 
+/** Positions in `index.squares` of those that can hold a place at this point: one, or all its parts. */
+export const squaresAt = (index: IndexFile, { lat, lng }: { lat: number; lng: number }): number[] =>
+  boxesOf(index).flatMap((box, at) => (touches({ lat, lng, km: 0 }, box) ? [at] : []));
+
 // ---------- sums of the index ----------
 
 /** The places of an entry in the categories: a place counts once for each of its categories. */

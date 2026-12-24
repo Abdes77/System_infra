@@ -7,20 +7,23 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  type DeleteObjectsCommand,
+  DeleteObjectCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  ListObjectVersionsCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../../../packages/db/src/migrate.ts';
+import { psql } from '../../db/lib.mjs';
 import datasets from '../datasets.json';
 import { runImport } from '../import.mjs';
 import { inventedRows } from '../invented/rows.mjs';
 import { withFinderLock } from '../lock.mjs';
 import { toPlace } from '../place.mjs';
-import { placesImport, USAGE } from '../places-import.mjs';
+import { checkRole, placesImport, USAGE } from '../places-import.mjs';
 import { openRelease, parseReleaseList } from '../release.mjs';
 import { DATABASE_FILE, openFinderStore } from '../store.mjs';
 import { DATABASE_TIMEOUT_MS, type OwnDatabase, ownDatabase } from './database.ts';
@@ -393,8 +396,10 @@ function memoryBucket(reaches: Reach = () => undefined) {
       sent.push(command as (typeof sent)[number]);
       const { Key: key, Prefix: under } = (command as { input: { Key?: string; Prefix?: string } })
         .input;
-      const isDelete = !(command instanceof ListObjectsV2Command) && key === undefined;
-      if (!isDelete && !(key ?? under ?? '').startsWith('p/finder/')) {
+      if (
+        !(command instanceof DeleteObjectsCommand) &&
+        !(key ?? under ?? '').startsWith('p/finder/')
+      ) {
         const answer = await reaches(command);
         if (answer !== undefined) return answer;
         throw s3Error('AccessDenied', 403);
@@ -545,6 +550,57 @@ describe('the settings', () => {
     });
   });
 
+  it('take the host from where the driver takes it, also from PGHOST, several hosts and a socket', async () => {
+    const before = process.env.PGHOST;
+    const never = (address: string) => {
+      throw new Error(`a test asked for ${address.length} letters`);
+    };
+    const elsewhere = 'FINDER_S3_BUCKET is missing, and the database is not a local one';
+    const here = 'FINDER_S3_BUCKET is set, but FINDER_IMPORT_DATABASE_URL is an address of this';
+    const cases: [string | undefined, string, 'here' | 'elsewhere' | 'both'][] = [
+      ['db.invalid', 'postgres:///erp', 'elsewhere'],
+      ['localhost,db.invalid', 'postgres:///erp', 'both'],
+      ['/var/run/postgresql', 'postgres:///erp', 'here'],
+      [undefined, 'postgres:///erp', 'here'],
+      // The address wins over the variable, and `?host=` over both.
+      ['db.invalid', 'postgres://erp:hidden@localhost/erp', 'here'],
+      ['localhost', 'postgres://erp:hidden@db.invalid/erp', 'elsewhere'],
+      ['localhost', 'postgres://erp:hidden@localhost/erp?host=db.invalid', 'elsewhere'],
+      ['db.invalid', 'postgres://erp:hidden@db.invalid/erp?host=/tmp', 'here'],
+      [undefined, 'postgres://erp:hidden@localhost,db.invalid/erp', 'both'],
+      [undefined, 'postgres://erp:hidden@db.invalid/erp?host=db.invalid,127.0.0.1', 'both'],
+      [undefined, 'postgres://erp:hidden@%2Fvar%2Frun%2Fpostgresql/erp', 'here'],
+      [undefined, 'postgres://erp:hidden@[::ffff:127.0.0.1]/erp', 'here'],
+      [undefined, 'postgres://erp:hidden@localhost.db.invalid/erp', 'elsewhere'],
+    ];
+    try {
+      for (const [variable, address, where] of cases) {
+        if (variable === undefined) delete process.env.PGHOST;
+        else process.env.PGHOST = variable;
+        const at = `${variable} ${address}`;
+        // Without a bucket: files on this machine go with a database of this machine only.
+        const folder = await command(['--clean'], {
+          env: { ...localEnv, MIGRATOR_PLATFORM_DATABASE_URL: address },
+          seams: { connect: never },
+        });
+        expect(folder.code).toBe(1);
+        if (where === 'here') expect(folder.said, at).toContain('a test asked for');
+        else expect(folder.said, at).toContain(elsewhere);
+        // With one: it goes with a database elsewhere only.
+        const bucket = await command(['--clean'], {
+          env: { ...workflow(), FINDER_IMPORT_DATABASE_URL: address },
+          seams: { client: undefined, connect: never },
+        });
+        expect(bucket.code).toBe(1);
+        if (where === 'elsewhere') expect(bucket.said, at).toContain('a test asked for');
+        else expect(bucket.said, at).toContain(here);
+      }
+    } finally {
+      if (before === undefined) delete process.env.PGHOST;
+      else process.env.PGHOST = before;
+    }
+  });
+
   it('name no host when the database cannot be reached or is a pooler', async () => {
     const at = (address: string) => ({
       env: { ...workflow(), FINDER_IMPORT_DATABASE_URL: address },
@@ -616,6 +672,82 @@ describe('who signs in on a hosted run', () => {
     expect((await picture()).row).toBeNull();
   });
 
+  it('is erp_finder_import with no more than the import needs, not one that reads the tenants', async () => {
+    const client = memoryBucket();
+    const refusal = 'can do more than import: it may read the list of tenants; nothing was done';
+    // Of the whole table, of one column, and by way of everybody.
+    for (const [what, to] of [
+      ['select', 'erp_finder_import'],
+      ['select (id)', 'erp_finder_import'],
+      ['select (id)', 'public'],
+    ]) {
+      await admin.unsafe(`grant ${what} on platform.tenants to ${to}`);
+      try {
+        for (const argv of [importing(), ['--clean'], ['--clean', '--dry-run']])
+          expect(await command(argv, { env: production(), seams: { client } })).toMatchObject({
+            code: 1,
+            out: [],
+            err: [expect.stringContaining(refusal)],
+          });
+      } finally {
+        await admin.unsafe(`revoke ${what} on platform.tenants from ${to}`);
+      }
+    }
+    expect(client.sent).toEqual([]);
+    expect((await picture()).row).toBeNull();
+  });
+
+  it.each([
+    ['superuser', 'it is a superuser'],
+    ['bypassrls', 'it has BYPASSRLS'],
+    ['createrole', 'it has CREATEROLE'],
+    ['createdb', 'it has CREATEDB'],
+    ['replication', 'it has REPLICATION'],
+    ['in role pg_monitor', 'it is a member of another role'],
+    ['', null],
+  ])('is refused as a role made with "%s"', async (attribute, why) => {
+    // A role of this case alone: the real one is shared by every test of this machine.
+    const role = `${database?.name}_role`;
+    psql(`create role "${role}" login password 'x' ${attribute}`);
+    const address = new URL(importUrl);
+    address.username = role;
+    address.password = 'x';
+    const sql = connect(address.toString());
+    try {
+      const check = checkRole(sql, role);
+      if (why === null) await check;
+      else await expect(check).rejects.toThrow(why);
+      // And never as another one than was meant.
+      await expect(checkRole(sql)).rejects.toThrow('another role than erp_finder_import');
+    } finally {
+      await sql.end({ timeout: 0 });
+      psql(`drop role "${role}"`);
+    }
+  });
+
+  it('reads no address of the owner where none can be allowed', async () => {
+    const owners = { MIGRATOR_PLATFORM_DATABASE_URL: url, MIGRATOR_TENANT_DATABASE_URL: url };
+    const cases: Record<string, string>[] = [
+      { APP_ENV: 'production', ...owners },
+      { NODE_ENV: 'production', ...owners },
+      { ...BUCKET, ...owners },
+      { ...owners, FINDER_IMPORT_DATABASE_URL: 'postgres://erp:hidden@db.invalid/erp' },
+    ];
+    for (const told of cases) {
+      const read: string[] = [];
+      const env = new Proxy(told, {
+        get(target, name: string) {
+          read.push(name);
+          return target[name];
+        },
+        ownKeys: never('all variables'),
+      });
+      const { code } = await command(['--clean'], { env, seams: { client: memoryBucket() } });
+      expect(code).toBe(1);
+      expect(read.filter((name) => /MIGRATOR|^PLATFORM|TENANT/.test(name))).toEqual([]);
+    }
+  });
+
   it('is not the owner because the variable is missing, whatever else is set', async () => {
     const owners = { MIGRATOR_PLATFORM_DATABASE_URL: url, MIGRATOR_TENANT_DATABASE_URL: url };
     const hosted = 'postgres://erp:hidden@db.invalid:5432/erp';
@@ -673,6 +805,23 @@ describe('a key that reaches the files of tenants', () => {
   const missing = () => {
     throw s3Error('NoSuchKey', 404);
   };
+  const versions =
+    (answer: object): Reach =>
+    (command) =>
+      command instanceof ListObjectVersionsCommand ? answer : undefined;
+  /** To a write or a delete, which both carry a condition: without it nothing may be sent. */
+  const changing =
+    (Command: typeof PutObjectCommand | typeof DeleteObjectCommand, answer: () => unknown): Reach =>
+    (command) => {
+      if (!(command instanceof Command)) return undefined;
+      const { IfMatch, IfNoneMatch } = command.input as { IfMatch?: string; IfNoneMatch?: string };
+      expect(IfMatch ?? IfNoneMatch).toBe('*');
+      return answer();
+    };
+  const condition = (status: number) => () => {
+    throw s3Error(status === 404 ? 'NoSuchKey' : 'PreconditionFailed', status);
+  };
+  const said = () => ({});
   const cases: [string, Reach, string][] = [
     ['lists them', listing('t/', { Contents: [{ Key: 't/of-a-tenant/file' }] }), 'may list'],
     ['is answered with an empty list', listing('t/', {}), 'may list'],
@@ -680,6 +829,14 @@ describe('a key that reaches the files of tenants', () => {
     ['lists the bucket when the prefix is empty', listing('', {}), 'may list'],
     ['reads one', reading(() => body), "may read tenants' files"],
     ['hears that a file is not there', reading(missing), 'or list them'],
+    ['lists old versions', versions({ Versions: [{ Key: 't/of-a-tenant/f' }] }), 'old versions'],
+    ['is answered with no old version', versions({}), 'may list the old versions'],
+    ['writes', changing(PutObjectCommand, said), 'may write among'],
+    ['may write, but the file is there', changing(PutObjectCommand, condition(412)), 'may write'],
+    ['may write, and somebody else does', changing(PutObjectCommand, condition(409)), 'may write'],
+    ['deletes', changing(DeleteObjectCommand, said), 'may delete'],
+    ['may delete what is there (412)', changing(DeleteObjectCommand, condition(412)), 'may delete'],
+    ['may delete what is there (404)', changing(DeleteObjectCommand, condition(404)), 'may delete'],
     ['cannot reach the bucket', failing('Error', undefined, 'ECONNRESET'), 'could not be found'],
     ['is a wrong key', failing('InvalidAccessKeyId', 403), 'InvalidAccessKeyId (403)'],
     ['has a clock that is wrong', failing('RequestTimeTooSkewed', 403), 'could not be found'],
@@ -707,12 +864,18 @@ describe('a key that reaches the files of tenants', () => {
     expect(await rowOf(admin, '2000-03-01.0')).toBeNull();
     expect(existsSync(reportFile)).toBe(false);
     expect(client.files).toEqual(good.files);
-    // It asked and did nothing else.
-    for (const sent of client.sent)
-      expect(
-        sent instanceof ListObjectsV2Command || sent instanceof GetObjectCommand,
-        sent.constructor.name,
-      ).toBe(true);
+    // It asked and did nothing else; a write or a delete only with the condition that nothing changes.
+    for (const sent of client.sent) {
+      const isRead = [ListObjectsV2Command, ListObjectVersionsCommand, GetObjectCommand].some(
+        (Command) => sent instanceof Command,
+      );
+      const { Key, IfMatch, IfNoneMatch } = sent.input as Record<string, unknown>;
+      const isPut = sent instanceof PutObjectCommand && IfNoneMatch === '*';
+      const isDelete = sent instanceof DeleteObjectCommand && IfMatch === '*';
+      expect(isRead || isPut || isDelete, sent.constructor.name).toBe(true);
+      if (isPut) expect(Key).toBe('t/finder-canary');
+      if (isDelete) expect(Key).toBe('t/finder-never');
+    }
     expect(JSON.stringify(client.sent.map(({ input }) => input))).not.toContain('p/finder');
   });
 
@@ -720,14 +883,17 @@ describe('a key that reaches the files of tenants', () => {
     const client = memoryBucket();
     expect((await command(importing(), { env: env(), seams: { client } })).code).toBe(0);
     const { FINDER_S3_BUCKET: Bucket } = BUCKET;
-    expect(client.sent.slice(0, 4).map(({ input }) => input)).toEqual([
+    expect(client.sent.slice(0, 7).map(({ input }) => input)).toEqual([
       { Bucket, Prefix: 't/', MaxKeys: 1 },
       { Bucket, MaxKeys: 1 },
       { Bucket, Prefix: '', MaxKeys: 1 },
       { Bucket, Key: 't/finder-canary', Range: 'bytes=0-0' },
+      { Bucket, Prefix: 't/', MaxKeys: 1 },
+      { Bucket, Key: 't/finder-canary', Body: 'x', IfNoneMatch: '*' },
+      { Bucket, Key: 't/finder-never', IfMatch: '*' },
     ]);
     const outside = client.sent
-      .slice(4)
+      .slice(7)
       .map(({ input }) => input as { Key?: string; Prefix?: string })
       .filter(({ Key, Prefix }) => !(Key ?? Prefix)?.startsWith('p/finder/'));
     expect(outside).toEqual([]);
@@ -818,6 +984,27 @@ describe('the report', () => {
     expect(second.code).toBe(0);
     expect(second.said).not.toContain('missing');
     expect((await picture()).row?.state).toBe('ready');
+  });
+
+  it.each([
+    ['CATALOGUE_TOO_LARGE', 'larger than the database takes (CATALOGUE_TOO_LARGE)'],
+    [
+      'TOO_MANY_CATALOGUES',
+      'as many releases as it takes, and this one is new (TOO_MANY_CATALOGUES)',
+    ],
+  ])('says in words what the database refuses as %s', async (name, words) => {
+    await admin.unsafe(`
+      create function platform.refuse_for_a_test() returns trigger language plpgsql
+        as $$ begin raise exception '${name}'; end $$;
+      create trigger refuse_for_a_test before insert on platform.finder_catalogues
+        for each row execute function platform.refuse_for_a_test()`);
+    try {
+      const { code, err } = await command(importing());
+      expect(code).toBe(1);
+      expect(err).toEqual([expect.stringContaining(words)]);
+    } finally {
+      await admin.unsafe('drop function platform.refuse_for_a_test() cascade');
+    }
   });
 
   it('names what did not finish when the import fails, and ends with 1', async () => {

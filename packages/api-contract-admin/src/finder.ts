@@ -24,6 +24,11 @@ export const finderCatalogueReleaseSchema = z.object({
   source: z.string(),
   /** `importing`, then `ready`; `active` is the one in use, `old` one that was. */
   state: z.enum(['importing', 'ready', 'active', 'old']),
+  /**
+   * Stands for what the release holds: another import of the same release may have another one. What
+   * `activate` takes, so that what is put into use is what was looked at.
+   */
+  content: z.string(),
   /** Null while nobody has counted. */
   places: count.nullable(),
   /** The countries that are complete, by their code. */
@@ -75,7 +80,11 @@ export const finderRemovalSchema = z.object({
   /** The staff id. */
   by: z.string(),
   at: z.string(),
-  /** The change that put it on the list: the `id` for `changes.undo`, which takes it off again. */
+  /**
+   * The `id` for `changes.undo`, which takes it off the list again. Of a row that was completed later
+   * (`add`) it is the completion: its undo leaves what the row named before, and then the `change`
+   * here takes that off.
+   */
   change: z.string().nullable(),
 });
 export type FinderRemovalEntry = z.infer<typeof finderRemovalSchema>;
@@ -86,15 +95,17 @@ const catalogue = {
     .input(z.object({}))
     .output(z.object({ releases: z.array(finderCatalogueReleaseSchema) })),
   /**
-   * Puts the release into use for every tenant. `previous` is the one in use when the call came:
+   * Puts the release into use for every tenant. `content` is that of `list`, as the person saw it.
+   * `previous` is the one in use when the call came:
    * the release itself when it was in use already, and then nothing changes. `NOT_FOUND`: no such
    * release. `VALIDATION`: `release` `not_ready` (it is being imported, or its files are gone),
    * `files_changed` (the index file of one of its countries is missing, cannot be read or is not the one
    * that was imported: the release in use stays) or `invalid_release`; `reason`, which has 3 to 500
-   * characters. `CONFLICT` `changed_since`: somebody else put another one into use at the same time.
+   * characters. `CONFLICT` `changed_since`: the release holds something else than `content` (it was
+   * imported again), or somebody else put another one into use at the same time: list anew and look.
    */
   activate: adminProcedure('advertising.manage')
-    .input(z.object({ release: z.string(), reason: z.string() }))
+    .input(z.object({ release: z.string(), content: z.string(), reason: z.string() }))
     .output(z.object({ release: z.string(), previous: z.string().nullable() })),
 };
 
@@ -107,7 +118,8 @@ const changes = {
    * Puts the value before the change back; answers the id of the undo, which is a change of its own.
    * A contract names one permission, so the gate asks for `advertising.read`; the handler then asks
    * for the permission of the change's kind: `FORBIDDEN` without it. `CONFLICT` with the reason
-   * `already_undone`, `changed_since` (the value is another one by now) or `not_undoable` (also for a
+   * `already_undone`, `changed_since` (the value is another one by now; also a release that was
+   * imported again under its name) or `not_undoable` (also for a
    * release whose files are gone or are not those that were imported).
    */
   undo: adminProcedure('advertising.read')
@@ -127,10 +139,28 @@ const removals = {
    * gets it, until a release that was imported after this is put into use.** The import leaves it out.
    * So ask for the place id; give all three where they are known, as the place id may be another one in
    * a later release. Only the ids and the reason are stored: no name, address or number belongs in the reason.
+   *
+   * A business that is on the list by its place id alone, or by its record alone, is completed when
+   * both are given now: `id` is then that of the row that is there, which keeps its reason; the reason
+   * given now stands in the change.
+   *
+   * `inUse` says whether the release in use has a place of this `placeId`, and so whether it was hidden
+   * now. It is looked up only with `position`: where the place lies, exactly as the catalogue has it
+   * (it is not stored).
+   *
+   * - `true`: it has it, and no tenant gets it any more.
+   * - `false`: it has no place of this id **at this position**. The id is on the list and nothing was
+   *   hidden: the id or the position is another one, or the place is not in this release. Look again.
+   * - `null`: nobody looked: no `position` or no `placeId` was given, or the catalogue could not be
+   *   read. **It does not say that anything was hidden.**
+   *
    * `VALIDATION`: `placeId`, `source`, `recordId`: `required` (none of the three; one of the last two
-   * without the other), `too_long` (200, 100, 500 characters), `invalid_id` (an id has no space
-   * and no character that is not seen); `reason` as above. `CONFLICT` `already_removed`: the place or the
-   * record is on the list; nothing is written.
+   * without the other), `too_long` (`source` 100, `recordId` 500 characters), `invalid_id` (a place id
+   * is a UUID in small letters; an id of a record has no space and no character that is not seen);
+   * `position` `invalid_position`; `reason` as above. `CONFLICT`, and nothing is written:
+   * `already_removed` (everything given is on the list); `cannot_join` (a part of it is on the list,
+   * but with another place id or record: give what is missing alone; or place id and record are on it in
+   * two rows: then nothing is missing).
    */
   add: adminProcedure('advertising.manage')
     .input(
@@ -138,10 +168,14 @@ const removals = {
         placeId: z.string().optional(),
         source: z.string().optional(),
         recordId: z.string().optional(),
+        /** The country as two capitals, and degrees. */
+        position: z
+          .object({ country: z.string(), latitude: z.number(), longitude: z.number() })
+          .optional(),
         reason: z.string(),
       }),
     )
-    .output(z.object({ id: z.string(), change: z.string() })),
+    .output(z.object({ id: z.string(), change: z.string(), inUse: z.boolean().nullable() })),
 };
 
 export const finder = { catalogue, changes, removals };

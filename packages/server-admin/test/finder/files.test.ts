@@ -11,8 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { indexesAreRight } from '../../../server/src/finder/catalogue/index.ts';
 import {
   activateCatalogue,
+  CatalogueChangedError,
   CatalogueFilesError,
   checkCatalogueFiles,
+  contentOf,
   FINDER_CHANGE_KINDS,
 } from '../../src/finder/index.ts';
 import {
@@ -46,6 +48,12 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+/** What staff saw of the release: its name and what it holds. */
+const seen = ({ release, countries }: GivenRelease) => ({
+  release,
+  content: contentOf(release, countries),
+});
+
 const fileOf = (release: string) => join(dir, indexKey(release, 'NO'));
 
 /** What can be wrong with the file of one country, the second by name, while the other is right. */
@@ -67,7 +75,7 @@ describe('finder.catalogue.activate and the files', () => {
   it('switches when the index of every country is the one of the row', async () => {
     await scene([a, b], async (s) => {
       const owner = person('owner');
-      expect(await owner.call(ACTIVATE, { release: B, reason: REASON })).toMatchObject({
+      expect(await owner.call(ACTIVATE, { ...seen(b), reason: REASON })).toMatchObject({
         status: 200,
         data: { release: B, previous: A },
       });
@@ -80,7 +88,7 @@ describe('finder.catalogue.activate and the files', () => {
       const before = await s.image();
       const owner = person('owner');
       WRONG[what]?.(B);
-      expect(await owner.call(ACTIVATE, { release: B, reason: REASON })).toMatchObject(
+      expect(await owner.call(ACTIVATE, { ...seen(b), reason: REASON })).toMatchObject(
         invalid('release', 'files_changed'),
       );
       expect(await s.image()).toBe(before);
@@ -95,11 +103,12 @@ describe('finder.catalogue.activate and the files', () => {
         ...b.countries,
         NO: { places: 3, ...(index === undefined ? {} : { index }) },
       };
-      await scene([a, { ...b, countries: without }], async (s) => {
+      const given = { ...b, countries: without };
+      await scene([a, given], async (s) => {
         const before = await s.image();
-        expect(await person('owner').call(ACTIVATE, { release: B, reason: REASON })).toMatchObject(
-          invalid('release', 'files_changed'),
-        );
+        expect(
+          await person('owner').call(ACTIVATE, { ...seen(given), reason: REASON }),
+        ).toMatchObject(invalid('release', 'files_changed'));
         expect(await s.image()).toBe(before);
       });
     },
@@ -113,12 +122,12 @@ describe('finder.catalogue.activate and the files', () => {
         [B],
       );
       rmSync(fileOf(B));
-      expect(await owner.call(ACTIVATE, { release: B, reason: REASON })).toMatchObject(
+      expect(await owner.call(ACTIVATE, { ...seen(b), reason: REASON })).toMatchObject(
         invalid('release', 'not_ready'),
       );
-      expect(await owner.call(ACTIVATE, { release: '2000-01-01.0', reason: REASON })).toMatchObject(
-        { status: 404 },
-      );
+      expect(
+        await owner.call(ACTIVATE, { ...seen(b), release: '2000-01-01.0', reason: REASON }),
+      ).toMatchObject({ status: 404 });
     });
   });
 });
@@ -126,7 +135,7 @@ describe('finder.catalogue.activate and the files', () => {
 describe('an undo and the files', () => {
   const switched = async (s: Scene) => {
     const owner = person('owner');
-    expect((await owner.call(ACTIVATE, { release: B, reason: REASON })).status).toBe(200);
+    expect((await owner.call(ACTIVATE, { ...seen(b), reason: REASON })).status).toBe(200);
     return { owner, change: String((await s.changes()).at(-1)?.id) };
   };
 
@@ -169,58 +178,128 @@ describe('an undo and the files', () => {
   });
 });
 
-describe('the row between the check and the lock', () => {
+describe('the release between looking, the check and the lock', () => {
+  /** What the import may do to a release that is not in use: note it anew. */
+  const noteAnew = (s: Scene, release: string, countries: unknown) =>
+    s.c.query('update platform.finder_catalogues set countries = $2::jsonb where release = $1', [
+      release,
+      JSON.stringify(countries),
+    ]);
+
   it.each([
     ['names another hash', { NO: { places: 3, index: 'f'.repeat(64) } }],
     ['names no hash any more', { NO: { places: 3 } }],
     ['has a country more', { FI: { places: 3, index: 'f'.repeat(64) } }],
     ['has a country more without a hash', { FI: { places: 3 } }],
+    ['has a country less', { NO: undefined }],
   ])('%s: neither the switch nor the undo goes through', async (_what, over) => {
     await scene([a, b], async (s) => {
       const checked = await checkCatalogueFiles(B);
       expect(checked.right).toBe(true);
-      await s.c.query(
-        'update platform.finder_catalogues set countries = $2::jsonb where release = $1',
-        [B, JSON.stringify({ ...b.countries, ...over })],
-      );
+      const countries = { ...b.countries, ...over };
+      await noteAnew(s, B, countries);
       const before = await s.image();
-      const change = { release: B, reason: REASON, by: newId() };
-      const run = (files?: typeof checked) =>
-        authDb('admin').transaction((tx) => activateCatalogue(tx, change, files));
-      await expect(run(checked)).rejects.toBeInstanceOf(CatalogueFilesError);
-      // A caller that forgot the check is refused as well.
-      await expect(run()).rejects.toBeInstanceOf(CatalogueFilesError);
-
-      const answer = await authDb('admin').transaction(async (tx) => {
-        await tx.query('savepoint undo');
-        const said = await FINDER_CHANGE_KINDS.catalogue?.undo(
-          tx,
-          { subject: 'places', before: { release: B }, after: { release: A } },
-          newId(),
-          checked,
+      const run = (content: string, files?: typeof checked) =>
+        authDb('admin').transaction((tx) =>
+          activateCatalogue(tx, { release: B, content, reason: REASON, by: newId() }, files),
         );
-        await tx.query('rollback to savepoint undo');
-        return said;
-      });
-      expect(answer).toBe('not_undoable');
+      const now = contentOf(B, JSON.parse(JSON.stringify(countries)));
+      // Staff looked at what it was.
+      await expect(run(seen(b).content, checked)).rejects.toBeInstanceOf(CatalogueChangedError);
+      // Staff looked at what it is, and what was compared is what it was, or nothing.
+      await expect(run(now, checked)).rejects.toBeInstanceOf(CatalogueFilesError);
+      await expect(run(now)).rejects.toBeInstanceOf(CatalogueFilesError);
+
+      const undo = (content: string) =>
+        authDb('admin').transaction(async (tx) => {
+          await tx.query('savepoint undo');
+          const said = await FINDER_CHANGE_KINDS.catalogue?.undo(
+            tx,
+            { subject: 'places', before: { release: B, content }, after: seen(a) },
+            newId(),
+            checked,
+          );
+          await tx.query('rollback to savepoint undo');
+          return said;
+        });
+      expect(await undo(seen(b).content)).toBe('changed_since');
+      expect(await undo(now)).toBe('not_undoable');
       expect(await s.image()).toBe(before);
     });
   });
 
-  it('a country less than was compared is no longer what was compared', async () => {
+  it('imported again with right files between looking and pressing: changed_since; the new list goes', async () => {
     await scene([a, b], async (s) => {
-      const checked = await checkCatalogueFiles(B);
-      await s.c.query(
-        `update platform.finder_catalogues set countries = countries - 'NO' where release = $1`,
-        [B],
+      const owner = person('owner');
+      const look = async () => {
+        const { data } = await owner.call('finder.catalogue.list', {});
+        const { releases } = data as { releases: { release: string; content: string }[] };
+        return releases.find(({ release }) => release === B)?.content;
+      };
+      const old = await look();
+      expect(old).toMatch(/^[0-9a-f]{32}$/);
+      // Other bytes of the same release, and the row says so: the files are right.
+      const anew = writeRelease(dir, B, 'ready', ['SE']);
+      await noteAnew(s, B, anew.countries);
+      const before = await s.image();
+      expect(
+        await owner.call(ACTIVATE, { release: B, content: old, reason: REASON }),
+      ).toMatchObject(conflict('changed_since'));
+      expect(await s.image()).toBe(before);
+      expect(await owner.audit()).toEqual([]);
+      // The value of another release is none of this one, and without one nothing is asked.
+      expect(await owner.call(ACTIVATE, { ...seen(a), release: B, reason: REASON })).toMatchObject(
+        conflict('changed_since'),
       );
-      await expect(
-        authDb('admin').transaction((tx) =>
-          activateCatalogue(tx, { release: B, reason: REASON, by: newId() }, checked),
-        ),
-      ).rejects.toBeInstanceOf(CatalogueFilesError);
-      expect(await s.active()).toBe(A);
+      const { status } = await owner.call(ACTIVATE, { release: B, reason: REASON });
+      expect(status).toBeGreaterThanOrEqual(400);
+      expect(await s.image()).toBe(before);
+
+      const content = await look();
+      expect(content).not.toBe(old);
+      expect((await owner.call(ACTIVATE, { release: B, content, reason: REASON })).status).toBe(
+        200,
+      );
+      expect((await s.changes()).at(-1)).toMatchObject({
+        before: seen(a),
+        after: { release: B, content },
+      });
     });
+  });
+
+  it.each([
+    ['the one before it', A],
+    ['the one it put into use', B],
+  ])('an undo after %s was cleaned and imported again: changed_since', async (_what, again) => {
+    await scene([a, b], async (s) => {
+      const owner = person('owner');
+      expect((await owner.call(ACTIVATE, { ...seen(b), reason: REASON })).status).toBe(200);
+      const change = String((await s.changes()).at(-1)?.id);
+      const anew = writeRelease(dir, again, 'active', ['SE']);
+      await noteAnew(s, again, anew.countries);
+      const before = await s.image();
+      expect(await owner.call(UNDO, { id: change, reason: REASON })).toMatchObject(
+        conflict('changed_since'),
+      );
+      expect(await s.image()).toBe(before);
+    });
+  });
+});
+
+describe('contentOf', () => {
+  it('is made of the release and the hash of each index, in any order, and of nothing else', () => {
+    const content = contentOf(B, { SE: { index: 'a' }, NO: { index: 'b' } });
+    expect(contentOf(B, { NO: { index: 'b', places: 9 }, SE: { index: 'a' } })).toBe(content);
+    const others = [
+      contentOf(A, { SE: { index: 'a' }, NO: { index: 'b' } }),
+      contentOf(B, { SE: { index: 'b' }, NO: { index: 'a' } }),
+      contentOf(B, { SE: { index: 'a' } }),
+      contentOf(B, { SE: { index: 'a' }, NO: {} }),
+      contentOf(B, { SE: { index: 'a' }, NO: null }),
+      contentOf(B, {}),
+    ];
+    // A country without a hash is one, however the row says it.
+    expect(new Set([content, ...others]).size).toBe(6);
   });
 });
 

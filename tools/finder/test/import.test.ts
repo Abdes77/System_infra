@@ -710,6 +710,7 @@ describe('memory', () => {
         head: async (key) => facts.get(key) ?? null,
         get: async (key) => (key === DATABASE_FILE ? marker : index),
         isEmpty: async () => true,
+        proveLimits: async () => {},
         put: async (key, bytes, sha256) => {
           if (key === DATABASE_FILE) {
             marker = bytes;

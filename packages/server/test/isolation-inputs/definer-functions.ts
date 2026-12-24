@@ -96,7 +96,11 @@ export const definers: DefinerInputs = {
     ],
   },
   'platform_api.finder_removal_take_back': {
-    args: [{ type: 'uuid', value: () => NOBODY }],
+    args: [
+      { type: 'uuid', value: () => NOBODY },
+      { type: 'jsonb', value: () => ({ placeId: 'x', source: null, recordId: null }) },
+      { type: 'jsonb', value: () => null },
+    ],
   },
   'tenant_fn.restore_swap': {
     args: [

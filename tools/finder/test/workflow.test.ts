@@ -106,6 +106,30 @@ describe('workflow finder-catalogue', () => {
     for (const job of inCi) expect(job).toContain(`\n    ${main}`);
   });
 
+  it('takes its secrets from the environment of main, and the documents say to put them there', () => {
+    const job = section('jobs');
+    expect(job.match(/^ *environment:.*$/gm)).toEqual(['    environment: finder-import']);
+    // Before the steps: it is the job's.
+    expect(job.indexOf('environment:')).toBeLessThan(job.indexOf('steps:'));
+    const todo = read('docs/HUMAN_TODO.md');
+    const item = todo.slice(todo.indexOf('\n39.TLFC-1 '), todo.indexOf('\n39.TLFC-1b '));
+    for (const name of [...SECRETS, 'FINDER_S3_REGION'])
+      expect(item).toContain(`gh secret set ${name} --env finder-import`);
+    const made = item.indexOf("environments/finder-import' --input");
+    expect(made).toBeGreaterThan(0);
+    expect(made).toBeLessThan(item.indexOf('gh secret set'));
+    expect(item).toContain("environments/finder-import/deployment-branch-policies' -f name=main");
+    // No document of the project sets one for the whole repository.
+    const documents = [
+      'docs/HUMAN_TODO.md',
+      'docs/RUNBOOK.md',
+      'docs/HOWTO.md',
+      'docs/ACCOUNTS.md',
+    ];
+    for (const path of documents)
+      expect(read(path), path).not.toMatch(/gh secret set FINDER_\w+(?! --env finder-import)\b/);
+  });
+
   it('checks the secrets first, and every later step waits for that check', () => {
     expect(steps[0]).toContain('id: gate');
     expect(steps.length).toBeGreaterThan(1);

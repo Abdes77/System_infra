@@ -6251,15 +6251,17 @@ codes from a closed list, ids and dates only (`fitsParamKind`: `uuid`, `day`, `m
 nothing, so an alert never holds tenant data or free text. The `rules` part (`rulesPart`)
 evaluates each rule of `FLEET_RULES` once per its interval, claiming the interval on a cursor.
 
-**The five rules** (`fleet/alert-rules.ts`): `tenant_bad` (warning, tenant, every 15 minutes: an
+**The rules** (`fleet/alert-rules.ts`): `tenant_bad` (warning, tenant, every 15 minutes: an
 active tenant's snapshot is `bad`; key `tenant_bad:<tenantId>`), `worker_down` (critical, database,
 every minute: a worker of kind `worker` or `staff` of a database reported in the last 24 hours and
 not in the last 5 minutes; key `worker_down:<databaseId>:<kind>`), `jobs_failing` (warning,
 platform, every 5 minutes: 20 or more open failures across all tenant databases; key
 `jobs_failing`), `isolation_defect` (critical, database, every 5 minutes: the newest isolation
-check of a database holds a defect or an error; key `isolation_defect:<databaseId>`) and
-`credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
-after the month ended; key `credits_pending:<month>`).
+check of a database holds a defect or an error; key `isolation_defect:<databaseId>`), `credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
+after the month ended; key `credits_pending:<month>`) and `finder_canary_missing` (track TLFC, warning,
+platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
+catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
+of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`).
 
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the
@@ -7907,7 +7909,10 @@ of the kind.
 
 **Before a release is switched on**, by staff or by an undo that brings one back, the staff server reads the index
 file of each of its countries from the store and compares it with the row. That happens before the transaction;
-under the lock the row must still name what was compared. A file that is missing, differs or cannot be read:
+under the lock the row must still name what was compared. `finder.catalogue.list` gives each release a `content`, 32 hex
+digits made of its name and the hash of each country's index; the switch takes the one staff saw and compares it under the
+lock first (`changed_since`), so a release that was imported again between looking and pressing is not put into use
+unseen. The change records it, and an undo needs both releases to be what they were. A file that is missing, differs or cannot be read:
 `files_changed` (an undo: `not_undoable`), and the release in use stays.
 
 **Businesses taken out** (`platform.finder_removals`, `finder.removals.list` and `.add`). A row names a business by its
@@ -7915,7 +7920,12 @@ place id, by a dataset and the record's id there, or by both, with a reason; nev
 **A place id hides the place at once. A dataset and record alone do not hide it in the release in use**: every tenant
 still gets it until a release that was imported afterwards is put into use, so whoever builds the screen asks for the
 place id. The import reads the list and leaves out both kinds. Adding one is a change of kind `removal`; its undo takes
-the row away, and the undo of that puts it back.
+the row away, and the undo of that puts it back. A business that is on the list by one of the two is completed when both
+are given: the same row, with a change of its own whose undo leaves the row as it was; when the two are in different rows,
+or one of them is there with another partner, `cannot_join`. A place id has the form of the release's ids, a UUID in small
+letters (`isPlaceId`; `docs/research/finder-places.md`, "Ids"). Whether it is the id of a place is looked up only when
+staff also give the place's position: the reader opens the one square there (`holdsPlace`) and the answer says `inUse`
+true, false, or null when nobody looked or nobody could. The position is not stored.
 
 **Which database this is.** `platform.finder_identity` holds one random id, which the import writes into the bucket, so
 that a clean-up from another database does not remove its files. A copy of the database has the same id until it is

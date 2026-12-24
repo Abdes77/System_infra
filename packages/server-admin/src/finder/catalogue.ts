@@ -4,7 +4,10 @@
 //
 // A release is only switched on when its index files are the ones that were imported: they are read
 // from the store before the transaction (`checkCatalogueFiles`), and under the lock of the switch the
-// row must still name what was compared.
+// row must still name what was compared. And it is switched on for what it holds, not for its name: the
+// caller gives the `content` it looked at, the record of the change keeps it, and both are compared
+// under that lock. A release that was imported again in the meantime has another one.
+import { createHash } from 'node:crypto';
 import { authDb, type SqlRunner } from '@erp/db';
 import { objectStore } from '@erp/server/adapters';
 import { indexesAreRight, type SharedStore } from '@erp/server/finder/catalogue';
@@ -16,14 +19,19 @@ const SUBJECT = 'places';
 
 const ACTIVATE = 'select platform_api.finder_catalogue_activate($1::text, $2::text)';
 
-/** The value as the record holds it: `{ release }`, or null when none is in use. */
-const inUse = (release: string | null) => (release === null ? null : { release });
+/** A release, and what it holds (`contentOf`). */
+interface Held {
+  release: string;
+  content: string;
+}
 
-/** The release of such a value; undefined for anything else. */
-function releaseOf(value: unknown): string | null | undefined {
+/** The value as the record holds it, null for no release; undefined for anything else. */
+function heldOf(value: unknown): Held | null | undefined {
   if (value === null) return null;
-  const release = (value as { release?: unknown } | undefined)?.release;
-  return typeof release === 'string' ? release : undefined;
+  const { release, content } = (value ?? {}) as Record<string, unknown>;
+  return typeof release === 'string' && typeof content === 'string'
+    ? { release, content }
+    : undefined;
 }
 
 /** The code the function refused with (`CATALOGUE_CHANGED`, ...); null for any other error. */
@@ -32,9 +40,10 @@ function refusalOf(error: unknown): string | null {
   return e?.code === 'P0001' && typeof e.message === 'string' ? e.message : null;
 }
 
-/** What was compared of a release: the hash its row named per country, and whether each file had it. */
+/** What was compared of a release: what its row named, and whether each file was that. */
 export interface CheckedFiles {
-  hashes: Record<string, unknown>;
+  /** Null: there was no such release. */
+  content: string | null;
   right: boolean;
 }
 
@@ -46,22 +55,51 @@ export class CatalogueFilesError extends Error {
   }
 }
 
-/** The hash the row names for each of its countries, null for one without; undefined: no such row. */
-async function hashesOf(
-  db: SqlRunner,
-  release: string,
-): Promise<{ hashes: Record<string, unknown>; mayGo: boolean } | undefined> {
+/** The release holds something else than what was looked at. Nothing was changed. */
+export class CatalogueChangedError extends Error {
+  constructor(release: string) {
+    super(`finder: ${release} was imported again since it was looked at`);
+    this.name = 'CatalogueChangedError';
+  }
+}
+
+/** The hash the import noted for the index of a country; null when it noted none. */
+const hashOf = (noted: unknown): unknown => (noted as { index?: unknown } | null)?.index ?? null;
+
+/**
+ * Stands for what a release holds: 32 hex digits made of its name and the hash of the index of each
+ * country (`countries` of the row). An index names the hash of every other file, so a release of
+ * another content has another value.
+ */
+export function contentOf(release: string, countries: Readonly<Record<string, unknown>>): string {
+  const hashes = Object.keys(countries)
+    .sort()
+    .map((country) => [country, hashOf(countries[country])]);
+  return createHash('sha256')
+    .update(JSON.stringify([release, hashes]))
+    .digest('hex')
+    .slice(0, 32);
+}
+
+interface Noted {
+  countries: Record<string, unknown>;
+  content: string;
+  mayGo: boolean;
+}
+
+async function rowOf(db: SqlRunner, release: string): Promise<Noted | undefined> {
   const [row] = await db.query<{ countries: Record<string, unknown>; may_go: boolean }>(
     `select countries, state <> 'importing' and cleaned_at is null as may_go
        from platform.finder_catalogues where release = $1::text`,
     [release],
   );
-  if (!row) return undefined;
-  const hashes = Object.entries(row.countries).map(([country, noted]) => [
-    country,
-    (noted as { index?: unknown } | null)?.index ?? null,
-  ]);
-  return { hashes: Object.fromEntries(hashes), mayGo: row.may_go };
+  return (
+    row && {
+      countries: row.countries,
+      content: contentOf(release, row.countries),
+      mayGo: row.may_go,
+    }
+  );
 }
 
 /**
@@ -73,68 +111,63 @@ export async function checkCatalogueFiles(
   release: string,
   store: SharedStore | null = objectStore(),
 ): Promise<CheckedFiles> {
-  const known = await hashesOf(authDb('admin'), release);
-  if (!known?.mayGo) return { hashes: known?.hashes ?? {}, right: false };
-  const { hashes } = known;
-  const texts = Object.fromEntries(
-    Object.entries(hashes).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string',
-    ),
+  const known = await rowOf(authDb('admin'), release);
+  if (!known?.mayGo) return { content: known?.content ?? null, right: false };
+  const hashes = Object.fromEntries(
+    Object.entries(known.countries)
+      .map(([country, noted]) => [country, hashOf(noted)])
+      .filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
   );
   return {
-    hashes,
-    right: await indexesAreRight(store, { release, index: texts }, Object.keys(hashes)),
+    content: known.content,
+    right: await indexesAreRight(store, { release, index: hashes }, Object.keys(known.countries)),
   };
 }
 
 /** Under the lock of the switch, which nobody else's `finder_catalogue_put` passes. */
-async function filesAreRight(
-  tx: SqlRunner,
-  release: string,
-  checked: CheckedFiles,
-): Promise<boolean> {
-  const now = (await hashesOf(tx, release))?.hashes ?? {};
-  const countries = Object.keys(now);
-  return (
-    checked.right &&
-    countries.length === Object.keys(checked.hashes).length &&
-    countries.every(
-      (country) =>
-        Object.hasOwn(checked.hashes, country) && checked.hashes[country] === now[country],
-    )
-  );
-}
+const contentNow = async (tx: SqlRunner, release: string): Promise<string> =>
+  (await rowOf(tx, release))?.content ?? '';
 
-/** Nothing was compared: enough only for a release that names no country. */
-const NOT_CHECKED: CheckedFiles = { hashes: {}, right: true };
+/**
+ * Whether `checked` is of what the release holds now. Nothing compared is enough only for a release
+ * that names no country.
+ */
+const isRight = (release: string, now: string, checked: CheckedFiles | undefined): boolean =>
+  checked ? checked.right && checked.content === now : now === contentOf(release, {});
 
 /**
  * Puts `release` in use for every tenant and notes the change, both in `tx`; answers the release
  * that was in use before. One that is in use already stays, and nothing is noted. A refusal of the
  * function is thrown as it is (`code` P0001, the message is the code): `CATALOGUE_NOT_FOUND`,
  * `CATALOGUE_NOT_READY` (still importing, or its files are gone), `CATALOGUE_CHANGED` (somebody else
- * switched at the same time). `tx` cannot be committed after it. `checked` is what
- * `checkCatalogueFiles` answered before `tx` began; without it, or when the row names something else by
- * now, `CatalogueFilesError`, and `tx` must be rolled back.
+ * switched at the same time). `CatalogueChangedError`: it does not hold `content` (`contentOf`), which
+ * the caller looked at. `checked` is what `checkCatalogueFiles` answered before `tx` began; without it,
+ * or when the row names something else by now, `CatalogueFilesError`. After any of them `tx` must be
+ * rolled back.
  */
 export async function activateCatalogue(
   tx: SqlRunner,
-  change: { release: string; reason: string; by: string },
-  checked: CheckedFiles = NOT_CHECKED,
+  change: { release: string; content: string; reason: string; by: string },
+  checked?: CheckedFiles,
 ): Promise<{ previous: string | null }> {
+  const { release, content } = change;
   const [row] = await tx.query<{ release: string | null }>(
     'select platform_api.finder_catalogue_active() as release',
   );
   const previous = row?.release ?? null;
-  await tx.query(ACTIVATE, [change.release, previous]);
-  if (!(await filesAreRight(tx, change.release, checked)))
-    throw new CatalogueFilesError(change.release);
-  if (previous !== change.release) {
+  await tx.query(ACTIVATE, [release, previous]);
+  const now = await contentNow(tx, release);
+  if (now !== content) throw new CatalogueChangedError(release);
+  if (!isRight(release, now, checked)) throw new CatalogueFilesError(release);
+  if (previous !== release) {
+    const before: Held | null =
+      previous === null ? null : { release: previous, content: await contentNow(tx, previous) };
+    const after: Held = { release, content };
     await noteFinderChange(tx, {
       kind: KIND,
       subject: SUBJECT,
-      before: inUse(previous),
-      after: inUse(change.release),
+      before,
+      after,
       reason: change.reason,
       by: change.by,
     });
@@ -146,17 +179,21 @@ export async function activateCatalogue(
 export const catalogueChange: FinderChangeKind = {
   permission: 'advertising.manage',
   async prepare({ before }) {
-    const back = releaseOf(before);
-    return back ? checkCatalogueFiles(back) : NOT_CHECKED;
+    const back = heldOf(before);
+    return back ? checkCatalogueFiles(back.release) : undefined;
   },
-  async undo(tx, { subject, before, after }, _by, prepared = NOT_CHECKED) {
-    const back = releaseOf(before);
-    const present = releaseOf(after);
+  async undo(tx, { subject, before, after }, _by, prepared) {
+    const back = heldOf(before);
+    const present = heldOf(after);
     if (subject !== SUBJECT || back === undefined || present === undefined) return 'not_undoable';
     try {
-      await tx.query(ACTIVATE, [back, present]);
+      await tx.query(ACTIVATE, [back?.release ?? null, present?.release ?? null]);
+      // Either of them may have been cleaned and imported again under its old name.
+      for (const held of [present, back])
+        if (held && (await contentNow(tx, held.release)) !== held.content) return 'changed_since';
       // Back to no release needs no file.
-      return back === null || (await filesAreRight(tx, back, prepared as CheckedFiles))
+      return back === null ||
+        isRight(back.release, back.content, prepared as CheckedFiles | undefined)
         ? 'undone'
         : 'not_undoable';
     } catch (error) {

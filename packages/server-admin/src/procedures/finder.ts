@@ -7,15 +7,21 @@
 // change (`FINDER_CHANGE_KINDS`), read from its row before anything is asked of the store.
 import type { FinderCatalogueRelease } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
+import { isPlaceId } from '@erp/server/finder/catalogue';
 import {
   activateCatalogue,
   addRemoval,
+  CatalogueChangedError,
   CatalogueFilesError,
   checkCatalogueFiles,
+  contentOf,
   FinderCursorError,
   finderChangeKind,
+  isPlaceInUse,
   listFinderChanges,
   listRemovals,
+  type PlacePosition,
+  RemovalCannotJoinError,
   RemovalExistsError,
   undoFinderChange,
 } from '../finder/index.ts';
@@ -97,6 +103,7 @@ export const finderCatalogueList = impl.finder.catalogue.list.handler(async () =
       release: r.release,
       source: r.source,
       state: r.state,
+      content: contentOf(r.release, r.countries),
       places: r.places === null ? null : Number(r.places),
       countries: countriesOf(r.countries),
       importedAt: r.imported_at?.toISOString() ?? null,
@@ -116,7 +123,7 @@ function refusalOf(error: unknown): string | null {
 
 export const finderCatalogueActivate = impl.finder.catalogue.activate.handler(
   async ({ input, errors, context }) => {
-    const { release } = input;
+    const { release, content } = input;
     const reason = input.reason.trim();
     refuse(errors, [
       ...(RELEASE.test(release) ? [] : [{ path: 'release', code: 'invalid_release' }]),
@@ -127,7 +134,7 @@ export const finderCatalogueActivate = impl.finder.catalogue.activate.handler(
       return await authDb('admin').transaction(async (tx) => {
         const { previous } = await activateCatalogue(
           tx,
-          { release, reason, by: context.staff.staffId },
+          { release, content, reason, by: context.staff.staffId },
           checked,
         );
         await context.audit.record(tx, { target: 'finder:catalogue', detail: { previous } });
@@ -136,6 +143,7 @@ export const finderCatalogueActivate = impl.finder.catalogue.activate.handler(
     } catch (error) {
       if (error instanceof CatalogueFilesError)
         refuse(errors, [{ path: 'release', code: 'files_changed' }]);
+      if (error instanceof CatalogueChangedError) throw conflict(errors, 'changed_since');
       switch (refusalOf(error)) {
         case 'CATALOGUE_NOT_FOUND':
           throw notFound(errors);
@@ -154,7 +162,11 @@ export const finderCatalogueActivate = impl.finder.catalogue.activate.handler(
 
 const lengthOf = (text: string): number => [...text].length;
 /** The bounds of `platform.finder_removals` (3902). */
-const MAX_LENGTH = { placeId: 200, source: 100, recordId: 500 } as const;
+const MAX_LENGTH = { source: 100, recordId: 500 } as const;
+
+/** An id of another form is in no release: it would be stored and hide nothing. */
+const placeIdIssues = (value: string | null): Issue[] =>
+  value === null || isPlaceId(value) ? [] : [{ path: 'placeId', code: 'invalid_id' }];
 
 /**
  * An id has no space in it, so that a name or an address typed here by mistake is refused and not
@@ -167,6 +179,15 @@ function idIssues(path: keyof typeof MAX_LENGTH, value: string | null): Issue[] 
   // A lone half of a character (Cs) could not be stored as it is.
   const wrong = path === 'source' ? /[\p{Cc}\p{Cf}\p{Cs}]/u : /[\s\p{Cc}\p{Cf}\p{Cs}]/u;
   return wrong.test(value) ? [{ path, code: 'invalid_id' }] : [];
+}
+
+/** The country becomes part of a key, and a square is found by the two others. */
+function positionIssues(position: PlacePosition | undefined): Issue[] {
+  if (!position) return [];
+  const { country, latitude, longitude } = position;
+  const right =
+    /^[A-Z]{2}$/.test(country) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+  return right ? [] : [{ path: 'position', code: 'invalid_position' }];
 }
 
 export const finderRemovalsList = impl.finder.removals.list.handler(async ({ input, errors }) => {
@@ -196,21 +217,28 @@ export const finderRemovalsAdd = impl.finder.removals.add.handler(
         : []),
       ...(source === null && recordId !== null ? [{ path: 'source', code: 'required' }] : []),
       ...(source !== null && recordId === null ? [{ path: 'recordId', code: 'required' }] : []),
-      ...idIssues('placeId', placeId),
+      ...placeIdIssues(placeId),
       ...idIssues('source', source),
       ...idIssues('recordId', recordId),
+      ...positionIssues(input.position),
       ...reasonIssues(reason),
     ]);
+    let added: { id: string; change: string };
     try {
-      return await authDb('admin').transaction(async (tx) => {
-        const added = await addRemoval(tx, { ...place, reason, by: context.staff.staffId });
-        await context.audit.record(tx, { target: `finder:removal:${added.id}` });
-        return added;
+      added = await authDb('admin').transaction(async (tx) => {
+        const done = await addRemoval(tx, { ...place, reason, by: context.staff.staffId });
+        await context.audit.record(tx, { target: `finder:removal:${done.id}` });
+        return done;
       });
     } catch (error) {
       if (error instanceof RemovalExistsError) throw conflict(errors, 'already_removed');
+      if (error instanceof RemovalCannotJoinError) throw conflict(errors, 'cannot_join');
       throw error;
     }
+    // After the commit: the place is hidden whatever the file store says, or does not say.
+    const inUse =
+      placeId === null || !input.position ? null : await isPlaceInUse(placeId, input.position);
+    return { ...added, inUse };
   },
 );
 

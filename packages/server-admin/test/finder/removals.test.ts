@@ -1,10 +1,17 @@
 // `finder.removals.list` and `finder.removals.add` (TLFCS21): who may call them, the row, the change and
 // the staff audit row together or not at all, the same place twice, taking it back and out again, and
 // that a place is gone for every reader from the commit on.
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { adminContract, contractToJson } from '@erp/api-contract-admin';
 import { authDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+// @ts-expect-error a tool in plain JavaScript, outside the types of this package
+import { writeInventedCatalogue } from '../../../../tools/finder/invented/catalogue.mjs';
 import { changesSomething, staffAudit } from '../../src/audit.ts';
 import { noteFinderChange, undoFinderChange } from '../../src/finder/index.ts';
 import { adminTestApp } from '../../src/testing.ts';
@@ -24,7 +31,8 @@ const ADD = 'finder.removals.add';
 const CHANGES = 'finder.changes.list';
 const UNDO = 'finder.changes.undo';
 const REASON = 'The owner asked for it';
-const PLACE = '08f1126d2a1b2c3d0385a1f1';
+const PLACE = '0b1f6e52-93c4-4f0e-8a5d-2f1c7be9a001';
+const OTHER = '0b1f6e52-93c4-4f0e-8a5d-2f1c7be9a002';
 
 interface Added {
   id: string;
@@ -160,10 +168,19 @@ describe('finder.removals.add', () => {
       for (const input of [
         { placeId: PLACE },
         { source: 'meta', recordId: '1' },
-        { placeId: 'another', source: 'meta', recordId: '1' },
+        { placeId: PLACE, source: 'meta', recordId: '1' },
       ]) {
         expect(await late.call(ADD, { ...input, reason: REASON })).toMatchObject(
           conflict('already_removed'),
+        );
+      }
+      // The other place is still seen by every tenant: "already removed" would not be true.
+      for (const input of [
+        { placeId: OTHER, source: 'meta', recordId: '1' },
+        { placeId: PLACE, source: 'meta', recordId: '2' },
+      ]) {
+        expect(await late.call(ADD, { ...input, reason: REASON })).toMatchObject(
+          conflict('cannot_join'),
         );
       }
       expect(await s.image()).toBe(before);
@@ -194,6 +211,11 @@ describe('finder.removals.add', () => {
         [{ placeId: PLACE, source: 'meta' }, invalid('recordId', 'required')],
         [{ recordId: '1' }, invalid('source', 'required')],
         [{ placeId: 'Kalles Bar' }, invalid('placeId', 'invalid_id')],
+        [{ placeId: PLACE.toUpperCase() }, invalid('placeId', 'invalid_id')],
+        [{ placeId: PLACE.replaceAll('-', '') }, invalid('placeId', 'invalid_id')],
+        [{ placeId: PLACE.slice(1) }, invalid('placeId', 'invalid_id')],
+        [{ placeId: `${PLACE}0` }, invalid('placeId', 'invalid_id')],
+        [{ placeId: `{${PLACE}}` }, invalid('placeId', 'invalid_id')],
         [{ placeId: 'a\u0000b' }, invalid('placeId', 'invalid_id')],
         [{ placeId: 'a\ud800b' }, invalid('placeId', 'invalid_id')],
         // Copied along with the id and seen by nobody: it would be stored and hide nothing.
@@ -202,9 +224,18 @@ describe('finder.removals.add', () => {
         [{ source: 'meta', recordId: '\u20601' }, invalid('recordId', 'invalid_id')],
         [{ source: 'me\nta', recordId: '1' }, invalid('source', 'invalid_id')],
         [{ source: 'meta', recordId: 'Storgatan 1' }, invalid('recordId', 'invalid_id')],
-        [{ placeId: 'x'.repeat(201) }, invalid('placeId', 'too_long')],
+        [{ placeId: 'x'.repeat(201) }, invalid('placeId', 'invalid_id')],
         [{ source: 'x'.repeat(101), recordId: '1' }, invalid('source', 'too_long')],
         [{ source: 'meta', recordId: 'x'.repeat(501) }, invalid('recordId', 'too_long')],
+        ...[
+          { country: 'se', latitude: 59, longitude: 18 },
+          { country: '../', latitude: 59, longitude: 18 },
+          { country: 'SE', latitude: 90.1, longitude: 18 },
+          { country: 'SE', latitude: 59, longitude: -180.1 },
+        ].map((position): [object, object] => [
+          { placeId: PLACE, position },
+          invalid('position', 'invalid_position'),
+        ]),
         [{ placeId: PLACE, reason: ' ' }, invalid('reason', 'required')],
         [{ placeId: PLACE, reason: ' ab ' }, invalid('reason', 'too_short')],
         [{ placeId: PLACE, reason: 'x'.repeat(501) }, invalid('reason', 'too_long')],
@@ -220,11 +251,84 @@ describe('finder.removals.add', () => {
       // The longest of each, in characters of two units.
       const long = (n: number) => '\u{1F30D}'.repeat(n);
       await add(owner, {
-        placeId: long(200),
+        placeId: PLACE,
         source: long(100),
         recordId: long(500),
         reason: long(500),
       });
+    });
+  });
+
+  it.each([
+    ['by its record', { source: 'meta', recordId: '1001' }],
+    ['by its place id', { placeId: PLACE }],
+  ])(
+    'a business on the list %s alone is completed: the place is gone, with a change and an audit row; undone, the row is as it was',
+    async (_what, first) => {
+      await scene([], async (s) => {
+        const whole = { placeId: PLACE, source: 'meta', recordId: '1001' };
+        const rows = async () =>
+          (await s.c.query('select to_jsonb(r) as row from platform.finder_removals r')).map(
+            ({ row }) => row,
+          );
+        const owner = person('owner');
+        const put = await add(owner, first);
+        const before = await rows();
+        const late = person('owner');
+        const joined = await answer<Added>(late, ADD, { ...whole, reason: 'Now with its id' });
+        expect(joined.id).toBe(put.id);
+        expect(await isOut()).toBe(true);
+        expect(await rows()).toEqual([
+          { ...(before[0] as object), place_id: PLACE, source: 'meta', record_id: '1001' },
+        ]);
+        const none = { placeId: null, source: null, recordId: null };
+        const was = { id: put.id, ...none, ...first, reason: REASON };
+        const is = { id: put.id, ...whole, reason: REASON };
+        expect((await s.changes()).at(-1)).toMatchObject({
+          id: joined.change,
+          subject: put.id,
+          before: was,
+          after: is,
+          reason: 'Now with its id',
+          by: late.staffId,
+        });
+        expect(await late.audit()).toMatchObject([
+          { action: ADD, target: `finder:removal:${put.id}` },
+        ]);
+
+        // The list names the change that can be undone: the completion, then the first one.
+        const listed = async () => (await answer<Listed>(owner, LIST, {})).removals[0]?.change;
+        expect(await listed()).toBe(joined.change);
+        const take = (id: string) => owner.call(UNDO, { id, reason: 'A mistake' });
+        // The first change left another value than the one there is now.
+        expect(await take(put.change)).toMatchObject(conflict('changed_since'));
+        const back = await take(joined.change);
+        expect(back.status).toBe(200);
+        expect(await rows()).toEqual(before);
+        expect(await isOut()).toBe('placeId' in first);
+        expect(await listed()).toBe(put.change);
+        // The undo of the undo completes it again, and undone once more all of it can go.
+        const again = await take((back.data as { id: string }).id);
+        expect(again.status).toBe(200);
+        expect(await isOut()).toBe(true);
+        expect(await listed()).toBe((again.data as { id: string }).id);
+        expect((await take((again.data as { id: string }).id)).status).toBe(200);
+        expect(await listed()).toBe(put.change);
+        expect((await take(put.change)).status).toBe(200);
+        expect(await rows()).toEqual([]);
+      });
+    },
+  );
+
+  it('place id and record in two rows: cannot_join, and nothing is written', async () => {
+    await scene([], async (s) => {
+      const owner = person('owner');
+      await add(owner, { placeId: PLACE });
+      await add(owner, { source: 'meta', recordId: '1' });
+      const before = await s.image();
+      const input = { placeId: PLACE, source: 'meta', recordId: '1', reason: REASON };
+      expect(await owner.call(ADD, input)).toMatchObject(conflict('cannot_join'));
+      expect(await s.image()).toBe(before);
     });
   });
 
@@ -242,6 +346,59 @@ describe('finder.removals.add', () => {
       expect((await app.call(ADD, { placeId: PLACE, reason: REASON })).status).toBe(500);
       expect(await s.image()).toBe(before);
     });
+  });
+});
+
+describe('inUse: whether the release in use has the place', () => {
+  it('true and false with its position, null without one or when nobody can look; the position is not kept', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'erp-finder-in-use-'));
+    vi.stubEnv('FILES_DIR', dir);
+    try {
+      const { release } = writeInventedCatalogue(dir, { places: 300 });
+      const folder = join(dir, 'p/finder/places', release, 'SE');
+      const countries = {
+        SE: {
+          places: 0,
+          index: createHash('sha256')
+            .update(readFileSync(join(folder, 'index.json.gz')))
+            .digest('hex'),
+        },
+      };
+      const square = readdirSync(folder).find((name) => /^\d/.test(name)) as string;
+      const file = JSON.parse(gunzipSync(readFileSync(join(folder, square))).toString('utf8'));
+      const [place, second] = file.places as { id: string; lat: number; lng: number }[];
+      if (!place || !second) throw new Error('two places are needed');
+      const position = { country: 'SE', latitude: place.lat, longitude: place.lng };
+      await scene([{ release, state: 'active', countries }], async (s) => {
+        const owner = person('owner');
+        const inUse = async (input: object) =>
+          (await answer<{ inUse: unknown }>(owner, ADD, { reason: REASON, ...input })).inUse;
+        expect(await inUse({ placeId: place.id, position })).toBe(true);
+        // An id nobody has; it is on the list all the same.
+        expect(await inUse({ placeId: OTHER, position })).toBe(false);
+        expect(await isOut(OTHER)).toBe(true);
+        expect(await inUse({ placeId: second.id })).toBe(null);
+        expect(await inUse({ source: 'meta', recordId: '1', position })).toBe(null);
+        const id = (n: number) => `${OTHER.slice(0, -1)}${n}`;
+        // Not in the release; the file of the square is gone; no release.
+        expect(await inUse({ placeId: id(3), position: { ...position, country: 'FI' } })).toBe(
+          null,
+        );
+        await s.c.query(`update platform.finder_catalogues set state = 'old'`);
+        expect(await inUse({ placeId: id(4), position })).toBe(null);
+        await s.c.query(
+          `update platform.finder_catalogues set state = 'active', countries = '{"SE": {}}'`,
+        );
+        expect(await inUse({ placeId: id(5), position })).toBe(null);
+        const kept = JSON.stringify([await owner.audit(), await s.image()]);
+        expect(kept).toContain(place.id);
+        expect(kept).not.toContain(String(place.lat));
+        expect(kept).not.toContain('latitude');
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

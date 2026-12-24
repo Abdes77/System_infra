@@ -61,8 +61,28 @@ async function add(c: SqlRunner, over: Partial<Row>): Promise<string> {
   );
   return row.id ?? '';
 }
-const takeBack = async (c: SqlRunner, id: string): Promise<unknown> =>
-  (await c.query('select platform_api.finder_removal_take_back($1::uuid) as v', [id]))[0]?.v;
+type Ids = Pick<Row, 'placeId' | 'source' | 'recordId'>;
+const ids = (over: Partial<Ids>): Ids => ({
+  placeId: null,
+  source: null,
+  recordId: null,
+  ...over,
+});
+/** The row of `id` from `present` back to `before`; null: off the list. */
+const takeBack = async (
+  c: SqlRunner,
+  id: string,
+  present: Partial<Ids>,
+  before: Partial<Ids> | null = null,
+): Promise<unknown> =>
+  (
+    await c.query(
+      'select platform_api.finder_removal_take_back($1::uuid, $2::jsonb, $3::jsonb) as v',
+      [id, JSON.stringify(ids(present)), before && JSON.stringify(ids(before))],
+    )
+  )[0]?.v;
+const all = (c: SqlRunner) =>
+  c.query('select to_jsonb(r) as row from platform.finder_removals r order by id');
 const removed = async (c: SqlRunner, ids: (string | null)[] | null): Promise<unknown> => {
   const [row] = await c.query('select platform_api.finder_removed($1::text[]) as v', [ids]);
   return row?.v;
@@ -108,26 +128,87 @@ describe('platform.finder_removals', () => {
     });
   });
 
-  it('a place and a record are listed once, in any combination: REMOVAL_EXISTS, and nothing is written', async () => {
+  it('a place and a record are listed once, in any combination: a refusal, and nothing is written', async () => {
     await rolledBack('admin', async (c) => {
       const id = await add(c, { placeId: 'p1', source: 'meta', recordId: '1' });
-      const count = async () =>
-        (await c.query('select count(*)::int as n from platform.finder_removals'))[0]?.n;
-      const before = await count();
+      const before = await all(c);
       for (const over of [
         { placeId: 'p1' },
         { source: 'meta', recordId: '1' },
-        { placeId: 'p2', source: 'meta', recordId: '1' },
-        { placeId: 'p1', source: 'meta', recordId: '2' },
+        { placeId: 'p1', source: 'meta', recordId: '1' },
         { id, placeId: 'p9' },
       ]) {
         expect(await attempt(c, () => add(c, over)), JSON.stringify(over)).toBe('REMOVAL_EXISTS');
       }
-      expect(await count()).toBe(before);
+      // Half of it is on the list and half is not: "exists" would not be true.
+      for (const over of [
+        { placeId: 'p2', source: 'meta', recordId: '1' },
+        { placeId: 'p1', source: 'meta', recordId: '2' },
+        { placeId: 'p1', source: 'Foursquare', recordId: '1' },
+      ]) {
+        expect(await attempt(c, () => add(c, over)), JSON.stringify(over)).toBe(
+          'REMOVAL_CANNOT_JOIN',
+        );
+      }
+      expect(await all(c)).toEqual(before);
       // The same id in another dataset is another record.
       expect(await attempt(c, () => add(c, { source: 'Foursquare', recordId: '1' }))).toBe(
         'accepted',
       );
+    });
+  });
+
+  it.each([
+    ['by its record', { source: 'meta', recordId: '1' }],
+    ['by its place id', { placeId: 'p1' }],
+  ])(
+    'a row %s alone is completed by a later add of all three, which answers the row as it was',
+    async (_what, first) => {
+      await rolledBack('admin', async (c) => {
+        const whole = { placeId: 'p1', source: 'meta', recordId: '1' };
+        const id = await add(c, first);
+        const [row] = await all(c);
+        const [answer] = await c.query(
+          `select platform_api.finder_removal_add($1::uuid, 'p1', 'meta', '1', 'Another reason',
+           $2::uuid) as v`,
+          [newId(), newId()],
+        );
+        expect(answer?.v).toEqual({ id, ...ids(first), reason: 'Asked by the owner' });
+        const joined = {
+          ...(row?.row as object),
+          place_id: 'p1',
+          source: 'meta',
+          record_id: '1',
+        };
+        // Its reason, staff member and time stay.
+        expect(await all(c)).toEqual([{ row: joined }]);
+        expect(await removed(c, ['p1'])).toEqual(['p1']);
+        expect(await attempt(c, () => add(c, whole))).toBe('REMOVAL_EXISTS');
+
+        // Back to what it was, once, and only from what it is.
+        expect(await takeBack(c, id, first, null)).toBe(false);
+        expect(await takeBack(c, id, whole, first)).toBe(true);
+        expect(await all(c)).toEqual([row]);
+        expect(await takeBack(c, id, whole, first)).toBe(false);
+        // And forward again, unless another row has the id by now.
+        expect(await takeBack(c, id, first, whole)).toBe(true);
+        expect(await takeBack(c, id, whole, first)).toBe(true);
+        const other = first.placeId ? { source: 'meta', recordId: '1' } : { placeId: 'p1' };
+        await add(c, other);
+        expect(await takeBack(c, id, first, whole)).toBe(false);
+      });
+    },
+  );
+
+  it('place id and record in two rows: REMOVAL_CANNOT_JOIN, and both rows stay', async () => {
+    await rolledBack('admin', async (c) => {
+      await add(c, { placeId: 'p1' });
+      await add(c, { source: 'meta', recordId: '1' });
+      const before = await all(c);
+      expect(await attempt(c, () => add(c, { placeId: 'p1', source: 'meta', recordId: '1' }))).toBe(
+        'REMOVAL_CANNOT_JOIN',
+      );
+      expect(await all(c)).toEqual(before);
     });
   });
 
@@ -136,7 +217,7 @@ describe('platform.finder_removals', () => {
       await add(first, { placeId: 'race-of-two' });
       await rolledBack('admin', async (second) => {
         await second.query(`set local lock_timeout = '200ms'`);
-        // It waits at the unique index; it never writes a second row.
+        // It waits for the lock of the table; it never writes a second row.
         expect(await code(add(second, { placeId: 'race-of-two' }))).toBe('55P03');
       });
     });
@@ -146,9 +227,10 @@ describe('platform.finder_removals', () => {
     await rolledBack('admin', async (c) => {
       const id = await add(c, { placeId: 'p1' });
       expect(await removed(c, ['p1'])).toEqual(['p1']);
-      expect(await takeBack(c, id)).toBe(true);
+      expect(await takeBack(c, id, { placeId: 'p2' })).toBe(false);
+      expect(await takeBack(c, id, { placeId: 'p1' })).toBe(true);
       expect(await removed(c, ['p1'])).toEqual([]);
-      expect(await takeBack(c, id)).toBe(false);
+      expect(await takeBack(c, id, { placeId: 'p1' })).toBe(false);
       expect(await attempt(c, () => add(c, { id, placeId: 'p1' }))).toBe('accepted');
     });
   });
@@ -177,7 +259,7 @@ describe('platform.finder_removals', () => {
       expect(await run('client', statement), statement).toBe('42501');
     }
     expect(await code(rolledBack('client', (c) => add(c, { placeId: 'x' })))).toBe('42501');
-    expect(await code(rolledBack('client', (c) => takeBack(c, newId())))).toBe('42501');
+    expect(await code(rolledBack('client', (c) => takeBack(c, newId(), {})))).toBe('42501');
   });
 });
 

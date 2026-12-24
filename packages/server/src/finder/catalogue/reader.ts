@@ -11,6 +11,7 @@ import {
   cutPrefix,
   placesIn,
   placesInSquares,
+  squaresAt,
   type WantedCategories,
 } from './area.ts';
 import { withChildren } from './categories.ts';
@@ -21,6 +22,7 @@ import {
   indexFile,
   type ReleaseInUse,
   type SharedStore,
+  squareFile,
 } from './files.ts';
 import { type CatalogueReader, compareText, type FinderPlace, foldText } from './format.ts';
 import { pageOf } from './page.ts';
@@ -45,6 +47,16 @@ export interface PlaceDescription {
 
 export interface PlaceDescriber {
   describePlace(place: FinderPlace): Promise<PlaceDescription>;
+}
+
+export interface PlaceFinder {
+  /**
+   * Whether the release in use has the place of this id at this position; also one that staff took out.
+   * The files are not found by id, so the position must be the one the catalogue has (a metre is let
+   * go): `false` says nothing of a place of that id elsewhere. Reads the index of the country and the
+   * square there; errors as those of `page`.
+   */
+  holdsPlace(place: { id: string; country: string; lat: number; lng: number }): Promise<boolean>;
 }
 
 export interface CatalogueReaderOptions {
@@ -180,7 +192,7 @@ export function createCatalogueReader({
   store,
   inUse = () => platformApi().finder_catalogue_in_use(),
   removed = (ids) => platformApi().finder_removed(ids),
-}: CatalogueReaderOptions = {}): CatalogueReader & PlaceDescriber {
+}: CatalogueReaderOptions = {}): CatalogueReader & PlaceDescriber & PlaceFinder {
   const files = createCatalogueFiles(() => (store === undefined ? objectStore() : store));
 
   /** Asked once per call, so that one answer never comes from two releases. */
@@ -225,13 +237,22 @@ export function createCatalogueReader({
       const places = await countCountry(files, release, place.country, [place], null);
       return { known: parts.length > 0, sameName, places };
     },
+
+    async holdsPlace({ id, country, lat, lng }) {
+      const index = await files.readFile(indexFile(await releaseInUse(), country));
+      for (const position of squaresAt(index, { lat, lng })) {
+        const { places } = await files.readFile(squareFile(index, position));
+        if (places.some((place) => place.id === id)) return true;
+      }
+      return false;
+    },
   };
 }
 
-let shared: (CatalogueReader & PlaceDescriber) | undefined;
+let shared: ReturnType<typeof createCatalogueReader> | undefined;
 
 /** The one reader of this process. */
-export function catalogueReader(): CatalogueReader & PlaceDescriber {
+export function catalogueReader(): ReturnType<typeof createCatalogueReader> {
   shared ??= createCatalogueReader();
   return shared;
 }

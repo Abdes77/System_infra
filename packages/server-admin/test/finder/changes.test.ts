@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { holdFinderCatalogue } from '../../../db/test/finder-catalogue.ts';
 import {
   activateCatalogue,
+  contentOf,
   FINDER_CHANGE_KINDS,
   FinderCursorError,
   finderChangeKind,
@@ -26,6 +27,9 @@ import {
 const A = '2026-08-19.0';
 const B = '2026-09-17.0';
 const C = '2026-10-21.0';
+
+/** The release and its `content`: the rows of this file name no country. */
+const held = (release: string) => ({ release, content: contentOf(release, {}) });
 
 const STAFF = newId();
 const OTHER_STAFF = newId();
@@ -84,7 +88,7 @@ async function scene(given: Record<string, State>, fn: (s: Scene) => Promise<voi
         async switchTo(release) {
           const before = (await rows()).length;
           await authDb('admin').transaction((tx) =>
-            activateCatalogue(tx, { release, reason: `Use ${release}`, by: STAFF }),
+            activateCatalogue(tx, { ...held(release), reason: `Use ${release}`, by: STAFF }),
           );
           const after = await rows();
           return after.length > before ? String(after.at(-1)?.id) : null;
@@ -158,21 +162,21 @@ describe('activateCatalogue: a switch and its row', () => {
   it('notes what was in use before and after, with reason and person', async () => {
     await scene({ [A]: 'ready', [B]: 'ready' }, async (s) => {
       const first = await authDb('admin').transaction((tx) =>
-        activateCatalogue(tx, { release: A, reason: 'The first release', by: STAFF }),
+        activateCatalogue(tx, { ...held(A), reason: 'The first release', by: STAFF }),
       );
       expect(first).toEqual({ previous: null });
       const second = await authDb('admin').transaction((tx) =>
-        activateCatalogue(tx, { release: B, reason: 'The new month', by: OTHER_STAFF }),
+        activateCatalogue(tx, { ...held(B), reason: 'The new month', by: OTHER_STAFF }),
       );
       expect(second).toEqual({ previous: A });
       expect(await s.active()).toBe(B);
       const row = { id: expect.any(String), kind: 'catalogue', subject: 'places', undo_of: null };
       expect(await s.rows()).toEqual([
-        { ...row, before: null, after: { release: A }, reason: 'The first release', by: STAFF },
+        { ...row, before: null, after: held(A), reason: 'The first release', by: STAFF },
         {
           ...row,
-          before: { release: A },
-          after: { release: B },
+          before: held(A),
+          after: held(B),
           reason: 'The new month',
           by: OTHER_STAFF,
         },
@@ -184,7 +188,7 @@ describe('activateCatalogue: a switch and its row', () => {
     await scene({ [A]: 'active' }, async (s) => {
       const before = await s.image();
       const answer = await authDb('admin').transaction((tx) =>
-        activateCatalogue(tx, { release: A, reason: 'Again', by: STAFF }),
+        activateCatalogue(tx, { ...held(A), reason: 'Again', by: STAFF }),
       );
       expect(answer).toEqual({ previous: A });
       expect(await s.image()).toBe(before);
@@ -195,7 +199,7 @@ describe('activateCatalogue: a switch and its row', () => {
     await scene({ [A]: 'active', [B]: 'ready' }, async (s) => {
       const before = await s.image();
       const failing = authDb('admin').transaction(async (tx) => {
-        await activateCatalogue(tx, { release: B, reason: 'The new month', by: STAFF });
+        await activateCatalogue(tx, { ...held(B), reason: 'The new month', by: STAFF });
         // Both are there inside the transaction.
         const [seen] = await tx.query(
           `select platform_api.finder_catalogue_active() as release,
@@ -209,7 +213,7 @@ describe('activateCatalogue: a switch and its row', () => {
 
       for (const reason of ['', 'x'.repeat(501)]) {
         const refused = authDb('admin').transaction((tx) =>
-          activateCatalogue(tx, { release: B, reason, by: STAFF }),
+          activateCatalogue(tx, { ...held(B), reason, by: STAFF }),
         );
         expect(await refusal(refused), `${reason.length} characters`).toBe('23514');
         expect(await s.image()).toBe(before);
@@ -263,8 +267,8 @@ describe('undoFinderChange', () => {
         id,
         kind: 'catalogue',
         subject: 'places',
-        before: { release: B },
-        after: { release: A },
+        before: held(B),
+        after: held(A),
         reason: 'Too few places in it',
         by: OTHER_STAFF,
         undo_of: change,
@@ -282,14 +286,14 @@ describe('undoFinderChange', () => {
       const [, second, third] = await s.rows();
       expect(second).toMatchObject({
         id: undo,
-        before: { release: A },
+        before: held(A),
         after: null,
         undo_of: change,
       });
       expect(third).toMatchObject({
         id: again,
         before: null,
-        after: { release: A },
+        after: held(A),
         undo_of: undo,
       });
       expect(await s.rows()).toHaveLength(3);
@@ -335,7 +339,7 @@ describe('undoFinderChange', () => {
 
   it('not_undoable: a kind nobody knows, and a catalogue row that does not name a release', async () => {
     await scene({ [A]: 'old', [B]: 'active' }, async (s) => {
-      const change = { before: { release: A }, after: { release: B }, reason: 'x', by: STAFF };
+      const change = { before: held(A), after: held(B), reason: 'x', by: STAFF };
       const ids: [string, string][] = [];
       for (const over of [
         { kind: 'nobody_knows', subject: 'places' },
@@ -346,7 +350,7 @@ describe('undoFinderChange', () => {
         { kind: 'catalogue', subject: 'places', before: { release: 1 } },
         { kind: 'catalogue', subject: 'places', after: {} },
         // A release that was never there.
-        { kind: 'catalogue', subject: 'places', before: { release: '2000-01-01.0' } },
+        { kind: 'catalogue', subject: 'places', before: held('2000-01-01.0') },
       ]) {
         const id = await noteFinderChange(authDb('admin'), { ...change, ...over });
         ids.push([id, JSON.stringify(over)]);
@@ -509,7 +513,7 @@ describe('several at once', () => {
         const change = idOf(await s.switchTo(B));
         const g = gate();
         const open = authDb('admin').transaction(async (tx) => {
-          await activateCatalogue(tx, { release: C, reason: 'The new month', by: STAFF });
+          await activateCatalogue(tx, { ...held(C), reason: 'The new month', by: STAFF });
           await g.hold(tx);
           if (!commits) throw new Error('given up');
         });
@@ -545,7 +549,7 @@ describe('several at once', () => {
           const holder = await g.reached;
           await own.query('begin');
           switched = refusal(
-            activateCatalogue(own, { release: C, reason: 'The new month', by: STAFF }),
+            activateCatalogue(own, { ...held(C), reason: 'The new month', by: STAFF }),
           );
           await waitsBehind(s.c, holder, Number(me?.pid));
         } finally {
@@ -655,8 +659,8 @@ describe('listFinderChanges', () => {
         {
           ...catalogue,
           id: undo,
-          before: { release: B },
-          after: { release: A },
+          before: held(B),
+          after: held(A),
           reason: 'Too few places in it',
           by: OTHER_STAFF,
           undoOf: change,
@@ -665,8 +669,8 @@ describe('listFinderChanges', () => {
         {
           ...catalogue,
           id: change,
-          before: { release: A },
-          after: { release: B },
+          before: held(A),
+          after: held(B),
           reason: `Use ${B}`,
           by: STAFF,
           undoOf: null,

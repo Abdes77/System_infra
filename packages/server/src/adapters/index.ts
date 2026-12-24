@@ -56,6 +56,7 @@ export {
   type StoreFileInput,
   storeFile,
 } from './files.ts';
+export { FINDER_CANARY_KEY, finderCanaryMissing } from './finder-canary.ts';
 export {
   FX_DEFAULT_ECB_URL,
   FX_DEFAULT_MAX_BYTES,

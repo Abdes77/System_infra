@@ -3,11 +3,7 @@
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  type DeleteObjectsCommand,
-  GetObjectCommand,
-  ListObjectsV2Command,
-} from '@aws-sdk/client-s3';
+import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { connect } from '../../../packages/db/src/migrate.ts';
 import {
@@ -230,6 +226,14 @@ describe('a clean-up that loses the lock between two lots of the bucket', () => 
     let lots = 0;
     const client = {
       async send(command: unknown) {
+        // The questions about the key, refused as to one that is limited to the catalogue.
+        const { Key, Prefix } = (command as { input: { Key?: string; Prefix?: string } }).input;
+        const isLot = command instanceof DeleteObjectsCommand;
+        if (!isLot && !(Key ?? Prefix ?? '').startsWith('p/finder/'))
+          throw Object.assign(new Error('no'), {
+            name: 'AccessDenied',
+            $metadata: { httpStatusCode: 403 },
+          });
         if (command instanceof ListObjectsV2Command)
           return { Contents: [...files].map((Key) => ({ Key })) };
         // The marker of this database, which is in the folder.

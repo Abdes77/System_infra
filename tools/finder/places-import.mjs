@@ -69,6 +69,14 @@ const OWNERS_ADDRESS = 'MIGRATOR_PLATFORM_DATABASE_URL';
 const IMPORT_ROLE = 'erp_finder_import';
 
 const LOCKED = 'the release is in use, or was and may be again; it is not imported anew';
+/** What `finder_catalogue_put` (migration 3902) refuses by name, in words. */
+const REFUSED = {
+  CATALOGUE_LOCKED: LOCKED,
+  CATALOGUE_TOO_LARGE:
+    'what the import notes of the release is larger than the database takes (CATALOGUE_TOO_LARGE)',
+  TOO_MANY_CATALOGUES:
+    'the database holds as many releases as it takes, and this one is new (TOO_MANY_CATALOGUES)',
+};
 
 const refuse = (what) => {
   throw new Error(what);
@@ -133,7 +141,7 @@ const cleanLine = (text) => cleanName(text, LINE_LENGTH);
 /** Why something failed, in one line that names no address. */
 function reasonOf(error) {
   const message = String(error?.message ?? 'unknown error').split('\n')[0];
-  if (message === 'CATALOGUE_LOCKED') return LOCKED;
+  if (Object.hasOwn(REFUSED, message)) return REFUSED[message];
   // P0001: raised by name in our own functions.
   if (error?.code === 'P0001' && /^[A-Z_]+$/.test(message)) return message;
   const code = error?.code ?? error?.cause?.code;
@@ -249,19 +257,27 @@ function failedReport({ release, countries, finished, why }) {
 
 // ---------- what is done ----------
 
-/** Whether the server is on this machine. The driver takes `?host=` before the host of the address. */
-function isLocal(platformUrl, name) {
+const OF_THIS_MACHINE = /^(localhost\.?|127\.[\d.]+|0\.0\.0\.0|::1|::|::ffff:127\.[\d.]+|\/.*)$/i;
+
+/**
+ * Of the servers the driver would try, whether one is on this machine and whether one is elsewhere. The
+ * driver itself is asked, which opens nothing before the first statement: a host comes from `?host=`,
+ * else from the address, else from `PGHOST` of the process, each may name several, and a path is a socket.
+ */
+async function serversOf(platformUrl, name) {
   if (!URL.canParse(platformUrl)) refuse(`${name} is not a valid address`);
-  const { hostname, searchParams } = new URL(platformUrl);
-  const host = searchParams.get('host') || hostname;
-  return /^(|localhost|127\.[\d.]+|0\.0\.0\.0|\[?::1\]?|\/.*)$/i.test(host);
+  const sql = openAt(connect, platformUrl, name);
+  const hosts = [sql.options.host].flat();
+  await sql.end({ timeout: 0 });
+  const isHere = (host) => OF_THIS_MACHINE.test(host);
+  return { here: hosts.some(isHere), elsewhere: !hosts.every(isHere) };
 }
 
 /**
  * The address of the database, the variable it is from, and the store that belongs to it; `store` is
  * null for a dry run. The owner's address is only looked at for a database of this machine.
  */
-function settings({ target, dryRun }, env, { client, store }) {
+async function settings({ target, dryRun }, env, { client, store }) {
   const read = (name) => (env[name] ?? '').trim();
   const bucket = read('FINDER_S3_BUCKET') !== '';
   const production = ['NODE_ENV', 'APP_ENV'].some(
@@ -279,36 +295,73 @@ function settings({ target, dryRun }, env, { client, store }) {
   if (own === '' && (bucket || production)) refuse(missing);
   const name = own === '' ? OWNERS_ADDRESS : ADDRESS;
   const platformUrl = own || loadDbEnv('migrator', commandEnv(target, env)).platformUrl;
-  const local = isLocal(platformUrl, name);
+  const { here, elsewhere } = await serversOf(platformUrl, name);
   // The same when the address itself is of this machine. Only a test's stand-in may be beside it.
-  if (bucket && local && !client)
+  if (bucket && here && !client)
     refuse(
       `FINDER_S3_BUCKET is set, but ${name} is an address of this machine: ` +
         'set the one of the hosted database, or unset the bucket',
     );
   // And the other way round: a hosted database would call files ready that lie on this machine.
-  if (!dryRun && !bucket && !local)
+  if (!dryRun && !bucket && elsewhere)
     refuse('FINDER_S3_BUCKET is missing, and the database is not a local one');
-  if (own === '' && !local) refuse(missing);
+  if (own === '' && elsewhere) refuse(missing);
   return { platformUrl, name, store: dryRun ? null : (store ?? openFinderStore(env, { client })) };
 }
 
-/** The connection; not that of a pooler, and with `ADDRESS` only of the role that is meant. */
-async function signIn({ platformUrl, name }, open) {
-  let sql;
+function openAt(open, platformUrl, name) {
   try {
-    sql = open(platformUrl);
+    return open(platformUrl);
   } catch (error) {
     if (error instanceof PoolerUrlError)
       refuse(`${name} is the address of a pooler; the direct one is needed`);
     throw error;
   }
+}
+
+/** Who signed in, and what of it the import must not have. A role without its line has every power. */
+const WHO = `
+  select session_user::text as name,
+         array_remove(array[
+           case when r.rolsuper then 'it is a superuser' end,
+           case when r.rolbypassrls then 'it has BYPASSRLS' end,
+           case when r.rolcreaterole then 'it has CREATEROLE' end,
+           case when r.rolcreatedb then 'it has CREATEDB' end,
+           case when r.rolreplication then 'it has REPLICATION' end,
+           case when exists (select from pg_auth_members m where m.member = r.oid)
+                then 'it is a member of another role' end,
+           case when exists (
+                  select from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                   where n.nspname = 'platform' and c.relname = 'tenants'
+                     and has_any_column_privilege(r.oid, c.oid, 'select'))
+                then 'it may read the list of tenants' end
+         ], null) as powers
+    from pg_roles r
+   where r.rolname = session_user`;
+
+/**
+ * Throws unless the connection is that of the role of the import, with no power it must not have.
+ * @param {import('postgres').Sql} sql
+ * @param {string} [role] another one only in a test
+ */
+export async function checkRole(sql, role = IMPORT_ROLE) {
+  const [who] = await sql.unsafe(WHO);
+  // The owner's address put there by mistake would work, with all its rights.
+  if (who?.name !== role)
+    refuse(`${ADDRESS} signs in as another role than ${IMPORT_ROLE}; nothing was done`);
+  if (who.powers.length > 0)
+    refuse(
+      `${ADDRESS} signs in as ${IMPORT_ROLE}, but that can do more than import: ` +
+        `${who.powers.join(', ')}; nothing was done`,
+    );
+}
+
+/** The connection; not that of a pooler, and with `ADDRESS` only of the role that is meant. */
+async function signIn({ platformUrl, name }, open) {
+  const sql = openAt(open, platformUrl, name);
   if (name !== ADDRESS) return sql;
   try {
-    const [who] = await sql.unsafe('select session_user::text as name');
-    // The owner's address put there by mistake would work, with all its rights.
-    if (who?.name !== IMPORT_ROLE)
-      refuse(`${name} signs in as another role than ${IMPORT_ROLE}; nothing was done`);
+    await checkRole(sql);
     return sql;
   } catch (error) {
     await sql.end({ timeout: 5 });
@@ -371,8 +424,6 @@ async function importOnce({ wanted, sql, store, log, error, seams }) {
     return 0;
   }
 
-  await store.proveLimits();
-
   /** Prints the report and writes the file that is wanted; false when that failed. */
   const tell = (report) => {
     log(report);
@@ -416,7 +467,6 @@ async function importOnce({ wanted, sql, store, log, error, seams }) {
 
 async function clean({ dryRun, sql, store, log }) {
   if (!dryRun) {
-    await store.proveLimits();
     const cleaned = await cleanReleases({ sql, store, log });
     if (cleaned.length === 0) log('no release to remove');
     return 0;
@@ -460,7 +510,7 @@ export async function placesImport({
   }
   let sql;
   try {
-    const { store, ...address } = settings(wanted, env, seams);
+    const { store, ...address } = await settings(wanted, env, seams);
     sql = await signIn(address, seams.connect ?? connect);
     return wanted.clean
       ? await clean({ dryRun: wanted.dryRun, sql, store, log })

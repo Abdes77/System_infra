@@ -1,7 +1,9 @@
 # The finder's catalogue of businesses (part 39): the monthly import of Overture Maps, theme
 # "places", into the file bucket. It runs by itself after the publisher's monthly release and by
 # hand. Until the four secrets of the first step are set (docs/HUMAN_TODO.md, 39.TLFC-1) that step
-# names what is missing and nothing else runs. The workflow only imports and cleans: putting a
+# names what is missing and nothing else runs. They are secrets of the ENVIRONMENT `finder-import`, which
+# only the branch main may use, never of the repository: those are given to a workflow of any branch, and
+# a branch can change this file, its `if:` too. The workflow only imports and cleans: putting a
 # release into use is left to staff. It holds no address of the database's owner: the one it has signs
 # in as erp_finder_import, which may note a release and nothing else, and the command refuses any other;
 # it also refuses a key of the bucket that reaches a tenant's file (docs/RUNBOOK.md, "The catalogue of
@@ -41,6 +43,9 @@ jobs:
   # A scheduled run is always one of the default branch.
   import:
     if: github.ref == 'refs/heads/main'
+    # Holds the secrets. GitHub makes an environment that is missing without any limit: it is made by
+    # hand first, limited to main (docs/HUMAN_TODO.md, 39.TLFC-1).
+    environment: finder-import
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:

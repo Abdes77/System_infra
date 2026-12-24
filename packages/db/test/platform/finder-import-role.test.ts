@@ -161,7 +161,7 @@ describe('erp_finder_import: everything else fails', () => {
     ],
     [
       'the function that takes one back',
-      'select platform_api.finder_removal_take_back(gen_random_uuid())',
+      `select platform_api.finder_removal_take_back(gen_random_uuid(), '{}', null)`,
     ],
     ['its own grants', 'select platform.finder_import_grants()'],
     ['the tenants of the platform', 'select * from platform_api.sweep_tenants(null, 1)'],
@@ -189,6 +189,35 @@ describe('erp_finder_import: everything else fails', () => {
     expect(Object.keys(tenantUrls).length).toBeGreaterThan(0);
     for (const [id, url] of Object.entries(tenantUrls))
       expect(await asImport((c) => code(c.query(statement)), url), id).toBe('42501');
+  });
+
+  it('has what PostgreSQL gives every role, as the contract names it, on each database', async () => {
+    const { platformUrl, tenantUrls } = loadDbEnv('migrator', commandEnv(undefined));
+    for (const url of new Set([platformUrl, ...Object.values(tenantUrls)]))
+      await asImport(async (c) => {
+        await c.query('begin');
+        try {
+          for (const statement of [
+            'select pg_advisory_xact_lock(39023902)',
+            'listen finder_x',
+            `select pg_notify('finder_x', 'y')`,
+            `select lo_from_bytea(0, 'x')`,
+            'do $$ begin perform 1; end $$',
+            'select n_live_tup from pg_stat_user_tables limit 1',
+            'select prosrc from pg_proc limit 1',
+          ])
+            expect(await code(c.query(statement)), statement).toBe('accepted');
+          // Who is signed in, never what they ask.
+          expect(
+            await c.query(
+              `select query from pg_stat_activity
+                where usename <> current_user and query not in ('', '<insufficient privilege>')`,
+            ),
+          ).toEqual([]);
+        } finally {
+          await c.query('rollback');
+        }
+      }, url);
   });
 
   it('erp_admin and erp_client are refused by the functions of the import as before', async () => {
@@ -238,7 +267,7 @@ describe('the migration and the role, in either order', () => {
         'drop function platform_api.finder_catalogue_in_use()',
         'drop function platform_api.finder_removed(text[])',
         'drop function platform_api.finder_removal_add(uuid, text, text, text, text, uuid)',
-        'drop function platform_api.finder_removal_take_back(uuid)',
+        'drop function platform_api.finder_removal_take_back(uuid, jsonb, jsonb)',
         'drop table platform.finder_identity, platform.finder_removals',
         'revoke all on platform.finder_catalogues from erp_finder_import',
         'revoke all on schema platform, platform_api from erp_finder_import',
@@ -276,6 +305,15 @@ describe('the migration and the role, in either order', () => {
       // Made as it should be: the same rights, and a second time changes nothing.
       expect(await grant()).toBe('granted');
       expect(await rightsOf(c)).toEqual(EXPECTED_RIGHTS);
+      expect(await grant()).toBe('granted');
+      expect(await rightsOf(c)).toEqual(EXPECTED_RIGHTS);
+
+      // Powers that came after the grant: with `not granted` nothing of the grant stands any more.
+      await c.query('alter role erp_finder_import createdb');
+      expect(await rightsOf(c)).toEqual(EXPECTED_RIGHTS);
+      expect(await grant()).toBe('not granted');
+      expect(await rightsOf(c)).toEqual(nothing);
+      await c.query('alter role erp_finder_import nocreatedb');
       expect(await grant()).toBe('granted');
       expect(await rightsOf(c)).toEqual(EXPECTED_RIGHTS);
     } finally {

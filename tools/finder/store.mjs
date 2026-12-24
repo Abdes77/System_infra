@@ -10,10 +10,12 @@ import { createReadStream } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  ListObjectVersionsCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -46,6 +48,10 @@ const KEY = new RegExp(
 const TENANTS = 't/';
 /** Put there once by hand (docs/HUMAN_TODO.md, 39.TLFC-1); no tenant's: those lie in `t/<uuid>/`. */
 const CANARY = `${TENANTS}finder-canary`;
+/** What the canary holds, so that also a write the bucket took by mistake leaves the right one. */
+const CANARY_BYTES = 'x';
+/** Never written by anybody: what a key that may delete is asked with. */
+const NEVER_THERE = `${TENANTS}finder-never`;
 
 const refuse = (what) => {
   throw new Error(`finder store: ${what}`);
@@ -83,9 +89,10 @@ function checkPut(key, bytes, sha256) {
  * The store of the import. With `FINDER_S3_BUCKET` the bucket, else (never in production) the
  * folder `FILES_DIR` or `.tmp/objects`, in the layout the app's local store reads.
  *
- * `proveLimits` asks the bucket whether the key it was given reaches a tenant's file, and throws unless
- * the answer is a refusal; for a folder there is nothing to ask. `isEmpty`: no file of the catalogue
- * is there, whatever its name.
+ * `proveLimits` asks the bucket whether the key it was given reaches a tenant's file (its name, its old
+ * versions, its bytes, writing, deleting), and throws unless every answer is a refusal; for a folder
+ * there is nothing to ask. `runImport` and `cleanReleases` call it before all else. `isEmpty`: no file
+ * of the catalogue is there, whatever its name.
  *
  * `removeRelease(release, before)` waits for `before` ahead of every request that removes files (in
  * the folder: once), also of one that is tried again. When it throws, nothing more is removed.
@@ -201,6 +208,12 @@ const isMissing = (e) =>
   ['NotFound', 'NoSuchKey'].includes(e?.name) ||
   (statusOf(e) === 404 && e?.name !== 'NoSuchBucket');
 
+/**
+ * The right is looked at before the condition, so whoever hears of the condition has the right (412;
+ * 409 when another request for the same name was under way).
+ */
+const isCondition = (e) => e.status === 412 || e.status === 409;
+
 /** The key was understood and may not: no other 403 (a wrong key, a clock that is wrong) says that. */
 const isRefusal = (e) => e.status === 403 && e.reason === 'AccessDenied';
 
@@ -268,7 +281,7 @@ function s3Store(bucket, client) {
     let answered = true;
     await send('probe', command, (out) => out?.Body?.destroy?.()).catch((e) => {
       if (isRefusal(e)) answered = false;
-      else if (!e.missing)
+      else if (!e.missing && !isCondition(e))
         refuse(
           `whether the key reaches the files of tenants could not be found out: ` +
             `${e.reason}${e.status ? ` (${e.status})` : ''}; nothing was done`,
@@ -317,6 +330,27 @@ function s3Store(bucket, client) {
       await mustRefuse(
         new GetObjectCommand({ Bucket: bucket, Key: CANARY, Range: 'bytes=0-0' }),
         "may read tenants' files, or list them",
+      );
+      await mustRefuse(
+        new ListObjectVersionsCommand({ Bucket: bucket, Prefix: TENANTS, MaxKeys: 1 }),
+        "may list the old versions of tenants' files",
+      );
+      // Two questions about changing something that change nothing (AWS, "conditional requests"):
+      // `If-None-Match: *` writes only where nothing is. Without the canary a key that may write puts it
+      // there, with the bytes it has anyway; no tenant's file has that name.
+      await mustRefuse(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: CANARY,
+          Body: CANARY_BYTES,
+          IfNoneMatch: '*',
+        }),
+        "may write among tenants' files",
+      );
+      // `If-Match: *` removes only what is there, and leaves no delete marker where nothing is.
+      await mustRefuse(
+        new DeleteObjectCommand({ Bucket: bucket, Key: NEVER_THERE, IfMatch: '*' }),
+        "may delete tenants' files",
       );
     },
     async isEmpty() {

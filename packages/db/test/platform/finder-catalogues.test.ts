@@ -323,6 +323,61 @@ describe('finder_catalogue_put: the states of an import', () => {
   });
 });
 
+describe('finder_catalogue_put: how much it takes (migration 3902)', () => {
+  /** An object that has `bytes` bytes as the text of a jsonb: `{"x": "..."}`. */
+  const sized = (bytes: number, letter = 'a'): string =>
+    JSON.stringify({ x: letter.repeat((bytes - 9) / Buffer.byteLength(letter)) });
+
+  it.each([
+    ['countries', 32_768],
+    ['measured', 524_288],
+  ] as const)(
+    '`%s` of %i bytes and not one more: CATALOGUE_TOO_LARGE, and nothing changes',
+    async (member, most) => {
+      await scene([{ release: B, state: 'importing' }], async (s) => {
+        expect(await s.put(A, 'importing', { [member]: sized(most) })).toBe('importing');
+        expect(await s.put(A, 'ready', { [member]: sized(most) })).toBe('ready');
+        const before = await s.image();
+        for (const [release, state] of [
+          [C, 'importing'],
+          [B, 'importing'],
+          [B, 'ready'],
+        ] as const) {
+          const over = { [member]: sized(most + 1) };
+          expect(await s.put(release, state, over), `${release} ${state}`).toBe(
+            'CATALOGUE_TOO_LARGE',
+          );
+        }
+        // Bytes, not characters.
+        const wide = { [member]: sized(9 + 4 * (most / 4), '\u{1F30D}') };
+        expect(await s.put(B, 'importing', wide)).toBe('CATALOGUE_TOO_LARGE');
+        expect(await s.image()).toBe(before);
+      });
+    },
+  );
+
+  it('120 releases and no new one: TOO_MANY_CATALOGUES; one that is there is noted as before', async () => {
+    await scene([{ release: A, state: 'importing' }], async (s) => {
+      const fill = (rows: number) =>
+        s.c.query(
+          `insert into platform.finder_catalogues (release, source, state)
+           select '2000-01-01.' || i, 'overture', 'ready' from generate_series(1, $1::int) i`,
+          [rows],
+        );
+      await fill(118);
+      expect(await s.put(B, 'importing')).toBe('importing');
+      const before = await s.image();
+      expect(await s.put(C, 'importing')).toBe('TOO_MANY_CATALOGUES');
+      expect(await s.image()).toBe(before);
+      expect(await s.put(A, 'importing')).toBe('importing');
+      expect(await s.put(A, 'ready')).toBe('ready');
+      // Room again: a cleaned row that is taken away by the owner.
+      await s.c.query(`delete from platform.finder_catalogues where release = '2000-01-01.1'`);
+      expect(await s.put(C, 'importing')).toBe('importing');
+    });
+  });
+});
+
 describe('finder_catalogue_activate: the release in use', () => {
   it('the first one, the next one and the way back: each answers the one before it', async () => {
     const given: Given[] = [

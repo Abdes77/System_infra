@@ -1640,7 +1640,7 @@ The reader is in `packages/server/src/finder/catalogue/index.ts` (`docs/ARCHITEC
 businesses"), and `@erp/server/finder/catalogue` for another package.
 
 - `catalogueReader()` gives the one reader of the process: `release()`, `count(search)`,
-  `page(search, salt, cursor)`, `describePlace(place)`. A search is `{ categories, places }`; a place is
+  `page(search, salt, cursor)`, `describePlace(place)`, and for staff `holdsPlace({ id, country, lat, lng })`. A search is `{ categories, places }`; a place is
   `{ country, region, city, postalPrefix, radiusKm }`, and a radius (1 to 100 km) needs a city. No categories means
   every category. At most 100 places and 400 categories.
 - **`page` can answer no place and still give a `next`.** Loop until `next` is null, not until a page is empty.

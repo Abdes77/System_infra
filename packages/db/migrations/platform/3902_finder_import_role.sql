@@ -10,9 +10,20 @@
 -- once, in `platform.finder_import_grants()` at the end of this file, which this file calls and
 -- which erp_migrator calls again after the role was made (docs/RUNBOOK.md).
 
--- The two functions of the import, word for word as in 3900 but for who may call them: also a
--- session that signed in as erp_finder_import. erp_admin still hears NOT_ALLOWED, and erp_client may
--- not run them at all (`create or replace` keeps the grants).
+-- The two functions of the import, word for word as in 3900 but for who may call them, also a session
+-- that signed in as erp_finder_import, and for how much `put` takes. erp_admin still hears
+-- NOT_ALLOWED, and erp_client may not run them at all (`create or replace` keeps the grants).
+--
+-- What `put` takes is bounded, so that whoever holds the import's address cannot fill the database of
+-- every tenant's platform. The sizes are those of the value as text:
+--   `CATALOGUE_TOO_LARGE`  `countries` over 32 KiB or `measured` over 512 KiB. Release 2026-12-16.0
+--                          with its eight countries makes 2.1 KB and 5.1 KB
+--                          (docs/research/finder-places.md, written as tools/finder/import.mjs does):
+--                          16 and 100 times that. A release full of names of its own can make
+--                          `measured` 0.49 MB (150 names a country of 100 characters of 4 bytes,
+--                          tools/finder/names.mjs), which still fits.
+--   `TOO_MANY_CATALOGUES`  a new release when there are 120 rows: one a month makes 12 a year, times
+--                          ten years. A release that has its row is noted as before.
 create or replace function platform_api.finder_catalogue_put(
   p_release pg_catalog.text,
   p_source pg_catalog.text,
@@ -34,6 +45,11 @@ begin
      and session_user <> 'erp_finder_import' then
     raise exception 'NOT_ALLOWED';
   end if;
+  -- Before the lock: nobody waits while a large value is measured.
+  if octet_length(p_countries::pg_catalog.text) > 32768
+     or octet_length(p_measured::pg_catalog.text) > 524288 then
+    raise exception 'CATALOGUE_TOO_LARGE';
+  end if;
   lock table platform.finder_catalogues in share row exclusive mode;
 
   if p_release is null
@@ -52,6 +68,10 @@ begin
   if not found then
     if p_state <> 'importing' then
       raise exception 'INVALID_CATALOGUE';
+    end if;
+    -- Under the lock, so two new releases at once are counted one after the other.
+    if (select count(*) from platform.finder_catalogues) >= 120 then
+      raise exception 'TOO_MANY_CATALOGUES';
     end if;
     insert into platform.finder_catalogues (release, source, state, places, countries, measured)
     values (p_release, p_source, 'importing', p_places, p_countries, p_measured);
@@ -202,15 +222,20 @@ create table platform.finder_removals (
 -- The list of staff, newest first.
 create index finder_removals_newest_idx on platform.finder_removals (at desc, id desc);
 
--- erp_admin only reads the table and writes it through the two functions below, so a row is never
--- changed: what the record of the changes (3901) says of it stays true. erp_client holds nothing on it
+-- erp_admin only reads the table and writes it through the two functions below: what the record of the
+-- changes (3901) says of a row stays true. erp_client holds nothing on it
 -- (docs/contracts/tenancy.md 1.5).
 revoke all on platform.finder_removals from public, erp_client, erp_admin;
 grant select on platform.finder_removals to erp_admin;
 
--- Takes a business out and answers the id of the row. `REMOVAL_EXISTS`: the place id, or the record of
--- the dataset, is on the list already; nothing is written. A malformed row is refused by the table
--- (23514, 23502).
+-- Takes a business out. When it is on the list already by its place id alone, or by its record alone,
+-- and more is given now, that row is completed: it keeps its id, reason, staff member and time.
+-- Answers that row as it was, `{id, placeId, source, recordId, reason}`, or null when a new row was
+-- written, under `p_id`.
+--   `REMOVAL_EXISTS`       everything given is on the list; nothing is written
+--   `REMOVAL_CANNOT_JOIN`  a part of what is given is on the list, but with another place id or
+--                          record, or place id and record are on it in two rows; nothing is written
+-- A malformed row is refused by the table (23514, 23502). One call runs after the other.
 create function platform_api.finder_removal_add(
   p_id pg_catalog.uuid,
   p_place_id pg_catalog.text,
@@ -219,32 +244,86 @@ create function platform_api.finder_removal_add(
   p_reason pg_catalog.text,
   p_by pg_catalog.uuid
 )
-returns pg_catalog.uuid
+returns pg_catalog.jsonb
 language plpgsql
 security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
+declare
+  v_row platform.finder_removals;
 begin
-  insert into platform.finder_removals (id, place_id, source, record_id, reason, by)
-  values (p_id, p_place_id, p_source, p_record_id, p_reason, p_by)
-  on conflict do nothing;
+  lock table platform.finder_removals in share row exclusive mode;
+  select r.* into v_row from platform.finder_removals r
+   where r.place_id = p_place_id or (r.source = p_source and r.record_id = p_record_id)
+   limit 1;
   if not found then
+    insert into platform.finder_removals (id, place_id, source, record_id, reason, by)
+    values (p_id, p_place_id, p_source, p_record_id, p_reason, p_by)
+    on conflict do nothing;
+    if not found then
+      raise exception 'REMOVAL_EXISTS';
+    end if;
+    return null;
+  end if;
+
+  if v_row.place_id <> p_place_id or v_row.source <> p_source or v_row.record_id <> p_record_id
+     or exists (
+       select from platform.finder_removals r
+        where r.id <> v_row.id
+          and (r.place_id = p_place_id or (r.source = p_source and r.record_id = p_record_id))
+     ) then
+    raise exception 'REMOVAL_CANNOT_JOIN';
+  end if;
+  if (p_place_id is null or v_row.place_id is not null)
+     and (p_source is null or v_row.source is not null) then
     raise exception 'REMOVAL_EXISTS';
   end if;
-  return p_id;
+  update platform.finder_removals r
+     set place_id = coalesce(r.place_id, p_place_id),
+         source = coalesce(r.source, p_source),
+         record_id = coalesce(r.record_id, p_record_id)
+   where r.id = v_row.id;
+  return jsonb_build_object(
+    'id', v_row.id, 'placeId', v_row.place_id, 'source', v_row.source,
+    'recordId', v_row.record_id, 'reason', v_row.reason);
 end
 $fn$;
 
--- Takes a row off the list again; false when there is none of that id.
-create function platform_api.finder_removal_take_back(p_id pg_catalog.uuid)
+-- Takes a change of a row back: when the row of that id names exactly what `p_present` says, it is
+-- taken off the list (`p_before` null) or names what `p_before` says. Both have the members
+-- `placeId`, `source` and `recordId`. False, and nothing changes, when there is no such row or it names
+-- something else, or when another row has what it would name.
+create function platform_api.finder_removal_take_back(
+  p_id pg_catalog.uuid,
+  p_present pg_catalog.jsonb,
+  p_before pg_catalog.jsonb
+)
 returns pg_catalog.bool
 language plpgsql
 security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
 begin
-  delete from platform.finder_removals r where r.id = p_id;
+  if p_before is null then
+    delete from platform.finder_removals r
+     where r.id = p_id
+       and r.place_id is not distinct from p_present ->> 'placeId'
+       and r.source is not distinct from p_present ->> 'source'
+       and r.record_id is not distinct from p_present ->> 'recordId';
+    return found;
+  end if;
+  update platform.finder_removals r
+     set place_id = p_before ->> 'placeId',
+         source = p_before ->> 'source',
+         record_id = p_before ->> 'recordId'
+   where r.id = p_id
+     and r.place_id is not distinct from p_present ->> 'placeId'
+     and r.source is not distinct from p_present ->> 'source'
+     and r.record_id is not distinct from p_present ->> 'recordId';
   return found;
+exception
+  when unique_violation then
+    return false;
 end
 $fn$;
 
@@ -293,8 +372,9 @@ revoke all on function platform_api.finder_removal_add(
   pg_catalog.uuid, pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.text,
   pg_catalog.uuid
 ) from public, erp_client;
-revoke all on function platform_api.finder_removal_take_back(pg_catalog.uuid)
-  from public, erp_client;
+revoke all on function platform_api.finder_removal_take_back(
+  pg_catalog.uuid, pg_catalog.jsonb, pg_catalog.jsonb
+) from public, erp_client;
 revoke all on function platform_api.finder_catalogue_in_use() from public;
 revoke all on function platform_api.finder_removed(pg_catalog.text[]) from public;
 grant execute on function platform_api.finder_database_id() to erp_admin;
@@ -302,7 +382,9 @@ grant execute on function platform_api.finder_removal_add(
   pg_catalog.uuid, pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.text,
   pg_catalog.uuid
 ) to erp_admin;
-grant execute on function platform_api.finder_removal_take_back(pg_catalog.uuid) to erp_admin;
+grant execute on function platform_api.finder_removal_take_back(
+  pg_catalog.uuid, pg_catalog.jsonb, pg_catalog.jsonb
+) to erp_admin;
 grant execute on function platform_api.finder_catalogue_in_use() to erp_client, erp_admin;
 grant execute on function platform_api.finder_removed(pg_catalog.text[]) to erp_client, erp_admin;
 
@@ -311,7 +393,8 @@ grant execute on function platform_api.finder_removed(pg_catalog.text[]) to erp_
 --   `no role`      there is none yet: nothing is granted
 --   `not granted`  the role could do more than sign in (superuser, BYPASSRLS, CREATEROLE, CREATEDB,
 --                  REPLICATION, or a member of another role, as a role made in the console of a host
---                  may be): nothing is granted until it is made anew
+--                  may be): it holds nothing of the rights below any more, also when it had them, until
+--                  it is made anew. What its powers give it by themselves is not of this function
 -- It never raises, so that no deployment stops for the role. Not a definer function: only
 -- erp_migrator, which owns everything named here, may run it.
 create function platform.finder_import_grants() returns pg_catalog.text
@@ -329,6 +412,17 @@ begin
   if v_plain is null then
     return 'no role';
   end if;
+  -- First all of it back, so that no earlier grant stands when the answer is `not granted`. (Of the
+  -- table, that takes its columns along.)
+  revoke all on schema platform, platform_api from erp_finder_import;
+  revoke all on platform.finder_catalogues, platform.finder_removals from erp_finder_import;
+  revoke all on function platform_api.finder_catalogue_put(
+    pg_catalog.text, pg_catalog.text, pg_catalog.text, pg_catalog.int8, pg_catalog.jsonb,
+    pg_catalog.jsonb
+  ) from erp_finder_import;
+  revoke all on function platform_api.finder_catalogue_clean(pg_catalog.text)
+    from erp_finder_import;
+  revoke all on function platform_api.finder_database_id() from erp_finder_import;
   if not v_plain then
     return 'not granted';
   end if;

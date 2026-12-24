@@ -11,13 +11,15 @@ import { FinderLockLostError, withFinderLock } from './lock.mjs';
 
 /**
  * Marks and removes, release by release, under the lock of the import: throws `FinderBusyError`, and
- * has done nothing, when that is taken, and when the files are not known to be of this database: beside a
+ * has done nothing, when that is taken, when the key of the store is not proven to reach no tenant's file
+ * (`proveLimits` in store.mjs), and when the files are not known to be of this database: beside a
  * marker of another one, beside files without a marker, and where there is nothing although the
  * database knows releases. It never writes the marker. `log` is told of each release once its files are gone.
  *
  * @param {{
  *   sql: import('postgres').Sql,
  *   store: Parameters<typeof checkOwner>[0]['store'] & {
+ *     proveLimits(): Promise<void>,
  *     removeRelease(release: string, before: () => Promise<void>): Promise<number>,
  *   },
  *   log?: (line: string) => void,
@@ -25,6 +27,8 @@ import { FinderLockLostError, withFinderLock } from './lock.mjs';
  * @returns {Promise<Cleaned[]>}
  */
 export async function cleanReleases({ sql, store, log = () => {} }) {
+  // Here and not in the command, so that no caller can leave it out.
+  await store.proveLimits();
   return withFinderLock(sql, async (held) => {
     const cleaned = [];
     // Without the lock an import of the same release may have begun, whose files must stay. So the

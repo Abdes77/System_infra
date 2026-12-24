@@ -14,7 +14,12 @@ export {
   type ReleaseInUse,
   type SharedStore,
 } from './files.ts';
-export type { CataloguePlace, CatalogueReader, FinderPlace } from './format.ts';
+export {
+  type CataloguePlace,
+  type CatalogueReader,
+  type FinderPlace,
+  isPlaceId,
+} from './format.ts';
 export {
   type CatalogueReaderOptions,
   catalogueReader,
@@ -22,4 +27,5 @@ export {
   describePlace,
   type PlaceDescriber,
   type PlaceDescription,
+  type PlaceFinder,
 } from './reader.ts';

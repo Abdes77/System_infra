@@ -7,7 +7,7 @@ The full `pnpm verify` runs once for TLFCS21 and TLFCS22, started by the track s
 
 ## Built
 
-1. **Its own address (M1).** `places-import.mjs` signs in with `FINDER_IMPORT_DATABASE_URL` and refuses any `session_user` but `erp_finder_import`. In production, with a bucket, or with a database that is not on this machine there is no other way; no `MIGRATOR_*`, `PLATFORM_*` or `TENANT_*` address is read then. The workflow has the new secret, in the check and the command only.
+1. **Its own address (M1).** `places-import.mjs` signs in with `FINDER_IMPORT_DATABASE_URL` and refuses any `session_user` but `erp_finder_import`. In production, with a bucket, or with a database that is not on this machine there is no other way. (Corrected by TLFCS23:) in production, with a bucket, or once `FINDER_IMPORT_DATABASE_URL` is set, no `MIGRATOR_*`, `PLATFORM_*` or `TENANT_*` address is read. Without any of the three they are read, to see whether the host is this machine; if it is not, the run is refused and the address is never opened. The workflow has the new secret, in the check and the command only.
 2. **The key is probed (M3).** `store.proveLimits()`, before the lock, the row and any file: list under `t/`, list without a prefix, read `t/finder-canary`. Only 403 `AccessDenied` lets it go on.
 3. **Removals (D1).** `removals.mjs`; `toPlace` has the reason `removed`. Read once under the lock.
 4. **The marker.** `bucket-owner.mjs`, `p/finder/database.json`; the bucket keeps the first one (`IfNoneMatch: *`).

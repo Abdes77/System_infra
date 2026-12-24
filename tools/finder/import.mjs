@@ -220,7 +220,8 @@ async function openRow(held, release, openCountries, digest) {
  * as the list of removed businesses stays the same.
  *
  * Throws `FinderBusyError` when another run holds the lock, and with the message `CATALOGUE_LOCKED`
- * when the release is in use or was, and an error when the files there are not known to be of this
+ * when the release is in use or was, and an error when the key of the store reaches a tenant's file
+ * (`proveLimits` in store.mjs) or could not be proven not to, and when the files there are not known to be of this
  * database (bucket-owner.mjs); all before anything is written. After any other error the
  * release stays `importing`, and the same call goes on from there.
  *
@@ -258,6 +259,8 @@ export async function runImport({
   if (closed.length > 0) refuse(`not an open country: ${closed.join(', ')}`);
   // The names go into keys and into the row: a wrong one is told before anything is done.
   for (const country of openCountries) indexFileKey(release, country);
+  // Here and not in the command, so that no caller can leave it out.
+  await store.proveLimits();
 
   return withFinderLock(sql, async (held) => {
     const watch = lockWatch(held);

@@ -120,6 +120,11 @@ From `DESCRIBE` on the first file; the columns that are used were found in all 1
   `POINT (<longitude> <latitude>)`; the function `ST_X` needs the extension. The estimate of the packed size used `bbox`, where only the length counts.
 - Every field the plan expected is there. The old field `categories` is gone.
 
+## Ids
+
+Read again on 24 December 2026: the column `id` of files 1, 8 and 16 of the same release, 18,561,425 ids. Every one is a UUID of 36
+characters in small letters. The form is what `finder.removals.add` takes for a place id (`isPlaceId`). The other 13 files were not looked at.
+
 ## Not measured
 
 - Whether a website answers, belongs to the business, or is only its page on a social network. Whether a telephone number works.

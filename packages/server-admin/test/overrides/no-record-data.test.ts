@@ -304,7 +304,11 @@ describe('no record data in a staff answer', () => {
       // Lead finding: public data and changes of the platform; both writes are refused (no release
       // of that day, no change of that id), so the catalogue every file shares stays as it is.
       'finder.catalogue.list': {},
-      'finder.catalogue.activate': { release: '2000-01-01.0', reason: 'sentinel test' },
+      'finder.catalogue.activate': {
+        release: '2000-01-01.0',
+        content: '0'.repeat(32),
+        reason: 'sentinel test',
+      },
       'finder.changes.list': {},
       'finder.changes.undo': { id: newId(), reason: 'sentinel test' },
       'finder.removals.list': {},

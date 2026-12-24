@@ -14,8 +14,16 @@ export const MAX_ZOOM = 14;
 /** The size of any file of the catalogue, unpacked: 4 MiB. */
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
+/**
+ * The form of the ids of the open data, a UUID in small letters: all 18.6 million of three of the 16
+ * files of release 2026-12-16.0 have it (docs/research/finder-places.md, "Ids"). The import takes an
+ * id as it is; this is for an id that a person typed.
+ */
+const PLACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const isPlaceId = (id: string): boolean => PLACE_ID.test(id);
+
 export interface CataloguePlace {
-  /** Stable over releases. */
+  /** Stable over releases; `isPlaceId`. */
   id: string;
   name: string;
   category: string;

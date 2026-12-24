@@ -17,6 +17,7 @@ import { holdFinderCatalogue } from '../../../db/test/finder-catalogue.ts';
 import { changesSomething, staffAudit } from '../../src/audit.ts';
 import {
   activateCatalogue,
+  contentOf,
   FINDER_CHANGE_KINDS,
   noteFinderChange,
 } from '../../src/finder/index.ts';
@@ -31,6 +32,9 @@ const UNDO = 'finder.changes.undo';
 const A = '2026-08-19.0';
 const B = '2026-09-17.0';
 const C = '2026-10-21.0';
+
+/** The release and its `content`: the rows of this file name no country. */
+const held = (release: string) => ({ release, content: contentOf(release, {}) });
 const REASON = 'The new month is complete';
 
 type State = 'importing' | 'ready' | 'active' | 'old';
@@ -119,7 +123,7 @@ async function answer<T>(who: Pick<Person, 'call'>, procedure: string, input: un
 
 /** Puts `release` into use as `who`; the id of the change. */
 async function switchTo(s: Scene, who: Person, release: string): Promise<string> {
-  await answer(who, ACTIVATE, { release, reason: REASON });
+  await answer(who, ACTIVATE, { ...held(release), reason: REASON });
   return String((await s.changes()).at(-1)?.id);
 }
 
@@ -127,7 +131,7 @@ async function switchTo(s: Scene, who: Person, release: string): Promise<string>
 const fourCalls = (change: string): [string, unknown][] => [
   [LIST, {}],
   [CHANGES, {}],
-  [ACTIVATE, { release: A, reason: REASON }],
+  [ACTIVATE, { ...held(A), reason: REASON }],
   [UNDO, { id: change, reason: REASON }],
 ];
 
@@ -197,7 +201,7 @@ describe('who may call what', () => {
       expect(await answer(support, CHANGES, {})).toMatchObject({
         changes: [{ id: change, undone: false, canUndo: false }],
       });
-      expect(await support.call(ACTIVATE, { release: A, reason: REASON })).toMatchObject(FORBIDDEN);
+      expect(await support.call(ACTIVATE, { ...held(A), reason: REASON })).toMatchObject(FORBIDDEN);
       // This one passes the gate: the handler refuses it for the kind of the change.
       expect(await support.call(UNDO, { id: change, reason: REASON })).toMatchObject(FORBIDDEN);
       expect(await s.image()).toBe(before);
@@ -220,7 +224,7 @@ describe('who may call what', () => {
       const listed = await answer<Changes>(who, CHANGES, {});
       expect(listed.changes).toMatchObject([{ id: change, canUndo: true }]);
       await answer(who, UNDO, { id: change, reason: REASON });
-      expect(await answer(who, ACTIVATE, { release: B, reason: REASON })).toEqual({
+      expect(await answer(who, ACTIVATE, { ...held(B), reason: REASON })).toEqual({
         release: B,
         previous: A,
       });
@@ -318,7 +322,7 @@ describe('a change, its undo and the undo of the undo', () => {
       const owner = person('owner');
       const inUse = () => platformApi('client').finder_catalogue_active();
 
-      expect(await answer(owner, ACTIVATE, { release: B, reason: `  ${REASON} ` })).toEqual({
+      expect(await answer(owner, ACTIVATE, { ...held(B), reason: `  ${REASON} ` })).toEqual({
         release: B,
         previous: A,
       });
@@ -343,24 +347,24 @@ describe('a change, its undo and the undo of the undo', () => {
         {
           ...row,
           id: change,
-          before: { release: A },
-          after: { release: B },
+          before: held(A),
+          after: held(B),
           reason: REASON,
           undo_of: null,
         },
         {
           ...row,
           id: undo.id,
-          before: { release: B },
-          after: { release: A },
+          before: held(B),
+          after: held(A),
           reason: 'Too few places in it',
           undo_of: change,
         },
         {
           ...row,
           id: again.id,
-          before: { release: A },
-          after: { release: B },
+          before: held(A),
+          after: held(B),
           reason: 'It was complete after all',
           undo_of: undo.id,
         },
@@ -370,7 +374,7 @@ describe('a change, its undo and the undo of the undo', () => {
           action: ACTIVATE,
           target: 'finder:catalogue',
           detail: {
-            input: { release: B, reason: `  ${REASON} ` },
+            input: { ...held(B), reason: `  ${REASON} ` },
             requestId: expect.any(String),
             previous: A,
           },
@@ -407,8 +411,8 @@ describe('a change, its undo and the undo of the undo', () => {
       const change = await noteFinderChange(authDb('admin'), {
         kind: 'catalogue',
         subject: 'places',
-        before: { release: A },
-        after: { release: B },
+        before: held(A),
+        after: held(B),
         reason: REASON,
         by: newId(),
       });
@@ -433,7 +437,7 @@ describe('a change, its undo and the undo of the undo', () => {
         reportError: (error) => void reported.push((error as Error).message),
       });
       for (const [procedure, input] of [
-        [ACTIVATE, { release: C, reason: REASON }],
+        [ACTIVATE, { ...held(C), reason: REASON }],
         [UNDO, { id: change, reason: REASON }],
       ] as const) {
         expect((await owner.call(procedure, input)).status, procedure).toBe(500);
@@ -456,7 +460,7 @@ describe('finder.catalogue.activate', () => {
       const owner = person('owner');
       await switchTo(s, owner, B);
       const before = await s.image();
-      expect(await answer(owner, ACTIVATE, { release: B, reason: REASON })).toEqual({
+      expect(await answer(owner, ACTIVATE, { ...held(B), reason: REASON })).toEqual({
         release: B,
         previous: B,
       });
@@ -489,7 +493,7 @@ describe('finder.catalogue.activate', () => {
       ];
       for (const [release, reason, refusal] of cases) {
         expect(
-          await owner.call(ACTIVATE, { release, reason }),
+          await owner.call(ACTIVATE, { ...held(release), reason }),
           JSON.stringify([release, reason.slice(0, 5)]),
         ).toMatchObject(refusal);
       }
@@ -501,10 +505,10 @@ describe('finder.catalogue.activate', () => {
   it('takes a reason of 3 and of 500 characters, counted as the database counts them', async () => {
     await scene({ [A]: 'active', [B]: 'ready' }, async (s) => {
       const owner = person('owner');
-      await answer(owner, ACTIVATE, { release: B, reason: ' abc ' });
+      await answer(owner, ACTIVATE, { ...held(B), reason: ' abc ' });
       // Each of these is one character and two units of a JavaScript text.
       const long = '\u{1F30D}'.repeat(500);
-      await answer(owner, ACTIVATE, { release: A, reason: long });
+      await answer(owner, ACTIVATE, { ...held(A), reason: long });
       expect((await s.changes()).map((r) => r.reason)).toEqual(['abc', long]);
     });
   });
@@ -515,8 +519,8 @@ describe('finder.catalogue.activate', () => {
       await withConn('admin', 'platform', async (other) => {
         const [me] = await other.query<{ pid: number }>('select pg_backend_pid() as pid');
         await other.query('begin');
-        await activateCatalogue(other, { release: C, reason: REASON, by: newId() });
-        const late = owner.call(ACTIVATE, { release: B, reason: REASON });
+        await activateCatalogue(other, { ...held(C), reason: REASON, by: newId() });
+        const late = owner.call(ACTIVATE, { ...held(B), reason: REASON });
         try {
           // It has read which release is in use, and now waits for the open switch.
           await pollUntil(async () => {
@@ -604,6 +608,7 @@ describe('the lists', () => {
             release: '2026-09-17.10',
             source: 'overture',
             state: 'importing',
+            content: contentOf('2026-09-17.10', { NO: { places: 0 } }),
             places: null,
             countries: [{ country: 'NO', places: 0, ...none }],
             importedAt: null,
@@ -614,6 +619,7 @@ describe('the lists', () => {
             release: '2026-09-17.9',
             source: 'overture',
             state: 'old',
+            content: contentOf('2026-09-17.9', { SE: { index: 'a hash' }, FI: {} }),
             places: 5,
             countries: [
               { country: 'FI', ...country },
@@ -627,6 +633,7 @@ describe('the lists', () => {
             release: A,
             source: 'overture',
             state: 'active',
+            content: contentOf(A, {}),
             places: 1200,
             countries: [],
             importedAt: expect.any(String),
