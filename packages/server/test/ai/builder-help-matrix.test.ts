@@ -66,6 +66,17 @@ function bodyOf(kind: ObjectKind, name: string, type: string, roles?: string[]):
       steps: [{ id: id(201), type: 'notify', to: { roles: roles ?? [NOTHING] }, title: text }],
     },
     view: { name: text, typeId: type, ...shownTo },
+    data_source: {
+      name: text,
+      kind: 'connector',
+      connectionKey: 'outside',
+      operation: 'request',
+      input: {},
+      params: [],
+      rows: { format: 'json', pointer: '' },
+      columns: [{ key: 'number', name: text, type: 'text', from: '/number' }],
+      ...shownTo,
+    },
   };
   return bodies[kind];
 }
@@ -107,7 +118,7 @@ const DRAFTS: Record<string, Draft> = {
   },
 };
 
-const GATES = ['builder.theme', 'views.core', 'workflows.core'];
+const GATES = ['builder.theme', 'views.core', 'workflows.core', 'datasources.core'];
 interface KindSet {
   kinds: ObjectKind[];
   features: string[];
@@ -123,7 +134,10 @@ function expectedKinds(keys: readonly GrantKey[], features: readonly string[]): 
     if (features.includes('views.core')) kinds.push('view');
   }
   if (has('config.edit.data')) kinds.push('record_type', 'field');
-  if (has('config.edit.workflows') && features.includes('workflows.core')) kinds.push('workflow');
+  if (has('config.edit.workflows')) {
+    if (features.includes('workflows.core')) kinds.push('workflow');
+    if (features.includes('datasources.core')) kinds.push('data_source');
+  }
   return kinds.sort();
 }
 
@@ -218,8 +232,8 @@ describe('the kinds a caller may change, for every set of grants and gates and e
   const sets = kindSets();
 
   it('covers every set that can occur, the empty one and the full one included', () => {
-    // Pages (4 ways: theme and views on or off) or not, data or not, workflows or not.
-    expect(sets).toHaveLength(5 * 2 * 2);
+    // Pages (4 ways: theme and views on or off) or not, data or not, workflows and data sources each or not.
+    expect(sets).toHaveLength(5 * 2 * 4);
     expect(sets.some((s) => s.kinds.length === 0)).toBe(true);
     expect(sets.some((s) => s.kinds.length === OBJECT_KINDS.length - 1)).toBe(true);
     expect(sets.every((s) => !s.kinds.includes('role'))).toBe(true);
@@ -293,12 +307,12 @@ describe('the kinds a caller may change, for every set of grants and gates and e
 
   it('shows the id of an object of another kind only inside a body that references it', async () => {
     // The record type is named by the field, the view and the workflow, the role by the menu item,
-    // the page, the view and the workflow.
+    // the page, the view, the workflow and the data source.
     const objects = oneOfEach(false, ID_OF.record_type, [ID_OF.role]);
     const draft: Draft = { layers: layerOf(objects), doc: docOf([]) };
     const named: Partial<Record<ObjectKind, ObjectKind[]>> = {
       record_type: ['field', 'view', 'workflow'],
-      role: ['nav_item', 'page', 'view', 'workflow'],
+      role: ['nav_item', 'page', 'view', 'workflow', 'data_source'],
     };
     for (const set of sets) {
       await run(set, 'any', draft, ID_OF.page);

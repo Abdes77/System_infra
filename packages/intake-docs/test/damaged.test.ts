@@ -233,7 +233,7 @@ function later<T>(read: () => Promise<T>): () => Promise<T> {
 beforeEach(({ task: { file } }) => {
   const isWhole = (task: RunnerTask): boolean =>
     task.mode === 'run' && (task.type === 'test' || task.tasks.every(isWhole));
-  if (file.tasks.every(isWhole)) for (const begin of readings) begin();
+  if (file.tasks.every(isWhole)) for (const begin of readings) void begin();
 });
 
 const parts = PARTS.map(({ name, files }, part) => ({

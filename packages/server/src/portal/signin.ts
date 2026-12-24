@@ -2,14 +2,25 @@
 // asks for a code on the portal host; only an `invited` or `active` portal user of the host's
 // tenant, whose portal is on, gets one, within two limits per 60 minutes (the user's and the
 // tenant's). The code is six digits from `crypto.randomInt`; only the SHA-256 of
-// `<challengeId>:<code>` is stored. Every write is one `commitChange` whose `apply` re-reads the
+// `<challengeId>:<code>` is stored.
+//
+// The start and the verify each run as exactly one write transaction, also for an address or a
+// challenge nobody has: the `commitChange` finds the user (or the code row) in its `authorize`,
+// after the tenant's database let the write in (`hosting.enter`, design part 30, 2.4), and is
+// rolled back when there is none. So whatever refuses a write of the tenant (a move's `read_only`
+// window, `moved`, `incoming`, `restored`, the cap on database work) refuses every well-formed
+// request alike, before anything is known about the address. A lookup in a transaction of its own
+// would tell the two apart: the read is served in the `read_only` window, the write is not.
+//
+// Every write is one `commitChange` whose `apply` re-reads the
 // portal settings row `for update` (the member API that switches the portal off runs in another
 // process, so only this read is current; the row lock serialises every start of the tenant, so
 // both counts hold under concurrent requests and in every process) and the user's row. The answer
-// is always `{ challengeId }` and never comes before the floor, whatever the address.
+// is always `{ challengeId }`, or the one refusal of the tenant's database, and never comes before
+// the floor, whatever the address.
 //
 // The verify (2.5 rule 4, 2.7): a malformed input or a code row the guarded read does not find
-// (unknown, another tenant's, used, expired, out of tries) writes nothing. Otherwise one
+// (unknown, another tenant's, used, expired, out of tries) writes nothing. Otherwise the
 // `commitChange` locks the settings row `for share` and the user's row (the lock order of every
 // portal write: settings, user, codes and sessions), counts the try with the guarded `update` (two
 // verifies of one code wait for each other, so the second sees `used_at` set), compares
@@ -100,18 +111,20 @@ const underLimits = (c: Counts | undefined): boolean =>
   c.user_codes < PORTAL_CODES_PER_HOUR &&
   c.tenant_codes < PORTAL_TENANT_CODES_PER_HOUR;
 
-/** The portal user who may get a code, with both counts; null: nobody, or a limit is reached. */
-async function findCandidate(db: TenantDb, email: string): Promise<string | null> {
-  return db.read(async (tx) => {
-    const [user] = await tx.query<{ id: string }>(
-      `select id from tenant.portal_users
-        where tenant_id = $1::uuid and email = $2 and status in ('invited', 'active')`,
-      [tx.tenantId, email],
-    );
-    if (!user) return null;
-    const [counts] = await tx.query<Counts>(COUNTS, [tx.tenantId, user.id]);
-    return underLimits(counts) ? user.id : null;
-  });
+/**
+ * The portal user who may get a code, under both limits (no lock, no write); `StartRefused`:
+ * nobody, or a limit is reached.
+ */
+async function findCandidate(tx: TenantWriteTx, email: string): Promise<string> {
+  const [user] = await tx.query<{ id: string }>(
+    `select id from tenant.portal_users
+      where tenant_id = $1::uuid and email = $2 and status in ('invited', 'active')`,
+    [tx.tenantId, email],
+  );
+  if (!user) throw new StartRefused();
+  const [counts] = await tx.query<Counts>(COUNTS, [tx.tenantId, user.id]);
+  if (!underLimits(counts)) throw new StartRefused();
+  return user.id;
 }
 
 interface Issued {
@@ -153,22 +166,21 @@ async function issue(tx: TenantWriteTx, portalUserId: string, email: string): Pr
 }
 
 /** One `commitChange` that issues a code, or null when the transaction found a refusal. */
-async function commitCode(
-  db: TenantDb,
-  portalUserId: string,
-  email: string,
-  requestId: string,
-): Promise<Issued | null> {
+async function commitCode(db: TenantDb, email: string, requestId: string): Promise<Issued | null> {
+  // The user is found inside the transaction (`authorize`), before anything reads its id.
+  const user = { kind: 'portal_user', id: '' };
   try {
     return await commitChange(db, {
       actor: { userId: null, staffId: null, requestId },
       action: PORTAL_CODE_ACTION,
-      object: { kind: 'portal_user', id: portalUserId },
-      authorize: async () => {},
+      object: user,
+      authorize: async (tx) => {
+        user.id = await findCandidate(tx, email);
+      },
       validate: async () => {},
-      apply: (tx) => issue(tx, portalUserId, email),
-      audit: () => ({ portalUserId }),
-      events: () => [{ topic: PORTAL_CODE_EVENT, payload: { portalUserId } }],
+      apply: (tx) => issue(tx, user.id, email),
+      audit: () => ({ portalUserId: user.id }),
+      events: () => [{ topic: PORTAL_CODE_EVENT, payload: { portalUserId: user.id } }],
     });
   } catch (error) {
     if (error instanceof StartRefused) return null;
@@ -186,7 +198,8 @@ async function portalNameOf(tenant: TenantInfo, title: LocalizedText | null): Pr
 /**
  * The start (design 2.5 rules 1 to 3): issues and sends a code when the address is an `invited`
  * or `active` portal user of the tenant under both limits and the portal is on; otherwise writes
- * and sends nothing. Answers the same shape either way, not before `minMs` since `began`.
+ * and sends nothing. Answers the same shape either way, not before `minMs` since `began`; an
+ * error (the tenant's database refuses the write) is thrown for every address, not before it either.
  */
 export async function startSignIn(input: StartSignInInput): Promise<StartSignInResult> {
   const began = input.began ?? performance.now();
@@ -195,9 +208,13 @@ export async function startSignIn(input: StartSignInInput): Promise<StartSignInR
     if (left > 0) await input.sleep(left);
   };
   const email = input.email.trim().toLowerCase();
-  const portalUserId = await findCandidate(input.db, email);
-  const issued =
-    portalUserId === null ? null : await commitCode(input.db, portalUserId, email, input.requestId);
+  let issued: Issued | null;
+  try {
+    issued = await commitCode(input.db, email, input.requestId);
+  } catch (error) {
+    await floor();
+    throw error;
+  }
   if (issued === null) {
     await floor();
     return { challengeId: newId() };
@@ -266,17 +283,19 @@ class VerifyRefused extends Error {
   }
 }
 
-/** The code row the verify may count: the full guard of the `update` (no lock, no write). */
-async function findChallenge(db: TenantDb, challengeId: string): Promise<string | null> {
-  const [row] = await db.read((tx) =>
-    tx.query<{ portal_user_id: string }>(
-      `select portal_user_id from tenant.portal_codes
-        where tenant_id = $1::uuid and id = $2::uuid and used_at is null
-          and expires_at > now() and attempts < ${PORTAL_CODE_TRIES}`,
-      [tx.tenantId, challengeId],
-    ),
+/**
+ * The user of the code row the verify may count: the full guard of the `update` (no lock, no
+ * write); `VerifyRefused`: there is none.
+ */
+async function findChallenge(tx: TenantWriteTx, challengeId: string): Promise<string> {
+  const [row] = await tx.query<{ portal_user_id: string }>(
+    `select portal_user_id from tenant.portal_codes
+      where tenant_id = $1::uuid and id = $2::uuid and used_at is null
+        and expires_at > now() and attempts < ${PORTAL_CODE_TRIES}`,
+    [tx.tenantId, challengeId],
   );
-  return row?.portal_user_id ?? null;
+  if (!row) throw new VerifyRefused();
+  return row.portal_user_id;
 }
 
 /** Whether two hex hashes are equal, in time that does not depend on where they differ. */
@@ -383,7 +402,8 @@ async function verifyTry(
  * The verify (design 2.5 rule 4, 2.7): `{ ok: true, token, ... }` when the code is right, its row
  * unused, unexpired and under its tries, the user `invited` or `active` and the portal on; else
  * `{ ok: false }`. A malformed input or a code row the guarded read does not find writes nothing;
- * every other try is counted in one `commitChange`, also when it fails.
+ * every other try is counted in the `commitChange`, also when it fails. An error (the tenant's
+ * database refuses the write) is thrown for every well-formed input, whether its code row exists.
  */
 export async function verifySignIn(input: VerifySignInInput): Promise<VerifySignInResult> {
   const { challengeId, code, remember } = input;
@@ -391,25 +411,27 @@ export async function verifySignIn(input: VerifySignInInput): Promise<VerifySign
   if (typeof code !== 'string' || !SIX_DIGITS.test(code)) return { ok: false };
   if (remember !== undefined && typeof remember !== 'boolean') return { ok: false };
   const id = challengeId.toLowerCase();
-  const portalUserId = await findChallenge(input.db, id);
-  if (portalUserId === null) return { ok: false };
+  // The user is found inside the transaction (`authorize`), before anything reads its id.
+  const user = { kind: 'portal_user', id: '' };
   try {
     const result = await commitChange(input.db, {
       actor: { userId: null, staffId: null, requestId: input.requestId },
       action: PORTAL_VERIFY_ACTION,
-      object: { kind: 'portal_user', id: portalUserId },
-      authorize: async () => {},
+      object: user,
+      authorize: async (tx) => {
+        user.id = await findChallenge(tx, id);
+      },
       validate: async () => {},
       apply: (tx) =>
-        verifyTry(tx, portalUserId, {
+        verifyTry(tx, user.id, {
           challengeId: id,
           code,
           remember: remember === true,
           host: input.host,
           userAgent: input.userAgent,
         }),
-      audit: (r) => ({ portalUserId, ok: r.ok }),
-      events: () => [{ topic: PORTAL_VERIFY_EVENT, payload: { portalUserId } }],
+      audit: (r) => ({ portalUserId: user.id, ok: r.ok }),
+      events: () => [{ topic: PORTAL_VERIFY_EVENT, payload: { portalUserId: user.id } }],
     });
     if (!result.ok) return { ok: false };
     return result;

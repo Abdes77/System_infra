@@ -144,10 +144,36 @@ const allowedMajor = {
   officeparser: '8',
   // Draws PDF pages and re-encodes pictures in @erp/intake-docs (TIMPU1S01; MIT).
   '@napi-rs/canvas': '1',
+  // Zone offsets (only tzOffset) of @erp/intake (TIMPKS01; MIT, no dependencies).
+  '@date-fns/tz': '1',
+  // UTC context for date-fns parsing in @erp/intake, free of the process's zone (TIMPKS01; MIT).
+  '@date-fns/utc': '2',
+  // Likeness of header names in @erp/intake, packages/intake (TIMPKS01; MIT, no dependencies).
+  leven: '4',
   // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
   'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
+  // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).
+  // Guesses the encoding of a text file.
+  chardet: '2',
+  // Decodes old encodings to Unicode.
+  'iconv-lite': '0.7',
+  // Finds the separator of a CSV file.
+  papaparse: '5',
+  // Reads the cells of an Excel workbook.
+  'read-excel-file': '9',
+  // Tells a number format of Excel that shows a date or elapsed time (TIMPRS04; MIT, no dependencies).
+  numfmt: '4',
+  // Scans the XML of a workbook against the limits before it is read.
+  saxen: '11',
+  // Unpacks zip archives.
+  yauzl: '3',
+  // Types of papaparse and yauzl, which ship none (MIT, development only).
+  '@types/papaparse': '5',
+  '@types/yauzl': '3',
+  // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
+  'fast-check': '5',
 };
 
 const errors = [];
