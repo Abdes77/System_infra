@@ -95,7 +95,7 @@ function Periods({
             aria-label={t(`hours.${end}`, { day, nth })}
             aria-invalid={refusal !== undefined || undefined}
             aria-describedby={refusal ? `${base}-${i}-${end}` : undefined}
-            className="min-w-0 max-md:h-11 max-md:px-1.5"
+            className="min-w-0 flex-1 max-md:h-11 max-md:px-1.5"
             readOnly={readOnly}
             value={period[end]}
             onChange={(event) =>
@@ -106,7 +106,7 @@ function Periods({
         const [open, close] = errors as [(typeof errors)[number], (typeof errors)[number]];
         return (
           <div key={i} data-period={i} className="flex flex-col gap-1">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-1 md:gap-2">
+            <div className="flex items-center gap-1 md:gap-2">
               {input(open)}
               <span aria-hidden="true">–</span>
               {input(close)}
@@ -204,7 +204,7 @@ function Week({ of }: { of: TabProps }) {
                   <ActionButton
                     variant="link"
                     size="sm"
-                    className="self-start px-0"
+                    className="self-start p-0"
                     data-copy={day}
                     aria-label={t('hours.copyFrom', { day: name })}
                     offBecause={of.readOnlyId}
@@ -235,7 +235,7 @@ function Week({ of }: { of: TabProps }) {
           );
         })}
       </ul>
-      <p role="status" data-slot="copied" className="m-0 text-[13px] empty:-mt-3">
+      <p role="status" data-slot="copied" className="m-0 text-[13px] empty:absolute">
         {stands ? t('hours.copied', { day: dayName(copied.from) }) : null}
       </p>
     </section>
@@ -437,7 +437,7 @@ export function HoursTab(props: TabProps) {
         values['hours.afterHoursMessage'] !== toForm(from).values['hours.afterHoursMessage']));
   if (corrects !== refused) setRefused(corrects);
   return (
-    <div className="flex max-w-2xl flex-col gap-8">
+    <div className="flex max-w-2xl flex-col gap-6">
       <p className="m-0 text-sm">
         {t('hours.zone', { zone: String(props.form.values['business.timeZone'] ?? '') })}{' '}
         <ActionButton

@@ -401,17 +401,125 @@ describe('a conflict', () => {
 });
 
 describe('stored settings that cannot be read', () => {
-  it('says before saving that saving replaces them, and lets the defaults be saved', async () => {
-    stored.issues = [{ path: 'persona.botName', code: 'too_big' }];
+  const ISSUES = [{ path: 'persona.botName', code: 'too_big' }];
+  const question = () => document.querySelector('[role="dialog"]')?.textContent ?? '';
+  const answer = (action: 'stay' | 'go') => one<HTMLButtonElement>(`[data-action="${action}"]`);
+
+  it('asks before saving replaces them, and then lets the defaults be saved', async () => {
+    stored.issues = ISSUES;
     await open();
     expect(textOf('unreadable')).toBe(ai.unreadable);
     expect(ai.unreadable).toContain('Saving replaces what is stored');
-    expect(sets()).toEqual([]);
     expect(isOff(save())).toBe(false);
     await pressAndSettle(save());
+    expect(sets()).toEqual([]);
+    expect(question()).toContain(ai.replace.title);
+    expect(question()).toContain(ai.replace.text);
+    expect(ai.replace.text).toContain('could not be read');
+    expect(ai.replace.text).toContain('everything stored is replaced by what this page shows');
+    await pressAndSettle(answer('go'), 2);
+    expect(question()).toBe('');
     expect(sets()).toEqual([{ expectedVersion: 4, settings: settingsOf() }]);
     expect(has('[data-slot="unreadable"]')).toBe(false);
     expect(isOff(save())).toBe(true);
+    expect(document.activeElement).toBe(save());
+    // What is stored can be read from now on: nothing is asked any more.
+    await press(mainSwitch());
+    await pressAndSettle(save());
+    expect(question()).toBe('');
+    expect(sets()).toHaveLength(2);
+  });
+
+  it('sends nothing and keeps what was entered when the answer is no', async () => {
+    stored.issues = ISSUES;
+    await open();
+    await press(mainSwitch());
+    await pressAndSettle(save());
+    await pressAndSettle(answer('stay'));
+    expect(question()).toBe('');
+    expect(sets()).toEqual([]);
+    expect(mainSwitch().getAttribute('aria-checked')).toBe('true');
+    expect(state()).toBe(ai.state.unsaved);
+    expect(document.activeElement).toBe(save());
+    expect(isOff(save())).toBe(false);
+  });
+
+  it('takes the close button for a no, and gives a focus nothing held to "Save"', async () => {
+    stored.issues = ISSUES;
+    await open();
+    // Pressed without taking the focus, as some browsers do it.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => save().click());
+    expect(question()).toContain(ai.replace.title);
+    await pressAndSettle(one<HTMLButtonElement>('[role="dialog"] [data-slot="dialog-close"]'));
+    expect(question()).toBe('');
+    expect(sets()).toEqual([]);
+    expect(document.activeElement).toBe(save());
+  });
+
+  it('closes on yes also when the save is then refused, and asks again on the next', async () => {
+    stored.issues = ISSUES;
+    fake.answers['inbox.ai.settings.set'] = () => {
+      throw refusal('SERVICE_UNAVAILABLE');
+    };
+    await open();
+    await pressAndSettle(save());
+    await pressAndSettle(answer('go'));
+    expect(question()).toBe('');
+    expect(textOf('failed-call')).toBe(words.errors.SERVICE_UNAVAILABLE);
+    await pressAndSettle(save());
+    expect(question()).toContain(ai.replace.title);
+    expect(sets()).toHaveLength(1);
+  });
+
+  it('asks only once what the page itself refuses is put right', async () => {
+    stored.issues = ISSUES;
+    await open();
+    const wait = () => one<HTMLInputElement>('[data-setting="conversation.maxWaitSeconds"] input');
+    await type(wait(), 'soon');
+    await pressAndSettle(save());
+    expect(question()).toBe('');
+    expect(wait().getAttribute('aria-invalid')).toBe('true');
+    expect(sets()).toEqual([]);
+    await type(wait(), '1200');
+    await pressAndSettle(save());
+    expect(question()).toContain(ai.replace.title);
+  });
+
+  it('asks as well when they turn out unreadable after a conflict', async () => {
+    await open();
+    await press(mainSwitch());
+    stored = { settings: settingsOf(), version: 5, issues: ISSUES };
+    await pressAndSettle(save());
+    expect(question()).toBe('');
+    expect(sets()).toHaveLength(1);
+    await pressAndSettle(save());
+    expect(question()).toContain(ai.replace.text);
+    expect(sets()).toHaveLength(1);
+    await pressAndSettle(answer('go'));
+    expect(sets()[1]?.expectedVersion).toBe(5);
+  });
+
+  it('takes the question away when they can be read after all', async () => {
+    stored.issues = ISSUES;
+    await open();
+    await pressAndSettle(save());
+    expect(question()).toContain(ai.replace.title);
+    stored = { settings: settingsOf({ botName: 'Kim' }), version: 5, issues: [] };
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    });
+    await settle();
+    expect(question()).toBe('');
+    // And it does not come back by itself with the next unreadable ones.
+    stored = { settings: settingsOf(), version: 6, issues: ISSUES };
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    });
+    await settle();
+    expect(has('[data-slot="unreadable"]')).toBe(true);
+    expect(question()).toBe('');
+    expect(sets()).toEqual([]);
   });
 
   it('says nothing of it when there is no issue', async () => {
@@ -870,7 +978,7 @@ describe('leaving with unsaved changes', () => {
     expect(document.activeElement).toBe(opener);
 
     await go(SETUP_PAGES[0].path);
-    await pressAndSettle(one('[data-action="leave"]'));
+    await pressAndSettle(one('[data-action="go"]'));
     await vi.waitFor(async () => {
       await settle();
       expect(document.querySelector('h1')?.textContent).toBe(words.menu.channels);

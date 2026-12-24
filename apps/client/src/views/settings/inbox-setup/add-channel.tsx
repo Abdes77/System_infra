@@ -70,7 +70,7 @@ export function AddChannel({
       <p
         role="alert"
         data-slot="connection-left"
-        className="m-0 text-sm text-destructive empty:-mt-1"
+        className="m-0 text-sm text-destructive empty:absolute"
       >
         {left === null ? '' : t('meta.left', { name: left })}
       </p>

@@ -1,7 +1,7 @@
 // The inputs of the AI replies page. Each stands for one key of the form: it shows what is entered,
 // why the server refused it, and, after a conflict, that it was kept.
 import { useTranslation } from '@erp/i18n';
-import { Input, Switch, Textarea } from '@erp/ui';
+import { cn, Input, Switch, Textarea } from '@erp/ui';
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PageMe } from '../../../../page-chunk';
 import { ActionButton } from '../parts/action-button';
@@ -274,7 +274,10 @@ export function SwitchField({ of, name, label, help }: FieldProps & { help: Reac
           aria-describedby={idsOf(`${id}-help`, refusal && `${id}-error`)}
           aria-invalid={refusal !== undefined || undefined}
           aria-disabled={of.readOnlyId !== undefined || undefined}
-          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className={cn(
+            'aria-disabled:opacity-50',
+            of.readOnlyId !== undefined && 'cursor-not-allowed',
+          )}
           onCheckedChange={(on) => {
             if (of.readOnlyId === undefined) of.edit(name, on);
           }}

@@ -137,8 +137,17 @@ beforeEach(() => {
     return made;
   };
   fake.answers['inbox.channels.update'] = (input) => {
-    const { name, settings } = input as ReturnType<typeof channel>;
-    channels = [channel({ name, settings, version: (channels[0]?.version ?? 0) + 1 })];
+    // A part that is not sent stays as it is stored.
+    const { name, settings } = input as Partial<ReturnType<typeof channel>>;
+    const now = channels[0] ?? channel();
+    channels = [
+      {
+        ...now,
+        name: name ?? now.name,
+        settings: settings ?? now.settings,
+        version: now.version + 1,
+      },
+    ];
     return channels[0];
   };
   fake.answers['inbox.widget.rotateKey'] = () => {
@@ -493,18 +502,69 @@ describe('adding a website chat', () => {
 });
 
 describe('editing a website chat', () => {
-  it('keeps every stored setting when only the name changes', async () => {
-    const stored = { allowedOrigins: [SHOP], greeting: 'Hello!', later: { kept: true } };
-    channels = [channel({ settings: stored })];
+  it('sends no settings when only the name changes, so that a rename is always possible', async () => {
+    channels = [
+      channel({ settings: { allowedOrigins: [SHOP], greeting: 'Hello!', later: { kept: true } } }),
+    ];
     await open();
     await openEdit();
     await type(field('name'), 'Front page');
     await pressAndSettle(button(web.save));
     expect(sent('inbox.channels.update')).toStrictEqual([
-      { id: 'c1', expectedVersion: 3, name: 'Front page', settings: stored },
+      { id: 'c1', expectedVersion: 3, name: 'Front page' },
     ]);
     expect(drawer()).toBeUndefined();
     expect(document.activeElement).toBe(button(`${words.list.actions.edit}: Front page`));
+  });
+
+  it.each([
+    ['as it was opened', async () => {}],
+    ['spaces around the name', async () => type(field('name'), ' Shop chat ')],
+    ['spaces around the greeting', async () => typeGreeting(' Hello! ')],
+    [
+      'a site removed and added again',
+      async () => {
+        await press(button(fill(web.site.removeNamed, { site: WWW })));
+        await addSite(WWW);
+      },
+    ],
+  ])('sends nothing and closes as after a save when nothing changed: %s', async (_, change) => {
+    await open();
+    await openEdit();
+    await change();
+    await pressAndSettle(button(web.save));
+    expect(sent('inbox.channels.update')).toEqual([]);
+    expect(drawer()).toBeUndefined();
+    expect(document.activeElement).toBe(button(`${words.list.actions.edit}: Shop chat`));
+  });
+
+  it.each([
+    [
+      'a site removed',
+      async () => press(button(fill(web.site.removeNamed, { site: WWW }))),
+      { allowedOrigins: [SHOP], greeting: 'Hello!', later: 1 },
+    ],
+    [
+      'a site typed and not added yet',
+      async () => type(field('site'), 'https://new.example'),
+      { allowedOrigins: [SHOP, WWW, 'https://new.example'], greeting: 'Hello!', later: 1 },
+    ],
+    [
+      'another greeting',
+      async () => typeGreeting('Hi!'),
+      { allowedOrigins: [SHOP, WWW], greeting: 'Hi!', later: 1 },
+    ],
+  ])('sends the whole settings with every stored member: %s', async (_, change, settings) => {
+    channels = [
+      channel({ settings: { allowedOrigins: [SHOP, WWW], greeting: 'Hello!', later: 1 } }),
+    ];
+    await open();
+    await openEdit();
+    await change();
+    await pressAndSettle(button(web.save));
+    expect(sent('inbox.channels.update')).toStrictEqual([
+      { id: 'c1', expectedVersion: 3, name: 'Shop chat', settings },
+    ]);
   });
 
   it('takes an emptied greeting out and leaves the rest', async () => {
@@ -541,7 +601,10 @@ describe('editing a website chat', () => {
     channels = [channel({ settings: { allowedOrigins: [SHOP], later: 'old' } })];
     await open();
     await openEdit();
+    // The name alone changes at first; after the conflict the stored sites are others than here.
+    await type(field('name'), 'Front page');
     await pressAndSettle(button(web.save));
+    expect(sent('inbox.channels.update')[0]).not.toHaveProperty('settings');
     await pressAndSettle(button(web.save));
     expect(sent('inbox.channels.update')[1]?.settings).toStrictEqual({
       allowedOrigins: [SHOP],
@@ -555,6 +618,7 @@ describe('editing a website chat', () => {
     };
     await open();
     await openEdit();
+    await type(field('name'), 'Front page');
     await pressAndSettle(button(web.save));
     expect(slot('failed-call')).toBe(words.errors.NOT_FOUND);
   });
@@ -606,6 +670,7 @@ describe('the line and its help', () => {
     expect(drawer()?.textContent).toContain(web.snippet.notStored);
     // Enter there neither saves nor closes.
     expect(await enter(field('title'))).toBe(true);
+    await typeGreeting('Hi!');
     await pressAndSettle(button(web.save));
     const [input] = sent('inbox.channels.update');
     expect(JSON.stringify(input)).not.toMatch(/abcdef|Ask/);
@@ -783,6 +848,7 @@ describe('ending all running chats', () => {
     fake.answers['inbox.channels.update'] = () => {
       throw invalid({ path: 'name', code: 'invalid_name' });
     };
+    await type(field('name'), '');
     await pressAndSettle(button(web.save));
     expect(slot('renewed')).toBe('');
   });

@@ -207,6 +207,39 @@ describe('what the form sends', () => {
     expect(document.activeElement).toBe(button(`${words.list.actions.edit}: Shop mail`));
   });
 
+  it('sends what was typed without the spaces around it', async () => {
+    channels = [];
+    await open();
+    await openAdd();
+    await fill(Object.fromEntries(Object.entries(NEW).map(([key, value]) => [key, ` ${value} `])));
+    await submit(mailbox.add);
+    expect(sent('create')[0]).toMatchObject({
+      name: NEW.name,
+      externalId: NEW.address,
+      settings: {
+        imap: { host: NEW.imapHost, username: NEW.imapUser },
+        smtp: { host: NEW.smtpHost, username: NEW.smtpUser },
+        fromName: NEW.fromName,
+      },
+    });
+  });
+
+  it('sends back what the two servers hold besides what the form shows', async () => {
+    const { imap, smtp } = settings();
+    channels = [
+      channel({ settings: { imap: { ...imap, later: 1 }, smtp: { ...smtp, later: { x: 2 } } } }),
+    ];
+    await open();
+    await openEdit();
+    await fill({ fromName: 'The Shop' });
+    await submit();
+    expect(sent('update')[0]?.settings).toStrictEqual({
+      imap: { ...imap, later: 1 },
+      smtp: { ...smtp, later: { x: 2 } },
+      fromName: 'The Shop',
+    });
+  });
+
   it.each([
     ['imapHost', 'imapPassword', 'smtpPassword'],
     ['smtpHost', 'smtpPassword', 'imapPassword'],
@@ -221,7 +254,7 @@ describe('what the form sends', () => {
     expect(passwordOf(not)).toBeNull();
     await type(passwordOf(ask) as HTMLInputElement, PASSWORD);
     // Put back, in capitals as the server would read it: the field and what was typed are gone.
-    await fill({ [key]: ` ${before.toUpperCase()} ` });
+    await fill({ [key]: ` ${before.toUpperCase()} `, name: 'New name' });
     expect(passwordOf(ask)).toBeNull();
     await submit();
     expect(sent('update')[0]).not.toHaveProperty('secrets');
@@ -419,6 +452,8 @@ describe('refusals', () => {
     };
     await open();
     await openEdit();
+    // An untouched form sends nothing, so nothing could be refused: a name is typed.
+    await fill({ name: 'New name' });
     await submit();
     expect(describedBy(passwordOf('imapPassword') as HTMLInputElement)).toContain(
       words.errors.secrets_unavailable,
@@ -431,6 +466,7 @@ describe('refusals', () => {
     };
     await open();
     await openEdit();
+    await fill({ name: 'New name' });
     await submit();
     const asked = passwordOf('imapPassword') as HTMLInputElement;
     expect(asked).not.toBeNull();
@@ -511,10 +547,93 @@ describe('refusals', () => {
     fake.answers['inbox.channels.update'] = () => answer.promise;
     await open();
     await openEdit();
+    await fill({ name: 'New name' });
     await submit(mailbox.save, 2);
     expect(sent('update')).toHaveLength(1);
     await act(async () => answer.release(channels[0]));
     await settle();
+  });
+});
+
+describe('nothing changed', () => {
+  it.each([
+    ['as it was opened', async () => {}],
+    ['a name with spaces around it', async () => fill({ name: ' Shop mail ' })],
+    [
+      'a server typed and put back, with its password dropped',
+      async () => {
+        await fill({ imapHost: 'mail.other.test' });
+        await type(passwordOf('imapPassword') as HTMLInputElement, PASSWORD);
+        await fill({ imapHost: 'imap.example.test' });
+      },
+    ],
+  ])('sends nothing and closes as after a save: %s', async (_, change) => {
+    await open();
+    await openEdit();
+    await change();
+    await submit();
+    expect(sent('update')).toEqual([]);
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(button(`${words.list.actions.edit}: Shop mail`));
+  });
+
+  it('sends nothing for a mailbox stored without its optional settings', async () => {
+    const { imap, smtp } = settings();
+    channels = [channel({ settings: { imap, smtp } })];
+    await open();
+    await openEdit();
+    await submit();
+    expect(sent('update')).toEqual([]);
+    expect(drawer()).toBeNull();
+  });
+
+  it.each([
+    ['name', 'New name'],
+    ['fromName', ''],
+    ['imapHost', 'mail.other.test'],
+    ['imapUser', 'other@example.test'],
+    ['smtpHost', 'mail.other.test'],
+    ['smtpUser', 'other@example.test'],
+  ])('is not said of a changed %s', async (key, value) => {
+    await open();
+    await openEdit();
+    await fill({ [key]: value });
+    await submit();
+    expect(sent('update')).toHaveLength(1);
+  });
+
+  it('is not said of another port', async () => {
+    await open();
+    await openEdit();
+    await choose('465');
+    await submit();
+    expect(sent('update')).toHaveLength(1);
+  });
+
+  it.each(['imapPassword', 'smtpPassword'] as const)('is not said of a typed %s', async (name) => {
+    await open();
+    await openEdit();
+    await pressAndSettle(
+      button(words.secret.replaceNamed.replace('{{secret}}', mailbox[name] as string)),
+    );
+    await type(passwordOf(name) as HTMLInputElement, PASSWORD);
+    await submit();
+    expect(sent('update')).toMatchObject([{ secrets: { [name]: PASSWORD } }]);
+  });
+
+  it('is judged by what is stored now, once a conflict had it read again', async () => {
+    fake.answers['inbox.channels.update'] = () => {
+      channels = [channel({ version: 4, name: 'Theirs' })];
+      throw refusal('CONFLICT');
+    };
+    await open();
+    await openEdit();
+    await fill({ name: 'Mine' });
+    await submit();
+    // The name the form opened with is a change by now: the stored one is another.
+    await fill({ name: 'Shop mail' });
+    await submit();
+    expect(sent('update')[1]).toMatchObject({ expectedVersion: 4, name: 'Shop mail' });
   });
 });
 
@@ -727,6 +846,9 @@ describe('the proof of ownership', () => {
     const inside = verifyButton(stateIn(drawer()) as HTMLElement) as HTMLButtonElement;
     expect(describedBy(inside)).toBe(words.readOnly);
     await pressAndSettle(inside);
+    // A native select cannot be made read-only: another choice does not take.
+    await choose('465');
+    expect(field('smtpPort').value).toBe('587');
     await submit();
     expect(callsOf('inbox.channels.verify')).toEqual([]);
     expect(sent('update')).toEqual([]);

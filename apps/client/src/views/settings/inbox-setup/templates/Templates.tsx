@@ -123,7 +123,7 @@ function Card({ template }: { template: Template }) {
   return (
     <li
       data-template={`${template.name}/${template.language}`}
-      className="flex min-w-0 flex-col gap-1.5 rounded-[14px] border bg-card px-4 py-3.5"
+      className="flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card px-4 py-3.5"
     >
       <div className="flex items-start justify-between gap-2.5">
         <h3 dir="auto" className="m-0 min-w-0 text-base font-bold break-words">
@@ -150,7 +150,7 @@ function Row({ template }: { template: Template }) {
     <TableRow data-template={`${template.name}/${template.language}`}>
       <th
         scope="row"
-        className="min-w-36 px-3 py-2 text-start align-top text-sm font-bold break-words whitespace-normal"
+        className="min-w-40 px-3 py-2 text-start align-top text-sm font-bold break-words whitespace-normal"
       >
         {template.name}
       </th>
@@ -298,7 +298,7 @@ function Body({ channel, me, titleId }: { channel: Channel; me: PageMe; titleId:
               </ActionButton>
               {readOnlyId ? <ReadOnlyNote id={readOnlyId} /> : null}
             </div>
-            <p role="status" data-slot="sync-said" className="m-0 text-sm empty:-mt-4">
+            <p role="status" data-slot="sync-said" className="m-0 text-sm empty:absolute">
               {said === null ? '' : t(`templates.said.${said}`)}
             </p>
             <FailedCall error={sending.error} />
@@ -338,7 +338,7 @@ export function Templates({
           )?.focus();
         }}
       >
-        <SheetHeader className="gap-0.5 border-b px-6 py-5 pe-12">
+        <SheetHeader className="gap-0.5 border-b px-6 pe-12">
           <SheetTitle id={titleId} className="text-lg font-bold">
             {t('templates.title', { name: channel.name })}
           </SheetTitle>

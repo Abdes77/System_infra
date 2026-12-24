@@ -11,6 +11,7 @@ import { SETUP_PAGES } from '../../src/views/settings/inbox-setup/routes';
 import {
   button,
   callsOf,
+  describedBy,
   en,
   fake,
   hasButton,
@@ -247,11 +248,23 @@ describe('adding a test channel', () => {
 
     await pressAndSettle(button(form.done));
     expect(drawer()).toBeNull();
+    expect(sent('inbox.channels.create')).toHaveLength(1);
+    expect(sent('inbox.channels.update')).toEqual([]);
     expect(document.body.innerHTML).not.toContain(expected);
     expect(cachedMutations()).not.toContain(expected);
     expect(document.activeElement).toBe(button(words.list.add));
     await openEdit();
     expect(document.body.innerHTML).not.toContain(expected);
+  });
+
+  it('sends the name and the label without the spaces around them', async () => {
+    channels = [];
+    await open();
+    await openAdd();
+    await type(field('name'), ' Demo ');
+    await type(field('label'), ' demo ');
+    await pressAndSettle(button(form.add));
+    expect(sent('inbox.channels.create')[0]).toMatchObject({ name: 'Demo', externalId: 'demo' });
   });
 
   it('names the longest channel name the server takes', () => {
@@ -328,6 +341,44 @@ describe('editing a test channel', () => {
     expect(sent('inbox.channels.update')).toStrictEqual([
       { id: 'c1', expectedVersion: 3, name: 'Trial' },
     ]);
+    expect(drawer()).toBeNull();
+  });
+
+  it.each(['Demo', ' Demo '])('sends nothing and closes when nothing changed: "%s"', async (as) => {
+    await open();
+    await openEdit();
+    await type(field('name'), as);
+    await pressAndSettle(button(form.save));
+    expect(sent('inbox.channels.update')).toEqual([]);
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(button(`${words.list.actions.edit}: Demo`));
+  });
+
+  it('counts the name it opened with as a change once a conflict read another', async () => {
+    fake.answers['inbox.channels.update'] = () => {
+      channels = [channel({ version: 9, name: 'Theirs' })];
+      throw refusal('CONFLICT');
+    };
+    await open();
+    await openEdit();
+    await type(field('name'), 'Mine');
+    await pressAndSettle(button(form.save));
+    await type(field('name'), 'Demo');
+    await pressAndSettle(button(form.save));
+    expect(sent('inbox.channels.update')[1]).toEqual({
+      id: 'c1',
+      expectedVersion: 9,
+      name: 'Demo',
+    });
+  });
+
+  it('sends nothing more after a new secret when the name is the same', async () => {
+    await open();
+    await openEdit();
+    await pressAndSettle(button(form.renew));
+    await pressAndSettle(button(form.save));
+    expect(sent('inbox.channels.update')).toHaveLength(1);
+    expect(sent('inbox.channels.update')[0]).not.toHaveProperty('name');
     expect(drawer()).toBeNull();
   });
 
@@ -408,9 +459,50 @@ describe('editing a test channel', () => {
     expect(sent('inbox.channels.update')[1]).toMatchObject({ expectedVersion: 9, name: 'Trial' });
   });
 
+  it('turns "New secret" off and says why until the channel could be read after a conflict', async () => {
+    const list = fake.answers['inbox.channels.list'] as () => unknown;
+    const update = fake.answers['inbox.channels.update'] as () => unknown;
+    const reading = held<void>();
+    await open();
+    await openEdit();
+    fake.answers['inbox.channels.update'] = () => {
+      throw refusal('CONFLICT');
+    };
+    let reads = 0;
+    fake.answers['inbox.channels.list'] = async () => {
+      // The list is read after every change; the second reading is the one for the conflict.
+      reads += 1;
+      if (reads > 1) await reading.promise;
+      throw refusal('SERVICE_UNAVAILABLE');
+    };
+    const why = () => [
+      button(form.renew).getAttribute('aria-disabled'),
+      describedBy(button(form.renew)),
+    ];
+    await pressAndSettle(button(form.renew));
+    expect(why()).toEqual(['true', words.conflict.reading]);
+    reading.release();
+    await settle();
+    expect(why()).toEqual(['true', words.conflict.failed]);
+    await pressAndSettle(button(form.renew));
+    expect(sent('inbox.channels.update')).toHaveLength(1);
+
+    channels = [channel({ version: 9 })];
+    fake.answers['inbox.channels.list'] = list;
+    fake.answers['inbox.channels.update'] = update;
+    const again = [...(drawer()?.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === words.tryAgain,
+    );
+    await pressAndSettle(again as HTMLButtonElement);
+    expect(why()).toEqual([null, '']);
+    await pressAndSettle(button(form.renew));
+    expect(sent('inbox.channels.update')[1]?.expectedVersion).toBe(9);
+  });
+
   it('changes nothing in a read-only workspace, and says why', async () => {
     await open({ stage: 'restricted' });
     await openEdit();
+    await type(field('name'), 'Trial');
     await pressAndSettle(button(form.renew));
     await pressAndSettle(button(form.save));
     expect(sent('inbox.channels.update')).toEqual([]);
@@ -521,6 +613,58 @@ describe('the console', () => {
     await press(button(talk.lookAgain));
     await wait(61_000);
     expect(slot('console-late')?.textContent).toContain(words.errors.SERVICE_UNAVAILABLE);
+  });
+
+  it('names no failure after the wait when the last reading went well', async () => {
+    missing = Number.POSITIVE_INFINITY;
+    const get = fake.answers['records.get'] as () => unknown;
+    fake.answers['records.get'] = () => {
+      if (reads() < 3) throw refusal('SERVICE_UNAVAILABLE');
+      return get();
+    };
+    await open();
+    await openConsole();
+    await write();
+    await send();
+    await wait(61_000);
+    expect(reads()).toBeGreaterThan(3);
+    expect(slot('console-late')?.textContent).toContain(talk.late);
+    expect(slot('console-late')?.querySelector('[data-slot="failed-call"]')).toBeNull();
+  });
+
+  it('says that the member may not see it when the record hides its conversation', async () => {
+    fake.answers['records.get'] = () => record('m1', {});
+    await open();
+    await openConsole();
+    await write();
+    await send();
+    expect(slot('console-no-rights')?.textContent).toBe(talk.noRights);
+    await wait(61_000);
+    expect(slot('console-late')).toBeNull();
+    expect([reads(), lists()]).toEqual([1, 0]);
+  });
+
+  it('keeps what was typed while the message was on its way', async () => {
+    const answer = held<{ messageId: string }>();
+    fake.answers['inbox.test.receive'] = () => answer.promise;
+    await open();
+    await openConsole();
+    await write();
+    await pressAndSettle(button(talk.send));
+    await typeText('And another thing');
+    await act(async () => answer.release({ messageId: 'm1' }));
+    await settle();
+    expect(slot('console-said')?.textContent).toBe(talk.sent);
+    expect(textArea().value).toBe('And another thing');
+  });
+
+  it('has a word for an author it does not know', async () => {
+    messages = [message('m1', 'toString', 'Hello there')];
+    await open();
+    await openConsole();
+    await write();
+    await send();
+    expect(lines()).toEqual([[talk.who.other, 'Hello there']]);
   });
 
   it('reads neither the record nor the list while the page is hidden', async () => {
@@ -711,6 +855,21 @@ describe('the console', () => {
     expect(hasButton(talk.resume)).toBe(false);
     expect(document.activeElement).toBe(button(talk.send));
     expect(textArea().value).toBe('Hello there');
+  });
+
+  it('resumes at the version the list has now', async () => {
+    channels = [channel({ version: 7 })];
+    fake.answers['inbox.test.receive'] = () => {
+      // Paused by someone else since the console was opened; the refusal has the list read again.
+      channels = [channel({ status: 'paused', version: 8 })];
+      throw invalid({ path: 'channelId', code: 'channel_inactive' });
+    };
+    await open();
+    await openConsole();
+    await write();
+    await pressAndSettle(button(talk.send));
+    await pressAndSettle(button(talk.resume));
+    expect(sent('inbox.channels.update')).toMatchObject([{ expectedVersion: 8 }]);
   });
 
   it('says why resuming failed', async () => {

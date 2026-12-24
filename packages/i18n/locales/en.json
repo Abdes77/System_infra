@@ -3993,6 +3993,13 @@
       "pageId": "Facebook Page id",
       "instagramAccountId": "Instagram account id",
       "idInUse": "A channel of this connection uses this id, so it cannot be changed here.",
+      "replace": {
+        "title": "Replace what is stored?",
+        "both": "The Facebook Page id and the Instagram account id of the connection “{{name}}” are replaced by what you typed, for every channel that uses this connection. They stay replaced even if the Instagram account is refused afterwards.",
+        "pageId": "The Facebook Page id of the connection “{{name}}” is replaced by what you typed, for every channel that uses this connection. It stays replaced even if the Instagram account is refused afterwards.",
+        "instagramAccountId": "The Instagram account id of the connection “{{name}}” is replaced by what you typed, for every channel that uses this connection. It stays replaced even if the Instagram account is refused afterwards.",
+        "confirm": "Replace and add"
+      },
       "optionalInstagram": "Only if an Instagram account is linked to this Page.",
       "accessToken": "Access token",
       "pageAccessToken": "Page access token",
@@ -4123,6 +4130,12 @@
       },
       "discard": "Discard",
       "unreadable": "The stored settings could not be read, so AI replies are off. What you see here are the default settings. Saving replaces what is stored.",
+      "replace": {
+        "title": "Replace what is stored?",
+        "text": "The stored AI settings could not be read, so this page cannot show them. If you save, everything stored is replaced by what this page shows: your texts, prices, hours and limits too. This cannot be undone.",
+        "cancel": "Do not save",
+        "confirm": "Replace everything"
+      },
       "conflict": "Someone else changed these settings in the meantime. What you changed is still here and is marked; everything else shows the current settings. Save again to store your changes.",
       "kept": {
         "yours": "Your change, not saved yet.",

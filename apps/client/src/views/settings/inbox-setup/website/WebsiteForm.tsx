@@ -187,9 +187,23 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
       send({ what: 'create', input: { kind: 'widget', name: name.trim(), settings } });
       return;
     }
+    // The settings go only when the sites or the greeting changed: one stored member the server
+    // does not take must not stand in the way of a rename. Nothing changed: nothing is sent.
+    const asStored =
+      greeting.trim() === greetingOf(base).trim() &&
+      JSON.stringify(all) === JSON.stringify(sitesOf(base));
+    if (asStored && name.trim() === base.name) {
+      onClose();
+      return;
+    }
     send({
       what: 'save',
-      input: { id: base.id, expectedVersion: base.version, name: name.trim(), settings },
+      input: {
+        id: base.id,
+        expectedVersion: base.version,
+        name: name.trim(),
+        ...(asStored ? {} : { settings }),
+      },
     });
   };
 
@@ -297,7 +311,7 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
             <p
               role="status"
               data-slot="site-said"
-              className="m-0 text-[13px] break-words empty:-mt-2"
+              className="m-0 text-[13px] break-words empty:absolute"
             >
               {said}
             </p>
@@ -385,7 +399,7 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
             ref={renewButton}
             variant="outline"
             data-action="renew"
-            className="h-auto min-h-9 text-start whitespace-normal"
+            className="h-auto text-start whitespace-normal"
             working={saving.working}
             workingLabel={sending === 'renew' ? t('website.renew.working') : undefined}
             offBecause={off ?? (waits ? waitId : undefined)}
@@ -394,7 +408,7 @@ export function WebsiteForm({ channel, me, returnFocus, onClose }: ChannelFormPr
             {t('website.renew.button')}
           </ActionButton>
           <p className="m-0 text-[13px] text-muted-foreground">{t('website.renew.help')}</p>
-          <p role="status" data-slot="renewed" className="m-0 text-[13px] empty:-mt-1.5">
+          <p role="status" data-slot="renewed" className="m-0 text-[13px] empty:absolute">
             {renewed ? t('website.renew.done') : ''}
           </p>
         </div>

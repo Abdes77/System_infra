@@ -30,7 +30,8 @@ export function ActionButton({
       aria-disabled={still || undefined}
       aria-describedby={offBecause ?? props['aria-describedby']}
       className={cn(
-        'font-semibold aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-md:h-11',
+        'font-semibold aria-disabled:opacity-50 max-md:h-11',
+        still && 'cursor-not-allowed',
         className,
       )}
       onClick={(event) => {

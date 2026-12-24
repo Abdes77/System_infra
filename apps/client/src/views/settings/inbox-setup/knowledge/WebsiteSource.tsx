@@ -226,7 +226,7 @@ function SourceArea({
           </p>
           <ActionButton
             type="submit"
-            className="mt-1.5 self-start"
+            className="mt-2 self-start"
             data-action="add-source"
             working={add.working}
             workingLabel={t('saving')}
@@ -237,10 +237,10 @@ function SourceArea({
         </form>
       ) : (
         <div className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card px-4 py-3.5 text-card-foreground">
-          <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+          <dl className="m-0 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
             <dt className="font-semibold">{t('website_source.address')}</dt>
-            <dd data-slot="source-address" dir="ltr" className="m-0 break-all rtl:text-end">
-              {source.url}
+            <dd data-slot="source-address" className="m-0 break-all">
+              <span dir="ltr">{source.url}</span>
             </dd>
             <dt className="font-semibold">{t('website_source.stateLabel')}</dt>
             <dd className="m-0">
@@ -300,7 +300,7 @@ function SourceArea({
           </div>
         </div>
       )}
-      <p role="status" data-slot="source-said" className="m-0 text-sm empty:-mt-3">
+      <p role="status" data-slot="source-said" className="m-0 text-sm empty:absolute">
         {watch.stalled
           ? t('website_source.stalled')
           : stillSaid && (watch.waiting || unread)
@@ -313,7 +313,7 @@ function SourceArea({
         id={problemId}
         role="alert"
         data-slot="source-problem"
-        className="m-0 text-[13px] text-destructive empty:-mt-3"
+        className="m-0 text-[13px] text-destructive empty:absolute"
       >
         {said}
       </p>

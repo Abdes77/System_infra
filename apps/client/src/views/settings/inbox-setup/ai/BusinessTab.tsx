@@ -118,7 +118,7 @@ function Languages({ of }: { of: TabProps }) {
           <li
             key={tag}
             data-language={tag}
-            className="flex items-center gap-1 rounded-md border ps-3"
+            className="flex items-center gap-1 rounded-md border ps-2"
           >
             <span className="text-sm">{nameOf(tag)}</span>
             <ActionButton
@@ -350,7 +350,7 @@ function Prices({ of }: { of: TabProps }) {
         <ul className="m-0 flex list-none flex-col rounded-xl border bg-card p-0 text-card-foreground">
           {prices.map((price, i) => (
             <li key={i} data-price={i} className="border-b px-4 py-3 last:border-b-0">
-              <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0 md:grid-cols-[2fr_1fr_6rem_auto] md:items-start">
+              <fieldset className="m-0 grid min-w-0 gap-3 border-0 p-0 md:grid-cols-[2fr_1fr_6rem_auto] items-start">
                 <legend className="sr-only">{t('business.prices.row', { n: i + 1 })}</legend>
                 <Field
                   label={t('business.prices.label')}

@@ -92,7 +92,7 @@ export function ListField({
             return (
               // Two entries can be equal until the server refuses the second.
               <li key={i} data-item={i} className="flex min-w-0 max-w-full flex-col gap-1">
-                <span className="flex items-center gap-1 rounded-md border ps-3">
+                <span className="flex items-center gap-1 rounded-md border ps-2">
                   <span dir="auto" className="min-w-0 text-sm break-all">
                     {item}
                   </span>

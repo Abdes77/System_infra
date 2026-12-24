@@ -236,6 +236,26 @@ describe('meta flow', () => {
     await expect(w.flow.cancel()).resolves.toEqual({ left: 'Shop' });
   });
 
+  it('makes a new connection when someone removed the one of the try before', async () => {
+    const w = world();
+    w.fail.channel = [{ error: coded('VALIDATION', 'inbox_account_unproven') }];
+    await expect(w.flow.submit('whatsapp', values())).rejects.toThrow();
+    w.connections.clear();
+    await expect(w.flow.submit('whatsapp', values())).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(w.flow.held()).toBeNull();
+    await w.flow.submit('whatsapp', values());
+    expect(w.names()).toEqual(['create', 'channel', 'update', 'create', 'channel']);
+    expect(w.connections.size).toBe(1);
+  });
+
+  it('names nothing as left when the connection was removed already', async () => {
+    const w = world();
+    w.fail.channel = [{ error: coded('VALIDATION', 'inbox_account_unproven') }];
+    w.fail.remove = [{ error: coded('NOT_FOUND') }];
+    await expect(w.flow.submit('whatsapp', values())).rejects.toThrow();
+    await expect(w.flow.cancel()).resolves.toEqual({ left: null });
+  });
+
   it('reads the list after a lost answer of the first call: no second connection', async () => {
     const w = world();
     w.fail.create = [{ error: coded(), after: true }];

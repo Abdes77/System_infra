@@ -325,17 +325,18 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
         {fact.quote === null ? null : (
           <blockquote
             dir="auto"
-            className="m-0 border-s-2 ps-3 text-[13px] break-words whitespace-pre-wrap text-muted-foreground"
+            className="m-0 border-s-2 ps-2 text-[13px] break-words whitespace-pre-wrap text-muted-foreground"
           >
             {fact.quote}
           </blockquote>
         )}
         {fact.pageUrl === null ? null : (
-          <p data-slot="page" dir="ltr" className="m-0 text-[13px] break-all rtl:text-end">
+          <p data-slot="page" className="m-0 text-[13px] break-all">
             {href === undefined ? (
-              fact.pageUrl
+              <span dir="ltr">{fact.pageUrl}</span>
             ) : (
               <a
+                dir="ltr"
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -350,7 +351,7 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
         <p
           role="status"
           data-slot="fact-said"
-          className="m-0 text-[13px] text-destructive empty:-mt-2"
+          className="m-0 text-[13px] text-destructive empty:absolute"
         >
           {note?.id === fact.id ? note.text : ''}
         </p>
@@ -379,7 +380,7 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
       >
         {t('knowledge.add')}
       </ActionButton>
-      <p role="status" data-slot="facts-said" className="m-0 text-sm empty:-mt-6">
+      <p role="status" data-slot="facts-said" className="m-0 text-sm empty:absolute">
         {said}
       </p>
       {active.length === 0 ? (

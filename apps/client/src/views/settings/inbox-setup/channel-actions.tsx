@@ -4,6 +4,7 @@
 // list. One action of a channel at a time.
 import { useTranslation } from '@erp/i18n';
 import {
+  cn,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -353,7 +354,10 @@ export function ChannelActions({
         role="status"
         data-slot="channel-said"
         data-failed={note?.failed || undefined}
-        className="m-0 text-[13px] break-words whitespace-normal empty:-mt-1 data-failed:text-destructive"
+        className={cn(
+          'm-0 text-[13px] break-words whitespace-normal empty:absolute',
+          note?.failed && 'text-destructive',
+        )}
       >
         {note?.text ?? ''}
       </p>

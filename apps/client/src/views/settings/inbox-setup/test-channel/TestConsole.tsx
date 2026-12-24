@@ -74,7 +74,7 @@ export function TestConsole({ channel, me, returnFocus, onClose }: ConsoleProps)
           )?.focus();
         }}
       >
-        <SheetHeader className="gap-0.5 border-b px-6 py-5 pe-12">
+        <SheetHeader className="gap-0.5 border-b px-6 pe-12">
           <SheetTitle className="text-lg font-bold break-words">
             {t('test.console.title', { name: channel.name })}
           </SheetTitle>
@@ -255,7 +255,7 @@ function Console({
         role="status"
         tabIndex={-1}
         data-slot="console-said"
-        className="m-0 text-sm outline-none empty:-mt-4"
+        className="m-0 text-sm outline-none empty:absolute"
       >
         {state === null ? '' : t(`test.console.${state}`)}
       </p>

@@ -8,12 +8,7 @@ import {
   Alert,
   AlertDescription,
   Badge,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  cn,
   Tabs,
   TabsContent,
   TabsList,
@@ -34,6 +29,7 @@ import { FailedCall } from '../parts/failed-call';
 import { PageFrame } from '../parts/page-frame';
 import { AS_LOADED, INBOX_KEY } from '../parts/queries';
 import { QueryState } from '../parts/query-state';
+import { Question } from '../parts/question';
 import { isReadOnly, ReadOnlyNote } from '../parts/read-only';
 import { useSend } from '../parts/use-send';
 import type { SetupPage, SetupPageProps } from '../routes';
@@ -83,42 +79,17 @@ function LeaveQuestion({ dirty }: { dirty: boolean }) {
     disabled: !dirty,
     withResolver: true,
   });
-  const asked = leaving.status === 'blocked';
-  // What held the focus before the dialog took it.
-  const opener = useRef<Element | null>(null);
-  const wasAsked = useRef(false);
-  if (asked && !wasAsked.current) opener.current = document.activeElement;
-  wasAsked.current = asked;
   return (
-    <Dialog open={asked} onOpenChange={(open) => (open ? null : leaving.reset?.())}>
-      <DialogContent
-        closeLabel={t('common:close')}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          const back = [opener.current, document.querySelector('[data-slot="setup-title"]')].find(
-            (e) => e instanceof HTMLElement && e !== document.body && e.isConnected,
-          );
-          (back as HTMLElement | undefined)?.focus();
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{t('ai.leave.title')}</DialogTitle>
-          <DialogDescription>{t('ai.leave.text')}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <ActionButton variant="outline" data-action="stay" onClick={() => leaving.reset?.()}>
-            {t('ai.leave.stay')}
-          </ActionButton>
-          <ActionButton
-            variant="destructive"
-            data-action="leave"
-            onClick={() => leaving.proceed?.()}
-          >
-            {t('ai.leave.leave')}
-          </ActionButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <Question
+      open={leaving.status === 'blocked'}
+      title={t('ai.leave.title')}
+      text={t('ai.leave.text')}
+      stay={t('ai.leave.stay')}
+      go={t('ai.leave.leave')}
+      elsewhere='[data-slot="setup-title"]'
+      onStay={() => leaving.reset?.()}
+      onGo={() => leaving.proceed?.()}
+    />
   );
 }
 
@@ -184,8 +155,10 @@ function AiSettingsForm({
 
   const readOnly = isReadOnly(me);
   const readOnlyId = readOnly ? `${base}-read-only` : undefined;
-  // Unreadable stored settings can be replaced by the defaults as they stand.
+  // Unreadable stored settings can be replaced by the defaults as they stand, once that was asked.
   const unreadable = state.loaded.issues.length > 0;
+  const [asking, setAsking] = useState(false);
+  if (asking && !unreadable) setAsking(false);
   const clash = conflict.state !== 'none';
 
   // The refusal last seen, with the form as it stood when it came.
@@ -239,7 +212,7 @@ function AiSettingsForm({
     if (goTo !== null) form.current?.querySelector<HTMLElement>(goTo.selector)?.focus();
   }, [goTo]);
 
-  const save = () => {
+  const save = (asked: boolean) => {
     const { form: sending, loaded } = state;
     // Nothing is sent while the form itself sees a problem: its first tab opens.
     const found = problemsOf(sending);
@@ -251,6 +224,11 @@ function AiSettingsForm({
       if (first !== undefined) setTab(first.id);
       return;
     }
+    if (unreadable && !asked) {
+      setAsking(true);
+      return;
+    }
+    setAsking(false);
     setHeld(0);
     const settings = toSettings(sending);
     setSent(sending);
@@ -301,10 +279,10 @@ function AiSettingsForm({
       noValidate
       aria-label={t('menu.ai')}
       // What takes the focus is not left behind the bar at the bottom.
-      className="flex flex-col gap-6 [&_button]:scroll-mb-40 [&_input]:scroll-mb-40 [&_select]:scroll-mb-40 [&_textarea]:scroll-mb-40"
+      className="flex flex-col gap-6 **:scroll-mb-40"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!saving.working && saveOff === undefined) save();
+        if (!saving.working && saveOff === undefined) save(false);
       }}
     >
       {readOnlyId ? <ReadOnlyNote id={readOnlyId} /> : null}
@@ -344,7 +322,7 @@ function AiSettingsForm({
       </Tabs>
       {/* Always in view, and with it what became of the last save. */}
       <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t bg-background py-3">
-        <div className="basis-full empty:hidden">
+        <div className="w-full empty:hidden">
           {clash ? (
             <ConflictNote id={`${base}-conflict`} conflict={conflict} readText={t('ai.conflict')} />
           ) : (
@@ -356,7 +334,10 @@ function AiSettingsForm({
           role="status"
           data-slot="save-state"
           data-dirty={dirty || undefined}
-          className="m-0 me-auto text-sm text-muted-foreground data-dirty:font-semibold data-dirty:text-foreground"
+          className={cn(
+            'm-0 me-auto text-sm',
+            dirty ? 'font-semibold text-foreground' : 'text-muted-foreground',
+          )}
         >
           {t(`ai.state.${dirty ? 'unsaved' : (done ?? 'clean')}`)}
         </p>
@@ -382,6 +363,16 @@ function AiSettingsForm({
         </div>
       </div>
       <LeaveQuestion dirty={dirty} />
+      <Question
+        open={asking}
+        title={t('ai.replace.title')}
+        text={t('ai.replace.text')}
+        stay={t('ai.replace.cancel')}
+        go={t('ai.replace.confirm')}
+        elsewhere='[data-action="save"]'
+        onStay={() => setAsking(false)}
+        onGo={() => save(true)}
+      />
     </form>
   );
 }

@@ -21,6 +21,7 @@ import {
   createInput,
   hostChanged,
   IMAP_PORT,
+  isChanged,
   type MailboxValues,
   needsNewProof,
   type Protocol,
@@ -52,7 +53,7 @@ const PATHS = [
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-      <legend className="mb-3 p-0 text-[13px] font-bold tracking-[0.06em] text-muted-foreground uppercase">
+      <legend className="mb-2 p-0 text-[13px] font-bold tracking-[0.06em] text-muted-foreground uppercase">
         {title}
       </legend>
       {children}
@@ -182,6 +183,11 @@ export function MailboxForm({ channel, me, returnFocus, onClose }: ChannelFormPr
       onClose={onClose}
       onSubmit={() => {
         if (base !== undefined) {
+          // Nothing changed: nothing is sent, and the form closes as after a save.
+          if (!isChanged(values, base)) {
+            onClose();
+            return;
+          }
           setSentMoved({
             imap: hostChanged(values, base, 'imap'),
             smtp: hostChanged(values, base, 'smtp'),

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '../../src/api';
 import type { PageMe } from '../../src/page-chunk';
 import { ChannelsPage, loadData } from '../../src/views/settings/inbox-setup/channels-page';
+import { connectionsQuery } from '../../src/views/settings/inbox-setup/meta/meta-queries';
 import { SETUP_PAGES } from '../../src/views/settings/inbox-setup/routes';
 import {
   button,
@@ -98,6 +99,16 @@ const openAdd = async (kind: string) => {
   await pressAndSettle(inDrawer<HTMLButtonElement>(`[data-kind="${kind}"]`));
 };
 const add = () => pressAndSettle(button(meta.add));
+const question = () =>
+  document.querySelector<HTMLButtonElement>('[data-action="go"]')?.closest('[role="dialog"]')
+    ?.textContent ?? '';
+const answerTo = (action: 'stay' | 'go', times = 1) =>
+  pressAndSettle(document.querySelector(`[data-action="${action}"]`) as HTMLButtonElement, times);
+/** The question's text about these ids, with the name of the connection. */
+const says = (ids: 'both' | 'pageId' | 'instagramAccountId') =>
+  meta.replace[ids].replace('{{name}}', 'Our Page');
+/** Yes to the question before the ids of a chosen connection are replaced. */
+const replace = () => answerTo('go');
 const cancel = () => pressAndSettle(button(en.common.cancel));
 const choose = async (id: string) => {
   const select = inDrawer<HTMLSelectElement>('select[data-field="chosen"]');
@@ -122,8 +133,8 @@ const cachedMutations = () =>
 const saidAt = (name: string) => describedBy(field(name));
 const below = () => drawer()?.querySelector('[data-slot="failed-call"]')?.textContent ?? '';
 
-beforeEach(() => {
-  queryClient.clear();
+/** The answers as every test starts with. */
+function reset() {
   channels = [];
   connections = [];
   fake.answers['me.get'] = () => meOf();
@@ -142,6 +153,10 @@ beforeEach(() => {
   });
   fake.answers['connections.update'] = () => ({ version: 2 });
   fake.answers['connections.remove'] = () => ({ ok: true });
+}
+beforeEach(() => {
+  queryClient.clear();
+  reset();
 });
 afterEach(async () => {
   await unmount();
@@ -215,6 +230,7 @@ describe('the three forms', () => {
     expect(field('pageId').value).toBe('333');
     await fill({ name: 'Insta', instagramAccountId: '444' });
     await add();
+    await replace();
     expect(sent('connections.update')).toEqual([
       {
         id: 'con-1',
@@ -239,6 +255,56 @@ describe('the three forms', () => {
     expect(saidAt('chosen')).toContain(words.errors.inbox_connection_invalid);
     await cancel();
     expect(written()).toEqual(['inbox.channels.create']);
+  });
+
+  it('offers the active connections to Meta only, and WhatsApp reads none', async () => {
+    connections = [
+      connection(),
+      connection({ id: 'con-2', name: 'Switched off', status: 'disabled' }),
+      connection({ id: 'con-3', name: 'A calendar', connector: 'calendly' }),
+    ];
+    await open();
+    await openAdd('whatsapp');
+    expect(sent('connections.list')).toEqual([]);
+    await cancel();
+    await openAdd('messenger');
+    const options = [...inDrawer<HTMLSelectElement>('select[data-field="chosen"]').options];
+    expect(options.map((o) => o.textContent)).toEqual([meta.newConnection, 'Our Page']);
+  });
+
+  it('forgets the token once a connection is chosen, and keeps the ids on the way back', async () => {
+    connections = [connection()];
+    await open();
+    await openAdd('instagram');
+    await fill({ pageId: '333', instagramAccountId: '444', token: TOKEN });
+    await choose('con-1');
+    // What the connection holds is not known: nothing is claimed about it.
+    expect([field('pageId').value, field('instagramAccountId').value]).toEqual(['', '']);
+    await fill({ pageId: '999', instagramAccountId: '888' });
+    await choose('');
+    expect([field('pageId').value, field('instagramAccountId').value]).toEqual(['999', '888']);
+    expect(field('token').value).toBe('');
+  });
+
+  it('sends what was typed without the spaces around it', async () => {
+    await open();
+    await openAdd('whatsapp');
+    await fill({
+      name: ' Shop line ',
+      phoneNumberId: ' 111 ',
+      businessAccountId: ' 222 ',
+      token: ` ${TOKEN} `,
+    });
+    await add();
+    expect(sent('connections.create')[0]).toMatchObject({
+      name: 'Shop line',
+      settings: { phoneNumberId: '111', businessAccountId: '222' },
+      secrets: { accessToken: TOKEN },
+    });
+    expect(sent('inbox.channels.create')[0]).toMatchObject({
+      name: 'Shop line',
+      externalId: '111',
+    });
   });
 
   it('keeps the ids the channels of a chosen connection stand for', async () => {
@@ -335,6 +401,124 @@ describe('the three forms', () => {
   });
 });
 
+describe('Instagram on a chosen connection', () => {
+  beforeEach(() => {
+    connections = [connection()];
+  });
+  const start = async (values: Record<string, string>) => {
+    await open();
+    await openAdd('instagram');
+    await choose('con-1');
+    await fill(values);
+    await add();
+  };
+  const BOTH = { name: 'Insta', pageId: '999', instagramAccountId: '888' };
+
+  it('asks before both ids are replaced for every channel, and says that they stay so', async () => {
+    await start(BOTH);
+    expect(written()).toEqual([]);
+    expect(question()).toContain(meta.replace.title);
+    expect(question()).toContain(says('both'));
+    for (const said of ['for every channel that uses this connection', 'refused afterwards']) {
+      expect(meta.replace.both).toContain(said);
+      expect(meta.replace.pageId).toContain(said);
+      expect(meta.replace.instagramAccountId).toContain(said);
+    }
+    await answerTo('go', 2);
+    expect(question()).toBe('');
+    expect(sent('connections.update')).toEqual([
+      { id: 'con-1', expectedVersion: 5, settings: { pageId: '999', instagramAccountId: '888' } },
+    ]);
+    expect(sent('inbox.channels.create')).toHaveLength(1);
+    expect(drawer()).toBeNull();
+  });
+
+  it('sends nothing when the answer is no, and keeps what was typed', async () => {
+    await start(BOTH);
+    await answerTo('stay');
+    expect(question()).toBe('');
+    expect(written()).toEqual([]);
+    expect([field('pageId').value, field('instagramAccountId').value]).toEqual(['999', '888']);
+    expect(document.activeElement).toBe(button(meta.add));
+  });
+
+  it('names only the id that is not locked', async () => {
+    channels = [channel({ kind: 'messenger', externalId: '333' })];
+    await start({ name: 'Insta', instagramAccountId: '888' });
+    expect(question()).toContain(says('instagramAccountId'));
+    expect(question()).not.toContain(says('both'));
+    await unmount();
+    queryClient.clear();
+    reset();
+    connections = [connection()];
+    channels = [channel({ kind: 'instagram', externalId: '444' })];
+    await start({ name: 'Insta', pageId: '999' });
+    expect(question()).toContain(says('pageId'));
+  });
+
+  it('asks nothing when both ids are locked', async () => {
+    channels = [
+      channel({ kind: 'messenger', externalId: '333' }),
+      channel({ id: 'c2', kind: 'instagram', externalId: '444' }),
+    ];
+    await start({ name: 'Insta' });
+    expect(question()).toBe('');
+    expect(written()).toEqual(['connections.update', 'inbox.channels.create']);
+  });
+
+  it('asks nothing while an id cannot be one: it says so at the field', async () => {
+    await start({ ...BOTH, pageId: 'my page' });
+    expect(question()).toBe('');
+    expect(written()).toEqual([]);
+    expect(field('pageId').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('asks nothing for a new connection, nor when Messenger is added to a chosen one', async () => {
+    await open();
+    await openAdd('instagram');
+    await fill({ ...BOTH, token: TOKEN });
+    await add();
+    expect(question()).toBe('');
+    expect(written()).toEqual(['connections.create', 'inbox.channels.create']);
+    await openAdd('messenger');
+    await choose('con-1');
+    await fill({ name: 'Page', pageId: '333' });
+    await add();
+    expect(question()).toBe('');
+    expect(sent('connections.update')).toEqual([]);
+  });
+
+  it('asks again on the next try after a refusal', async () => {
+    fake.answers['inbox.channels.create'] = () => {
+      throw invalid({ path: 'externalId', code: 'inbox_account_unproven' });
+    };
+    await start(BOTH);
+    await replace();
+    expect(question()).toBe('');
+    await fill({ instagramAccountId: '777' });
+    await add();
+    expect(question()).toContain(says('both'));
+    expect(sent('connections.update')).toHaveLength(1);
+  });
+
+  it('takes the question away when the connection is gone, and does not ask by itself later', async () => {
+    await start(BOTH);
+    connections = [];
+    const read = async () => {
+      await act(async () => {
+        await queryClient.invalidateQueries({ queryKey: connectionsQuery().queryKey });
+      });
+      await settle();
+    };
+    await read();
+    expect(question()).toBe('');
+    connections = [connection()];
+    await read();
+    expect(question()).toBe('');
+    expect(written()).toEqual([]);
+  });
+});
+
 describe('a half-finished attempt', () => {
   const start = async () => {
     await open();
@@ -399,6 +583,9 @@ describe('a half-finished attempt', () => {
     expect(document.querySelector('[data-slot="connection-left"]')?.textContent).toBe(
       meta.left.replace('{{name}}', 'Shop line'),
     );
+    // It is said until the next channel is added.
+    await pressAndSettle(button(list.add));
+    expect(document.querySelector('[data-slot="connection-left"]')?.textContent).toBe('');
   });
 
   it('removes it when the page is left with the drawer open', async () => {
@@ -555,6 +742,34 @@ describe('editing and "New token"', () => {
     expect(sent('inbox.channels.update')).toEqual([
       { id: 'c1', expectedVersion: 3, name: 'New name' },
     ]);
+  });
+
+  it.each(['Page', ' Page '])('sends nothing and closes when nothing changed: "%s"', async (as) => {
+    await open();
+    await pressAndSettle(named(list.actions.edit));
+    await fill({ name: as });
+    await pressAndSettle(button(meta.save));
+    expect(written()).toEqual([]);
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(named(list.actions.edit));
+  });
+
+  it('counts the name it opened with as a change once a conflict read another', async () => {
+    fake.answers['inbox.channels.update'] = () => {
+      channels = [channel({ kind: 'messenger', externalId: '333', name: 'Theirs', version: 8 })];
+      throw refusal('CONFLICT');
+    };
+    await open();
+    await pressAndSettle(named(list.actions.edit));
+    await fill({ name: 'Mine' });
+    await pressAndSettle(button(meta.save));
+    await fill({ name: 'Page' });
+    await pressAndSettle(button(meta.save));
+    expect(sent('inbox.channels.update')[1]).toEqual({
+      id: 'c1',
+      expectedVersion: 8,
+      name: 'Page',
+    });
   });
 
   it('changes the connection only, and the token is gone after', async () => {

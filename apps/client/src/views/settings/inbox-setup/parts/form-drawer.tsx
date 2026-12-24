@@ -3,15 +3,7 @@
 // value: the form around it does, so what was typed survives a refusal and is gone, secrets
 // included, when the form is no longer drawn. Draw it only while it is open.
 import { useTranslation } from '@erp/i18n';
-import {
-  Button,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@erp/ui';
+import { Button, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@erp/ui';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { ActionButton } from './action-button';
 import { type Conflict, ConflictNote } from './conflict';
@@ -87,7 +79,7 @@ export function FormDrawer({
           (back as HTMLElement | undefined)?.focus();
         }}
       >
-        <SheetHeader className="gap-0.5 border-b px-6 py-5 pe-12">
+        <SheetHeader className="gap-0.5 border-b px-6 pe-12">
           <SheetTitle className="text-lg font-bold">{title}</SheetTitle>
           <SheetDescription className="text-[13px]">{description}</SheetDescription>
         </SheetHeader>
@@ -110,7 +102,7 @@ export function FormDrawer({
               <FailedCall error={error} shown={shown} />
             )}
           </div>
-          <SheetFooter className="flex-row justify-end border-t px-6 py-4">
+          <div className="mt-auto flex justify-end gap-2 border-t p-4 px-6">
             {withoutCancel ? null : (
               <Button
                 type="button"
@@ -129,7 +121,7 @@ export function FormDrawer({
             >
               {submitLabel}
             </ActionButton>
-          </SheetFooter>
+          </div>
         </form>
       </SheetContent>
     </Sheet>

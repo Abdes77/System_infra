@@ -19,13 +19,13 @@ const reserved = (node: unknown): string[] =>
     .map((path) => path.join('.'))
     .sort();
 
-/** The two that exist: each is reached by its path, as `bindInbox` of `src/api.ts` does. */
+/** The two that exist: each is reached by its path, as `bindInbox` (`parts/bind-inbox.ts`) does. */
 const KNOWN = ['inbox.settings.bind', 'schedule.settings.bind'];
 
 const ADVICE =
   'oRPC’s client never calls a procedure with such a last name, and the call still "succeeds". ' +
   'Do not name a procedure so; reach an existing one by its path as `bindInbox` ' +
-  '(apps/client/src/api.ts) does.';
+  '(apps/client/src/views/settings/inbox-setup/parts/bind-inbox.ts) does.';
 
 describe('the names of the contract’s procedures', () => {
   it('finds the procedures of the contract', () => {

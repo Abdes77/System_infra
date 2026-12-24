@@ -6,10 +6,11 @@ import { useTranslation } from '@erp/i18n';
 import { Badge } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
-import { bindInbox, queryClient } from '../../../api';
+import { queryClient } from '../../../api';
 import type { PageMe } from '../../../page-chunk';
 import { issuesOf } from '../connections';
 import { ActionButton } from './parts/action-button';
+import { bindInbox } from './parts/bind-inbox';
 import { FailedCall } from './parts/failed-call';
 import { AS_LOADED, type InboxSettings, inboxSettingsQuery, refreshInbox } from './parts/queries';
 import { QueryState } from './parts/query-state';
@@ -164,7 +165,7 @@ export function Readiness({ me }: { me: PageMe }) {
             </div>
           </>
         ) : null}
-        <p role="status" data-slot="readiness-said" className="m-0 text-sm empty:-mt-3">
+        <p role="status" data-slot="readiness-said" className="m-0 text-sm empty:absolute">
           {said === null ? '' : t(`readiness.${said}`)}
         </p>
       </section>

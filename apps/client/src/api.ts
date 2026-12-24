@@ -136,22 +136,14 @@ const interceptors = [
   },
 ];
 
-const link = new RPCLink({
+/** The way to the server under `api`; for a procedure `api` cannot name (`parts/bind-inbox.ts`). */
+export const link = new RPCLink({
   url: () => `${window.location.origin}/api/rpc`,
   headers: () => ({ 'x-build-id': __BUILD_ID__ }),
   interceptors,
 });
 
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
-
-/**
- * `inbox.settings.bind`. On oRPC's client `.bind` is JavaScript's own method of functions, so
- * `api.inbox.settings.bind()` compiles, calls nothing and succeeds: a procedure of that name is
- * reached by its path.
- */
-export const bindInbox: typeof api.inbox.settings.bind = createORPCClient(link, {
-  path: ['inbox', 'settings', 'bind'],
-});
 
 /** What a preview client asks for (configuration.md §8.3). */
 export interface PreviewRequest {

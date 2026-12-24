@@ -146,42 +146,49 @@ function HighValue({ of }: { of: TabProps }) {
     >
       <legend className="mb-2 p-0 text-sm font-semibold">{t('handoff.highValue.label')}</legend>
       <p className="m-0 text-[13px] text-muted-foreground">{t('handoff.highValue.help')}</p>
-      <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-start gap-2">
-        <Field label={t('handoff.highValue.amount')} refusal={of.refusalAt(`${path}.amountMinor`)}>
-          {(control) => (
-            <Input
-              {...control}
-              data-field="amount"
-              autoComplete="off"
-              inputMode="decimal"
-              dir="ltr"
-              className="max-md:h-11"
-              readOnly={readOnly}
-              value={text}
-              onChange={(event) => change(event.target.value, currency)}
-            />
-          )}
-        </Field>
-        <Field label={t('handoff.highValue.currency')} refusal={of.refusalAt(`${path}.currency`)}>
-          {(control) => (
-            <select
-              {...control}
-              data-field="currency"
-              className={SELECT}
-              value={currency}
-              aria-disabled={readOnly || undefined}
-              onChange={(event) => {
-                if (!readOnly) change(text, event.target.value);
-              }}
-            >
-              {[...new Set([...CURRENCY_CODES, currency])].map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <Field
+            label={t('handoff.highValue.amount')}
+            refusal={of.refusalAt(`${path}.amountMinor`)}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                data-field="amount"
+                autoComplete="off"
+                inputMode="decimal"
+                dir="ltr"
+                className="max-md:h-11"
+                readOnly={readOnly}
+                value={text}
+                onChange={(event) => change(event.target.value, currency)}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="w-24">
+          <Field label={t('handoff.highValue.currency')} refusal={of.refusalAt(`${path}.currency`)}>
+            {(control) => (
+              <select
+                {...control}
+                data-field="currency"
+                className={SELECT}
+                value={currency}
+                aria-disabled={readOnly || undefined}
+                onChange={(event) => {
+                  if (!readOnly) change(text, event.target.value);
+                }}
+              >
+                {[...new Set([...CURRENCY_CODES, currency])].map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
       </div>
       <Rest
         of={of}
@@ -237,7 +244,7 @@ function AutoRelease({ of }: { of: TabProps }) {
                 autoComplete="off"
                 inputMode="numeric"
                 dir="ltr"
-                className="max-w-32 max-md:h-11"
+                className="w-32 max-md:h-11"
                 readOnly={readOnly}
                 value={shown.text}
                 onChange={(event) => change(shown.unit, event.target.value)}

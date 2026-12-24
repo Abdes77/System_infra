@@ -191,7 +191,7 @@ function ChannelCard(props: RowProps) {
   return (
     <li
       data-channel={channel.id}
-      className="flex min-w-0 flex-col gap-1.5 rounded-[14px] border bg-card px-4 py-3.5 text-card-foreground"
+      className="flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card px-4 py-3.5 text-card-foreground"
     >
       <div className="flex items-start justify-between gap-2.5">
         <h3
@@ -336,7 +336,7 @@ export function ChannelList({ me }: { me: PageMe }) {
         {t('list.title')}
       </h2>
       {readOnlyId ? <ReadOnlyNote id={readOnlyId} /> : null}
-      <p role="status" data-slot="list-said" className="m-0 text-sm empty:-mt-3">
+      <p role="status" data-slot="list-said" className="m-0 text-sm empty:absolute">
         {actions.said}
       </p>
       <QueryState query={query}>

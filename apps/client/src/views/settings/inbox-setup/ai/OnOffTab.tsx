@@ -4,6 +4,7 @@
 // no answer of the API tells it, so the page explains the rule and claims nothing about a mailbox,
 // a lead or a sender.
 import { useTranslation } from '@erp/i18n';
+import { cn } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef } from 'react';
 import { queryClient } from '../../../../api';
@@ -29,6 +30,7 @@ function ChannelMode({
   const Icon = CHANNEL_KINDS[channel.kind].icon;
   const busy = actions.busy[channel.id] !== undefined;
   const note = actions.notes[channel.id];
+  const said = busy ? t('saving') : (note?.text ?? '');
   return (
     <li
       data-channel={channel.id}
@@ -76,9 +78,14 @@ function ChannelMode({
         role="status"
         data-slot="mode-said"
         data-failed={note?.failed || undefined}
-        className="m-0 basis-full text-[13px] break-words empty:-mt-2 data-failed:text-destructive"
+        // As wide as the page once it is out of the flow, so its width comes with its words.
+        className={cn(
+          'm-0 text-[13px] break-words empty:absolute',
+          said !== '' && 'w-full',
+          note?.failed && 'text-destructive',
+        )}
       >
-        {busy ? t('saving') : (note?.text ?? '')}
+        {said}
       </p>
     </li>
   );
@@ -147,7 +154,7 @@ export function OnOffTab(props: TabProps) {
           ))}
         </dl>
         <ForWhom channels={channels.data?.items ?? []} meetings={meetings} />
-        <p role="status" data-slot="list-said" className="m-0 text-sm empty:-mt-3">
+        <p role="status" data-slot="list-said" className="m-0 text-sm empty:absolute">
           {actions.said}
         </p>
         <QueryState query={channels}>

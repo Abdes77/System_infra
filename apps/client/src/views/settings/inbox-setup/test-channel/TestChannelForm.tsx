@@ -66,6 +66,7 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
   const { t } = useTranslation('channels');
   const runtime = useQueryClient();
   const offId = useId();
+  const waitId = useId();
   const channels = useQuery({ ...channelsQuery(), ...AS_LOADED }, queryClient);
   // The channel as it was read for this form: what a save names. It moves only when this form
   // changed it or a conflict had it read again.
@@ -90,6 +91,8 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
     const fresh = read.data?.items.find((c) => c.id === channel?.id);
     if (fresh) setBase(fresh);
   });
+  // Until the current version is read, a new secret would only conflict again.
+  const waits = conflict.state === 'reading' || conflict.state === 'failed';
   const readOnly = isReadOnly(me);
   const at = (path: string) => refusalAt(saving.error, path);
   // The label's refusals have words of their own: the same codes mean a mailbox elsewhere.
@@ -128,6 +131,11 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
       });
       return;
     }
+    // Nothing changed: nothing is sent, and the form closes as after a save.
+    if (name.trim() === base.name) {
+      onClose();
+      return;
+    }
     send({
       what: 'save',
       input: { id: base.id, expectedVersion: base.version, name: name.trim() },
@@ -135,7 +143,7 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
   };
 
   const renew = () => {
-    if (base === undefined || conflict.state === 'reading' || conflict.state === 'failed') return;
+    if (base === undefined) return;
     const value = newSecret();
     send({
       what: 'secret',
@@ -213,7 +221,7 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
                   data-slot="renew-secret"
                   working={saving.working}
                   workingLabel={sending === 'secret' ? t('test.form.renewing') : undefined}
-                  offBecause={readOnly ? offId : undefined}
+                  offBecause={readOnly ? offId : waits ? waitId : undefined}
                   onClick={renew}
                 >
                   {t('test.form.renew')}
@@ -222,6 +230,11 @@ export function TestChannelForm({ channel, me, returnFocus, onClose }: ChannelFo
                 {readOnly ? (
                   <span id={offId} className="sr-only">
                     {t('readOnly')}
+                  </span>
+                ) : null}
+                {waits ? (
+                  <span id={waitId} className="sr-only">
+                    {t(`conflict.${conflict.state}`)}
                   </span>
                 ) : null}
               </div>

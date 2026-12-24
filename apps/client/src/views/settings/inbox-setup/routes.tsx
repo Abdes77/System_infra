@@ -2,8 +2,9 @@
 // addresses, their labels and who may open them. `router.tsx` makes one route per entry and hands
 // each page its entry and the table, from which the pages link to each other; so moving them to
 // another shell changes this file only. The table is part of the app's first load, the pages are
-// not: each is a chunk of its own. A page takes only types from here: importing a value would
-// force this file and `page-chunk.tsx` out of the entry into a chunk, and the first load grows (K6).
+// not: each is a chunk of its own, reached through `pages.ts`. A page takes only types from here:
+// importing a value would force this file and `page-chunk.tsx` out of the entry into a chunk, and
+// the first load grows (K6).
 import { useTranslation } from '@erp/i18n';
 import { Skeleton } from '@erp/ui';
 import type { ReactElement } from 'react';
@@ -38,7 +39,7 @@ export const SETUP_PAGES = [
     feature: 'inbox.core',
     right: 'customize',
     page: pageChunk(
-      () => import('./channels-page'),
+      () => import('./pages').then((p) => p.channels()),
       (m) => m.ChannelsPage,
     ),
   },
@@ -48,7 +49,7 @@ export const SETUP_PAGES = [
     feature: 'inbox.ai.reply',
     right: 'customize',
     page: pageChunk(
-      () => import('./ai/ai-page'),
+      () => import('./pages').then((p) => p.ai()),
       (m) => m.AiPage,
     ),
   },
@@ -58,7 +59,7 @@ export const SETUP_PAGES = [
     feature: 'knowledge.core',
     right: 'customize',
     page: pageChunk(
-      () => import('./knowledge/knowledge-page'),
+      () => import('./pages').then((p) => p.knowledge()),
       (m) => m.KnowledgePage,
     ),
   },

@@ -411,6 +411,55 @@ describe('pause, resume and switch off', () => {
     expect(isOff(action('pause'))).toBe(false);
   });
 
+  it('show the new state at once, and name its version, while the list is still being read', async () => {
+    await open();
+    const reading = held<void>();
+    fake.answers['inbox.channels.list'] = async () => {
+      await reading.promise;
+      return { items: channels };
+    };
+    await pressAndSettle(action('pause'));
+    expect(textOf('channel-state')).toBe(list.state.paused);
+    expect(said()).toBe(list.done.pause);
+    await act(async () => reading.release());
+    await settle();
+  });
+
+  it('take the last answer of the row and what stood above the list away', async () => {
+    channels = [channel(), channel({ id: 'c2', name: 'Other' })];
+    fake.answers['inbox.channels.remove'] = () => {
+      channels = channels.filter((c) => c.id !== 'c2');
+      return {};
+    };
+    fake.answers['inbox.channels.test'] = () => ({ ok: false, code: 'timeout' });
+    await open();
+    await pressAndSettle(action('test'));
+    expect(said()).toBe(list.test.timeout);
+    // A failure is drawn as one; a success is not.
+    const line = () => row().querySelector('[data-slot="channel-said"]') as HTMLElement;
+    expect(line().className).toContain('text-destructive');
+    await pressAndSettle(action('remove', 'Other'));
+    await pressAndSettle(confirm());
+    expect(listSaid()).toBe('“Other” was removed.');
+    const answer = held<unknown>();
+    fake.answers['inbox.channels.test'] = () => answer.promise;
+    await pressAndSettle(action('test'));
+    expect([said(), listSaid()]).toEqual(['', '']);
+    await act(async () => answer.release({ ok: true, code: null }));
+    await settle();
+    expect(line().className).not.toContain('text-destructive');
+  });
+
+  it('read the list again when the plan no longer has the kind', async () => {
+    await open();
+    const before = callsOf('inbox.channels.list').length;
+    fake.answers['inbox.channels.update'] = () => {
+      throw invalid({ path: 'kind', code: 'feature_off' });
+    };
+    await pressAndSettle(action('pause'));
+    expect(callsOf('inbox.channels.list').length).toBeGreaterThan(before);
+  });
+
   it('after CONFLICT read the list again, say so, and use the new version next', async () => {
     await open();
     channels = [channel({ version: 8, name: 'Shop mail' })];
@@ -603,6 +652,40 @@ describe('removing', () => {
     expect(row('c2')).not.toBeNull();
     expect(listSaid()).toBe('“Shop mail” was removed.');
     expect(document.activeElement).toBe(heading());
+  });
+
+  it('does not ask when another action was pressed just before', async () => {
+    const answer = held<unknown>();
+    fake.answers['inbox.channels.test'] = () => answer.promise;
+    await open();
+    const [test, remove] = [action('test'), action('remove')];
+    // Both before the page is drawn again: the buttons are not off yet.
+    await act(async () => {
+      test.click();
+      remove.click();
+    });
+    await settle();
+    expect(dialog()).toBeNull();
+    await act(async () => answer.release({ ok: true, code: null }));
+    await settle();
+  });
+
+  it('keeps the question open while the removal is on its way', async () => {
+    const answer = held<unknown>();
+    fake.answers['inbox.channels.remove'] = async () => {
+      await answer.promise;
+      channels = [];
+      return {};
+    };
+    await open();
+    await pressAndSettle(action('remove'));
+    await pressAndSettle(confirm());
+    await pressAndSettle(button(en.common.close));
+    expect(dialog()).not.toBeNull();
+    expect(confirm().textContent).toBe(list.working.remove);
+    await act(async () => answer.release({}));
+    await settle();
+    expect(dialog()).toBeNull();
   });
 
   it('names the version the question was asked about, not one read while it stood open', async () => {

@@ -70,6 +70,27 @@ export function settingsFor(kind: MetaKind, values: MetaValues): Record<string, 
 
 const GRAPH_ID = /^\d{1,30}$/;
 
+/**
+ * The ids of a chosen connection that adding would replace, for every channel that uses it, and
+ * that stay replaced when the account is then refused. `locked`: the ids that stand for a channel
+ * and stay as they are. None while the form itself refuses to send.
+ */
+export function replacedIds(
+  kind: MetaKind,
+  values: MetaValues,
+  locked: Partial<Record<Id, string>>,
+): Id[] {
+  if (kind !== 'instagram' || values.chosen === '') return [];
+  try {
+    check(kind, values, false);
+  } catch {
+    return [];
+  }
+  return idFields(kind, true)
+    .map(({ name }) => name)
+    .filter((name) => locked[name] === undefined);
+}
+
 /** What is wrong before anything is sent, shaped like the server's refusal. */
 function check(kind: MetaKind, values: MetaValues, newConnection: boolean): void {
   const issues: { path: string; code: string }[] = [];

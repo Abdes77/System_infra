@@ -17,6 +17,7 @@ import { Field, type FieldControl } from '../parts/field';
 import { FormDrawer } from '../parts/form-drawer';
 import { Loading } from '../parts/loading';
 import { AS_LOADED, refreshInbox } from '../parts/queries';
+import { Question } from '../parts/question';
 import { isReadOnly } from '../parts/read-only';
 import { useSend } from '../parts/use-send';
 import {
@@ -26,6 +27,7 @@ import {
   type MetaValues,
   metaFlow,
   NO_VALUES,
+  replacedIds,
   TOKEN_OF,
 } from './meta-flow';
 import { connectionsQuery, refreshConnected } from './meta-queries';
@@ -104,6 +106,15 @@ function AddMeta({
       ),
     onSettled: () => refreshConnected(runtime),
   });
+
+  // Asked before the ids of a chosen connection are replaced; the words follow what is chosen now.
+  const [asking, setAsking] = useState(false);
+  const replaced = replacedIds(kind, typed, inUse);
+  if (asking && replaced.length === 0) setAsking(false);
+  const send = () => {
+    setAsking(false);
+    saving.send(typed, onClose);
+  };
 
   const close = () =>
     void flow.cancel().then(({ left }) => {
@@ -188,7 +199,7 @@ function AddMeta({
       shown={shown}
       returnFocus={returnFocus}
       onClose={close}
-      onSubmit={() => saving.send(typed, onClose)}
+      onSubmit={() => (replaced.length > 0 ? setAsking(true) : send())}
     >
       {made && saving.error ? (
         <Alert data-slot="connection-kept">
@@ -280,6 +291,18 @@ function AddMeta({
           )}
         </Field>
       )}
+      <Question
+        open={asking}
+        title={t('meta.replace.title')}
+        text={t(`meta.replace.${replaced.length > 1 ? 'both' : (replaced[0] ?? 'both')}`, {
+          name: offered.find((c) => c.id === typed.chosen)?.name ?? '',
+        })}
+        stay={t('common:cancel')}
+        go={t('meta.replace.confirm')}
+        elsewhere='form [type="submit"]'
+        onStay={() => setAsking(false)}
+        onGo={send}
+      />
     </FormDrawer>
   );
 }
@@ -315,7 +338,8 @@ function EditMeta({ channel, me, returnFocus, onClose }: ChannelFormProps & { ch
       conflict={conflict}
       returnFocus={returnFocus}
       onClose={onClose}
-      onSubmit={() => saving.send(name.trim(), onClose)}
+      // Nothing changed: nothing is sent, and the form closes as after a save.
+      onSubmit={() => (name.trim() === base.name ? onClose() : saving.send(name.trim(), onClose))}
     >
       <Field
         label={t('meta.name')}

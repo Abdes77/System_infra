@@ -80,7 +80,7 @@ export function TryQuestion() {
       </div>
       <form
         noValidate
-        className="flex flex-col gap-1.5 sm:flex-row sm:items-end"
+        className="flex flex-col gap-1.5 sm:flex-row"
         onSubmit={(event) => {
           event.preventDefault();
           void ask(text.trim());
@@ -103,6 +103,7 @@ export function TryQuestion() {
         <ActionButton
           type="submit"
           data-action="ask"
+          className="mt-auto"
           working={state.step === 'asking' && state.query === text.trim()}
           workingLabel={t('question.asking')}
         >

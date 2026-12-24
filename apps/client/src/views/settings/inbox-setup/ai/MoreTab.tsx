@@ -68,7 +68,7 @@ export function NumberField({
             autoComplete="off"
             inputMode="numeric"
             dir="ltr"
-            className="max-w-32 max-md:h-11"
+            className="w-32 max-md:h-11"
             readOnly={of.readOnlyId !== undefined}
             value={text}
             onChange={(event) => {
