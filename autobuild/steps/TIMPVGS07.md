@@ -10,6 +10,7 @@ The repository's typecheck leaves test files out, so check yours with a command 
 `mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-sheets.test.ts"]}' > .tmp/google-ts-TIMPVGS07.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS07.json`
 
 This step's full run also covers TIMPVGS06, which had none that was green: google-sheets-cells.test.ts must be in it, passed.
+This step's full run also covers TIMPVGS05a, which had none: its test file google-connectors.test.ts must be in it, passed.
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS07.json` and
 write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
@@ -17,7 +18,8 @@ whole suite, none failed, this step's tests in it. If only tests outside the tra
 `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `taskset -c 0-2 pnpm verify` (one CPU stays free), and name both runs. Raise no
 limit and change no other test for it. Stop what you started.
 
-**Reviewer.** Rerun only what your own change touches. No change: no run. A change only under `intake/sources` (src or test):
+**Reviewer.** Try to break it: run the step's tests yourself, follow each call to everyone who can make it, and feed each rule an input it was not written for (a throwaway test,
+deleted after). Say in your report what you ran, read and tried. The full run is not repeated for that. After a change of yours: a change only under `intake/sources` (src or test):
 the step's tests and the three phases. A change to `connectors/types`, features.ts, the catalogs, contract.test.ts or
 registry.test.ts: also a new full run, with a new copy and a new line in the step's report.
 

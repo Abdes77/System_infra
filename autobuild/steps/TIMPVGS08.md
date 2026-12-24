@@ -16,7 +16,8 @@ whole suite, none failed, this step's tests in it. If only tests outside the tra
 `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `taskset -c 0-2 pnpm verify` (one CPU stays free), and name both runs. Raise no
 limit and change no other test for it. Stop what you started.
 
-**Reviewer.** Rerun only what your own change touches. No change: no run. A change only under `intake/sources` (src or test):
+**Reviewer.** Try to break it: run the step's tests yourself, follow each call to everyone who can make it, and feed each rule an input it was not written for (a throwaway test,
+deleted after). Say in your report what you ran, read and tried. The full run is not repeated for that. After a change of yours: a change only under `intake/sources` (src or test):
 the step's tests and the three phases. A change to `connectors/types`, features.ts, the catalogs, contract.test.ts or
 registry.test.ts: also a new full run, with a new copy and a new line in the step's report.
 
@@ -58,10 +59,13 @@ In src the bare word contact is refused by `pnpm check` (`no-crm-code`), in stri
 
 **Reading `contacts`.** Google says that every other parameter must be the same as in the first call, with a page token and with a sync token. So the cursor is JSON
 `{ v: 1, p: <page token>, s: <size of the first call> }` and the mark `1.<that size>.<sync token>`, both checked; anything else is `cursor_expired` without a request. Both hold
-Google's token and numbers only, never a text of the customer's. The 1
+Google's token and numbers only, never a text of the customer's. A token may hold any printable ASCII sign but space and braces (TIMPVGS05a), a dot and a quote too: split the mark at its
+first two dots only, and try both forms with the odd tokens of the fake. The 1
 is the version of the constant parameters of `import_page`. The size sent is the stored one, or `q.size` if that is smaller; the first page of a read of changes takes it from the mark.
 With `since.mark` its token goes with every page beside the page token. `since` without a mark reads everything. A 400 or 410 to a call with a page or sync
 token is `cursor_expired`; without one it stays as it is. The last page gives the mark if `sync` came.
+Between a row and a `deleted` of one id in one read of changes the later one counts (TIMPVM-F2), and a long run of pages with deletions only ends in `bad_answer` in the runner (TIMPVM-F1,
+`autobuild/FINDINGS.md` of track TIMPVM; its `run.ts` is not ours): say both in the head of the file and show today's behaviour of the second in TIMPVGS09.
 An empty 204 or 304 (`empty`) to a call with a page token is `bad_answer`, never the end; to a first call it is no rows. More than 1,000 rows in an answer are
 `bad_answer` before a row is looked at (`too-many-rows`). If a page in the middle is
 `too_large`, the smaller size may be refused (400, so `cursor_expired`, and the caller starts again): a known limit, a decisions line.

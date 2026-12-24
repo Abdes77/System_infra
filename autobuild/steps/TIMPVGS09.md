@@ -16,7 +16,8 @@ whole suite, none failed, this step's tests in it. If only tests outside the tra
 `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `taskset -c 0-2 pnpm verify` (one CPU stays free), and name both runs. Raise no
 limit and change no other test for it. Stop what you started.
 
-**Reviewer.** Rerun only what your own change touches. No change: no run. A change only under `intake/sources` (src or test):
+**Reviewer.** Try to break it: run the step's tests yourself, follow each call to everyone who can make it, and feed each rule an input it was not written for (a throwaway test,
+deleted after). Say in your report what you ran, read and tried. The full run is not repeated for that. After a change of yours: a change only under `intake/sources` (src or test):
 the step's tests and the three phases. A change to `connectors/types`, features.ts, the catalogs, contract.test.ts or
 registry.test.ts: also a new full run, with a new copy and a new line in the step's report.
 
@@ -57,11 +58,12 @@ Look at each row, try it, and give the report a table `| H1 | what was tried | t
 - H6 slow patterns: every regular expression on text of 100,000 characters under 50 ms; no quadratic work over 1,000 rows of 500 columns
 - H7 row numbers and ids: no id twice in one read; a deleted id is never a row of the same page; the hexadecimal fallback on huge numbers and `c0`
 - H8 dates: day 60 and 1900, the hour skipped and repeated in Stockholm, zones by offset, an unknown zone, 23:59:59.7, years outside 1 to 9999
-- H9 secrets: tokens in no error, notice, log line, mark or cursor; the scope asked for is read-only and one per entry
+- H9 who can call: every operation from a workflow step, a data source, a scheduled import and the test button, as TIMPVGS05a left it; no two answers share an object. Secrets: tokens in no error, notice, log line, mark or cursor; the scope asked for is read-only and one per entry
 - H10 no operation builds anything but a GET to its one host from constants and checked inputs, whatever the input; no code path uses an address out of an answer
 - H11 sizes: a cell of 100,000 characters, a page near 4 MiB, a contact with 500 entries; size lowered to 1 still moves on;
   the smallest first page and `fields` of a sheet whose header row alone is too large
 - H12 scopes granted in part (403 everywhere, or only on `people/me`), API switched off, blocked by an administrator: a code a screen can explain
+- H7, more: pages that hold only deletions, more than the runner's limit of empty pages in a row (TIMPVM-F1: the runner ends in `bad_answer`; state today's behaviour, repair nothing in run.ts)
 - H13 tenant and feature: with the feature off nothing is called; no data of the source is kept in module variables between two connections
 
 ## Done when
