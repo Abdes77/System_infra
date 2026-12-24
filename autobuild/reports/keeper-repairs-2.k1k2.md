@@ -1,7 +1,8 @@
 # Keeper repairs 2, item A: where the time of K1, K2 and K1's selftest goes
 
 Container: 4 CPUs, 15 GB, PostgreSQL 16 on the same machine. Tree: main 615c860cc. Nothing else ran
-beside a timed run. Limits (`tools/accept/suites.json`): K1 240 s, K2 100 s, selftest 300 s.
+beside a timed run. Limits (`tools/accept/suites.json`): K1 240 s, K2 100 s, selftest 300 s. As extras of S097
+and S099, K1 has 220 s (twice) and K2 105 s: K1's best clean readings (221 to 243 s) are over 220 s.
 
 ## Before: three runs each
 
@@ -143,7 +144,7 @@ for the disk.
 | Cut | Where | Before | After |
 | --- | --- | --- | --- |
 | Three workers wait for the database half their time | `tools/kpi/workers.ts`: one worker more than CPUs, from four CPUs on; one rule for K1 and K2 | 63 % of the CPUs busy | 84 % |
-| K2 started a new process for each of its 24 files | `tools/kpi/k2.vitest.config.ts`: one process per worker with fresh modules, environment and connections per file, as K1 has | 114 to 130 s | 93 to 103 s |
+| K2 started a new process for 22 of its 24 files | `tools/kpi/k2.vitest.config.ts`: one process per worker with fresh modules, environment and connections per file, as K1 has | 114 to 130 s | 93 to 103 s |
 | The set-up loaded the server's delete procedure with all its modules before it asked whether a tenant is to be deleted | `tools/db/prune-test-tenants.mjs`; every start of Vitest gains, K1 and K2 once, the selftest at each of its runs, GitHub's jobs too | set-up 7.0 s | 2.1 s |
 | Round trips one after another | sign-in cases 11 and 12 of `cross-cutting.test.ts`; the internal hosts of `connectors.test.ts` case 10; `part-14-numbering.test.ts` case 6 | 4.2 / 3.7 / 3.1 s | 1.6 / 1.5 / 2.6 s (under load) |
 | The list of tables came from the view `pg_tables` | `whole.ts` reads `pg_class` | 10 s of workers' time | not measured apart |
@@ -169,7 +170,10 @@ Six workers were tried and are out: 265.7 s and a red case.
 | Selftest, runs 1 to 3 | 111 / 132 / 152 MB | 580.3 / 568.9 / 573.5 | 0 | no fault 3,614 (0 failed), policy 3,614 (1,985 / 2,033 / 2,020 failed), membership 939 (630), handoff 29 (4), workspace-host 8 (1), the job without a case red |
 
 Under `policy` more cases fail than before (1,837 / 1,856 / 1,868): with row security off a case sees the
-rows of every file that runs beside it, and more run beside it now. The review compares the cases by name.
+rows of every file that runs beside it, and more run beside it now. The review compared the cases by name: under
+membership, handoff and workspace-host the same cases are red as before. Under `policy` the set of red cases changes from run to run, in both
+directions: 1,833 were red in all three runs compared, 17 and 52 that the old run had were green in one of the two new ones, 11 in both. They are cases that
+are red only if another file writes at that moment; that this is chance and no lost detection is the review's inference.
 
 K1's and K2's runs are from before the cut in the set-up (about 5 s less since then); the selftest's include it.
 

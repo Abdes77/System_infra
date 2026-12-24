@@ -66,10 +66,10 @@ beforeAll(async () => {
   await put(tA, dayOffset(2), 'over.seats', 5 * UNIT);
   await put(tA, dayOffset(10), 'over.seats', 100 * UNIT);
   await put(tA, dayOffset(1), 'over.records', UNIT);
-  await put(tA, dayOffset(0), 'api_calls', 9999);
+  await put(tA, dayOffset(0), 'api_calls', 9999 * UNIT);
   await put(tB, dayOffset(3), 'over.seats', UNIT);
   await put(tNone, dayOffset(0), 'api_calls', 5);
-  await put(tNone, dayOffset(0), 'seats', 5);
+  await put(tNone, dayOffset(0), 'seats', 5 * UNIT);
 });
 
 afterAll(async () => {
