@@ -108,3 +108,8 @@ that comes meanwhile is lost or put off.
 
 By an agent that did not see the work, on Opus at high effort. Take every pair "cause arrives" and "run ends": which order loses
 it? Take every wait: what wakes it, and what wakes it for nothing?
+
+## From the review of TADAS10a (added 24 December 2026)
+
+- `patchPlannerState` throws when `pending` would pass 50 entries or an entry 2,048 bytes; inside `addCause` that would roll back the change of TADS it runs in. So `addCause` stays below both itself, with a
+  test on each side: a full list or a long key never throws and never loses the wake-up.

@@ -529,6 +529,69 @@
       ]
     },
     {
+      "id": "TADAS04f",
+      "title": "[free] The rules tightened",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The reviews got names of persons, other people's licences and places nobody serves through these functions; many language rules change at once in six modules, so opus builds and another opus attacks them.",
+      "depends_on": [
+        "TADAS04b",
+        "TADAS04c"
+      ],
+      "covers": [
+        "Q41.1405",
+        "Q41.1406",
+        "Q41.1408"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/persons.test.ts packages/server/test/advertising/planner/proven.test.ts packages/server/test/advertising/planner/quote.test.ts packages/server/test/advertising/planner/facts.test.ts packages/server/test/advertising/planner/trades.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs scope",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs report TADAS04f 'Rule 14:' 'Provides:' 'Size:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tada-checks.mjs verified TADAS04f",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps",
+        "autobuild/specs",
+        "packages/server/test/advertising/planner/cases",
+        "packages/server/test/advertising/planner/cases.test.ts"
+      ]
+    },
+    {
       "id": "TADAS04e",
       "title": "[free] Place names in English",
       "milestone": "M1",
@@ -662,6 +725,7 @@
         "TADAS04b",
         "TADAS04c",
         "TADAS04e",
+        "TADAS04f",
         "TADAS10a"
       ],
       "covers": [

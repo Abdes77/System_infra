@@ -157,6 +157,23 @@ One step more, **TADAS04e [free]**, place names in English (sonnet medium, revie
 stored brief only. The sentence goes, the rest stays. Tests: `persons.test.ts`, `facts.test.ts`, `brief.test.ts`, `ask.test.ts`, and an attack in TADAS16. Run by the script over all 49 cases: nothing is left out, no expected answer changes. What stays possible: a name that is in no list, stands in no run and has no title
 ("Oswaldo is kind."). Values staff set are not cut.
 
+# After TADAS04b and TADAS04c, 24 December 2026
+
+One step more, **TADAS04f [free] "The rules tightened"** (opus high, reviewed on opus high), after TADAS04c and before TADAS00: 39 steps, 10 free. No step that is done or built changed, no other mark, no requirement. Sources: the reports and reviews of TADAS04b and TADAS04c. The rules stand in `TADA-brief-rules.md`, "Tightened", the lists in
+`steps/TADA-lists.json`. Structure where it was possible, lists where not.
+
+1. **Persons.** Two capitalised words side by side that neither our lists nor the facts' own small letters know may be a name. So "Trust in Oswaldo Prieto", "Oswaldo Prieto, Master Plumber" and "We serve Oswaldo Prieto" go and "Water Heater Repair" and "in Round Rock" stay. Particles ("Oswaldo de la Vega"), roles, "April Jones", `/dr-osgood`.
+2. **Whose claim it is.** A short form needs closed ends (nothing foreign before it, a place, a sign or the end behind it) and a fact that names nobody else. "Expired", "revoked", "used to", "next year" beside a licence: nothing at all. Titles that name an occasion, another time or a competitor: no price. "$49*": nothing.
+3. **Customers' words** without quotation marks: a review proves only what is counted or won.
+4. **Places** have to be **said to be served**, by a bare list or a word such as "serve"; before, everything not excluded counted. What heads a list needs no colon. City and region have to stand together ("Portland, Oregon and Vancouver, Washington").
+5. **"candidate for"** counts only before an office, "vote for" only before a name. Banks, insurance agencies and home inspectors are restricted in doubt; a bare "bank" or "insurance" counts in the inbox trade only, because bookkeepers and dentists use the words too.
+6. **Brands**: from "recommended by", "tested by", a role or an honorific on, a sentence names no brand. TADAS04d passes the city of the address to `whatOf` and to services; TADAS12c passes the names.
+7. **Found on the way**: two readers over 500 facts of 4,000 characters take 1.7 s, against TADAS04d's limit of 1 s for the whole brief. The limit stays; TADAS04f makes the readers faster (work shared between them, or done once per fact) and writes its reading.
+
+Tried with a throwaway copy of the modules: all 49 cases keep their expected answers, 331 examples in both languages, seven old expectations of the unit tests change (named in TADAS04f), every repeated piece under 100 ms.
+
+**What stays possible** is listed in the rules file, "Accepted, not caught": above all a single uncommon name without a role, names in small letters, a person alone in a fact `brands`, and a stranger or a condition in words no list has, as a whole sentence and never as a short form. Safe losses: a lone "We serve <two unknown words>", titles of two unknown words.
+
 ## Decided by default (also for docs/DECISIONS.md, by the step named)
 
 - TADAS03a: `enabled` instead of `on`; a null order means the order in the code; the causes are no closed list in the database.

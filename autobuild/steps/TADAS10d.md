@@ -84,3 +84,7 @@ it was.
 
 By an agent that did not see the work, on Opus at high effort. Take every stage: what is paid for twice after a kill? Take every
 wait: what wakes it?
+
+## From the review of TADAS10a (added 24 December 2026)
+
+- `brief` has no size limit in the table or in the store: this step keeps it bounded before it stores it (the 128 KiB of TADAS04d), with a test.

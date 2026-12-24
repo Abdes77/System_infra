@@ -1,4 +1,6 @@
-# TADA: how facts are read (shared by TADAS02a, TADAS02d, TADAS04b, TADAS04c, TADAS04d)
+# TADA: how facts are read (shared by TADAS02a, TADAS02d, TADAS04b, TADAS04c, TADAS04f, TADAS04d)
+
+**The last section, "Tightened", wins over everything above it.** TADAS04b and TADAS04c built the sections above as they stand; TADAS04f builds "Tightened" on top.
 
 Settled by the plan where Q41.1405, Q41.1406 and Q41.1408 leave room. The cases of TADAS02a and TADAS02d are written by these rules; the
 code of TADAS04b and TADAS04c follows them. **Where a rule cannot decide, it refuses**: a phrase or a place is left out. Every example here is a test
@@ -17,7 +19,7 @@ the lists that end in "…" are finished later.
 - Entries are compared as `comparable` leaves them, so "don't" and "don’t" are one entry, and accents do not matter ("sí" counts as "si": in doubt a condition).
 - A price is a currency sign or word beside a number; a percentage is a number with `%` or its word; both are read in the raw text.
 
-The lists `limits` and `exclusions`, whole and closed, because the cases rest on them (one that is missing is reported, not added):
+The lists `limits` and `exclusions`, whole and closed together with the additions of `autobuild/steps/TADA-lists.json`, because the cases rest on them (one that is missing is reported, not added):
 - `limits`: not, no, never, cannot, don't, doesn't, can't, won't, isn't, aren't, without, except, excluding, only, until, unless, if, when, up to, new customers, with purchase,
   valid, restrictions, some, select, minimum, maximum, at least, at most, fee, fees, plus, extra, additional, applies, apply, required, requires, excludes, excluded, terms,
   conditions, limited, expires, supplies last, closed, closes; ya no, nunca, excepto, salvo, solo, solamente, hasta, si, cuando, sin, clientes nuevos, con la compra, válido,
@@ -74,7 +76,7 @@ mark proves nothing, is no offer and names no place; one that ends in a colon is
 6. Facts written by a person first, else in the order given; equal ones (`comparable`) once; at most 100 for the brief. **Whether a claim of a running ad still stands is asked of all of them**, not of the
    first 100: else a new fact could push a true claim out.
 
-The lists of points 3 to 5 that the cases rest on, whole and closed:
+The lists of points 3 to 5 that the cases rest on, whole and closed together with the additions of `autobuild/steps/TADA-lists.json`:
 - `always`: 24/7 (a sign), 24 hours, 24 hours a day, around the clock, day and night; 24 horas, 24 horas al día, día y noche.
 - `open`: we, are, open, always; estamos, abierto, abierta, abiertos, abiertas, siempre, las.
 - `occasions`: first, new, winter, spring, summer, fall, holiday, season, seasonal, weekday, weekdays, weekend, weekends, weekly, monthly, senior, seniors, student, students, military, members, sale; primera,
@@ -133,7 +135,7 @@ First the business's own names, its `brands` and the entries of `reviewSites` an
 In doubt the sentence is left out: a place or a sentence of description less costs less than a person's name. What staff set themselves (`values`) is theirs and is not cut. A **page** whose path has a part that is an entry of `peoplePages` (team, staff, our-team, people, doctors, attorneys, author,
 equipo, nuestro-equipo, doctores, abogados, autor), or that holds an entry of `firstNames` as a whole word, case aside, is not offered to the AI; the home page always is.
 
-`knownPlaces`, whole: United States, New York, New Jersey, New Mexico, New Hampshire, North Carolina, South Carolina, North Dakota, South Dakota, West Virginia, Rhode Island, Puerto Rico; Estados Unidos, Nueva York, Nueva Jersey,
+`knownPlaces`, whole with the additions of `TADA-lists.json`: United States, New York, New Jersey, New Mexico, New Hampshire, North Carolina, South Carolina, North Dakota, South Dakota, West Virginia, Rhode Island, Puerto Rico; Estados Unidos, Nueva York, Nueva Jersey,
 Nuevo México, Carolina del Norte, Carolina del Sur.
 
 | Text | Kind | What stays |
@@ -246,12 +248,122 @@ What the facts name is proven first, by the name that stands there ("Quotes"). T
 ## Kind of business
 
 `trades.json`: lists `urgent`, `firms`, `shop`, `housing`, `employment`, `credit`, `political`, each with words and phrases in both
-languages.
+languages, at most 60 a language; the review of TADAS04c filled the four restricted ones, and the file is what counts.
 - **Restricted** (`housing`, `employment`, `credit`): one hit anywhere (a title or content of any fact, the inbox trade) is enough: in doubt the
   restricted one is taken. The lists name trades and dealings ("real estate", "apartments for rent", "home sales", "staffing agency",
   "job placement", "mortgage", "loans"), not everyday words: "home" alone is not housing, and "we are hiring" is no employment agency.
   What a business says of its own payment is no `credit` ("$0 down", "monthly payments", "pagar en 6 partes", "financing available"), and a house somebody owns no `housing` ("the house you already own", "homeowners").
 - **`political`** ends the run, so it counts only in the titles and contents of facts `services` and in the inbox trade, and its
-  phrases say what the business is ("political campaigns", "candidate for", "voter outreach"), not what it prints.
+  phrases say what the business is ("political campaigns", "voter outreach"), not what it prints. "candidate for" alone is no entry: "Tightened", point 7.
 - **Kind**: the inbox trade decides when it hits exactly one of `urgent`, `firms`, `shop`; else the list with the most different
   words found in the facts `services`; a tie: `urgent`, then `firms`, then `shop`; no hit: `other`.
+
+## Tightened (24 December 2026, built by TADAS04f)
+
+What the reports of TADAS04b and TADAS04c and their reviews found let through. The word lists stand in `autobuild/steps/TADA-lists.json`: `add` are entries added to lists that exist, `new` are new lists of `phrases.json` and `places.json`, `restricted` is the new file
+`words/restricted.json`. They count as printed here. Each row of the tables is a test.
+
+**1. Matching.** After an entry of `numberCues`, "No." is no negation when the piece up to the next blank holds a digit ("License No. CFC-1428"). Negations count with and without their apostrophe ("dont").
+
+**2. Whose claim it is** (short forms). A short form needs that nothing in its fact speaks of somebody else and that both its ends are closed:
+- no entry of `limits`, `gone` or `others` in the title or in any sentence of the fact;
+- before it in its sentence stand only entries of `own` and `founding` and a year with its cue. That holds for a run of licence words too: "we are", "somos", "estamos" with nothing else before them, or "our <staff> are" at the beginning, where `<staff>` is an entry of `staff`: a closed list of our own people, not any word;
+- behind a run of licence words and behind a licence number stands the end, one of `, ; ) .`, or "in", "en" and a place: a capitalised word that is no entry of `calendar`, with "the", "all", "el", "la", "todo", "toda", "the state of", "el estado de" allowed before it. Never a year, "of", or another word.
+
+**3. What is no claim at all.** Left out, beside point 5 of "Proven phrases":
+- a phrase with an entry of `gone` (expired, revoked, pending, "used to", competitors), a sentence with an entry of `licence` or `numberCues` and one of `notNow` (soon, will, next, were, wanted). An entry of `gone` is also a condition for the other sentences, as one of `limits` is;
+- the whole fact when its title holds an entry of `limits`, `gone` or `others`, or when a `*`, `†` or `‡` stands directly behind a letter, a digit or a sign ("$49*"): the condition stands where we do not see it. A star that opens a line is a bullet;
+- a promise whose title names an entry of `occasions`, an entry of `calendar` or a year (1900 to 2099) and whose content names none **of the same of the three**, when the content holds no condition;
+- "always open" is every sentence that holds an entry of `always` and one of open, abierto, abierta, abiertos, abiertas, abre, abrimos: it takes the whole fact along ("We're open 24/7. The lobby has shorter hours.");
+- **in a review only what is counted or won**: a sentence of a fact `reviews`, or of any fact whose title holds an entry of `testimonials`, counts only with a digit **and** an entry of `counted` or `reviewSites`, and never with one of `voices` (I, my, they, "we ever"). So a customer's words without quotation marks are no claim;
+- addresses: "street", "avenue", "boulevard", "blvd", "highway", "hwy", "calle", "avenida", "carretera", "bulevar" count in small letters too when a number stands within three words. "St" before a capitalised word is a saint, unless the word before it is a number or a capitalised word that does not open the sentence.
+
+| Fact | Proven |
+| --- | --- |
+| "Our subcontractors are licensed and insured." / "License No. 555 of our supplier." / "License No. 5 stars." / "License #1 plumber." / "Licensed and insured in 2015." / "With 20 years of experience expected." | the whole, no short form |
+| "Our supplier is Acme. License No. 555." | the second sentence, no short form of its own beside it |
+| "License No. 12345 expired in 2020." / "Our license No. 12345 was revoked." / "Licencia No. 12345, vencida." / "Next year we are licensed and insured." / "We were licensed and insured." / "Licensed and insured drivers wanted." / "Pronto tendremos licencia." | nothing |
+| "We are licensed and insured in Ohio." / "Licensed and insured in the state of Ohio." / "Our cleaners are insured and bonded." / "Family owned, we are licensed and insured." / "Licencia No. 12345 en Texas." / "Our license No. CFC-1428." | the whole and its short form |
+| "Over 300 roofs. Ask us. Neither on weekends nor at night." / the same with "Tampoco los domingos.", "This ended in May.", "It didnt work at night." | nothing |
+| "Drain cleaning $49." in `pricing` under "Old prices", "Prices of our competitors", "Black Friday", "December prices", "Prices 2019", "Precios anteriores" | nothing; under "Drain cleaning" or "Prices" the whole |
+| "Drain cleaning $49*" / "* Licensed and insured" | nothing / the whole |
+| "They were the best movers we ever had!" / "Best movers in town!" / "Amazing, 5 stars." in `reviews`; "The best movers in town, 10 out of 10." under "What our customers say" | nothing |
+| "4.9 stars from 64 reviews." / "Rated 4.9 by 208 customers." / "Voted best cake shop in Charleston in 2024." / "4.9 stars on Google Reviews." in `reviews` | the whole |
+| "Licensed shop at 1420 Broadway." / "Certified shop at 12 main street." | nothing |
+| "Certified in St. Petersburg since 1998." | the whole |
+
+**4. Persons.** A capitalised word is **known** when it is a word of our own lists (`common`, the trades, the lists of licences, conditions, offers, occasions, days, staff, roles, places, but no entry of `firstNames` or `honorifics`), when it ends in one of -ing, -tion(s), -sion, -ment(s), -ology, -ción,
+-ciones, -miento(s), -aje with three letters or more before it, when it holds a digit or is two capitals ("FL"), or when the business's own facts write it **in small letters** (`smallWordsOf(texts)`, words of four letters or more; pieces with `@`, `/`, `_` or a full stop inside are no text; given as the optional rule `known`).
+**Two words side by side that are both not known may be a person's name.** A run is a **place** when it begins with an entry of `placeStarts` or ends with one of `placeEnds` ("Round Rock", "San Antonio").
+- **Particles.** Two capitalised words with an entry of `particles` between them are a run when neither is known: "Oswaldo de la Vega". It begins at the first capitalised word of its row ("San Juan del Río").
+- **A cue of place** (`placeCues`) allows a run only when it is a place: "in Round Rock", not "Trust in Oswaldo Prieto". Entries of `knownPlaces` are taken out before, as they were.
+- **A heading** allows a run only when it may be no name: "Water Heater Repair", not "Oswaldo Prieto, Master Plumber" and not "Oswaldo Prieto Cuts Hair From $49". Behind an entry of `byCues` it stays when all its words are known ("Servicio a Domicilio Rápido").
+- **In a `service_area` text** a run that stands as a place does (as before, and directly or with "all of", "the" behind "serve" and its like) also has to be a place, or to be no name, or to stand among other places: one more in a sentence that says "serve" or has a cue of place, two more in a bare list. A place of a list is a capitalised
+  word or row of them between the signs, links and words that open and close a place. "We serve Ponte Quinta and Tampa." stays, "We serve Oswaldo Prieto." goes.
+- **A role** (`roles`), with or without a comma or colon, directly before a capitalised word that is not known: "our owner Oswaldo".
+- An entry of `calendar` directly before a capitalised word that is not known is part of a run: "April Jones".
+- **An own name of one word** is not taken out directly before a capitalised word that is not known: with the city Marion, "Marion Prieto" stays a name.
+- Seven or eight digits in one piece are a telephone number, unless a number cue or a currency sign stands before them.
+- A `"` directly behind a digit is an inch, when the other `"` of the text are even in number.
+- **Pages**: a part of the path that begins with an entry of `honorifics` and goes on with a word of two letters or more ("/dr-osgood").
+
+| Text | Kind | What stays |
+| --- | --- | --- |
+| "Oswaldo de la Vega tiene 20 años de experiencia." / "Trust in Oswaldo Prieto, 5 stars." / "Oswaldo Prieto Cuts Hair From $49" / "April Jones was happy, 5 stars." / "Our founder, Oswaldo, has 20 years of experience." | claim | nothing |
+| "Serving Round Rock since 1998." / "Certified in San Juan del Río since 2001." / "Kitchen Remodeling From $900" / "Open Monday Through Friday, 8am to 5pm." | claim | the whole |
+| "Oswaldo Prieto" / "Oswaldo Prieto, Master Plumber" / "Haircuts by the Oswaldo Prieto" / "Oswaldo de la Vega corta el pelo." / "Our owner Oswaldo cuts hair." / "Call 5550142." | services | nothing |
+| "Kitchen Remodeling" / "Corte de Césped" / "Servicio a Domicilio Rápido" / "Owner Financing" / "We cut 6\" and 8\" pipes." | services | the whole |
+| "Botox Fillers", alone / with a fact that says "We use botox and fillers." | services | nothing / the whole |
+| "We serve Oswaldo Prieto." / "Se atiende a Oswaldo Prieto." / "Talk directly to Oswaldo Prieto." / "Oswaldo Prieto" / "Oswaldo Prieto, Tampa" | service area | nothing |
+| "We serve Ponte Quinta and Tampa." / "Tampa, Ponte Quinta and Brandon" / "San Juan del Río y Querétaro" / "Areas We Serve" / "We serve all of Hillsborough County." | service area | the whole |
+
+**5. Brands.** A sentence of a fact `brands` gives no name at all when it holds an entry of `said` or a quotation mark. Else it gives none from the piece on in which the first of these stands: an entry of `praised` ("recommended by", "ask for"); a word in -ed, -ado, -ada, -ido, -ida (and their plurals) before "by" or "por", but not made, built, manufactured,
+produced, supplied, designed, crafted, brewed, hecho, fabricado, producido, diseñado in any form; an entry of `honorifics` or `roles` directly before a capitalised word. One function of `persons.ts` says where: `personFrom(sentence): number | null`. What is no brand is then a name for `whatOf` too.
+
+| Fact `brands` | Brands |
+| --- | --- |
+| "Recommended by Oswaldo Prieto." / "Recomendado por Oswaldo Prieto." / "Tested by Oswaldo Prieto." / "Our installer Oswaldo Prieto knows Norvane." / "Oswaldo Prieto recommends Norvane." | none |
+| "We install Norvane and Aquastead, recommended by Oswaldo Prieto and Quince Vane." | Norvane, Aquastead |
+| "Made by Suncrest Thermal. We sell John Deere." / "Heaters fabricados por Norvane Azul." | Suncrest Thermal, John Deere / Norvane Azul |
+
+**6. Quotes.** Until now a place counted unless a word excluded it. Now **the text has to say that it is served**, and nobody may take it back:
+- **Served**: the sentence is a **bare list** (capitalised words, numbers and entries of `served` and `openers`, nothing else), or an entry of `serves` stands in it before the first of the names. "Our supplier is in Miami", "Mobile teams come to your home", "We buy from farms in Miami" say no such thing or hold an entry of `others`.
+- **Excluded**: an entry of `exclusions` (longer now; "but" and "pero" are entries, the exception for `contrast` stays) or of `others` in the sentence or in the title. **What stands above**, instead of the nearest line with a colon: a line that ends in a colon, or in no `.`, `!` or `?`, heads all lines below it. It excludes with an entry of `exclusions` or
+  `others`; it ends an exclusion only with an entry of `serves` and without one of those; else it changes nothing. For a bare list without an entry of `serves` every sentence above it counts so, not only a line. One pass over the fact, not one per sentence.
+- **The whole name**: also `/` makes a neighbour. A name goes on over a small word (of, de, del, "de la", "de los", "de las", upon, "on the", "by the", under) to a capitalised word on either side: "San Juan del Río" is not San Juan, "University of Miami" not Miami; "All of", "Todo", "Toda" and `openers` before it do not count.
+- **City and region belong together**: the region stands directly behind the city or its postal code (blanks, a comma or a bracket between), or both are the same words ("New York"). A postal code stands behind the city, with nothing but numbers, "and", "y", "or", "o" and the region between. "Portland, Oregon and Vancouver, Washington" proves
+  Portland, Oregon and Vancouver, Washington, and neither the other way round.
+- **A region alone** is not proven behind a capitalised word and a comma: "Boise, Idaho" serves Boise, not Idaho.
+- **A postal code** needs no neighbour rule for capitals ("Tampa 33602" proves 33602). It is none when it is a price or a percentage, goes on with a hyphen, a full stop or a comma and a digit, or is followed by a word in small letters that is not one of and, or, y, o, but, pero, in, en, area(s), zip, only, since, every, daily, too, también, desde, cada, zona.
+
+| Text (title "Service area") | Place | Holds |
+| --- | --- | --- |
+| "We stopped serving Miami." / "Miami is too far for us." / "We serve everyone but Miami." / "We plan to serve Miami." / "Dejamos de atender Miami." / "Tampoco atendemos Miami." / "Our office in Miami closed in 2020." / "We are 30 miles from Miami." / "Our supplier is in Miami." / "The owner was born in Miami." / "University of Miami" / "Miami/Dade" | Miami | no |
+| "Areas we do not serve", "Miami, Orlando" (two lines, no colon) / "Areas we do not serve:", "North:", "Miami" / "Areas we do not serve. Miami, Orlando." | Miami | no |
+| "Not served:", "Miami", "Served:", "Tampa", "Reno" (five lines) / "We do not work on Sundays.", "We serve Tampa." (two lines) | Reno / Tampa | yes |
+| "Miami" under "Our suppliers", "Coming soon", "Where we started" | Miami | no |
+| "We serve Portland, Oregon and Vancouver, Washington." | Portland + Washington / Portland + Oregon / Vancouver + Washington / Oregon alone | no / yes / yes / no |
+| "Raleigh, Durham and Cary, NC" | Raleigh + NC / Raleigh alone / Cary + NC | no / yes / yes |
+| "Tampa, FL" / "We serve Florida and Georgia." / "We serve all of Florida." | FL alone / Georgia / Florida | no / yes / yes |
+| "We have 33602 customers." / "We serve 33602 customers." / "$33602 in Tampa" / "Tampa 33602" / "We serve the 33602 area." / "Tampa, FL 33602" with all three | 33602 | no / no / no / yes / yes / yes |
+| "San Juan del Río" / "Ciudad de México" / "We serve Newcastle upon Tyne." | San Juan / region México / Newcastle | no |
+| "Our plumbers work in Tampa." / "Visit our store in Tampa." / "Serving the greater Tampa area." / "Tampa and surrounding areas" / "Servicio a domicilio en Tampa y Brandon." / "Trabajamos en todo Tampa." | Tampa | yes |
+
+**7. Restricted trades.** `trades.json` loses "candidate for". The new file `words/restricted.json` adds what counts only where a business says what it does, with its order of lists, `kind` and `hits` unchanged:
+- its lists `housing`, `employment`, `credit`, `political` in the titles and contents of facts `services` and in the inbox trade; its list `inbox` in the inbox trade alone, where a bare word is enough ("bank", "insurance");
+- **a candidacy** is `political`: an entry of `candidacies` and, in the same sentence, an entry of `offices` at most four words behind it, with nothing between them but capitalised words, numbers, "the", "la", "el", "al", "state", "us", "u", "s", "de", "los", "estados", "unidos"; or an entry of `votes` directly before a capitalised word in a sentence without an entry of
+  `superlative`. The hit's `word` is the entry found.
+- Banks, home inspectors and insurance agencies are taken as restricted: "in doubt the restricted category is taken", and it costs a finer choice of people, no run. Only `political` ends a run, so only there a bare word is not enough.
+
+| Text in `services` | Restricted |
+| --- | --- |
+| "Are you a candidate for implants?" / "¿Es usted candidato a implantes?" / "The right candidate for your office." / "We find a candidate for vice president roles." / "Vote for us!" / "Vote for Tidewell as best plumber." / "We print campaign signs." / "We keep your books: bank records and invoices." / "We accept credit cards." | none |
+| "Oswaldo Prieto is a candidate for mayor." / "A candidate for the Texas Senate." / "Candidate for U.S. Congress." / "Oswaldo Prieto for Mayor." / "Vote for Oswaldo Prieto on November 3." / "Candidato a la gubernatura." / "Vota por Prieto." / "Paid for by Friends of Prieto." | political |
+| "We open checking accounts and savings accounts." / "First National Bank of Tampa." / "An insurance agency for families."; the inbox trade "bank" | credit |
+| "Home inspections in one day." / "Inspección de viviendas."; the inbox trade "home inspector" | housing |
+
+**Accepted, not caught.** Safe losses: a bare "We serve Ponte Quinta." (a place of two words nobody knows, alone), "Tampa's best", a region behind a list of cities, a service title of two words our lists and the facts' small letters do not know, "Based in Tampa", a star behind a word. **Possible still**: a single uncommon name without a role ("Yanira has 20 years of experience") or one in
+small letters; a name whose words are common words or end like a place ("Oswaldo Park"); a page "/oswaldo-prieto"; a person named alone in a fact `brands` ("Oswaldo Prieto", "We trust Oswaldo Prieto"), because it reads like "John Deere"; a condition in words no list has and that stands apart from a claim that is no promise; a title that is
+a condition in words no list has ("Coupon"); a stranger no list names ("Our sister shop is licensed"), as a whole sentence, never as a short form; a verb that serves beside a place that is only an origin ("We serve food from Tampa"); a single short fact in French, Italian or German that votes for Spanish or for nothing; "Prieto for Sheriff" and grassroots groups without a word of the lists.
+
+Run on 24 December 2026: a throwaway copy of the modules with these rules and lists over all 49 cases (no expected answer changes), 331 examples, among them the rows above, and the test files of TADAS04b and TADAS04c, of which seven expectations change (TADAS04f names them). The slowest of 46 repeated pieces of 4,000 characters took 83 ms.

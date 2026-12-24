@@ -11,7 +11,7 @@ and places that are proven by quotation.
 ## Read
 
 - autobuild/steps/TADA-contract.md
-- packages/server/src/advertising/planner/{knowledge,facts,persons,quote,trades,place-names}.ts (exports and comments);
+- packages/server/src/advertising/planner/{knowledge,facts,persons,proven,quote,trades,place-names}.ts (exports and comments);
   packages/ads/src/model.ts (`PlanPlace`, `Goal`, `Category`)
 - packages/records/src/store/entities.ts lines 15 to 120; packages/server/src/custom-domains.ts lines 295 to 330;
   packages/server/src/inbox/ai/settings.ts lines 160 to 170 and 400 to 425 (`readAiSettings(db)`, `settings.playbook.trade`)
@@ -39,8 +39,10 @@ and places that are proven by quotation.
   order; `proven` is `provenIn` with `most` 100.
 - **No person in any text** (Q41.1405; rules file, "Persons"): `gather` calls `withoutPersons` on the title and content of every
   `services` and `areaFacts` entry **before** it is cut and stored, and leaves out pages by `isPersonPage`; `what` comes so from
-  `whatOf`, offer and proven from `proven.ts`. `names` are the entity's names and `brandsIn`, for services also the address's
-  city. An entry with nothing left goes; `services_missing` only when no service is left, `place_missing` only by its own rule.
+  `whatOf`, offer and proven from `proven.ts`. `names` are the entity's names and `brandsIn`;
+  **the city of the address is among them for `whatOf` and for services** (else "We cut hair in Ponte Quinta" is lost), not for
+  areas, `provenIn`, `offerOf` or `offersIn`, which get the same `names` without it. For services and areas `known` is
+  `smallWordsOf` over the title and content of all facts (TADAS04f), made once. An entry with nothing left goes; `services_missing` only when no service is left, `place_missing` only by its own rule.
   The quotation of an area is judged on the whole fact as before. Values of staff are not cut. No rule of its own here: one
   import.
 - **Limits and stable numbers.** A tenant may hold 500 facts of 4,000 characters. Settled: at most 40 `services` of 600
@@ -82,11 +84,14 @@ and places that are proven by quotation.
 ## Done when
 
 - `brief.test.ts`: every business and hole gives `expected` (language, what, goal, place, customers, offer, brands, restricted)
-  and each value its source; 500 facts of 4,000 characters stay under 128 KiB and end in under 1 s; staff's value wins and a
+  and each value its source; 500 facts of 4,000 characters stay under 128 KiB and end in under 1 s (TADAS04f
+  makes the readers fast enough; its report has the reading); staff's value wins and a
   null gives it back; the same facts in another order give the same `hash`; no request to a model is made
 - **no person**: a name, a sentence of a customer, an e-mail address and a telephone number planted in a title and a content of
   each category the brief reads, and a page /team/maria-lopez: none stands anywhere in the JSON of `GatheredBrief` or in the
-  row; the own brand "Garcia Plumbing" stands; a tenant whose every service sentence names a person gets `services_missing`, one
+  row; the own brand "Garcia Plumbing" stands; with the city "Ponte Quinta" the service "We cut hair in
+  Ponte Quinta." stands, with the city "Marion" the sentence "Marion Prieto cuts hair." does not; "recommended by Oswaldo
+  Prieto" in a fact `brands` gives no brand; a tenant whose every service sentence names a person gets `services_missing`, one
   with a single clean title does not
 - `index.test.ts`: the exports; `gatherBrief(db)` for a tenant with nothing, before and after a run with proven areas, with a
   fact changed since, and with the key off

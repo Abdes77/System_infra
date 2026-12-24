@@ -15,7 +15,8 @@ isolation, and is written down, so that another session can go on from the docum
 - the reports by one command: `grep -nE -A8 "^[-*\` ]*(STATUS|Provides|Deviations|Changed after):" autobuild/reports/TADAS*.md`
 - packages/records/src/store/entities.ts lines 15 to 130 and 160 to 230 (how an entity is read and made); the head comments of
   packages/server/src/advertising/planner/*.ts; docs/ARCHITECTURE.md: the last sections, for the form
-- "Interfaces and what is settled" of autobuild/steps/TADAS{04d,05,08,09b,10c,10d}.md
+- "Interfaces and what is settled" of autobuild/steps/TADAS{04d,05,08,09b,10c,10d}.md; "Tightened" in
+  autobuild/steps/TADA-brief-rules.md (built by TADAS04f), with what it accepts
 
 ## Owns
 
@@ -35,6 +36,9 @@ isolation, and is written down, so that another session can go on from the docum
   opened, taken and carried through three stages with those answers in `work`, and ended together with a change of the state
   row. Two tenants with the same trade at once: neither's text appears in the other's.
 - Split the 25 over several tests, so that each ends in under 5 s.
+- `free-half.test.ts` calls the readers as TADAS04d will: `names` with the city of the address for `whatOf` and for services,
+  without it elsewhere, and `known` from `smallWordsOf`. One more tenant holds the planted names of "Tightened" (points 4 and 5)
+  and none comes out of a reader.
 - Two functions that do the same become one.
 - **After this step the run pauses, and no later step's full run covers what a reviewer changes here.** When the review changed
   code, the orchestrator runs `save TADAS00` once more, puts its line into the report, commits and pushes both files, and then

@@ -43,7 +43,7 @@ every mode and whatever a run waits for, and a true one takes its place.
   it or before it: no text runs unrecorded. An entry goes when neither the mirror holds a living object with its marker nor the
   last saved version its text.
 - **Gone** is a claim whose phrase no longer `stillStands` in what may be said today: all of `provenIn` without the limit of
-  100, all of `offersIn` (not the first offer only), and what staff set. So archived, changed ("$49" is "$59" now) and a new
+  100, all of `offersIn` (not the first offer only), both with the same `names` as in `gather`, and what staff set. So archived, changed ("$49" is "$59" now) and a new
   condition count the same, and a phrase another fact also holds is not gone. A text with one claim gone is a **false text**.
 - **The stop does not wait for a run.** `stopFalseTexts(db, { now })` runs in each slice before a run is taken, when an entry
   `facts` or `brief` is due whose mark is not in `seen`, and in every daily look. It asks no AI, needs no budget, no allowance
