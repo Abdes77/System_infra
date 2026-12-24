@@ -1,6 +1,6 @@
 # Review of the design of part 53, financing and money around a sale
 
-Independent agent that did not see the design work, model Fable 5.2, high effort, 23 December 2026. Read: commit `577fd5b0d` (`docs/design/part-53.md`, `autobuild/specs/TFIN1` to `TFIN12`, `autobuild/tracks/part-53.json`); the neighbours as committed at `3440fbacc` (parts 49 and 57 after their repairs; part 55 was being repaired in the working copy and is quoted as such); code on `main` and on the branches `origin/claude/final-build-t15i`, `-t18a`, `-t18l`, `-tws9`. Numbers were recomputed with scripts of my own (exact fractions), not with the designer's.
+Independent agent that did not see the design work, 23 December 2026. Read: commit `577fd5b0d` (`docs/design/part-53.md`, `autobuild/specs/TFIN1` to `TFIN12`, `autobuild/tracks/part-53.json`); the neighbours as committed at `3440fbacc` (parts 49 and 57 after their repairs; part 55 was being repaired in the working copy and is quoted as such); code on `main` and on the branches `origin/claude/final-build-t15i`, `-t18a`, `-t18l`, `-tws9`. Numbers were recomputed with scripts of my own (exact fractions), not with the designer's.
 
 Counts: 16 MUST, 13 SHOULD. The part can be built after the repairs. All repairs are in the design, the specs and the catalog; three need a change in a neighbour too (part 49: M2, M9; part 55: M2, M12; part 56's TSHO5: S13).
 
@@ -192,7 +192,7 @@ Repair: TFIN6 + T18V, TFIN13, TBUY6; TFIN5, TFIN9, TFIN10 + TFIN13, TBUY6; TFIN1
 | Neighbours | `marginSold` per purchase; `consignmentPurchase` in `check`; `payer` may be a contact; calls from a job; `billableWork` and `claimBilling` are the claim; `registerStockHolds` not needed | design 4.6 to 4.8, 10 |
 | Owner's rule | Every track builds its screens: section "Screens", 23 screens, steps in 13 specs | design; specs |
 
-## Check of the repairs (Opus, high, an agent that did not see the work; 23 December 2026)
+## Check of the repairs (an agent that did not see the work; 23 December 2026)
 
 Read: design, the 14 specs, the catalog, parts 49, 55 and 57 as they stand in the working copy (part 55 as last committed), part 54 on its branch, T15I on `origin/claude/final-build-t15i` (its `creditAmounts` is built; payments and credit notes are plans, `part-15.md` 4.6), TWS9 on its branch. Numbers come from scripts of my own, not the designer's. Nothing was run against a database.
 

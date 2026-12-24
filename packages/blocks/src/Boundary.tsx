@@ -11,11 +11,13 @@ import {
   lazy,
   type ReactNode,
   Suspense,
+  useContext,
   useMemo,
 } from 'react';
 import type { AnyBlockDefinition, BlockNode, BlockProps, EventPayload } from './contract.ts';
 import { useBlockRuntime } from './hooks.ts';
-import { type BlockRegistry, migrateNode } from './registry.ts';
+import { BlockMigrationError, type BlockRegistry, migrateNode } from './registry.ts';
+import { ShowOnlyContext } from './show-only.ts';
 
 export type PlaceholderReason = 'unknown' | 'migrate' | 'chunk' | 'render';
 
@@ -193,6 +195,7 @@ function KnownBlock({
   slots,
   loading,
 }: BlockBoundaryProps & { def: AnyBlockDefinition }) {
+  const showOnly = useContext(ShowOnlyContext);
   const migrated = useMemo(() => {
     try {
       return { ok: true as const, node: migrateNode(def, node) };
@@ -201,7 +204,10 @@ function KnownBlock({
     }
   }, [def, node]);
   if (!migrated.ok) {
-    console.warn(migrated.error);
+    // The error names members and keys of the settings; those of a made screen are its writer's text.
+    const { error } = migrated;
+    const reason = error instanceof BlockMigrationError ? error.reason : 'migrate';
+    console.warn(showOnly ? `block "${def.type}": its settings were refused (${reason})` : error);
     return <BlockPlaceholder reason="migrate" type={def.type} />;
   }
   const Block = loadedComponents.get(def) ?? lazyComponent(def);

@@ -129,7 +129,7 @@ Smallest repair: `sellers` (and `summary` when amounts are in more than one curr
 | S14 | Repaired. Matched over the whole period, converted month by month | Design D13; TFIG8 Q57.77 |
 | S15 | Repaired. TFIG7 asks `demandOf` through the same port when it is there | TFIG7 Q57.55 |
 
-## Check of the repairs (Opus, high, an agent that did not see the work; 23 December 2026)
+## Check of the repairs (an agent that did not see the work; 23 December 2026)
 
 Read: commit `a6941a25a`, all nine specs, the catalog, and the code named below. By script: every step count equals `steps_estimate` (105 in all); every requirement has a step; every need of the nine tracks exists (TBUY6 since `3440fbacc`; further down, TBUY3's need TFIN13 is not in part 53's catalog yet), no cycle; migrations are in range; the changed numbers (mix, two currencies, group, statistic) are right.
 

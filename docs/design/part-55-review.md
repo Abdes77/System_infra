@@ -1,6 +1,6 @@
 # Review of the design of part 55: rental and storage
 
-Reviewed by an independent agent that did not see the design being made (model Fable, high effort, 23 December 2026). Read at commit `2f0aba085`: `docs/design/part-55.md`, `autobuild/specs/TRNT1` to `TRNT6`, `autobuild/tracks/part-55.json` and the part's lines for shared documents. Checked against `main`, the branches `final-build-t15d` (at `2f92b16ce`) and `final-build-t15i` (at `df7ac8a90`), `docs/design/part-15.md` and `part-16.md`, and the catalogs of parts 48, 50, 52 and 54. Every example of design section 4 was recomputed by a script of my own; all of them are right. The numbers in the findings come from the same script.
+Reviewed by an independent agent that did not see the design being made, 23 December 2026). Read at commit `2f0aba085`: `docs/design/part-55.md`, `autobuild/specs/TRNT1` to `TRNT6`, `autobuild/tracks/part-55.json` and the part's lines for shared documents. Checked against `main`, the branches `final-build-t15d` (at `2f92b16ce`) and `final-build-t15i` (at `df7ac8a90`), `docs/design/part-15.md` and `part-16.md`, and the catalogs of parts 48, 50, 52 and 54. Every example of design section 4 was recomputed by a script of my own; all of them are right. The numbers in the findings come from the same script.
 
 Counts: 7 MUST, 15 SHOULD. After the repairs the part can be built.
 
@@ -134,7 +134,7 @@ New and changed numbers were computed again by a script; the keys of M6 were tri
 | S14 | Both count on the local clock | design D15, E5; Q55.35, Q55.68 |
 | S15 | (1) Fable for TRNT5; (3) A55-1 of part 54: ids only, no foreign key; (4) `return_state_text`; (5) `terms.set` asks; (6) `agreed_by`, `agreed_how`; (7) `other_entity`. (2) not ours to edit: told to the coordinator (`inventory.md` line 466, the owner's plan) | design 5.2, 5.3, 5.5, 6, D11; Q55.12, Q55.50, Q55.101 |
 
-## Check of the repairs (Opus, high, an agent that did not see the work; 23 December 2026)
+## Check of the repairs (an agent that did not see the work; 23 December 2026)
 
 Read at `aadd9520b`. Amounts recomputed by a script of my own; the keys of D2 and D21 tried in a scratch PostgreSQL 16.16 with `tenant_fn.protect`, an app role that owns nothing and two connections. M3, M4, M6 and M7 are right. M1, M2 and M5 are right in the cases the review gave, but each leaves one way to a wrong bill (N1 to N3).
 

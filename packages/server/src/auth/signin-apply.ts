@@ -3,6 +3,11 @@
 // `platform_api.signin_sessions_apply_policy`, which deletes the tenant's sessions that no longer
 // satisfy it and shortens the limits of the others (never lengthens one). `signin.policySet`
 // calls it after its commit, the outbox handler of `signin.policy_changed` (../cron.ts) again.
+//
+// Where the policy requires company sign-on (docs/design/part-12.md 2.20), a second function,
+// `platform_api.signin_sessions_sso_required`, ends the sessions of the people of the verified
+// domains made in another way, the break-glass member's excepted: the first cannot select by domain.
+// It takes only sessions the first keeps, so the two counts add up, in a dry run too.
 import { platformApi, type SigninPolicyApply } from '@erp/db';
 import { createAuth } from './index.ts';
 import { depsOf } from './instance.ts';
@@ -57,6 +62,29 @@ export function applyInput(
 }
 
 /**
+ * Applies `policy` to the sessions of the tenant, `signin_sessions_apply_policy` first, then, where
+ * it requires company sign-on, `signin_sessions_sso_required`; the number of sessions both ended
+ * (with `dryRun`: would end, and nothing changes).
+ */
+export async function applyEffective(
+  tenantId: string,
+  policy: SigninPolicy,
+  keepToken?: string | null,
+  dryRun?: boolean,
+): Promise<number> {
+  const input = applyInput(tenantId, policy, keepToken, dryRun);
+  const api = platformApi();
+  const ended = await api.signin_sessions_apply_policy(input);
+  if (!policy.ssoRequired || policy.ssoDomains.length === 0) return ended;
+  const bound = await api.signin_sessions_sso_required({
+    ...input,
+    domains: [...policy.ssoDomains],
+    exemptUserId: policy.breakGlassUserId,
+  });
+  return ended + bound;
+}
+
+/**
  * Applies the tenant's effective policy (`policyOf`) to its sessions; support sessions and the
  * session of `keepToken` are never deleted. Returns the number of sessions deleted (with
  * `dryRun`: that would be, and nothing changes). `deps` are the instance's `builtMethods` and
@@ -69,7 +97,14 @@ export async function applyPolicy(
   deps: SigninDeps = {},
 ): Promise<number> {
   const { policy } = await policyOf(tenantId, deps);
-  return platformApi().signin_sessions_apply_policy(
-    applyInput(tenantId, policy, keepToken, dryRun),
-  );
+  return applyEffective(tenantId, policy, keepToken, dryRun);
+}
+
+/**
+ * What company sign-on is required of has changed (a domain became verified, a connection became
+ * active; ../cron.ts): applies the policy where it requires company sign-on, else does nothing.
+ */
+export async function applySsoRequired(tenantId: string, deps: SigninDeps = {}): Promise<number> {
+  const { policy } = await policyOf(tenantId, deps);
+  return policy.ssoRequired ? applyEffective(tenantId, policy) : 0;
 }

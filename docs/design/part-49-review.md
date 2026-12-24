@@ -1,6 +1,6 @@
 # Review of the design of part 49: buying and intake
 
-Independent agent (model Fable, high effort), 23 December 2026. It did not see the design being made. Read at commit `c249b8554`: `docs/design/part-49.md`, the specs TBUY1 to TBUY5, `autobuild/tracks/part-49.json` and the part's lines for the shared documents. Checked against the code on `main`, the branches `final-build-t15d` and `final-build-t18l`, and the designs of parts 12, 15, 17, 18, 46 and 55. Part 53 was still a draft; only what part 49 states about it was judged. Every number of section 13 was recomputed with a script.
+Independent agent, 23 December 2026. It did not see the design being made. Read at commit `c249b8554`: `docs/design/part-49.md`, the specs TBUY1 to TBUY5, `autobuild/tracks/part-49.json` and the part's lines for the shared documents. Checked against the code on `main`, the branches `final-build-t15d` and `final-build-t18l`, and the designs of parts 12, 15, 17, 18, 46 and 55. Part 53 was still a draft; only what part 49 states about it was judged. Every number of section 13 was recomputed with a script.
 
 Result: 11 MUST, 14 SHOULD. The part can be built after the MUST repairs. All of them are repairs of the documents; none needs a new track.
 
@@ -153,7 +153,7 @@ Repair: the trigger allows one change of these columns: to empty, when the payee
 | S13 | Salted fingerprint, tagged `bank`; cash off until an amount is set; lawyer's line | D20; Q49.47, shared lines |
 | S14 | Mapping of the tax status; `createUnits` writes purchase and facts | 3.1; Q49.12, Q49.85 |
 
-## Check of the repairs (Opus, high, an agent that did not see the work; 23 December 2026)
+## Check of the repairs (an agent that did not see the work; 23 December 2026)
 
 Read at `daab5e6c0`: design, six specs, catalog, shared lines; compared with design 53 (not yet repaired), design 15, `packages/country-packs`, `packages/tax`. Numbers recomputed by script.
 **Result: 7 of 11 MUST right (M1, M3, M4, M6, M7, M9, M11); M2, M5, M8, M10 not yet.** All that is left is text; no new track or step.
