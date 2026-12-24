@@ -244,7 +244,9 @@ function reasonOf(move: Move, error: unknown): Reason {
   const stopped = move.deps.signal;
   if (stopped?.aborted && error === stopped.reason) return { code: 'stopped', unforeseen: false };
   if (isLost(error)) return { code: 'connection_lost', unforeseen: false };
-  const known = [WindowError, WindowLockError, MoveStateError, MoveBusyError];
+  // As it is: the codes of several refusals in one, which `codeOf` would not take for a code.
+  if (error instanceof WindowError) return { code: error.code, unforeseen: false };
+  const known = [WindowLockError, MoveStateError, MoveBusyError];
   const unforeseen = !known.some((type) => error instanceof type);
   return { code: codeOf(error) ?? 'unexpected', unforeseen };
 }

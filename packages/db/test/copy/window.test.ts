@@ -683,6 +683,26 @@ describe('a run killed in the window', () => {
     expect(Number(readOnlyEndedAt) - Number(readOnlyStartedAt)).toBeGreaterThan(23 * 60 * MINUTE);
   });
 
+  it('found read-only while two checks refuse: given up, and the move names both', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env, 'verifying');
+    await setHosted(multi.env, tenantId, 'read_only');
+    await setMove(multi.env, moveId, 'read_only_started_at = now()');
+    const target = (state: string): string =>
+      multi.platform.psql(
+        `set session_replication_role = replica;
+         update platform.databases set state = '${state}' where id = 'b'`,
+      );
+    onTestFinished(() => void target('active'));
+    target('draining');
+    multi.b.psql(`update jobs.workers set seen_at = now() - interval '6 minutes'`);
+    const error = 'database_state, target_not_served';
+    const run = await turn(moveId);
+    expect(run).toMatchObject({ state: 'ready', next: 'window', error });
+    expect(run.refusals.map(({ code }) => code)).toEqual(error.split(', '));
+    expect(eventsOf('db.move_window_failed')).toMatchObject([{ error }]);
+    await givenUp(moveId, tenantId, error);
+  });
+
   it('a platform connection lost in the check: the same run goes on with a new one', async () => {
     const { moveId, tenantId } = await plantReady(multi.env);
     await write(tenantId);
