@@ -117,6 +117,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 From the reading of the design on 24 December 2026; the step named does it and tests it.
 
+- S01 to S03, whichever builds the PDF job: the file is stored as in TWRK2S05, never after an erasure.
 - S07: `view` and `run` of the link ask for `work.estimates` themselves; with the feature off the page says "Not available at the moment".
 - S01: a report keeps its order from being removed (`onDelete: block`).
 
