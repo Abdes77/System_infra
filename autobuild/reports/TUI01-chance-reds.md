@@ -34,3 +34,20 @@ What the four failures on an answer mean (read from the logs, not proven by a ru
 
 - **R1**, by the reviewer on the final code of the review, 19:13 to 20:11 UTC: **exit 1**; 84,274 passed, 1 failed: `packages/server/test/inbox/ai/kpi.test.ts` KINB9, on **an answer**: 4 of 10 `again` outcomes (limit 5 s and p95 8 s not the reason). Alone, once, right after: green. The step touches nothing that test runs. Local databases vacuumed before the run.
 - By the keeper's rule of 24 December (red only in untouched files, green alone: once more): R2, below.
+
+## KINB9: what the logs show (for the keeper; read from the logs, no cause proven)
+
+The test prints one line, `KINB9 p95 ...`, and only after its replies; in the three runs that failed at line 166 it printed nothing, so the ten conversations' own times are not known.
+
+| Run | `again` | Test took | Finished as file no. (of 2,147) |
+|---|---|---|---|
+| 1 | 0 of 10 | 25.5 s | 1,449 |
+| 2 | 0 of 10 | 24.7 s | 736 |
+| R1 (19:13 to 20:11) | 4 of 10 | 21.2 s | 749 |
+| 3 | all; p95 7,908 ms | file 34.5 s | 774 |
+| 4 | all; p95 7,868 ms | file 39.3 s | 755 |
+| alone, 14:42 to 14:45, before the vacuum | all; p95 8,196, 8,521, 8,113 ms | | |
+
+- **Two different failures.** Alone it was over the p95 with nothing missing (these three logs). In full runs it was the missing `again`; there the p95 was never reached. S05's builder also reported one run alone with no `again` at all; no log of it is kept, so a neighbour is not shown to be needed.
+- **How busy:** the suite uses all 4 CPUs the whole time. Vitest logs when a file ENDS, not when it starts, so who ran in the same minute is not known exactly. Of the files that took over 4 s and ended from 12 places before KINB9 to 39 after it, these were there in run 2 and R1 and in neither green run: server `isolation/jobs`, `isolation/schedule`, `import-schedules/match`, `workflows/permissions`, `kept-files/cuts`, server-admin `restore/swap`, records `index-plan`. No file was near in all three red runs and in neither green one. Run 1 had other neighbours (`domains/deactivation`, `isolation/connection-uses`, `sso/mix-up`).
+- **A guess to test first:** `runJobsUntilIdle` (`packages/jobs/src/testing.ts`) returns when it claims no due pointer of its tenant. If something else claims that tenant's pointers (a pass without `tenantIds`, for example the fleet or cron passes several test files run), or holds their rows at that moment, it returns early with 0 or a few of the 10. 4 of 10 fits a batch taken away in between. To check: at line 166, on a miss, print the rows of `jobs.due` and `tenant.outbox` of the tenant (who claimed them, when).
