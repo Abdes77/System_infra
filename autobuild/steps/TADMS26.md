@@ -88,3 +88,4 @@ By an agent that did not see the work, on Opus at high effort. Do with `read` wh
 - TADMS12a (review): staff who end `deposit_outside` in the task list leave the row counted; show `deposits.settle` first.
 - TADMS11a (review): `managedSettings.set` refuses such an `ourAddress` at the path `region` or `street`.
 - TADMS00: `ads_task_end` throws for an answer that is none, also when there is no such task.
+- Order 344 (24 December 2026): write JSON as `$n::text::jsonb`; `platform.ads_managed_settings.value` has no check of its form, so a text encoded twice would be stored as a JSON string and `ads_managed_setting` would read the platform as closed. A test asks `jsonb_typeof(value)` after `managedSettings.set`.

@@ -692,6 +692,13 @@ describe('a new round', () => {
     });
     const { after } = (await begin(t, { round: 1 })) ?? {};
     expect(after).toMatchObject({ identityWanted: wanted, identityChangedAt: BEFORE });
+    const kinds = await t.db.read((tx) =>
+      tx.query(
+        `select jsonb_typeof(identity_wanted) as kind, identity_wanted ->> 'id' as id
+           from tenant.ads_account_requests where platform = 'google'`,
+      ),
+    );
+    expect(kinds).toEqual([{ kind: 'object', id: PAGE }]);
   });
 
   it('begins once: another round, another state and the old marker do not begin', async () => {
@@ -737,6 +744,23 @@ describe('attack cases', () => {
     expect(await t2.raw('tiktok')).toEqual(old);
     expect(old).toMatchObject({ state: 'ready', attempt: 0 });
     for (const t of [t1, t2]) expect([await t.audit(), await t.events()]).toEqual([[], []]);
+  });
+
+  it('its JSON columns are objects in the database, never a text of one', async () => {
+    const t = await withRequest(rowIn('sending'));
+    const set = {
+      advertiser: { country: 'DE' },
+      error: { class: 'policy', code: 'X1' },
+    };
+    await commitChange(t.db, requestChange(actor, move('sending', 'refused', { set })));
+    const kinds = await t.db.read((tx) =>
+      tx.query(
+        `select jsonb_typeof(advertiser) as advertiser, jsonb_typeof(error) as error,
+                error ->> 'code' as code
+           from tenant.ads_account_requests where platform = 'google'`,
+      ),
+    );
+    expect(kinds).toEqual([{ advertiser: 'object', error: 'object', code: 'X1' }]);
   });
 
   it('M7-6: audit row and event hold codes only', async () => {

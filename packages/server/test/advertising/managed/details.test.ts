@@ -65,7 +65,7 @@ const setEntity = (t: TestTenant, v: Values, line2?: string) =>
     t,
     `insert into tenant.legal_entities
        (tenant_id, id, code, legal_name, country, address, base_currency, time_zone, is_default)
-     values ($1::uuid, $2::uuid, 'A', $3, $4, $5::jsonb, 'EUR', $6, true)`,
+     values ($1::uuid, $2::uuid, 'A', $3, $4, $5::text::jsonb, 'EUR', $6, true)`,
     [
       t.tenantId,
       newId(),
@@ -409,6 +409,13 @@ describe('Stripe', () => {
       [t.tenantId],
     );
     expect(row).toMatchObject({ trade: 'bakery', sources: { trade: 'tenant' }, version: 1 });
+    const kinds = await admin(
+      t,
+      `select jsonb_typeof(sources) as kind, sources ->> 'trade' as trade
+         from tenant.ads_advertisers where tenant_id = $1::uuid`,
+      [t.tenantId],
+    );
+    expect(kinds).toEqual([{ kind: 'object', trade: 'tenant' }]);
     expect(inspect(row)).not.toContain('Stripe');
   });
 

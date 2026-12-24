@@ -372,7 +372,7 @@ export async function saveDetails(
         await tx.query(
           `update tenant.ads_advertisers
               set ${DETAIL_MEMBERS.map((member, i) => `${member} = $${i + 6}`).join(', ')},
-                  sources = $2::jsonb, confirmed_by = $3::uuid, confirmed_at = $4::timestamptz,
+                  sources = $2::text::jsonb, confirmed_by = $3::uuid, confirmed_at = $4::timestamptz,
                   version = $5, updated_at = now()
             where tenant_id = $1::uuid`,
           [

@@ -283,7 +283,8 @@ async function write(
     .map(([key, value]) => {
       const [name, type] = COLUMNS[key as keyof RequestRow];
       params.push(type === 'jsonb' && value !== null ? JSON.stringify(value) : value);
-      return `${name} = $${params.length}::${type}`;
+      // The text first: a driver may encode a text given as jsonb once more, into a JSON string.
+      return `${name} = $${params.length}::${type === 'jsonb' ? 'text::jsonb' : type}`;
     });
   const [row] = await tx.query<DbRow>(
     `update tenant.ads_account_requests set ${sets.join(', ')}, updated_at = now()
