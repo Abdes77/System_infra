@@ -184,6 +184,10 @@ const allowedMajor = {
   // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
   // (TLFCS01, design part 39 section 1.4; MIT).
   '@duckdb/node-api': '2',
+  // What counts as one emoji when a post's text is counted, @erp/posts (TPO9S03a; MIT, no dependencies).
+  'emoji-regex': '11',
+  // The top-level domains that exist, to find an address in a post's text (TPO9S03a; MIT, no dependencies).
+  tlds: '1',
 };
 
 // A package whose every version carries a suffix, with the one exact form it must match. Every
