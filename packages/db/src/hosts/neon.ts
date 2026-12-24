@@ -341,6 +341,18 @@ function poolerHostOf(given: unknown, directHost: string, local: boolean): strin
   return host;
 }
 
+/** The project of the stored reference, else the one of the exact name; null when there is none. */
+async function existing(
+  neon: ReturnType<typeof neonProjects>,
+  id: string,
+  { projectId }: ProviderRef,
+): Promise<Project | null> {
+  const name = `erp-${id}`;
+  const project = projectId === undefined ? await neon.byName(name) : await neon.byId(projectId);
+  if (project) checkName(project, name);
+  return project;
+}
+
 export function neonHost(options: HostOptions): HostAdapter {
   return {
     host: 'neon',
@@ -380,15 +392,21 @@ export function neonHost(options: HostOptions): HostAdapter {
       const poolerHost = poolerHostOf(made.poolerHost, host, neon.local);
       return { ownerUrl, poolerHost, providerRef: made.ref };
     },
+    async find({ id, providerRef }) {
+      checkDatabaseId(id);
+      const neon = neonProjects(options);
+      const project = await existing(neon, id, providerRef);
+      if (!project) return null;
+      const ref = await neon.refOf(project.id, providerRef.projectId ? providerRef : {});
+      await neon.waitReady(ref);
+      const { ownerUrl } = ownerUrlOf(await neon.connectionUri(ref), neon.local);
+      return { ownerUrl, providerRef: ref };
+    },
     async remove({ id, providerRef }) {
       checkDatabaseId(id);
-      const name = `erp-${id}`;
       const neon = neonProjects(options);
-      const stored = providerRef.projectId;
-      const project = stored === undefined ? await neon.byName(name) : await neon.byId(stored);
-      if (!project) return;
-      checkName(project, name);
-      await neon.remove(project.id);
+      const project = await existing(neon, id, providerRef);
+      if (project) await neon.remove(project.id);
     },
   };
 }

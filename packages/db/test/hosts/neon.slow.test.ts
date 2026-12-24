@@ -52,7 +52,9 @@ function neon(options: HostOptions = {}, at = mock) {
       ...more,
     });
   const remove = (providerRef: ProviderRef = {}) => host.remove({ id: 'acme', providerRef });
-  return { create, remove, saved, slept };
+  const find = async (providerRef: ProviderRef = {}) =>
+    (await host.find?.({ id: 'acme', providerRef })) ?? null;
+  return { create, find, remove, saved, slept };
 }
 
 const posts = (at = mock) => at.requests.filter((r) => r.method === 'POST');
@@ -85,7 +87,12 @@ async function foreignProject(name: string): Promise<string> {
     method: 'POST',
     headers: { authorization: `Bearer ${KEY}` },
     body: JSON.stringify({
-      project: { name, region_id: 'aws-eu-central-1', pg_version: 16 },
+      project: {
+        name,
+        region_id: 'aws-eu-central-1',
+        pg_version: 16,
+        branch: { database_name: 'erp', role_name: 'erp_owner' },
+      },
     }),
   });
   const { project } = (await response.json()) as { project: { id: string } };
@@ -267,6 +274,57 @@ describe('create', () => {
     expect([error.code, error.status]).toEqual(['failed', 401]);
     expect(mock.projects()).toEqual([]);
   });
+});
+
+describe('find', () => {
+  const onlyReads = () => expect(paths().filter((p) => !p.startsWith('GET'))).toEqual([]);
+
+  it(
+    'answers the owner URL of the project, by reference and by exact name, and only reads',
+    async () => {
+      const { ownerUrl, providerRef } = await neon().create();
+      await foreignProject('erp-acme2');
+      const found = { ownerUrl, providerRef };
+      expect(await neon().find(providerRef)).toEqual(found);
+      expect(paths()).not.toContain('GET /projects?search=erp-acme&limit=400');
+      expect(await neon().find()).toEqual(found);
+      expect((await reach(ownerUrl)).one).toBe(1);
+      onlyReads();
+      expect(mock.projects()).toHaveLength(2);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'answers null without a project, and never one of another name',
+    async () => {
+      const other = await foreignProject('production');
+      expect(await neon().find()).toBeNull();
+      expect((await refusal(neon().find({ projectId: other }))).code).toBe('mismatch');
+      const { providerRef } = await neon().create();
+      await neon().remove(providerRef);
+      mock.requests.length = 0;
+      expect(await neon().find(providerRef)).toBeNull();
+      onlyReads();
+    },
+    CASE_MS,
+  );
+
+  it(
+    'waits as long as create does, and refuses after it',
+    async () => {
+      await readyAfter(3);
+      await foreignProject('erp-acme');
+      expect((await refusal(neon({ readyTimeoutMs: 0 }).find())).message).toBe(
+        'the Neon project was not ready within 0 s',
+      );
+      const n = neon();
+      expect((await n.find())?.providerRef.database).toBe('erp');
+      expect(n.slept).toEqual([1_000]);
+      onlyReads();
+    },
+    CASE_MS,
+  );
 });
 
 describe('remove', () => {

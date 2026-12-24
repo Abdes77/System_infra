@@ -132,6 +132,26 @@ describe('the host "local"', () => {
   );
 
   it(
+    'finds the database without making one, and never one of another owner',
+    async () => {
+      const id = newId();
+      const database = `erp_db_${id}`;
+      expect(await host.find?.({ id, providerRef: {} })).toBeNull();
+      expect(await ownerOf(database)).toBeNull();
+      const { ownerUrl } = (await create(id)).result;
+      for (const providerRef of [{}, { database }]) {
+        const found = await host.find?.({ id, providerRef });
+        expect(found).toEqual({ ownerUrl, providerRef: { database } });
+      }
+      await superuser.unsafe(`alter database "${database}" owner to local_superuser`);
+      await expect(host.find?.({ id, providerRef: {} })).rejects.toMatchObject({
+        code: 'mismatch',
+      });
+    },
+    CASE_MS,
+  );
+
+  it(
     'refuses a database of that name with another owner, and leaves it as it is',
     async () => {
       const id = newId();

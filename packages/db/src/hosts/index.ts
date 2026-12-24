@@ -42,6 +42,14 @@ export interface HostAdapter {
   checkRegion(region: string): void;
   /** Safe to repeat: what exists is used. */
   create(input: CreateInput): Promise<HostDatabase>;
+  /**
+   * The database `remove` would drop, by the stored reference or its exact name, once its owner can
+   * connect; null when there is none. Makes and changes nothing. A host that removes nothing has none.
+   */
+  find?(input: {
+    id: string;
+    providerRef: ProviderRef;
+  }): Promise<Omit<HostDatabase, 'poolerHost'> | null>;
   /** A database that is gone already counts as removed. */
   remove(input: { id: string; providerRef: ProviderRef }): Promise<void>;
 }

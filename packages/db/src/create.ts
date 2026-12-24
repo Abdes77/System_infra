@@ -4,6 +4,8 @@
 // that stopped anywhere is started again with the same id; a failed one is never cleaned up here.
 // Two runs with one id take turns (an advisory lock on the platform database).
 //
+// `removeDatabase` (TS6BS10a) is the one place of the product that drops a database.
+//
 // Roles belong to a server, not to a database, so a server holds one tenant database: a new
 // password on a server in use would take the first one offline. The exception is the local server
 // (a loopback host), whose roles and passwords `pnpm db:setup` made: no password is ever set there.
@@ -12,11 +14,13 @@
 // entry. Every error is a fixed sentence with ids, role names and a code at most, without a cause:
 // a `CreateDatabaseError`, or the like one of the part that failed (`HostError`,
 // `DatabaseRolesError`, `DatabasesError`). What the caller's `onStage` throws passes unchanged.
+import { randomInt } from 'node:crypto';
 import type postgres from 'postgres';
 import type { DatabaseKind, DbRole } from './contract.ts';
 import { DbEnvError, type Env, loadDbEnv, localDbEnv } from './env.ts';
 import {
   checkDatabaseId,
+  type HostAdapter,
   type HostDatabase,
   HostError,
   type HostKind,
@@ -33,9 +37,16 @@ import {
   ensureDatabaseRoles,
   newRolePassword,
 } from './hosts/roles.ts';
-import { connect, migrate, standbyRefusal, withTryLock } from './migrate.ts';
+import {
+  connect,
+  migrate,
+  quoteIdent,
+  readDatabaseIdentity,
+  standbyRefusal,
+  withTryLock,
+} from './migrate.ts';
 import { codeSuffix, registryEnv } from './migrate-targets.ts';
-import { forgetCredential } from './registry.ts';
+import { environmentUrl, forgetCredential } from './registry.ts';
 import {
   addDatabase,
   DatabasesError,
@@ -119,7 +130,7 @@ function namedByEnvironment(id: string, env: Env): boolean {
 interface RegistryRow {
   kind: string;
   region: string;
-  host: string;
+  host: HostKind;
   state: string;
   providerRef: ProviderRef;
 }
@@ -538,5 +549,372 @@ export async function createDatabase(
     await done('active');
     const skipped = roles.filter((role) => !credentials.has(role.credential));
     return { id, already: false, skippedRoles: skipped.map((role) => role.name) };
+  });
+}
+
+export interface RemoveDatabaseOptions {
+  id: string;
+  /** The id once more. */
+  confirm: string;
+  /** As for `createDatabase`. */
+  env?: Env;
+}
+
+export interface RemoveDatabaseDeps {
+  hostFor?: typeof hostFor;
+  /** Gets warnings only, one line each. */
+  log?(line: string): void;
+  /**
+   * Tests only: which databases of the owner's server belong to the project. By default all, but on
+   * a loopback server, which every test and every project of the Neon stand-in shares, the owner's own.
+   */
+  inProject?(database: string): boolean;
+}
+
+export interface RemoveDatabaseResult {
+  id: string;
+  /**
+   * False: nothing was dropped, because the host holds none (any more), or because it was made by
+   * hand (host `postgres`) and is removed by hand there.
+   */
+  hostRemoved: boolean;
+}
+
+/** The schemas of a database in use: a tenant's data, who is served, the platform's own data. */
+const SCHEMAS_IN_USE = ['tenant', 'hosting', 'platform'];
+
+async function holdsSchema(sql: postgres.Sql, schemas: readonly string[]): Promise<boolean> {
+  const [row] = await sql.unsafe(
+    'select exists (select 1 from pg_catalog.pg_namespace where nspname = any($1::text[])) as held',
+    [[...schemas]],
+  );
+  return row?.held !== false;
+}
+
+/** The databases the owner can connect to on its server that hold a schema of `SCHEMAS_IN_USE`. */
+async function databasesInUse(
+  owner: postgres.Sql,
+  ownerUrl: string,
+  inProject: RemoveDatabaseDeps['inProject'],
+): Promise<string[]> {
+  const url = new URL(ownerUrl);
+  const own = decodeURIComponent(url.pathname.slice(1));
+  const shared = LOOPBACK_HOSTS.has(plainHost(url));
+  const belongs = inProject ?? ((name: string) => !shared || name === own);
+  const rows = await owner.unsafe(
+    `select datname::text as name from pg_catalog.pg_database
+      where datallowconn and pg_catalog.has_database_privilege(oid, 'connect') order by 1`,
+  );
+  const inUse: string[] = [];
+  for (const name of rows.map((row) => String(row.name)).filter(belongs)) {
+    url.pathname = `/${encodeURIComponent(name)}`;
+    const sql = connect(url.href);
+    try {
+      if (await holdsSchema(sql, SCHEMAS_IN_USE)) inUse.push(name);
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+  return inUse;
+}
+
+/** What a transaction throws to be rolled back when it has read what it came for. */
+class RolledBack extends Error {}
+
+/**
+ * Throws unless every row of `hosting.tenants` in the database behind `tenantSql` lets it go:
+ * `moved`; `restored` in a restored copy; `active` for a deleted customer, whose row the deletion
+ * keeps: no row in `platform.tenants` and none left in schema `tenant` there.
+ *
+ * The forced policy of that table binds its owner too, who would see no row and count none, so it
+ * is read in a transaction that lifts the force and is always rolled back.
+ */
+async function requireNoTenants(
+  sql: postgres.Sql,
+  tenantSql: postgres.Sql,
+  id: string,
+  kind: string,
+): Promise<void> {
+  const kept = new Map<string, number>();
+  const keep = (what: string) => kept.set(what, (kept.get(what) ?? 0) + 1);
+  const look = async (tx: postgres.TransactionSql): Promise<never> => {
+    await tx.unsafe(`set local lock_timeout = '10s'`);
+    await tx.unsafe('alter table hosting.tenants no force row level security');
+    // A policy that hid a row all the same would now be an error.
+    await tx.unsafe('set local row_security = off');
+    const tenants = await tx.unsafe('select tenant_id::text as id, state from hosting.tenants');
+    await tx.unsafe('set local row_security = on');
+    const tables = await tx.unsafe(
+      `select relname::text as name from pg_catalog.pg_class
+        where relnamespace = pg_catalog.to_regnamespace('tenant')
+          and relkind in ('r', 'p') and not relispartition order by 1`,
+    );
+    const anyRow = tables.map(
+      ({ name }) => `exists (select 1 from tenant.${quoteIdent(name)} where tenant_id = $1::uuid)`,
+    );
+    for (const { id: tenantId, state } of tenants) {
+      if (state === 'moved' || (state === 'restored' && kind === 'restore')) continue;
+      if (state !== 'active') {
+        keep(state);
+        continue;
+      }
+      const [customer] = await sql.unsafe('select 1 from platform.tenants where id = $1::uuid', [
+        tenantId,
+      ]);
+      if (customer) {
+        keep(state);
+        continue;
+      }
+      await tx.unsafe(`select pg_catalog.set_config('app.tenant_id', $1, true)`, [tenantId]);
+      const [left] = await tx.unsafe(
+        `select $1::uuid is null or ${anyRow.join(' or ') || 'false'} as held`,
+        [tenantId],
+      );
+      if (left?.held !== false) keep('active (deleted, with rows left)');
+    }
+    throw new RolledBack();
+  };
+  await tenantSql.begin(look).catch((error: unknown) => {
+    if (!(error instanceof RolledBack)) throw error;
+  });
+  if (kept.size === 0) return;
+  const states = [...kept].map(([state, count]) => `${count} ${state}`).join(', ');
+  throw new CreateDatabaseError(
+    `database ${id} still holds tenants (${states}); nothing was dropped`,
+  );
+}
+
+/**
+ * The reference of what the host is to drop, once it is proven to be the database behind
+ * `tenantSql`: the credential and the reference can each be edited, and another platform's database
+ * can say the same id. A lock taken there is looked for as the owner of what the host would drop.
+ */
+async function requireSameAtHost(
+  tenantSql: postgres.Sql,
+  row: RegistryRow,
+  id: string,
+  adapter: HostAdapter,
+  inProject: RemoveDatabaseDeps['inProject'],
+): Promise<ProviderRef> {
+  // Nothing is dropped at a host without it.
+  if (!adapter.find) return row.providerRef;
+  const found = await adapter.find({ id, providerRef: row.providerRef });
+  let same: string | undefined;
+  let others: string[] = [];
+  if (found) {
+    const key = [randomInt(2 ** 31), randomInt(2 ** 31)];
+    await tenantSql.unsafe('select pg_catalog.pg_advisory_lock($1::int, $2::int)', key);
+    const owner = connect(found.ownerUrl);
+    try {
+      const [held] = await owner.unsafe(
+        `select d.datname::text as name from pg_catalog.pg_locks l
+           join pg_catalog.pg_database d on d.oid = l.database
+          where l.locktype = 'advisory' and l.objsubid = 2 and l.granted
+            and l.classid::bigint = $1::bigint and l.objid::bigint = $2::bigint
+            and d.datname = pg_catalog.current_database()`,
+        key,
+      );
+      same = held?.name;
+      if (same !== undefined) others = await databasesInUse(owner, found.ownerUrl, inProject);
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  }
+  if (!found || same === undefined) {
+    throw new CreateDatabaseError(
+      `the database reached for ${id} is not the one the host ${row.host} would drop; nothing was dropped`,
+    );
+  }
+  if (others.some((name) => name !== same)) {
+    throw new CreateDatabaseError(
+      `the host ${row.host} would drop another database in use together with ${id}; nothing was dropped`,
+    );
+  }
+  return found.providerRef;
+}
+
+/**
+ * The same for a creation that stopped before its credentials were stored, so the database cannot
+ * be reached with one: what the host holds under this id may be another platform's, found by its
+ * name and then refused by `makeRoles`. It is looked into as its owner. Empty: nothing to drop.
+ */
+async function requireUnused(
+  row: RegistryRow,
+  id: string,
+  adapter: HostAdapter,
+  inProject: RemoveDatabaseDeps['inProject'],
+): Promise<ProviderRef> {
+  const { host, providerRef } = row;
+  // Without a reference the host `local` made nothing, or refused another owner's database.
+  if (host === 'local' && providerRef.database === undefined) return {};
+  if (!adapter.find) return providerRef;
+  const refusal = (why: string) =>
+    new CreateDatabaseError(
+      `what the host ${host} holds for database ${id} ${why}: this may be another platform's ` +
+        `database; nothing was dropped, remove it at the host ${host} by hand if it is not`,
+    );
+  let inUse: string[];
+  let found: Awaited<ReturnType<NonNullable<HostAdapter['find']>>>;
+  try {
+    found = await adapter.find({ id, providerRef });
+    if (!found) return {};
+    const owner = connect(found.ownerUrl);
+    try {
+      inUse = await databasesInUse(owner, found.ownerUrl, inProject);
+    } finally {
+      await owner.end({ timeout: 5 });
+    }
+  } catch (error) {
+    // A lost lock, a missing key and a project of another name say it themselves.
+    if (error instanceof CreateDatabaseError) throw error;
+    if (error instanceof HostError && error.code !== 'failed') throw error;
+    const status = error instanceof HostError ? error.status : undefined;
+    const code = status === undefined ? codeSuffix(error) : ` (HTTP status ${status})`;
+    throw refusal(`cannot be looked into${code}`);
+  }
+  if (inUse.length > 0) throw refusal('is in use');
+  return found.providerRef;
+}
+
+/** Every look before a drop. Answers the reference of what the host is to drop; empty: nothing. */
+async function lookBeforeDrop(
+  sql: postgres.Sql,
+  row: RegistryRow,
+  id: string,
+  env: Env,
+  adapter: HostAdapter,
+  inProject: RemoveDatabaseDeps['inProject'],
+): Promise<ProviderRef> {
+  const [version] = await sql.unsafe(
+    'select 1 from platform.database_versions where database_id = $1',
+    [id],
+  );
+  const neverMigrated = !version && !namedByEnvironment(id, env);
+  // Not `databaseUrl`, which answers an opened credential from a cache.
+  const url =
+    environmentUrl(id, 'migrator', env) ??
+    (await openCredential(sql, { id, role: 'migrator' }, loadSecretKeys(env)));
+  if (url === null) {
+    if (neverMigrated) return await requireUnused(row, id, adapter, inProject);
+    throw new CreateDatabaseError(
+      `database ${id} has no migrator credential, so it cannot be looked at; nothing was dropped`,
+    );
+  }
+  const tenantSql = connect(url);
+  try {
+    const { databaseId } = await readDatabaseIdentity(tenantSql);
+    if (databaseId === null && neverMigrated) {
+      if (await holdsSchema(tenantSql, SCHEMAS_IN_USE)) {
+        throw new CreateDatabaseError(
+          `the creation of database ${id} stopped during its migrations; finish it first`,
+        );
+      }
+    } else if (databaseId !== id) {
+      throw new CreateDatabaseError(
+        `the database reached for ${id} ${databaseId === null ? 'holds no id of its own' : 'says it is another one'}; nothing was dropped`,
+      );
+    } else {
+      if (await holdsSchema(tenantSql, ['platform'])) {
+        throw new CreateDatabaseError(
+          `the database reached for ${id} is a platform database too; nothing was dropped`,
+        );
+      }
+      await requireNoTenants(sql, tenantSql, id, row.kind);
+    }
+    return await requireSameAtHost(tenantSql, row, id, adapter, inProject);
+  } finally {
+    await tenantSql.end({ timeout: 5 });
+  }
+}
+
+/** Whether the host dropped what `providerRef` names; an empty reference names nothing. */
+async function dropAtHost(
+  adapter: HostAdapter,
+  id: string,
+  providerRef: ProviderRef,
+): Promise<boolean> {
+  if (Object.keys(providerRef).length === 0) return false;
+  try {
+    await adapter.remove({ id, providerRef });
+    return true;
+  } catch (error) {
+    if (error instanceof HostError && error.code === 'not_removable') return false;
+    throw error;
+  }
+}
+
+/**
+ * Drops the `retired` database `opts.id` at its host and deletes its credentials and its versions
+ * row; its registry row stays `retired`, because an id is never used twice. Refused while it can
+ * serve anybody. The mark `removing` is stored between the looks and the drop: a run that finds it
+ * goes on with the drop, since a database that is gone cannot be looked at again.
+ */
+export async function removeDatabase(
+  opts: RemoveDatabaseOptions,
+  deps: RemoveDatabaseDeps = {},
+): Promise<RemoveDatabaseResult> {
+  const { id } = opts;
+  checkDatabaseId(id);
+  if (opts.confirm !== id) {
+    throw new CreateDatabaseError(`the confirmation is not the id ${id}; nothing was dropped`);
+  }
+  const env = registryEnv(undefined, opts.env);
+  const waiting = () => deps.log?.(`another run for database ${id} is under way; waiting for it`);
+
+  return await exclusively(id, env, waiting, async (run) => {
+    const { sql, holdsLock } = run;
+    await requireVersionsTable(sql);
+    const row = await readRow(sql, id);
+    if (!row) throw new CreateDatabaseError(`no database ${id} in the registry`);
+    if (row.state !== 'retired') {
+      throw new CreateDatabaseError(
+        `database ${id} is ${row.state}; only a retired database is removed`,
+      );
+    }
+    const [tenant] = await sql.unsafe(
+      'select 1 from platform.tenants where database_id = $1 limit 1',
+      [id],
+    );
+    if (tenant) {
+      throw new CreateDatabaseError(`database ${id} still serves tenants; nothing was dropped`);
+    }
+    const adapter = (deps.hostFor ?? hostFor)(row.host, { env, beforeCall: holdsLock });
+
+    let { removing, ...toDrop } = row.providerRef;
+    if (removing !== 'true') {
+      run.doing = `database ${id} could not be looked at, so nothing was dropped`;
+      toDrop = await lookBeforeDrop(sql, row, id, env, adapter, deps.inProject);
+      run.doing = REGISTRY_FAILED;
+      await holdsLock();
+      const marked = await sql.unsafe(
+        `update platform.databases set provider_ref = $2::jsonb, updated_at = now()
+          where id = $1 and state = 'retired'
+            and not exists (select 1 from platform.tenants where database_id = $1)
+          returning id`,
+        [id, { ...toDrop, removing: 'true' }],
+      );
+      if (marked.length === 0) {
+        throw new CreateDatabaseError(
+          `the state of database ${id} was changed during the run; nothing was dropped`,
+        );
+      }
+    }
+
+    run.doing = `database ${id} could not be removed at its host`;
+    await holdsLock();
+    const hostRemoved = await dropAtHost(adapter, id, toDrop);
+
+    run.doing = `the rows of database ${id} could not be deleted`;
+    await holdsLock();
+    await sql.begin(async (tx) => {
+      await tx.unsafe('delete from platform.database_credentials where database_id = $1', [id]);
+      await tx.unsafe('delete from platform.database_versions where database_id = $1', [id]);
+      await tx.unsafe(
+        `update platform.databases set provider_ref = '{}'::jsonb, updated_at = now() where id = $1`,
+        [id],
+      );
+    });
+    forgetCredentials(id, env);
+    return { id, hostRemoved };
   });
 }

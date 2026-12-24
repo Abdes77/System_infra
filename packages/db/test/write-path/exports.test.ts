@@ -371,7 +371,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'change-feed.ts',
         // TS6BS10: the stages of a new tenant database, on the migrator's connection to the platform
         // database and the host's owner connection; owner code only (not exported from the entry),
-        // no tenant data.
+        // no tenant data. TS6BS10a: before a drop it looks whether any tenant is left there (ids,
+        // states and "a row exists"), in a transaction that is always rolled back.
         'create.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).

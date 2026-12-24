@@ -84,9 +84,22 @@ async function createIfMissing(sql: Sql, database: string): Promise<void> {
       if (!EXISTS_ALREADY.has(code)) throw error;
     }
   }
-  if ((await ownerOf(sql, database)) !== OWNER) {
+  checkOwner(await ownerOf(sql, database));
+}
+
+function checkOwner(owner: string | null): void {
+  if (owner !== OWNER) {
     throw new HostError('mismatch', `the database of this id exists and ${OWNER} does not own it`);
   }
+}
+
+/** The URL of the local superuser to `database` on `server`. */
+function ownerUrlTo(server: URL, database: string): string {
+  const url = new URL(server);
+  url.username = LOCAL_SUPERUSER.name;
+  url.password = LOCAL_SUPERUSER.password;
+  url.pathname = `/${database}`;
+  return url.href;
 }
 
 export function localHost(options: HostOptions): HostAdapter {
@@ -100,10 +113,15 @@ export function localHost(options: HostOptions): HostAdapter {
       await onConnection(connectTo(server), (sql) => createIfMissing(sql, database));
       const ref = { database };
       await saveRef(ref);
-      server.username = LOCAL_SUPERUSER.name;
-      server.password = LOCAL_SUPERUSER.password;
-      server.pathname = `/${database}`;
-      return { ownerUrl: server.href, poolerHost: null, providerRef: ref };
+      return { ownerUrl: ownerUrlTo(server, database), poolerHost: null, providerRef: ref };
+    },
+    async find({ id, providerRef }) {
+      const database = databaseOf(id, providerRef);
+      const server = localServer(env);
+      const owner = await onConnection(connectTo(server), (sql) => ownerOf(sql, database));
+      if (owner === null) return null;
+      checkOwner(owner);
+      return { ownerUrl: ownerUrlTo(server, database), providerRef: { database } };
     },
     async remove({ id, providerRef }) {
       const database = databaseOf(id, providerRef);

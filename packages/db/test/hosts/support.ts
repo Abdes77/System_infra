@@ -9,7 +9,12 @@ import { inspect } from 'node:util';
 import postgres from 'postgres';
 import { expect } from 'vitest';
 import { startNeonMock } from '../../../../tools/neon-mock/server.mjs';
-import { type CreateDatabaseOptions, createDatabase } from '../../src/create.ts';
+import {
+  type CreateDatabaseOptions,
+  createDatabase,
+  type RemoveDatabaseOptions,
+  removeDatabase,
+} from '../../src/create.ts';
 import { type Env, localDbEnv } from '../../src/env.ts';
 import {
   type CreateInput,
@@ -19,7 +24,7 @@ import {
   hostFor,
 } from '../../src/hosts/index.ts';
 import { connect } from '../../src/migrate.ts';
-import { openCredential } from '../../src/registry-write.ts';
+import { openCredential, setDatabase } from '../../src/registry-write.ts';
 import type { RingKey } from '../../src/seal.ts';
 import { LOCAL_SUPERUSER } from '../../src/testing.ts';
 import { createEmpty, dropAll, dropStale, newRing } from '../migrate/databases.ts';
@@ -95,6 +100,13 @@ export interface Scene {
     opts: Partial<CreateDatabaseOptions> & { id: string },
     deps?: Parameters<typeof createDatabase>[1],
   ): ReturnType<typeof createDatabase>;
+  /** Takes `id` out of use: `disabled`, then `retired`. */
+  retire(id: string): Promise<void>;
+  /** `removeDatabase` with the confirmation given. */
+  remove(
+    opts: Partial<RemoveDatabaseOptions> & { id: string },
+    deps?: Parameters<typeof removeDatabase>[1],
+  ): ReturnType<typeof removeDatabase>;
   /** The registry row without its times; undefined without one. */
   row(id: string): Promise<Record<string, unknown> | undefined>;
   /** The opened credentials by role. */
@@ -148,6 +160,11 @@ export async function openScene(prefix: string): Promise<Scene> {
     },
     create: (opts, deps) =>
       createDatabase({ kind: 'dedicated', region: 'eu', host: 'local', env, ...opts }, deps),
+    async retire(id) {
+      await setDatabase(sql, { id, state: 'disabled' });
+      await setDatabase(sql, { id, state: 'retired' });
+    },
+    remove: (opts, deps) => removeDatabase({ confirm: opts.id, env, ...opts }, deps),
     async row(id) {
       const [row] = await sql.unsafe(
         `select kind, region, host, state, accepts_new, note, provider_ref
