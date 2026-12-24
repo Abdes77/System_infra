@@ -37,6 +37,8 @@ This step reads tables and events, nothing of the procedures (packages/server-ad
 - **What `experiment_none_allowed` says.** A limit refused the old version. Without an open test, while one runs or waits, and while a test is paused (from the save of a tenants' list to the next hourly run), nothing was given then. Only while a winner is watched the winner stands in (`chooseVersion` since TAB3S09b): people are served, but there is nothing to go back to, and a return would leave them with nothing. The tables cannot tell the two apart, so one text says both, and what to do: change the list, or put a version into use that keeps it. It is the only sign of finding 5 of TAB3S07: a case for each of the two, with a tenant's index row in `watching`.
 - The codes `engine.worse` and `engine.undo_blocked` name the winner (TAB3S09b); no other rule counts them as refusals.
 
+- `experiment_undo_blocked` also covers a test that ended as `stopped` with the code `changed_since` (somebody changed what was in use while it was tested, so the winner was not put into use): staff are told once. With a case.
+
 ## Done when
 
 - `needs TAB3S10b` passes; `pnpm test packages/server-admin/test/fleet` passes

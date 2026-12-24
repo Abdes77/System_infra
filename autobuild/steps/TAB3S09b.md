@@ -55,6 +55,8 @@ export function watchTenantTest(db: TenantDb, actor: Actor, testId: string, now:
 - arm.test.ts: a platform test whose act breaks a limit for `a` and not for the winner, also with `fresh`. tenant-arm.test.ts: a new list that stops `a` alone, before the recheck (nothing), after it for units of `a`, of a challenger that is out, of the winner and for nobody, each the same from `tenantArmFor` and from `tenantArmsFor` with `pageArm`, with version, `counts` and stage; a list that stops both. tenant-watch.test.ts: with such a list a worse figure still sends the winner back, and the 14 days still end as `applied`
 - the line for docs/DECISIONS.md: `- TAB3S09b (taken by default; it changes design 5.1, lines 6 to 8): …` with the decision, the two rejected ways and "what stays" in your words
 
+- The same as in TAB3S09a for an `apply` refused because somebody changed what is in use during the test: the tenant's test ends as `stopped`, code `changed_since`. With a case.
+
 ## Done when
 
 - `needs TAB3S09b` passes; `told tenant watch …/tenant-guard.test.ts` passes (5 stories), and the groups before it still do

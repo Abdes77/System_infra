@@ -36,6 +36,8 @@ export function watchPlatformTest(test: TestRow, now: Date): Promise<Move['do']>
 - The whole watch of 200 open tests with nothing to do makes a fixed number of statements, not one per test (read tests, touches, applies and events for all at once). Events are read in the order `at, id`: those `experiment_touch` writes have random ids.
 - **A list that stops the old version while the allowed winner is watched** (open finding 5 of TAB3S07) is decided in TAB3S09b, by a rule of the package that holds in both homes. Nothing of it belongs to this step: a list of the platform that stops `a` of an open test is refused when it is saved (`in_use_breaks`), and what is left (facts that changed since, or that hang on the act) needs no move of the watch. Do not end such a test here, and do not change `chooseVersion`.
 
+- An `apply` that is refused with `changed_since` because somebody changed what is in use during the test (TAB3S08b): the test ends as `stopped` with the code `changed_since`; what is in use stays as it is. Otherwise every tick would try again, and `a`, which is no longer in use, would go on being given. A `changed_since` that comes from an old `rev` is the other case: nothing is written, the next tick looks again. Tell the two apart by looking, not by the text. A case for each.
+
 ## Done when
 
 - `needs TAB3S09a` passes; `told platform watch …/platform-guard.test.ts` passes (4 stories), and the groups before it still do
