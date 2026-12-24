@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { itemAfter } from '../../src/index.ts';
 import type { SimPlatform } from '../../src/simulate/index.ts';
 import { playsTwenty } from './generated.ts';
 import type { CrashPoint, Fate, History, HistoryAccount, HistoryEvent } from './history.ts';
@@ -189,6 +188,18 @@ describe('an answer that does not come', () => {
 });
 
 describe('a change is 60 minutes on its way at the most (decision 30)', () => {
+  it('a create too: it is not made again while the first can still arrive', () => {
+    // our side dies with the request in the network; two reads at once would miss it
+    const seen = story([{ at: '2027-01-04T07:10:00.000Z', kind: 'dead', days: 0 }], {
+      fates: fates({ 0: { way: 50, isGone: true } }),
+    });
+    expect(ofKind(seen.sent, 'create_campaign').map(({ at }) => at)).toEqual([
+      '2027-01-04T07:50:00.000Z',
+    ]);
+    expect(seen.campaigns).toHaveLength(1);
+    expect(told(seen)).toEqual(FINE);
+  });
+
   it('sends nothing older than 60 minutes, and claims it again', () => {
     const slow: Partial<Fate> = { way: 90, isGone: false };
     const seen = story([], { fates: fates({ 3: slow }) });
@@ -313,6 +324,47 @@ describe('what a late answer may not say', () => {
     expect(pauses.length).toBeGreaterThan(1);
     const row = itemAt(seen).guard.days.find(({ day }) => day === '2027-01-13');
     expect(row?.maxMinor).toBe(16_260);
+  });
+
+  it('a change sent twice after a lost answer is one change, and a cut may not start the month anew over the limit', () => {
+    // at Google a moved end day does that: the first request works on 1 February, the second one on the 2nd
+    const google = anAccount({ platform: 'google', limitMinor: 400_000, dailyMinute: 1365 });
+    const seen = see(
+      aHistory({
+        accounts: [google],
+        hasWatchdog: false,
+        endAt: '2027-03-01T06:00:00.000Z',
+        events: [
+          planAt(FIRST_PLAN, aLine({ budget: { of: 'largest', perMille: 875 } })),
+          ev({
+            at: '2027-02-14T10:00:00.000Z',
+            kind: 'budget',
+            by: 'staff',
+            campaign: 0,
+            perMille: 860,
+          }),
+        ],
+        fates: fates({ 5: { kind: 'lost', readAfter: 0 }, 6: { lateWay: 45 } }),
+      }),
+    );
+    expect(ofKind(seen.sent, 'set_end_day').map(({ at }) => at)).toEqual([
+      '2027-02-01T22:45:00.000Z',
+      '2027-02-01T23:30:00.000Z',
+    ]);
+    // the second one, with the first in flight: 2 x 11,513 + 30.4 x 11,513
+    const judged = seen.asked.filter(({ action }) => action.kind === 'set_end_day').at(-1);
+    expect(judged?.answer.worstCase?.accountMinor).toBe(373_022);
+    // 11,513 and the one day on which nobody knows whether it worked: 11,513 x 1 / 2
+    expect(itemAt(seen).guard.since).toEqual({
+      day: '2027-02-02',
+      previousMaxMinor: 17_270,
+      endDayMoved: true,
+    });
+    // 13 days at 23,026 are gone; with a month begun anew it would end at 470,879
+    expect(reasonsAt(seen, '2027-02-14T10:00', 'set_budget')).toEqual(['month_cap']);
+    const spent = seen.spent('2027-03-01T00:00:00.000Z', 'a1', '2027-02');
+    expect(spent).toBeGreaterThan(300_000);
+    expect(spent).toBeLessThanOrEqual(373_022);
   });
 
   it('at LinkedIn an end day waits until the ad group that holds it is made', () => {
@@ -760,26 +812,30 @@ describe('what TADKS17 is given', () => {
     expect(tally['applied:set_status']).toBeGreaterThan(3);
   });
 
-  it('keeps budgets by day with itemAfter alone', () => {
-    const { db } = see(busy());
-    const { guard } = itemAt({ db } as Seen);
-    // the last change, once more: the same rows
-    const action = {
-      kind: 'set_status',
-      objectId: guard.id,
-      planKey: null,
-      status: guard.status,
-    } as const;
-    const at = '2027-02-15T06:00:00.000Z';
-    const context = {
-      platform: 'meta',
-      timeZone: 'Pacific/Kiritimati',
-      sentAt: at,
-      confirmedAt: at,
-    } as const;
-    expect(itemAfter(guard, action, context).days.map(({ day }) => day)).toEqual(
-      expect.arrayContaining(guard.days.slice(-5).map(({ day }) => day)),
+  it('keeps budgets by day as itemAfter and the days that go by make them', () => {
+    const seen = story(
+      [
+        // 30 minutes to work: from the 13th on for certain, perhaps on the 12th
+        ev({
+          at: '2027-01-12T23:45:00.000Z',
+          kind: 'budget',
+          by: 'staff',
+          campaign: 0,
+          perMille: 1200,
+        }),
+        ev({ at: '2027-01-15T10:00:00.000Z', kind: 'status', campaign: 0, status: 'paused' }),
+      ],
+      { endAt: '2027-01-18T06:00:00.000Z' },
     );
+    const { days, since, edits } = itemAt(seen).guard;
+    const rows = days.filter(({ maxMinor }) => maxMinor > 0);
+    expect(rows.map(({ day, maxMinor }) => `${day.slice(8)} ${maxMinor}`)).toEqual([
+      ...['05', '06', '07', '08', '09', '10', '11'].map((day) => `${day} 16260`),
+      ...['12', '13', '14', '15'].map((day) => `${day} 19512`),
+    ]);
+    // 16,260 and the one uncertain day of the new budget: 19,512 x 1,000 / 1,750, rounded up
+    expect(since).toEqual({ day: '2027-01-13', previousMaxMinor: 16_260 + 11_150 });
+    expect(edits).toEqual(['2027-01-12T23:45:00.000Z']);
   });
 
   it('a planted fault spoils what the guard is given or answers, and an unknown one is an error', () => {

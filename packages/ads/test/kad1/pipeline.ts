@@ -725,8 +725,7 @@ export function playHistory(history: History, options: PlayOptions = {}): Played
     requests += 1;
     const day = localDayAt(now, timeZone);
     const isLate = dayStart(addDays(day, 1), timeZone) - now <= 150 * MINUTE;
-    let way = 0;
-    if (isSpendingKind(action)) way = isLate ? fate.lateWay : fate.way;
+    let way = isLate ? fate.lateWay : fate.way;
     // under way in the network nothing takes longer; in our own queue it can
     if (fate.isGone) way = Math.min(way, 60);
     if (way > 0 && way <= 60) countWay(row, now, way, at, timeZone);

@@ -183,20 +183,21 @@ export function fillDays(item: Item, today: string): void {
 }
 
 /**
- * A change was confirmed: every attempt that may have worked is counted, in the order they were sent. However late
- * its answer is found, the platform took it at most 60 minutes after its verdict (decision 30). A later instant
- * would make the item dearer than it is, and the guard would let a lowering pass that makes it dearer in truth.
+ * A change was confirmed. However late its answer is found, the platform took it at most 60 minutes after its
+ * verdict (decision 30). A later instant would make the item dearer than it is, and the guard would let a lowering
+ * pass that makes it dearer in truth. For the same reason all attempts that may have worked are one change (one row,
+ * one key): taken at the first of them at the earliest and at the end of the last one at the latest. Written down
+ * one after the other, the second would be a value sent again on purpose, which `itemAfter` counts by far more than
+ * the guard judged it by while the first was in flight.
  */
 export function applyRow(item: Item, account: Account, row: Row, at: number): void {
   const { platform, timeZone } = account;
   const today = localDayAt(at, timeZone);
   fillDays(item, today);
-  // which of several attempts worked is not known, so each may have been the last one
-  const taken = Math.min(at, Math.max(...row.attempts.map(({ sentAt }) => sentAt)) + LONGEST_WAY);
-  for (const { sentAt } of row.attempts) {
-    const when = { sentAt: iso(sentAt), confirmedAt: iso(taken), platform, timeZone };
-    item.guard = itemAfter(item.guard, row.change.action, when);
-  }
+  const sent = row.attempts.map(({ sentAt }) => sentAt);
+  const taken = Math.min(at, Math.max(...sent) + LONGEST_WAY);
+  const when = { sentAt: iso(Math.min(...sent)), confirmedAt: iso(taken), platform, timeZone };
+  item.guard = itemAfter(item.guard, row.change.action, when);
   // and from that day on it is in force
   item.filledTo = firstOf(item.filledTo, localDayAt(taken, timeZone));
   fillDays(item, today);
