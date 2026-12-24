@@ -997,14 +997,14 @@ stayed open, and native code is outside Node's permission model. So it could rea
 may, and the server's environment with its keys, wherever a suitable native add-on lies on the same disk (the
 reading and the writing over were tried with made-up values and worked; to write or delete a file, or to start a
 program, through such an add-on was not tried; the hosted build was not checked; `docs/DECISIONS.md`, "D12
-corrected"). Step TIMPU1S15 has narrowed it since, and that version is the one in `main`. The reading process is
-ended when it reaches a mark of 471 MB. It can pass 512 MB when the server is busy: 645 MB was the most we saw,
+corrected"). Step TIMPU1S15 has narrowed it since, and that version is the one in `main`. While the server runs, the
+reading process is ended when it reaches a mark of 471 MB. It can pass 512 MB when the server is busy: 645 MB was the most we saw,
 with the server held for 50 thousandths of a second at a time (up to 631 MB in the reviewers' own runs of that
 kind; 468 to 492 MB with a server that nothing held up on purpose). This is measured, not guaranteed. If the
 server is killed, an endless loop ends by itself about a second after the time for a page. Two kinds of cases are
 known in which it does not: a loop in the first part of a callback that Node calls stays until something ends it,
 and a call into native code stays for as long as it takes. Code that has taken the process over could choose
-either. The server's files and keys, and the writing over
+either, or get around that clock (not tried as an attack). The server's files and keys, and the writing over
 files, are closed to it in JavaScript only. Whoever gets around that has the rights of the server. It can still
 send out what it has: in the trial, on our test machine, a made-up secret arrived by UDP and inside a DNS
 question. None of the 38 attacks of step TIMPU1S17 and of the runs of the reviewer of TIMPU1S18 gets through what

@@ -136,23 +136,24 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   a picture over any file the server's user may write (tried, it worked); use the network in several
   ways and run text as code inside itself. To write or delete a file, or to start a program, through
   such an add-on was tried by nobody. Step TIMPU1S15 has narrowed it since, and that version is the
-  one in `main` with TIMPU1. The reading process is ended when it reaches a mark of 471 MB. It can
-  pass 512 MB when the server is busy: 645 MB was the most we saw, with the server held for 50
-  thousandths of a second at a time (up to 631 MB in the reviewers' own runs of that kind; 468 to
-  492 MB with a server that nothing held up on purpose). This is measured, not guaranteed. If the
-  server is killed, an endless loop ends by itself about a second after the time for a page. Two
-  kinds of cases are known in which it does not: a loop in the first part of a callback that Node
-  calls stays until something ends it, and a call into native code stays for as long as it takes.
-  Code that has taken the process over could choose either. The server's files and keys, and the
-  writing over files, are closed to it in JavaScript only. Whoever gets around that has the rights
-  of the server. It can still send out what it has: in the trial, on our test machine, a made-up
-  secret arrived by UDP and inside a DNS question. None of the 38 attacks of step TIMPU1S17 and of
-  the runs of the reviewer of TIMPU1S18 gets through what is closed now (forged page pictures did,
-  until TIMPU1S17 made the check of their form strict); that holds in JavaScript only and for what
-  was tried (`docs/design/part-40-documents.md`, D14, also for what was not). The server itself
-  would still decode each drawn page's picture with native code; a harmful picture of the right form
-  is not ruled out. So that yes switches nothing on (order 220): `intake.documents` stays off for
-  every customer, nothing in a running server uses `host.ts`, and
+  one in `main` with TIMPU1. While the server runs, the reading process is ended when it reaches a
+  mark of 471 MB. It can pass 512 MB when the server is busy: 645 MB was the most we saw, with the
+  server held for 50 thousandths of a second at a time (up to 631 MB in the reviewers' own runs of
+  that kind; 468 to 492 MB with a server that nothing held up on purpose). This is measured, not
+  guaranteed. If the server is killed, an endless loop ends by itself about a second after the time
+  for a page. Two kinds of cases are known in which it does not: a loop in the first part of a
+  callback that Node calls stays until something ends it, and a call into native code stays for as
+  long as it takes. Code that has taken the process over could choose either, or get around that
+  clock (not tried as an attack). The server's files and keys, and the writing over files, are
+  closed to it in JavaScript only. Whoever gets around that has the rights of the server. It can
+  still send out what it has: in the trial, on our test machine, a made-up secret arrived by UDP and
+  inside a DNS question. None of the 38 attacks of step TIMPU1S17 and of the runs of the reviewer of
+  TIMPU1S18 gets through what is closed now (forged page pictures did, until TIMPU1S17 made the
+  check of their form strict); that holds in JavaScript only and for what was tried
+  (`docs/design/part-40-documents.md`, D14, also for what was not). The server itself would still
+  decode each drawn page's picture with native code; a harmful picture of the right form is not
+  ruled out. So that yes switches nothing on (order 220): `intake.documents` stays off for every
+  customer, nothing in a running server uses `host.ts`, and
   `packages/intake-docs/src/process/doors.ts` stays refused. D12 is asked anew (24 December) for a
   reader outside the server: `docs/OPEN_QUESTIONS.md`, and `docs/design/part-40.md`, section 15.
 - **Connections to platforms** are built and tested against fakes only: keys off, no live check, no
