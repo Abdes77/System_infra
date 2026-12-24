@@ -42,6 +42,7 @@ A workspace whose feature key is off or that is closed is shown like any other, 
 ## Owns
 
 - apps/admin/src/routes/money/ (new): page.tsx, tenant.tsx, compare.tsx, fees.tsx, actions.tsx, queries.ts, page.test.tsx, tenant.test.tsx
+- apps/admin/src/views/tenants/overview.tsx: only the texts of the deletion dialog for the two new reasons, and its test
 - apps/admin/src/router.tsx: the two routes, their imports and the line of the header; apps/admin/src/views/shell.tsx: **one** entry; apps/admin/src/views/shell.test.tsx: one row
 - packages/i18n/locales/en.json: a group `moneyPage` and the entry's name `money` in the namespace `admin`; ar-XB.json, written by `pnpm i18n:test-language`
 - e2e/a11y/admin.spec.ts: one case
@@ -59,6 +60,7 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 - **Kinds of the ledger** are labels of the catalog: `received` Payment, `spent` Spent, `corrected` Spending corrected, `refunded` Paid back, `disputed` Dispute, `absorbed` Carried by us, `adjusted` Correction, **`shared` Lead finding**. A row with `isMarker` reads "Note", never "Correction". An unknown kind shows its code.
 - **Money** is written with `formatMinor` of `routes/credits/queries.ts` (imported, not copied). An amount typed in is turned into minor units exactly, by text and the digits of the currency, never by a floating-point product. A percentage is typed with up to two decimals and sent as whole basis points, 0 to 10,000. The comparison sends at most 500 lines.
 - **Every money action asks first** in a `Dialog` that names the workspace, the amount, currency and direction, or the old and the new percentage: fee of a plan, fee of a tenant, Correct (amount up or down, reason of 3 to 500 characters), Pay back, Try again. The button is off while a call runs. After success the page reads its data again and a toast says what happened, with the amount the server answered.
+- **The deletion dialog of the workspaces page** shows a text of its own for each of the two new reasons of `CONFLICT` (`advertising_not_settled`: the advertising money is not settled yet, collection has been ended, try again later, at the latest after 35 days; `advertising_refund_open`: money is on its way back or failed, with a link to the workspace's money page), each with a test beside the existing ones of that dialog.
 - **A first correction** (TADYS13b): when `funds.get` answers `currency: null`, the Correct dialog has one more field, the currency, a choice among the chargeable ones, which it must have; it is sent only then. A refusal by `VALIDATION`, path `currency`, is shown at that field.
 - **A lost answer**: `funds.adjust` books once per request id, and a new click is a new request. After a network error the page does not send again by itself: it reads the ledger anew and says that the correction may have been booked.
 - Refusals in words: `below_zero`, `spend_open`, `unknown_plan`, `VALIDATION`, `NOT_FOUND`, anything else.

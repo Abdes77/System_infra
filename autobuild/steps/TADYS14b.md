@@ -46,12 +46,14 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 
 ## Interfaces
 
+- **A seam that is known: the deletion of a tenant with many paid invoices** (review of TADYS13b, problem 2). `settleFundsForDeletion` reads every invoice one after the other, at least five Stripe calls for a paid one, and the hosted staff app ends a request after 30 seconds (`tools/build/functions.mjs`); the next call begins at the first invoice again. So a tenant with some dozens of invoices may never get through, against Q41.522 ("always comes to an end"). Repair it: a deletion with 300 paid invoices, each Stripe call taking 150 ms at the stand-in, gets through in calls that each end within 20 seconds, every call getting further than the one before or finishing. No invoice is left unread before the deletion is allowed, and the reads stay within Stripe's rate limit (few at once). A call that runs out of its time refuses as one that is not settled, with nothing cancelled or removed. If contract section 13 has to be read more widely for it, write how in docs/DECISIONS.md; its aim (nothing Stripe took is missed) holds.
 - The reading of the gate is the one that counts; fix a fault with its seed first (`--sample --seed n`), the whole measure last.
 - Run a measure in the background, one at a time and never beside `pnpm verify`, and wait for the exit file in several calls:
   `nohup bash -c 'node tools/kpi/ads-funds.mjs --only KAD15 --gate > .tmp/kad15.log 2>&1; echo "exit $?" > .tmp/kad15.exit' >/dev/null 2>&1 &`
 
 ## Done when
 
+- `deletion.test.ts` has `funds deletion: many invoices` (as under Interfaces, with the clock and the delay of the rig, not by waiting; a refund made outside on the last of the 300 is still found; two calls at once; a kill in the middle)
 - `node tools/kpi/ads-funds.mjs --only KAD15 --gate` exits 0 (1,000 tenants, 10 periods); the report has `KAD15:`
 - the whole folder `packages/server/test/advertising` and `packages/server-admin/test/advertising` pass
 - the report has `Seams:` (each with its test) and `Plan changes needed:`
