@@ -1,4 +1,4 @@
-# Chain D: hand-over (written 08:35 UTC, last change 09:10 UTC, 24 December 2026; kept current by the chain session)
+# Chain D: hand-over (written 08:35 UTC, last change 11:00 UTC, 24 December 2026; kept current by the chain session)
 
 Why: the third account (chains C and D) is near its weekly limit (board orders 288, 293). If it is
 reached, every session of chain D stops at once until Tuesday 29 December 21:00 UTC. Whoever takes a
@@ -125,3 +125,11 @@ TUI08's (order 289). Chain C's pull request 200 brings the shared table of Strip
 - A16-54-2, A16-54-3 (T16I, T16C), A57-54-1 (TFIG3), A15-54-1, A16-54-1, A49-54-1 and 2, A52-54-1 to 3,
   A53-54-1 and 2 (chain C); A48-50-8 narrowed and A48-50-9 (order 241, chain A).
 - From chain A before TWS1 and TWS11 can finish: TWS5 and TWS18 in main (it is away until 29 December).
+
+## 9. State at 11:00 UTC, 24 December (after the weekly limit stopped every session at about 09:25 UTC and was reset, board order 317)
+
+- Main is 42dad6d6b (154 of chain D at a4e2d0ac0, then chain A's 199). Every track with a failed turn got one message to continue at 10:50 UTC.
+- 163 (TIMPCO) is at the head of the lane: its session merges main, runs verify, K1 and the whole browser suite, and pushes by itself; ready pull requests may land before it (board order 308).
+- Part 54 design: fourth reading on the stronger model says it lands whole after six exact word repairs (autobuild/handoff/reviews/part54-fable-review-4.md); the design session pastes them, adds the keeper's conditions of board order 313, merges main and pushes; then the chain session compares the diff, opens the pull request and joins the lane. Part 54 stays held until it is in main.
+- Free places, in this order: a small session for the early pull request of TUI05's formula editor (from 8b8b649346c38956dd2377460b86448fc1103358, branch claude/final-build-tui05-early, running files to autobuild/archive/TUI05A/); the takeover of chain A's TUI04 on a copy (board order 317; it waits for TUI01 part A, which chain C takes); TIMPVM (unarchive, findings M1 to M3, L1 to L4); the takeover of TUI10.
+- TUI08: its second shared verify had one red, main's own speed test of part 40 (packages/server/test/intake/decide/speed.test.ts, at its limit on rented machines; 1,244 ms on a quiet one). Ruled: the steps may close with every figure recorded; GitHub's run is the proof; chain D repairs the test by cause in a part 40 track.
