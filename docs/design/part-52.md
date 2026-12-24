@@ -1,6 +1,6 @@
 # Part 52: sales and agreements
 
-Design of 24 December 2026 (chain F). It is fitted to the designs of part 48 (`docs/design/part-48.md`), part 50 and part 54 in `main` (`b069e2035`) and to the designs of parts 49, 53, 55 and 57 on `origin/claude/parts-49-53-55-57-design` (`91442ed28`). What the owner wants is `docs/REQUIREMENTS.md` section 24; it wins over this page. The tracks are `autobuild/tracks/part-52.json`, their specs `autobuild/specs/TSAL<n>/SPEC.md`. Requirement ids are `Q52.<n>`, KPI ids `KSAL<n>`, migrations 5200 to 5299, needs asked of other parts `A<part>-52-<n>`. Facts about code are of `main`; what another part has only designed is called "asked" or "designed".
+Design of 24 December 2026 (chain F). It is fitted to the designs of part 48 (`docs/design/part-48.md`), part 50 and part 54 in `main` (`b069e2035`) to the designs of parts 49, 53, 55 and 57 on `origin/claude/parts-49-53-55-57-design` (`91442ed28`) and to that of part 56 on `claude/part-56-design-f` (a draft of the same day). What the owner wants is `docs/REQUIREMENTS.md` section 24; it wins over this page. The tracks are `autobuild/tracks/part-52.json`, their specs `autobuild/specs/TSAL<n>/SPEC.md`. Requirement ids are `Q52.<n>`, KPI ids `KSAL<n>`, migrations 5200 to 5299, needs asked of other parts `A<part>-52-<n>`. Facts about code are of `main`; what another part has only designed is called "asked" or "designed".
 
 ## 1. In plain words
 
@@ -80,6 +80,7 @@ Rules for all: primary key starts with `tenant_id`; `tenant_fn.protect`; money i
 | `sale_follow` | TSAL8 | transient | something still to be looked after (4.4) |
 | `rt_offer`, `rt_offer_line` (`offer`, `offer_line`) | TSAL2 | restore | a version; a line of it |
 | `offer_financing` | TSAL2 | restore | a frozen financing calculation of a version |
+| `offer_answers` | TSAL2 | keep | the evidence of an answer, only added |
 | `offer_part_payments` | TSAL9 | restore | a thing taken in part payment, as calculated when sent |
 | `rt_sale_extra` (`sales_extra`) | TSAL16 | restore | an extra that can be offered |
 | `sale_invoice_lines` | TSAL10 | restore | an offer line on an invoice line |
@@ -102,21 +103,21 @@ Rules for all: primary key starts with `tenant_id`; `tenant_fn.protect`; money i
 
 ### 4.1 `tenant.unit_bookings`: one availability (TSAL1)
 
-Columns: `tenant_id`, `id`, `unit_id`, `purpose` (`sale`, `offer`, `rental`, `job`, `loan`, `visit`), `source_type`, `source_id`, `from_at`, `to_at` null, `party_type`, `party_id` null, `expires_at` null, `must_return` boolean, `out_at` null, `ended_at` null, `end_reason` (`released`, `lapsed`, `replaced`) null, `created_by`, `created_at`. Unique `(tenant_id, source_type, source_id, unit_id) where ended_at is null`. Index `(tenant_id, unit_id) where ended_at is null`, and `(tenant_id, expires_at) where ended_at is null and expires_at is not null`.
+Columns: `tenant_id`, `id`, `unit_id`, `purpose` (`sale`, `offer`, `online_order`, `auction`, `rental`, `job`, `loan`, `visit`), `source_type`, `source_id`, `from_at`, `to_at` null, `party_type`, `party_id` null, `expires_at` null, `must_return` boolean, `out_at` null, `ended_at` null, `end_reason` (`released`, `lapsed`, `replaced`) null, `created_by`, `created_at`. Unique `(tenant_id, source_type, source_id, unit_id) where ended_at is null`. Index `(tenant_id, unit_id) where ended_at is null`, and `(tenant_id, expires_at) where ended_at is null and expires_at is not null`.
 
 **Live** is a row with `ended_at` empty and `expires_at` empty or later than the clock. The clock is read **after** the unit's lock is held (`clock_timestamp()`), not the start of the transaction.
 
-**Two uses clash** when both are live and their intervals overlap; an interval includes its start and not its end; `to_at` empty never ends; a use with `must_return` that has gone out and has not been released goes on for ever, whatever its `to_at` says. Exceptions, both ways round, and no others:
+**Two uses clash** when both are live and their intervals overlap; an interval includes its start and not its end; `to_at` empty never ends; a use with `must_return` that has gone out and has not been released goes on for ever, whatever its `to_at` says. `sale`, `offer`, `online_order` and `auction` are **claims**: somebody is to have the unit for good. Exceptions, both ways round, and no others:
 
 | Together | Allowed | Why |
 | --- | --- | --- |
-| `job` with `sale` or `offer` | yes | A unit that is sold is being prepared for its buyer |
+| `job` with a claim | yes | A unit that is sold is being prepared for its buyer |
 | `job` with `job` | yes | Two orders on one unit, engine and paint, are normal (part 54, D10) |
 | `job` with `loan`, `rental` or `visit` | no | It is in work, not outside |
-| `visit` with `sale` or `offer` of the same party | yes | The buyer tries what is reserved for them |
-| `visit` with `sale` or `offer` of another party | no | |
-| `sale` with `sale`, `offer` with `sale` or `offer` | no | One buyer. Both have no end |
-| `rental` or `loan` that ends before the planned delivery day, with `sale` | yes, by the intervals | A unit sold today and delivered in March may be let in January |
+| `visit` with a claim of the same party | yes | The buyer tries what is reserved for them |
+| `visit` with a claim of another party | no | |
+| a claim with a claim | no | One buyer. Claims have no `to_at`, only `expires_at` |
+| `rental` or `loan` that ends before the planned delivery day, with a claim | yes, by the intervals | A unit sold today and delivered in March may be let in January |
 
 `sale` starts on the planned delivery day when one is set and later than today, else now.
 
@@ -183,6 +184,7 @@ An erasure takes the shared lock of the restore as part 54, 4.5 says, and writes
 ### 4.6 What a restore does
 
 - `keep` tables are ahead of the restored ones. `signature_requests` completed after the point are announced again: the event `signature.completed` is raised once more and the receivers do nothing when they know it. Signed documents whose sale or agreement is gone are listed for staff, never deleted.
+- An offer that is `sent` again while `offer_answers` holds an answer to that version shows the seller "answered before the restore" with a button that applies it; nobody answers it a second time by link.
 - `contact_sends` keep the interval; `campaign_recipients` keep a letter from being sent twice; a campaign that is back in `draft` or `scheduled` while its recipients say "sent" is put to `stopped` with the reason `restored`.
 - `phone_numbers` rented after the point are listed; nothing is ended by itself.
 - Bookings are restored with the units. `sale_follow` is made anew (4.4, rule 4). Links of part 50 are ended by its own rule; the page of the offer says "send again".
@@ -233,25 +235,27 @@ Everything of a neighbour is called through one file per area, `packages/server/
 
 | Name | Track | For |
 | --- | --- | --- |
-| `holdUnit(c, { unitId, purpose, from, to, source, party?, expiresAt?, mustReturn? })` → `{ held: true, bookingId, repeated }` or `{ held: false, reason, clashes }`; `reason` is `unit_taken`, `not_ours`, `on_hold` or `claim_refused` | TSAL1 | 54, 55 |
+| `holdUnit(c, { unitId, purpose, from, to, source, party?, expiresAt?, mustReturn?, replaces? })` → `{ held: true, bookingId, repeated }` or `{ held: false, reason, clashes }`; `reason` is `unit_taken`, `not_ours`, `on_hold` or `claim_refused` | TSAL1 | 54, 55, 56 |
 | `changeHold(c, { source, unitId?, from?, to?, expiresAt? })` same answer; nothing changed when refused | TSAL1 | 55 |
 | `markOut(c, { source, unitId?, at })`, `releaseUnit(c, { source, unitId?, at, reason? })` → `{ released: number }`; a second time 0 | TSAL1 | 54, 55 |
 | `availabilityOf(ctx, { unitIds, from, to })` at most 200 units; `clashesOf(ctx, { unitId, purpose, from, to, party? })` | TSAL1 | 55, 56 |
 | `saleOf(ctx, typeId, id)` for an agreement, an offer, an invoice or a unit → `{ saleId, customer, unitIds, invoiceIds }` or null | TSAL8, TSAL10 | 49, 53, 57 |
 | `saleFacts(ctx, saleIds)` at most 200: state, decidedOn, plannedDelivery, deliveredOn, signedOn, customer, currency, unitIds; a field the caller may not read is left out | TSAL8 | 53, 57 |
-| `answerOffer(c, { offerId, answer, name, comment?, how })` | TSAL2 | TSHO4 |
+| `offerForCustomer(ctx, offerId)` → the current version for the customer's eyes: lines, totals, `version`, `termsHash`, file, `current`, `state`; never a cost, a margin, an approval or a check | TSAL2 | TSAL17, TSHO4 |
+| `answerOffer(c, { offerId, version, termsHash, decision, name, reason?, comment?, how, linkId?, portalUserId?, language })` → `{ state }`, or a refusal of 6.3 | TSAL2 | TSAL17, TSHO4 |
+| `openSaleInChange(c, { origin, customer or buyer, legalEntityId, branchId, currency, lines, plannedDelivery?, holdOf?, won, invoice, key })` → `{ saleId, repeated }`; `cancelSaleInChange(c, { origin, reason })`; one sale per origin | TSAL2 | TSHO5, TSHO15 |
 | `offerForLine(ctx, lineKey)`; events with `lineKeys` (6.11) | TSAL2 | TRNT5 |
 | `publicConditionSheet(db, unitId)` | TSAL3 | TSHO1 |
 | `defineAgreementKind(...)`, `createAgreementInChange(c, { kind, source, subjects, values, language, branchId })` → `{ agreementId }`, `agreementsOf(ctx, subjects)` | TSAL3 | 49, 55 |
 | `agreement.signed`, `agreement.cancelled` `{ agreementId, signedAt, subjects: { typeId, id, termsHash }[] }` | TSAL4 | 49, 53, 55 |
 | `requestSignature(c, { file: { id, sha256 }, signers, source, methods?, inOrder?, expiresAt?, language? })` → `{ requestId }`; `cancelSignature(c, { source, reason? })`; events `signature.completed { source, fileId, sha256, signedFileId? }`, `signature.declined`, `signature.expired` | TSAL11 | 54 (TWRK7) |
 | `mayContact(ctx, { typeId, id }, purpose)` → boolean; `recordContact(c, …)` | TSAL15 | 54 (TWRK10), TLFE |
-| `customerChecksOf(ctx, { typeId, id })`, `registerCheckGate` | TSAL13 | TSHO5 |
+| `customerChecksOf(ctx, { typeId, id })`, `askCheckInChange(c, { typeId, id, kind, source })`, `registerCheckGate`, event `customer.check.decided` | TSAL13 | TSHO5 |
 | `registerRecordMerger({ key, tables, move, undo })` | TSAL6 | every part with ids of records in its own tables |
 | `defineSegmentPart(...)` | TSAL7 | 54, 55, 56 |
 | `registerDeliveryNeed({ key, on, check })` | TSAL5 | 53, 55 |
 
-`holdUnit` is as part 54 asked (A52-54-1); part 55's additions are in it. A second call with the same source and unit and the same times answers `repeated: true`; with other times it is refused as `other_times`, and `changeHold` is the way.
+`holdUnit` is as part 54 asked (A52-54-1); part 55's additions are in it. A second call with the same source and unit and the same times answers `repeated: true`; with other times it is refused as `other_times`, and `changeHold` is the way. `replaces` names a source whose hold on the same unit ends in the same change (`replaced`): so a hold of an online order, an offer or an auction becomes the sale's without a moment in between.
 
 ### 5.4 Needs for the board, in exact wording
 
@@ -266,7 +270,7 @@ Everything of a neighbour is called through one file per area, `packages/server/
 - **A54-52-1**. `TWRK7S06` needs `TSAL11`, not `TSAL4`. `TWRK10S05` needs `TSAL15`, not `TSAL7`. In `TWRK11S01` the test "unit reserved for a buyer" changes: a **job** on a unit reserved for a buyer starts; a **loan** is refused.
 - **A55-52-1**. The purposes, the end of a hold, `changeHold`, `markOut` and the clashes are as asked. The event for a set is `sale.offer.accepted` with `lineKeys`; part 55 releases the hold of a line with `into` with `releaseUnit(c, { source: { typeId: 'offer_line', id: lineKey }, unitId })` when it has exchanged the sets.
 - **A57-52-1** (TFIG2). The sale's fields are those of 4.2. A fourth state `undone` counts neither as won nor as lost; a sale undone later leaves the month it was won in, and the figures say how many. `TFIG2` needs `TBUY1` itself: `TSAL2` no longer brings it.
-- **A56-52-1**. `TSHO4` needs `TSAL17` for the link beside the portal and `TSAL2` for the answer. `TSHO5` needs `TSAL10` and `TSAL13`.
+- **A56-52-6** (part 56; its own needs A56-52-1 to 5 are all met by 5.3). One link for an offer, not two: `TSAL17` makes the link action `sales.offer`, its page and `sales.offers.link`, because following up must know that it was opened. The evidence `offer_answers` is written by `answerOffer` itself in our table (5219), for every way to answer; `TSHO4` keeps the signed-in customer's pages and its panel reads that table, and makes neither the link, the action `sales.offer_answer` nor the table 5667. `TSHO4` needs `TSAL17` and not `TPREP4`. `TSHO5` needs `TSAL2`, `TSAL10` and `TSAL13`, not `TSAL5`.
 - **A49-52-1**. The columns `sale_type_id` and `sale_id` of a buying case are written by `openCase` when the follower `others` calls it; `saleOf` answers the rest.
 - **A00-52-1** (keeper). 103 procedures of twenty tracks go into K1 and K2, which are near their time limits (orders 439, 461). Each track measures both before and after and asks the keeper before a limit is reached; no track raises a limit or lowers a count of cases.
 - **A12-52-1** (T12I). The erasers of 4.5 are registered under the keys `sales`, `agreements`, `signatures`, `customer_checks`, `calls`, `contacts`, `campaigns`, `merges`.
@@ -281,11 +285,11 @@ Code: `packages/sales` (`@erp/sales`, pure: overlap, versions, discounts, totals
 
 ### 6.1 Availability (TSAL1)
 
-`holdUnit` locks the unit (`lockUnits`; free when the caller has it), reads the clock, ends what has lapsed, reads the live rows, asks `clash()` of `@erp/sales`, writes. It refuses `rental` and `loan` for a unit whose holder is not `own`, `sale` and `offer` for one that is neither own nor consigned nor expected (`not_ours`), and every purpose but `job` while part 48's hold on the unit says so (`on_hold`). `registerClaimCheck({ key, check(tx, { unitId, purpose, price? }) })` lets part 49 refuse a sale of a consigned unit; a check that throws refuses.
+`holdUnit` locks the unit (`lockUnits`; free when the caller has it), reads the clock, ends the hold named in `replaces`, ends what has lapsed, reads the live rows, asks `clash()` of `@erp/sales`, writes. It refuses `rental` and `loan` for a unit whose holder is not `own`, a claim for one that is neither own nor consigned nor expected (`not_ours`; an `offer` hold of a set with `into` included), and every purpose but `job` while part 48's hold on the unit says so (`on_hold`). `registerClaimCheck({ key, check(tx, { unitId, purpose, price? }) })` lets part 49 refuse a sale of a consigned unit; a check that throws refuses.
 
 A clash shows the purpose and the times to everybody who may read the field `state` of the unit; the source with its name and link only to who may read that record. A unit has at most 200 live uses.
 
-The job `units.booking_lapse` runs at `expires_at` (`runAt`), ends the row under the lock when it is still live and past, and raises `unit.booking.lapsed`. When it never runs, nothing is wrong but the notice is missing. This track writes no state of a unit.
+The job `units.booking_lapse` runs at `expires_at` (`runAt`), ends the row under the lock when it is still live and past, and raises `unit.hold.changed`. When it never runs, nothing is wrong but the notice is missing. This track writes no state of a unit.
 
 ### 6.2 The sale and its reservation (TSAL8)
 
@@ -308,7 +312,8 @@ The job `units.booking_lapse` runs at `expires_at` (`runAt`), ends the row under
 - **Totals** call `calculateDocument` with the same lines the invoice will get (`toInvoiceLines` in `@erp/sales`, used by both). A line taxed on the margin is shown without a tax, with the words the invoice will carry; whether it may be is `marginPreview` for a caller who sees costs, else the server answers only "tax on the margin: yes".
 - **Discount.** `asked_price` comes from the unit, the product or the configuration and is kept. The setting `sales.discountLimit` per role (basis points from the asked price, per line and for the sum) decides `approval_state`. Above it the offer cannot be sent; `sales.offers.askApproval` tells who has the action `approve_discount`; they see price, discount and, with the right to costs, the margin. A change of a line after approval asks again. A line without an asked price has no discount and says so.
 - **Sending** (`sales.offers.send` `{ offerId, expectedVersion, to, reserveUntil?, commandId }`), in one change: draft and whole (`line_without_price`, `no_customer`, `configuration_invalid`, `unit_not_ours`, `approval_needed`); totals calculated anew and equal to what the seller saw, else `total_changed`; financing and part payments frozen; state `sent`; the earlier version `replaced`; the hold when asked for. Then a job makes the PDF and a second one sends it: no link and no letter before the file is there. `valid_until` default 14 days.
-- **The answer.** `answerOffer` locks the sale, then the offer; only `sent`, not past `valid_until`, only once (`offer_answered`, `offer_over`). A yes takes each unit with `holdUnit`; one that is taken refuses the whole answer as `unit_taken`: the customer reads "please speak to us, this is no longer free", the seller is told at once, the offer stays open. Then won (6.2) or reserved. Staff can write down a yes or no that was given by telephone or on paper: `how` is `link`, `portal`, `staff`.
+- **The answer.** `answerOffer` locks the sale, then the offer; only `sent`, not past `valid_until`, only once (`offer_answered`, `offer_over`), only the version and `termsHash` the customer saw (`offer_replaced`). It writes `offer_answers` (`offer_id`, `version`, `terms_sha256`, `file_sha256`, `decision`, `name`, `reason`, `comment`, `how`, `link_id`, `portal_user_id`, `language`, `at`; insert only) in the same change. A yes takes each unit with `holdUnit`; one that is taken refuses the whole answer as `unit_taken`: the customer reads "please speak to us, this is no longer free", the seller is told at once, the offer stays open. Then won (6.2) or reserved. Staff can write down a yes or no that was given by telephone or on paper: `how` is `link`, `portal`, `staff`.
+- **Sales made by another module.** `openSaleInChange` is for an order that was approved online and a deal between companies: it makes the sale, an offer of one version marked `accepted` with the lines given, takes over the hold named in `holdOf`, and with `won` decides it, all in the caller's change, also from a job. With `invoice` a follower makes the draft (6.5), never the change itself. A second call for the same origin gives the same sale. `cancelSaleInChange` loses an open sale; a won one gets an undo that is asked for (6.7), with the author named by the module. Discounts are not judged: the module has asked its own approver.
 - **Financing.** `offer_financing`: `offer_id`, `plan_version_id`, `input`, `result`, `chosen`. Calculated with part 53's engine; at sending it is calculated again and must be equal. The offer never shows our income from it.
 - **Extras (TSAL16).** `sales_extra`: name (language map), text, `product` (optional), price, `cost` (tag `unit_cost`), tax code, `supply`, `fits` JSON with closed fields `classes`, `makers`, `models`, `year_from`, `year_to`, `measure_max`; empty fits everything, also a sale without a unit. `sales.extras.forSale` answers what fits with the reason, at most 200, those most often sold with this class first. Cost of an extra with a product comes from the product when it has one. Attach rate: sales won with at least one extra by sales won, per seller, from `extras_count`; TFIG2 shows it.
 - **Part payment (TSAL9).** A panel on the offer: choose or open a buying case (`openCase`), read `partPaymentTerms`: value, loan to be paid off, what counts for the payment, what is missing. Frozen at sending with its `termsHash`; other terms at the answer refuse with `terms_changed`. The PDF shows it under the total as "you give us" and "you still pay". It changes neither total nor tax.
@@ -409,7 +414,7 @@ Events carry ids, states and days, never names, texts or amounts.
 
 | Event | Payload |
 | --- | --- |
-| `unit.booking.held`, `.changed`, `.released`, `.lapsed` | unitId, purpose, source |
+| `unit.hold.changed` | unitId, purpose, source, `how`: `held`, `changed`, `released`, `lapsed` |
 | `sale.offer.sent`, `.accepted`, `.declined`, `.closed` | offerId, saleId; accepted: acceptedOn, lineKeys |
 | `sale.offer.line_removed` | saleId, lineKeys |
 | `sale.reserved`, `sale.won`, `sale.lost`, `sale.undone`, `sale.delivered` | saleId, unitIds, on |
