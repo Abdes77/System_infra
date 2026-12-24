@@ -10,6 +10,7 @@ import { ChangeRights } from '../../inbox/rights.tsx';
 import { Empty, LoadError, MissingFields, NoRight, NotSetUp } from '../../inbox/States.tsx';
 import { type InboxAccess, useInbox } from '../../inbox.ts';
 import { resolveRecordId } from '../form/model.ts';
+import { useBookFromLead } from './BookFromLead.tsx';
 import { DraftOutcome, DraftsProvider, useDraftsState } from './DraftActions.tsx';
 import { Header } from './Header.tsx';
 import { ReplyBox } from './ReplyBox.tsx';
@@ -87,6 +88,7 @@ function Conversation({
   const reply = useReplyState(inbox, leadId, mayAnswer);
   const drafts = useDraftsState(conversations.items, fields.conversation);
   useMarkRead(inbox, leadId, timeline, fields.message, mayAnswer);
+  const book = useBookFromLead(inbox, leadId);
 
   if (timeline.status === 'error') {
     const state = refusedState(timeline.error);
@@ -108,7 +110,7 @@ function Conversation({
   return (
     <Block id={id} state={loading ? 'loading' : 'ready'}>
       <div className="flex min-w-0 flex-col gap-4 rounded-[12px] border border-border bg-card p-4 text-card-foreground md:p-5">
-        <Header inbox={inbox} leadId={leadId} conversations={conversations.items} />
+        <Header inbox={inbox} leadId={leadId} conversations={conversations.items} actions={book} />
         {/* Without content, also when its blocks draw nothing, it takes no room. */}
         <div data-slot="inbox-subject" className="min-w-0 empty:hidden">
           {subject}
