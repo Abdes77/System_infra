@@ -3,7 +3,8 @@
 // directly, with the AI SDK's `MockLanguageModelV4` through `modelHooks.languageModel` as a
 // scripted model (the set-up of reply.test.ts). One world is seeded in `beforeAll`: the source's
 // four test businesses (knowledge-set.ts) with `knowledge.core` granted and their facts as
-// `tenant.knowledge_items`, and one more business without `knowledge.core` that holds marked facts.
+// `tenant.knowledge_items`, and one more business that holds marked facts, twice: without
+// `knowledge.core`, and with it, since only then can its facts be read at all.
 //
 // - KK4: per question the model calls `look_up_facts` with the customer's words, then answers; a
 //   question counts when the content of the fact it needs is in what the model received (the
@@ -172,7 +173,10 @@ interface World {
 
 const tenants: string[] = [];
 const worlds = {} as Record<KnowledgeSegment, World>;
+/** The business with the marked facts, without `knowledge.core`. */
 let other: World;
+/** The same business with `knowledge.core`: a read of the wrong tenant would find its facts. */
+let otherOn: World;
 let transport: MemoryTestTransport;
 
 function aiOf(business: SetBusiness) {
@@ -280,6 +284,7 @@ beforeAll(async () => {
     worlds[segment] = await setUp(BUSINESSES[segment], true);
   }
   other = await setUp(OTHER, false);
+  otherOn = await setUp(OTHER, true);
 }, 60_000);
 
 beforeEach(() => {
@@ -398,13 +403,13 @@ describe('tenant isolation of look_up_facts', () => {
     const a = worlds.roofing;
     const words = `gutter guards gutter cleaning ${MARK}`;
     // In its own tenant, the other business's facts are found by these words.
-    const own = await retrieveKnowledge(other.t.tenantId, words, { limit: 8 });
+    const own = await retrieveKnowledge(otherOn.t.tenantId, words, { limit: 8 });
     expect(own.map((f) => f.title).sort()).toEqual(['Gutter cleaning', 'Gutter guards']);
 
     const { calls, conversationId } = await turn(a, 'Do you put in gutter guards?', [
       toolStep(LOOK_UP_FACTS, { question: words }),
-      toolStep(LOOK_UP_FACTS, { question: words, tenantId: other.t.tenantId }),
-      toolStep(LOOK_UP_FACTS, { question: MARK, tenantId: other.t.tenantId }),
+      toolStep(LOOK_UP_FACTS, { question: words, tenantId: otherOn.t.tenantId }),
+      toolStep(LOOK_UP_FACTS, { question: MARK, tenantId: otherOn.t.tenantId }),
       toolStep(LOOK_UP_FACTS, { question: 'roof inspection' }),
       textStep(ANSWER),
     ]);

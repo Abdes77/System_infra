@@ -1600,7 +1600,8 @@
                                     "url",
                                     "multiReference",
                                     "attachment",
-                                    "orgUnit"
+                                    "orgUnit",
+                                    "legalEntity"
                                   ],
                                   "type": "string"
                                 },
