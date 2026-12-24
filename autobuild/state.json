@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T03:32:33Z",
   "runner": "016VpDmkz6fioEmw4xHQ6mxv",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI16S04",
+    "phase": "build",
+    "attempt": 1,
+    "base": "6585f11aaac905d7d532e1256bd0aa523fdaeedf",
+    "issued": true,
+    "issued_at": "2026-12-24T07:13:02Z"
+  },
   "steps": {
     "TUI16S01": {
       "status": "todo",
@@ -29,7 +36,7 @@
     },
     "TUI16S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI16S05": {
       "status": "todo",
@@ -116,5 +123,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI16S01.md) says:\nTUI16S01: the limit fix is done and its two checks pass. `pnpm verify` is still red on one test outside this step (`ai/actions.test.ts` lacks a cleanup line), which the brief forbids repairing here.\n\n## What blocks\n\n`packages/server/test/support/staff-member.test.ts` > \"every test file that makes one removes them at its end\" fails in the full run and when run alone:\n\n    AssertionError: expected [ 'ai/actions.test.ts' ] to deeply equal []\n\n`packages/server/test/ai/actions.test.ts` calls `supportSession(app, ...)` (line 1687), which makes a staff member, but the file never registers the cleanup. The file and the check were last touched by T13B commits and the TUI16 merge e3bdd5f62, not by this step.\n\nFix (not applied, outside \"Owns\"), in `packages/server/test/ai/actions.test.ts`, next to the other imports and top-level hooks:\n\n    import { removeSupportStaff } from '../support/staff-member.ts';\n    afterAll(removeSupportStaff);\n\nThe check's pattern wants the second line exactly, at the start of a line. `afterAll` is already imported (line 31). The brief or plan needs to let a step make this edit.\n\n## Done when\n\n- `pnpm verify` exits 0: NOT MET.\n\n      Verify: exit 1 in 2237 s\n\n  It ",
     "log": null,
     "at": "2026-12-24T04:21:13Z"
-  }
+  },
+  "reason": "chain A pauses until 29 December 16:00 UTC (order 257); see autobuild/HANDOVER.md"
 }

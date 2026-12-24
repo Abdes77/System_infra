@@ -1,8 +1,8 @@
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 07a5da1dc..787901163 100644
+index 07a5da1dc..0085fa420 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -9695,3 +9695,10 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+@@ -9695,3 +9695,11 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
  - TUI16S03: the chat gets its own page `/chat` and one entry, "AI chat" in the user menu, only with `ai.chat` (no template page holds the chat, so nobody found it; `/assistant` stays with TAS7). `registerShellEntries` is not in main yet, so the entry is one item of `userMenu` in `apps/client/src/views/shell.tsx`, with a comment on what it becomes after TUI01.
  - TUI16S03: a record opens in the drawer beside the conversation, from inside the drawer in the modal window; its address (`hrefOf`) is the full page, for ctrl-click (another page in the drawer would take the conversation away).
  - TUI16S03: the page `/chat` gets the block registry from its route and the features from the block runtime (its `me.get`, the same `BlockBoundary` reads) instead of importing `views/shell.tsx` and `api.ts` (those imports split the shell's first load into more files: 334.15 and 334.71 kB against 332.28 kB now, 331.7 kB before the step).
@@ -13,6 +13,7 @@ index 07a5da1dc..787901163 100644
 +- TUI16S04: `reread()` rejects when the conversation could not be read and leaves the screen as it is (S10 needs to know that an outcome is still unknown).
 +- TUI16S04: the reason of an ended conversation is said by its notice (`role="alert"`) and the title of a closed or gone one is dropped too; the focus goes to "New conversation" only when it was lost with the input.
 +- TUI16S04: the list of messages is an `ol` inside the element with `role="log"`, not the log itself (an `li` directly in a log is a serious finding of the accessibility scan).
++- TUI16S04: `packages/blocks/test/standard.test.ts` lists `@erp/db/id` among the modules a block may import (the chat makes the id of a question with `newId()`; the import rules of `.dependency-cruiser.cjs` already allow blocks this one entry of `@erp/db`, and `@erp/db` itself stays refused).
 diff --git a/packages/blocks/package.json b/packages/blocks/package.json
 index 98f8505c0..7bd7f63d8 100644
 --- a/packages/blocks/package.json
@@ -1969,6 +1970,26 @@ index 000000000..a74f38b02
 +  closedReason: closed ? 'access_changed' : null,
 +  messages,
 +});
+diff --git a/packages/blocks/test/standard.test.ts b/packages/blocks/test/standard.test.ts
+index 39395c40c..86311fb97 100644
+--- a/packages/blocks/test/standard.test.ts
++++ b/packages/blocks/test/standard.test.ts
+@@ -57,10 +57,14 @@ function sources(type: string): [string, string][] {
+     .map((f) => [`${type}/${f}`, readFileSync(join(dir, f), 'utf8')]);
+ }
+ 
+-/** Modules a block may import: the hooks come from inside the package, never an API client. */
++/**
++ * Modules a block may import: the hooks come from inside the package, never an API client. Of
++ * `@erp/db` only `/id` (`newId`, Web Crypto alone), as the import rules say.
++ */
+ const ALLOWED_IMPORTS = new Set([
+   '@dnd-kit/core',
+   '@erp/config',
++  '@erp/db/id',
+   '@erp/i18n',
+   '@erp/records/expr',
+   '@erp/records/model',
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
 index 002e5ae9f..3d66fe2ed 100644
 --- a/packages/i18n/locales/ar-XB.json
