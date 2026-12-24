@@ -71,7 +71,7 @@ export type Ending =
   | 'done' // nothing is left: final
   | 'more' // pieces are left, and no time or the run was ended: call again
   | 'away' // the provider is away: call again after 60 s
-  | 'unavailable' // no model on the route, or it refuses our key: stop
+  | 'unavailable' // no model on the route, or it refuses our key or our account: stop
   | 'tokens' // the next turn could pass the budget: ask the customer, `raiseBudget`, call again
   | 'limit' // the most turns or rows of a document; the rest is in `unread`: final
   | 'daily' // the day's requests are used up: later
@@ -281,7 +281,22 @@ type Outcome = {
 const told = (usage: ModelUsage, worst: ModelUsage): ModelUsage =>
   usage.input + usage.output > 0 ? usage : worst;
 
-/** What an error of a turn means. Nothing of it but its kind, status and usage is looked at. */
+/** What the provider says of an account that cannot pay. */
+const ACCOUNT = /\b(?:credit balance|billing|(?:insufficient|out of|no) (?:credits?|funds))\b/i;
+
+/**
+ * Whether a refused request is refused for our account and not for what it asks: an account without
+ * credit is answered with 400, as a bad request is. Of the message only what stands before a quote,
+ * a tag or a line break counts: what follows can be words of the document. Nothing of it is kept.
+ */
+function isAboutAccount({ data, message }: APICallError): boolean {
+  const type = (data as { error?: { type?: unknown } } | null | undefined)?.error?.type;
+  if (typeof type === 'string' && /billing|credit/i.test(type)) return true;
+  return ACCOUNT.test(message.split(/["`<\n]/, 1)[0] as string);
+}
+
+/** What an error of a turn means. Of it only its kind, status and usage are looked at, and of a
+ * refused request whether it names our account. */
 function outcomeOf(error: unknown, worst: ModelUsage): Outcome {
   if (error instanceof ModelUnavailableError) {
     return { how: error.reason === 'route' ? 'unavailable' : 'away', usage: error.usage };
@@ -300,8 +315,10 @@ function outcomeOf(error: unknown, worst: ModelUsage): Outcome {
   if (NoOutputGeneratedError.isInstance(error)) return { how: 'failed', usage: worst };
   if (APICallError.isInstance(error)) {
     const status = error.statusCode ?? 0;
-    if ([400, 413, 422].includes(status)) return { how: 'failed', usage: NOTHING };
-    if ([401, 403, 404].includes(status)) return { how: 'unavailable', usage: NOTHING };
+    if ([400, 413, 422].includes(status)) {
+      return { how: isAboutAccount(error) ? 'unavailable' : 'failed', usage: NOTHING };
+    }
+    if ([401, 402, 403, 404].includes(status)) return { how: 'unavailable', usage: NOTHING };
     return { how: 'away', usage: NOTHING };
   }
   // The adapter's own time limit, a moment before ours.

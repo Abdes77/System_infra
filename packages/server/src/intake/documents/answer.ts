@@ -2,6 +2,7 @@
 // strict schemas sent as structured output, and the lookup of every value, word for word, in the
 // lines the model cites. A cell is never the model's text but the document's own characters. Pure:
 // no clock, no chance, nothing thrown or logged of what was answered.
+import { isCurrency } from '@erp/money';
 import { z } from 'zod';
 import { neutral } from '../../knowledge/model.ts';
 import { cutName, findName, joinSpaces } from './names.ts';
@@ -59,7 +60,8 @@ interface Collapsed {
   lead: number;
 }
 
-/** A number grouped by single spaces: where its groups stand in `sent`. */
+/** A number grouped by single spaces, a fraction as its last group (`5 ½`): where its groups stand
+ * in `sent`. */
 interface Grouped {
   starts: number[];
   ends: number[];
@@ -153,17 +155,18 @@ const UNSEEN = '[\\p{Cf}\\p{Default_Ignorable_Code_Point}]';
 const BLANK = '[\\p{Zs}\\u2800]';
 const GAP = `${UNSEEN}*${BLANK}${UNSEEN}*`;
 /** What stands inside a number: also the Arabic decimal and thousands separators, the raised dot,
- * the full-width and small signs, the other apostrophes, and the low quote and the dot leader, which
- * look like a comma and a point. */
-const SEPARATOR = `[.,'’‘\\u201A\\u201B\\u2024\\uFE50\\uFE52\\uFF07\\u066B\\u066C\\u00B7\\uFF0E\\uFF0C\\u02BC\\u00B4\\u0060]`;
+ * the full-width and small signs, the other apostrophes and the prime, and the low quote and the dot
+ * leader, which look like a comma and a point. */
+const SEPARATOR = `[.,'’‘\\u2032\\u201A\\u201B\\u2024\\uFE50\\uFE52\\uFF07\\u066B\\u066C\\u00B7\\uFF0E\\uFF0C\\u02BC\\u00B4\\u0060]`;
+const FRACTIONS = '[\\u00BC-\\u00BE\\u2150-\\u215E]';
 const GROUPED = new RegExp(
-  `(?<!\\p{Nd}|\\p{Nd}${SEPARATOR})\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+`,
+  `(?<!\\p{Nd}|\\p{Nd}${SEPARATOR})(?:\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+(?:${GAP}${FRACTIONS})?|\\p{Nd}+${GAP}${FRACTIONS})`,
   'gu',
 );
-const DIGITS = /\p{Nd}+/gu;
+const GROUPS = new RegExp(`\\p{Nd}+|${FRACTIONS}`, 'gu');
 const DECIMALS = new RegExp(`(?:${SEPARATOR}\\p{Nd}+)*`, 'uy');
 const NUMBER = new RegExp(
-  `\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+(?:${SEPARATOR}\\p{Nd}+)*|\\p{Nd}+(?:${SEPARATOR}\\p{Nd}+)*`,
+  `\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+(?:${SEPARATOR}\\p{Nd}+)*|\\p{Nd}+(?:${SEPARATOR}\\p{Nd}+)*|${FRACTIONS}`,
   'gu',
 );
 
@@ -172,7 +175,7 @@ function groupedNumbers(line: Prepared): Grouped[] {
   const runs: Grouped[] = [];
   for (const match of line.sent.matchAll(GROUPED)) {
     const run: Grouped = { starts: [], ends: [], numbers: [] };
-    for (const { 0: group, index } of match[0].matchAll(DIGITS)) {
+    for (const { 0: group, index } of match[0].matchAll(GROUPS)) {
       const at = match.index + index;
       run.starts.push(at);
       run.ends.push(at + group.length);
@@ -208,7 +211,7 @@ const SPACELESS = /^[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Thai}]$/u;
 const SIGN = /^[-−–+±\u2010-\u2012\uFE62\uFE63\uFF0B\uFF0D\u207A\u207B]$/u;
 const MINUS = /^[-−–]$/u;
 const CURRENCY = /^\p{Sc}$/u;
-const FRACTION = /^[\u00BC-\u00BE\u2150-\u215E]$/u;
+const FRACTION = new RegExp(`^${FRACTIONS}$`, 'u');
 const SPACE_SIGN = new RegExp(`^${BLANK}$`, 'u');
 const UNSEEN_SIGN = new RegExp(`^${UNSEEN}$`, 'u');
 const FORMAT_SIGN = /^\p{Cf}$/u;
@@ -216,6 +219,21 @@ const FORMAT_SIGN = /^\p{Cf}$/u;
 const MARK = /^[\p{Mn}\p{Mc}]$/u;
 /** The end of a number with decimals, in its last characters. */
 const DECIMALS_END = new RegExp(`\\p{Nd}${SEPARATOR}\\p{Nd}{1,2}$`, 'u');
+/** What stands before the number of an amount: a sign (also `US$`), an ISO code or the `kr` of the
+ * Nordic countries, as the core reads them. */
+const CURRENCY_MARK = '(?:\\p{Lu}{0,2}\\p{Sc}|(?<code>[A-Z]{3})|[Kk][Rr]\\.?)';
+const MAY_GAP = `${UNSEEN}*(?:${BLANK}${UNSEEN}*)?`;
+/** The currency at the start of an amount: `kr` of `kr 5`. */
+const MARK_AHEAD = new RegExp(`${CURRENCY_MARK}${MAY_GAP}\\p{Nd}`, 'uy');
+/** The currency at the end of what stands before a number. */
+const MARK_BEHIND = new RegExp(`(?<![\\p{L}\\p{M}])${CURRENCY_MARK}$`, 'u');
+/** The most characters of a currency, and one before it. */
+const MARK_CHARS = 5;
+/** Nothing but a number, its currency before it or left out. */
+const ONLY_AMOUNT = new RegExp(
+  `^(?:${CURRENCY_MARK}${MAY_GAP})?\\p{Nd}+(?:(?:${GAP}|${SEPARATOR})\\p{Nd}+)*$`,
+  'u',
+);
 const NUMBER_SEPARATOR = new RegExp(`^${SEPARATOR}$`, 'u');
 const WITH_DECIMALS = new RegExp(
   // `$` before the look-behind: the other way round a long row of digits takes square time.
@@ -322,6 +340,8 @@ const WHOLE = 2;
 const IN_GROUP = 3;
 /** A digit with a bracket outside. */
 const BRACKET = 4;
+/** An amount with a bracket before its currency. */
+const AMOUNT_BRACKET = 5;
 
 /** The groups of the number that stand before `from`, where a digit is: `count` of `run`. */
 function groupsBefore(line: Prepared, from: number): { run: Grouped | null; count: number } {
@@ -350,29 +370,59 @@ function signBefore(text: string, at: number): boolean {
   return SIGN.test(sign.char) && !WORD_OR_DIGIT.test(seenBefore(text, sign.start).char);
 }
 
+/** As `signBefore`, also over a space. A hyphen and a space can be the sign of a list; the minus of
+ * mathematics cannot. */
+function signedAt(text: string, at: number): boolean {
+  if (signBefore(text, at)) return true;
+  const space = seenBefore(text, at);
+  return (
+    SPACE_SIGN.test(space.char) &&
+    seenBefore(text, space.start).char === '−' &&
+    signBefore(text, space.start)
+  );
+}
+
+const isMarkOf = (match: RegExpExecArray | null): match is RegExpExecArray =>
+  match !== null && (match.groups?.code === undefined || isCurrency(match.groups.code));
+
+/** Whether the currency of an amount starts at `at`, its number behind it. */
+function amountStarts(text: string, at: number): boolean {
+  MARK_AHEAD.lastIndex = at;
+  return isMarkOf(MARK_AHEAD.exec(text));
+}
+
+/** Where the currency before the number at `at` starts, or `at` when there is none. */
+function amountStart(text: string, at: number): number {
+  const beside = seenBefore(text, at);
+  const { end } = SPACE_SIGN.test(beside.char) ? seenBefore(text, beside.start) : beside;
+  const match = MARK_BEHIND.exec(text.slice(Math.max(0, end - MARK_CHARS), end));
+  return isMarkOf(match) ? end - match[0].length : at;
+}
+
 function judgeOpening(line: Prepared, from: number): number {
   const { sent } = line;
-  const opening = seenAfter(sent, from).char;
-  const word = isWord(opening);
-  const digit = !word && isDigit(opening);
-  if (!word && !digit) {
-    // `£5` of `-£5` and `½` of `1½` are parts too.
-    if (CURRENCY.test(opening)) return signBefore(sent, from) ? REFUSED : WHOLE;
-    return FRACTION.test(opening) && isDigit(seenBefore(sent, from).char) ? REFUSED : WHOLE;
+  const { char: opening, start: shows } = seenAfter(sent, from);
+  if (inWord(opening, seenBefore(sent, from).char)) return REFUSED;
+  if (!isDigit(opening)) {
+    // `£5` of `-£5`, `kr 5` of `-kr 5` and `½` of `1½` are parts too.
+    if (CURRENCY.test(opening) || (isWord(opening) && amountStarts(sent, shows))) {
+      if (signedAt(sent, from)) return REFUSED;
+      return seenBefore(sent, from).char === '(' ? AMOUNT_BRACKET : WHOLE;
+    }
+    if (!FRACTION.test(opening)) return WHOLE;
+    if (isDigit(seenBefore(sent, from).char)) return REFUSED;
+    return groupsBefore(line, from).count > 0 ? IN_GROUP : WHOLE;
   }
-  if (word) return inWord(opening, seenBefore(sent, from).char) ? REFUSED : WHOLE;
   const { char: left, start } = bearerBefore(sent, from);
   if (isDigit(left)) return REFUSED;
-  const before = seenBefore(sent, start);
-  if (NUMBER_SEPARATOR.test(left) && isDigit(before.char)) return REFUSED;
-  if (signBefore(sent, from)) return REFUSED;
-  if (CURRENCY.test(left) && signBefore(sent, start)) return REFUSED;
-  // A hyphen and a space can be the sign of a list; the minus of mathematics cannot.
-  if (SPACE_SIGN.test(left)) {
-    if (before.char === '−' && signBefore(sent, start)) return REFUSED;
-    if (CURRENCY.test(before.char) && signBefore(sent, before.start)) return REFUSED;
-  }
+  if (NUMBER_SEPARATOR.test(left) && isDigit(seenBefore(sent, start).char)) return REFUSED;
+  if (signedAt(sent, from)) return REFUSED;
   if (left === '(') return BRACKET;
+  const amount = amountStart(sent, from);
+  if (amount !== from) {
+    if (signedAt(sent, amount)) return REFUSED;
+    if (seenBefore(sent, amount).char === '(') return AMOUNT_BRACKET;
+  }
   return groupsBefore(line, from).count > 0 ? IN_GROUP : WHOLE;
 }
 
@@ -391,6 +441,8 @@ function judgeClosing(line: Prepared, to: number): number {
   const { char: closing, end } = seenBefore(sent, to);
   if (inWord(closing, seenAfter(sent, to).char)) return REFUSED;
   if (!isDigit(closing)) return WHOLE;
+  // A digit that is struck through is not the digit.
+  if (isMark(seenAfter(sent, to).char)) return REFUSED;
   const right = bearerAfter(sent, to);
   if (isDigit(right.char) || FRACTION.test(right.char)) return REFUSED;
   if (NUMBER_SEPARATOR.test(right.char) && isDigit(seenAfter(sent, right.end).char)) return REFUSED;
@@ -457,14 +509,18 @@ function groupsOutside(first: Edge, last: Edge, others: Others): Span[] | null {
   if (opening === REFUSED) return null;
   const closing = closingAt(last.line, last.position);
   if (closing === REFUSED) return null;
-  // Brackets around exactly a number with decimals are a minus.
-  if (opening === BRACKET && closing === BRACKET && first.at === last.at) {
+  // Brackets around exactly a number with decimals, or exactly an amount, are a minus.
+  if (
+    (opening === BRACKET || opening === AMOUNT_BRACKET) &&
+    closing === BRACKET &&
+    first.at === last.at
+  ) {
     const { sent } = first.line;
     const inside = sent.slice(
       seenAfter(sent, first.position).start,
       seenBefore(sent, last.position).end,
     );
-    return WITH_DECIMALS.test(inside) ? null : [];
+    return (opening === BRACKET ? WITH_DECIMALS : ONLY_AMOUNT).test(inside) ? null : [];
   }
   if (opening !== IN_GROUP && closing !== IN_GROUP) return [];
 
@@ -1090,6 +1146,7 @@ export function checkPiece(input: {
   const used = new Set<number>();
   const places = new Map<ExtractTable, Set<string>>();
   const started: { word: string; table: ExtractTable }[] = [];
+  const added: { table: ExtractTable; name: string; byModel: boolean }[] = [];
   let highest = tables.reduce((n, t) => Math.max(n, Number(/^t(\d+)$/.exec(t.id)?.[1] ?? 0)), 0);
 
   for (const answered of parsed.data.tables) {
@@ -1175,7 +1232,7 @@ export function checkPiece(input: {
         highest += 1;
         target.id = `t${highest}`;
       }
-      if (column.byModel) count(notices, 'column_named_by_ai');
+      added.push({ table: target, name: column.name, byModel: column.byModel });
       return column.name;
     });
 
@@ -1209,6 +1266,15 @@ export function checkPiece(input: {
   const rows = withoutParts(given);
   for (const [at, row] of rows.entries()) row.id = `${piece.id}.${at + 1}`;
   count(notices, 'row_shape', given.length - rows.length);
+  // A new column that only dropped rows filled is none.
+  const filledNow = new Set(
+    rows.flatMap((row) => Object.keys(row.cells).map((name) => `${row.table} ${name}`)),
+  );
+  for (const { table, name, byModel } of added) {
+    if (!filledNow.has(`${table.id} ${name}`)) {
+      table.columns = table.columns.filter((column) => column !== name);
+    } else if (byModel) count(notices, 'column_named_by_ai');
+  }
 
   const unused = shown
     .filter((line) => line.own && line.text.trim() !== '' && !used.has(line.line))

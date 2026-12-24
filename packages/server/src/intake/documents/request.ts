@@ -3,6 +3,7 @@
 // block and the names of the tables in one `<tables>` block, and neither can close or open a tag
 // (`neutral` of knowledge/model.ts) or start a line of its own. Page numbers are never sent.
 import { neutral } from '../../knowledge/model.ts';
+import { comparable } from './names.ts';
 import { linesOf } from './pieces.ts';
 import {
   type DocLine,
@@ -94,9 +95,6 @@ export function buildOpeningRequest(input: {
     shown,
   };
 }
-
-const comparable = (text: string): string =>
-  neutral(text).replace(/\s+/g, ' ').trim().normalize('NFC').toLowerCase();
 
 const fitsContext = (line: DocLine): boolean => line.text.length <= LIMITS.contextLineChars;
 
