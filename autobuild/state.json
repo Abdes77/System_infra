@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "0cf939ce4752dff54ef3fb8d53182c1c718bc203",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T22:39:46Z",
     "idle": 1
   },
@@ -87,9 +87,9 @@
     "TUI01S08",
     "TUI01S09"
   ],
-  "watchdog": "trig_01Bra5eptAkJr6YG8mwxmurH",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T19:33:20Z",
-  "taken_over_at": "2026-12-24T21:20:31Z",
+  "taken_over_at": "2026-12-24T22:40:44Z",
   "reason": "between S05 and S06: the Settings repair, KINB9, step S05b",
   "hold_at": "2026-12-24T22:39:58Z"
 }
