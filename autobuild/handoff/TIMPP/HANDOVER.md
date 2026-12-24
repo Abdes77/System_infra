@@ -6,8 +6,8 @@ Branch `claude/final-build-timpp`. Written 24 December 2026, 08:30 UTC, in the c
 
 - All 17 steps are built, independently reviewed, passed by their gates and pushed. No agent is issued.
 - The run is archived: `autobuild/archive/TIMPP/` (plan, state, spec, steps, reports). `ab.mjs` has nothing left to do for this track.
-- Pull request 205, in the lane after 206 (the formula editor).
-- Merged: `main` 2377b2b6f, which holds TIMPA whole (before it 42dad6d6b, 640ee88df, cc4631227, 6eb2b25d1, 6c663980e). Against `main` the branch adds only this track's own files and sections.
+- Pull request 205, at the head of the lane; GitHub's jobs on the pushed head are the gate, chain D merges.
+- Merged: `main` 1a4435b2d (before it 2377b2b6f, which holds TIMPA whole, 42dad6d6b, 640ee88df, cc4631227, 6eb2b25d1, 6c663980e). Against `main` the branch adds only this track's own files and sections.
 - Runs on the tree with 640ee88df: `pnpm verify` exit 1 after 2,643 s by one test of `main` (`packages/server-admin/test/plans/billing-policies.test.ts`, known in `autobuild/FINDINGS.md`: a file beside it made a plan between its two readings; alone 3 of 3 green), 85,307 passed; `pnpm test:e2e` 191 passed, 2,121 s; K1 `--gate` 0 leaks; K2 100 %; KIMP1a 100 %; K6 60.4 ms and 318.84 kB; both `--reviewed` and `report.mjs` exit 0.
 
 ## What comes next, in order
