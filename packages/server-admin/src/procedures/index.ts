@@ -30,6 +30,12 @@ import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import { tenantsExport } from './export.ts';
 import {
+  finderCatalogueActivate,
+  finderCatalogueList,
+  finderChangesList,
+  finderChangesUndo,
+} from './finder.ts';
+import {
   alertsAcknowledge,
   alertsList,
   fleetHealth,
@@ -237,6 +243,10 @@ export const implemented: Tree = {
     get: changeSetsGet,
     preview: changeSetsPreview,
     apply: changeSetsApply,
+  },
+  finder: {
+    catalogue: { list: finderCatalogueList, activate: finderCatalogueActivate },
+    changes: { list: finderChangesList, undo: finderChangesUndo },
   },
 };
 

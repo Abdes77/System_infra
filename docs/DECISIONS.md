@@ -6394,3 +6394,7 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - TLFCS14: a number is nine digits after white space is removed; with dots or a dash it counts as malformed, and the name decides.
 - TLFCS14: two hits of one name are null even when one of them is deleted, and a unit of a search that cannot be read makes the whole answer null.
 - TLFCS14: the unit answered to a number must carry that number, else null.
+- TLFCS15: `catalogue.activate` for the release in use answers `previous` = the release itself, notes no change and leaves an audit row, as every successful call does. Rejected: looking up what was in use before it; it would name a switch this call did not make.
+- TLFCS15: a release that has not the form of a release name is `VALIDATION` `invalid_release`, before the database is asked; one of the right form that is not there is `NOT_FOUND`. `changes.list` refuses a `kind` the table cannot hold (`invalid_kind`); one that is only unknown gives an empty list.
+- TLFCS15: `catalogue.list` goes by `state`: `activatedAt` is null for `importing` and `ready`, although a release that was cleaned and imported anew keeps the time of its earlier use in the table. A figure of a country that the import did not note is null, not 0, and `places` is null while nobody has counted.
+- TLFCS15: a reason is trimmed and then counted in characters as `char_length` counts them; the codes are `required`, `too_short`, `too_long`.

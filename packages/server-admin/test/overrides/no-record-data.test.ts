@@ -301,6 +301,12 @@ describe('no record data in a staff answer', () => {
       'changeSets.get': { changeSetId: newId() },
       'changeSets.preview': { changeSetId: newId(), templateIds: [newId()] },
       'changeSets.apply': { changeSetId: newId(), templateIds: [newId()] },
+      // Lead finding: public data and changes of the platform; both writes are refused (no release
+      // of that day, no change of that id), so the catalogue every file shares stays as it is.
+      'finder.catalogue.list': {},
+      'finder.catalogue.activate': { release: '2000-01-01.0', reason: 'sentinel test' },
+      'finder.changes.list': {},
+      'finder.changes.undo': { id: newId(), reason: 'sentinel test' },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
@@ -403,6 +409,12 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
+    for (const name of ['finder.catalogue.activate', 'finder.changes.undo']) {
+      expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    }
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['finder.catalogue.list', 'finder.changes.list']),
+    );
 
     // The export is the one answer with record data: the archive holds the sentinel.
     const exported = await staff.fetch(

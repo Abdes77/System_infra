@@ -115,6 +115,13 @@ export {
   upgradePlanResultSchema,
   usageDaySchema,
 } from './contract.ts';
+export {
+  type FinderCatalogueRelease,
+  type FinderChangeEntry,
+  finderCatalogueCountrySchema,
+  finderCatalogueReleaseSchema,
+  finderChangeSchema,
+} from './finder.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
 export {
