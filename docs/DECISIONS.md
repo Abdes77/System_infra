@@ -10454,3 +10454,5 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TUI19S09: the start sends both boxes also when they are not ticked (`false`, what the server does without them), and shows under the typed subdomain whose access the preview says would change; a run past its check that found more than one refusal lists the others below the first.
 - TUI19S09: in the report of a restore the counters of issued numbers (`kind: 'counter'`) have their own sentences: the larger number stays and none is taken away, and a counter that only today has is no change.
 - TUI19S09: a page that no longer reads a run by itself (waiting for the operator, or refused while restoring is allowed after all) offers "Read again".
+- TUI19S09 review: of a restore whose operator's command failed too, both the exchange and the wait for the operator show as stopped, because the exchange was tried and undone and nothing of it is done.
+- TUI19S09 review: "It is too late: the data is being exchanged" turns into "this run can no longer be cancelled" once the exchange is over, so that a finished restore never says that it is still under way.

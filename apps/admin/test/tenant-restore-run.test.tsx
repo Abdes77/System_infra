@@ -277,6 +277,15 @@ describe('phasesOfRestore', () => {
     // Once the operator's command has done it, the phase stays.
     const resumed = run({ state: 'auth', report: spent(...BEFORE, 'swapping', 'needs_command') });
     expect(line(resumed)).toContain('swapping:done needs_command:done auth:current');
+    // The operator's command failed too: the exchange was never done.
+    const failed = run({
+      state: 'failed',
+      errorCode: 'internal',
+      report: spent(...BEFORE, 'swapping', 'needs_command'),
+    });
+    expect(line(failed)).toContain(
+      'staging:done swapping:stopped needs_command:stopped auth:skipped',
+    );
   });
 
   it.each([
@@ -814,6 +823,20 @@ describe('restoring switched off while the run is watched', () => {
     expect(staff.count('tenantRestore.get')).toBe(reads + 1);
   });
 
+  it('does not ask an open question again by itself once it can be read', async () => {
+    slowly();
+    const { staff } = await open(answersOf(run({ state: 'staging' })));
+    await click(button(document.body, tx('restoreRun.cancel.open')));
+    staff.answers['tenantRestore.get'] = featureOff();
+    await later(3_000);
+    await until(() => expect(document.querySelector('[data-slot="run-off"]')).not.toBeNull());
+    await until(() => expect(dialogs()).toBe(0));
+    staff.answers['tenantRestore.get'] = run({ state: 'staging' });
+    await click(button(document.body, tx('restoreRun.readAgain')));
+    await until(() => expect(offered('restoreRun.cancel.open')).toBe(1));
+    expect(dialogs()).toBe(0);
+  });
+
   it('can be read again when the customer is allowed after all', async () => {
     slowly();
     const { staff } = await open(answersOf(run({ state: 'staging' })));
@@ -885,6 +908,24 @@ describe('the cancel', () => {
     expect(text()).not.toContain(tx('restore.run.code', { code: 'cancelled' }));
   });
 
+  it('is not overwritten by a read that began before it', async () => {
+    slowly();
+    const older = gate();
+    const newer = gate();
+    const { staff } = await open(answersOf(run()));
+    await askCancel();
+    staff.answers['tenantRestore.get'] = after(older, run());
+    await later(3_000);
+    staff.answers['tenantRestore.get'] = after(newer, run({ state: 'cancelled' }));
+    staff.answers['tenantRestore.cancel'] = { state: 'cancelled' };
+    await click(cancelButton());
+    await until(() => expect(status()).toBe(tx('restoreRun.status.cancelled')));
+    await older.open();
+    expect(status()).toBe(tx('restoreRun.status.cancelled'));
+    await newer.open();
+    expect(status()).toBe(tx('restoreRun.status.cancelled'));
+  });
+
   it('shows another state when the server answers one', async () => {
     const { staff } = await open(answersOf(run()));
     staff.answers['tenantRestore.cancel'] = { state: 'staging' };
@@ -912,6 +953,21 @@ describe('the cancel', () => {
     await until(() => expect(dialogs()).toBe(0));
     expect(offered('restoreRun.cancel.open')).toBe(0);
     expect(focused()).not.toBe(document.body);
+  });
+
+  it('no longer says that the data is being exchanged once it is', async () => {
+    slowly();
+    const { staff } = await open(answersOf(run({ state: 'staging' })));
+    staff.answers['tenantRestore.cancel'] = invalid('runId', 'not_cancellable');
+    await askCancel();
+    staff.answers['tenantRestore.get'] = run({ state: 'swapping' });
+    await click(cancelButton());
+    const refused = () => one('[data-slot="cancel-refused"]');
+    await until(() => expect(refused()).toBe(tx('restoreRun.cancel.exchanging')));
+    staff.answers['tenantRestore.get'] = run({ state: 'done' });
+    await later(3_000);
+    await until(() => expect(status()).toBe(tx('restoreRun.status.done')));
+    expect(refused()).toBe(tx('restoreRun.cancel.tooLate'));
   });
 
   it('without an answer keeps the question, unless the run has ended', async () => {
@@ -1067,6 +1123,21 @@ describe('the undo point', () => {
     expect(staff.inputs('tenantRestore.preview')).toEqual([
       { tenantId: T1, at: UNDO, reason: 'Undo it' },
     ]);
+  });
+
+  it('takes away what was refused about the moment before', async () => {
+    const { staff } = await open(answersOf(finished()));
+    staff.answers['tenantRestore.preview'] = invalid('at', 'at_too_old');
+    await type(document.getElementById('restore-at-date') as HTMLInputElement, '2020-01-01');
+    await type(document.getElementById('restore-at-time') as HTMLInputElement, '10:00');
+    await type(field(document.body, tx('restore.form.reason')), 'Undo it');
+    await click(button(document.body, tx('restore.form.show')));
+    await click(button(dialog(), tx('restore.form.show')));
+    await until(() => expect(one('#restore-at-error')).toBe(tx('restore.issue.at_too_old')));
+    await until(() => expect(dialogs()).toBe(0));
+    await click(button(document.body, tx('restoreRun.undo.fill')));
+    expect(at('time')).toBe('10:04:36');
+    await until(() => expect(one('#restore-at-error')).toBeNull());
   });
 
   it('keeps a filled moment of the second doubled hour, and what is typed counts after it', async () => {

@@ -65,7 +65,7 @@ export function RestoreRun(props: RestoreRunProps) {
   const client = useQueryClient();
   const mayRestore = useMay('tenants.restore');
   const [asking, setAsking] = useState<'cancel' | 'start' | null>(null);
-  const [refused, setRefused] = useState('');
+  const [refused, setRefused] = useState<'exchanging' | 'tooLate' | null>(null);
   const [openRun, setOpenRun] = useState<string>();
   const key = ['restore', 'run', runId];
   /** The customer is read again: the tab then says that restoring is switched off. */
@@ -94,7 +94,7 @@ export function RestoreRun(props: RestoreRunProps) {
       const { data: now, isError } = await query.refetch();
       if (issuesOf(error).some((issue) => issue.code === 'not_cancellable')) {
         const late = !isError && now && !now.dryRun && EXCHANGING.has(now.state);
-        setRefused(t(`restoreRun.cancel.${late ? 'exchanging' : 'tooLate'}`));
+        setRefused(late ? 'exchanging' : 'tooLate');
         setAsking(null);
       } else if (!isError && now && !CANCELLABLE.has(now.state)) {
         setAsking(null);
@@ -169,6 +169,10 @@ export function RestoreRun(props: RestoreRunProps) {
   useEffect(() => {
     if (readOff) void client.invalidateQueries({ queryKey: ['tenants', 'overrides', tenantId] });
   }, [readOff, tenantId, client]);
+  // A question that went away with it does not come back by itself when restoring is allowed again.
+  useEffect(() => {
+    if (off) setAsking(null);
+  }, [off]);
   // From here on the tab knows; when restoring is allowed again, the run is read again.
   const forget = cancel.reset;
   useEffect(() => {
@@ -226,10 +230,10 @@ export function RestoreRun(props: RestoreRunProps) {
                 open: asking === 'cancel',
                 busy: cancel.isPending,
                 problem: problemOf(cancel.error),
-                refused,
+                refused: refused === null ? '' : t(`restoreRun.cancel.${tooLate(data.state)}`),
                 onOpen: () => {
                   cancel.reset();
-                  setRefused('');
+                  setRefused(null);
                   setAsking('cancel');
                 },
                 onClose: () => setAsking(null),
@@ -266,6 +270,11 @@ export function RestoreRun(props: RestoreRunProps) {
       </PageState>
     </section>
   );
+
+  /** The exchange that was under way ends while its sentence stands. */
+  function tooLate(now: RestoreRunDetail['state']) {
+    return refused === 'exchanging' && EXCHANGING.has(now) ? 'exchanging' : 'tooLate';
+  }
 
   function problemOf(error: unknown): string | undefined {
     if (error === null) return undefined;

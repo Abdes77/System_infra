@@ -78,7 +78,9 @@ function PreviewForm({
     setFilled({ date: day, time: clock, instant: new Date(fill.at) });
     dateField.current?.focus();
     onFilled();
-  }, [fill, zone, onFilled]);
+    // As if it was typed: what was refused before was another moment.
+    onEdit();
+  }, [fill, zone, onFilled, onEdit]);
 
   const moment: TypedMoment =
     filled !== null && filled.date === date && filled.time === time

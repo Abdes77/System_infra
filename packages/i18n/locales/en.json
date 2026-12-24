@@ -3339,7 +3339,6 @@
         "moment": "Moment: {{local}} ({{zone}}), {{utc}} UTC",
         "reason": "Reason: {{reason}}",
         "code": "The restore stopped with the code {{code}}.",
-        "nothingChanged": "This was a preview: nothing was changed.",
         "state": {
           "requested": "Waiting to begin",
           "snapshot": "Making the copy of that moment",

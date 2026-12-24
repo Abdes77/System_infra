@@ -65,26 +65,24 @@ function phases(run: RestoreRunDetail, t: T): Phase[] {
     ...(detail === undefined ? {} : { detail }),
   });
 
+  // The exchange was tried and undone: it has a duration and lies behind, and is not done.
+  const undone = phase('swapping', 'stopped', t('restoreRun.tooLarge'));
+
   if (run.state === 'failed' || run.state === 'cancelled') {
     const last = keys.findLastIndex((key) => spent[key] !== undefined);
     // Without durations nobody can tell how far it got.
     if (last < 0) return [];
-    return keys.map((key, i) =>
-      i < last
-        ? phase(key, 'done')
-        : i === last
-          ? phase(key, 'stopped')
-          : phase(key, 'skipped', t('restoreRun.notReached')),
-    );
+    return keys.map((key, i) => {
+      if (i > last) return phase(key, 'skipped', t('restoreRun.notReached'));
+      if (key === 'swapping' && keys[last] === 'needs_command') return undone;
+      return phase(key, i < last ? 'done' : 'stopped');
+    });
   }
 
   const here = keys.indexOf(run.state);
   return keys.map((key, i) => {
     if (i === here) return phase(key, run.state === 'done' ? 'done' : 'current');
-    // The exchange was tried and undone: it has a duration and lies behind, and is not done.
-    if (key === 'swapping' && run.state === 'needs_command') {
-      return phase(key, 'stopped', t('restoreRun.tooLarge'));
-    }
+    if (key === 'swapping' && run.state === 'needs_command') return undone;
     return phase(key, i < here || spent[key] !== undefined ? 'done' : 'waiting');
   });
 }
