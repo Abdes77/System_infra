@@ -166,17 +166,30 @@ export function varsOf(signal: Signal, level: Level): Record<string, VarType> {
 const MAX_CONDITION_NODES = 20;
 const SAMPLE = { text: 'x', number: 1, boolean: true } as const;
 
-function nodesOf(node: ExprNode): { count: number; operands: Operand[] } {
+/** How many nodes a condition has, and the operands of each comparison; an empty list compares nothing. */
+function nodesOf(node: ExprNode): { count: number; compared: Operand[][] } {
   if ('left' in node) {
     const right = Array.isArray(node.right) ? node.right : [node.right];
-    return { count: 1, operands: [node.left, ...right] };
+    return { count: 1, compared: [[node.left, ...right]] };
   }
-  if (node.op === 'empty') return { count: 1, operands: [node.arg] };
+  if (node.op === 'empty') return { count: 1, compared: [[node.arg]] };
   const inner = ('args' in node ? node.args : [node.arg]).map(nodesOf);
+  if (inner.length === 0) return { count: 1, compared: [[]] };
   return {
     count: inner.reduce((sum, n) => sum + n.count, 1),
-    operands: inner.flatMap((n) => n.operands),
+    compared: inner.flatMap((n) => n.compared),
   };
+}
+
+/**
+ * The type of an operand; null for a field and for a name the signal does not give. An amount of money
+ * is `object`, which no name has.
+ */
+function typeOfOperand(operand: Operand, names: Record<string, VarType>): string | null {
+  if ('value' in operand) return typeof operand.value === 'string' ? 'text' : typeof operand.value;
+  if (!('var' in operand) || !operand.var.startsWith('vars.')) return null;
+  const name = operand.var.slice('vars.'.length);
+  return Object.hasOwn(names, name) ? (names[name] ?? null) : null;
 }
 
 /** The condition as a new object, or null when it may not be stored. */
@@ -185,12 +198,14 @@ function conditionOf(value: unknown, names: Record<string, VarType>): Filter | n
     const when = parseExpr(value);
     // A member the parser read past (`__proto__`, one of a prototype) makes the two texts differ.
     if (canonicalJson(when) !== canonicalJson(value)) return null;
-    const { count, operands } = nodesOf(when.root);
+    const { count, compared } = nodesOf(when.root);
     if (count > MAX_CONDITION_NODES) return null;
-    for (const operand of operands) {
-      if ('value' in operand) continue;
-      if (!('var' in operand) || !operand.var.startsWith('vars.')) return null;
-      if (!Object.hasOwn(names, operand.var.slice('vars.'.length))) return null;
+    for (const operands of compared) {
+      const types = operands.map((operand) => typeOfOperand(operand, names));
+      // Two types side by side do not throw: `evaluate` reads the name as missing. That part then holds
+      // never or always, as one that reads no name does (`wasteful` eq "true" is a brake that is off).
+      if (types.includes(null) || new Set(types).size > 1) return null;
+      if (!operands.some((operand) => 'var' in operand)) return null;
     }
     const vars = Object.fromEntries(
       Object.entries(names).map(([name, type]) => [name, SAMPLE[type]]),

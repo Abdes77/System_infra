@@ -203,6 +203,46 @@ describe('the check', () => {
     expect(answer.problems).toEqual([problem('when', 'when')]);
   });
 
+  it('refuses a part of a condition that would hold never or always', () => {
+    const v = (name: string) => ({ var: `vars.${name}` });
+    const wrong: [PolicyKey, Bag][] = [
+      // The brake is on, and off: this never holds.
+      ['stop_waste', { op: 'eq', left: v('wasteful'), right: { value: 'true' } }],
+      // This always holds: whatever is not wasteful is paused too.
+      ['stop_waste', { op: 'ne', left: v('wasteful'), right: { value: 1 } }],
+      ['stop_waste', { op: 'ne', left: { value: 'x' }, right: v('leads') }],
+      ['stop_waste', { op: 'eq', left: v('wasteful'), right: v('probability') }],
+      ['stop_waste', { op: 'gt', left: v('state'), right: { value: 1 } }],
+      ['block_wasteful_terms', { op: 'eq', left: v('leads'), right: { value: '0' } }],
+      ['keep_course', { op: 'ne', left: v('state'), right: { value: 5 } }],
+      [
+        'move_budget',
+        { op: 'ne', left: v('campaigns'), right: { value: { amount: 1, currency: 'USD' } } },
+      ],
+      ['notify_anomaly', { op: 'in', left: v('state'), right: [{ value: 'high' }, v('score')] }],
+      ['notify_anomaly', { op: 'not', arg: { op: 'eq', left: v('score'), right: v('metric') } }],
+      // Nothing is asked of the finding: an emptied list, two constants.
+      ['stop_waste', { op: 'or', args: [] }],
+      ['stop_waste', { op: 'and', args: [] }],
+      ['stop_waste', { op: 'not', arg: { op: 'and', args: [] } }],
+      ['move_budget', { op: 'eq', left: { value: 1 }, right: { value: 1 } }],
+      ['move_budget', { op: 'empty', arg: { value: 1 } }],
+    ];
+    for (const [key, root] of wrong) {
+      const when = { v: 1, root };
+      expect(checkRule(key, changed(key, { when }), no), JSON.stringify(root)).toEqual({
+        rule: null,
+        problems: [problem('when', 'when')],
+      });
+      const set = set1();
+      set.rules[key].rule = changed(key, { when });
+      expect(checkRuleSet(set, no)).toEqual({
+        set: null,
+        problems: [problem('when', `rules.${key}.rule.when`)],
+      });
+    }
+  });
+
   it('never throws: an unknown key, no input of its kind, a member that throws', () => {
     expect(checkRule('raise' as PolicyKey, rule1('stop_waste'), no).problems).toEqual([
       problem('key'),
