@@ -1,0 +1,52 @@
+# T15IS06, posting an invoice: hand-back of the side agent (24 December 2026)
+
+- Patch `t15i-side-T15IS06.patch`, lines `side-T15IS06.lines` (three `- CONTRACT` lines). **Apply after the patch of T15IS08.** Its tests need `t15i-side-T15IS01b-number.patch` too (the template's `autoNumber` with `at: 'post'`); that one is not inside this patch.
+- Base: rehearsal of merge 2b with T15D at 84c4da573. The reviewed 20fa276b6 differs from it only under `autobuild/`, so it is not merged by itself. The stand-in for T15DS09 is gone: every result below is on the real `takePostingNumber` and `forCaller`, and nothing stayed untested because of it.
+
+## OPEN CONDITION
+
+A service to a consumer in another member state by a seller with OSS is accepted only on the head of the tax repair. The test of this step posts goods there. `calculate.test.ts` no longer expects the wrong rate (T15IS04, goods now); the `oss` rows of `tax-engine.test.ts` are T15IS05's and unchanged.
+
+## OPEN: 1,000 lines do not fit
+
+An API transaction ends after 5 s. Whole call on the shared machine, load about 5, limit off: 200 lines 1.6 and 4.4 s, 400 4.2 s, 600 6.5 s, 1,000 8.5, 11.5 and 12.8 s. With the limit on, 200 pass and 1,000 end in `TRANSACTION_TIMEOUT`; the invoice stays a draft. About 95 % of the time lies before the number is taken: the write per line. The limit, the 1,000 lines and the record store are as they were.
+
+A batch form of `writeSystemColumns` (T15D) would have to: take many rows of one type and one document with their own values each; lock the document and all rows once, in the order of the ids; ask the same of each row (live, a draft's line, `fillEmpty` only where empty, no parent change, the expected version); compute the stored formulas per row; write all of them in one `update ... from` with `version + 1` and all history rows in one insert; translate refusals as now; answer the rows in the order given, unchanged ones with their old version. `post.ts` and `recalc.ts` would each change one loop.
+
+## What T15D and its reviewer ask
+
+1. `assertPeriodOpen` first: "asks for the period before it takes a number".
+2. One number, written with `posted` in one call: "takes one number, written with `posted` in one version".
+3. A tenant that took `autoNumber` away: `no_number_at_posting` at the number field, before the claim: "is refused in words when the tenant took the numbering away, also where it is hidden".
+4. Several documents in one change: does not arise, a change posts one. T15IS09 and later callers must keep it so.
+
+## Results on the final tree (both patches)
+
+- lint, typecheck, check (`frozen` among them): exit 0.
+- `packages/server/test/{invoicing,finance}`, `packages/api-contract/`, `isolation/jobs.test.ts`, `billing-stage/matrix.test.ts`: all passed, `finance/hardening.test.ts` too; `test:contract packages/permissions/test/contract`: 831 passed.
+- `isolation/procedures.test.ts`: passed, the new procedure included.
+- The whole folder `packages/server/test/isolation` ran once, beside other work: 11 failures, one of them this step's own input (repaired), the rest time limits and what follows from them in `hosting`, `offline`, the T10B case and the online steps. `hosting` and `offline` passed later alone, with the patches (34 s) and without them (31 s). The T10B case timed out again in a second loaded run and was not run alone; the online-steps case neither.
+- Some lint, typecheck and `frozen` calls ran once outside the lock script by mistake (one `tsc`, a few `biome` and `frozen.mjs`), between 04:20 and 05:00 UTC beside the main checkout's verify.
+
+## Tax point
+
+As in T15IS08: one place asks for the context (`sellerOf` in `load.ts`, `taxContextFor(..., taxPointOf(header, today))`), `inputFor` holds the locked header to the same day, `compute.ts` is the one place where a line reaches the engine. `post.ts` copies neither.
+
+## Races tested
+
+Two posters of one invoice; the first two postings of a company (8 rounds); 30 at once; one command ten times at once; a posting beside line saves (16 rounds) and beside the job (8 rounds); beside archiving, base currency and period lock, both orders each; a line, header, customer or company changed between reading and lock; a failure after the number was taken.
+
+## To look at
+
+- The three statements in `docs/contracts/permissions.md` about what is read and written as the system.
+- `tax-context.test.ts` (T15IS05b) now expects the check beside `valid` for a posting: exact values, nothing loosened. `isolation/world.ts` gives the shared role the action `post`.
+- Four new tests with many postings have an explicit limit of 60 s.
+- The brief's case of a customer field of type `user` is not tested: a field's type cannot be changed (`type_changed`).
+- Products are not compared again under the lock; the brief names line, header and customer.
+- A refusal after a VIES question leaves that question's audit row and event (`finance.vat.asked`, `finance.vat.checked`); it is written before the change and counts for the day's cap. The tests leave these two out of "nothing stays".
+- The row in `autobuild/FABLE_OWED.md` leaves out the words "(done on ... at high)" of the brief: this agent writes no model names.
+- The new refusals (`no_number_at_posting`, `hidden_field`, `not_needed`, `no_rate`, `archived_entity`, `out_of_range`) : I added no catalog text.
+- Not run: K1 (the brief asks for it), K2, K4, K6, the full verify.
+
+## 24 December 2026, 08:45 UTC: patch made again
+On cef9c4545 in the order 01b, 01b-number, 14, 05c, 04, 08, 06 (the older one: `.patch.old`). No conflict, `tax-context.test.ts` with 05c included. One repair: `t15i-checks.mjs balance` refused `post.test.ts`, which called the procedure past the helper; it now goes through `postByCall` of `support.ts`, which checks the balance too. Typecheck, lint, frozen and balance exit 0; `packages/server/test/invoicing` 287 passed.

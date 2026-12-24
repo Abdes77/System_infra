@@ -50,3 +50,7 @@ Through the API, admin and sales can each create a draft invoice and a line with
 - T15IS06, 08, 09: store the text of `exemptionTextOf` (`packLanguage` comes with the loader's answer).
 - The exchange rate (`toDecimalString(Number(rate), 12)`) is not read in this step.
 - Patch against the main checkout of 9c603a908: `git apply --check` refuses `docs/ARCHITECTURE.md` (line 2445) and `billing-stage/matrix.test.ts` (line 150); both are one-line additions to place by hand. The rest was not refused.
+
+## 24 December 2026, 08:35 UTC: patch written again
+`t15i-side-T15IS04.patch` (the one before is `t15i-side-T15IS04.patch.old`). One test changed: "a consumer in the EU ..." in `calculate.test.ts` now has lines of goods (`supply: 'goods'`), at home with OSS to Germany and in the three Finland cases; the expected rates are the same. A service there got the buyer country's rate, which the tax repair will change. Made on origin/claude/final-build-t15i at cef9c4545 with 01b, 01b-number, 14 and 05c before it.
+Checked at 08:44 UTC with 05c, 08 and 06 on it: typecheck, lint and frozen exit 0, `packages/server/test/invoicing` 287 passed.

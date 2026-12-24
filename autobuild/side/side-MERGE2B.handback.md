@@ -78,3 +78,13 @@ Not run: full `pnpm verify`, K1, K2, K4, K6, browser suites.
 - No texts exist for `document_posted`, `document_parent`, `number_taken`, `period_locked`, `system_column`.
 - The dry run of the CSV import does not know system fields, so it may promise a value the store then drops.
 - Find fields by their column (`fieldOfColumn`): a tenant may map a column with a field of its own.
+
+## 24 December 2026: tried again with T15DS08
+
+- `repeat.sh ccdf08c2b` ran unchanged in a separate clone of origin/claude/final-build-t15i at 294209ea1 with the patch and lines of T15IS02b committed first. `repeat.sh` and `resolve.py` needed no repair, so there is no older copy of them. No conflict marker was left. The clone is removed; no test ran in it.
+- `procedures-test.patch` still applies. `periods-areas.patch` no longer applies and is not needed: T15DS08 made the list the function `periodAreas()`.
+- `contract:record` prints one line, `docs/contracts/tenancy.md`, sha256 `b14bc0117df524b12577b9d70312f79cf21bd0140bb1e1ec69d4fc041d9f7fc2`, with `merge of: 131bb976d307b95bad8938056d829394ee16f5789cedd726e46b516b116ec054, f2178b628961b4b6a47b221388646a346df160e147819af341a9140736dc3af6`. With that line `frozen.mjs` is ok (53 files).
+- After it the patches T15IS01b, T15IS14 and T15IS04 apply in this order with `git apply --3way`, without a conflict.
+- The reviewed head add2dcb3b was merged only in the side worktree, not tried with `repeat.sh`. Over ccdf08c2b it changes `packages/records/src/store/documents.ts` (new refusals: a line of a deleted draft is `document_parent`, a system row stays with its document) and one test. No signature moved. Its only conflict besides `autobuild/state.json` was the end of `docs/DECISIONS.md`: both sides are kept, T15D's line first.
+- Checks in the side worktree (merge, review repairs, T15IS08 in progress): typecheck exit 0; `packages/db` 3,697 passed, 2 failed (`migrate/identity.test.ts`, which writes port 5432 as text; the side cluster is 5434); `packages/records` 3,475 passed, 1 time limit (`system-writes.test.ts`, "more rows than the limit"), under load. Lint failed at first on two files of T15IS08 being written and passed after their repair; check passed later, with T15DS09 and both patches on top. `packages/server/test/{invoicing,finance}` passes on the final tree, `finance/hardening.test.ts` included.
+- T15DS09 (84c4da573, code equal to the reviewed 20fa276b6) merged on top in the side worktree: conflicts only in `docs/DECISIONS.md` (both sides), `tools/contract-frozen.json` (`contract:record` writes it anew), `autobuild/state.json` and two briefs of T15D (left out). `repeat.sh` was not tried with it.

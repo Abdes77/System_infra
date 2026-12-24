@@ -1,0 +1,1662 @@
+diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
+index c67a2ca51..1ed08f8f8 100644
+--- a/docs/contracts/permissions.md
++++ b/docs/contracts/permissions.md
+@@ -86,8 +86,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+ 
+ ## 6. `systemPolicy()` and who may use it
+ 
+-- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
+-- **6.2** `system-importers.allow.json` holds exactly these nine entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader.
++- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/invoicing/recalc.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
++- **6.2** `system-importers.allow.json` holds exactly these ten entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T15IS08 the list also holds `packages/server/src/invoicing/recalc.ts`: the job `invoicing.recalc` reads a draft invoice, its lines, its customer and its products as the system and writes the draft's computed amounts, categories, rates and tax rows; nothing else it reads that way is stored or returned, and the stored values are fields with rules of their own.
+ 
+ ## 7. Role assignments and their cache (`@erp/permissions/server`)
+ 
+diff --git a/packages/permissions/test/contract/system-importers.allow.json b/packages/permissions/test/contract/system-importers.allow.json
+index 8e73fcd08..30adbc876 100644
+--- a/packages/permissions/test/contract/system-importers.allow.json
++++ b/packages/permissions/test/contract/system-importers.allow.json
+@@ -1,5 +1,6 @@
+ [
+   "packages/server/src/inbox/records.ts",
++  "packages/server/src/invoicing/recalc.ts",
+   "packages/server/src/provision.ts",
+   "packages/server/src/schedule/records.ts",
+   "packages/server/src/usage-sweep.ts",
+diff --git a/packages/permissions/test/contract/system-importers.test.ts b/packages/permissions/test/contract/system-importers.test.ts
+index 71cc0fe29..525e50615 100644
+--- a/packages/permissions/test/contract/system-importers.test.ts
++++ b/packages/permissions/test/contract/system-importers.test.ts
+@@ -53,9 +53,10 @@ const allowed = (file: string): boolean =>
+   );
+ 
+ describe('importers of @erp/records/system', () => {
+-  it('the allow-list holds exactly the nine entries of the contract (§6.1)', () => {
++  it('the allow-list holds exactly the ten entries of the contract (§6.1)', () => {
+     expect(allow).toEqual([
+       'packages/server/src/inbox/records.ts',
++      'packages/server/src/invoicing/recalc.ts',
+       'packages/server/src/provision.ts',
+       'packages/server/src/schedule/records.ts',
+       'packages/server/src/usage-sweep.ts',
+diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
+index 90d0ecee6..3c9a1e005 100644
+--- a/packages/server/src/invoicing/calculate.ts
++++ b/packages/server/src/invoicing/calculate.ts
+@@ -2,11 +2,11 @@
+ // what stands against posting it, for one caller. Everything is read through the caller's own
+ // store, nothing is written and VIES is never asked. Server only.
+ import { ForbiddenError } from '@erp/db';
+-import type { Expr, RecordRow, RecordTypeDef } from '@erp/records';
++import type { RecordRow } from '@erp/records';
+ import { effectivePolicy } from '@erp/records/model';
+-import { type TaxCategory, toDecimalString } from '@erp/tax';
++import type { TaxCategory } from '@erp/tax';
+ import type { VatDeps } from '../finance/vat.ts';
+-import { type ComputedInvoice, computeInvoice, inOrder, MAX_LINES, taxPointOf } from './compute.ts';
++import { type ComputedInvoice, computeInvoice, inOrder, taxPointOf } from './compute.ts';
+ import {
+   columns,
+   type InvoicingContext,
+@@ -15,6 +15,7 @@ import {
+ } from './context.ts';
+ import { InvoicingNotFound } from './errors.ts';
+ import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
++import { rateText, rowsOf } from './rows.ts';
+ import type { TaxRow } from './tax-engine.ts';
+ import { exemptionTextOf } from './terms.ts';
+ 
+@@ -25,9 +26,6 @@ export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | '
+   })[];
+ }
+ 
+-/** A page of `store.list`. */
+-const PAGE = 200;
+-
+ /**
+  * The columns the answer is made of, read or shown. A caller who may not see one of them gets no
+  * answer: a hidden figure is not computed anew, and a hidden value taken as empty would give
+@@ -89,40 +87,6 @@ function assertVisible(ctx: InvoicingContext, types: InvoicingTypes): void {
+   }
+ }
+ 
+-/** The rows of a line type of an invoice the caller may read; one more than allowed at most. */
+-async function rowsOf(
+-  { store }: InvoicingContext,
+-  type: RecordTypeDef,
+-  invoiceId: string,
+-): Promise<RecordRow[]> {
+-  const filter: Expr = {
+-    v: 1,
+-    root: {
+-      op: 'eq',
+-      left: { field: columns(type).invoice_id as string },
+-      right: { value: invoiceId },
+-    },
+-  };
+-  const rows: RecordRow[] = [];
+-  let cursor: string | null = null;
+-  do {
+-    const limit = Math.min(PAGE, MAX_LINES + 1 - rows.length);
+-    const page = await store.list({
+-      typeId: type.id,
+-      filter,
+-      limit,
+-      ...(cursor === null ? {} : { cursor }),
+-    });
+-    rows.push(...page.rows);
+-    cursor = page.nextCursor;
+-  } while (cursor !== null && rows.length <= MAX_LINES);
+-  return rows;
+-}
+-
+-/** A stored rate as the computation writes one: without trailing zeros. */
+-const rateText = (rate: number | null): string | null =>
+-  rate === null ? null : toDecimalString(rate, 4);
+-
+ /** The figures a posted document was posted with. */
+ function storedFigures(
+   types: InvoicingTypes,
+@@ -185,9 +149,9 @@ export async function calculateInvoice(
+   const [header] = await ctx.store.getMany(types.invoice.id, [id]);
+   if (header === undefined) throw new InvoicingNotFound();
+   assertVisible(ctx, types);
+-  const lines = await rowsOf(ctx, types.line, header.id);
++  const lines = await rowsOf(ctx.store, types.line, header.id);
+   if (cellsOf(types.invoice, header).text('status') !== 'draft') {
+-    return storedFigures(types, header, lines, await rowsOf(ctx, types.tax, header.id));
++    return storedFigures(types, header, lines, await rowsOf(ctx.store, types.tax, header.id));
+   }
+   const { input, packLanguage } = await loadInvoiceContext(
+     ctx,
+diff --git a/packages/server/src/invoicing/events.ts b/packages/server/src/invoicing/events.ts
+new file mode 100644
+index 000000000..e647e8a03
+--- /dev/null
++++ b/packages/server/src/invoicing/events.ts
+@@ -0,0 +1,40 @@
++// What a change of the system on an invoice says about the rows it wrote (design part 15, 4.6). The
++// system writes of `@erp/records/system` emit nothing and audit nothing: their caller does, in the
++// form of the store's own writes (`packages/records/src/store/write.ts`), or the stored rollups and
++// the workflows never hear of the rows, and `audit.list` cannot cut the values its reader may not
++// see. For the job, the posting, credits and payments. Pure.
++import { isDeepStrictEqual } from 'node:util';
++import type { JsonObject, OutboxEvent } from '@erp/db';
++import type { RecordRow } from '@erp/records';
++
++/** One `record.*` event for each row that differs between two readings of rows of one type. */
++export function rowEvents(
++  before: readonly RecordRow[],
++  after: readonly RecordRow[],
++): OutboxEvent[] {
++  const event = (action: string, { typeId, id }: RecordRow, version: number): OutboxEvent => ({
++    topic: `record.${action}`,
++    payload: { typeId, id, version },
++  });
++  const was = new Map(before.map((row) => [row.id, row]));
++  const is = new Set(after.map((row) => row.id));
++  return [
++    // A delete is a version of its own.
++    ...before.flatMap((row) => (is.has(row.id) ? [] : [event('deleted', row, row.version + 1)])),
++    ...after.flatMap((row) => {
++      const old = was.get(row.id);
++      if (old === undefined) return [event('created', row, row.version)];
++      return old.version === row.version ? [] : [event('updated', row, row.version)];
++    }),
++  ];
++}
++
++/** The detail of an audit row of the kind `record`: every changed field with both values. */
++export function recordDetail(before: RecordRow, after: RecordRow): JsonObject {
++  const changes: Record<string, unknown> = {};
++  for (const id of new Set([...Object.keys(before.values), ...Object.keys(after.values)])) {
++    const pair = [before.values[id] ?? null, after.values[id] ?? null];
++    if (!isDeepStrictEqual(pair[0], pair[1])) changes[id] = pair;
++  }
++  return { typeId: after.typeId, version: after.version, changes } as unknown as JsonObject;
++}
+diff --git a/packages/server/src/invoicing/jobs.ts b/packages/server/src/invoicing/jobs.ts
+new file mode 100644
+index 000000000..548c81e3f
+--- /dev/null
++++ b/packages/server/src/invoicing/jobs.ts
+@@ -0,0 +1,20 @@
++// The jobs of invoicing (docs/design/part-15.md 4.6). Listed in `registerServerJobs()`
++// (`../jobs/index.ts`); a second call changes nothing.
++import { defineJob, type JobDef, jobByName, onEvent } from '@erp/jobs';
++import { INVOICING_RECALC_JOB, type RecalcOptions, recalcInvoices } from './recalc.ts';
++
++export { INVOICING_RECALC_JOB };
++
++/** `invoicing.recalc` on every `record.*` event; its own continuation starts it too. */
++export function registerInvoicingJobs(options: RecalcOptions = {}): JobDef {
++  const known = jobByName(INVOICING_RECALC_JOB);
++  if (known) return known;
++  const job = defineJob({
++    name: INVOICING_RECALC_JOB,
++    queue: 'interactive',
++    feature: 'invoicing.core',
++    handler: (ctx) => recalcInvoices(ctx, options),
++  });
++  onEvent('record.*', job);
++  return job;
++}
+diff --git a/packages/server/src/invoicing/load.ts b/packages/server/src/invoicing/load.ts
+index acb61dd53..6b9efedf1 100644
+--- a/packages/server/src/invoicing/load.ts
++++ b/packages/server/src/invoicing/load.ts
+@@ -4,6 +4,7 @@
+ // beside them: the tax rules of the entity, the customer and the products (as `reader`), and the
+ // check of the buyer's VAT number. It takes connections of its own, and with `posting` it may wait
+ // for VIES: call it before a `commitChange`, never inside one. Server only.
++import { isDeepStrictEqual } from 'node:util';
+ import { ValidationError } from '@erp/db';
+ import { localDay } from '@erp/money';
+ import {
+@@ -59,6 +60,12 @@ export interface LoadedInvoice {
+    * would only call it `vat_number_unchecked`, so a posting refuses with this one itself.
+    */
+   vatIssue?: BuyerVatAnswer['issue'];
++  /**
++   * The input for rows of the same document read again, from what is loaded: pure, so it may run
++   * inside a change. Null when they need something that was not loaded: another entity, customer,
++   * product or tax point, another buyer, or an answer about the VAT number nobody asked for.
++   */
++  inputFor(rows: InvoiceRows): InvoiceInput | null;
+ }
+ 
+ // ---------- values ----------
+@@ -223,51 +230,72 @@ export async function loadInvoiceContext(
+   { header: row, lines: lineRows, credited, schema, types, reader, vat }: LoadInput,
+   deps: VatDeps = {},
+ ): Promise<LoadedInvoice> {
++  const headerOf = (cells: ReturnType<typeof cellsOf>): InvoiceInput['header'] => ({
++    currency: cells.text('currency'),
++    issueDate: cells.text('issue_date'),
++    deliveryDate: cells.text('delivery_date'),
++  });
++  const productsOf = (rows: readonly RecordRow[]): string[] =>
++    rows.flatMap((line) => cellsOf(types.line, line).text('product_id') ?? []);
+   const cells = cellsOf(types.invoice, row);
+   const legalEntityId = cells.text('legal_entity_id');
+   if (legalEntityId === null) {
+     throw new ValidationError([{ path: 'legalEntityId', code: 'required' }]);
+   }
+-  const header = {
+-    currency: cells.text('currency'),
+-    issueDate: cells.text('issue_date'),
+-    deliveryDate: cells.text('delivery_date'),
+-  };
+   const customerId = cells.text('customer_id');
+-  const productIds = lineRows.flatMap((line) => cellsOf(types.line, line).text('product_id') ?? []);
++  const productIds = productsOf(lineRows);
+   // As the store applies it: a computed field over a hidden one is hidden too.
+   const policy = effectivePolicy(reader.policy, schema);
+   const [seller, customer, product] = await Promise.all([
+-    sellerOf(ctx, legalEntityId, header, deps.now?.() ?? new Date()),
++    sellerOf(ctx, legalEntityId, headerOf(cells), deps.now?.() ?? new Date()),
+     readBeside(reader, policy, types.customer, customerId === null ? [] : [customerId]),
+     readBeside(reader, policy, types.product, productIds),
+   ]);
+   const { entity, pack, context: taxContext, registrations, today } = seller;
+-  const input: InvoiceInput = {
+-    kind: cells.text('kind') === 'credit_note' ? 'credit_note' : 'invoice',
+-    engine: taxEngineFor(pack),
+-    taxContext,
+-    entity: {
+-      // An entity without a country has no pack and was refused.
+-      country: entity.country as string,
+-      baseCurrency: entity.baseCurrency,
+-      registrations,
+-      today,
+-    },
+-    header,
+-    // A person is invoiced by name, with no customer: a buyer without a VAT number.
+-    buyer: buyerOf(cells, (key) => (customerId === null ? EMPTY : customer(customerId, key))),
+-    vatValid: null,
+-    lines: lineRows.map((line) => lineOf(types.line, line, product)),
+-    ...(credited === undefined ? {} : { credited }),
++  const inputOf = (rows: InvoiceRows, vatValid: boolean | null): InvoiceInput => {
++    const at = cellsOf(types.invoice, rows.header);
++    return {
++      kind: at.text('kind') === 'credit_note' ? 'credit_note' : 'invoice',
++      engine: taxEngineFor(pack),
++      taxContext,
++      entity: {
++        // An entity without a country has no pack and was refused.
++        country: entity.country as string,
++        baseCurrency: entity.baseCurrency,
++        registrations,
++        today,
++      },
++      header: headerOf(at),
++      // A person is invoiced by name, with no customer: a buyer without a VAT number.
++      buyer: buyerOf(at, (key) => (customerId === null ? EMPTY : customer(customerId, key))),
++      vatValid,
++      lines: rows.lines.map((line) => lineOf(types.line, line, product)),
++      ...(rows.credited === undefined ? {} : { credited: rows.credited }),
++    };
+   };
+-  const loaded = { input, entity, packLanguage: pack.locale?.language ?? null };
+-  const { vatNumber } = input.buyer;
+-  if (vatNumber === null || !vatQuestion(input)) return loaded;
+-  const answer = await buyerVatValid(ctx, { vatNumber, legalEntityId, ask: vat }, deps);
++  const first = inputOf({ header: row, lines: lineRows, credited }, null);
++  const { vatNumber } = first.buyer;
++  const answer =
++    vatNumber === null || !vatQuestion(first)
++      ? null
++      : await buyerVatValid(ctx, { vatNumber, legalEntityId, ask: vat }, deps);
++  const vatValid = answer?.valid ?? null;
++  const loaded = new Set(productIds);
+   return {
+-    ...loaded,
+-    input: { ...input, vatValid: answer.valid },
+-    ...(answer.issue === undefined ? {} : { vatIssue: answer.issue }),
++    input: { ...first, vatValid },
++    entity,
++    packLanguage: pack.locale?.language ?? null,
++    ...(answer?.issue === undefined ? {} : { vatIssue: answer.issue }),
++    inputFor: (rows) => {
++      const at = cellsOf(types.invoice, rows.header);
++      const input = inputOf(rows, vatValid);
++      const same =
++        at.text('legal_entity_id') === legalEntityId &&
++        at.text('customer_id') === customerId &&
++        taxPointOf(input.header, today) === taxPointOf(first.header, today) &&
++        isDeepStrictEqual(input.buyer, first.buyer) &&
++        productsOf(rows.lines).every((id) => loaded.has(id));
++      return same && (answer !== null || !vatQuestion(input)) ? input : null;
++    },
+   };
+ }
+diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
+new file mode 100644
+index 000000000..ed501e498
+--- /dev/null
++++ b/packages/server/src/invoicing/recalc.ts
+@@ -0,0 +1,328 @@
++// The job `invoicing.recalc` (design part 15, D15 and 4.6; Q15.64): a draft's line amounts, tax rows
++// and totals follow its lines within a moment. It takes every `record.*` event, so the type is
++// judged first, before any read of the event's record. It reads and writes as the system, in one
++// change under the document's lock, never asks VIES, and writes only what changed: its own writes
++// change system columns alone, which start no computation, so its events end the loop. A posted
++// document is never touched, and a posting never reads what stands here.
++//
++// The customer and the products are read as the system too. Nothing of them is stored or answered,
++// only the category and the rate they lead to.
++//
++// A `ValidationError` of `loadInvoiceContext` (no pack, no entity, no engine for the pack) is an
++// answer about the draft: its amounts are emptied and the job is done. Any other error is retried.
++import { isDeepStrictEqual } from 'node:util';
++import { type OutboxEvent, type TenantDb, type TenantWriteTx, ValidationError } from '@erp/db';
++import { type JobContext, jobEvent } from '@erp/jobs';
++import {
++  createRecordStore,
++  type FieldValue,
++  type RecordRow,
++  type RecordTypeDef,
++  type SchemaView,
++} from '@erp/records';
++import { isSystemField } from '@erp/records/model';
++import {
++  lockDocument,
++  readChildren,
++  replaceSystemRows,
++  type SystemCtx,
++  systemPolicy,
++  writeSystemColumns,
++} from '@erp/records/system';
++import type { VatDeps } from '../finance/vat.ts';
++import { publishedSchemaIn } from '../packs/index.ts';
++import { defaultSchemaOf } from '../usage-sweep.ts';
++import { type ComputedInvoice, computeInvoice, MAX_LINES } from './compute.ts';
++import { columns, type InvoicingTypes, invoicingTypes } from './context.ts';
++import { recordDetail, rowEvents } from './events.ts';
++import { cellsOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
++import {
++  countLines,
++  holds,
++  type InvoiceDocument,
++  type ReadAs,
++  readDocument,
++  storedTaxRowKey,
++  taxRow,
++  valuesByField,
++} from './rows.ts';
++import { exemptionTextOf } from './terms.ts';
++
++export const INVOICING_RECALC_JOB = 'invoicing.recalc';
++
++export interface RecalcOptions extends VatDeps {
++  /** The published schema of a tenant; default `defaultSchemaOf`. */
++  schemaOf?: (tenantId: string) => Promise<SchemaView>;
++}
++
++/** How often one run starts again because the draft changed while its context was read. */
++const TURNS = 5;
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
++const isId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
++
++/** Ends the change with nothing written: no draft any more, or nothing to change. */
++class Settled extends Error {}
++/** The draft or the configuration is not the one the context was read for: read it again. */
++class Moved extends Error {}
++
++// ---------- which invoices an event is about ----------
++
++interface Written {
++  typeId: string;
++  id: string;
++  /** The version the event tells of; null in the job's own continuation. */
++  version: number | null;
++}
++
++/** The record an event names, or null; the ids are looked up in the run's own tenant only. */
++function writtenOf(event: JobContext['event']): Written | null {
++  const { typeId, id, version } = Object(event?.payload) as Record<string, unknown>;
++  if (!isId(typeId) || !isId(id)) return null;
++  return { typeId, id, version: typeof version === 'number' ? version : null };
++}
++
++/**
++ * The invoices whose figures the write may have changed, from the history of the record: the
++ * version the event tells of, and the last one up to it that set the line's invoice, which a removed
++ * line has too. A line moved to another invoice counts for both. None when that version changed
++ * system fields alone: those are written by the system, this job included, from the others.
++ */
++async function invoicesOf(
++  db: TenantDb,
++  type: RecordTypeDef,
++  { id, version }: Written,
++  parentField: string | null,
++): Promise<string[]> {
++  if (version === null) return parentField === null ? [id] : [];
++  const rows = await db.read((tx) =>
++    tx.query<{ version: number; fields: string[]; moved: [string | null, string | null] | null }>(
++      `select v.version, array(select jsonb_object_keys(v.changes)) as fields,
++              v.changes -> $5::text as moved
++         from tenant.record_versions v
++        where v.tenant_id = $1::uuid and v.type_id = $2::uuid and v.record_id = $3::uuid
++          and v.version <= $4::int and (v.version = $4::int or v.changes ? $5::text)
++        order by v.version desc
++        limit 2`,
++      [tx.tenantId, type.id, id, version, parentField ?? ''],
++    ),
++  );
++  const own = rows.find((row) => Number(row.version) === version);
++  const system = new Set(type.fields.filter((f) => isSystemField(type, f)).map((f) => f.id));
++  if (own && own.fields.length > 0 && own.fields.every((field) => system.has(field))) return [];
++  if (parentField === null) return [id];
++  const set = rows.find((row) => row.moved !== null);
++  if (!set?.moved) return [];
++  const [from, to] = set.moved;
++  return [...new Set(set === own ? [from, to] : [to])].filter(isId);
++}
++
++// ---------- the amounts of one draft ----------
++
++/** What was read before the change, for the rows as they stood then. */
++interface Read {
++  types: InvoicingTypes;
++  /** Null: more lines than a document may have. */
++  basis: { loaded: LoadedInvoice } | { refusedAt: number } | null;
++}
++
++async function readBasis(
++  ctx: JobContext,
++  as: ReadAs,
++  types: InvoicingTypes,
++  document: InvoiceDocument,
++  deps: VatDeps,
++): Promise<Read['basis']> {
++  if (document.lines.length > MAX_LINES) return null;
++  const call = { db: ctx.db, actor: as.actor, tenant: { id: ctx.tenantId, name: '' }, limits: {} };
++  const reader = { store: createRecordStore({ ...as, db: ctx.db }), policy: as.policy };
++  try {
++    const given = { ...document, schema: as.schema, types, reader, vat: 'draft' as const };
++    return { loaded: await loadInvoiceContext(call, given, deps) };
++  } catch (error) {
++    if (!(error instanceof ValidationError)) throw error;
++    return { refusedAt: document.header.version };
++  }
++}
++
++type Columns = Record<string, FieldValue | null>;
++interface Figures {
++  lines: { row: RecordRow; values: Columns }[];
++  taxes: ReturnType<typeof taxRow>[];
++  totals: Columns;
++}
++
++const NO_TOTALS: Columns = { net_total: null, tax_total: null, total: null };
++const NO_TAX: Columns = { net_amount: null, tax_category: null, tax_rate: null };
++
++/** The figures of a computed draft; with an issue there are no tax rows and no totals. */
++function figuresOf(
++  {
++    types,
++    computed,
++    loaded,
++  }: Pick<Read, 'types'> & {
++    computed: ComputedInvoice;
++    loaded: LoadedInvoice;
++  },
++  lines: readonly RecordRow[],
++): Figures {
++  const { currency, netTotal, taxTotal, total, breakdown, issues } = computed;
++  const money = (amount: number | null) => (amount === null ? null : { amount, currency });
++  const byId = new Map(computed.lines.map((line) => [line.id, line]));
++  const sound = issues.length === 0;
++  const { packLanguage, input } = loaded;
++  const at = {
++    packLanguage,
++    sellerCountry: input.entity.country,
++    buyerCountry: input.buyer.country,
++  };
++  return {
++    lines: lines.map((row) => {
++      const line = byId.get(row.id);
++      if (line === undefined) return { row, values: NO_TAX };
++      const rate = line.rate === null ? null : Number(line.rate);
++      const tax = { tax_category: line.category, tax_rate: rate };
++      return { row, values: { net_amount: money(line.net), ...tax } };
++    }),
++    taxes: sound
++      ? breakdown.map((row) => taxRow(types.tax, row, currency, (t) => exemptionTextOf(t, at)))
++      : [],
++    totals: sound
++      ? { net_total: money(netTotal), tax_total: money(taxTotal), total: money(total) }
++      : NO_TOTALS,
++  };
++}
++
++interface Outcome {
++  before: RecordRow;
++  after: RecordRow;
++  events: OutboxEvent[];
++}
++
++/** Writes the figures of the invoice `id` as it stands under its lock, or throws why not. */
++async function write(
++  tx: TenantWriteTx,
++  { types, basis }: Read,
++  { policy, actor }: ReadAs,
++  id: string,
++): Promise<Outcome> {
++  const schema = await publishedSchemaIn(tx);
++  if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw new Moved();
++  const system: SystemCtx = { tx, schema, actor };
++  const before = await lockDocument(system, types.invoice.id, id);
++  if (before?.status !== 'draft') throw new Settled();
++
++  const childrenOf = (type: RecordTypeDef) =>
++    readChildren(system, type.id, columns(type).invoice_id as string, id);
++  const tooMany = (await countLines(tx, types, { schema, policy, actor }, id)) > MAX_LINES;
++  const lines = tooMany ? [] : await childrenOf(types.line);
++  const taxes = await childrenOf(types.tax);
++
++  let figures: Figures = {
++    lines: lines.map((row) => ({ row, values: NO_TAX })),
++    taxes: [],
++    totals: NO_TOTALS,
++  };
++  if (!tooMany) {
++    if (basis === null) throw new Moved();
++    if ('loaded' in basis) {
++      const { loaded } = basis;
++      const input = loaded.inputFor({ header: before, lines });
++      if (input === null) throw new Moved();
++      figures = figuresOf({ types, loaded, computed: await computeInvoice(input) }, lines);
++    } else if (basis.refusedAt !== before.version) {
++      throw new Moved();
++    }
++  }
++
++  const put = async (type: RecordTypeDef, row: RecordRow, columnValues: Columns) => {
++    const values = valuesByField(type, columnValues);
++    return holds(row, values) ? row : writeSystemColumns(system, type.id, row.id, values);
++  };
++  const written: RecordRow[] = [];
++  for (const { row, values } of figures.lines) written.push(await put(types.line, row, values));
++  const { changed } = await replaceSystemRows(
++    system,
++    types.tax.id,
++    columns(types.tax).invoice_id as string,
++    id,
++    figures.taxes,
++    storedTaxRowKey(types.tax),
++  );
++  const taxesNow = changed ? await childrenOf(types.tax) : taxes;
++  const after = await put(types.invoice, before, figures.totals);
++  const events = [
++    ...rowEvents(lines, written),
++    ...rowEvents(taxes, taxesNow),
++    ...rowEvents([before], [after]),
++  ];
++  if (events.length === 0) throw new Settled();
++  return { before, after, events };
++}
++
++// ---------- the job ----------
++
++/**
++ * Brings the figures of the invoice `id` up to date; true when something was written, and with it
++ * the event `then`, in the same change.
++ */
++async function recalcInvoice(
++  ctx: JobContext,
++  schemaOf: () => Promise<SchemaView>,
++  id: string,
++  deps: VatDeps,
++  then: OutboxEvent[],
++): Promise<boolean> {
++  const actor = { userId: null, staffId: null, requestId: ctx.idempotencyKey };
++  for (let turn = 0; turn < TURNS; turn += 1) {
++    const schema = await schemaOf();
++    const types = invoicingTypes(schema);
++    if (types === null) return false;
++    const as: ReadAs = { schema, policy: systemPolicy(), actor };
++    const document = await readDocument(ctx.db, types, as, id);
++    if (document === null) return false;
++    if (cellsOf(types.invoice, document.header).text('status') !== 'draft') return false;
++    const read: Read = { types, basis: await readBasis(ctx, as, types, document, deps) };
++    try {
++      await ctx.commit<Outcome>({
++        actor,
++        action: INVOICING_RECALC_JOB,
++        object: { kind: 'record', id },
++        authorize: async () => {},
++        validate: async () => {},
++        apply: (tx) => write(tx, read, as, id),
++        audit: ({ before, after }) => recordDetail(before, after),
++        events: ({ events }) => [...events, ...then],
++      });
++      return true;
++    } catch (error) {
++      if (error instanceof Settled) return false;
++      if (!(error instanceof Moved)) throw error;
++    }
++  }
++  // Tried again by the queue.
++  throw new Error('the draft kept changing while its figures were computed');
++}
++
++/** The handler of `invoicing.recalc`. */
++export async function recalcInvoices(ctx: JobContext, options: RecalcOptions = {}): Promise<void> {
++  const { schemaOf = defaultSchemaOf, ...deps } = options;
++  const written = writtenOf(ctx.event);
++  if (written === null) return;
++  const schema = await schemaOf(ctx.tenantId);
++  const types = invoicingTypes(schema);
++  if (types === null) return;
++  const { invoice, line } = types;
++  let ids: string[];
++  if (written.typeId === invoice.id) ids = await invoicesOf(ctx.db, invoice, written, null);
++  else if (written.typeId === line.id) {
++    ids = await invoicesOf(ctx.db, line, written, columns(line).invoice_id ?? null);
++  } else return;
++  for (const [i, id] of ids.entries()) {
++    // The commit also records the event as done, so what is left goes on in a job of its own.
++    const then = ids.slice(i + 1).map((next) => {
++      return jobEvent(INVOICING_RECALC_JOB, { typeId: invoice.id, id: next });
++    });
++    if (await recalcInvoice(ctx, () => schemaOf(ctx.tenantId), id, deps, then)) return;
++  }
++}
+diff --git a/packages/server/src/invoicing/rows.ts b/packages/server/src/invoicing/rows.ts
+new file mode 100644
+index 000000000..d964ac777
+--- /dev/null
++++ b/packages/server/src/invoicing/rows.ts
+@@ -0,0 +1,162 @@
++// The rows of an invoice as this track reads and writes them (design part 15, 4.6): the document
++// with its lines in one read transaction, and the values of its tax rows. The job, the posting and
++// credits write tax rows through here only, so one key names a row everywhere. Server only; who
++// may read is the policy that is passed.
++import { isDeepStrictEqual } from 'node:util';
++import type { Actor, TenantDb, TenantReadTx } from '@erp/db';
++import {
++  type AccessPolicy,
++  createRecordStore,
++  type Expr,
++  type FieldValue,
++  type RecordRow,
++  type RecordStore,
++  type RecordTypeDef,
++  type SchemaView,
++} from '@erp/records';
++import { toDecimalString } from '@erp/tax';
++import { type ComputedInvoice, type ComputedRow, MAX_LINES } from './compute.ts';
++import { columns, type InvoicingTypes } from './context.ts';
++import { cellsOf } from './load.ts';
++
++// ---------- reading ----------
++
++/** A page of `store.list`. */
++const PAGE = 200;
++
++/** The rows of a line type of the invoice `id`; one more than `MAX_LINES` at most. */
++export async function rowsOf(
++  store: Pick<RecordStore, 'list'>,
++  type: RecordTypeDef,
++  id: string,
++): Promise<RecordRow[]> {
++  const rows: RecordRow[] = [];
++  let cursor: string | null = null;
++  do {
++    const limit = Math.min(PAGE, MAX_LINES + 1 - rows.length);
++    const page = await store.list({
++      typeId: type.id,
++      filter: ofInvoice(type, id),
++      limit,
++      ...(cursor === null ? {} : { cursor }),
++    });
++    rows.push(...page.rows);
++    cursor = page.nextCursor;
++  } while (cursor !== null && rows.length <= MAX_LINES);
++  return rows;
++}
++
++const ofInvoice = (type: RecordTypeDef, id: string): Expr => ({
++  v: 1,
++  root: { op: 'eq', left: { field: columns(type).invoice_id as string }, right: { value: id } },
++});
++
++export interface ReadAs {
++  schema: SchemaView;
++  policy: AccessPolicy;
++  actor: Actor;
++}
++
++/** A store whose reads all run on `tx`: no connection of their own. It cannot write. */
++const storeOn = (tx: TenantReadTx, as: ReadAs): RecordStore =>
++  createRecordStore({ ...as, db: { tenantId: tx.tenantId, read: (fn) => fn(tx) } });
++
++export interface InvoiceDocument {
++  header: RecordRow;
++  /** One more than `MAX_LINES` at most: a longer document is refused, never computed in part. */
++  lines: RecordRow[];
++}
++
++/** The invoice `id` with its lines in one read transaction; null when `policy` shows none. */
++export async function readDocument(
++  db: TenantDb,
++  types: InvoicingTypes,
++  as: ReadAs,
++  id: string,
++): Promise<InvoiceDocument | null> {
++  return db.read(async (tx) => {
++    const store = storeOn(tx, as);
++    const [header] = await store.getMany(types.invoice.id, [id]);
++    return header ? { header, lines: await rowsOf(store, types.line, header.id) } : null;
++  });
++}
++
++/**
++ * How many lines the invoice `id` has, on `tx`: asked before `readChildren`, which throws above
++ * `MAX_LINES`. Under the document's lock the number stays what it is.
++ */
++export async function countLines(
++  tx: TenantReadTx,
++  types: InvoicingTypes,
++  as: ReadAs,
++  id: string,
++): Promise<number> {
++  const { groups } = await storeOn(tx, as).totals({
++    typeId: types.line.id,
++    filter: ofInvoice(types.line, id),
++    measures: [{ fn: 'count' }],
++    exactCount: true,
++  });
++  return Number(groups[0]?.values[0] ?? 0);
++}
++
++// ---------- writing ----------
++
++/** Values by column as the system writes take them, by field id. */
++export const valuesByField = (
++  type: RecordTypeDef,
++  values: Readonly<Record<string, FieldValue | null>>,
++): Record<string, FieldValue | null> => {
++  const ids = columns(type);
++  return Object.fromEntries(
++    Object.entries(values).map(([column, value]) => {
++      const id = ids[column];
++      if (id === undefined) throw new Error(`${type.key} has no field on ${column}`);
++      return [id, value];
++    }),
++  );
++};
++
++/** Whether the row already holds `values` (by field id), so there is nothing to write. */
++export const holds = (row: RecordRow, values: Record<string, FieldValue | null>): boolean =>
++  Object.entries(values).every(([id, value]) => isDeepStrictEqual(row.values[id] ?? null, value));
++
++/** A stored rate as the computation writes one: without trailing zeros. */
++export const rateText = (rate: number | null): string | null =>
++  rate === null ? null : toDecimalString(rate, 4);
++
++/** What names a tax row of an invoice: one row per category and rate. */
++export const taxRowKey = (row: { category: string; rate: string }): string =>
++  `${row.category}:${row.rate}`;
++
++/** `taxRowKey` of a stored row, for `replaceSystemRows`. */
++export const storedTaxRowKey =
++  (tax: RecordTypeDef) =>
++  (row: RecordRow): string => {
++    const cells = cellsOf(tax, row);
++    return taxRowKey({
++      category: cells.text('category') ?? '',
++      rate: rateText(cells.number('rate')) ?? '',
++    });
++  };
++
++/** The tax row of a draft; `textOf` gives its one exemption text. A posting adds the base amounts. */
++export function taxRow(
++  tax: RecordTypeDef,
++  row: ComputedRow,
++  currency: ComputedInvoice['currency'],
++  textOf: (text: ComputedRow['exemptionText']) => string | null,
++): { key: string; values: Record<string, FieldValue | null> } {
++  return {
++    key: taxRowKey(row),
++    values: valuesByField(tax, {
++      tax_code: row.taxCode,
++      category: row.category,
++      rate: Number(row.rate),
++      taxable: { amount: row.taxable, currency },
++      tax: { amount: row.tax, currency },
++      exemption_code: row.exemptionCode,
++      exemption_text: textOf(row.exemptionText),
++    }),
++  };
++}
+diff --git a/packages/server/src/jobs/index.ts b/packages/server/src/jobs/index.ts
+index e030e32f9..949405ccc 100644
+--- a/packages/server/src/jobs/index.ts
++++ b/packages/server/src/jobs/index.ts
+@@ -6,6 +6,7 @@ import { takeTenantWorkOver } from '@erp/db';
+ import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
+ import { outboxHandlers } from '../cron.ts';
+ import { registerInboxJobs } from '../inbox/jobs.ts';
++import { registerInvoicingJobs } from '../invoicing/jobs.ts';
+ import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
+ import { over } from '../limits/mode.ts';
+ import { reportError } from '../middleware/report.ts';
+@@ -85,6 +86,7 @@ export function registerServerJobs(): void {
+   registerInboxJobs();
+   registerScheduleJobs();
+   registerKnowledgeJobs();
++  registerInvoicingJobs();
+   registerCommentsNotifyJob();
+   registerFormulaReconcileJob();
+   registerFormulaRecalcJob();
+diff --git a/packages/server/test/invoicing/recalc.test.ts b/packages/server/test/invoicing/recalc.test.ts
+new file mode 100644
+index 000000000..aa7fd3b1f
+--- /dev/null
++++ b/packages/server/test/invoicing/recalc.test.ts
+@@ -0,0 +1,555 @@
++// The job `invoicing.recalc` (step T15IS08, Q15.64; design part 15, D15): a draft's line amounts, tax
++// rows and totals follow its lines. Run through the real queue on records of a CRM workspace with
++// the shipped Swedish pack. Its adapter for VIES counts its calls and must never get one. A posted
++// invoice is planted with SQL, as the tests of the document guards do.
++import { commitChange, type JsonObject, type TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { type JobContext, jobByName, registeredJobs, subscribersOf } from '@erp/jobs';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { ConflictError, type SchemaView } from '@erp/records';
++import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { inTenant } from '../../../db/test/contract/support.ts';
++import { documentWrite, must, OK, postOutcome } from '../../../db/test/documents/support.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import { calculateInvoice } from '../../src/invoicing/calculate.ts';
++import type { InvoicingContext } from '../../src/invoicing/context.ts';
++import { INVOICING_RECALC_JOB, registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
++import { recalcInvoices } from '../../src/invoicing/recalc.ts';
++import { type TaxEngine, useTaxEnginesForTests } from '../../src/invoicing/tax-engine.ts';
++import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
++import { useXa } from '../packs/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import {
++  checked,
++  type DocumentMaker,
++  documentMaker,
++  expectEventPerVersion,
++  fieldId,
++  type InvoicingWorkspace,
++  invoicingWorkspace,
++  memberOf,
++  SEK,
++  sql,
++  storedInvoice,
++  storedRows,
++  TYPES,
++  templateRole,
++  vies,
++} from './support.ts';
++
++let w: InvoicingWorkspace;
++let admin: InvoicingContext;
++let to: DocumentMaker;
++let seller = '';
++let tenantId = '';
++const adapter = vies();
++
++beforeAll(async () => {
++  w = await invoicingWorkspace();
++  tenantId = w.ws.tenantId;
++  admin = await memberOf(w, templateRole('admin'));
++  to = documentMaker(w, admin);
++  seller = await to.sweden();
++}, 120_000);
++beforeEach(() => {
++  resetJobs();
++  registerInvoicingJobs({ adapter });
++});
++afterAll(async () => {
++  resetJobs();
++  await closeJobsHarness();
++});
++
++/** Runs the jobs until nothing is left: every run ended well and VIES was never asked. */
++async function settle(): Promise<void> {
++  const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
++  expect(ran.filter((run) => run.outcome !== 'done')).toEqual([]);
++  expect(adapter.calls).toEqual([]);
++}
++const draft = (header = {}, lines?: Parameters<DocumentMaker['draft']>[1]) =>
++  to.draft({ legal_entity: seller, ...header }, lines);
++const invoice = (id: string) => storedInvoice(tenantId, id);
++const lines = (id: string) => storedRows(tenantId, 'rt_invoice_line', id);
++const taxes = (id: string) => storedRows(tenantId, 'rt_invoice_tax', id);
++/** Net, tax and total of the header, then `<category> <rate> <taxable> <tax>` of each tax row. */
++const figures = async (id: string) => {
++  const header = await invoice(id);
++  const rows = (await taxes(id)).map((t) => `${t.category} ${t.rate} ${t.taxable} ${t.tax}`);
++  return [header.net_total, header.tax_total, header.total, ...rows];
++};
++const NONE = [null, null, null];
++const versions = async (id: string) => [
++  (await invoice(id)).version,
++  ...(await lines(id)).map((l) => l.version),
++];
++/** Runs statements as the system in the transaction of one change on the invoice. */
++const asSystem = (id: string, run: (c: Parameters<typeof must>[0]) => Promise<void>) =>
++  inTenant(
++    'admin',
++    'tenant',
++    tenantId,
++    async (c) => {
++      await documentWrite(c, true);
++      await must(c, 'update tenant.rt_invoice set version = version where id = $1::uuid', [id]);
++      await run(c);
++    },
++    true,
++  );
++const post = (id: string) =>
++  asSystem(id, async (c) => {
++    expect(await postOutcome(c, id)).toBe(OK);
++  });
++/** `count` lines of 1.00 SEK, planted: the store takes one at a time. */
++const plant = (id: string, count: number) =>
++  sql(
++    tenantId,
++    `insert into tenant.rt_invoice_line
++       (tenant_id, id, type_id, invoice_id, position, description, quantity, unit_price,
++        unit_price_currency)
++     select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, 'Line', 1, 100, 'SEK'
++       from generate_series(100, 99 + $4::int) n`,
++    [tenantId, TYPES.line, id, count],
++    true,
++  );
++
++/** The database of the workspace; `after` runs once the read with that number has ended. */
++function watched(after: Record<number, () => Promise<unknown>> = {}) {
++  let reads = 0;
++  const db: TenantDb = {
++    tenantId,
++    read: async (fn) => {
++      const answer = await w.ws.db.read(fn);
++      reads += 1;
++      await after[reads]?.();
++      return answer;
++    },
++  };
++  return { db, reads: () => reads };
++}
++/** What the runner gives the handler for a delivery of `topic`. */
++function delivery(topic: string, payload: JsonObject, db: TenantDb = w.ws.db): JobContext {
++  const event = { id: newId(), topic, payload, createdAt: new Date() };
++  return {
++    job: INVOICING_RECALC_JOB,
++    tenantId,
++    attempt: 1,
++    lastAttempt: false,
++    signal: new AbortController().signal,
++    db,
++    actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
++    event,
++    idempotencyKey: `${INVOICING_RECALC_JOB}:${event.id}`,
++    commit: (change) => commitChange(w.ws.db, change),
++  };
++}
++const updated = async (id: string, db?: TenantDb) => {
++  const { version } = await invoice(id);
++  return delivery('record.updated', { typeId: TYPES.invoice, id, version }, db);
++};
++const auditOf = (ctx: JobContext) =>
++  sql<{ action: string; object_id: string; detail: JsonObject; actor: string | null }>(
++    tenantId,
++    `select action, object_id, detail, actor_user_id::text as actor
++       from (select * from tenant.audit_log union all select * from tenant.audit_log_v2) a
++      where request_id = $1`,
++    [ctx.idempotencyKey],
++  );
++
++describe('the job invoicing.recalc', () => {
++  it('is registered once, on record events and its own continuation', () => {
++    resetJobs();
++    registerServerJobs();
++    registerInvoicingJobs();
++    const job = jobByName(INVOICING_RECALC_JOB);
++    expect(job).toMatchObject({ queue: 'interactive', feature: 'invoicing.core' });
++    expect(registeredJobs().filter((j) => j === job)).toHaveLength(1);
++    for (const topic of ['record.created', 'record.updated', 'record.deleted']) {
++      expect(subscribersOf(topic), topic).toContain(job);
++    }
++    expect(subscribersOf(`job.${INVOICING_RECALC_JOB}`)).toEqual([job]);
++    expect(subscribersOf('config.published')).not.toContain(job);
++  });
++});
++
++describe('the figures of a draft', () => {
++  it('follow a line that is added, changed and removed, with one write for each', async () => {
++    const { id, lines: made } = await draft({}, [{ quantity: 2 }]);
++    const [first] = made as [string];
++    await settle();
++    expect(await figures(id)).toEqual([20_000, 5_000, 25_000, 'S 25 20000 5000']);
++    expect((await lines(id))[0]).toMatchObject({
++      net_amount: 20_000,
++      net_amount_currency: 'SEK',
++      tax_category: 'S',
++      tax_rate: 25,
++      tax_code: null,
++      posted_tax_code: null,
++      net_base: null,
++    });
++    expect(await versions(id)).toEqual([2, 2]);
++
++    const second = await to.line(id, { position: 2, tax_code: 'E' });
++    await settle();
++    expect(await figures(id)).toEqual([30_000, 5_000, 35_000, 'E 0 10000 0', 'S 25 20000 5000']);
++    expect((await taxes(id))[0]?.exemption_text).toMatch(/^Undantagen från skatteplikt/);
++    expect(await versions(id)).toEqual([3, 2, 2]);
++
++    await to.change('line', first, { quantity: 1 });
++    await settle();
++    expect(await figures(id)).toEqual([20_000, 2_500, 22_500, 'E 0 10000 0', 'S 25 10000 2500']);
++    // The unchanged line and its row stay as they are; the changed line has the person's version too.
++    expect(await versions(id)).toEqual([4, 4, 2]);
++    expect((await taxes(id)).map((row) => row.version)).toEqual([1, 2]);
++
++    // A change that says nothing about an amount writes nothing.
++    await to.change('line', first, { description: 'Other words' });
++    await settle();
++    expect(await versions(id)).toEqual([4, 5, 2]);
++
++    await to.remove('line', first);
++    await settle();
++    expect(await figures(id)).toEqual([10_000, 0, 10_000, 'E 0 10000 0']);
++    await to.remove('line', second);
++    await settle();
++    expect(await figures(id)).toEqual(NONE);
++    await expectEventPerVersion(tenantId, id);
++  }, 30_000);
++
++  it('follow a line to another draft, in both', async () => {
++    const [from, into] = [await draft({}, [{}, { quantity: 3 }]), await draft({}, [{}])];
++    await settle();
++    await to.change('line', from.lines[1] as string, { invoice: into.id });
++    await settle();
++    expect(await figures(from.id)).toEqual([10_000, 2_500, 12_500, 'S 25 10000 2500']);
++    expect(await figures(into.id)).toEqual([40_000, 10_000, 50_000, 'S 25 40000 10000']);
++    // One removed later belongs to the draft it was moved to.
++    await to.remove('line', from.lines[1] as string);
++    await settle();
++    expect(await figures(from.id)).toEqual([10_000, 2_500, 12_500, 'S 25 10000 2500']);
++    expect(await figures(into.id)).toEqual([10_000, 2_500, 12_500, 'S 25 10000 2500']);
++    await expectEventPerVersion(tenantId, from.id);
++    await expectEventPerVersion(tenantId, into.id);
++  });
++
++  it('follow the header: another buyer, another currency', async () => {
++    await checked(w, seller, 'DE111111118');
++    const { id } = await draft();
++    await settle();
++    await to.change('invoice', id, { buyer_country: 'DE', buyer_vat_number: 'DE111111118' });
++    await settle();
++    expect(await figures(id)).toEqual([10_000, 0, 10_000, 'AE 0 10000 0']);
++    expect((await taxes(id))[0]?.exemption_text).toBe('Reverse charge');
++    await to.change('invoice', id, { currency: 'EUR' });
++    await settle();
++    // The line is in SEK: an issue, so nothing is said of the document.
++    expect(await figures(id)).toEqual(NONE);
++    expect((await lines(id))[0]).toMatchObject({
++      net_amount: null,
++      net_amount_currency: null,
++      tax_category: null,
++      tax_rate: null,
++    });
++  });
++
++  it('are empty while the number of a buyer abroad is unchecked, and VIES is not asked', async () => {
++    const { id } = await draft({ buyer_country: 'DE', buyer_vat_number: 'DE222222228' }, [
++      {},
++      { tax_code: 'S99' },
++    ]);
++    await settle();
++    expect(await figures(id)).toEqual(NONE);
++    await checked(w, seller, 'DE222222228');
++    await to.change('line', (await lines(id))[1]?.id as string, { tax_code: null });
++    await settle();
++    expect(await figures(id)).toEqual([20_000, 0, 20_000, 'AE 0 20000 0']);
++  });
++
++  it('are the figures of `calculate`, a product`s code and a missing one included', async () => {
++    const twelve = await to.product({ tax_code: 'S12', kind: 'goods' });
++    const plain = await to.product({ kind: 'service' });
++    const { id } = await draft({ customer: await to.company({ country: 'SE' }) }, [
++      { product: twelve, supply: 'goods', quantity: 3, unit_price: SEK(333) },
++      { product: plain, discount_percent: 12.5 },
++      { product: twelve, supply: 'goods', tax_code: 'S6' },
++    ]);
++    await settle();
++    const same = async () => {
++      const said = await calculateInvoice(admin, id, { adapter });
++      const header = await invoice(id);
++      expect([header.net_total, header.tax_total, header.total]).toEqual([
++        said.netTotal,
++        said.taxTotal,
++        said.total,
++      ]);
++      expect(
++        (await lines(id)).map((l) => [l.id, l.net_amount, l.tax_category, l.tax_rate]),
++      ).toEqual(
++        said.lines.map((l) => [l.id, l.net, l.category, l.rate === null ? null : Number(l.rate)]),
++      );
++      expect(
++        (await taxes(id)).map((t) => [t.category, String(t.rate), t.taxable, t.tax, t.tax_code]),
++      ).toEqual(
++        said.breakdown
++          .map((t) => [t.category, t.rate, t.taxable, t.tax, t.taxCode])
++          .sort((a, b) => Number(a[1]) - Number(b[1])),
++      );
++      return said;
++    };
++    expect((await same()).breakdown).toHaveLength(3);
++    // A product of another kind than the line says: an issue in both.
++    await to.change('line', (await lines(id))[1]?.id as string, { supply: 'goods' });
++    await settle();
++    expect((await same()).issues).toEqual([expect.objectContaining({ code: 'supply_mismatch' })]);
++  });
++
++  it('are empty without a pack or an engine, after one run, and come with the next save', async () => {
++    const { id: bare } = await w.addEntity();
++    const { id } = await draft({ legal_entity: bare });
++    await settle();
++    expect(await figures(id)).toEqual(NONE);
++    expect(await versions(id)).toEqual([1, 1]);
++    await applyPack(w.ctx, { legalEntityId: bare });
++    await to.change('invoice', id, { note: 'x' });
++    await settle();
++    expect(await figures(id)).toEqual([10_000, 2_500, 12_500, 'S 25 10000 2500']);
++    const nowhere = await draft({ legal_entity: (await w.addEntity({ country: null })).id });
++    await settle();
++    expect(await figures(nowhere.id)).toEqual(NONE);
++    try {
++      useXa(() => {});
++      const provider = (await w.addEntity({ country: 'XU' })).id;
++      await applyPack(w.ctx, { legalEntityId: provider });
++      const american = await draft({ legal_entity: provider });
++      await settle();
++      expect(await figures(american.id)).toEqual(NONE);
++    } finally {
++      usePackRegistryForTests(null);
++    }
++  });
++
++  it('are taken back when the engine waits', async () => {
++    const { id } = await draft();
++    await settle();
++    let asked = 0;
++    const waits: TaxEngine = {
++      name: 'pack',
++      compute: async () => {
++        asked += 1;
++        return { ok: false, waiting: true, detail: 'no answer yet' };
++      },
++    };
++    const back = useTaxEnginesForTests([waits]);
++    try {
++      await to.change('invoice', id, { note: 'x' });
++      await settle();
++    } finally {
++      back();
++    }
++    expect(asked).toBeGreaterThan(0);
++    expect(await figures(id)).toEqual(NONE);
++    expect((await lines(id))[0]).toMatchObject({ net_amount: 10_000, tax_category: null });
++  });
++
++  it('are empty above 1,000 lines, the lines left as they are, and the job is done', async () => {
++    const { id } = await draft();
++    await settle();
++    const [line] = await lines(id);
++    await plant(id, 1000);
++    await to.change('invoice', id, { note: 'long' });
++    await settle();
++    expect(await figures(id)).toEqual(NONE);
++    expect((await lines(id))[0]).toEqual(line);
++  });
++});
++
++describe('what the job leaves alone', () => {
++  it('a posted invoice', async () => {
++    const { id } = await draft();
++    await post(id);
++    const before = [await invoice(id), await lines(id)];
++    await settle();
++    await recalcInvoices(await updated(id), { adapter });
++    expect([await invoice(id), await lines(id)]).toEqual(before);
++    expect(await taxes(id)).toEqual([]);
++  });
++
++  it('a record of another type, with no read at all, and one nobody knows', async () => {
++    const { db, reads } = watched();
++    const { schema } = admin;
++    const options = { adapter, schemaOf: async () => schema };
++    const id = await to.company();
++    const payloads: JsonObject[] = [
++      { typeId: TYPES.company, id, version: 1 },
++      // The job's own rows start nothing.
++      { typeId: TYPES.tax, id: newId(), version: 1 },
++      { typeId: newId(), id, version: 1 },
++      { typeId: TYPES.invoice, id: 'no id', version: 1 },
++      {},
++    ];
++    for (const payload of payloads) {
++      await recalcInvoices(delivery('record.updated', payload, db), options);
++    }
++    expect(reads()).toBe(0);
++    for (const typeId of [TYPES.invoice, TYPES.line]) {
++      const unknown = delivery('record.updated', { typeId, id: newId(), version: 1 }, db);
++      await recalcInvoices(unknown, options);
++      expect(await auditOf(unknown)).toEqual([]);
++    }
++    // A schema without the invoice types: nothing to look for.
++    const seen = reads();
++    const none = { types: schema.types.filter((type) => type.id !== TYPES.tax) };
++    const known = await updated((await draft()).id, db);
++    await recalcInvoices(known, { adapter, schemaOf: async () => none });
++    expect(reads()).toBe(seen);
++  });
++
++  it('a draft that was removed', async () => {
++    const { id } = await draft();
++    await to.remove('invoice', id);
++    await settle();
++    expect(await figures(id)).toEqual(NONE);
++  });
++
++  it('everything while the feature is off', async () => {
++    await overrideFeatures(tenantId, { 'invoicing.core': false });
++    let id = '';
++    try {
++      ({ id } = await draft());
++      const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
++      expect(ran.some((run) => run.outcome === 'failed')).toBe(false);
++      expect(await versions(id)).toEqual([1, 1]);
++    } finally {
++      await overrideFeatures(tenantId, { 'invoicing.core': true });
++    }
++    await to.change('invoice', id, { note: 'x' });
++    await settle();
++    expect(await figures(id)).toEqual([10_000, 2_500, 12_500, 'S 25 10000 2500']);
++  });
++});
++
++describe('one run', () => {
++  it('writes one audit row of the system, in the form of a record write', async () => {
++    const { id, lines: made } = await draft();
++    const ctx = await updated(id);
++    await recalcInvoices(ctx, { adapter });
++    expect(await auditOf(ctx)).toEqual([
++      {
++        action: 'invoicing.recalc',
++        object_id: id,
++        actor: null,
++        detail: {
++          typeId: TYPES.invoice,
++          version: 2,
++          changes: {
++            [fieldId('invoice', 'net_total')]: [null, SEK(10_000)],
++            [fieldId('invoice', 'tax_total')]: [null, SEK(2_500)],
++            [fieldId('invoice', 'total')]: [null, SEK(12_500)],
++          },
++        },
++      },
++    ]);
++    // The same delivery again, and another one of the same version: nothing.
++    await recalcInvoices(ctx, { adapter });
++    const other = await updated(id);
++    await recalcInvoices(other, { adapter });
++    expect(await auditOf(ctx)).toHaveLength(1);
++    expect(await auditOf(other)).toEqual([]);
++    expect(await versions(id)).toEqual([2, 2]);
++    expect(made).toHaveLength(1);
++    await settle();
++    await expectEventPerVersion(tenantId, id);
++  });
++
++  it('starts again when the buyer changed after it was read', async () => {
++    const abroad = await to.company({ country: 'NO', vat_number: 'NO123456785MVA' });
++    const { id } = await draft();
++    // The first read is the history, the second the document.
++    const { db } = watched({ 2: () => to.change('invoice', id, { customer: abroad }) });
++    await recalcInvoices(await updated(id, db), { adapter });
++    expect(await figures(id)).toEqual([10_000, 0, 10_000, 'O 0 10000 0']);
++  });
++
++  it('takes a line changed after it was read, and a new product with its code', async () => {
++    const twelve = await to.product({ tax_code: 'S12' });
++    const { id, lines: made } = await draft({}, [{}, {}]);
++    const [a, b] = made as [string, string];
++    const changed = async () => {
++      await to.change('line', a, { quantity: 5 });
++      await to.change('line', b, { product: twelve });
++    };
++    const { db } = watched({ 2: changed });
++    await recalcInvoices(await updated(id, db), { adapter });
++    expect(await figures(id)).toEqual([
++      60_000,
++      13_700,
++      73_700,
++      'S 12 10000 1200',
++      'S 25 50000 12500',
++    ]);
++  });
++
++  it('writes nothing on an invoice posted after it was read', async () => {
++    const { id } = await draft();
++    const { db } = watched({ 2: () => post(id) });
++    const ctx = await updated(id, db);
++    await recalcInvoices(ctx, { adapter });
++    expect(await figures(id)).toEqual(NONE);
++    expect(await auditOf(ctx)).toEqual([]);
++  });
++
++  it('reads the configuration again when it is not the published one, and gives up for the queue', async () => {
++    const old: SchemaView = structuredClone(admin.schema);
++    for (const type of old.types) if (type.id === TYPES.line) type.key = 'x_old';
++    const { id } = await draft();
++    let asked = 0;
++    const first = async () => {
++      asked += 1;
++      return asked < 3 ? old : admin.schema;
++    };
++    await recalcInvoices(await updated(id), { adapter, schemaOf: first });
++    expect(await figures(id)).toEqual([10_000, 2_500, 12_500, 'S 25 10000 2500']);
++    await to.change('invoice', id, { note: 'x' });
++    await expect(
++      recalcInvoices(await updated(id), { adapter, schemaOf: async () => old }),
++    ).rejects.toThrow('kept changing');
++  });
++});
++
++describe('writes at the same time', () => {
++  it('ten lines at once end in the right totals', async () => {
++    const { id } = await draft({}, []);
++    await Promise.all(
++      Array.from({ length: 10 }, (_, i) => to.line(id, { position: i, quantity: i + 1 })),
++    );
++    await settle();
++    expect(await figures(id)).toEqual([550_000, 137_500, 687_500, 'S 25 550000 137500']);
++    await expectEventPerVersion(tenantId, id);
++  }, 30_000);
++
++  it('a person saving a line beside the job: no deadlock, nobody`s work is lost', async () => {
++    const { id, lines: made } = await draft({}, [{}, {}, {}]);
++    const save = async (line: string, quantity: number) => {
++      // The job's write in between raises the version; the store merges or says so.
++      for (;;) {
++        try {
++          return await to.change('line', line, { quantity });
++        } catch (error) {
++          if (!(error instanceof ConflictError)) throw error;
++        }
++      }
++    };
++    for (let round = 2; round <= 16; round += 1) {
++      await Promise.all([
++        recalcInvoices(await updated(id), { adapter }),
++        ...made.map((line) => save(line, round)),
++        to.change('invoice', id, { note: `round ${round}` }).catch((error: unknown) => {
++          if (!(error instanceof ConflictError)) throw error;
++        }),
++      ]);
++    }
++    await settle();
++    expect((await lines(id)).map((line) => line.quantity)).toEqual([16, 16, 16]);
++    expect(await figures(id)).toEqual([480_000, 120_000, 600_000, 'S 25 480000 120000']);
++    await expectEventPerVersion(tenantId, id);
++  }, 60_000);
++});
+diff --git a/packages/server/test/invoicing/support.ts b/packages/server/test/invoicing/support.ts
+index 0a625850a..6ed65bcf8 100644
+--- a/packages/server/test/invoicing/support.ts
++++ b/packages/server/test/invoicing/support.ts
+@@ -9,7 +9,10 @@ import { withConn } from '@erp/db/testing';
+ import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
+ import { createRecordStore, type ValuesPatch } from '@erp/records';
+ import type { LegalEntity } from '@erp/records/entities';
++import { expect } from 'vitest';
+ import { inTenant } from '../../../db/test/contract/support.ts';
++import type { ViesAdapter, ViesAnswer, ViesQuery } from '../../src/adapters/vies.ts';
++import { checkVatNumber } from '../../src/finance/vat.ts';
+ import type { InvoicingContext } from '../../src/invoicing/context.ts';
+ import { InvoicingConflict, InvoicingNotFound } from '../../src/invoicing/errors.ts';
+ import {
+@@ -18,6 +21,7 @@ import {
+   type MoneyCallContext,
+   MoneyEntityNotFound,
+ } from '../../src/money/entities.ts';
++import { applyPack } from '../../src/packs/index.ts';
+ import { overrideFeatures } from '../permissions/support.ts';
+ import { crmWorkspace, objectOf, type Workspace } from '../procedures/support.ts';
+ 
+@@ -141,6 +145,144 @@ export async function memberOf(
+   return { ...w.ctx, db, schema, policy, store: createRecordStore({ db, schema, policy, actor }) };
+ }
+ 
++/** The issue date of the invoices of `documentMaker`. */
++export const ISSUED = '2026-06-15';
++export const SEK = (amount: number) => ({ amount, currency: 'SEK' });
++
++export interface DocumentMaker {
++  /** A Swedish entity with the shipped pack applied; answers its id. */
++  sweden: (over?: Partial<EntityInput>) => Promise<string>;
++  make: (type: TypeName, values: ValuesPatch) => Promise<string>;
++  company: (values?: ValuesPatch) => Promise<string>;
++  product: (values?: ValuesPatch) => Promise<string>;
++  /** A line of the invoice `invoice`: one piece of 100.00 SEK unless `values` say otherwise. */
++  line: (invoice: string, values?: ValuesPatch) => Promise<string>;
++  /** A draft of the entity `seller` with these lines, in this order; answers the ids. */
++  draft: (header: ValuesPatch, lines?: ValuesPatch[]) => Promise<{ id: string; lines: string[] }>;
++  /** Changes values of a record as it stands. */
++  change: (type: TypeName, id: string, values: ValuesPatch) => Promise<void>;
++  remove: (type: TypeName, id: string) => Promise<void>;
++}
++
++/** Makes the documents of a test as the member `admin` through their own store. */
++export function documentMaker(w: InvoicingWorkspace, admin: InvoicingContext): DocumentMaker {
++  const { store } = admin;
++  const make: DocumentMaker['make'] = async (type, values) =>
++    (await store.create(TYPES[type], { values: valuesOf(type, values) })).id;
++  const versionOf = async (type: TypeName, id: string): Promise<number> => {
++    const row = await store.get(TYPES[type], id);
++    if (row === null) throw new Error(`${type} ${id} is gone`);
++    return row.version;
++  };
++  const line: DocumentMaker['line'] = (invoice, values = {}) =>
++    make('line', { invoice, description: 'Line', quantity: 1, unit_price: SEK(10_000), ...values });
++  return {
++    make,
++    line,
++    company: (values = {}) => make('company', { name: 'Buyer AB', ...values }),
++    product: (values = {}) => make('product', { name: 'Thing', ...values }),
++    sweden: async (over = {}) => {
++      const { id } = await w.addEntity({ vatNumber: 'SE556677889901', ...over });
++      await applyPack(w.ctx, { legalEntityId: id });
++      return id;
++    },
++    draft: async (header, lines = [{}]) => {
++      const id = await make('invoice', { issue_date: ISSUED, ...header });
++      const made: string[] = [];
++      for (const [i, values] of lines.entries()) {
++        made.push(await line(id, { position: i + 1, ...values }));
++      }
++      return { id, lines: made };
++    },
++    change: async (type, id, values) => {
++      const expectedVersion = await versionOf(type, id);
++      await store.update(TYPES[type], id, { expectedVersion, values: valuesOf(type, values) });
++    },
++    remove: async (type, id) => {
++      await store.remove(TYPES[type], id, { expectedVersion: await versionOf(type, id) });
++    },
++  };
++}
++
++/** An adapter that answers `status` and records what it was asked. */
++export function vies(status: ViesAnswer['status'] = 'valid'): ViesAdapter & { calls: ViesQuery[] } {
++  const calls: ViesQuery[] = [];
++  return {
++    source: 'vies',
++    calls,
++    check: async (query) => {
++      calls.push(query);
++      return { status, checkedAt: new Date().toISOString() };
++    },
++  };
++}
++
++/** Stores what VIES says of `vatNumber` to the entity `legalEntityId` now. */
++export const checked = (
++  w: InvoicingWorkspace,
++  legalEntityId: string,
++  vatNumber: string,
++  status: 'valid' | 'invalid' = 'valid',
++) =>
++  checkVatNumber(
++    w.ctx,
++    { vatNumber, requester: { legalEntityId }, maxAgeDays: 0 },
++    { adapter: vies(status) },
++  );
++
++/** The stored columns of a row, and of the live lines or tax rows of an invoice, oldest first. */
++export type Stored = Record<string, unknown> & { id: string; version: number };
++export const storedInvoice = async (tenantId: string, id: string): Promise<Stored> => {
++  const [row] = await sql<{ row: Stored }>(
++    tenantId,
++    'select to_jsonb(r) as row from tenant.rt_invoice r where r.id = $1::uuid',
++    [id],
++  );
++  if (!row) throw new Error(`no invoice ${id}`);
++  return row.row;
++};
++export const storedRows = async (
++  tenantId: string,
++  table: 'rt_invoice_line' | 'rt_invoice_tax',
++  id: string,
++): Promise<Stored[]> => {
++  const order = table === 'rt_invoice_line' ? 'r.position, r.id' : 'r.category, r.rate';
++  const rows = await sql<{ row: Stored }>(
++    tenantId,
++    `select to_jsonb(r) as row from tenant.${table} r
++      where r.invoice_id = $1::uuid and r.deleted_at is null order by ${order}`,
++    [id],
++  );
++  return rows.map(({ row }) => row);
++};
++
++/**
++ * Every version of the invoice, its lines and its tax rows in the history has exactly one
++ * `record.*` event, and no event tells of another version.
++ */
++export async function expectEventPerVersion(tenantId: string, id: string): Promise<void> {
++  const rows = await sql<{ record: string; history: string[]; events: string[] }>(
++    tenantId,
++    `with r as (
++       select i.id from tenant.rt_invoice i where i.id = $1::uuid
++       union all select l.id from tenant.rt_invoice_line l where l.invoice_id = $1::uuid
++       union all select t.id from tenant.rt_invoice_tax t where t.invoice_id = $1::uuid
++     ), o as (
++       select topic, payload from tenant.outbox union all select topic, payload from tenant.outbox_v2
++     )
++     select r.id::text as record,
++            array(select v.action || 'd ' || v.version from tenant.record_versions v
++                   where v.record_id = r.id order by v.version) as history,
++            array(select substr(o.topic, 8) || ' ' || (o.payload ->> 'version')
++                    from o where o.topic like 'record.%' and o.payload ->> 'id' = r.id::text
++                   order by (o.payload ->> 'version')::int) as events
++       from r order by r.id`,
++    [id],
++  );
++  expect(rows.length).toBeGreaterThan(0);
++  for (const { record, history, events } of rows) expect(events, record).toEqual(history);
++}
++
+ /** One statement in a workspace's tenant as the database's admin; kept with `commit`. */
+ export const sql = <T = Record<string, unknown>>(
+   tenantId: string,
+diff --git a/packages/server/test/isolation-jobs/invoicing.ts b/packages/server/test/isolation-jobs/invoicing.ts
+new file mode 100644
+index 000000000..e8e6a09bf
+--- /dev/null
++++ b/packages/server/test/isolation-jobs/invoicing.ts
+@@ -0,0 +1,48 @@
++// The isolation entry of the job `invoicing.recalc` (packages/server/src/invoicing/recalc.ts, step
++// T15IS08; docs/design/part-15.md section 5, K1 case 10). The invoice types have the same ids in
++// every tenant with the CRM template, so an event of tenant A that names B's invoice reaches the
++// job's own look-up: it reads and writes nothing of B. `prepare` gives A's company its country pack,
++// so the run on A's own draft writes amounts.
++import { getTenantDb } from '@erp/db';
++import { entityIn, updateEntity } from '../../src/money/entities.ts';
++import { applyPack } from '../../src/packs/index.ts';
++import { sql, TYPES } from '../invoicing/support.ts';
++import type { TenantIds } from '../isolation-inputs/types.ts';
++import type { JobInputs } from './types.ts';
++
++async function giveSweden({ tenantId, entityId }: TenantIds): Promise<void> {
++  const ctx = {
++    db: getTenantDb(tenantId),
++    actor: { userId: null, staffId: null, requestId: 'k1-invoicing' },
++    tenant: { id: tenantId, name: 'A' },
++    limits: {},
++  };
++  const entity = await ctx.db.read((tx) => entityIn(tx, entityId));
++  if (entity === null) throw new Error('invoicing: A has no company');
++  if (entity.country !== 'SE') {
++    const patch = { country: 'SE' };
++    await updateEntity(ctx, { id: entityId, expectedVersion: entity.version, patch });
++  }
++  await applyPack(ctx, { legalEntityId: entityId });
++}
++
++export const jobs: JobInputs = {
++  'invoicing.recalc': {
++    prepare: ({ a }) => giveSweden(a),
++    events: ({ a, b, c }) =>
++      [a.invoiceId, b.invoiceId, c.tenantId].flatMap((id) => [
++        { topic: 'record.updated', payload: { typeId: TYPES.invoice, id, version: 1 } },
++        { topic: 'record.updated', payload: { typeId: TYPES.line, id, version: 1 } },
++        { topic: 'job.invoicing.recalc', payload: { typeId: TYPES.invoice, id } },
++      ]),
++    produced: async ({ a }) => {
++      const rows = await sql(
++        a.tenantId,
++        'select net_total, total from tenant.rt_invoice where id = $1::uuid',
++        [a.invoiceId],
++      );
++      if (rows[0]?.total === null) throw new Error('invoicing.recalc computed nothing for A');
++      return rows;
++    },
++  },
++};
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index ae7b556ff..483fbcf54 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -3,7 +3,7 @@
+   "hash": "sha256",
+   "files": {
+     "docs/contracts/configuration.md": "5e0adcd400bba0b7b13e76c470abb2e0d15af73770d8baeb35e5caaf6f4d58f1",
+-    "docs/contracts/permissions.md": "eacd8273be36161a18db5f7dc541e46d750f16fddd47a65967819729bb2d64d8",
++    "docs/contracts/permissions.md": "ced611e1e3ca38fd3d7c3fc64dc4e174275a86c38c9901987260a87c51e792f7",
+     "docs/contracts/records.md": "8adb338987cf22acc7768ea3d8b5e2711dfc70cd3b07a7a70caef44818519d70",
+     "docs/contracts/tenancy.md": "b14bc0117df524b12577b9d70312f79cf21bd0140bb1e1ec69d4fc041d9f7fc2",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+@@ -35,8 +35,8 @@
+     "packages/permissions/test/contract/policy.test.ts": "1462fd08807d9268a1c40e998a016944c105679d256fe289a73e91d5768f6bf6",
+     "packages/permissions/test/contract/role-cache.test.ts": "98ce16ff10e5b28ac5d3529723093264dbf6f557894c36e87981ab2c6b2b80c0",
+     "packages/permissions/test/contract/support.ts": "a062f492ac3ba1c6d68f69185eb7f2f3c2bcf1d09e926aba64f552b7e20917a0",
+-    "packages/permissions/test/contract/system-importers.allow.json": "da24be97f60d303545781acff5aa0273b9ddc43806ef7666406b59cb39f9a249",
+-    "packages/permissions/test/contract/system-importers.test.ts": "e251e917cd2ed2948c90532f2736e3201a77de70034240ee598a7a48a11f254c",
++    "packages/permissions/test/contract/system-importers.allow.json": "78f47ee11a03f16140c9d4dca494ac62f4ca9f7cae583a5b699d27fd6757d601",
++    "packages/permissions/test/contract/system-importers.test.ts": "492a34f3e287b4fa165e14a5e89ff6f0776a30725a45d51daf6670fc6c03cf6d",
+     "packages/records/test/contract/expr-browser.test.ts": "c8acec1ab9fe2ecf0aa8108e2866e21fe67a56cd1519bf2248f27ce7779befac",
+     "packages/records/test/contract/expr-cases.json": "62606ce2d61e16bd32e9e87b8a26c1388d80fb5fdeeedbe3b69cba3419160515",
+     "packages/records/test/contract/expr-sql.test.ts": "a223bd18161a0f9ba463bc56b00c464d888531e34a08a4c26d048a6778940462",

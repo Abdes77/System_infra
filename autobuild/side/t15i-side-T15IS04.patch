@@ -332,7 +332,7 @@ index 000000000..90d0ecee6
 +  };
 +}
 diff --git a/packages/server/src/invoicing/compute.ts b/packages/server/src/invoicing/compute.ts
-index e1f471cf1..22bd0a57b 100644
+index df648419e..f79ccfb76 100644
 --- a/packages/server/src/invoicing/compute.ts
 +++ b/packages/server/src/invoicing/compute.ts
 @@ -6,6 +6,7 @@ import {
@@ -381,7 +381,7 @@ index e1f471cf1..22bd0a57b 100644
  
  export interface ComputedInvoice {
    currency: string;
-@@ -171,8 +182,8 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
+@@ -181,8 +192,8 @@ function netIssue(line: TaxDocLine): string | null {
  }
  
  /** By position (none last), then id. */
@@ -392,7 +392,7 @@ index e1f471cf1..22bd0a57b 100644
    return [...lines].sort((a, b) => place(a) - place(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
  }
  
-@@ -338,7 +349,11 @@ function decideCredit(input: InvoiceInput, lines: TaxDocLine[]): Decided {
+@@ -337,7 +348,11 @@ function decideCredit(input: InvoiceInput, lines: TaxDocLine[]): Decided {
        category: row.category as TaxCategory,
        taxCode,
        exemptionCode,
@@ -904,7 +904,7 @@ index 349fea580..6e8db9792 100644
      const spends = [
 diff --git a/packages/server/test/invoicing/calculate.test.ts b/packages/server/test/invoicing/calculate.test.ts
 new file mode 100644
-index 000000000..a47da57ce
+index 000000000..43952bc02
 --- /dev/null
 +++ b/packages/server/test/invoicing/calculate.test.ts
 @@ -0,0 +1,1042 @@
@@ -1168,7 +1168,7 @@ index 000000000..a47da57ce
 +    expect(await of('none yet')).toEqual(lineIssue('vat_number_invalid'));
 +  });
 +
-+  it('a consumer in the EU: the own code, and with OSS that of the buyer`s country', async () => {
++  it('a consumer in the EU: the own code, and goods with OSS that of the buyer`s country', async () => {
 +    const customer = await company({ country: 'DE' });
 +    expect(await decided((await draft({ customer })).id)).toEqual(ok('S25 S 25 domestic'));
 +    const oss = await sweden();
@@ -1178,13 +1178,13 @@ index 000000000..a47da57ce
 +      scheme: 'oss',
 +      validFrom: '2020-01-01',
 +    });
-+    expect((await decided((await draft({ customer, legal_entity: oss })).id)).lines).toEqual([
-+      expect.stringMatching(/ S 19 oss$/),
-+    ]);
++    const goods = [{ supply: 'goods' }];
++    const abroad = await draft({ customer, legal_entity: oss }, goods);
++    expect((await decided(abroad.id)).lines).toEqual([expect.stringMatching(/ S 19 oss$/)]);
 +    // The delivery date decides the rate, else the issue date does: Finland's rose on 1 September.
 +    const finn = { customer: await company({ country: 'FI' }), legal_entity: oss };
 +    const rate = async (header: ValuesPatch) => {
-+      const { taxPoint, lines } = await calculated((await draft({ ...finn, ...header })).id);
++      const { taxPoint, lines } = await calculated((await draft({ ...finn, ...header }, goods)).id);
 +      return [taxPoint, lines[0]?.rate];
 +    };
 +    expect(await rate({ issue_date: '2024-09-01', delivery_date: '2024-08-31' })).toEqual([
@@ -1951,10 +1951,10 @@ index 000000000..a47da57ce
 +  });
 +});
 diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
-index 8c45c76d3..4694464ab 100644
+index 62ab20a8f..600dbb9cf 100644
 --- a/packages/server/test/invoicing/compute.test.ts
 +++ b/packages/server/test/invoicing/compute.test.ts
-@@ -382,6 +382,11 @@ describe('computeInvoice of a credit note', () => {
+@@ -399,6 +399,11 @@ describe('computeInvoice of a credit note', () => {
        exemptionText: credited.rows[0]?.exemptionText,
      });
      expect(row?.exemptionText).not.toBeNull();
