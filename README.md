@@ -480,7 +480,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 5. Pull request 138, T20C, chain e. Deploy: nothing
 6. Pull request 124, TADG, chain e. Deploy: nothing
 7. Pull request 132, TADB, chain e. Deploy: nothing
-8. Pull request 128, chain E's records and the catalog entries of TADR and TADQ (documents only), chain e. Deploy: nothing
 
 ## Who builds what
 
