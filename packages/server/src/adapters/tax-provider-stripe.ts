@@ -23,8 +23,15 @@
 // that does not end; `invalid_address` and `not_registered` from Stripe's own answers; `rejected`
 // for any other 4xx and for JSON that does not read as a calculation (an amount that is no safe
 // integer, a negative tax, or sums that do not agree exactly, computed on BigInt).
+//
+// Stripe's amounts do not have our decimals in every currency: what the callers give and get is in our
+// minor units, what is posted and read is in Stripe's, and every amount crosses through
+// `stripe-decimals.ts`. An amount that cannot be converted exactly is `rejected` with the code of the
+// `StripeAmountError` (`amount_currency_unknown`, `amount_not_exact`, `amount_out_of_range`): a tax of
+// 7.25 HUF cannot be kept in whole forints, and is refused, not rounded.
 import { EgressError, type EgressPolicy } from '@erp/egress';
 import { egress } from './egress.ts';
+import { fromStripeAmount, StripeAmountError, toStripeAmount } from './stripe-decimals.ts';
 import {
   normalizeTaxRate,
   reversedLineTax,
@@ -72,6 +79,7 @@ const WHOLE_QUANTITY = /^[1-9][0-9]*$/;
 const WORD = /^[a-z_]{1,64}$/;
 const STRIPE_ID = /^[A-Za-z0-9_]{1,255}$/;
 const TRANSACTION_ID = /^tax_[A-Za-z0-9_]+$/;
+const STRIPE_CURRENCY = /^[a-z]{3}$/;
 const LEVELS: ReadonlySet<string> = new Set(['country', 'state', 'county', 'city', 'district']);
 /**
  * A key the driver sends: visible ASCII only, no space, CR, LF or other control character, so the
@@ -86,6 +94,16 @@ function failure(kind: TaxProviderFailure['kind'], detail: string): TaxProviderF
 
 const unreadable = () => failure('rejected', 'unreadable_answer');
 
+/** `convert()`, or the `rejected` failure of an amount that cannot be converted exactly. */
+function converted<T>(convert: () => T): { ok: true; value: T } | TaxProviderFailure {
+  try {
+    return { ok: true, value: convert() };
+  } catch (error) {
+    if (error instanceof StripeAmountError) return failure('rejected', error.code);
+    throw error;
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -99,14 +117,15 @@ function noonUtc(date: string): number {
 /**
  * The form body of `POST /v1/tax/calculations`, in a fixed order. Prices are exclusive of tax; a
  * whole-number quantity is sent as written, any other as `1` (Stripe takes whole quantities and the
- * line amount is the line's total either way).
+ * line amount is the line's total either way). The line amounts go out as Stripe's amounts; one that
+ * cannot be converted throws a `StripeAmountError`.
  */
 export function encodeTaxCalculation(req: TaxCalcRequest): string {
   const form = new URLSearchParams();
   form.append('currency', req.currency.toLowerCase());
   for (const [i, line] of req.lines.entries()) {
     const item = `line_items[${i}]`;
-    form.append(`${item}[amount]`, String(line.amount));
+    form.append(`${item}[amount]`, String(toStripeAmount(line.amount, req.currency)));
     form.append(`${item}[reference]`, line.reference);
     form.append(`${item}[tax_code]`, line.taxCode);
     form.append(`${item}[tax_behavior]`, 'exclusive');
@@ -234,7 +253,7 @@ function exactSum(values: readonly number[]): number | null {
     : null;
 }
 
-/** One `tax_breakdown` entry, or `null` when it does not read. */
+/** One `tax_breakdown` entry in Stripe's amounts, or `null` when it does not read. */
 function readEntry(value: unknown): TaxBreakdownEntry | null {
   if (!isRecord(value) || !isRecord(value.jurisdiction)) return null;
   const { jurisdiction: j, amount, taxable_amount: taxable, tax_rate_details: details } = value;
@@ -264,7 +283,10 @@ function readEntry(value: unknown): TaxBreakdownEntry | null {
   };
 }
 
-/** One line item, or `null` when it does not read or its tax is not the sum of its entries. */
+/**
+ * One line item in Stripe's amounts, or `null` when it does not read or its tax is not the sum of its
+ * entries.
+ */
 function readLine(value: unknown): TaxCalcLine | null {
   if (!isRecord(value) || typeof value.reference !== 'string' || !isTaxAmount(value.amount_tax)) {
     return null;
@@ -278,6 +300,19 @@ function readLine(value: unknown): TaxCalcLine | null {
   }
   if (exactSum(breakdown.map((e) => e.tax)) !== value.amount_tax) return null;
   return { reference: value.reference, tax: value.amount_tax, breakdown };
+}
+
+/** A line read from Stripe in our minor units; throws `StripeAmountError`. */
+function lineFromStripe(line: TaxCalcLine, currency: string): TaxCalcLine {
+  return {
+    ...line,
+    tax: fromStripeAmount(line.tax, currency),
+    breakdown: line.breakdown.map((entry) => ({
+      ...entry,
+      taxable: fromStripeAmount(entry.taxable, currency),
+      tax: fromStripeAmount(entry.tax, currency),
+    })),
+  };
 }
 
 /** The id of the last item of a page, for `starting_after`. */
@@ -297,7 +332,9 @@ export function stripeTaxCalculator(
     const keyFailure = keyProblem(apiKey);
     if (keyFailure) return keyFailure;
 
-    const sent = await send(apiKey, account, BASE, encodeTaxCalculation(req));
+    const body = converted(() => encodeTaxCalculation(req));
+    if (!body.ok) return body;
+    const sent = await send(apiKey, account, BASE, body.value);
     if (!sent.ok) return sent;
     const calc = sent.json;
     if (!isRecord(calc)) return unreadable();
@@ -355,7 +392,13 @@ export function stripeTaxCalculator(
         return failure('not_registered', 'not_collecting');
       }
     }
-    return { ok: true, calculationId: id, expiresAt: expires.toISOString(), totalTax, lines };
+    // The sums were checked in Stripe's amounts; exact conversions keep them.
+    const ours = converted(() => ({
+      totalTax: fromStripeAmount(totalTax, req.currency),
+      lines: lines.map((line) => lineFromStripe(line, req.currency)),
+    }));
+    if (!ours.ok) return ours;
+    return { ok: true, calculationId: id, expiresAt: expires.toISOString(), ...ours.value };
   }
 
   return { provider: 'stripe_tax', calculate };
@@ -385,7 +428,10 @@ export function encodeTaxRecord(r: { calculationId: string; reference: string })
   return form.toString();
 }
 
-/** A line of the transaction to reverse: Stripe's id, our reference, its amount and its tax. */
+/**
+ * A line of the transaction to reverse: Stripe's id, our reference, its amount and its tax, both in
+ * our minor units.
+ */
 export interface StripeTaxTransactionLine {
   id: string;
   reference: string;
@@ -397,12 +443,14 @@ export interface StripeTaxTransactionLine {
  * The form body of `POST /v1/tax/transactions/create_reversal`, in a fixed order: `mode=full`
  * without `lines`, else `mode=partial` and per line the negated amount, the negated tax
  * (`reversedLineTax` of the original line, as the fake reverses it), the original line's id and its
- * reference. Every requested reference must be one of `original` with at most its amount (the
- * driver checks it before; this throws otherwise).
+ * reference. The tax is computed in our minor units, then both amounts go out as Stripe's amounts of
+ * `currency`, the transaction's (needed with `lines` only). Every requested reference must be one of
+ * `original` with at most its amount (the driver checks it before; this throws otherwise).
  */
 export function encodeTaxReversal(
   r: { transactionId: string; reference: string; lines?: { reference: string; amount: number }[] },
   original: ReadonlyMap<string, StripeTaxTransactionLine> = new Map(),
+  currency = '',
 ): string {
   const form = new URLSearchParams();
   form.append('mode', r.lines === undefined ? 'full' : 'partial');
@@ -412,11 +460,9 @@ export function encodeTaxReversal(
     const line = original.get(want.reference);
     if (line === undefined) throw new RangeError('tax: a reversed line is not in the transaction');
     const item = `line_items[${i}]`;
-    form.append(`${item}[amount]`, String(-want.amount));
-    form.append(
-      `${item}[amount_tax]`,
-      String(-reversedLineTax(line.tax, want.amount, line.amount)),
-    );
+    const tax = reversedLineTax(line.tax, want.amount, line.amount);
+    form.append(`${item}[amount]`, String(-toStripeAmount(want.amount, currency)));
+    form.append(`${item}[amount_tax]`, String(-toStripeAmount(tax, currency)));
     form.append(`${item}[original_line_item]`, line.id);
     form.append(`${item}[reference]`, line.reference);
   }
@@ -431,7 +477,7 @@ function transactionAnswer(json: unknown): TaxTransactionAnswer {
   return { ok: true, transactionId: json.id };
 }
 
-/** One transaction line item, or `null` when it does not read. */
+/** One transaction line item in Stripe's amounts, or `null` when it does not read. */
 function readTransactionLine(value: unknown): StripeTaxTransactionLine | null {
   if (!isRecord(value)) return null;
   const { id, reference, amount, amount_tax: tax } = value;
@@ -445,7 +491,7 @@ type OriginalLines =
   | TaxProviderFailure;
 
 /**
- * The lines of transaction `id` by reference: `GET /v1/tax/transactions/<id>/line_items?limit=100`,
+ * The lines of transaction `id` by reference, in Stripe's amounts: `GET /v1/tax/transactions/<id>/line_items?limit=100`,
  * then more pages with `starting_after` while `has_more`; after 10 pages `unavailable`
  * (`too_many_pages`).
  */
@@ -475,6 +521,23 @@ async function originalLines(apiKey: string, account: string, id: string): Promi
     lines.set(line.reference, line);
   }
   return { ok: true, lines };
+}
+
+/**
+ * The currency of transaction `id` (lower case): `GET /v1/tax/transactions/<id>`. The line items do not
+ * name it, and it is asked of Stripe rather than of the caller, who could name another one.
+ */
+async function transactionCurrency(
+  apiKey: string,
+  account: string,
+  id: string,
+): Promise<{ ok: true; currency: string } | TaxProviderFailure> {
+  const sent = await send(apiKey, account, `${TRANSACTIONS}/${encodeURIComponent(id)}`);
+  if (!sent.ok) return sent;
+  if (!isRecord(sent.json) || sent.json.id !== id) return unreadable();
+  const { currency } = sent.json;
+  if (typeof currency !== 'string' || !STRIPE_CURRENCY.test(currency)) return unreadable();
+  return { ok: true, currency };
 }
 
 /**
@@ -515,10 +578,28 @@ export function stripeTaxProvider(options: StripeTaxOptions): TaxProvider {
     const keyFailure = keyProblem(apiKey);
     if (keyFailure) return keyFailure;
     let original = new Map<string, StripeTaxTransactionLine>();
+    let currency = '';
     if (r.lines !== undefined) {
       const read = await originalLines(apiKey, account, r.transactionId);
       if (!read.ok) return read;
-      original = read.lines;
+      const named = await transactionCurrency(apiKey, account, r.transactionId);
+      if (!named.ok) return named;
+      currency = named.currency;
+      const ours = converted(
+        () =>
+          new Map(
+            [...read.lines].map(([reference, line]) => [
+              reference,
+              {
+                ...line,
+                amount: fromStripeAmount(line.amount, currency),
+                tax: fromStripeAmount(line.tax, currency),
+              },
+            ]),
+          ),
+      );
+      if (!ours.ok) return ours;
+      original = ours.value;
       for (const want of r.lines) {
         const line = original.get(want.reference);
         if (line === undefined) {
@@ -532,11 +613,13 @@ export function stripeTaxProvider(options: StripeTaxOptions): TaxProvider {
         }
       }
     }
+    const body = converted(() => encodeTaxReversal(r, original, currency));
+    if (!body.ok) return body;
     const sent = await send(
       apiKey,
       account,
       `${TRANSACTIONS}/create_reversal`,
-      encodeTaxReversal(r, original),
+      body.value,
       `${STRIPE_TAX_REVERSE_KEY_PREFIX}${r.reference}`,
     );
     return sent.ok ? transactionAnswer(sent.json) : sent;

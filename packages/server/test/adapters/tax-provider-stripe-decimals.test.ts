@@ -1,0 +1,308 @@
+// The Stripe Tax driver's border in currencies where Stripe's amount has other decimals than ours:
+// `@erp/money` keeps thirteen currencies in whole units while Stripe's amounts for them have two
+// decimals (`../../src/adapters/stripe-decimals.ts` names the page and the day). What is sent to
+// Stripe and what is read back is checked in both directions. Stripe is never called: the answers
+// are written here and served by the file fake of the gate, as in tax-provider-stripe.test.ts.
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  readFakeEgress,
+  stripeTaxProvider,
+  type TaxCalcRequest,
+} from '../../src/adapters/index.ts';
+import {
+  CALCULATIONS_KEY,
+  REVERSAL_KEY,
+  serveStripe,
+  transactionKey,
+  transactionLinesKey,
+} from './fixtures/stripe-tax/index.ts';
+
+const ACCOUNT = 'acct_PlantedAcct7788';
+const CALC_ID = 'taxcalc_1Decimals0001';
+const TX_ID = 'tax_1Decimals0001';
+
+/** Kept in whole units by `@erp/money`, two decimals at Stripe: written out, not read from the code. */
+const WHOLE_HERE_TWO_AT_STRIPE = [
+  'AFN',
+  'ALL',
+  'COP',
+  'HUF',
+  'IDR',
+  'ISK',
+  'LAK',
+  'LBP',
+  'MMK',
+  'PKR',
+  'SOS',
+  'UGX',
+  'YER',
+];
+
+const savedDir = process.env.FAKE_EGRESS_DIR;
+let base = '';
+let dir = '';
+
+beforeAll(async () => {
+  base = await mkdtemp(join(tmpdir(), 'tax-stripe-decimals-'));
+});
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(base, 'test-'));
+  process.env.FAKE_EGRESS_DIR = dir;
+});
+
+afterAll(async () => {
+  if (savedDir === undefined) delete process.env.FAKE_EGRESS_DIR;
+  else process.env.FAKE_EGRESS_DIR = savedDir;
+  await rm(base, { recursive: true, force: true });
+});
+
+const provider = () => stripeTaxProvider({ apiKey: 'sk_test_PlantedKey0a1b2c3d4e5f' });
+const ok = (body: unknown) => ({ status: 200, body });
+const failed = (kind: string, detail: string) => ({ ok: false, kind, detail });
+
+function request(currency: string, amounts = [10_000, 2_500]): TaxCalcRequest {
+  return {
+    currency,
+    taxDate: '2026-12-20',
+    customer: {
+      line1: '100 Invented Way',
+      city: 'Bayside Harbor',
+      region: 'CA',
+      postalCode: '94105',
+      country: 'US',
+      exempt: false,
+    },
+    lines: amounts.map((amount, i) => ({
+      reference: `line-${i + 1}`,
+      amount,
+      quantity: '1',
+      taxCode: 'txcd_99999999',
+    })),
+  };
+}
+
+/** A line of Stripe's answer, every figure in Stripe's amounts; two entries that share the tax. */
+function stripeLine(reference: string, amount: number, taxes: number[]) {
+  return {
+    id: `tax_li_${reference.replace('-', '')}`,
+    reference,
+    amount,
+    amount_tax: taxes.reduce((a, b) => a + b, 0),
+    tax_breakdown: taxes.map((tax, i) => ({
+      amount: tax,
+      taxable_amount: amount,
+      jurisdiction: {
+        level: i === 0 ? 'state' : 'county',
+        country: 'US',
+        state: 'CA',
+        display_name: i === 0 ? 'California' : 'Bayside County',
+      },
+      tax_rate_details: { percentage_decimal: '6.0' },
+      taxability_reason: 'standard_rated',
+    })),
+  };
+}
+
+function calculation(currency: string, lines: ReturnType<typeof stripeLine>[], hasMore = false) {
+  return {
+    id: CALC_ID,
+    currency: currency.toLowerCase(),
+    expires_at: 1_805_544_000,
+    tax_amount_exclusive: lines.reduce((sum, l) => sum + l.amount_tax, 0),
+    line_items: { object: 'list', data: lines, has_more: hasMore },
+  };
+}
+
+const sentForms = async () =>
+  (await readFakeEgress(dir))
+    .filter((c) => c.request.method === 'POST')
+    .map((c) => new URLSearchParams(c.request.body ?? ''));
+
+/** Serves a transaction of two lines (10000 with 825 tax, 2500 with 206) in Stripe's amounts. */
+const serveTransaction = (currency: unknown, factor: number, lines?: unknown[]) =>
+  serveStripe(dir, {
+    [transactionKey(TX_ID)]: ok({ id: TX_ID, object: 'tax.transaction', currency }),
+    [transactionLinesKey(TX_ID)]: ok({
+      object: 'list',
+      has_more: false,
+      data: lines ?? [
+        { id: 'tax_li_1', reference: 'line-1', amount: 10_000 * factor, amount_tax: 825 * factor },
+        { id: 'tax_li_2', reference: 'line-2', amount: 2_500 * factor, amount_tax: 206 * factor },
+      ],
+    }),
+    [REVERSAL_KEY]: ok({ id: 'tax_1Decimals0002' }),
+  });
+
+const reverse = (lines?: { reference: string; amount: number }[]) =>
+  provider().reverseTransaction(ACCOUNT, { transactionId: TX_ID, reference: 'cn-1', lines });
+
+describe.each([
+  ...WHOLE_HERE_TWO_AT_STRIPE.map((currency) => [currency, 100] as const),
+  // The same decimals on both sides: nothing is converted.
+  ['JPY', 1] as const,
+  ['USD', 1] as const,
+])('%s: one of our minor units is %d at Stripe', (currency, factor) => {
+  it('to Stripe: the line amounts of a calculation', async () => {
+    await serveStripe(dir, {
+      [CALCULATIONS_KEY]: ok(
+        calculation(currency, [
+          stripeLine('line-1', 10_000 * factor, [600 * factor, 225 * factor]),
+          stripeLine('line-2', 2_500 * factor, [150 * factor, 56 * factor]),
+        ]),
+      ),
+    });
+    await provider().calculate(ACCOUNT, request(currency));
+    const [form] = await sentForms();
+    expect(form?.get('currency')).toBe(currency.toLowerCase());
+    expect(form?.get('line_items[0][amount]')).toBe(String(10_000 * factor));
+    expect(form?.get('line_items[1][amount]')).toBe(String(2_500 * factor));
+  });
+
+  it('from Stripe: the total, the tax of each line and each entry of its breakdown', async () => {
+    await serveStripe(dir, {
+      [CALCULATIONS_KEY]: ok(
+        calculation(currency, [
+          stripeLine('line-1', 10_000 * factor, [600 * factor, 225 * factor]),
+          stripeLine('line-2', 2_500 * factor, [150 * factor, 56 * factor]),
+        ]),
+      ),
+    });
+    const answer = await provider().calculate(ACCOUNT, request(currency));
+    expect(answer).toMatchObject({ ok: true, totalTax: 1_031 });
+    if (!answer.ok) return;
+    expect(
+      answer.lines.map((l) => [l.reference, l.tax, l.breakdown.map((b) => [b.taxable, b.tax])]),
+    ).toEqual([
+      [
+        'line-1',
+        825,
+        [
+          [10_000, 600],
+          [10_000, 225],
+        ],
+      ],
+      [
+        'line-2',
+        206,
+        [
+          [2_500, 150],
+          [2_500, 56],
+        ],
+      ],
+    ]);
+  });
+
+  it('both ways: a partial reversal reads the original lines and sends ours, negated', async () => {
+    await serveTransaction(currency.toLowerCase(), factor);
+    // 825 × 4001 ÷ 10000 = 330.08: rounded in OUR minor unit (330), as the fake driver rounds it.
+    expect(
+      await reverse([
+        { reference: 'line-1', amount: 4_001 },
+        { reference: 'line-2', amount: 2_500 },
+      ]),
+    ).toEqual({ ok: true, transactionId: 'tax_1Decimals0002' });
+    const [form] = await sentForms();
+    expect(form?.get('line_items[0][amount]')).toBe(String(-4_001 * factor));
+    expect(form?.get('line_items[0][amount_tax]')).toBe(String(-330 * factor));
+    expect(form?.get('line_items[1][amount]')).toBe(String(-2_500 * factor));
+    expect(form?.get('line_items[1][amount_tax]')).toBe(String(-206 * factor));
+  });
+
+  it('a reversal above the amount of its line is refused in our minor units', async () => {
+    await serveTransaction(currency.toLowerCase(), factor);
+    expect(await reverse([{ reference: 'line-1', amount: 10_001 }])).toMatchObject({
+      kind: 'rejected',
+      detail: expect.stringMatching(/^bad_input/),
+    });
+    expect(await sentForms()).toEqual([]);
+  });
+});
+
+describe('what cannot be converted exactly is refused', () => {
+  const served = (currency: string, lines: ReturnType<typeof stripeLine>[]) =>
+    serveStripe(dir, { [CALCULATIONS_KEY]: ok(calculation(currency, lines)) });
+
+  it('a total, a line or an entry with a fraction of our minor unit is amount_not_exact', async () => {
+    const one = request('HUF', [10_000]);
+    // 7.25 HUF of tax; then a whole line whose two entries are 6.50 and 0.50; then a taxable 0.01.
+    await served('HUF', [stripeLine('line-1', 1_000_000, [725])]);
+    expect(await provider().calculate(ACCOUNT, one)).toEqual(
+      failed('rejected', 'amount_not_exact'),
+    );
+    await served('HUF', [stripeLine('line-1', 1_000_000, [650, 50])]);
+    expect(await provider().calculate(ACCOUNT, one)).toEqual(
+      failed('rejected', 'amount_not_exact'),
+    );
+    await served('HUF', [stripeLine('line-1', 1_000_001, [700])]);
+    expect(await provider().calculate(ACCOUNT, one)).toEqual(
+      failed('rejected', 'amount_not_exact'),
+    );
+  });
+
+  it('an amount above the safe integers at Stripe is amount_out_of_range and nothing is sent', async () => {
+    const most = Math.floor(Number.MAX_SAFE_INTEGER / 100);
+    expect(await provider().calculate(ACCOUNT, request('HUF', [most + 1]))).toEqual(
+      failed('rejected', 'amount_out_of_range'),
+    );
+    expect(await readFakeEgress(dir)).toEqual([]);
+    await served('HUF', [stripeLine('line-1', most * 100, [0])]);
+    expect(await provider().calculate(ACCOUNT, request('HUF', [most]))).toMatchObject({ ok: true });
+    expect((await sentForms())[0]?.get('line_items[0][amount]')).toBe(String(most * 100));
+  });
+
+  it.each(['BHD', 'JOD', 'KWD', 'OMR', 'TND', 'IQD', 'CLF', 'GHS', 'XTS'])(
+    '%s, whose decimals at Stripe are not known, is amount_currency_unknown and nothing is sent',
+    async (currency) => {
+      expect(await provider().calculate(ACCOUNT, request(currency))).toEqual(
+        failed('rejected', 'amount_currency_unknown'),
+      );
+      expect(await readFakeEgress(dir)).toEqual([]);
+    },
+  );
+
+  it('a partial reversal is refused without a post: a fraction, an unknown or unreadable currency', async () => {
+    const want = [{ reference: 'line-1', amount: 1 }];
+    const line = { id: 'tax_li_1', reference: 'line-1', amount: 1_000_000, amount_tax: 72_550 };
+    for (const [currency, lines, detail] of [
+      ['huf', [line], 'amount_not_exact'],
+      ['huf', [{ ...line, amount: 1_000_050, amount_tax: 0 }], 'amount_not_exact'],
+      ['kwd', undefined, 'amount_currency_unknown'],
+      ['HUF', undefined, 'unreadable_answer'],
+      [undefined, undefined, 'unreadable_answer'],
+    ] as const) {
+      await serveTransaction(currency, 100, lines ? [...lines] : undefined);
+      expect(await reverse(want), detail).toEqual(failed('rejected', detail));
+    }
+    expect(await sentForms()).toEqual([]);
+  });
+
+  it('a transaction read that fails or answers another transaction stops the reversal', async () => {
+    const lines = ok({
+      object: 'list',
+      has_more: false,
+      data: [{ id: 'tax_li_1', reference: 'line-1', amount: 1_000_000, amount_tax: 0 }],
+    });
+    const want = [{ reference: 'line-1', amount: 1 }];
+    await serveStripe(dir, {
+      [transactionLinesKey(TX_ID)]: lines,
+      [transactionKey(TX_ID)]: { status: 503, body: {} },
+    });
+    expect(await reverse(want)).toEqual(failed('unavailable', 'http_503'));
+    await serveStripe(dir, {
+      [transactionLinesKey(TX_ID)]: lines,
+      [transactionKey(TX_ID)]: ok({ id: 'tax_1Another', currency: 'huf' }),
+    });
+    expect(await reverse(want)).toEqual(failed('rejected', 'unreadable_answer'));
+    expect(await sentForms()).toEqual([]);
+  });
+
+  it('a full reversal names no amount, so it reads no currency', async () => {
+    await serveStripe(dir, { [REVERSAL_KEY]: ok({ id: 'tax_1Decimals0002' }) });
+    expect(await reverse()).toEqual({ ok: true, transactionId: 'tax_1Decimals0002' });
+    expect(await readFakeEgress(dir)).toHaveLength(1);
+  });
+});
