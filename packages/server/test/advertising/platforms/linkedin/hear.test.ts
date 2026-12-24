@@ -571,6 +571,24 @@ const BAD: Bad[] = [
     },
   ],
   [
+    'a language to reach without its URN',
+    /no locale/,
+    'createAdGroup/build-leads',
+    (r) => {
+      r.body.targetingCriteria.include.and.at(-1).or['urn:li:adTargetingFacet:interfaceLocales'] = [
+        'en_US',
+      ];
+    },
+  ],
+  [
+    'a country as a list',
+    /country is no text/,
+    'createAdGroup/build-leads',
+    (r) => {
+      r.body.locale.country = ['US'];
+    },
+  ],
+  [
     'ages that do not exist',
     /age range/,
     'createAdGroup/build-visits',
@@ -718,6 +736,65 @@ describe('the speaker hears every request of the wire', () => {
     }
   });
 
+  // The roles of `cases/order.json`: whom a request changes or reads, and nothing it only lists.
+  it('names every object of a request, in the order of the cases', () => {
+    const [group, adGroup, ad, page] = ['610000001', '140000001', '120000001', '2414183'];
+    const [image, form, lead] = [
+      'C4E10AQExampleImage',
+      '6755260984438374400',
+      'aaaabbbb-0000-cccc-1111-dddd2222eeee-5',
+    ];
+    const wanted: Record<string, string[]> = {
+      'createAd/build-leads': [adGroup, page, image, form],
+      'createAd/build': [adGroup, page, image],
+      'createAdGroup/build-leads': [group, page],
+      'createAdGroup/build-visits': [group, page],
+      'createAdGroup/build-yen': [group, page],
+      'deleteDraft/build-ad-group': [adGroup],
+      'deleteDraft/build-campaign': [group],
+      'deleteDraft/build': [ad],
+      'findByMarker/build-ad': [adGroup],
+      'findByMarker/build': [group],
+      'getObject/build-ad-group': [adGroup],
+      'getObject/build-campaign': [group],
+      'getObject/build': [ad],
+      'imageState/build': ['C4E10AQFn10_iWtK-xVA'],
+      'listObjects/build-ad-group': [group],
+      'listObjects/build-ad': [adGroup],
+      'manager.createAccount/build': [page],
+      'manager.requestIdentity/build': [page],
+      'pageNames/build': ['90966477', '79988552'],
+      'readState/build-group': [group],
+      'readState/build': [adGroup],
+      'sendResults/build-lead-only': ['104012', lead],
+      'sendResults/build': ['104012', lead],
+      'setBid/build-automatic': [adGroup],
+      'setBid/build-leads': [adGroup],
+      'setBid/build-target': [adGroup],
+      'setBid/build': [adGroup],
+      'setBudget/build-yen': [adGroup],
+      'setBudget/build': [adGroup],
+      'setEndDay/build-several': [adGroup, '140000002'],
+      'setEndDay/build': [adGroup],
+      'setGroupTotal/build-dinar': [group],
+      'setGroupTotal/build-yen': [group],
+      'setGroupTotal/build': [group],
+      'setRun/build-again': [adGroup],
+      'setRun/build': [adGroup],
+      'setStatus/build-ad': [ad],
+      'setStatus/build-campaign': [group],
+      'setStatus/build': [adGroup],
+      'startImageUpload/build': [page],
+      'tieConversion/build': ['337643194', '70203'],
+      'uploadImage/build': [image],
+    };
+    const heard = fixtures.map(({ name, request }) => [
+      name.replace('.json', ''),
+      hear(request, at).objectIds,
+    ]);
+    expect(Object.fromEntries(heard.filter(([, ids]) => ids?.length))).toEqual(wanted);
+  });
+
   it('hears a pair of operations with one request under one name', () => {
     for (const [one, other] of Object.entries(SAME_REQUEST)) {
       const asked = (name: string) =>
@@ -733,6 +810,15 @@ describe('the speaker hears every request of the wire', () => {
 
 /** Texts LinkedIn shows to people that no input gives. */
 const FREE = /\.questions\.\d+\.question\.localized\.en_US$|\.message\.localized\.en_US$/;
+/**
+ * What `Heard` has no member for, so that no speaker can pass it on: the currency of a change (LinkedIn
+ * would answer CURRENCY_MISMATCH), and the time of the day at which something new starts. A new LinkedIn
+ * campaign names its currency twice: only two that differ are refused.
+ */
+const NO_MEMBER: Readonly<Record<string, RegExp>> = {
+  'in another currency': /^\.patch\.\$set\.(unitCost|dailyBudget|totalBudget)\.currencyCode$/,
+  'an hour later': /^\.runSchedule\.start$/,
+};
 /** Sizes of a page: another one changes how often is asked, not what. */
 const SIZE = /^(count|pageSize)$/;
 
@@ -786,6 +872,20 @@ describe('nothing of a request goes unnoticed', () => {
         changed: (owner, key) => {
           owner[key] = other(owner[key]);
         },
+        'in a list': (owner, key) => {
+          owner[key] = [owner[key]];
+        },
+        'without its URN': (owner, key) => {
+          const text = owner[key];
+          if (typeof text === 'string') owner[key] = text.replace(/^urn:[a-z]+:[A-Za-z]+:/, '');
+        },
+        'in another currency': (owner, key) => {
+          if (key === 'currencyCode') owner[key] = owner[key] === 'EUR' ? 'USD' : 'EUR';
+        },
+        'an hour later': (owner, key) => {
+          const time = owner[key];
+          if (typeof time === 'number' && time > 1e12) owner[key] = time + 3_600_000;
+        },
       };
       const unnoticed: string[] = [];
       for (const path of paths) {
@@ -794,9 +894,12 @@ describe('nothing of a request goes unnoticed', () => {
           const spot = [...placesIn(body)].find((one) => one.path === path);
           if (!spot || (what === 'renamed' && Array.isArray(spot.owner))) continue;
           change(spot.owner, spot.key);
+          const text = JSON.stringify(body);
+          // Not every change fits every member.
+          if (text === JSON.stringify(JSON.parse(String(request.body)))) continue;
           if (what === 'changed' && FREE.test(path)) continue;
-          if (heardOrNot({ ...request, body: JSON.stringify(body) }) === right)
-            unnoticed.push(`${path} ${what}`);
+          if (NO_MEMBER[what]?.test(path)) continue;
+          if (heardOrNot({ ...request, body: text }) === right) unnoticed.push(`${path} ${what}`);
         }
       }
       expect(unnoticed).toEqual([]);

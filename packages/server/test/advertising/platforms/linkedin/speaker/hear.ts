@@ -302,7 +302,7 @@ function targetingIn(x: unknown, locale: string): Json {
   );
   const take = (facet: string) => parts.find(({ name }) => name === facet)?.urns;
   const spoken = (take('interfaceLocales') ?? refuse('The targeting lacks interfaceLocales')).map(
-    (urn) => localeIn(urn.replace(/^urn:li:locale:/, '')),
+    (urn) => localeIn(/^urn:li:locale:(.+)$/.exec(urn)?.[1] ?? refuse(`${urn} is no locale`)),
   );
   if (!spoken.includes(locale)) unasked('a campaign in a language it does not reach');
   const genders = take('genders') ?? [];
@@ -363,7 +363,7 @@ function campaignCreated(asked: Asked): Found {
   if (daily.currency !== moneyIn(body.unitCost, 'unitCost').currency) refuse('CURRENCY_MISMATCH');
   const { start, end } = rangeIn(body.runSchedule, 'The schedule');
   const { country, language } = members(body.locale, 'The locale', ['country', 'language']);
-  const locale = localeIn(`${String(language)}_${String(country)}`);
+  const locale = localeIn(`${textIn(language, 'The language')}_${textIn(country, 'The country')}`);
   const campaignId = idIn(body.campaignGroup, 'sponsoredCampaignGroup', 'The group');
   const political = { POLITICAL: ['political'], NOT_POLITICAL: [] };
   return {
