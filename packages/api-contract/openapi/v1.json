@@ -1454,6 +1454,13 @@
                               "properties": {
                                 "autoNumber": {
                                   "properties": {
+                                    "at": {
+                                      "enum": [
+                                        "create",
+                                        "post"
+                                      ],
+                                      "type": "string"
+                                    },
                                     "dateFieldId": {
                                       "type": "string"
                                     },
