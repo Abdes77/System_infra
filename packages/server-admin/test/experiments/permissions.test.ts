@@ -73,7 +73,7 @@ const MARK = `mark${RUN}`;
 const KINDS = { platform: standIns().platform.key, tenant: standIns().tenant.key };
 const SHARES = { a: 6000, b: 4000 };
 
-const READS = ['list', 'get', 'events'];
+const READS = ['list', 'get', 'events', 'report', 'forecast'];
 const MOVES = ['create', 'start', 'setShares', 'stop', 'switch'];
 /** The roles as rows of `staff.roles`; `support` is the row the migrations seeded. */
 const ROLES = {
@@ -139,6 +139,8 @@ function inputs(home: Home, { at, draft, running }: Targets): Record<string, Jso
     list: at,
     get: { ...at, testId: running },
     events: { ...at, testId: running },
+    report: { ...at, testId: running },
+    forecast: { ...at, testId: running },
     create: { ...test, ...at },
     start: { ...at, testId: draft, rev: 1 },
     setShares: { ...at, testId: running, shares: SHARES },
@@ -246,7 +248,7 @@ afterAll(async () => {
 });
 
 describe('attack 9, the staff', () => {
-  it('TAB1 attack 9: the eight procedures are known here, and each names one of the two permissions', () => {
+  it('TAB1 attack 9: the ten procedures are known here, and each names one of the two permissions', () => {
     const own = procedures.filter((p) => p.path.startsWith('experiments.'));
     expect(Object.fromEntries(own.map((p) => [p.path, p.permission]))).toEqual(
       Object.fromEntries([
