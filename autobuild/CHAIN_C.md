@@ -1108,5 +1108,29 @@ check-in it created itself).
   byte for byte from TUI08 20f7fd2f8, its review's repairs and main merged (20afe08ac);
   its report is awaited. Owed today: wake the design session (part 48 is in main), then the
   fresh branch and one pull request for the designs of parts 49, 53, 55, 57.
+- 24 December 2026, 08:30 UTC: **pull request 178 (the shutdown repair) is in main: main
+  f1fd90d20**, merged on head 091391ee (held main 640ee88d; every job green on the first
+  run; landed before 154 by orders 196, 256, 278, 282). Five chain C pull requests since
+  yesterday evening: 158, 90, 165, 171, 178. Repair 5's session is archived. **Pull request
+  200** (repair 6, Stripe Tax decimals, head cc2f8d43) is open and number 14 in the lane;
+  its session is archived (wake: "at the head, merge main"). Its first run had two reds
+  that are not its own, each with one comment and one re-run asked at 08:26: browser (3)
+  could not pull `postgres:16` from Docker Hub (order 291), and
+  `packages/server/test/isolation/reports.test.ts` cases 3 and 4 (order 298). **Repair 7**
+  (order 263; VAT rule 4 sends every service to the buyer's country under OSS) runs on
+  `claude/repair-tax-oss-services-c`, session `session_01Mqro991Uqpr6zteZ3XgHJW`.
+  **The account shows the WEEKLY limit's warning** since about 08:06; it resets on
+  29 December at 21:00 UTC; reminder `trig_01KBXXJ3LZBE7R7hEbiqtW1F` at 21:06 that day
+  (order 288). Keeper (order 293): chain A until its pause, then chain C until its weekly
+  limit, then chain B from 21:00 UTC today. T15N is parked at 3be6ab77f (4 of 13, holds
+  main f1fd90d2; wake: "T15N, go on" when T15K is in main); **T15K is woken** in its place
+  (S09b with K4, S10a, closing). T15D builds a batch form of writeSystemColumns as
+  T15DS08b (T15I measured: 1,000 invoice lines take 8.5 to 12.8 s, over the 5 s
+  transaction): pass its reviewed head to T15I, T16C and T18L. The look-back at reviews
+  (order 231) is complete: eleven tracks, 103 closed steps, four reviews done again, three
+  of them found faults or gaps. Waiting for a place: the design session (part 48 is in
+  main), a keeper's repair session (the database image from a mirror in ci.yml, the
+  reports and feed.expire test races, a server-side refusal of a currency the workspace
+  does not use: orders 290, 291, 298, 283).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
