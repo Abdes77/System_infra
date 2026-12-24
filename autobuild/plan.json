@@ -1,0 +1,666 @@
+{
+  "version": 1,
+  "project": "erp-final-tpo12",
+  "branch": "claude/final-build-tpo12",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiPTR5jn1bhv3vzDAE",
+  "notes": "Side by side, sharing no file but the end of docs/DECISIONS.md: TPO12S01 with TPO12S01b; TPO12S06 with TPO12S07 (it writes its DECISIONS line into its report). TPO12S04 needs only TPO12S02 for its code, but shares test/recorded/{requests.ts,open.json} with TPO12S03 and is judged after it. The full pnpm verify runs in TPO12S02 and TPO12S08 alone. TPO12S01b is the only step that changes packages/posts (TPO9, chain E): two optional members of Stage in src/stand-in/sending.ts, used in contract-beside.ts.",
+  "requirements": {
+    "Q58.1201": "Facts first: docs/research/posting-google.md, every request with quote, page, date and confirmed; what no page settles is on the list of the live check",
+    "Q58.1202": "Accounts, then the places of each with name and address; only verified places can be used (hasVoiceOfMerchant; others are listed as not_verified)",
+    "Q58.1203": "Posts: STANDARD, OFFER (code, address, terms, dates), EVENT (title, dates), a button by actionType, one picture by its address, languageCode; no phone number in the text, for that the button CALL",
+    "Q58.1204": "PROCESSING is not yet, LIVE published, REJECTED refused; a lost post is looked for in the list of the place",
+    "Q58.1205": "Change the text (PATCH with updateMask=summary) and delete",
+    "Q58.1206": "No figures and no comments: the wire has neither member",
+    "Q58.1207": "accountOf from accounts/.../locations/...; a quota of 0 is not_approved; every 5xx is unclear"
+  },
+  "kpis": [
+    {
+      "id": "TPO12-K1",
+      "name": "Recorded answers: every request against a recorded or documented answer, unknown members ignored, a missing id is unclear",
+      "target": "100 %",
+      "how": "pnpm test packages/posts-wire-google (counted by node autobuild/steps/tpo12-checks.mjs kpi)",
+      "step": "TPO12S08"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Facts, and the contract"
+    },
+    {
+      "id": "M2",
+      "title": "The package, places and posts"
+    },
+    {
+      "id": "M3",
+      "title": "Finding a lost post, and the wire as a whole"
+    },
+    {
+      "id": "M4",
+      "title": "Live tool, documents and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TPO12S01",
+      "title": "Facts: Google's pages read, quoted and judged",
+      "milestone": "M1",
+      "kind": "design",
+      "model": "opus",
+      "effort": "high",
+      "why": "Which class an answer gets and what is built where two pages differ are decisions no command can verify, and a wrong one doubles a post on a customer's profile.",
+      "depends_on": [],
+      "covers": [
+        "Q58.1201"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs facts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages",
+        "apps",
+        "tools"
+      ]
+    },
+    {
+      "id": "TPO12S01b",
+      "title": "The contract of @erp/posts takes a documented empty answer to a removal",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two optional members after a written spec whose effect the planning agent tried; the review is opus because other tracks run the same cases and nothing may be loosened.",
+      "depends_on": [],
+      "covers": [
+        "Q58.1205"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/posts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs contract",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts/src/wire.ts",
+        "packages/posts/src/index.ts",
+        "packages/posts/src/rules",
+        "packages/posts/src/check",
+        "packages/posts/src/stand-in/contract.ts",
+        "packages/posts/src/stand-in/network.ts",
+        "packages/posts/src/stand-in/wire.ts",
+        "packages/posts/test/stand-in/sending.test.ts",
+        "packages/posts/test/stand-in/beside.test.ts",
+        "packages/posts/test/stand-in/judge.test.ts",
+        "packages/posts/test/stand-in/sample.ts",
+        "packages/posts/test/walk"
+      ]
+    },
+    {
+      "id": "TPO12S02",
+      "title": "The package, the run over recorded answers, and errors",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Taken over from TPO10's reviewed files and a table of classes; no choice is left open. It adds a package to the shared lists, so it runs the full verify.",
+      "depends_on": [
+        "TPO12S01"
+      ],
+      "covers": [
+        "Q58.1201",
+        "Q58.1207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S02",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO12S02.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts"
+      ]
+    },
+    {
+      "id": "TPO12S03",
+      "title": "Accounts, places, and whose place a request names",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A written spec in one package: two requests, one walk, one table of addresses.",
+      "depends_on": [
+        "TPO12S02"
+      ],
+      "covers": [
+        "Q58.1202",
+        "Q58.1207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S03",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts",
+        "packages/posts-wire-google/test/recorded.test.ts",
+        "packages/posts-wire-google/test/recorded/run.ts",
+        "packages/posts-wire-google/test/recorded/run.test.ts",
+        "packages/posts-wire-google/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO12S04",
+      "title": "Posts: plain, offer, event, button, picture",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A written spec in one package: every member of the body and every refusal is named.",
+      "depends_on": [
+        "TPO12S03"
+      ],
+      "covers": [
+        "Q58.1203",
+        "Q58.1206"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S04",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts",
+        "packages/posts-wire-google/test/recorded.test.ts",
+        "packages/posts-wire-google/test/recorded/run.ts",
+        "packages/posts-wire-google/test/recorded/run.test.ts",
+        "packages/posts-wire-google/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO12S05",
+      "title": "Look, change, delete; the wire exists",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Google knows no key against doubling: what a look says decides whether a person is offered to send again, and a hidden mistake doubles a post.",
+      "depends_on": [
+        "TPO12S04"
+      ],
+      "covers": [
+        "Q58.1204",
+        "Q58.1205",
+        "Q58.1206",
+        "Q58.1207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S05",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts",
+        "packages/posts-wire-google/test/recorded.test.ts",
+        "packages/posts-wire-google/test/recorded/run.ts",
+        "packages/posts-wire-google/test/recorded/run.test.ts",
+        "packages/posts-wire-google/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO12S06",
+      "title": "Whose place, on the pretended network and under attack",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "An independent strict Google, two companies and hostile answers: it has to find what the building steps and the shared cases overlook.",
+      "depends_on": [
+        "TPO12S05",
+        "TPO12S01b"
+      ],
+      "covers": [
+        "Q58.1202",
+        "Q58.1203",
+        "Q58.1204",
+        "Q58.1205",
+        "Q58.1206",
+        "Q58.1207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts"
+      ]
+    },
+    {
+      "id": "TPO12S07",
+      "title": "The live tool, written and not run",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A written spec for one file and its test; reviewed apart because it posts publicly on a real profile once somebody runs it.",
+      "depends_on": [
+        "TPO12S05"
+      ],
+      "covers": [
+        "Q58.1201"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo12-checks.mjs live",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S05",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts",
+        "packages/posts-wire-google",
+        "docs"
+      ]
+    },
+    {
+      "id": "TPO12S08",
+      "title": "Documents and acceptance",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Documents from the code and the reports, then commands and records; opus compares both with the code, because other tracks build from them.",
+      "depends_on": [
+        "TPO12S06",
+        "TPO12S07"
+      ],
+      "covers": [
+        "Q58.1201",
+        "Q58.1202",
+        "Q58.1203",
+        "Q58.1204",
+        "Q58.1205",
+        "Q58.1206",
+        "Q58.1207"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs docs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs step TPO12S06",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo12-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo12-checks.mjs live",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs TPO12-K1",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO12S08.md",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo12-checks.mjs",
+        "autobuild/steps/TPO12-COMMON.md",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/server/src/connectors",
+        "packages/posts",
+        "packages/posts-wire-google/test/recorded.test.ts",
+        "packages/posts-wire-google/test/recorded/run.ts",
+        "packages/posts-wire-google/test/recorded/run.test.ts",
+        "packages/posts-wire-google/test/recorded/keys.ts"
+      ]
+    }
+  ]
+}
