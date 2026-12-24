@@ -45,6 +45,18 @@ const card = (page: Page, device: 'desktop' | 'mobile') =>
   page.locator(`[data-navigation-device="${device}"]`);
 const bottomBar = (page: Page) => page.locator('[data-slot="bottom-nav"]');
 const menuButton = (page: Page) => page.locator('[data-slot="sidebar-trigger"]');
+/** The size of the first element of a slot in whole CSS pixels, as `width x height`. */
+const sizeOf = async (page: Page, slot: string) => {
+  const box = await page.locator(`[data-slot="${slot}"]`).first().boundingBox();
+  return box ? `${Math.round(box.width)} x ${Math.round(box.height)}` : null;
+};
+/** The heights of every row of the side menu that is on screen. */
+const rowHeights = (page: Page) =>
+  page
+    .locator('[data-slot="sidebar-menu-button"]:visible')
+    .evaluateAll((rows) => [
+      ...new Set(rows.map((r) => Math.round(r.getBoundingClientRect().height))),
+    ]);
 
 test('Settings, Navigation: the side menu, the bottom bar or both, per device', async ({
   page,
@@ -63,6 +75,10 @@ test('Settings, Navigation: the side menu, the bottom bar or both, per device', 
     await expect(card(page, 'mobile')).toHaveAttribute('data-navigation-mode', 'side');
     await expect(menuButton(page)).toBeVisible();
     await expect(bottomBar(page)).toHaveCount(0);
+    // The sizes of the mock-ups in a wide window.
+    expect(await sizeOf(page, 'sidebar-container')).toBe('256 x 900');
+    expect(await sizeOf(page, 'sidebar-trigger')).toBe('32 x 32');
+    expect(await rowHeights(page)).toEqual([32]);
     // The only navigation that is on cannot be switched off.
     await expect(card(page, 'desktop').getByRole('switch', { name: 'Side menu' })).toBeDisabled();
     await scanBoth(page, 'navigation settings');
@@ -93,6 +109,18 @@ test('Settings, Navigation: the side menu, the bottom bar or both, per device', 
     await page.setViewportSize({ width: 390, height: 800 });
     await expect(bottomBar(page)).toHaveCount(0);
     await expect(menuButton(page)).toBeVisible();
+
+    // What a finger touches is 44 px high; the drawer is 288 px wide and its button closes it.
+    expect(await sizeOf(page, 'sidebar-trigger')).toBe('44 x 44');
+    expect(await sizeOf(page, 'user-menu')).toBe('44 x 44');
+    await menuButton(page).click();
+    const drawer = page.locator('[data-slot="sidebar"][role="dialog"]');
+    await expect(drawer).toBeVisible();
+    expect((await drawer.boundingBox())?.width).toBe(288);
+    expect(await rowHeights(page)).toEqual([44]);
+    expect(await sizeOf(page, 'sidebar-close')).toBe('44 x 44');
+    await page.locator('[data-slot="sidebar-close"]').click();
+    await expect(drawer).toHaveCount(0);
 
     // The stored values, as the server answers them to the member.
     expect((await admin.call('me.get')).data.navigation).toEqual({

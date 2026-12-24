@@ -47,6 +47,8 @@ vi.mock('../../src/settings-module/index.ts', async (importActual) => {
 
 /** The feature of the module the tests sell apart; the workspace's plan `basic` lacks it. */
 const FEATURE = 'calendar.view';
+/** The other feature of a module that needs one of two; the plans of `plan` lack it. */
+const SECOND = 'org.units';
 const soldApart = { aboutKey: 'test:module.about' };
 /** The module of the tests: whoever may customize would use it. */
 const sold = (over: Partial<ShellEntry> = {}): ShellEntry =>
@@ -70,6 +72,7 @@ const pages = {
   plain: page('x_plain', {}),
   gated: page('x_gated', { feature: FEATURE }),
   others: page('x_others', { feature: FEATURE, roles: [ROLE_IDS.admin] }),
+  second: page('x_second', { feature: SECOND }),
 };
 
 let ws: Workspace;
@@ -220,15 +223,116 @@ describe('plan, trial and switched off by staff', () => {
   });
 });
 
-/** Takes the override of the feature away again: the plan alone decides. */
-async function removeOverride(): Promise<void> {
+/** Takes the override of a feature away again: the plan alone decides. */
+async function removeOverride(key: string = FEATURE): Promise<void> {
   await withConn('migrator', 'platform', (c) =>
     c.query(
       'update platform.tenant_overrides set features = features - $2 where tenant_id = $1::uuid',
-      [ws.tenantId, FEATURE],
+      [ws.tenantId, key],
     ),
   );
 }
+
+describe('a module with two features, of which one is enough', () => {
+  const two = (over: Partial<ShellEntry> = {}) => sold({ feature: [FEATURE, SECOND], ...over });
+  /** Both features as staff set them for this workspace, whatever its plan contains. */
+  const switched = (first: boolean, second: boolean) =>
+    overrideFeatures(ws.tenantId, { [FEATURE]: first, [SECOND]: second });
+  /** A public plan with the second feature only. */
+  let other = '';
+  beforeAll(async () => {
+    const mock = { mock: { url: 'http://unused.test' } } as Parameters<typeof testPlan>[0];
+    other = await testPlan(mock, 'lkother', { features: ['core', SECOND] });
+  });
+  beforeEach(() => {
+    extra.entries = [two()];
+    listed = [plan.basic, plan.full, other];
+  });
+  afterEach(async () => {
+    await removeOverride();
+    await removeOverride(SECOND);
+  });
+  const plansOffered = async () => {
+    const { data } = await moduleOf(sessionOf('admin'), ws.host, 'module');
+    return (data as { plans: { key: string }[] }).plans.map((p) => p.key).sort();
+  };
+
+  it('is open with the first, with the second and with both', async () => {
+    for (const soldHere of [true, false]) {
+      const { soldApart: _, ...plain } = two();
+      extra.entries = [soldHere ? two() : plain];
+      for (const [first, second] of [
+        [true, false],
+        [false, true],
+        [true, true],
+      ] as const) {
+        await switched(first, second);
+        expect(await toldTo('admin'), `${first} ${second}`).toBe('open');
+      }
+    }
+  });
+
+  it('is not there with neither, while it is not sold apart', async () => {
+    const { soldApart: _, ...plain } = two();
+    extra.entries = [plain];
+    expect(await toldTo('admin')).toBe('nothing');
+  });
+
+  it('is locked with neither, when a public plan contains the first or the second alone', async () => {
+    listed = [plan.basic, plan.full];
+    expect(await toldTo('admin')).toBe('plan');
+    expect(await plansOffered()).toEqual([plan.full]);
+    listed = [plan.basic, other];
+    expect(await toldTo('admin')).toBe('plan');
+    expect(await plansOffered()).toEqual([other]);
+    listed = [plan.basic, plan.full, other];
+    expect(await plansOffered()).toEqual([plan.full, other].sort());
+  });
+
+  it('is not told when no public plan contains either', async () => {
+    listed = [plan.basic, plan.secret];
+    expect(await toldTo('admin')).toBe('nothing');
+  });
+
+  it('is not sold again when the plan in force contains one of them', async () => {
+    // Staff switched it off here; the other public plan contains the other feature.
+    await switched(false, false);
+    for (const planKey of [plan.full, other]) {
+      await set({ planKey });
+      expect(await toldTo('admin'), planKey).toBe('nothing');
+    }
+  });
+
+  it('is "trial" when the trial leaves out the one of the plan, not when only the other', async () => {
+    await set({ planKey: plan.full, trialOff: [FEATURE] });
+    expect(await toldTo('admin')).toBe('trial');
+    expect(await plansOffered()).toEqual([plan.full]);
+    await set({ planKey: other, trialOff: [FEATURE, SECOND] });
+    expect(await toldTo('admin')).toBe('trial');
+    expect(await plansOffered()).toEqual([other]);
+    // The plan does not contain what the trial leaves out: that is no reason.
+    await switched(false, false);
+    await set({ planKey: plan.full, trialOff: [SECOND] });
+    expect(await toldTo('admin')).toBe('nothing');
+    await set({ planKey: other, trialOff: [FEATURE] });
+    expect(await toldTo('admin')).toBe('nothing');
+  });
+
+  it('names its page also when the page asks for the second feature itself', async () => {
+    for (const object of [pages.gated, pages.second]) {
+      extra.entries = [two({ right: undefined, opens: { page: object.key } })];
+      expect(await toldTo('viewer'), object.key).toBe('plan');
+      const { menu } = await shellAnswer(sessionOf('viewer'), ws.host);
+      expect(
+        menu.find((e) => e.key === 'module'),
+        object.key,
+      ).toMatchObject({
+        locked: 'plan',
+        pageId: object.id,
+      });
+    }
+  });
+});
 
 describe('the billing user', () => {
   it('sees the lock of a module he has no right to; another member without it does not', async () => {

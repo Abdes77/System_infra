@@ -8,7 +8,7 @@ import type { PublicPlan } from '@erp/db';
 import type { TenantContext } from '../middleware/context.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
 import { publicPlans } from './plans.ts';
-import type { ShellEntry } from './registry.ts';
+import { featuresOf, type ShellEntry } from './registry.ts';
 import { maySeeLock } from './rights.ts';
 import { type LockedModules, MODULES_LOCKED, SHELL_MODULE } from './settings.ts';
 
@@ -25,8 +25,10 @@ export interface ShellLock {
 }
 
 /**
- * Why the workspace lacks the feature of `entry`; null when nothing is said: no public plan has it,
- * or the plan in force has it and staff switched it off for this workspace.
+ * Why the workspace lacks the module of `entry`; null when nothing is said: no public plan has it,
+ * or the plan in force has it and staff switched it off for this workspace. A plan has the module
+ * when it contains one of the entry's features. A feature the trial leaves out is a reason only
+ * when the plan in force contains it: otherwise the module would not come with the plan either.
  */
 function lockOf(
   ctx: TenantContext,
@@ -34,15 +36,18 @@ function lockOf(
   plans: readonly PublicPlan[],
 ): ShellLock | null {
   const { planKey, billing } = ctx.runtime;
+  const keys = featuresOf(entry);
+  const has = (plan: PublicPlan) => keys.some((key) => plan.features.includes(key));
   const inForce = plans.find((plan) => plan.key === planKey);
-  if (inForce?.features.includes(entry.feature)) {
+  if (inForce && has(inForce)) {
     const byTrial =
-      billing.state === 'trialing' && billing.trialFeaturesOff?.includes(entry.feature) === true;
+      billing.state === 'trialing' &&
+      keys.some(
+        (key) => inForce.features.includes(key) && billing.trialFeaturesOff?.includes(key) === true,
+      );
     return byTrial ? { entry, reason: 'trial', plans: [inForce], inForce } : null;
   }
-  const having = plans
-    .filter((plan) => plan.features.includes(entry.feature))
-    .sort((a, b) => a.sort - b.sort || (a.key < b.key ? -1 : 1));
+  const having = plans.filter(has).sort((a, b) => a.sort - b.sort || (a.key < b.key ? -1 : 1));
   return having.length > 0 ? { entry, reason: 'plan', plans: having, inForce } : null;
 }
 
@@ -73,7 +78,7 @@ export async function locksOf(
   const lacking = entries.filter(
     (entry): entry is SoldApart =>
       entry.soldApart !== undefined &&
-      !ctx.features.includes(entry.feature) &&
+      !featuresOf(entry).some((key) => ctx.features.includes(key)) &&
       maySeeLock(ctx, entry.right),
   );
   if (lacking.length === 0) return [];
@@ -88,8 +93,9 @@ export async function locksOf(
 
 /**
  * `locksOf` with the page each locked module opens (`opens.page`), when the member's roles include
- * it. A page that names the feature itself is not in `ctx.config`, so it is looked up in the same
- * member's published configuration with the locked features added; only its id is taken from there.
+ * it. A page that names a feature of the module itself is not in `ctx.config`, so it is looked up in
+ * the same member's published configuration with every feature of the locked modules added; only its
+ * id is taken from there.
  */
 export async function locksWithPages(
   ctx: TenantContext,
@@ -105,7 +111,7 @@ export async function locksWithPages(
       const { config } = await loadAccess({
         tenantId: ctx.tenant.id,
         user: { id: ctx.user.id },
-        features: [...ctx.features, ...locks.map(({ entry }) => entry.feature)],
+        features: [...ctx.features, ...locks.flatMap(({ entry }) => featuresOf(entry))],
       });
       for (const page of config.pages) if (!idOf.has(page.key)) idOf.set(page.key, page.id);
     }

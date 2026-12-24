@@ -142,4 +142,12 @@ describe('registerShellEntries', () => {
     );
     expect(keysOf(shellEntries())).toBe(before);
   });
+
+  it('refuses an empty list of features, and adds nothing of the call', () => {
+    const before = keysOf(shellEntries());
+    expect(() =>
+      registerShellEntries(entry('test-new'), entry('test-none', { feature: [] })),
+    ).toThrow('shell entry "test-none" names no feature');
+    expect(keysOf(shellEntries())).toBe(before);
+  });
 });

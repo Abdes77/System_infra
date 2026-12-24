@@ -51,7 +51,11 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
 
   return (
     <section data-slot="tabs-block" data-block-id={id} className="flex flex-col gap-3">
-      <div role="tablist" className="flex gap-1 border-b">
+      {/* The row scrolls sideways; the line under it is a shadow, which the open tab's line covers. */}
+      <div
+        role="tablist"
+        className="flex gap-1 overflow-x-auto shadow-[inset_0_-1px_0_var(--border)]"
+      >
         {tabs.map((tab, i) => (
           <button
             key={tab.id}
@@ -65,7 +69,7 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
             aria-controls={`${id}-panel-${tab.id}`}
             tabIndex={tab.id === active ? 0 : -1}
             data-tab-id={tab.id}
-            className="-mb-px border-b-2 border-transparent px-3 py-2 text-sm aria-selected:border-primary aria-selected:font-medium"
+            className="h-[2.75rem] shrink-0 border-b-2 border-transparent px-3 text-[0.9375rem] font-semibold whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:border-primary aria-selected:text-foreground md:h-9 md:text-sm"
             onClick={() => choose(tab.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
           >

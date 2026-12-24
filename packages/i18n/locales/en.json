@@ -39,9 +39,13 @@
   },
   "shell": {
     "settings": {
-      "menu": "Settings"
+      "menu": "Settings",
+      "all": "All settings",
+      "administration": "Administration"
     },
     "modules": {
+      "notInPlan": "Not in your plan",
+      "notInTrial": "Not in the free trial",
       "locked": "Modules that are not in the plan",
       "lockedHelp": "Whether a member who could use such a module sees it with a lock, or does not see it at all.",
       "show": "Show with a lock",
@@ -49,6 +53,7 @@
     },
     "navigation": {
       "label": "Navigation",
+      "waiting": "Something is waiting",
       "menu": "Navigation",
       "title": "Navigation",
       "intro": "Choose how people move around the workspace. The desktop and the phone are set apart.",

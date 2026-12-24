@@ -34,7 +34,11 @@ export interface ShellEntry {
    * company's own menu item draws such a page; the entry adds only its number.
    */
   opens: { route: string } | { page: string };
-  feature: FeatureKey;
+  /**
+   * The feature of the module; a list means any one of them is enough. Read it with `featuresOf`
+   * only.
+   */
+  feature: FeatureKey | readonly FeatureKey[];
   /** Absent: every member. */
   right?: ShellRight;
   /** Ascending within a place; equal numbers by key. */
@@ -48,19 +52,32 @@ export interface ShellEntry {
     textKey: string;
     count(ctx: TenantContext, known: KnownCounts): number | Promise<number>;
   };
-  /** The module is sold apart; `aboutKey` is the catalog key of what it does. */
+  /**
+   * The module is sold apart; `aboutKey` is the catalog key of what it does. With a list of
+   * features the text must be true with any one of them.
+   */
   soldApart?: { aboutKey: string };
+}
+
+/** The keys of an entry: the module is there when one of them is on. */
+export function featuresOf(entry: Pick<ShellEntry, 'feature'>): readonly FeatureKey[] {
+  return typeof entry.feature === 'string' ? [entry.feature] : entry.feature;
 }
 
 const registered = new Map<string, ShellEntry>();
 
 /**
  * Adds entries; called once, when a module's handler file is loaded. A key that is taken, or twice
- * in the call, is a mistake in the code: it throws and nothing of the call is added.
+ * in the call, or an empty list of features, which nobody would ever have, is a mistake in the
+ * code: it throws and nothing of the call is added.
  */
 export function registerShellEntries(...entries: readonly ShellEntry[]): void {
   const keys = new Set<string>();
-  for (const { key } of entries) {
+  for (const entry of entries) {
+    const { key } = entry;
+    if (featuresOf(entry).length === 0) {
+      throw new Error(`shell entry "${key}" names no feature`);
+    }
     if (registered.has(key) || keys.has(key)) {
       throw new Error(`shell entry "${key}" is registered twice`);
     }

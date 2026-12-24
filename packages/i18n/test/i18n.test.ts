@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { dirOf, initI18n, renderTestLanguage, showLanguageSwitch, text } from '../src/index.ts';
+import {
+  dirOf,
+  initI18n,
+  NAMESPACES,
+  renderTestLanguage,
+  showLanguageSwitch,
+  text,
+} from '../src/index.ts';
 import type { Catalog } from '../src/test-language.ts';
 
 const load = (n: string) => readFileSync(`packages/i18n/locales/${n}.json`, 'utf8');
@@ -89,6 +96,47 @@ describe('initI18n', () => {
     expect(urls).toContain('/locales/ar-XB.json');
     expect(i18n.t('greeting', { name: 'Sam' })).toBe('⟦Ĥéļļö, Sam⟧');
     expect(i18n.t('auth:signIn')).toBe(xb.auth && (xb.auth as Catalog).signIn);
+  });
+  /** A server of catalogs that counts what it is asked; `refused` languages answer an error. */
+  const catalogs = (refused: Set<string> = new Set()) => {
+    const urls: string[] = [];
+    const fetcher = async (url: string) => {
+      urls.push(url);
+      const name = url.split('/').pop()?.replace('.json', '') ?? '';
+      return { ok: !refused.has(name), json: async () => (name === 'en' ? en : xb) };
+    };
+    return { urls, fetcher };
+  };
+
+  it('asks for the file of a language once, also for a namespace that is loaded later', async () => {
+    expect(NAMESPACES).not.toContain('knowledge');
+    const { urls, fetcher } = catalogs();
+    const i18n = await initI18n({ fetcher });
+    expect(urls).toEqual(['/locales/en.json']);
+    const key = 'knowledge:category.hours';
+    expect(i18n.exists(key)).toBe(false);
+    await i18n.loadNamespaces('knowledge');
+    expect(i18n.t(key)).toBe(flat(en)['knowledge.category.hours']);
+    await i18n.changeLanguage('ar-XB');
+    // The namespace that was loaded later follows the language.
+    expect(i18n.t(key)).toBe(flat(xb)['knowledge.category.hours']);
+    await i18n.changeLanguage('en');
+    // i18next looks for `ar` as well, the language behind the region; each file once.
+    expect(urls).toEqual(['/locales/en.json', '/locales/ar-XB.json', '/locales/ar.json']);
+  });
+  it('does not keep a failed read: the next one asks again', async () => {
+    const refused = new Set(['en']);
+    const { urls, fetcher } = catalogs(refused);
+    const i18n = await initI18n({ fetcher });
+    const failed = urls.length;
+    expect(i18n.exists('common:close')).toBe(false);
+    refused.clear();
+    await i18n.loadNamespaces('knowledge');
+    expect(urls).toHaveLength(failed + 1);
+    expect(i18n.exists('knowledge:category.hours')).toBe(true);
+    await i18n.reloadResources();
+    expect(i18n.t('common:close')).toBe(flat(en)['common.close']);
+    expect(urls).toHaveLength(failed + 1);
   });
   it('reads the print notices in the singular and plural, and labels stored beside a parent', async () => {
     const i18n = await initI18n({

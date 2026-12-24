@@ -31,10 +31,29 @@ export type InitOptions = {
   fetcher?: (url: string) => Promise<{ ok: boolean; json(): Promise<unknown> }>;
 };
 
-/** Start i18next with catalogs fetched over HTTP at run time, one file per language. */
+/**
+ * Start i18next with catalogs fetched over HTTP at run time: one file per language, which
+ * is asked for once and answers every namespace of it, also one that is loaded later.
+ */
 export async function initI18n(options: InitOptions = {}): Promise<i18n> {
   const loadPath = options.loadPath ?? '/locales/{{lng}}.json';
   const fetcher = options.fetcher ?? ((url: string) => fetch(url));
+  /** The catalog file of each language: asked for once and kept; a failed read is not kept. */
+  const files = new Map<string, Promise<Record<string, unknown>>>();
+  const read = async (language: string): Promise<Record<string, unknown>> => {
+    const url = loadPath.replace('{{lng}}', language).replace('<lang>', language);
+    const res = await fetcher(url);
+    if (!res.ok) throw new Error(`Cannot load ${url}`);
+    return ((await res.json()) ?? {}) as Record<string, unknown>;
+  };
+  const fileOf = (language: string): Promise<Record<string, unknown>> => {
+    const kept = files.get(language);
+    if (kept) return kept;
+    const file = read(language);
+    files.set(language, file);
+    file.catch(() => files.delete(language));
+    return file;
+  };
   const instance = i18next.createInstance();
   instance.use(initReactI18next);
   instance.use({
@@ -45,16 +64,8 @@ export async function initI18n(options: InitOptions = {}): Promise<i18n> {
       namespace: string,
       callback: (err: Error | null, data?: unknown) => void,
     ) {
-      const url = loadPath.replace('{{lng}}', language).replace('<lang>', language);
-      fetcher(url)
-        .then((res) => {
-          if (!res.ok) throw new Error(`Cannot load ${url}`);
-          return res.json();
-        })
-        .then((data) => {
-          const all = (data ?? {}) as Record<string, unknown>;
-          callback(null, all[namespace] ?? {});
-        })
+      fileOf(language)
+        .then((all) => callback(null, all[namespace] ?? {}))
         .catch((err: unknown) => callback(err instanceof Error ? err : new Error(String(err))));
     },
   });

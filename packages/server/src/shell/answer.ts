@@ -5,6 +5,7 @@ import type { MeShell } from '@erp/api-contract';
 import type { TenantContext } from '../middleware/context.ts';
 import { locksWithPages } from './locks.ts';
 import {
+  featuresOf,
   type KnownCounts,
   registerShellEntries,
   type ShellEntry,
@@ -72,7 +73,10 @@ export async function shellOf(
 ): Promise<MeShell | undefined> {
   if (ctx.runtime.billing.stage === 'shut') return undefined;
   const held = entries
-    .filter((entry) => ctx.features.includes(entry.feature) && holds(ctx, entry.right))
+    .filter(
+      (entry) =>
+        featuresOf(entry).some((key) => ctx.features.includes(key)) && holds(ctx, entry.right),
+    )
     .sort(byOrder);
   const locks = new Map(
     (await locksWithPages(ctx, entries)).map((lock) => [lock.entry.key, lock] as const),
