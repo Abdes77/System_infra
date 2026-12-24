@@ -5636,6 +5636,8 @@ decisions of TIMPL1R1 say why). `main` was not merged in this step, and K2, K4 a
 
 Its independent review added the repeated last part of a deletion and two test cases, and ran on the machine's own PostgreSQL after its last
 change of code: `pnpm verify` exit 0 in 2,153.1 s, 1,905 test files passed and 28 skipped, 77,860 tests passed, 51 skipped, 0 failed. K1: 0 leaks,
-3,071 cases. The two `--reviewed` checks passed. `accept:run`, K2, K4 and `pnpm test:e2e` were not run again.
+3,071 cases. The two `--reviewed` checks passed. After it, on the reviewed code: K2 19,063 of 19,063; K4 0 failed of 5,111 requests, 0 jobs lost or run twice, with
+`4030` to `4034` applied under load; the browser specs that delete a workspace (`e2e/admin/export-delete.spec.ts`, `e2e/admin/tenants-list.spec.ts`), 5 passed.
+`accept:run` and the whole of `pnpm test:e2e` were not run again.
 
 Screens owed: Staff: offered and published profiles: review with unfamiliar words marked; publish, reject, rename, retire (`staff.intakeProfiles.offers`, `.offer`, `.publish`, `.reject`, `.list`, `.get`, `.rename`, `.retire`).

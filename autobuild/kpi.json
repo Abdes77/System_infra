@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5107 requests (60/s over 85 s; A 985, B 4122; latency p50 41 ms, p95 1946 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 101 open request(s) in 738 ms; jobs: 1532 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/4030_intake_profiles.sql, platform/4031_intake_profiles_fix.sql, platform/4032_intake_profile_offers_profile_idx.sql (release before: main at 21abb65dc961)"
+    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1246, B 3865; latency p50 81 ms, p95 3539 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 928 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/4030_intake_profiles.sql, platform/4031_intake_profiles_fix.sql, platform/4032_intake_profile_offers_profile_idx.sql, platform/4033_intake_profiles_limits.sql, platform/4034_intake_profile_offers_state_idx.sql (release before: main at 0f71ee6598a7)"
   },
   "K5": {
     "value": 7.86,
