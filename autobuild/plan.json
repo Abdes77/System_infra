@@ -8,18 +8,18 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhFBKGiX7RGvJWHoBL",
   "notes": [
-    "Fable: no step or review of this plan is on the list of autobuild/COORDINATION.md section 13. A personal token is pasted into the existing secret box; no code of sign-in, rights, tenant isolation or money changes, and the files that hold it are protected. So no line in autobuild/FABLE_OWED.md is due, and the opus reviews are final. If ab.mjs names fable for a late attempt, a third review or a rescue (it takes the strongest tier of \"models\"), that agent runs on opus at high (autobuild/CHAIN_C.md difference 4, autobuild/CHAIN_D.md difference 7).",
-    "Screens: autobuild/SPEC.md Q40.292 names autobuild/UI_DEFERRED.md. autobuild/CHAIN_D.md difference 5 is later and wins: the owed screens stand in the track's section of docs/BUILD_REPORT.md and in the closing report; the gate of TIMPVDS05 refuses a change of UI_DEFERRED.md.",
-    "Verify: a full run takes 20 to 40 minutes here, longer than the gate's 1,000 s, so every step has skip_verify and a gate that proves one full run from its result file and the report line (autobuild/CHAIN_C.md difference 8). TIMPVDS01 adds test files only and has no full run; the one of TIMPVDS02 covers it. The suite \"verify\" of pnpm accept:run stops at 1,000 s and is replaced by that proof.",
+    "No Fable review is owed: no code of sign-in, rights, tenant isolation or money changes, and the files that hold it are protected. The opus reviews are final (autobuild/COORDINATION.md section 13).",
+    "Screens: this track builds none. The platform picker, the token field and the list to choose from are shared by all vendors, and nothing in the app can start a read before TIMPVW, to which board orders 471 and 507 give them. TIMPVDS01a writes that as a line of docs/DECISIONS.md; the owed screens stand in docs/BUILD_REPORT.md and in the closing report, never in autobuild/UI_DEFERRED.md.",
+    "Verify: a full run takes 55 to 75 minutes here (3,371 to 4,234 s measured by TIMPVG on 24 December), longer than the gate's 1,000 s, so every step has skip_verify. TIMPVDS02, TIMPVDS04 and TIMPVDS05a prove one full run each from its result file and the report line (autobuild/CHAIN_C.md difference 8). The run of TIMPVDS02 covers TIMPVDS01a and 01b, that of TIMPVDS04 covers TIMPVDS03a to 03c (board order 159: steps that own different files, each reviewed, may share one full run on the commit that holds them all).",
+    "A full run that is red only in files outside the track ends the step with STATUS: BLOCKED and the readings in its report. The chain session then repeats the run alone, with no new builder, and has the copy and the report line written from it.",
+    "Before TIMPVDS05a the chain session merges main, so that its full run is also the closing run; the checks for removed lines and catalog texts compare with the main that is merged in. TIMPVDS05b changes documents only.",
     "Order: each step uses the files of the one before, so no two are independent.",
-    "What changed is planned as full (Q40.289): the vendor's pages do not show the filter the design counted on. If TIMPVDS01 finds a page that settles it, it says so under \"Plan changes needed\" and the chain session decides before TIMPVDS02 starts; no builder chooses.",
-    "Vendor values come from autobuild/VENDOR_FACTS.md and the report of TIMPVDS01, not from the briefs. autobuild/HARDENING_LIST.md rows 1 to 4 are closed in TIMPVDS02 and TIMPVDS03.",
-    "Terms unread: no request to api.monday.com (its schema file included), no account, no key, no live run; intake.monday stays off."
+    "Vendor values come from autobuild/VENDOR_FACTS.md with its section \"Added at planning\", not from the briefs. No page confirms a whole-day filter on the last update, so what changed is read by full (Q40.289).",
+    "Terms: no request to api.monday.com (its schema file included), no account, no key, no live run; intake.monday stays off (autobuild/VENDOR_TERMS.md)."
   ],
   "requirements": {
     "Q40.285": "The vendor facts are checked first, each with its page; what is not confirmed is marked",
@@ -51,42 +51,162 @@
       "name": "Complete reading",
       "target": "100 % of the fake's rows read, each kept once, with the read stopped after every page in turn",
       "how": "pnpm test packages/server/test/intake/sources; .tmp/intake-sources/monday.json (rows, missing, repeated, pages, stops)",
-      "step": "TIMPVDS05"
+      "step": "TIMPVDS05a"
     },
     {
       "id": "KIMP21",
       "name": "Only reading",
       "target": "0 requests other than GET or an allowed constant POST; 0 import_* operations that build another",
       "how": "the same file (requests, badRequests, badBuilds)",
-      "step": "TIMPVDS05"
+      "step": "TIMPVDS05a"
     },
     {
       "id": "KIMP22",
       "name": "Secrets",
       "target": "0 planted secrets in pages, codes, call records and audit rows",
       "how": "the same file (planted, found)",
-      "step": "TIMPVDS05"
+      "step": "TIMPVDS05a"
     },
     {
       "id": "K6",
       "name": "Bundle",
-      "target": "not worse than at the start; navigation p95 at most 150 ms, shell at most 350 kB gzip",
-      "how": "K6_STEP=TIMPVDS05 pnpm kpi:k6 --gate, once; the gate compares its row with autobuild/kpi.json",
-      "step": "TIMPVDS05"
+      "target": "shell at most 2 kB above main (texts of the connector and its notices); navigation p95 at most 150 ms, shell at most 350 kB gzip",
+      "how": "K6_STEP=TIMPVDS05a pnpm kpi:k6 --gate, once; the gate compares its row with autobuild/kpi.json, and the shell with that of the main merged in (at most 2 kB more, for the texts)",
+      "step": "TIMPVDS05a"
     }
   ],
   "steps": [
     {
-      "id": "TIMPVDS01",
-      "title": "What exists, the vendor facts, the made-up monday.com",
+      "id": "TIMPVDS01a",
+      "title": "What exists, and the facts settled at planning",
       "milestone": "M1",
-      "kind": "test",
+      "kind": "integrate",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One package, only new test files, facts already collected in autobuild/VENDOR_FACTS.md and the tests named; an opus review checks the facts against their pages, since every later step stands on them.",
+      "why": "Reading the code of the repository and writing down given facts; no code. The opus review opens the pages and the code behind them, since every later step stands on this.",
       "depends_on": [],
       "covers": [
-        "Q40.285",
+        "Q40.285"
+      ],
+      "checks": [
+        {
+          "cmd": "for h in '## What exists' '## Not confirmed' '## Plan changes needed'; do grep -qxF \"$h\" autobuild/reports/TIMPVDS01a.md || { echo \"no heading $h\"; exit 1; }; done; test \"$(awk '/^## What exists$/{p=1;next} /^## /{p=0} p' autobuild/reports/TIMPVDS01a.md | grep -cE '^[|].*packages/')\" -ge 15 || { echo 'fewer than 15 rows with a file under \"What exists\"'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(awk '/^## Added at planning, 24 December 2026$/{p=1;next} /^## /{p=0} p' autobuild/VENDOR_FACTS.md | grep -cE '^[|].*(https://| D/| A/)')\" -ge 12 || { echo 'VENDOR_FACTS.md: fewer than 12 added facts with a page'; exit 1; }; base=$(git log -1 --format=%H -E --invert-grep --grep='^TIMPVDS01a[a-z]?: ' -- autobuild/VENDOR_FACTS.md) && test -n \"$base\" && git diff --numstat $base -- autobuild/VENDOR_FACTS.md docs/DECISIONS.md | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qxF -- '## Final build, track TIMPVD' docs/DECISIONS.md && test \"$(grep -c '^- TIMPVDS01a: ' docs/DECISIONS.md)\" -ge 8 || { echo 'docs/DECISIONS.md: fewer than the 8 lines of the plan'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/connectors/locales/en[.]json$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "apps",
+        "biome.json",
+        "contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts",
+        "docs/design",
+        "e2e",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "patches",
+        "templates",
+        "tools",
+        "tsconfig.base.json",
+        "vitest.config.ts",
+        "packages/db",
+        "packages/egress",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/api-contract/src",
+        "packages/api-contract/openapi",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/connectors/index.ts",
+        "packages/server/src/connectors/oauth",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/secret-box.ts",
+        "packages/server/src/connectors/store.ts",
+        "packages/server/src/connectors/types/pipedrive.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/testing.ts",
+        "packages/server/src/workflows",
+        "packages/server/src/intake/sources/answer.ts",
+        "packages/server/src/intake/sources/cells.ts",
+        "packages/server/src/intake/sources/define.ts",
+        "packages/server/src/intake/sources/run.ts",
+        "packages/server/src/intake/sources/table.ts",
+        "packages/server/src/intake/sources/wait.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/kit.ts",
+        "packages/server/test/intake/sources/cases.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/breakers.ts",
+        "packages/server/test/intake/sources/kit.test.ts",
+        "packages/server/test/intake/sources/run.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/define.test.ts",
+        "packages/server/test/intake/sources/cells.test.ts",
+        "packages/server/test/intake/sources/answer.test.ts",
+        "packages/server/test/intake/sources/wait.test.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/pipedrive-connector.test.ts",
+        "packages/server/test/intake/sources/fakes/pipedrive.ts",
+        "packages/server/test/intake/sources/fakes/sample.ts",
+        "packages/server/test/billing",
+        "packages/server/test/connectors/oauth-fake.ts",
+        "packages/server/test/contract",
+        "packages/server/test/isolation",
+        "packages/server/test/permissions",
+        "packages/config/src/features.ts",
+        "packages/api-contract/test/contract.test.ts",
+        "packages/server/test/connectors/registry.test.ts",
+        "packages/i18n/locales/en.json",
+        "packages/i18n/locales/ar-XB.json",
+        "packages/server/src/connectors/types/index.ts",
+        "packages",
+        "docs/HUMAN_TODO.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        ".env.example"
+      ]
+    },
+    {
+      "id": "TIMPVDS01b",
+      "title": "The made-up monday.com",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A fake that behaves unlike the vendor makes every later proof worthless, and only the fidelity to the facts, not a test, can show it; the review compares each behaviour with its page.",
+      "depends_on": [
+        "TIMPVDS01a"
+      ],
+      "covers": [
         "Q40.291"
       ],
       "checks": [
@@ -95,19 +215,15 @@
           "timeout_s": 300
         },
         {
-          "cmd": "for h in '## What exists' '## Facts that bind the code' '## Not confirmed' '## Plan changes needed'; do grep -qxF \"$h\" autobuild/reports/TIMPVDS01.md || { echo \"no heading $h\"; exit 1; }; done; test \"$(awk '/^## Facts that bind the code$/{p=1;next} /^## /{p=0} p' autobuild/reports/TIMPVDS01.md | grep -cE '^[|].*(https://|npm:|not confirmed)')\" -ge 25 || { echo 'fewer than 25 facts with an origin'; exit 1; }",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS01.json && pnpm exec vitest run packages/server/test/intake/sources/monday-fake.test.ts --reporter=json --outputFile=.tmp/mo-TIMPVDS01.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS01.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);const of=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday-fake.test.ts'])if(of(f).length===0)bad.push('no passing test in '+f);const own=of('packages/server/test/intake/sources/monday-fake.test.ts');for(const d of ['documents','sign-in','boards','items','links','subitems','levels','users','changes','limits','world','edit'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the describe '+d);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS01b.json && pnpm exec vitest run packages/server/test/intake/sources/monday-fake.test.ts --reporter=json --outputFile=.tmp/mo-TIMPVDS01b.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS01b.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', todo '+j.numTodoTests);const at=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults);const of=(f)=>at(f).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday-fake.test.ts'])if(of(f).length===0||of(f).length!==at(f).length)bad.push('not every test passed in '+f);const own=of('packages/server/test/intake/sources/monday-fake.test.ts');for(const d of ['documents','sign-in','boards','items','groups','links','subitems','levels','users','changes','limits','world','edit'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the top describe '+d);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/monday-fake.test.ts\"]}' > .tmp/mo-ts-TIMPVDS01.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS01.json",
+          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/monday-fake.test.ts\"]}' > .tmp/mo-ts-TIMPVDS01b.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS01b.json",
           "timeout_s": 300
         },
         {
-          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
+          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/connectors/locales/en[.]json$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
           "timeout_s": 60
         },
         {
@@ -213,7 +329,7 @@
       "effort": "high",
       "why": "It crosses four packages and their shared lists, and it is the one place where a request to the vendor is made, with a token that can write.",
       "depends_on": [
-        "TIMPVDS01"
+        "TIMPVDS01b"
       ],
       "covers": [
         "Q40.286",
@@ -225,7 +341,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS02.json && pnpm exec vitest run packages/server/test/intake/sources/monday-connector.test.ts packages/server/test/intake/sources/monday-fake.test.ts packages/server/test/connectors/registry.test.ts packages/api-contract/test/contract.test.ts --reporter=json --outputFile=.tmp/mo-TIMPVDS02.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS02.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);const of=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts','packages/server/test/connectors/registry.test.ts','packages/api-contract/test/contract.test.ts'])if(of(f).length===0)bad.push('no passing test in '+f);const own=of('packages/server/test/intake/sources/monday-connector.test.ts');for(const d of ['registered','documents','import_objects','import_fields','import_page','import_children','import_users','import_account','current_user','refuses','errors','no board','limits','secrets'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the describe '+d);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS02.json && pnpm exec vitest run packages/server/test/intake/sources/monday-connector.test.ts packages/server/test/intake/sources/monday-fake.test.ts packages/server/test/connectors/registry.test.ts packages/api-contract/test/contract.test.ts --reporter=json --outputFile=.tmp/mo-TIMPVDS02.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS02.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', todo '+j.numTodoTests);const at=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults);const of=(f)=>at(f).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts','packages/server/test/connectors/registry.test.ts','packages/api-contract/test/contract.test.ts'])if(of(f).length===0||of(f).length!==at(f).length)bad.push('not every test passed in '+f);const own=of('packages/server/test/intake/sources/monday-connector.test.ts');for(const d of ['registered','documents','import_objects','import_fields','import_page','import_children','import_items','import_users','import_account','current_user','refuses','errors','no board','limits','secrets'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the top describe '+d);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
           "timeout_s": 900
         },
         {
@@ -245,7 +361,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
+          "cmd": "node -e \"const x=require('child_process').execFileSync;const fs=require('fs');const git=(...a)=>x('git',a,{encoding:'utf8',maxBuffer:1e9});const base=git('merge-base','origin/main','HEAD').trim();const bad=[];for(const p of ['packages/i18n/locales/en.json','packages/i18n/locales/ar-XB.json','packages/server/src/connectors/locales/en.json']){const o=JSON.parse(git('show',base+':'+p));const n=JSON.parse(fs.readFileSync(p,'utf8'));const a=o.connectors||o;const b=n.connectors||n;for(const [k,v] of Object.entries(a.importNotices||{}))if(JSON.stringify((b.importNotices||{})[k])!==JSON.stringify(v))bad.push(p+' importNotices.'+k);for(const t of [a,b]){delete t.monday;delete t.importNotices}if(JSON.stringify(o)!==JSON.stringify(n))bad.push(p+': more than connectors.monday and connectors.importNotices changed')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/connectors/locales/en[.]json$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
           "timeout_s": 60
         },
         {
@@ -257,7 +377,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/monday.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts | cmp -s - .tmp/mo-verify-TIMPVDS02.sha || { echo 'a shared file changed since the full run, or .tmp/mo-verify-TIMPVDS02.sha is missing: run it again'; exit 1; }; node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/mo-verify-TIMPVDS02.json','utf8'));const bad=[];if((j.numTotalTests>=63000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/monday-connector.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if((j.startTime>=fs.statSync('.tmp/mo-verify-TIMPVDS02.sha').mtimeMs)===false)bad.push('the run began before the shared files were noted');const at=Number(require('child_process').execFileSync('git',['log','-1','--format=%ct','-E','--grep=^TIMPVDS01[a-z]?: '],{encoding:'utf8'}));if((at>0&&j.startTime>at*1000)===false)bad.push('the run is older than the last commit of TIMPVDS01');if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVDS02.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/monday.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts | cmp -s - .tmp/mo-verify-TIMPVDS02.sha || { echo 'a shared file changed since the full run, or .tmp/mo-verify-TIMPVDS02.sha is missing: run it again'; exit 1; }; node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/mo-verify-TIMPVDS02.json','utf8'));const bad=[];if((j.numTotalTests>=90000&&j.testResults.length>=2150)===false)bad.push('only '+j.numTotalTests+' tests in '+j.testResults.length+' files: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed'&&r.assertionResults.some((a)=>a.status==='passed'))===false)bad.push('no passing entry for '+f);if((j.startTime>=fs.statSync('.tmp/mo-verify-TIMPVDS02.sha').mtimeMs)===false)bad.push('the run began before the shared files were noted');const at=Number(require('child_process').execFileSync('git',['log','-1','--format=%ct','-E','--grep=^TIMPVDS01[a-z]?: '],{encoding:'utf8'}));if((at>0&&j.startTime>at*1000)===false)bad.push('the run is older than the last commit of TIMPVDS01');if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVDS02.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         }
       ],
@@ -341,22 +461,18 @@
       ]
     },
     {
-      "id": "TIMPVDS03",
-      "title": "The source monday: boards, fields, reading, what changed",
+      "id": "TIMPVDS03a",
+      "title": "The source monday, pure part: fields, options and cells",
       "milestone": "M2",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Boards, rows, columns and users change at the vendor while they are read, in several slices; a mistake loses rows without a word, so this is work on concurrency and not a plain step in one package.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, pure functions after a written table with the tests named; the opus review tries odd values against the vendor's own shapes.",
       "depends_on": [
         "TIMPVDS02"
       ],
       "covers": [
-        "Q40.287",
-        "Q40.288",
-        "Q40.289",
-        "Q40.290",
-        "Q40.291"
+        "Q40.287"
       ],
       "checks": [
         {
@@ -364,32 +480,20 @@
           "timeout_s": 300
         },
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS03.json && pnpm exec vitest run packages/server/test/intake/sources/monday.test.ts packages/server/test/intake/sources/registry.test.ts packages/server/test/intake/sources/monday-connector.test.ts packages/server/test/intake/sources/monday-fake.test.ts --reporter=json --outputFile=.tmp/mo-TIMPVDS03.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS03.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);const of=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday.test.ts','packages/server/test/intake/sources/registry.test.ts','packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts'])if(of(f).length===0)bad.push('no passing test in '+f);const own=of('packages/server/test/intake/sources/monday.test.ts');for(const d of ['objects','fields','cells','links','dates','subitems','levels','users','gone','cursors','lists that move','columns that change','changes','refusals','notices'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the describe '+d);const m=await import('./packages/server/test/intake/sources/cases.ts');const x=await import('./packages/server/test/intake/sources/cases-extra.ts');for(const k of [...m.SOURCE_CASES,...x.EXTRA_CASES])if(own.some((a)=>a.ancestorTitles[0]==='source cases: monday'&&a.title.startsWith('['+k.id+']'))===false)bad.push('no passing case '+k.id);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS03a.json && pnpm exec vitest run packages/server/test/intake/sources/monday-cells.test.ts packages/server/test/intake/sources/monday-connector.test.ts packages/server/test/intake/sources/monday-fake.test.ts --reporter=json --outputFile=.tmp/mo-TIMPVDS03a.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS03a.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', todo '+j.numTodoTests);const at=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults);const of=(f)=>at(f).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday-cells.test.ts','packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts'])if(of(f).length===0||of(f).length!==at(f).length)bad.push('not every test passed in '+f);const own=of('packages/server/test/intake/sources/monday-cells.test.ts');for(const d of ['fields','options','cells','links','dates','people','numbers','calculated','odd names','sizes'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the top describe '+d);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/monday.test.ts\"]}' > .tmp/mo-ts-TIMPVDS03.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS03.json",
+          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/monday-cells.test.ts\"]}' > .tmp/mo-ts-TIMPVDS03a.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS03a.json",
           "timeout_s": 300
         },
         {
-          "cmd": "node -e \"const k=JSON.parse(require('fs').readFileSync('.tmp/intake-sources/monday.json','utf8'));const bad=['rows','pages','requests','planted'].filter((x)=>(k[x]>0)===false).concat(['missing','repeated','badRequests','badBuilds','found'].filter((x)=>k[x]!==0));if((k.stops>=k.pages)===false)bad.push('stops');if(bad.length){console.error('monday: '+bad.join(', '));process.exit(1)}\"",
+          "cmd": "node -e \"const x=require('child_process').execFileSync;const fs=require('fs');const git=(...a)=>x('git',a,{encoding:'utf8',maxBuffer:1e9});const base=git('merge-base','origin/main','HEAD').trim();const bad=[];for(const p of ['packages/i18n/locales/en.json','packages/i18n/locales/ar-XB.json','packages/server/src/connectors/locales/en.json']){const o=JSON.parse(git('show',base+':'+p));const n=JSON.parse(fs.readFileSync(p,'utf8'));const a=o.connectors||o;const b=n.connectors||n;for(const [k,v] of Object.entries(a.importNotices||{}))if(JSON.stringify((b.importNotices||{})[k])!==JSON.stringify(v))bad.push(p+' importNotices.'+k);for(const t of [a,b]){delete t.monday;delete t.importNotices}if(JSON.stringify(o)!==JSON.stringify(n))bad.push(p+': more than connectors.monday and connectors.importNotices changed')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         },
         {
-          "cmd": "base=$(git log -1 --format=%H -E --invert-grep --grep='^TIMPVDS03[a-z]?: ' -- packages/server/test/intake/sources/registry.test.ts) && test -n \"$base\" && have=$(git diff --numstat $base -- packages/server/test/intake/sources/registry.test.ts | cut -f1,2 | tr '\\t' ' ') && test \"$have\" = '1 0' || { echo \"packages/server/test/intake/sources/registry.test.ts: added and removed lines are '$have', not 1 0\"; exit 1; }",
+          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/connectors/locales/en[.]json$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
           "timeout_s": 60
-        },
-        {
-          "cmd": "base=$(git log -1 --format=%H -E --invert-grep --grep='^TIMPVDS03[a-z]?: ' -- packages/server/src/intake/sources/index.ts) && test -n \"$base\" && have=$(git diff --numstat $base -- packages/server/src/intake/sources/index.ts | cut -f1,2 | tr '\\t' ' ') && test \"$have\" = '1 0' || { echo \"packages/server/src/intake/sources/index.ts: added and removed lines are '$have', not 1 0\"; exit 1; }",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pnpm test packages/server/test/intake/sources packages/server/test/connectors",
-          "timeout_s": 900
         },
         {
           "cmd": "(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)",
@@ -398,10 +502,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/monday.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts | cmp -s - .tmp/mo-verify-TIMPVDS03.sha || { echo 'a shared file changed since the full run, or .tmp/mo-verify-TIMPVDS03.sha is missing: run it again'; exit 1; }; node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/mo-verify-TIMPVDS03.json','utf8'));const bad=[];if((j.numTotalTests>=63000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/monday.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if((j.startTime>=fs.statSync('.tmp/mo-verify-TIMPVDS03.sha').mtimeMs)===false)bad.push('the run began before the shared files were noted');const at=Number(require('child_process').execFileSync('git',['log','-1','--format=%ct','-E','--grep=^TIMPVDS02[a-z]?: '],{encoding:'utf8'}));if((at>0&&j.startTime>at*1000)===false)bad.push('the run is older than the last commit of TIMPVDS02');if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVDS03.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
-          "timeout_s": 60
         }
       ],
       "review": {
@@ -479,8 +579,284 @@
         "packages/config/src/features.ts",
         "packages/api-contract/test/contract.test.ts",
         "packages/server/test/connectors/registry.test.ts",
-        "packages/i18n/locales/en.json",
-        "packages/i18n/locales/ar-XB.json",
+        "packages/server/src/connectors/types/index.ts",
+        "docs/HUMAN_TODO.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        ".env.example"
+      ]
+    },
+    {
+      "id": "TIMPVDS03b",
+      "title": "The source monday: boards, users, and the whole read of a board",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package after a written spec, on the pattern of pipedrive.ts, with the tests named; the opus review moves the vendor's data under the read and looks for a lost row.",
+      "depends_on": [
+        "TIMPVDS03a"
+      ],
+      "covers": [
+        "Q40.287",
+        "Q40.288",
+        "Q40.289",
+        "Q40.290"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS03b.json && pnpm exec vitest run packages/server/test/intake/sources/monday.test.ts packages/server/test/intake/sources/registry.test.ts packages/server/test/intake/sources/monday-cells.test.ts packages/server/test/intake/sources/monday-connector.test.ts packages/server/test/intake/sources/monday-fake.test.ts --reporter=json --outputFile=.tmp/mo-TIMPVDS03b.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS03b.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', todo '+j.numTodoTests);const at=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults);const of=(f)=>at(f).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday.test.ts','packages/server/test/intake/sources/registry.test.ts','packages/server/test/intake/sources/monday-cells.test.ts','packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts'])if(of(f).length===0||of(f).length!==at(f).length)bad.push('not every test passed in '+f);const own=of('packages/server/test/intake/sources/monday.test.ts');for(const d of ['account','objects','users','reading','gone','cursors','lists that move','columns that change','rows that move','long boards','changes','refusals'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the top describe '+d);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/monday.test.ts\"]}' > .tmp/mo-ts-TIMPVDS03b.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS03b.json",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "base=$(git log -1 --format=%H -E --invert-grep --grep='^TIMPVDS03b[a-z]?: ' -- packages/server/test/intake/sources/registry.test.ts) && test -n \"$base\" && have=$(git diff --numstat $base -- packages/server/test/intake/sources/registry.test.ts | cut -f1,2 | tr '\\t' ' ') && test \"$have\" = '1 0' || { echo \"packages/server/test/intake/sources/registry.test.ts: added and removed lines are '$have', not 1 0\"; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "base=$(git log -1 --format=%H -E --invert-grep --grep='^TIMPVDS03b[a-z]?: ' -- packages/server/src/intake/sources/index.ts) && test -n \"$base\" && have=$(git diff --numstat $base -- packages/server/src/intake/sources/index.ts | cut -f1,2 | tr '\\t' ' ') && test \"$have\" = '1 0' || { echo \"packages/server/src/intake/sources/index.ts: added and removed lines are '$have', not 1 0\"; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const x=require('child_process').execFileSync;const fs=require('fs');const git=(...a)=>x('git',a,{encoding:'utf8',maxBuffer:1e9});const base=git('merge-base','origin/main','HEAD').trim();const bad=[];for(const p of ['packages/i18n/locales/en.json','packages/i18n/locales/ar-XB.json','packages/server/src/connectors/locales/en.json']){const o=JSON.parse(git('show',base+':'+p));const n=JSON.parse(fs.readFileSync(p,'utf8'));const a=o.connectors||o;const b=n.connectors||n;for(const [k,v] of Object.entries(a.importNotices||{}))if(JSON.stringify((b.importNotices||{})[k])!==JSON.stringify(v))bad.push(p+' importNotices.'+k);for(const t of [a,b]){delete t.monday;delete t.importNotices}if(JSON.stringify(o)!==JSON.stringify(n))bad.push(p+': more than connectors.monday and connectors.importNotices changed')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/connectors/locales/en[.]json$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "apps",
+        "biome.json",
+        "contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts",
+        "docs/design",
+        "e2e",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "patches",
+        "templates",
+        "tools",
+        "tsconfig.base.json",
+        "vitest.config.ts",
+        "packages/db",
+        "packages/egress",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/api-contract/src",
+        "packages/api-contract/openapi",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/connectors/index.ts",
+        "packages/server/src/connectors/oauth",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/secret-box.ts",
+        "packages/server/src/connectors/store.ts",
+        "packages/server/src/connectors/types/pipedrive.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/testing.ts",
+        "packages/server/src/workflows",
+        "packages/server/src/intake/sources/answer.ts",
+        "packages/server/src/intake/sources/cells.ts",
+        "packages/server/src/intake/sources/define.ts",
+        "packages/server/src/intake/sources/run.ts",
+        "packages/server/src/intake/sources/table.ts",
+        "packages/server/src/intake/sources/wait.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/kit.ts",
+        "packages/server/test/intake/sources/cases.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/breakers.ts",
+        "packages/server/test/intake/sources/kit.test.ts",
+        "packages/server/test/intake/sources/run.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/define.test.ts",
+        "packages/server/test/intake/sources/cells.test.ts",
+        "packages/server/test/intake/sources/answer.test.ts",
+        "packages/server/test/intake/sources/wait.test.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/pipedrive-connector.test.ts",
+        "packages/server/test/intake/sources/fakes/pipedrive.ts",
+        "packages/server/test/intake/sources/fakes/sample.ts",
+        "packages/server/test/billing",
+        "packages/server/test/connectors/oauth-fake.ts",
+        "packages/server/test/contract",
+        "packages/server/test/isolation",
+        "packages/server/test/permissions",
+        "packages/config/src/features.ts",
+        "packages/api-contract/test/contract.test.ts",
+        "packages/server/test/connectors/registry.test.ts",
+        "packages/server/src/connectors/types/index.ts",
+        "docs/HUMAN_TODO.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        ".env.example"
+      ]
+    },
+    {
+      "id": "TIMPVDS03c",
+      "title": "The source monday: subitems, levels, all cases of the kit, the notices' texts",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package after a written spec; the kit's own cases and KIMP20 to KIMP22 prove it, and the opus review plants faults in the join of the cut lists.",
+      "depends_on": [
+        "TIMPVDS03b"
+      ],
+      "covers": [
+        "Q40.287",
+        "Q40.288",
+        "Q40.290",
+        "Q40.291"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS03c.json && pnpm exec vitest run packages/server/test/intake/sources packages/server/test/connectors --reporter=json --outputFile=.tmp/mo-TIMPVDS03c.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS03c.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', todo '+j.numTodoTests);const at=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults);const of=(f)=>at(f).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts','packages/server/test/intake/sources/monday-cells.test.ts','packages/server/test/intake/sources/monday-subitems.test.ts','packages/server/test/intake/sources/monday-cases.test.ts','packages/server/test/intake/sources/monday.test.ts','packages/server/test/intake/sources/registry.test.ts'])if(of(f).length===0||of(f).length!==at(f).length)bad.push('not every test passed in '+f);const own=of('packages/server/test/intake/sources/monday-subitems.test.ts');for(const d of ['subitems','cut lists','child columns','long boards','levels','notices'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the top describe '+d);const k=of('packages/server/test/intake/sources/monday-cases.test.ts');const m=await import('./packages/server/test/intake/sources/cases.ts');const x=await import('./packages/server/test/intake/sources/cases-extra.ts');for(const c of [...m.SOURCE_CASES,...x.EXTRA_CASES])if(k.some((a)=>a.ancestorTitles[0]==='source cases: monday'&&a.title.startsWith('['+c.id+']'))===false)bad.push('no passing case '+c.id);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/monday-subitems.test.ts\"]}' > .tmp/mo-ts-TIMPVDS03c.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS03c.json",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/monday-cases.test.ts\"]}' > .tmp/mo-ts-TIMPVDS03c-kit.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS03c-kit.json",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node -e \"const k=JSON.parse(require('fs').readFileSync('.tmp/intake-sources/monday.json','utf8'));const bad=['rows','pages','requests','planted'].filter((x)=>(k[x]>0)===false).concat(['missing','repeated','badRequests','badBuilds','found'].filter((x)=>k[x]!==0));if((k.stops>=k.pages)===false)bad.push('stops');if(bad.length){console.error('monday: '+bad.join(', '));process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(wc -l < autobuild/handoff/TIMPVD/NOTICES.md)\" -le 80 && node -e \"const fs=require('fs');const t=fs.readFileSync('autobuild/handoff/TIMPVD/NOTICES.md','utf8');const src=fs.readFileSync('packages/server/src/intake/sources/monday-cells.ts','utf8');const codes=new Set([.../NOTICE_CODES = \\[([^\\]]*)\\]/.exec(src)?.[1].matchAll(/'([a-z_]+)'/g)??[]].map((m)=>m[1]));const bad=[];if(codes.size===0)bad.push('no list NOTICE_CODES in monday-cells.ts');for(const l of ['en','ar-XB']){const n=JSON.parse(fs.readFileSync('packages/i18n/locales/'+l+'.json','utf8')).connectors.importNotices||{};for(const k of codes)if(typeof n[k]!=='string')bad.push(l+' has no importNotices.'+k)}for(const k of codes)if(t.includes(k)===false)bad.push('NOTICES.md lacks '+k);if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const x=require('child_process').execFileSync;const fs=require('fs');const git=(...a)=>x('git',a,{encoding:'utf8',maxBuffer:1e9});const base=git('merge-base','origin/main','HEAD').trim();const bad=[];for(const p of ['packages/i18n/locales/en.json','packages/i18n/locales/ar-XB.json','packages/server/src/connectors/locales/en.json']){const o=JSON.parse(git('show',base+':'+p));const n=JSON.parse(fs.readFileSync(p,'utf8'));const a=o.connectors||o;const b=n.connectors||n;for(const [k,v] of Object.entries(a.importNotices||{}))if(JSON.stringify((b.importNotices||{})[k])!==JSON.stringify(v))bad.push(p+' importNotices.'+k);for(const t of [a,b]){delete t.monday;delete t.importNotices}if(JSON.stringify(o)!==JSON.stringify(n))bad.push(p+': more than connectors.monday and connectors.importNotices changed')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/connectors/locales/en[.]json$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "apps",
+        "biome.json",
+        "contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts",
+        "docs/design",
+        "e2e",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "patches",
+        "templates",
+        "tools",
+        "tsconfig.base.json",
+        "vitest.config.ts",
+        "packages/db",
+        "packages/egress",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/api-contract/src",
+        "packages/api-contract/openapi",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/connectors/index.ts",
+        "packages/server/src/connectors/oauth",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/secret-box.ts",
+        "packages/server/src/connectors/store.ts",
+        "packages/server/src/connectors/types/pipedrive.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/testing.ts",
+        "packages/server/src/workflows",
+        "packages/server/src/intake/sources/answer.ts",
+        "packages/server/src/intake/sources/cells.ts",
+        "packages/server/src/intake/sources/define.ts",
+        "packages/server/src/intake/sources/run.ts",
+        "packages/server/src/intake/sources/table.ts",
+        "packages/server/src/intake/sources/wait.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/kit.ts",
+        "packages/server/test/intake/sources/cases.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/breakers.ts",
+        "packages/server/test/intake/sources/kit.test.ts",
+        "packages/server/test/intake/sources/run.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/define.test.ts",
+        "packages/server/test/intake/sources/cells.test.ts",
+        "packages/server/test/intake/sources/answer.test.ts",
+        "packages/server/test/intake/sources/wait.test.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/pipedrive-connector.test.ts",
+        "packages/server/test/intake/sources/fakes/pipedrive.ts",
+        "packages/server/test/intake/sources/fakes/sample.ts",
+        "packages/server/test/billing",
+        "packages/server/test/connectors/oauth-fake.ts",
+        "packages/server/test/contract",
+        "packages/server/test/isolation",
+        "packages/server/test/permissions",
+        "packages/config/src/features.ts",
+        "packages/api-contract/test/contract.test.ts",
+        "packages/server/test/connectors/registry.test.ts",
         "packages/server/src/connectors/types/index.ts",
         "docs/HUMAN_TODO.md",
         "docs/ARCHITECTURE.md",
@@ -495,9 +871,9 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "A fresh agent attacks the finished whole, which holds a token that can write and reads hostile answers; the review is a second opus at high that saw neither. No sign-in, right or tenant isolation changes, so nothing here is on the Fable list.",
+      "why": "A fresh agent attacks the finished whole, which holds a token that can write and reads hostile answers; the review is a second opus at high that saw neither. No sign-in, right or tenant isolation changes.",
       "depends_on": [
-        "TIMPVDS03"
+        "TIMPVDS03c"
       ],
       "covers": [
         "Q40.285",
@@ -514,16 +890,12 @@
           "timeout_s": 300
         },
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS04.json && pnpm exec vitest run packages/server/test/intake/sources/monday-harden.test.ts --reporter=json --outputFile=.tmp/mo-TIMPVDS04.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS04.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);const of=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday-harden.test.ts'])if(of(f).length===0)bad.push('no passing test in '+f);const own=of('packages/server/test/intake/sources/monday-harden.test.ts');for(const d of ['H6','H9','H14','H16','H17','H18','H19','H20','H21','H22','H23','H24','H25','H26','H27','H28','H30','beyond the list'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the describe '+d);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/mo-TIMPVDS04.json && pnpm exec vitest run packages/server/test/intake/sources packages/server/test/connectors --reporter=json --outputFile=.tmp/mo-TIMPVDS04.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/mo-TIMPVDS04.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', todo '+j.numTodoTests);const at=(f)=>j.testResults.filter((r)=>String(r.name).endsWith('/'+f)).flatMap((r)=>r.assertionResults);const of=(f)=>at(f).filter((a)=>a.status==='passed');for(const f of ['packages/server/test/intake/sources/monday-harden.test.ts','packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts','packages/server/test/intake/sources/monday-cells.test.ts','packages/server/test/intake/sources/monday-subitems.test.ts','packages/server/test/intake/sources/monday-cases.test.ts','packages/server/test/intake/sources/monday.test.ts'])if(of(f).length===0||of(f).length!==at(f).length)bad.push('not every test passed in '+f);const own=of('packages/server/test/intake/sources/monday-harden.test.ts');for(const d of ['H6','H9','H14','H16','H17','H18','H19','H20','H21','H22','H23','H24','H25','H26','H27','H28','H30','beyond the list'])if(own.some((a)=>a.ancestorTitles[0]===d||String(a.ancestorTitles[0]).startsWith(d+' '))===false)bad.push('no passing test in the top describe '+d);const k=of('packages/server/test/intake/sources/monday-cases.test.ts');const m=await import('./packages/server/test/intake/sources/cases.ts');const x=await import('./packages/server/test/intake/sources/cases-extra.ts');for(const c of [...m.SOURCE_CASES,...x.EXTRA_CASES])if(k.some((a)=>a.ancestorTitles[0]==='source cases: monday'&&a.title.startsWith('['+c.id+']'))===false)bad.push('no passing case '+c.id);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
           "timeout_s": 900
         },
         {
           "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/intake/sources/monday-harden.test.ts\"]}' > .tmp/mo-ts-TIMPVDS04.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS04.json",
           "timeout_s": 300
-        },
-        {
-          "cmd": "pnpm test packages/server/test/intake/sources packages/server/test/connectors",
-          "timeout_s": 900
         },
         {
           "cmd": "node -e \"const k=JSON.parse(require('fs').readFileSync('.tmp/intake-sources/monday.json','utf8'));const bad=['rows','pages','requests','planted'].filter((x)=>(k[x]>0)===false).concat(['missing','repeated','badRequests','badBuilds','found'].filter((x)=>k[x]!==0));if((k.stops>=k.pages)===false)bad.push('stops');if(bad.length){console.error('monday: '+bad.join(', '));process.exit(1)}\"",
@@ -538,7 +910,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
+          "cmd": "node -e \"const x=require('child_process').execFileSync;const fs=require('fs');const git=(...a)=>x('git',a,{encoding:'utf8',maxBuffer:1e9});const base=git('merge-base','origin/main','HEAD').trim();const bad=[];for(const p of ['packages/i18n/locales/en.json','packages/i18n/locales/ar-XB.json','packages/server/src/connectors/locales/en.json']){const o=JSON.parse(git('show',base+':'+p));const n=JSON.parse(fs.readFileSync(p,'utf8'));const a=o.connectors||o;const b=n.connectors||n;for(const [k,v] of Object.entries(a.importNotices||{}))if(JSON.stringify((b.importNotices||{})[k])!==JSON.stringify(v))bad.push(p+' importNotices.'+k);for(const t of [a,b]){delete t.monday;delete t.importNotices}if(JSON.stringify(o)!==JSON.stringify(n))bad.push(p+': more than connectors.monday and connectors.importNotices changed')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/connectors/locales/en[.]json$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
           "timeout_s": 60
         },
         {
@@ -550,7 +926,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/monday.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts | cmp -s - .tmp/mo-verify-TIMPVDS04.sha || { echo 'a shared file changed since the full run, or .tmp/mo-verify-TIMPVDS04.sha is missing: run it again'; exit 1; }; node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/mo-verify-TIMPVDS04.json','utf8'));const bad=[];if((j.numTotalTests>=63000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/monday-harden.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if((j.startTime>=fs.statSync('.tmp/mo-verify-TIMPVDS04.sha').mtimeMs)===false)bad.push('the run began before the shared files were noted');const at=Number(require('child_process').execFileSync('git',['log','-1','--format=%ct','-E','--grep=^TIMPVDS03[a-z]?: '],{encoding:'utf8'}));if((at>0&&j.startTime>at*1000)===false)bad.push('the run is older than the last commit of TIMPVDS03');if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVDS04.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/monday.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts | cmp -s - .tmp/mo-verify-TIMPVDS04.sha || { echo 'a shared file changed since the full run, or .tmp/mo-verify-TIMPVDS04.sha is missing: run it again'; exit 1; }; node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/mo-verify-TIMPVDS04.json','utf8'));const bad=[];if((j.numTotalTests>=90000&&j.testResults.length>=2150)===false)bad.push('only '+j.numTotalTests+' tests in '+j.testResults.length+' files: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/monday-harden.test.ts','packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts','packages/server/test/intake/sources/monday-cells.test.ts','packages/server/test/intake/sources/monday-subitems.test.ts','packages/server/test/intake/sources/monday-cases.test.ts','packages/server/test/intake/sources/monday.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed'&&r.assertionResults.some((a)=>a.status==='passed'))===false)bad.push('no passing entry for '+f);if((j.startTime>=fs.statSync('.tmp/mo-verify-TIMPVDS04.sha').mtimeMs)===false)bad.push('the run began before the shared files were noted');const at=Number(require('child_process').execFileSync('git',['log','-1','--format=%ct','-E','--grep=^TIMPVDS03[a-z]?: '],{encoding:'utf8'}));if((at>0&&j.startTime>at*1000)===false)bad.push('the run is older than the last commit of TIMPVDS03');if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVDS04.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         }
       ],
@@ -628,17 +1004,18 @@
         "packages/server/test/permissions",
         "docs/ARCHITECTURE.md",
         "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
         ".env.example"
       ]
     },
     {
-      "id": "TIMPVDS05",
-      "title": "Acceptance and documents",
+      "id": "TIMPVDS05a",
+      "title": "Acceptance: live test file, readings, commands",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A skipped live test after an existing pattern, a fixed list of commands and added sections of text; the opus review reads each sentence against the code, as section 13 of autobuild/COORDINATION.md sets reviews.",
+      "why": "A skipped live test after an existing pattern and a fixed list of commands; the opus review reads the live test and compares each figure with its file.",
       "depends_on": [
         "TIMPVDS04"
       ],
@@ -670,7 +1047,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/live/intake-monday.live.test.ts\"]}' > .tmp/mo-ts-TIMPVDS05.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS05.json",
+          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/live/intake-monday.live.test.ts\"]}' > .tmp/mo-ts-TIMPVDS05a.json && pnpm exec tsc --noEmit -p .tmp/mo-ts-TIMPVDS05a.json",
           "timeout_s": 300
         },
         {
@@ -678,27 +1055,19 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node -e \"const fs=require('fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const row=fs.readFileSync('docs/KPI_LOG.md','utf8').split(String.fromCharCode(10)).filter((l)=>l.includes('| TIMPVDS05 | K6 |')).at(-1)||'';const n=/navigation p95 ([0-9.]+) ms; shell ([0-9.]+) kB/.exec(row);const bad=[];if(n===null)bad.push('no K6 row of TIMPVDS05');else if(Number(n[1])!==k.value.navP95Ms||Number(n[2])!==k.value.shellKb)bad.push('the last K6 row and autobuild/kpi.json differ');if(k.pass!==true||(k.value.navP95Ms<=150&&k.value.shellKb<=350)===false)bad.push('K6 is not at target');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "node -e \"const fs=require('fs');const git=(...a)=>require('child_process').execFileSync('git',a,{encoding:'utf8'});const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K6;const was=JSON.parse(git('show',git('merge-base','origin/main','HEAD').trim()+':autobuild/kpi.json')).K6;const row=fs.readFileSync('docs/KPI_LOG.md','utf8').split(String.fromCharCode(10)).filter((l)=>l.includes('| TIMPVDS05a | K6 |')).at(-1)||'';const n=/navigation p95 ([0-9.]+) ms; shell ([0-9.]+) kB/.exec(row);const bad=[];if(n===null)bad.push('no K6 row of TIMPVDS05a');else if(Number(n[1])!==k.value.navP95Ms||Number(n[2])!==k.value.shellKb)bad.push('the last K6 row and autobuild/kpi.json differ');if(k.pass!==true||(k.value.navP95Ms<=150&&k.value.shellKb<=350)===false)bad.push('K6 is not at target');if((k.value.shellKb<=was.value.shellKb+2)===false)bad.push('the shell grew from '+was.value.shellKb+' to '+k.value.shellKb+' kB, more than 2');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         },
         {
-          "cmd": "grep -q '^INTAKE_MONDAY_TOKEN=$' .env.example || { echo 'no INTAKE_MONDAY_TOKEN'; exit 1; }; for k in KIMP20 KIMP21 KIMP22 K6; do grep -qE \"[|] TIMPVDS05 [|] $k [|]\" docs/KPI_LOG.md || { echo \"no row $k\"; exit 1; }; done",
+          "cmd": "grep -q '^INTAKE_MONDAY_TOKEN=$' .env.example || { echo 'no INTAKE_MONDAY_TOKEN'; exit 1; }; for k in KIMP20 KIMP21 KIMP22 K6; do grep -qE \"[|] TIMPVDS05a [|] $k [|]\" docs/KPI_LOG.md || { echo \"no row $k\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
-          "cmd": "grep -qxF -- '## Reading from monday.com (track TIMPVD)' docs/ARCHITECTURE.md && mkdir -p .tmp && grep -qxF -- '## Final build, track TIMPVD' docs/BUILD_REPORT.md && awk '/^## Final build, track TIMPVD$/{p=1;next} /^## /{p=0} p' docs/BUILD_REPORT.md > .tmp/mo-report.txt && for w in 'Not verified' 'Screens owed' 'Frozen clauses changed: none' 'Deploy: nothing' KIMP20 KIMP21 KIMP22 K6 TIMPVDS05; do grep -qF -- \"$w\" .tmp/mo-report.txt || { echo \"the report section lacks $w\"; exit 1; }; done",
+          "cmd": "node -e \"const x=require('child_process').execFileSync;const fs=require('fs');const git=(...a)=>x('git',a,{encoding:'utf8',maxBuffer:1e9});const base=git('merge-base','origin/main','HEAD').trim();const bad=[];for(const p of ['packages/i18n/locales/en.json','packages/i18n/locales/ar-XB.json','packages/server/src/connectors/locales/en.json']){const o=JSON.parse(git('show',base+':'+p));const n=JSON.parse(fs.readFileSync(p,'utf8'));const a=o.connectors||o;const b=n.connectors||n;for(const [k,v] of Object.entries(a.importNotices||{}))if(JSON.stringify((b.importNotices||{})[k])!==JSON.stringify(v))bad.push(p+' importNotices.'+k);for(const t of [a,b]){delete t.monday;delete t.importNotices}if(JSON.stringify(o)!==JSON.stringify(n))bad.push(p+': more than connectors.monday and connectors.importNotices changed')}if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         },
         {
-          "cmd": "for i in 1 2 3 4 5; do grep -qF -- \"TIMPVD-$i \" docs/HUMAN_TODO.md || { echo \"no TIMPVD-$i\"; exit 1; }; done; for f in HUMAN_TODO HOWTO; do grep -qF -- 'pnpm test:live intake-monday' docs/$f.md || { echo \"no live command in $f\"; exit 1; }; done; awk '/^## Connected platforms: monday.com/{p=1;next} /^## /{p=0} p' docs/HUMAN_TODO.md | head -12 | grep -q 'https://' || { echo 'the first item about the terms names no page'; exit 1; }; if git diff --name-only $(git merge-base origin/main HEAD) | grep -qx 'autobuild/UI_DEFERRED.md'; then echo 'autobuild/UI_DEFERRED.md was changed'; exit 1; fi",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "base=$(git log -1 --format=%H -E --grep='^TIMPVDS04[a-z]?: ') && test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HOWTO.md docs/HUMAN_TODO.md docs/KPI_LOG.md .env.example | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
+          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/connectors/locales/en[.]json$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
           "timeout_s": 60
         },
         {
@@ -710,7 +1079,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/monday.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts | cmp -s - .tmp/mo-verify-TIMPVDS05.sha || { echo 'a shared file changed since the full run, or .tmp/mo-verify-TIMPVDS05.sha is missing: run it again'; exit 1; }; node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/mo-verify-TIMPVDS05.json','utf8'));const bad=[];if((j.numTotalTests>=63000)===false)bad.push('only '+j.numTotalTests+' tests: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/monday-harden.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed')===false)bad.push('no passing entry for '+f);if((j.startTime>=fs.statSync('.tmp/mo-verify-TIMPVDS05.sha').mtimeMs)===false)bad.push('the run began before the shared files were noted');const at=Number(require('child_process').execFileSync('git',['log','-1','--format=%ct','-E','--grep=^TIMPVDS04[a-z]?: '],{encoding:'utf8'}));if((at>0&&j.startTime>at*1000)===false)bad.push('the run is older than the last commit of TIMPVDS04');if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVDS05.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
+          "cmd": "git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/monday.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts | cmp -s - .tmp/mo-verify-TIMPVDS05a.sha || { echo 'a shared file changed since the full run, or .tmp/mo-verify-TIMPVDS05a.sha is missing: run it again'; exit 1; }; node -e \"const fs=require('fs');const j=JSON.parse(fs.readFileSync('.tmp/mo-verify-TIMPVDS05a.json','utf8'));const bad=[];if((j.numTotalTests>=90000&&j.testResults.length>=2150)===false)bad.push('only '+j.numTotalTests+' tests in '+j.testResults.length+' files: not a full run');if(j.success!==true||j.numFailedTests!==0||j.testResults.some((f)=>f.status!=='passed'))bad.push('a file failed');for(const f of ['packages/server/test/intake/sources/monday-harden.test.ts','packages/server/test/intake/sources/monday-connector.test.ts','packages/server/test/intake/sources/monday-fake.test.ts','packages/server/test/intake/sources/monday-cells.test.ts','packages/server/test/intake/sources/monday-subitems.test.ts','packages/server/test/intake/sources/monday-cases.test.ts','packages/server/test/intake/sources/monday.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith(f)&&r.status==='passed'&&r.assertionResults.some((a)=>a.status==='passed'))===false)bad.push('no passing entry for '+f);if((j.startTime>=fs.statSync('.tmp/mo-verify-TIMPVDS05a.sha').mtimeMs)===false)bad.push('the run began before the shared files were noted');const at=Number(require('child_process').execFileSync('git',['log','-1','--format=%ct','-E','--grep=^TIMPVDS04[a-z]?: '],{encoding:'utf8'}));if((at>0&&j.startTime>at*1000)===false)bad.push('the run is older than the last commit of TIMPVDS04');if(/^Verify: exit 0 in [0-9.,]+ s/m.test(fs.readFileSync('autobuild/reports/TIMPVDS05a.md','utf8'))===false)bad.push('the report has no line Verify: exit 0 in <s> s');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
           "timeout_s": 60
         }
       ],
@@ -795,10 +1164,137 @@
         "packages/server/src",
         "packages/server/test/intake/sources/monday.test.ts",
         "packages/server/test/intake/sources/monday-connector.test.ts",
+        "packages/server/test/intake/sources/monday-cells.test.ts",
+        "packages/server/test/intake/sources/monday-subitems.test.ts",
+        "packages/server/test/intake/sources/monday-cases.test.ts",
         "packages/server/test/intake/sources/monday-harden.test.ts",
         "packages/server/test/intake/sources/monday-fake.test.ts",
         "packages/server/test/intake/sources/fakes/monday.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
         "autobuild/UI_DEFERRED.md"
+      ]
+    },
+    {
+      "id": "TIMPVDS05b",
+      "title": "Documents",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections of text from finished reports; the opus review reads each sentence against the code.",
+      "depends_on": [
+        "TIMPVDS05a"
+      ],
+      "covers": [
+        "Q40.285",
+        "Q40.292"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -qxF -- '## Reading from monday.com (track TIMPVD)' docs/ARCHITECTURE.md && mkdir -p .tmp && grep -qxF -- '## Final build, track TIMPVD' docs/BUILD_REPORT.md && awk '/^## Final build, track TIMPVD$/{p=1;next} /^## /{p=0} p' docs/BUILD_REPORT.md > .tmp/mo-report.txt && for w in 'Not verified' 'Screens owed' 'Frozen clauses changed: none' 'Deploy: nothing' KIMP20 KIMP21 KIMP22 K6 TIMPVDS05a; do grep -qF -- \"$w\" .tmp/mo-report.txt || { echo \"the report section lacks $w\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "mkdir -p .tmp; awk '/^## Connected platforms: monday.com/{p=1;next} /^## /{p=0} p' docs/HUMAN_TODO.md > .tmp/mo-todo.txt; for i in 1 2 3 4 5 6; do grep -qF -- \"12.TIMPVD-$i \" .tmp/mo-todo.txt || { echo \"no 12.TIMPVD-$i\"; exit 1; }; done; grep -m1 '^12[.]TIMPVD-' .tmp/mo-todo.txt | grep -qF '12.TIMPVD-1 ' || { echo 'the item about the terms is not the first'; exit 1; }; for w in 'https://monday.com/l/legal/tos/' '2027-04' 'pnpm test:live intake-monday'; do grep -qF -- \"$w\" .tmp/mo-todo.txt || { echo \"HUMAN_TODO.md lacks $w\"; exit 1; }; done; grep -qF -- 'pnpm test:live intake-monday' docs/HOWTO.md || { echo 'no live command in HOWTO.md'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "base=$(git merge-base origin/main HEAD) && if git diff --name-only $base | grep -qx 'autobuild/UI_DEFERRED.md'; then echo 'autobuild/UI_DEFERRED.md was changed'; exit 1; fi; git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HOWTO.md docs/HUMAN_TODO.md docs/KPI_LOG.md .env.example | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "if git diff --name-only HEAD | grep -qE '^(packages|apps|tools|templates)/'; then echo 'this step changes documents only'; exit 1; fi",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "mkdir -p .tmp; { git log --no-merges --format= --name-only -E --grep='^TIMPVDS0[1-9][a-z]?: ' HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -v '^$' | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG)[.]md$|docs/acceptance/suites[.]json$|packages/server/src/connectors/types/(index|monday)[.]ts$|packages/server/src/connectors/locales/en[.]json$|packages/server/src/intake/sources/(index|monday|monday-[a-z]+)[.]ts$|packages/server/test/intake/sources/(fakes/monday|registry[.]test|monday[.]test|monday-[a-z]+[.]test)[.]ts$|packages/server/test/connectors/registry[.]test[.]ts$|packages/server/test/live/intake-monday[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$)' > .tmp/mo-outside.txt; if [ -s .tmp/mo-outside.txt ]; then echo 'files outside the track:'; cat .tmp/mo-outside.txt; exit 1; fi",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "apps",
+        "biome.json",
+        "contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts",
+        "docs/design",
+        "e2e",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "patches",
+        "templates",
+        "tools",
+        "tsconfig.base.json",
+        "vitest.config.ts",
+        "packages/db",
+        "packages/egress",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/api-contract/src",
+        "packages/api-contract/openapi",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/connectors/index.ts",
+        "packages/server/src/connectors/oauth",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/secret-box.ts",
+        "packages/server/src/connectors/store.ts",
+        "packages/server/src/connectors/types/pipedrive.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/testing.ts",
+        "packages/server/src/workflows",
+        "packages/server/src/intake/sources/answer.ts",
+        "packages/server/src/intake/sources/cells.ts",
+        "packages/server/src/intake/sources/define.ts",
+        "packages/server/src/intake/sources/run.ts",
+        "packages/server/src/intake/sources/table.ts",
+        "packages/server/src/intake/sources/wait.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/kit.ts",
+        "packages/server/test/intake/sources/cases.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/breakers.ts",
+        "packages/server/test/intake/sources/kit.test.ts",
+        "packages/server/test/intake/sources/run.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/define.test.ts",
+        "packages/server/test/intake/sources/cells.test.ts",
+        "packages/server/test/intake/sources/answer.test.ts",
+        "packages/server/test/intake/sources/wait.test.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/pipedrive-connector.test.ts",
+        "packages/server/test/intake/sources/fakes/pipedrive.ts",
+        "packages/server/test/intake/sources/fakes/sample.ts",
+        "packages/server/test/billing",
+        "packages/server/test/connectors/oauth-fake.ts",
+        "packages/server/test/contract",
+        "packages/server/test/isolation",
+        "packages/server/test/permissions",
+        "packages",
+        "docs/KPI_LOG.md",
+        ".env.example",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/VENDOR_TERMS.md"
       ]
     }
   ]

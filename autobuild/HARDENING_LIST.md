@@ -2,25 +2,28 @@
 
 **Everything here is a suspicion until a test proves it.** The list was written from reading only, before the
 connector and the source existed; no test, server or live answer was used. A test that passes at once closes
-its row. Facts about the vendor come from `docs/design/part-40-vendors/monday-com.md` and the later
-`autobuild/VENDOR_FACTS.md`; most were seen only in search extracts. "Unconfirmed" marks a row that stands or
-falls with a fact neither file settles. What is said about the kit, the runner and the gate was read in their code.
+its row. Facts about the vendor come from `autobuild/VENDOR_FACTS.md`, read on the vendor's pages, which wins over
+`docs/design/part-40-vendors/monday-com.md`. "Unconfirmed" marks a row that stands or falls with a fact no page
+settles. Corrected on 24 December 2026 to the requests the plan makes. What is said about the kit, the runner and the gate was read in their code.
 
-For the builder (S02, S03) and the adversarial tester (S04). High: rows or values are wrong or missing without
+For the builders (S02, S03a, S03b, S03c) and the adversarial tester (S04). High: rows or values are wrong or missing without
 a word, or something is written at the vendor. Medium: a read cannot end, the customer's other tools or our
 worker suffer, or fewer values are wrong. Low: the rest. Inside a class the costliest comes first.
 
 Short names:
 
 - **Connector**: `packages/server/src/connectors/types/monday.ts`
-- **Source**: `packages/server/src/intake/sources/monday.ts`
+- **Source**: `packages/server/src/intake/sources/monday.ts`, `monday-cells.ts`, `monday-subitems.ts`
 - **Fake**: `packages/server/test/intake/sources/fakes/monday.ts`
 - **Tests** are meant for a new `packages/server/test/intake/sources/monday-harden.test.ts` unless another file
   is named. **Kit** is `kit.ts` with `cases.ts` and `cases-extra.ts` in the same folder.
 
-**One guard for rows 3, 4 and 13.** A GraphQL document may ask two things in one call. Every page after the
-first can ask, beside `next_items_page`, for `boards(ids: [$board]) { id state columns { id type } }`, and each
-item for `board { id }`. That costs no further call of the daily limit.
+**The requests these rows assume.** `next_items_page` is not used. Every page is `items_page(limit:, cursor:)` under
+`boards(ids: [$board])`, or under one group of it for a long board, and asks beside it `me { id }`, the board's id, state,
+count, groups and columns, and `board { id }` of each item: one guard for rows 3, 4 and 13, for no further call
+of the daily limit. Subitems are nested in their parents, with `subitems_ids` and the child board's columns; ids
+the vendor left out are asked for with `items(ids:)`. Changes are read by `full`: no filter is ever sent.
+The connector judges the answer alone; what needs the question (board, limit, first page or not) the source judges.
 
 ## High
 
@@ -52,7 +55,7 @@ item for `board { id }`. That costs no further call of the daily limit.
 
 ### 3. A board that is gone, hidden or never was there reads as empty and complete
 
-- **Input:** `boards: []`, `boards: null`, `boards: [null]`, `items_page: null`, `next_items_page: null`, `items: null` or a missing
+- **Input:** `boards: []`, `boards: null`, `boards: [null]`, `items_page: null`, `items: null`, `groups: null`, `me: null` or a missing
   `cursor`, each on page 1 and on page 2; the board is deleted, archived or closed to the person between two pages.
   Also a forged key: a well-formed id of a board the token cannot see, of a `document` board, `0`, `007`, `12e3`.
 - **Wrong:** `done` with no rows or only the first pages; nobody hears that a table is missing.
@@ -66,10 +69,11 @@ item for `board { id }`. That costs no further call of the daily limit.
 ### 4. A cursor of one board read under the name of another
 
 - **Input:** the saved cursor of board A in a question for board B; a cursor of the parent's object in the subitem object;
-  a cursor of a read with `since` in a full read.
-- **Wrong:** `next_items_page(cursor)` names no board, so the vendor gives rows of A. They are stored as rows of B, with
+  a cursor of one group with another.
+- **Wrong:** a cursor stands for a place in one board; whether the vendor compares it with the board or group it is sent
+  under, no page says. If not, it gives rows of A. They are stored as rows of B, with
   empty cells where the column ids differ and wrong ones where they agree (`status`, `date4` and the like repeat).
-- **Expected:** `cursor_expired` before any request: the source's own cursor holds the object and kind of read. An
+- **Expected:** `cursor_expired` before any request: the source's own cursor holds the object and the group. An
   answer whose items belong to another `board.id` is `bad_answer`.
 - **Concerns:** Source.
 - **Test:** every pair of two boards and their subitem objects with exchanged cursors: `cursor_expired`, `s.requests` unchanged;
@@ -95,13 +99,13 @@ item for `board { id }`. That costs no further call of the daily limit.
   a 429, or a wait until midnight UTC.
 - **Wrong:** `cursor_expired`, the object is read anew from its first row, the same happens again, and after three times
   the run pauses for good (Q40.338). Each start spends the customer's calls again.
-- **Expected:** the source goes on without the vendor's cursor, for example by windows over the creation day with rows
-  of the border day repeated and none left out; or, if the vendor's filters do not allow it, this is written
-  as a known limit and `objects` gives the count that shows it beforehand. The cursor holds the time of its first
-  request, so one older than 60 minutes costs no call.
-- **Concerns:** Source; the caller TIMPVW. Unconfirmed: the code of an expired cursor, on which the whole row depends.
+- **Expected:** a board of over 100 calls is read group by group (`groups(ids:) { items_page }`), each with a cursor of its
+  own; when one dies, only its group begins anew. What cannot end this way is refused with the notice `board_too_long` and
+  no further call, and `objects` gives the calls beforehand (`calls_needed`). The cursor holds the time of its first
+  request, so one older than 60 minutes costs no call. The same for pages of parents: 100,000 parents are 1,000 calls.
+- **Concerns:** Source; the caller TIMPVW. Unconfirmed: the code of an expired cursor; the time held in our own does not need it.
 - **Test:** the kit's clock moved 61 minutes after page 2 of a large board, with a Fake that ages its cursors by that
-  clock: the drive, restarted as Q40.338 says, ends with all rows and fewer than twice the calls of one read.
+  clock: the drive ends with all rows and fewer than twice the calls of one read; a group that dies twice is refused.
   `expired-cursor` of the kit proves only the code.
 
 ### 7. Links look empty because the plain text of a linked column is null
@@ -110,7 +114,7 @@ item for `board { id }`. That costs no further call of the daily limit.
   `linked_item_ids`; the ids as a list and as a single id; a column that points to two boards; a linked item the person cannot see
   (in `linked_item_ids`, absent from `linked_items`); a column type nobody knows.
 - **Wrong:** every link is an empty cell and no code says so. Or `display_value` is split at commas and names stand for ids.
-- **Expected:** all linked ids in one documented form; two target boards are told apart; a mirror or unknown type is left out or
+- **Expected:** all linked ids in one documented form; a column with two target boards has no `refersTo` and a notice; a mirror or unknown type is left out or
   kept as text, each with a counted notice; a type that should have typed fields but has none is a notice, never quietly empty.
 - **Concerns:** Connector (one inline fragment for each type), Source. The kit compares cells only with what the Fake says, so the
   Fake must send the nulls; otherwise `complete` passes on a source that reads `text`.
@@ -133,29 +137,23 @@ item for `board { id }`. That costs no further call of the daily limit.
 - **Input:** a parent with 501 subitems; a child board of 1,200 rows; an object key that joins a parent board with a child board
   of another parent; a subitem whose `parent_item` is null (archived parent); a multi-level board, where children stand on the
   same board, up to five levels.
-- **Wrong:** a nested `subitems { ... }` has no cursor and is cut without a word; the child board is listed twice, as "subitems of X"
+- **Wrong:** a nested `subitems { ... }` has no cursor and may be cut without a word; the child board is listed twice, as "subitems of X"
   and as a board of its own, so each row is imported twice; levels are missing, or children come as parents.
-- **Expected:** children are read with `items_page` of the child board, each with its parent's id; a `sub_items_board` is one object
-  only; the child board comes from the parent's `subtasks` column, and a key it does not name is `not_found`; a row without a
+- **Expected:** children are read nested in pages of their parents, since `items_page` of a child board may be refused
+  (`InvalidArgumentException`); the nested list is compared with `subitems_ids`, and what is missing is asked for with
+  `items(ids:)` on the next page, never passed over; `subitems: null` with `FIELD_LIMIT_EXCEEDED` is read again with fewer parents;
+  a `sub_items_board` is one object only; its columns are compared on each page; the child board comes from the parent's `subtasks` column, and a key it does not name is `not_found`; a row without a
   parent is kept and counted; every level comes once. `items_page` of a multi-level board gives the top level only unless
-  it is asked with `hierarchy_scope_config: "allItems"`; then a filter meets the children too.
-- **Concerns:** Connector, Source, Fake. Unconfirmed: paging of a child board by `items_page` (no example of the vendor).
+  it is asked with `hierarchy_scope_config: "allItems"`, and cells with rollup only with `capabilities: [CALCULATED]`.
+- **Concerns:** Connector, Source, Fake. Unconfirmed: whether the nested list is ever cut; the columns of a child board by `boards(ids:)`.
 - **Test:** complete reads of a classic and a multi-level board with those sizes; the union of ids over all objects has no id twice;
   the crossed key is refused.
 
 ### 10. The filter by whole days loses changes at the edge of a day
 
-- **Input:** `since` at 23:58 and 00:02 UTC; an account or person in UTC+14, UTC-12 and with a clock change; a change of today
-  while the filter ends "today" in another zone; an item with `updated_at` null or in a form `isoTime` does not read (it gives
-  null for `2026-12-24 10:00:00 UTC`); more than one page of changes; the presets `LAST_WEEK` and `LAST_MONTH`, which may match nothing.
-- **Wrong:** a row changed just after `since` is outside the vendor's day and is missed for good, since the next `since` is later.
-  Or `within_the_last` counts from another today. Or the filter goes along with the cursor, which the vendor refuses.
-- **Expected:** the vendor is asked wide enough for any zone, with no upper end before tomorrow in UTC+14; the source then keeps
-  rows with `updated_at` not before `since`, and those without a readable time. The filter stands in the first request only.
-- **Concerns:** Source, Fake: its days must follow the zone in the profile of the token's person, as the vendor's do.
-  Unconfirmed: whether "within the last n days" counts today, and the form of `updated_at`. If they stay open, `changes: 'full'` (Q40.289).
-- **Test:** a table of zones and times around both midnights, with a page size that gives three pages: exactly the rows
-  changed since then. The kit's `changes` asks one time in one zone.
+**Closed: not applicable.** No page confirms the filter, so no filter is sent and changes are read by `full` (Q40.289).
+What stays to be shown: with `since` the requests are those of a whole read, no read stops early at an older row
+(the vendor sorts inside each group only), and an `updated_at` that is null or unreadable gives `changedAt: null`, never a lost row.
 
 ### 11. A date with a time is hours, or a day, wrong
 
@@ -164,7 +162,7 @@ item for `board { id }`. That costs no further call of the daily limit.
 - **Wrong:** local time written with `Z`; or a date without a time moved to the day before.
 - **Expected:** a time comes from the UTC pair, as ISO with `Z`; a plain date stays `YYYY-MM-DD` unchanged; when the UTC pair cannot
   be read, the cell is empty or plain text and counted, never a guess.
-- **Concerns:** Source. Unconfirmed: which of the two is UTC.
+- **Concerns:** Source. Confirmed since: `value` is in UTC, `text` and `time` in the zone of the caller.
 - **Test:** the same moment in three zones gives one cell; a plain date gives the same day in all three.
 
 ### 12. Boards that are never listed
@@ -176,7 +174,7 @@ item for `board { id }`. That costs no further call of the daily limit.
 - **Expected:** every active board with rows is an object; what is left out by type or state is a counted notice; the list ends
   at an empty page, or at a short one only if the vendor's rule is confirmed.
 - **Concerns:** Connector (the filter for the kind of hierarchy), Source, Fake (it must hide such boards unless asked).
-  The filter is `hierarchy_types`; send both kinds always. Unconfirmed: the default without it, and the largest page.
+  The filter is `hierarchy_types`; send both kinds always. Unconfirmed: the largest page. Archived boards are a known limit and not counted.
 - **Test:** the objects equal the Fake's boards of all those kinds, and the notices give the rest.
 
 ### 13. A column goes or changes its type while the board is read
@@ -187,7 +185,7 @@ item for `board { id }`. That costs no further call of the daily limit.
 - **Expected:** the board's columns are compared on each page. A saved column that is gone or has another type is `cursor_expired`,
   so that fields and rows are read anew. A column that is only new changes nothing.
 - **Concerns:** Source. The kit's `same-columns` only adds a field.
-- **Test:** the three changes after page 1, and an added column as the counter-proof that still ends with `done`.
+- **Test:** the three changes after page 1, on a board and on a child board, and an added column as the counter-proof that still ends with `done`.
 
 ## Medium
 
@@ -197,17 +195,17 @@ item for `board { id }`. That costs no further call of the daily limit.
   on two pages, or twice on one page.
 - **Wrong:** the moved row is missing and the read is `done`; two rows with one id in one page can make a save in one statement fail.
 - **Expected:** never ordered by last update; an id twice on a page is one row, the later one; what a cursor does with moved rows is
-  written down. If the vendor does not freeze the list, the count at the start against the rows read is a notice.
+  written down. The vendor promises no frozen list, so `items_count` against the rows read is a notice (`rows_moved`).
 - **Concerns:** Source. Unconfirmed: whether a cursor freezes the list, and any default order.
 - **Test:** a Fake with a live list: a move after page 1 gives the row, or a notice, never plain `done`; one page with a repeated id.
 
 ### 15. The limit of a day and the limit of a minute are mixed up
 
 - **Input:** `DAILY_LIMIT_EXCEEDED`, "Minute limit rate exceeded", `COMPLEXITY_BUDGET_EXHAUSTED`, `IP_RATE_LIMIT_EXCEEDED`,
-  `maxConcurrencyExceeded` and `FIELD_LIMIT_EXCEEDED`, each once with status 200 and once with 429; an answer whose rate headers show 0 calls left for the day.
+  `maxConcurrencyExceeded` and `FIELD_LIMIT_EXCEEDED`, each once with status 200 and once with 429; rate headers that show 0 calls left in the minute (no header tells of the day).
 - **Wrong:** a minute limit read as `quota_spent` stops the read at once; a day limit read as `rate_limited` goes on asking. "Little left"
   gives a wait of 30 s where only midnight UTC helps, or a wait of hours that kills the cursor (row 6).
-- **Expected:** in a 200, day is `quota_spent` and the others `rate_limited`. `waitMs` tells the two apart, and rows are always handed on
+- **Expected:** in a 200, day is `quota_spent` and the others `rate_limited`, but for `FIELD_LIMIT_EXCEEDED` (row 9) and a budget too small for the query (row 16). `waitMs` tells the two apart, and rows are always handed on
   beside it. With 429 the runner sees only the status; to tell them apart it must read `readError` (design 6.5, TIMPVH). Write that as
   a finding, do not change `run.ts` here.
 - **Concerns:** Connector, Source; `run.ts` as a finding.
@@ -219,7 +217,8 @@ item for `board { id }`. That costs no further call of the daily limit.
   budget for a minute (1,000,000) is below the cost of one page; any status 400 on page 2 that has nothing to do with the cursor.
 - **Wrong:** `refused` ends a read that would work with 100 rows; as `rate_limited` the same query is asked for 24 hours. Copied
   from Pipedrive, a 400 on a used cursor is `cursor_expired`, so the board starts anew three times.
-- **Expected:** too costly is `too_large`, so the runner halves the size. `cursor_expired` only when the vendor says so, or when the cursor is
+- **Expected:** too costly is `too_large`, so the runner halves the size; so is a spent budget while the headers show it nearly full.
+  The first request asks for 100 rows, and its cost bounds the later ones. `cursor_expired` only when the vendor says so, or when the cursor is
   older than its life; any other 400 is `refused`.
 - **Concerns:** Connector, Source.
 - **Test:** a Fake that counts cost by rows and columns: the read ends whole with a smaller size kept; a 400 without a word about the
@@ -241,7 +240,7 @@ item for `board { id }`. That costs no further call of the daily limit.
   columns and settings.
 - **Wrong:** one call for the fields of each board is 3,000 calls before the first row. A page of boards that is `too_large` stays so:
   `askSource` never halves, so no object is ever listed. `askSource` also has no pace, and `Paged` has no `waitMs`.
-- **Expected:** `objects` asks only for id, name, type, state and count, in the largest confirmed page. After `too_large` the source gives an
+- **Expected:** `objects` asks only for id, name, type, levels, count and the subtasks column, 100 a page. After `too_large` the source gives an
   empty page whose cursor holds a smaller limit (page numbers worked out anew). The count lets the preview say how many calls it takes.
 - **Concerns:** Source, Connector; the missing pace is finding 3 of `autobuild/archive/TIMPV1/reports/TIMPV1.fable-review.md`.
 - **Test:** list 3,000 boards and count the requests against a fixed number; the same with an answer over 4 MiB for more than 100
@@ -252,7 +251,7 @@ item for `board { id }`. That costs no further call of the daily limit.
 - **Input:** pages 1 and 2 are fine; page 3 at 500 rows is `too_large` (long texts) and is asked again with 250 and the same cursor.
 - **Wrong:** if the vendor's cursor counts in pages of its first `limit`, rows are left out or come twice.
 - **Expected:** all rows once. If the vendor ties the cursor to the size, the source keeps the size in its cursor and says so.
-- **Concerns:** Source. Unconfirmed: whether `next_items_page` takes another `limit`. The kit's `too-large` lowers the size on the first page only.
+- **Concerns:** Source. Unconfirmed: whether a cursor takes another `limit` than the one that made it. **Every board of over 100 rows depends on it**, since the first page asks for 100 and the next for 500; `rows_moved` would show a loss. The kit's `too-large` lowers the size on the first page only.
 - **Test:** `faults.tooLargeOver` switched on after page 2; a live check with 500, then 100.
 
 ### 20. A customer's column hides one of ours, or the other way round
@@ -338,10 +337,10 @@ item for `board { id }`. That costs no further call of the daily limit.
 - **Input:** the kit's case `too-many-rows` on an answer of the form `data.boards[0].items_page.items`.
 - **Wrong:** `faults.flood` repeats the **first** list of objects it meets, which is `boards`. The case then says nothing about 3,000 items; with 500 rows
   in the board, 3,000 copies may also be so large that the case ends as `too_large` or fills the memory.
-- **Expected:** `boards` with more than one member is `bad_answer`; so is a page with more items than asked for. Both have a test of their own. If the case cannot
+- **Expected:** `boards` with more than one member is `bad_answer`; so is a page with more items than asked for (the source judges that). Both have a test of their own. If the case cannot
   run for this vendor, that is a finding for the chain session; the case is not loosened.
 - **Concerns:** Tests; Connector.
-- **Test:** 1,001 and 3,000 items in one board, on page 1 and in `next_items_page`; two boards in an answer for one.
+- **Test:** 1,001 and 3,000 items in one board, on page 1 and on a later page; two boards in an answer for one.
 
 ## Low
 
