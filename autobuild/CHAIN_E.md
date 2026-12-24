@@ -198,7 +198,7 @@ b069e2035 (pull requests 184 with TADH, 210 and 213 landed this evening).
   budget (orders 461 and 463). T06D (212) is out of the lane: three medium faults found by its
   second reviews are being repaired.
 - **Chain E's own tracks at work:** T06D (repairs), TLFK (18 of 19, merging `main`; needs TLFR in
-  `main`), TADP (5 of 32), TADV, TADF2, TADL2 (S09, the door's entries), TADT2 (4 of 26; waits for
+  `main`), TADP (5 of 32), TADV, TADF2, TADL2 (S09, the door's entries), TADT2 (4 of its 26 planned steps; waits for
   TADM and TADR), TADO (5 of 20; waits for TADG and TADB, then TADS and TADM).
 - **Taken over from chain A** (away until 29 December), on copies with the ending `-e`: TINB4,
   TAB2, TAB3, TSI1 (`claude/final-build-tsi1-a-e`), TWS5, TWS9, TWS18, TAS3, TPO9, TUI16, TUI02,
