@@ -6,13 +6,13 @@ A picture that `safePicture` made belongs to one site, is stored once and served
 
 ## Needs from TWS7 and TWS18
 
-Between S05 and S06 the orchestrator merges the heads of `claude/final-build-tws7` and `claude/final-build-tws18` into this branch; that is its work, not yours. One look before you write: `git grep -n "export const safePicture" packages/server/src/images/safe.ts && git grep -n "SITE_IMAGE_WIDTHS" packages/site/src/pictures.ts`. Finds one of them nothing: report `STATUS: BLOCKED` with the missing file and do not merge yourself.
+Both are in this branch: TWS7 is complete and came with `main`, TWS18 was merged at 18d94bb5c. One look before you write: `git grep -n "export const safePicture" packages/server/src/images/safe.ts && git grep -n "SITE_IMAGE_WIDTHS" packages/site/src/pictures.ts`. Finds one of them nothing: report `STATUS: BLOCKED` with the missing file and do not merge yourself.
 
-| Name | From | Step | State on 23 December 2026 |
+| Name | From | Step | State |
 | --- | --- | --- | --- |
-| `safePicture`, `SafePicture`, `PictureError` | `@erp/server/images` | TWS18S03 | done |
-| `SiteRef` (its type, for the proof below) | `@erp/server/sites/door` | TWS18S01 | done |
-| `SITE_IMAGE_WIDTHS` | `@erp/site` | TWS7S04 | done |
+| `safePicture`, `SafePicture`, `PictureError` | `@erp/server/images` (the file is src/images/safe.ts; there is no index.ts) | TWS18S03 | done, in the branch |
+| `SiteRef` (its type, for the proof below) | `@erp/server/sites/door` | TWS18S01 | done, in the branch |
+| `SITE_IMAGE_WIDTHS` (480, 960, 1440, 1920) | `@erp/site`, **not yet a dependency of packages/server** | TWS7S04 | done, in the branch |
 
 ## Read
 
@@ -22,7 +22,7 @@ Between S05 and S06 the orchestrator merges the heads of `claude/final-build-tws
 
 ## Owns
 
-- packages/server/src/sites/images.ts (new), index.ts (exports); packages/server/package.json and pnpm-lock.yaml: the workspace dependency `@erp/site`, if the merge has not brought it
+- packages/server/src/sites/images.ts (new), index.ts (exports); packages/server/package.json and pnpm-lock.yaml: the workspace dependency `@erp/site` (`workspace:*`, then `pnpm install --offline`), which is not there yet; .dependency-cruiser.cjs allows it already
 - packages/server/test/sites/images.test.ts (new), packages/server/test/isolation/sites.test.ts (append); docs/DECISIONS.md (end)
 
 ## Do not change
@@ -65,8 +65,8 @@ You did not see the work and try to break it. Ask for pictures that are not this
 ## Proving it
 
 - `pg_ctlcluster 16 main start` before any database command. Fixtures are made-up people and companies under `.example.test`. A test that makes a staff member ends with `afterAll(removeSupportStaff)` (packages/server/test/support/staff-member.ts).
-- One full `pnpm verify` to its end when all code is final. It lasts 12 to 30 minutes, so in the background: `mkdir -p .tmp; nohup setsid sh -c 'pnpm verify; echo "VERIFY EXIT $?"' > .tmp/verify-TWS1S06.out 2>&1 &`, then repeat `timeout 580 sh -c 'until grep -q "^VERIFY EXIT" .tmp/verify-TWS1S06.out; do sleep 10; done'; tail -n 40 .tmp/verify-TWS1S06.out`. The report carries the line `Verify: exit 0 in <n> s`, at the start of a line and only when it is true; the gate asks for it. Code changed afterwards: run it again.
-- Red now and then in a loaded full run and not yours: hosting.test.ts case 1, request-path 'a locked tenant answers 402', ai-eval/builder, schedule/calendly-sync, auth/signin-pending, tools/kpi/test/kpi.test.ts 'runSuite'. Run such a file alone, name it in the report, run the full verify again. Never loosen, skip or raise a test, a check or a limit.
+- One full `pnpm verify` to its end when all code is final. It lasts about 65 minutes and nothing runs beside it (no test, build, server or browser). Before it: drop the database `erp_test`, `pnpm db:setup`, `pnpm db:migrate`, and `pnpm test apps/client/test/page-data-settings.test.tsx` until it is green (a cold cache turns it red). Then in the background: `mkdir -p .tmp; nohup setsid sh -c 'pnpm verify; echo "VERIFY EXIT $?"' > .tmp/verify-TWS1S06.out 2>&1 &`, then repeat `timeout 580 sh -c 'until grep -q "^VERIFY EXIT" .tmp/verify-TWS1S06.out; do sleep 10; done'; tail -n 40 .tmp/verify-TWS1S06.out`. The report carries the line `Verify: exit 0 in <n> s`, at the start of a line and only when it is true; the gate asks for it. Code changed afterwards: run it again.
+- Red now and then in a loaded full run and not yours: hosting.test.ts case 1, request-path 'a locked tenant answers 402', ai-eval/builder, schedule/calendly-sync, auth/signin-pending, tools/kpi/test/kpi.test.ts 'runSuite', inbox/ai/kpi.test.ts KINB9, schedule.test.ts 'TSCH attack 10', tools/db/prune-test-tenants.test.ts. Run such a file alone, name it in the report, run the full verify again. Never loosen, skip or raise a test, a check or a limit.
 - docs/DECISIONS.md: only new lines at its end, each beginning `- TWS1S06: `. The report says under `Used:` which existing code or installed package each thing rests on, and under `For the chain session:` whatever other tracks must know.
 
 ## Out of scope

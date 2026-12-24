@@ -6,7 +6,7 @@ Somebody who built none of it has tried to see, change or put online what is not
 
 ## Needs from TWS7 and TWS18
 
-Nothing new. The reviews of the parts these tracks own are theirs: TWS7S11 (`@erp/site`) and TWS18S14 (the door). A hole you find in their files is reported under `For the chain session:` with a way to repeat it, not repaired here.
+Nothing new. The reviews of the parts these tracks own are theirs: TWS7S11 (`@erp/site`, done) and TWS18S14 (the door, open when this was written). A hole you find in their files is reported under `For the chain session:` with a way to repeat it, not repaired here.
 
 ## Read
 
@@ -30,7 +30,7 @@ You did not build this. Answer each question **by trying, with a case**, not by 
 
 1. **Host to tenant.** Any `Host`, `X-Forwarded-Host`, port, dot, letter case, international spelling, two values, a preview name, a name just let go and taken by another: can a request reach a tenant its host does not name?
 2. **A name on two surfaces**, by order, by timing, by all four functions that write names, by `activate` after the other surface took it, by the job.
-3. **The triggers behind the yes**: insert, update, `on conflict`, two at once, a savepoint, a time in the future, each as `erp_client` **and** as `erp_admin`; what `tenant_fn.restore_swap` could write into these tables; a definer function that runs as the owner.
+3. **The triggers behind the yes**: insert, update, `on conflict`, two at once, a savepoint, a time in the future, each as `erp_client` **and** as `erp_admin`; a definer function that runs as the owner. **`tenant_fn.restore_swap` again:** the review of S02 put a site online as `erp_admin` with a yes nobody gave (autobuild/reports/TWS1S02.review.md, finding 1). Look for tenant migrations 3811 to 3814 (`ls packages/db/migrations/tenant/381*`), track TS10B's repair. All four there: try the same way again, keep the case, and say whether it is closed. Not all there: the hole is open; record it so in the report and docs/THREAT_MODEL.md, with the sentence that `sites.core` stays off until they are in `main` together, write no case that is red or skipped, and no new version of the function (4509 would undo theirs).
 4. **Who may say yes**: support staff, an API key, a job, the assistant, a viewer, a person removed a second ago, a person of another tenant with the same address, two tabs with an old `rev`.
 5. **The preview token**: guessed, altered, of another host, expired, of a version flagged since; does it end up in a log, a `Referer`, an audit row, the network's cache?
 6. **What a kept answer depends on**: headers, cookies, query, `HEAD`, a language, mode, a part switched off, two tenants alike; poisoning by an error or by a 404 of another site.
@@ -50,7 +50,7 @@ One row in the form of the others: track TWS1, step TWS1S12, "independent review
 - `pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts packages/db/test/sites-yes.test.ts packages/db/test/site-domains.test.ts` passes.
 - `pnpm kpi:k2 --gate` exits 0; only when a repair touched serving, the store or a trigger, `KWS_STEP=TWS1S12 node tools/kpi/sites.mjs --only KWS4,KWS6 --gate` exits 0 too, and the report says which it was; `pnpm kpi:k1 --gate` is run, and if it ends only because its 240 s are over, and not on a leak, that is noted and the work goes on (it is repaired elsewhere).
 - `grep -c '| TWS1 | TWS1S12 |' autobuild/FABLE_OWED.md` says 1 and no other row changed.
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass; the report has `Verify: exit 0` and a table: question, tried, found, repaired where.
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass; the report has `Verify: exit 0`, a table: question, tried, found, repaired where, and a line `restore_swap:` closed or open.
 
 ## For the reviewer
 
@@ -59,8 +59,8 @@ You did not see the work and try to break it. You are the second pair of eyes on
 ## Proving it
 
 - `pg_ctlcluster 16 main start` before any database command. Fixtures are made-up people and companies under `.example.test`. A test that makes a staff member ends with `afterAll(removeSupportStaff)` (packages/server/test/support/staff-member.ts).
-- One full `pnpm verify` to its end when all code is final. It lasts 12 to 30 minutes, so in the background: `mkdir -p .tmp; nohup setsid sh -c 'pnpm verify; echo "VERIFY EXIT $?"' > .tmp/verify-TWS1S12.out 2>&1 &`, then repeat `timeout 580 sh -c 'until grep -q "^VERIFY EXIT" .tmp/verify-TWS1S12.out; do sleep 10; done'; tail -n 40 .tmp/verify-TWS1S12.out`. The report carries the line `Verify: exit 0 in <n> s`, at the start of a line and only when it is true; the gate asks for it. Code changed afterwards: run it again.
-- Red now and then in a loaded full run and not yours: hosting.test.ts case 1, request-path 'a locked tenant answers 402', ai-eval/builder, schedule/calendly-sync, auth/signin-pending, tools/kpi/test/kpi.test.ts 'runSuite'. Run such a file alone, name it in the report, run the full verify again. Never loosen, skip or raise a test, a check or a limit.
+- One full `pnpm verify` to its end when all code is final. It lasts about 65 minutes and nothing runs beside it (no test, build, server or browser). Before it: drop the database `erp_test`, `pnpm db:setup`, `pnpm db:migrate`, and `pnpm test apps/client/test/page-data-settings.test.tsx` until it is green (a cold cache turns it red). Then in the background: `mkdir -p .tmp; nohup setsid sh -c 'pnpm verify; echo "VERIFY EXIT $?"' > .tmp/verify-TWS1S12.out 2>&1 &`, then repeat `timeout 580 sh -c 'until grep -q "^VERIFY EXIT" .tmp/verify-TWS1S12.out; do sleep 10; done'; tail -n 40 .tmp/verify-TWS1S12.out`. The report carries the line `Verify: exit 0 in <n> s`, at the start of a line and only when it is true; the gate asks for it. Code changed afterwards: run it again.
+- Red now and then in a loaded full run and not yours: hosting.test.ts case 1, request-path 'a locked tenant answers 402', ai-eval/builder, schedule/calendly-sync, auth/signin-pending, tools/kpi/test/kpi.test.ts 'runSuite', inbox/ai/kpi.test.ts KINB9, schedule.test.ts 'TSCH attack 10', tools/db/prune-test-tenants.test.ts. Run such a file alone, name it in the report, run the full verify again. Never loosen, skip or raise a test, a check or a limit.
 - docs/DECISIONS.md: only new lines at its end, each beginning `- TWS1S12: `. The report says under `Used:` which existing code or installed package each thing rests on, and under `For the chain session:` whatever other tracks must know.
 
 ## Out of scope

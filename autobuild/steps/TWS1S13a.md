@@ -6,7 +6,7 @@ The whole track is measured on its final code. You run the one full `pnpm verify
 
 ## Needs from TWS7 and TWS18
 
-Nothing new. The report says which commit of each track is in the branch (`git merge-base HEAD origin/claude/final-build-tws7`, the same for tws18) and which of their steps were open there (TWS7S11, S13a, S13b; TWS18S10 to S16 on 23 December 2026): the chain session has to know what comes before this track.
+Nothing new. TWS7 is complete in `main`. The report says which commit of TWS18 is in the branch (`git merge-base HEAD origin/claude/final-build-tws18`) and which of its steps were open there (at 18d94bb5c: TWS18S13b, S13c, S14, S14b, S15, S16), and whether tenant migrations 3811 to 3814 are in the branch: the chain session has to know what comes before this track.
 
 ## Read
 
@@ -24,7 +24,7 @@ Everything else. A failure is `STATUS: BLOCKED` with the command and its last th
 ## Interfaces
 
 1. `git rev-parse --is-shallow-repository`: if `true`, `git fetch --unshallow origin` (the frozen check needs the history).
-2. `pg_ctlcluster 16 main start`; the full `pnpm verify` to its end, in the background and with nothing beside it: `mkdir -p .tmp; nohup setsid sh -c 'S=$(date +%s); pnpm verify; echo "VERIFY EXIT $? in $(($(date +%s)-S)) s"' > .tmp/verify-TWS1S13a.out 2>&1 &`, then repeat `timeout 580 sh -c 'until grep -q "^VERIFY EXIT" .tmp/verify-TWS1S13a.out; do sleep 10; done'; tail -n 3 .tmp/verify-TWS1S13a.out`. It lasts 12 to 30 minutes; more than 1,000 s is no failure when every test passed. Known to be red now and then under load and not ours: hosting.test.ts case 1, request-path 'a locked tenant answers 402', ai-eval/builder, schedule/calendly-sync, auth/signin-pending, tools/kpi/test/kpi.test.ts 'runSuite'. Run such a file alone, name it, repeat the full run once.
+2. `pg_ctlcluster 16 main start`; drop the database `erp_test`, `pnpm db:setup`, `pnpm db:migrate`, and `pnpm test apps/client/test/page-data-settings.test.tsx` until it is green (a cold cache turns it red). Then the full `pnpm verify` to its end, in the background and with nothing beside it: `mkdir -p .tmp; nohup setsid sh -c 'S=$(date +%s); pnpm verify; echo "VERIFY EXIT $? in $(($(date +%s)-S)) s"' > .tmp/verify-TWS1S13a.out 2>&1 &`, then repeat `timeout 580 sh -c 'until grep -q "^VERIFY EXIT" .tmp/verify-TWS1S13a.out; do sleep 10; done'; tail -n 3 .tmp/verify-TWS1S13a.out`. It lasts about 65 minutes; the time is no failure when every test passed. Known to be red now and then under load and not ours: hosting.test.ts case 1, request-path 'a locked tenant answers 402', ai-eval/builder, schedule/calendly-sync, auth/signin-pending, tools/kpi/test/kpi.test.ts 'runSuite', inbox/ai/kpi.test.ts KINB9, schedule.test.ts 'TSCH attack 10', tools/db/prune-test-tenants.test.ts. Run such a file alone, name it, repeat the full run once.
 3. Short checks: `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`; `git fetch origin main` and `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'`.
 4. Copy the readings of K1, K2, K4 and KWS4 to KWS7 as they stand now into the report.
 5. Stop every server and browser you started. **Do not run** `pnpm test:e2e`, `pnpm accept:run` or any `kpi:` command or `tools/kpi/sites.mjs`: the gate does, one after the other, right after your report, and KWS5 and KWS7 measure time. K1 may end on its 240 s alone and not on a leak: that is repaired elsewhere, the orchestrator notes it and goes on.
