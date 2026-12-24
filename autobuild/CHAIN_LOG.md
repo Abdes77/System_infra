@@ -407,3 +407,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 23:42 UTC: third look at bundle 4: A to F closed, OK to merge.
 - 2026-12-23 23:49 UTC: 165 landed (main 9ea694e61); 181 at the head, main merged, checks running.
 - 2026-12-24 00:06 UTC: 181 LANDED: main 0f71ee659 (K1 191 s, floating promises refused, check:selftest 26 s, two unsteady tests).
+- 2026-12-24 00:07 UTC: repairs 4 started (claude/final-build-repairs-4-a): totals key, config.resolved, floating promises in product code, K1's old gaps, growth of erp_test, sideEffects, one sign-in answer. Orders read to 167.
