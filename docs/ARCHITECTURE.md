@@ -3173,7 +3173,8 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   the workspace of a signup only when our metadata (`signupId`) names it and what was paid is what it
   bought: the session stored for it, or a subscription that names it too, at its plan's price and with
   its seats (`applySignupCheckout`, compared before `signup_mark_paid`). Any other payment that names a
-  signup, also by `client_reference_id` alone, makes nothing and opens the alert `billing_unmatched`
+  signup, also by `client_reference_id` alone or through a payment link (`payment_link` of the session),
+  makes nothing and opens the alert `billing_unmatched`
   (migration `5987`; key `billing_unmatched:<session>`, critical, subject kind `platform`, params
   `sessionId`, `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `other_reference`,
   `unknown_signup`, `other_subscription` or `other_purchase`), which staff close by hand. When `signup.status` finishes the workspace

@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   checkoutParams,
   createCheckout,
+  createStripeClient,
   onBillingEvent,
   priceOf,
 } from '../../src/billing/index.ts';
@@ -144,6 +145,22 @@ describe('a payment that is not what the signup bought', () => {
     const signup = await signupOf();
     const session = await anySession(signup, { metadata: {} });
     await expectRefused(signup, session, 'other_reference');
+  });
+
+  it.each([
+    ['of the right price and seats', {}],
+    ['that costs nothing', { payment_status: 'no_payment_required', amount_total: 0 }],
+  ])('a payment link %s on which the seller copied our metadata: refused', async (_, change) => {
+    const signup = await signupOf();
+    const session = await anySession(signup);
+    // Only Stripe writes this field: a page made with our key has null there.
+    Object.assign(sessionAt(rig, session), { payment_link: 'plink_copied' });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await paySession(rig, session);
+    Object.assign(sessionAt(rig, session), change);
+    for (const _ of [1, 2]) expect(await rig.post(await sessionEvent(rig, session))).toBe(200);
+    expect(await statusOf(signup.id)).toBe('started');
+    expect(await alertsOf(session)).toEqual(told(session, 'other_reference', signup.id));
   });
 
   it('metadata of one signup and the reference of another: neither gets a workspace', async () => {
@@ -283,6 +300,15 @@ describe('a payment that is what the signup bought', () => {
     const signup = await signupOf(2, await ownPlan());
     const session = await open(signup);
     await newPrice(signup.planKey);
+    await expectMade(signup, session);
+  });
+
+  it('a page of this server, whose plan has a price of another product since: we made and stored it', async () => {
+    const signup = await signupOf(2, await ownPlan());
+    const session = await ourSession(signup);
+    await newPrice(signup.planKey);
+    const now = await priceOf(createStripeClient({ mockUrl: rig.mock.url }), signup.planKey);
+    Object.assign(rig.mock.state.prices.get(now) as object, { product: 'prod_new' });
     await expectMade(signup, session);
   });
 

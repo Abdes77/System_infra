@@ -243,7 +243,8 @@ export interface UnmatchedPayment {
   subscriptionId: string | null;
   invoiceId: string | null;
   /**
-   * `other_reference`: its `client_reference_id` is not the signup our server wrote on it.
+   * `other_reference`: its `client_reference_id` is not the signup our server wrote on it, or a payment
+   * link made it.
    * `unknown_signup`: there is no such signup. `other_subscription`: its subscription names another
    * signup. `other_purchase`: another price than the plan's, or another number of seats.
    */

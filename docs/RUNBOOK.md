@@ -375,7 +375,7 @@ The page shows the stage and both dates.
 
 A running clock of non-payment (`platform.tenant_billing.past_due_since`) stops only when Stripe, asked then, says that
 nothing is owed (`nothingOwed` in `packages/server/src/billing/events.ts`). It is asked at a paid invoice, at a voided one,
-and when a subscription is active again. What staff look at in Stripe, and do there, is item 1.TUI08-8 of
+when a subscription is active again, and when one of several has ended. What staff look at in Stripe, and do there, is item 1.TUI08-8 of
 `docs/HUMAN_TODO.md`. The states in which a customer who paid stays read-only:
 
 - an older invoice whose payment was tried, or whose due date has passed, is still open; or one was written off
@@ -383,6 +383,12 @@ and when a subscription is active again. What staff look at in Stripe, and do th
 - the subscription is `unpaid` or `past_due` for a newer invoice than the paid one, often a draft: finalize it, then pay or void it;
 - the payment was a one-off invoice, and an ended subscription of the same customer still has an open one: void
   that, or wait for the next payment of the present subscription, which asks about this subscription only;
+- the workspace runs on more than one subscription (staff made one in Stripe beside the one it bought; it may
+  belong to another customer there) and one of the others is owed for. The days until read-only are counted for
+  the workspace, so all of its current subscriptions must be paid, whichever the customer paid now. The query
+  below lists them. Have the open invoice of the other one paid, or void it; or, when it is not wanted any more,
+  cancel that subscription in Stripe: once it has ended, its debt holds nothing up, and the workspace opens by itself
+  if the rest is paid (its old invoice stays open in Stripe until you void it);
 - a bank debit of another open invoice is still under way: it opens when that money has arrived;
 - the paid invoice belongs to another customer at Stripe than the workspace: mark the original one as paid, or void it;
 - the event failed: Stripe did not answer, or the key may not read invoices or subscriptions (403). Stripe sends it again for
@@ -391,6 +397,17 @@ and when a subscription is active again. What staff look at in Stripe, and do th
   when it is sent again;
 - `invoice.voided` is not among the events of the endpoint at Stripe (`docs/HUMAN_TODO.md`, item 5.3): then a voided invoice is
   noticed at the next payment, or when the subscription changes.
+
+The subscriptions a workspace runs on (platform database, as `erp_migrator`; look up each id in Stripe):
+
+```sql
+select stripe_subscription_id, stripe_customer_id, status, seats, period_end
+  from auth.subscription
+ where reference_id = '<tenant id>' and status in ('active', 'trialing', 'past_due');
+```
+
+A row whose subscription has ended in Stripe, or that Stripe does not know, holds nothing up. One of another Stripe
+account does (Stripe finds neither it nor its customer): then each payment event fails, and Claude Code repairs the row.
 
 Until it is found, a later lock date ("Extend a tenant's grace period", above) opens the workspace at once; it is cleared by
 itself when the debt is settled.
@@ -1976,14 +1993,27 @@ it again.
 **Close by hand.** `alerts.resolve` (permission `alerts.manage`) closes the alerts about a payment that
 only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
 500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
-state `cancelled`, `billing_unattached`, and `billing_unprovisioned` with reason `address_taken`. Every
+state `cancelled`, `billing_unattached`, `billing_unmatched`, and `billing_unprovisioned` with reason `address_taken`. Every
 other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
-alert again (migration `5982`, applied before the new code like the others).
+alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others).
 
 - **Look in Stripe before you close.** The subscription the alert names must say "Canceled". For
-  `billing_unattached` and `address_taken` nobody cancels it but you, and **nothing tells you later**: a
+  `billing_unattached`, `billing_unmatched` and `address_taken` nobody cancels it but you, and **nothing tells you later**: a
   customer who is charged again next month raises no new alert. Refund every invoice that was paid, not
   only the one the alert names: it may have charged more than once before you came to it.
+- `billing_unmatched`: somebody paid on a page that names a signup, but not what that signup bought, so nothing was
+  made for it. Look up the payment page (`cs_...`) or the subscription in Stripe and see who paid, and what for:
+  - `other_reference`: the page came from a payment link, or names two signups. When that link is one of ours for
+    something else, the customer may have bought that properly: then nothing is cancelled or refunded, and the note says so. If
+    the link is sold to anybody who puts a signup's number into its address, switch it off in Stripe;
+  - `other_purchase`: another price or number of seats than the signup chose. Around the release this can be an
+    honest customer, on a page that was opened before it and whose price was replaced meanwhile by one of another product;
+  - `other_subscription`, `unknown_signup`: staff copied our data onto something in Stripe, or the signup was
+    deleted.
+
+  In every other case: cancel the subscription at once (not at the end of the period), refund every paid invoice, and write to
+  the customer that he can sign up again; look first whether he has done so already and has his workspace. No
+  payment of the signup's own page closes this alert, because the first payment still needs its refund.
 - `billing_duplicate_late`: first check which period the invoice is for. Money that is owed is not
   refunded; then the note says so.
 - **No name, e-mail address or card number in the note.** The audit log cannot be changed or erased

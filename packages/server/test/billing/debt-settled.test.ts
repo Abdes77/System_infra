@@ -496,6 +496,88 @@ describe('the workspace runs on more than one subscription', () => {
     expect(await rig.post(pay(owed, -20))).toBe(200);
     expect(await clockOf(tenantId)).toBeNull();
   });
+
+  it.each([
+    ['has ended at Stripe, which was not told here yet', 'canceled'],
+    ['is not known at Stripe any more', null],
+  ] as const)('the one beside %s: its debt holds up no payment', async (_, status) => {
+    const { tenantId, owed, since, beside, theirs } = await besideOverdue(false);
+    await invoice(theirs, {}, beside);
+    expect(await rig.post(pay(owed, -20))).toBe(200);
+    expect(await clockOf(tenantId), 'it is current, and owed').toEqual(since);
+    if (status) says(beside, status);
+    else rig.mock.state.subscriptions.delete(beside);
+    expect(await rig.post(eventOf(owed, 'paid', -19))).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('no answer about the one beside: the event fails, and stops the clock when it comes again', async () => {
+    const { tenantId, owed, since, beside } = await besideOverdue(true);
+    const event = pay(owed, -20);
+    const ask = rig.stripe.subscriptions.retrieve.bind(rig.stripe.subscriptions);
+    const { retrieve } = reads();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    retrieve.mockImplementation((id, ...more) =>
+      id === beside ? (Promise.reject(new Error('no answer')) as never) : ask(id, ...more),
+    );
+    expect(await rig.post(event)).toBeGreaterThanOrEqual(500);
+    expect(await clockOf(tenantId)).toEqual(since);
+    vi.restoreAllMocks();
+    expect(await rig.post(event)).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  /** Staff cancel the subscription at Stripe; each event is delivered. */
+  async function cancelled(sub: string) {
+    for (const event of await rig.hold(() => rig.mock.cancel(sub))) {
+      expect(await rig.post(event)).toBe(200);
+    }
+  }
+
+  it('the customer paid, and staff cancel the unpaid one beside only then: the clock stops', async () => {
+    const { tenantId, owed, since, sub, beside, theirs } = await besideOverdue(true);
+    says(beside, 'past_due').latest_invoice = await invoice(theirs, {}, beside);
+    says(sub, 'active');
+    expect(await rig.post(pay(owed, -30))).toBe(200);
+    expect(await clockOf(tenantId)).toEqual(since);
+    await cancelled(beside);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('the same when Stripe does not have the one beside any more: it is ended here, and the clock stops', async () => {
+    const { tenantId, owed, since, sub, beside, theirs } = await besideOverdue(true);
+    says(beside, 'past_due').latest_invoice = await invoice(theirs, {}, beside);
+    says(sub, 'active');
+    expect(await rig.post(pay(owed, -30))).toBe(200);
+    expect(await clockOf(tenantId)).toEqual(since);
+    const event = {
+      ...buildEvent('customer.subscription.updated', subscriptionAt(rig, beside)),
+      created: nowSeconds() + 1,
+    };
+    rig.mock.state.subscriptions.delete(beside);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await rig.post(event)).toBe(200);
+    expect(await clockOf(tenantId)).toBeNull();
+  });
+
+  it('staff cancel the one beside while the one it bought is unpaid, or the only one: the clock runs on', async () => {
+    const { tenantId, since, sub, beside } = await besideOverdue(true);
+    await cancelled(beside);
+    expect(await clockOf(tenantId)).toEqual(since);
+    await cancelled(sub);
+    expect(await clockOf(tenantId)).toEqual(since);
+  });
+
+  it.each(['canceled', null] as const)(
+    'one ends, and the one left is over at Stripe too (%s; not told here yet): the clock runs on, nothing fails',
+    async (status) => {
+      const { tenantId, since, sub, beside } = await besideOverdue(true);
+      if (status) says(beside, status);
+      else rig.mock.state.subscriptions.delete(beside);
+      await cancelled(sub);
+      expect(await clockOf(tenantId)).toEqual(since);
+    },
+  );
 });
 
 // What Stripe really sends for a card declined on the payment page is NOT verified (check 9.TUI08-1).
