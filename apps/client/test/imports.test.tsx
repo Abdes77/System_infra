@@ -499,6 +499,10 @@ describe('the runs and their errors', () => {
     await click(button(words.showErrors, details()));
     expect(details()?.textContent).toContain('The column A field you cannot see is not known.');
     const table = host.querySelector(`table[aria-label="${words.errorsLabel}"]`);
+    // The box that scrolls is a named region that takes the focus.
+    const region = table?.closest('section');
+    expect(region?.getAttribute('aria-label')).toBe(words.errorsLabel);
+    expect(region?.getAttribute('tabindex')).toBe('0');
     const named = [...(table?.querySelectorAll('tbody tr') ?? [])].map(
       (r) => r.children[1]?.textContent,
     );
@@ -664,6 +668,9 @@ describe('the actions', () => {
     await open('Customers from the shop');
     await click(button(words.delete, details()));
     expect(dialog()?.textContent).toContain('Records already imported stay.');
+    expect(dialog()?.querySelector('[data-slot="dialog-title"]')?.className).toContain(
+      'leading-snug',
+    );
     expect(made('importSchedules.remove')).toEqual([]);
     await click(button(words.delete, dialog()));
     expect(made('importSchedules.remove')).toEqual([{ id: 's1' }]);

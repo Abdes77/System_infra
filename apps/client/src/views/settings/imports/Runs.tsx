@@ -50,7 +50,13 @@ function Errors({
           </p>
         ))}
         {rows.length > 0 ? (
-          <div className="max-h-64 overflow-auto rounded-xl border bg-card">
+          // A region of its own that takes the focus, so that the errors scroll by keyboard.
+          <section
+            aria-label={t('errorsLabel')}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the focus.
+            tabIndex={0}
+            className="max-h-64 overflow-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible"
+          >
             <Table aria-label={t('errorsLabel')}>
               <TableHeader>
                 <TableRow>
@@ -77,7 +83,7 @@ function Errors({
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </section>
         ) : null}
       </div>
     );

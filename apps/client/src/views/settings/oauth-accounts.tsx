@@ -214,19 +214,33 @@ function Account({
   }
   if (status.connected && status.connectedAt !== null) {
     const day = format(status.connectedAt, i18n.language, { dateStyle: 'medium' });
+    // A refused renewal of the code flow is not tried again until a new sign-in.
+    const refused = code && failed && ahead;
+    const until =
+      failed && ahead && status.expiresAt !== null ? (
+        <p className="text-muted-foreground">
+          {t('oauth.account.until', {
+            time: format(status.expiresAt, i18n.language, {
+              dateStyle: 'short',
+              timeStyle: 'short',
+            }),
+          })}
+        </p>
+      ) : null;
+    if (refused) {
+      return (
+        <>
+          <p>{t('oauth.account.sinceRefused', { day })}</p>
+          {reason !== null ? <p className="text-muted-foreground">{reason}</p> : null}
+          {until}
+          <ConnectButton id={id} name={name} label={t('oauth.again')} />
+        </>
+      );
+    }
     return (
       <>
         <p>{t('oauth.account.since', { day })}</p>
-        {failed && ahead && status.expiresAt !== null ? (
-          <p className="text-muted-foreground">
-            {t('oauth.account.until', {
-              time: format(status.expiresAt, i18n.language, {
-                dateStyle: 'short',
-                timeStyle: 'short',
-              }),
-            })}
-          </p>
-        ) : null}
+        {until}
       </>
     );
   }

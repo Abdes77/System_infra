@@ -345,8 +345,10 @@ export function EntitiesPage() {
 
       <Dialog open={archiveOpen} onOpenChange={setArchiveOpen}>
         <DialogContent closeLabel={t('common:close')} className="bg-card" {...archiveFocus}>
-          <DialogHeader>
-            <DialogTitle>{t('entities.archiveTitle', { name: archiving?.name })}</DialogTitle>
+          <DialogHeader className="px-6 sm:ps-0">
+            <DialogTitle className="leading-snug break-words">
+              {t('entities.archiveTitle', { name: archiving?.name })}
+            </DialogTitle>
             <DialogDescription>{t('entities.archiveText')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>

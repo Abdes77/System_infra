@@ -513,6 +513,10 @@ describe('the row actions', () => {
     const opener = button(text.archive, row('BETA'));
     await click(opener);
     expect(dialog()?.textContent).toContain(text.archiveText);
+    // A long name wraps with room between the lines.
+    expect(dialog()?.querySelector('[data-slot="dialog-title"]')?.className).toContain(
+      'leading-snug',
+    );
     expect(made('money.entities.setArchived')).toEqual([]);
     await click(button(en.common.cancel, dialog()));
     expect(document.activeElement).toBe(opener);

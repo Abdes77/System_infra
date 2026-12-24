@@ -915,7 +915,10 @@ export function ConnectionsPage() {
   const available = types.filter((x) => x.enabled);
 
   return (
-    <section className="flex max-w-6xl flex-col gap-6" aria-labelledby="connections-title">
+    <section
+      className="flex w-full max-w-6xl min-w-0 flex-col gap-6 [contain:inline-size]"
+      aria-labelledby="connections-title"
+    >
       <div className="flex flex-col gap-1">
         <h1 id="connections-title" className="text-xl font-semibold">
           {t('title')}

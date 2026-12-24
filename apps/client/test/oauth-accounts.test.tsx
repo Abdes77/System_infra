@@ -199,6 +199,10 @@ describe('the state of an account', () => {
   it('not connected: says so and offers to connect with the vendor', async () => {
     await mount();
     expect(lines()).toEqual([words.account.none]);
+    // The table scrolls inside the page: its width never widens the window.
+    expect(host.querySelector('section[aria-labelledby="connections-title"]')?.className).toContain(
+      '[contain:inline-size]',
+    );
     expect(buttonIn()?.textContent).toBe(say(words.connect));
     expect(buttonIn()?.getAttribute('aria-label')).toBe(`${say(words.connect)}: Shop`);
   });
@@ -210,18 +214,41 @@ describe('the state of an account', () => {
     expect(buttonIn()).toBeNull();
   });
 
-  it('a failed renewal with access ahead: "Access until"; with a token without end: none', async () => {
+  it('a refused renewal with access ahead: the reason, "Access until" and "Connect again"', async () => {
+    const failed = { refreshFailedAt: at(-5) };
+    fake.items = [connection('c1', 'Shop'), connection('c2', 'Other')];
+    fake.statuses = {
+      c1: connected({ ...failed, refreshFailedCode: 'oauth_invalid_grant' }),
+      c2: connected({ ...failed, refreshFailedCode: null }),
+    };
+    await mount();
+    const since = words.account.sinceRefused.replace('{{day}}', 'Mar 4, 2026');
+    expect(lines()).toHaveLength(3);
+    expect(lines().slice(0, 2)).toEqual([since, say(words.reason.refused)]);
+    expect(lines()[2]).toMatch(/^Access until \d+\/\d+\/\d+, \d+:\d+/);
+    expect(buttonIn()?.textContent).toBe(words.again);
+    expect(buttonIn()?.getAttribute('aria-label')).toBe(`${words.again}: Shop`);
+    // Without a code there is no reason to say.
+    expect(lines('c2')).toHaveLength(2);
+    expect(lines('c2')[0]).toBe(since);
+    expect(buttonIn('c2')?.textContent).toBe(words.again);
+  });
+
+  it('a failed renewal that changes nothing: a token without end, a flow without a sign-in', async () => {
     const failed = { refreshFailedAt: at(-5), refreshFailedCode: 'oauth_invalid_grant' };
     fake.items = [connection('c1', 'Shop'), connection('c2', 'Other')];
     fake.statuses = {
-      c1: connected(failed),
-      c2: connected({ ...failed, expiresAt: null }),
+      c1: connected({ ...failed, expiresAt: null }),
+      c2: connected({ ...failed, flow: 'client_credentials' }),
     };
     await mount();
-    expect(lines()).toHaveLength(2);
-    expect(lines()[1]).toMatch(/^Access until \d+\/\d+\/\d+, \d+:\d+/);
-    expect(lines('c2')).toHaveLength(1);
+    const since = words.account.since.replace('{{day}}', 'Mar 4, 2026');
+    expect(lines()).toEqual([since]);
+    expect(lines('c2')).toHaveLength(2);
+    expect(lines('c2')[0]).toBe(since);
+    expect(lines('c2')[1]).toMatch(/^Access until /);
     expect(buttonIn()).toBeNull();
+    expect(buttonIn('c2')).toBeNull();
   });
 
   it('lost, with access over or with no token after a connect: the reason and "Connect again"', async () => {

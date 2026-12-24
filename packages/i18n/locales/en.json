@@ -449,6 +449,7 @@
         "notEmpty": "is not empty"
       },
       "csv": {
+        "errorsLabel": "Rows with problems",
         "export": "Export",
         "import": "Import",
         "file": "CSV file",
@@ -2633,6 +2634,7 @@
         "none": "Not connected",
         "byItself": "The sign-in happens by itself when the connection is first used.",
         "since": "Connected since {{day}}. Renewed by itself.",
+        "sinceRefused": "Connected since {{day}}.",
         "until": "Access until {{time}}",
         "lost": "The connection to {{vendor}} was lost"
       },

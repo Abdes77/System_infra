@@ -127,7 +127,7 @@ export function PackDialog({
       >
         {/* Room for the close button, which a long title would run into at phone width. */}
         <DialogHeader className="px-6 sm:ps-0">
-          <DialogTitle>
+          <DialogTitle className="leading-snug break-words">
             {t(kind === 'update' ? 'pack.updateTitle' : 'pack.applyTitle', { name: entity.name })}
           </DialogTitle>
           <DialogDescription>{t('pack.keeps')}</DialogDescription>

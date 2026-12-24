@@ -7969,3 +7969,9 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S14a: `oauth=ok` shows its sentence once the statuses are read; "the last ten minutes" allows the device's clock to be off by ten minutes either way, and of several fresh ones the newest is named.
 - TUI06S14a: the address is cleaned only when it has `oauth` (then `oauth` and `code` go); a value other than `ok` or `failed` says nothing.
 - TUI06S14a review: what `oauth=ok` came to is decided once, so reading the connections again (a test, a change) neither hides nor changes the sentence; only a connection of the flow `code` counts for "Connected to <vendor>", because client credentials get their first token by themselves.
+- TUI06S15a: QU06.18's wording changes for one state: a connection of the flow `code` whose renewal was refused while the access still runs no longer says "Renewed by itself."; it says "Connected since <day>.", the reason of its code, "Access until <time>" and offers "Connect again", because the server does not ask the vendor again until a new sign-in.
+- TUI06S15a: `e2e/a11y/data-in.spec.ts` loads one document and then goes between the pages as a link does, so the language is chosen once and stays for the second round; a real reload would put English back.
+- TUI06S15a: row buttons stay at the small size (32 px), which the board `Components` has; page and drawer buttons are 36 px.
+- TUI06S15a: a dialog title that may hold a long name gets `leading-snug` in the screen (the `@erp/ui` part keeps `leading-none`, which is not the track's).
+- TUI06S15a: the Connections page gets `contain: inline-size`, because the frozen shell lets a wide table widen the window in the longer test language.
+- TUI06S15a: the four `ar-XB` pictures are companies and pack dialog and opened import at 390 px and currencies at 1280 px: a card page, a dialog, a list with a table inside and a wide table page.

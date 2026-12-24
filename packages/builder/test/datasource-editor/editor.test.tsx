@@ -495,6 +495,18 @@ describe('delete and restore', () => {
     expect(card(b.host, 'x_orders')).not.toBeNull();
   });
 
+  it('gives the list of the pages that use a source the focus, to scroll it by keyboard', async () => {
+    await open({ own: [orders(), page(1, 'Sales', table(2))] });
+    await pressed('Delete Orders');
+    const list = dialog()?.querySelector<HTMLElement>('[data-slot="data-source-usage"] ul');
+    expect(list?.tabIndex).toBe(0);
+    const named = list?.getAttribute('aria-labelledby') as string;
+    expect(document.getElementById(named)?.textContent).toContain('1');
+    expect(dialog()?.querySelector('[data-slot="dialog-title"]')?.className).toContain(
+      'leading-snug',
+    );
+  });
+
   it('does not promise a way back for a source that was never published', async () => {
     await open();
     await fillNew();

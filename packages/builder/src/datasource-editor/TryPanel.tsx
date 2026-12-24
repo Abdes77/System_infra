@@ -294,6 +294,10 @@ function Trier({
   );
 }
 
+/** A head cell as the board draws it, as the published block does. */
+const HEAD_CLASS =
+  'bg-background text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
+
 function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labelledBy: string }) {
   const { t } = useTranslation('datasources');
   const { t: records } = useTranslation('records');
@@ -321,7 +325,9 @@ function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labe
             <TableHeader>
               <TableRow>
                 {columns.map((c) => (
-                  <TableHead key={c.key}>{text(c.name, lang) || c.key}</TableHead>
+                  <TableHead key={c.key} className={HEAD_CLASS}>
+                    {text(c.name, lang) || c.key}
+                  </TableHead>
                 ))}
               </TableRow>
             </TableHeader>

@@ -56,8 +56,8 @@ export function Confirm({
           else fallback.current?.focus();
         }}
       >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+        <DialogHeader className="px-6 sm:ps-0">
+          <DialogTitle className="leading-snug break-words">{title}</DialogTitle>
           <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
         {children}

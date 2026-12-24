@@ -6,7 +6,7 @@ import type { DataSourceBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Badge, Button, cn } from '@erp/ui';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { FormLookupsProvider } from '../forms/index.ts';
 import { lookupsOf } from '../page-editor/lookups.ts';
@@ -368,6 +368,7 @@ export function DataSourceEditor() {
   /** Not in any published version yet, as far as this builder has seen it being added. */
   const unpublished = (id: string) => added.get(id) === state.baseVersion;
   const using = ask?.kind === 'delete' ? pagesUsing(pages, ask.source.id) : [];
+  const usedOnId = useId();
 
   return (
     <FormLookupsProvider lookups={lookups}>
@@ -606,8 +607,16 @@ export function DataSourceEditor() {
         >
           {using.length > 0 ? (
             <div data-slot="data-source-usage" className="text-sm">
-              <p className="m-0">{t('editor.deleting.usedOn', { count: using.length })}</p>
-              <ul className="m-0 max-h-60 overflow-y-auto ps-6">
+              <p id={usedOnId} className="m-0">
+                {t('editor.deleting.usedOn', { count: using.length })}
+              </p>
+              {/* It takes the focus, so that a long list scrolls by keyboard. */}
+              <ul
+                aria-labelledby={usedOnId}
+                // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling list needs the focus.
+                tabIndex={0}
+                className="m-0 max-h-60 overflow-y-auto ps-6 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
                 {using.map((p) => (
                   <li key={p.id}>{text(p.body.title, i18n.language) || p.key}</li>
                 ))}

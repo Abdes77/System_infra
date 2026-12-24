@@ -586,6 +586,10 @@ describe('import dialog: a job', () => {
     });
     expect(alerts()).toEqual(['The import did not finish.']);
     expect(all('[data-slot="csv-errors"] tr[data-row]')).toHaveLength(2);
+    // The box that scrolls is a named region that takes the focus.
+    const region = q('[data-slot="csv-errors"]')?.closest('section');
+    expect(region?.getAttribute('aria-label')).toBe('Rows with problems');
+    expect(region?.getAttribute('tabindex')).toBe('0');
   });
 });
 

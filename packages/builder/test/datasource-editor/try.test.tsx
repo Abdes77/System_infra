@@ -147,6 +147,8 @@ describe('one click', () => {
       ],
     ]);
     expect(p.querySelector('table')?.textContent).toContain('CodeRate');
+    // The head is drawn as the board draws a table head.
+    expect(p.querySelector('table th')?.className).toContain('uppercase');
     // A wide table is scrolled by keyboard: the box it scrolls in takes the focus.
     expect(p.querySelector('table')?.closest<HTMLElement>('section')?.tabIndex).toBe(0);
     expect(bodyRows()).toBe(50);

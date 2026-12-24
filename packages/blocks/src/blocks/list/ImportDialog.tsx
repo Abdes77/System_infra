@@ -377,8 +377,14 @@ function Errors({ errors }: { errors: ImportRowError[] }) {
   const { t, i18n } = useTranslation('records');
   if (errors.length === 0) return null;
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
-      <Table data-slot="csv-errors">
+    // A region of its own that takes the focus, so that wide errors scroll by keyboard.
+    <section
+      aria-label={t('list.csv.errorsLabel')}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the focus.
+      tabIndex={0}
+      className="min-w-0 overflow-x-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible"
+    >
+      <Table data-slot="csv-errors" aria-label={t('list.csv.errorsLabel')}>
         <TableHeader>
           <TableRow>
             <TableHead className={HEAD_CLASS}>{t('list.csv.row')}</TableHead>
@@ -398,7 +404,7 @@ function Errors({ errors }: { errors: ImportRowError[] }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+    </section>
   );
 }
 

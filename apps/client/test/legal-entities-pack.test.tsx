@@ -428,6 +428,9 @@ describe('the dialog', () => {
     await mount();
     const opener = button(pack.apply, state('ACME'));
     await click(opener);
+    expect(dialog()?.querySelector('[data-slot="dialog-title"]')?.className).toContain(
+      'leading-snug',
+    );
     const words = dialog()?.textContent ?? '';
     for (const fact of [
       'Sweden rules',

@@ -365,8 +365,8 @@ export function ImportsPage() {
             if (done.current || at === null || at === document.body) noticeBox.current?.focus();
           }}
         >
-          <DialogHeader>
-            <DialogTitle>
+          <DialogHeader className="px-6 sm:ps-0">
+            <DialogTitle className="leading-snug break-words">
               {t(`ask.${asking?.action ?? 'remove'}.title`, { name: target?.name ?? asking?.name })}
             </DialogTitle>
             <DialogDescription>{t(`ask.${asking?.action ?? 'remove'}.text`)}</DialogDescription>
