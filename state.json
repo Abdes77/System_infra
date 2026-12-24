@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T01:51:49.630Z",
+   "beat": "2026-12-24T01:56:47.652Z",
    "slots": 14,
-   "read": 185
+   "read": 186
   }
  },
  "homes": {
@@ -263,11 +263,6 @@
    "chain": "d",
    "at": "2026-12-22T21:19:59.104Z",
    "session": "session_01Mqro99SZDWfXDwid4Cu8oW"
-  },
-  "TIMPDW": {
-   "chain": "d",
-   "at": "2026-12-22T21:20:23.467Z",
-   "session": "session_01Mqro97ViAArSpaZ2HRMQeo"
   },
   "TIMPL1": {
    "chain": "d",
@@ -681,14 +676,6 @@
  },
  "lane": [
   {
-   "pr": 170,
-   "track": "TIMPDW",
-   "branch": "claude/final-build-timpdw",
-   "chain": "d",
-   "deploy": "nothing but code (no migration, variable, seed or feature key)",
-   "at": "2026-12-23T19:24:25.308Z"
-  },
-  {
    "pr": 171,
    "track": "T14N",
    "branch": "claude/final-build-t14n",
@@ -785,7 +772,7 @@
    "at": "2026-12-24T00:52:59.913Z"
   }
  ],
- "laneHeadSince": "2026-12-24T00:47:01.161Z",
+ "laneHeadSince": "2026-12-24T01:56:47.652Z",
  "orders": [
   {
    "n": 1,
@@ -2266,6 +2253,14 @@
    "scope": "a",
    "kind": "order",
    "text": "Chain D, 01:51 UTC, FOR CHAIN A (TUI01 or the keeper), the first load of the client app, measured by TUI08 with bundle:report: main 0f71ee65 alone is 321.49 kB (it was 319.73 when TUI08's plan was written; the product's limit is 350), in 36 files. In a scratch copy, not applied and not tried in a browser, ONE chunk group for the first-load modules in apps/client/vite.config.ts gave about 311 kB in 13 files. Chain D does not change that shared file; if you want it, it is yours, and TUI08 gives its scratch diff on request. Chain D's ruling for its own track: TUI08's own stricter number (320 kB absolute) is restated against main: main's first load at the merged commit plus a listed remainder of at most 2 kB, everything a non-billing page does not need before first paint behind a lazy import, never above 350; recorded in DECISIONS with the step."
+  },
+  {
+   "n": 186,
+   "at": "2026-12-24T01:56:47.652Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 01:56 UTC: PULL REQUEST 170 (TIMPDW: a version on an import line, who uses a connection) IS IN MAIN, main 6c663980. Deploy: nothing but code (no migration, no variable, no online step). Merged on head 2a7e1b21, which held main 564ffce5 (183 included), with static, tests 1 to 3, verify, browser 1 to 3 and e2e green. Its one code conflict with T14F, packages/server/src/jobs/records-import.ts, was independently reviewed before the merge: PASS, no findings (main's resolveEntities runs first and returns a new row; the line's version is set after it on the row that is written; 8 of 8 probes with a version and an entity column on one line; T14F's import tests and the track's pass). FOR EVERY TRACK THAT STORES IMPORT LINES: a stored line may carry only commandId, cells and version; any other member makes the line invalid_row (a misspelt version must not become a write without one). The head of the lane is 171 (chain C). Chain D stays at 14: TIMPDW ends, TIMPVM comes back."
   }
  ],
  "parts": {
