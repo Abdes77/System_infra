@@ -11,7 +11,20 @@ import {
 } from '../../src';
 import { calendarBlock } from '../../src/blocks/calendar/definition.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
-import { calendarRuntime, click, DUE, ITEM, record, setZone, TITLE, wait } from './helpers.tsx';
+import {
+  AT,
+  AT_END,
+  calendarRuntime,
+  click,
+  DUE,
+  ITEM,
+  MEETING,
+  record,
+  SUBJECT,
+  setZone,
+  TITLE,
+  wait,
+} from './helpers.tsx';
 
 const NODE_ID = '0190a2c4-0000-7000-8000-0000000000c4';
 const node = {
@@ -19,7 +32,10 @@ const node = {
   type: 'calendar',
   v: 1,
   settings: {
-    sources: [{ typeId: ITEM, startFieldId: DUE, titleFieldId: TITLE }],
+    sources: [
+      { typeId: ITEM, startFieldId: DUE, titleFieldId: TITLE },
+      { typeId: MEETING, startFieldId: AT, endFieldId: AT_END, titleFieldId: SUBJECT },
+    ],
     weekStart: 'monday',
     label: { en: 'Plan' },
   },
@@ -36,13 +52,27 @@ beforeEach(async () => {
   const registry = createRegistry();
   registerStandardBlocks(registry);
   // Today is Sunday, 10 February 2030.
-  const rt = calendarRuntime({ rows: [record(ITEM, { [DUE]: '2030-02-10', [TITLE]: 'Report' })] });
+  const rt = calendarRuntime({
+    rows: [
+      record(ITEM, { [DUE]: '2030-02-10', [TITLE]: 'Report' }),
+      // 09:00 to 09:15 in Berlin.
+      record(MEETING, {
+        [AT]: '2030-02-10T08:00:00Z',
+        [AT_END]: '2030-02-10T08:15:00Z',
+        [SUBJECT]: 'Call',
+      }),
+    ],
+  });
+  const action = rt.runtime.useAction();
+  // `printPage` makes the block show its PDF button.
+  const runtime = { ...rt.runtime, useAction: () => ({ ...action, printPage: () => {} }) };
   await view.render(
-    <BlockRuntimeContext.Provider value={rt.runtime}>
+    <BlockRuntimeContext.Provider value={runtime}>
       <BlockBoundary registry={registry} node={node} emit={() => {}} />
     </BlockRuntimeContext.Provider>,
   );
-  for (let i = 0; i < 100 && !q('[data-slot="calendar-entry"]'); i++) await wait(10);
+  const entries = () => view.host.querySelectorAll('[data-slot="calendar-entry"]').length;
+  for (let i = 0; i < 100 && entries() < 2; i++) await wait(10);
 });
 afterEach(() => {
   view.unmount();
@@ -72,7 +102,7 @@ describe('calendar block: the look of mock-up 23', () => {
       'month',
       'week',
       'agenda',
-      ...(q('[data-slot="calendar-pdf"]') ? ['calendar-pdf'] : []),
+      'calendar-pdf',
     ]);
     expect(classes('[data-slot="calendar-range"]')).toEqual(
       expect.arrayContaining(['text-lg', 'font-bold']),
@@ -99,9 +129,12 @@ describe('calendar block: the look of mock-up 23', () => {
       expect(classes(`[data-slot="${slot}"]`)).toContain('size-9');
     }
     expect(classes('[data-slot="calendar-today"]')).toContain('h-9');
-    // The segmented control is 36 px as a whole from a tablet on; on a phone each part is.
+    expect(classes('[data-slot="calendar-pdf"]')).toContain('h-9');
+    // The segmented control is 36 px as a whole from a tablet on; on a phone each part is. It
+    // grows with its parts where they wrap, so that none lies over the PDF button.
     const views = q('button[data-view="month"]')?.parentElement;
-    expect(views?.classList.contains('sm:h-9')).toBe(true);
+    expect(views?.classList.contains('sm:min-h-9')).toBe(true);
+    expect(views?.classList.contains('sm:h-9')).toBe(false);
     expect(views?.classList.contains('bg-muted')).toBe(true);
     for (const v of ['month', 'week', 'agenda']) {
       expect(classes(`button[data-view="${v}"]`)).toContain('h-9');
@@ -121,24 +154,48 @@ describe('calendar block: the look of mock-up 23', () => {
   });
 
   it("draws today's number in a filled primary circle, in the month and in the week", async () => {
-    const circle = ['size-6', 'rounded-full', 'bg-primary', 'text-primary-foreground'];
+    const circle = ['h-6', 'w-6', 'rounded-full', 'bg-primary', 'text-primary-foreground'];
     const filled = () =>
       [...view.host.querySelectorAll('[data-slot^="calendar-"] .rounded-full.bg-primary')].map(
         (e) => e.textContent,
       );
     const today = q(`${day('2030-02-10')} [aria-hidden="true"]`);
     expect(today?.textContent).toBe('10');
-    for (const name of circle.slice(1)) expect(today?.classList.contains(name)).toBe(true);
+    expect([...(today?.classList ?? [])]).toEqual(expect.arrayContaining(circle));
     expect(filled()).toEqual(['10']);
     await click(q('button[data-view="week"]'));
     expect(filled()).toEqual(['10']);
+    // The other numbers of the week stand under their weekday as today's does, not in the middle.
+    const numbers = [
+      ...view.host.querySelectorAll('[data-slot="calendar-day-numbers"] td > span'),
+    ].map((e) => [e.textContent, e.classList.contains('w-fit')]);
+    expect(numbers).toEqual([
+      ...['4', '5', '6', '7', '8', '9'].map((n) => [n, true]),
+      ['10', false],
+    ]);
+  });
+
+  it('keeps the text of a quarter-hour entry of the week at its top, without padding', async () => {
+    await click(q('button[data-view="week"]'));
+    const entry = q('tr[data-hour="9"] [data-slot="calendar-entry"]');
+    expect(entry?.textContent).toContain('Call');
+    expect(entry?.style.height).toBe('25%');
+    expect(entry?.classList.contains('py-0')).toBe(true);
+    expect(entry?.classList.contains('py-0.5')).toBe(false);
   });
 
   it('shows days outside the month on the muted colour and the title of an entry first', () => {
     expect(classes(day('2030-01-28'))).toContain('bg-muted');
     expect(classes(day('2030-02-01'))).not.toContain('bg-muted');
-    const entry = q('[data-slot="calendar-entry"]');
-    expect(entry?.classList.contains('bg-secondary')).toBe(true);
-    expect(entry?.querySelector('.font-bold')?.textContent).toBe('Report');
+    const [dated, timed] = [...view.host.querySelectorAll('[data-slot="calendar-entry"]')];
+    expect(dated?.classList.contains('bg-secondary')).toBe(true);
+    expect(dated?.querySelector('.font-bold')?.textContent).toBe('Report');
+    // The time is first in the entry's name and last on the screen, muted.
+    const [time, title] = [...(timed?.children ?? [])];
+    expect(time?.textContent).toMatch(/9:00/);
+    expect([...(time?.classList ?? [])]).toEqual(
+      expect.arrayContaining(['order-last', 'text-muted-foreground']),
+    );
+    expect(title?.textContent).toBe('Call');
   });
 });

@@ -341,7 +341,7 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
           </p>
         </div>
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <fieldset className="flex min-w-0 flex-wrap gap-0.5 rounded-lg border-0 bg-muted p-1 sm:h-9">
+          <fieldset className="flex min-w-0 flex-wrap gap-0.5 rounded-lg border-0 bg-muted p-1 sm:min-h-9">
             <legend className="sr-only">{t('views.label')}</legend>
             {VIEWS.map((v) => (
               <Button
@@ -1061,7 +1061,9 @@ const GRID = 'w-full min-w-160 table-fixed border-collapse [&_tbody_tr:last-chil
 const dayNumberClass = (today: boolean) =>
   cn(
     'flex h-6 min-w-6 items-center justify-center text-xs tabular-nums',
-    today ? 'w-6 rounded-full bg-primary font-bold text-primary-foreground' : 'px-1 font-semibold',
+    today
+      ? 'w-6 rounded-full bg-primary font-bold text-primary-foreground'
+      : 'w-fit px-1 font-semibold',
   );
 
 function MonthGrid(props: ViewProps) {
@@ -1247,7 +1249,7 @@ function WeekGrid(props: ViewProps) {
                         open={props.open}
                         moving={props.moving}
                         origin={hourDropId(day, h)}
-                        className="absolute z-[1] items-start overflow-hidden"
+                        className="absolute z-[1] items-start overflow-hidden py-0"
                         style={{
                           top: `${((p.startMinutes % 60) / 60) * 100}%`,
                           height: `${Math.max(25, ((p.endMinutes - p.startMinutes) / 60) * 100)}%`,

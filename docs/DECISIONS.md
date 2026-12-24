@@ -7891,3 +7891,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI09S05: The month and week grids are at least 640 px wide, so on a phone they scroll inside their card instead of squeezing seven columns into the screen.
 - TUI09S05: The parts of the view switch are 36 px high on a phone (QU09.20) and 28 px inside the 36 px control from 640 px (mock-up 23).
 - TUI09S05: A block's own label stands on its own line above the toolbar.
+- TUI09S05 review: On a phone the month and week open at the first weekday, so today can lie beside the visible part of the card, also after "Today"; scrolling to it is behaviour, which this step leaves as it is (the focused day does scroll into view).
