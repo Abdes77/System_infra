@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T15DS07",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "78e8cd6c9662fbe325edb746a81a6485385513d6",
-    "issued": true,
-    "issued_at": "2026-12-23T22:50:15Z"
+    "issued": false,
+    "issued_at": "2026-12-23T22:50:15Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T15DS01": {
