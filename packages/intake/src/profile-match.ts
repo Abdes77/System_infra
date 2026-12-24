@@ -1,7 +1,7 @@
 // Which profile the tables of an upload belong to, and which table is which (design part 40, 14.3
 // and M15; rules C1 to C3). A wrong guess would load records into wrong fields, so doubt is no
 // answer. Pure: the answer depends on the arguments alone.
-import { normalizeHeader } from './headers.ts';
+import { normalizeName } from './headers.ts';
 import type { Profile, ProfileTable } from './profile.ts';
 
 export interface ProfileMatch {
@@ -16,7 +16,7 @@ export interface ProfileMatch {
 function byNormalized(columns: readonly string[]): Map<string, string> {
   const headers = new Map<string, string>();
   for (const column of columns) {
-    const normalized = normalizeHeader(column);
+    const normalized = normalizeName(column);
     if (!headers.has(normalized)) headers.set(normalized, column);
   }
   return headers;
@@ -104,11 +104,15 @@ function indexProfiles(profiles: readonly Profile[], numberOf: ReadonlyMap<strin
 
 /**
  * The names a file name fits: its last part, normalized, and every beginning of that which ends
- * before a space.
+ * before a space. `normalizeName` bounds them: an entry of an archive may have 65,535 signs.
  */
 function fileNameForms(name: string): string[] {
-  const words = normalizeHeader(name.slice(name.lastIndexOf('/') + 1)).split(' ');
-  return words.map((_, w) => words.slice(0, w + 1).join(' '));
+  const whole = normalizeName(name.slice(name.lastIndexOf('/') + 1));
+  const forms = [whole];
+  for (let at = whole.indexOf(' '); at >= 0; at = whole.indexOf(' ', at + 1)) {
+    forms.push(whole.slice(0, at));
+  }
+  return forms;
 }
 
 /**
@@ -171,7 +175,7 @@ export function matchProfile(
   const number = (column: string) => {
     let known = numberOfColumn.get(column);
     if (known === undefined) {
-      const normalized = normalizeHeader(column);
+      const normalized = normalizeName(column);
       known = numberOf.get(normalized) ?? numberOf.size;
       numberOf.set(normalized, known);
       numberOfColumn.set(column, known);

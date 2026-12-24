@@ -2,7 +2,7 @@
 // part 40, 14.3 and M15). A profile names record types only as keys. Every name in it is looked up
 // in a Map or a Set: `constructor` is a name like any other.
 import { z } from 'zod';
-import { normalizeHeader } from './headers.ts';
+import { normalizeName } from './headers.ts';
 import { planSchema } from './plan.ts';
 import type { PlanField, PlanObject } from './types.ts';
 
@@ -57,8 +57,9 @@ const LIMITS = {
 } as const;
 
 const name = z.string().min(1);
+/** One of over 10,000 signs is refused with the others: no header of a file could equal it. */
 const normalized = name.refine(
-  (text) => normalizeHeader(text) === text,
+  (text) => normalizeName(text) === text,
   'not in the form of normalizeHeader',
 );
 
@@ -225,7 +226,8 @@ function checkTables(tables: readonly ProfileTable[], refuse: Refuse): void {
  * The shape of `Profile` and the agreement of its parts: an unknown member is refused at every
  * depth. The `object` of a table is checked by the plan's own schema. What only the file or the
  * workspace can tell (whether a type, a field or an option exists, the open currency and zone) is
- * the matter of `planIssues`, once a plan is made.
+ * the matter of `planIssues`, once a plan is made. As with `planSchema`, the `path` of an error may
+ * hold a word of a map, which is a text of cells: whoever logs an error leaves `path` out.
  */
 export const profileSchema = z
   .strictObject({

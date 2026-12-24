@@ -6,7 +6,7 @@
 import { isCurrency, isTimeZone } from '@erp/money';
 import { type CountryCode, isSupportedCountry } from 'libphonenumber-js';
 import { isDateFormat } from './date-format.ts';
-import { normalizeHeader } from './headers.ts';
+import { MAX_NAME, normalizeHeader } from './headers.ts';
 import { jsonBytes, LIMITS, planIssues, THOUSANDS } from './plan.ts';
 import type { Profile, ProfileTable } from './profile.ts';
 import { groupHeaders, type ProfileMatch } from './profile-match.ts';
@@ -35,6 +35,8 @@ type Override = NonNullable<RecordTable['override']>[number];
 /** The most combinations of an overriding choice. */
 const MAX_COMBINATIONS = 500;
 const COMBINED = ' | ';
+/** How many words of a column are looked at for the spelling of the words of a map. */
+const MAX_WORDS = 200;
 const MAX_KEY = 40;
 
 interface Entry {
@@ -42,8 +44,14 @@ interface Entry {
   profiles: ColumnProfile[];
 }
 
+/** An entry whose columns are looked up by their header; of a header that repeats, the first. */
+interface Indexed extends Entry {
+  positions: Map<string, number>;
+  byColumn: Map<string, ColumnProfile>;
+}
+
 /** A table that becomes an object of the plan. */
-interface Draft extends Entry {
+interface Draft extends Indexed {
   type: TargetType;
   object: PlanObject;
   /** Columns that would have filled a reference nothing can resolve. */
@@ -124,17 +132,30 @@ function currencyColumn({ transform }: PlanField): string[] {
 
 // ---- the columns of a table
 
-const positionOf = (table: SourceTable, header: string) => table.columns.indexOf(header);
-
-function profileOfColumn({ table, profiles }: Entry, header: string): ColumnProfile | undefined {
-  const at = positionOf(table, header);
-  return profiles.find(({ index }) => index === at);
+function indexed({ table, profiles }: Entry): Indexed {
+  const positions = new Map<string, number>();
+  table.columns.forEach((header, at) => {
+    if (!positions.has(header)) positions.set(header, at);
+  });
+  const byColumn = new Map<string, ColumnProfile>();
+  for (const profile of profiles) {
+    const header = table.columns[profile.index];
+    if (header === undefined || positions.get(header) !== profile.index) continue;
+    if (!byColumn.has(header)) byColumn.set(header, profile);
+  }
+  return { table, profiles, positions, byColumn };
 }
 
-const isEmptyColumn = (entry: Entry, header: string) =>
-  profileOfColumn(entry, header)?.kind === 'empty';
+const positionOf = ({ positions }: Indexed, header: string) => positions.get(header) ?? -1;
 
-const cellText = (row: SourceTable['rows'][number], at: number) => (row[at] ?? '').trim();
+const isEmptyColumn = ({ byColumn }: Indexed, header: string) =>
+  byColumn.get(header)?.kind === 'empty';
+
+/** What is no text is empty, as for `detectColumns`. */
+function cellText(row: SourceTable['rows'][number], at: number): string {
+  const cell: unknown = row[at];
+  return typeof cell === 'string' ? cell.trim() : '';
+}
 
 // ---- rule 4: what only the file or the workspace knows
 
@@ -181,7 +202,7 @@ function dateFormat(format: string, profile: ColumnProfile | undefined): string 
 function fill(entry: Recognised, field: PlanField, hints: Hints): Transform | null {
   const { transform, from } = field;
   const [first] = sourceColumns(from).flatMap((group) => entry.headers.get(group) ?? []);
-  const profile = first === undefined ? undefined : profileOfColumn(entry, first);
+  const profile = first === undefined ? undefined : entry.byColumn.get(first);
   switch (transform.kind) {
     case 'phone':
       if (transform.defaultCountry !== undefined || hints.country === undefined) return transform;
@@ -211,39 +232,68 @@ function fill(entry: Recognised, field: PlanField, hints: Hints): Transform | nu
 
 // ---- rule 5: options the workspace no longer has
 
-/** The word of the column as it is written there, for a word of a profile's map. */
-function asWritten(
-  entry: Entry,
+/**
+ * The words of a column that may be one of `wanted`, each once and in the order of the rows, by their
+ * normalized form: the first `MAX_WORDS`. A column of a thousand other texts costs next to nothing,
+ * since a form begins with the letter or digit its text begins with.
+ */
+function writtenWords(
+  entry: Indexed,
   columns: readonly string[],
-  word: string,
+  wanted: readonly string[],
   separator: string | undefined,
-): string {
+): Map<string, string[]> {
+  const words = new Map<string, string[]>();
   const [column] = columns;
-  if (columns.length !== 1 || column === undefined) return word;
-  const at = positionOf(entry.table, column);
-  const probe: Record<string, OptionRef> = Object.fromEntries([[word, { newOption: word }]]);
+  if (columns.length !== 1 || column === undefined) return words;
+  const at = positionOf(entry, column);
+  const beginnings = new Set(wanted.map((word) => normalizeHeader(word).charAt(0)));
+  const seen = new Set(['']);
+  let looked = 0;
   for (const row of entry.table.rows) {
     const cell = cellText(row, at);
     for (const piece of separator === undefined ? [cell] : cell.split(separator)) {
       const text = piece.trim();
-      if (text !== '' && findOption(probe, text) !== null) return text;
+      if (seen.has(text)) continue;
+      seen.add(text);
+      const first = text.charAt(0).toLowerCase();
+      if (/^[a-z0-9]$/.test(first) && !beginnings.has(first)) continue;
+      if (looked === MAX_WORDS) return words;
+      looked += 1;
+      const form = normalizeHeader(text);
+      const same = words.get(form);
+      if (same) same.push(text);
+      else words.set(form, [text]);
     }
   }
-  return word;
+  return words;
+}
+
+/** The word of the column as it is written there, for a word of a profile's map. */
+function asWritten(written: ReadonlyMap<string, readonly string[]>, word: string): string {
+  const probe: Record<string, OptionRef> = Object.fromEntries([[word, { newOption: word }]]);
+  // What `findOption` takes for one word has one normalized form.
+  const same = written.get(normalizeHeader(word)) ?? [];
+  return same.find((text) => findOption(probe, text) !== null) ?? word;
 }
 
 /** A map whose options all exist; a missing one becomes a new option with the source's word. */
 function existingOptions(
-  entry: Entry,
+  entry: Indexed,
   columns: readonly string[],
   transform: OfKind<'choice' | 'multiChoice'>,
   field: TargetField | undefined,
 ): OfKind<'choice' | 'multiChoice'> {
   const options = new Set(field?.options?.map(({ id }) => id));
   const separator = transform.kind === 'multiChoice' ? transform.separator : undefined;
-  const map = Object.entries(transform.map).flatMap(([word, ref]): [string, OptionRef][] => {
-    if (!('optionId' in ref) || options.has(ref.optionId)) return [[word, ref]];
-    const newOption = asWritten(entry, columns, word, separator);
+  const isGone = (ref: OptionRef) => 'optionId' in ref && !options.has(ref.optionId);
+  const entries = Object.entries(transform.map);
+  const gone = entries.flatMap(([word, ref]) => (isGone(ref) ? [word] : []));
+  if (gone.length === 0) return transform;
+  const written = writtenWords(entry, columns, gone, separator);
+  const map = entries.flatMap(([word, ref]): [string, OptionRef][] => {
+    if (!isGone(ref)) return [[word, ref]];
+    const newOption = asWritten(written, word);
     const isOption = newOption !== '' && newOption.length <= LIMITS.label;
     return isOption ? [[word, { newOption }]] : [];
   });
@@ -291,7 +341,10 @@ function answer(
   return word === '' ? 'none' : (findOption(own, word) ?? ownWord);
 }
 
-/** One choice over the field's column and those that override it; null with too many of them. */
+/**
+ * One choice over the field's column and those that override it; null with too many combinations or
+ * with more text in them than a plan holds, signs that stand for several written out.
+ */
 function combined(
   entry: Recognised,
   column: string,
@@ -309,11 +362,12 @@ function combined(
   });
   if (deciding.length === 0) return { from: { column }, transform };
 
-  const positions = columns.map((header) => positionOf(entry.table, header));
+  const positions = columns.map((header) => positionOf(entry, header));
   const options = new Set(field?.options?.map(({ id }) => id));
   const seen = new Set<string>();
   const answers = new Map<string, OptionRef | 'none'>();
   const doubtful = new Set<string>();
+  let length = 0;
   for (const row of entry.table.rows) {
     const cells = positions.map((at) => cellText(row, at));
     const key = cells.filter((cell) => cell !== '').join(COMBINED);
@@ -321,7 +375,10 @@ function combined(
     if (key === '' || seen.has(combination)) continue;
     if (seen.size === MAX_COMBINATIONS) return null;
     seen.add(combination);
-    const ref = answer(cells, deciding, transform.map, options);
+    length += key.normalize('NFKD').length;
+    if (length > LIMITS.bytes) return null;
+    // No plan holds the key `__proto__`: `planSchema` drops it.
+    const ref = key === '__proto__' ? null : answer(cells, deciding, transform.map, options);
     const first = answers.get(key);
     if (ref === null || (first && JSON.stringify(first) !== JSON.stringify(ref))) doubtful.add(key);
     else answers.set(key, ref);
@@ -335,7 +392,7 @@ function combined(
     if (ref === 'none') return [];
     const form = normalizeHeader(key);
     if (blank.has(form)) doubtful.add(key);
-    const isLost = doubtful.has(key) || forms.has(form) || key === '__proto__';
+    const isLost = doubtful.has(key) || forms.has(form);
     return isLost ? [] : [[key, ref]];
   });
   // A row without a word is no fault, but the plan can say so only of every key without an entry:
@@ -424,13 +481,11 @@ function referenced(
     : { there, transform: { ...transform, object, by: { column } } };
 }
 
-/** Whether `planIssues` accepts a field of an object by itself. */
-function isAccepted(
-  context: Context,
-  draft: Recognised,
-  field: PlanField,
-  there: Recognised | undefined,
-): boolean {
+/**
+ * Whether `planIssues` accepts a field of an object by itself. It is given only the columns and the
+ * field of the workspace that this one field names: it is asked for every field of every table.
+ */
+function isAccepted(draft: Recognised, field: PlanField, there: Recognised | undefined): boolean {
   const alone = (of: Draft, fields: PlanField[]): PlanObject => ({
     ...of.object,
     match: { by: 'link' },
@@ -438,10 +493,25 @@ function isAccepted(
   });
   const others = there && there !== draft ? [there] : [];
   const objects = [alone(draft, [field]), ...others.map((other) => alone(other, []))];
-  const issues = planIssues(
-    { version: 1, objects },
-    { tables: [draft, ...others].map(({ table }) => table), targets: context.targets },
-  );
+  const { transform } = field;
+  const by = transform.kind === 'reference' && transform.by !== 'sourceId' ? transform.by : null;
+  const named = [
+    ...sourceColumns(field.from),
+    ...currencyColumn(field),
+    ...(by ? [by.column] : []),
+  ];
+  const tables = [draft, ...others].map(({ table, object, positions }) => ({
+    name: table.name,
+    columns: [...named, object.sourceId].filter(
+      (column): column is string => column !== undefined && positions.has(column),
+    ),
+  }));
+  const key = valueKey(field.to);
+  const targets = [
+    { ...draft.type, fields: draft.type.fields.filter((known) => known.key === key) },
+    ...others.map(({ type }) => ({ ...type, fields: [] })),
+  ];
+  const issues = planIssues({ version: 1, objects }, { tables, targets });
   return issues.every(({ level }) => level !== 'error');
 }
 
@@ -472,7 +542,7 @@ function usable(
     ({ there, transform } = found);
   }
   if (transform.kind === 'user' && transform.by === 'email') {
-    if (column !== undefined && profileOfColumn(draft, column)?.kind !== 'email') return null;
+    if (column !== undefined && draft.byColumn.get(column)?.kind !== 'email') return null;
   }
 
   const referenceTo = there?.type.key;
@@ -500,7 +570,7 @@ function usable(
     if (!context.hints.allowNewFields) return null;
   }
   const field: PlanField = { to, ...source, onError: wanted.onError };
-  if (!isAccepted(context, draft, field, there)) return null;
+  if (!isAccepted(draft, field, there)) return null;
   if (there && there !== draft) {
     const { name } = draft.table;
     context.edges.set(name, (context.edges.get(name) ?? new Set()).add(there.table.name));
@@ -526,6 +596,8 @@ function placeProfileFields(context: Context, draft: Recognised): void {
     const key = valueKey(field.to);
     alternatives.set(key, [...(alternatives.get(key) ?? []), field]);
   }
+  // The keys the profile names and those its new fields got instead: `a…a_2` may be the second key
+  // of two keys of 40 signs.
   const reserved = new Set(alternatives.keys());
   for (const [key, fields] of alternatives) {
     const overrides = override.filter(({ to }) => to === key);
@@ -534,6 +606,7 @@ function placeProfileFields(context: Context, draft: Recognised): void {
       const field = usable(context, draft, wanted, overrides, reserved);
       if (field !== null) {
         draft.object.fields.push(field);
+        reserved.add(valueKey(field.to));
         break;
       }
       if (wanted.transform.kind === 'reference' && hasPlace(context, draft, wanted)) {
@@ -687,7 +760,7 @@ function proposeOthers(
     const type = 'typeKey' in object.target ? types.get(object.target.typeKey) : undefined;
     if (!entry || !type) continue;
     const draft: Draft = {
-      ...entry,
+      ...indexed(entry),
       type,
       object: { ...object, fields: [] },
       unresolved: new Set(),
@@ -752,7 +825,8 @@ function fitBytes(drafts: Draft[]): void {
 function settleMatch({ type, object }: Draft): void {
   const { match } = object;
   if (match.by !== 'field') return;
-  const filled = object.fields.some(({ to }) => valueKey(to) === match.fieldKey);
+  // `ownerId` is no field, though a field of the workspace may have that key.
+  const filled = object.fields.some(({ to }) => 'fieldKey' in to && to.fieldKey === match.fieldKey);
   if (!filled || !byKey(type.fields).get(match.fieldKey)?.indexed) object.match = { by: 'link' };
 }
 
@@ -791,7 +865,7 @@ function openColumns(draft: Draft, used: ReadonlySet<string>): OpenItem[] {
     ),
   );
   return [...new Set(table.columns)].flatMap((column): OpenItem[] => {
-    const profile = profileOfColumn(draft, column);
+    const profile = draft.byColumn.get(column);
     if (profile?.kind === 'empty') return [];
     const item = (kind: Exclude<OpenItem['kind'], 'type_unknown'>): OpenItem[] => [
       { kind, table: table.name, column },
@@ -842,6 +916,8 @@ export function planFromProfile(
     const { name, columns } = entry.table;
     if (names.has(name)) continue;
     names.add(name);
+    // Such a text in the wrong place would alone take the room of every other table.
+    if (name.length > MAX_NAME) continue;
     const profileTable = profileTables.get(recognised.get(name) ?? '');
     if (profileTable === undefined) {
       others.push(entry);
@@ -854,7 +930,7 @@ export function planFromProfile(
     const headers = groupHeaders(columns, profileTable.recognise);
     const id = sourceId === undefined ? undefined : headers.get(sourceId);
     const draft: Recognised = {
-      ...entry,
+      ...indexed(entry),
       type,
       profileTable,
       headers,
