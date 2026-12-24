@@ -7,12 +7,14 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 - Closed, reviewed, pushed: S01 form look, S02 detail look, S03 `copyFrom`/`createLabel`, S04 detail delete and tab feature (2588982a0, given to TUI02, TUI05, TUI06), S05 calendar look (654461f2c), S05a calendar on a phone (ab69fe82d), S05b money in the form's save (7730be662, sent to the chain session).
 - Main 615c860cc is merged after S05b (e7149a28e; typecheck, lint, check and the unit tests of blocks, config, print, runtime pass; covered by S06a's full verify).
 - Closed after that: S06a (878c80dbe): `useRecordHistory` and three entries in main's `SCREEN_REFS`; full verify exit 0 with 90,529 tests, so the merge is covered.
-- Issued now: S07, the builder.
+- S07 timeline, reading (a133c6562). Its last full verify is NOT green: exit 1, the one red is the known one of TS9B-16-1 (see Traps).
+- Main b069e2035 is merged after S07 (typecheck, lint, check and the unit tests of blocks, config, builder and the assistant pass; the full verify on it is S08's).
+- Issued now: S08, the builder.
 - `node autobuild/ab.mjs status` and `autobuild/plan.json` say the rest; briefs in `autobuild/steps/TUI09S*.md`, reports in `autobuild/reports/`.
 
 ## What comes next, in order
 
-1. S07 to S11 timeline (reading, composer, reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
+1. S08 to S11 timeline (composer, reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
 2. Close: archive to `autobuild/archive/TUI09/`, delete `autobuild/specs/TUI09/`, merge main, checks, pull request "Final build, TUI09: ...", "ready" to the chain session, wait for "at the head, merge main".
 
 ## Rulings not built yet
@@ -23,6 +25,7 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 - S11, S16: browser tests of this track take at most 60 s together (timeline 15, calendar-phone 5, CRM 40).
 - Orders 132/139: a whole local `test:e2e` may not be possible; look at what main says before S17; else the proof is GitHub's `e2e` plus our own specs, reported as "not run whole locally".
 - At closing, only if TUI01's part A is in main: buttons of form and detail move to MainAction/PageAction.
+- TUI10 S06c (`claude/final-build-tui10-d`) also changes the "Edit" and "New record" conditions in detail and list; TUI05 (5b1382a36) also adds to `screen-refs.ts`. Who lands second joins by hand and runs both tracks' tests.
 - Node ids of this track: pages 003019-003039, menu 00400c-004039, nodes 501900-503999 (prefix 0190f200-0000-7000-8000-000000). Reserved by others: TUI17 pages 003040-49, menu 004040-49, nodes 504000-999; TUI01 page 003050, menu 004050, nodes 505000-99.
 
 ## Owed to other tracks
@@ -39,7 +42,8 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 
 ## Traps
 
-- `packages/records/test/rollup/store-answer.test.ts` "memory-separate" ran over its 5 s in two of three full runs of S06a's review (FINDINGS TS9B-16-1), passes alone; not in `KNOWN`, the chain session is asked. The full verify takes 50 to 57 minutes since the merge.
+- Order 448: lists paged by createdAt or updatedAt lose or repeat rows of one instant until the keeper's repairs 5 are in main; no workaround in a block.
+- `packages/records/test/rollup/store-answer.test.ts` "memory-separate" ran over its 5 s in two of three full runs of S06a's review (FINDINGS TS9B-16-1), passes alone; in `KNOWN` since 25 December by the chain session's ruling: time-out only, the only red of the run, green alone 2 of 3 on a clean database, exit 1 always named. The full verify takes 50 to 57 minutes since the merge.
 - Red by chance, pass alone: `packages/db/test/isolation-probe.test.ts` (known race); once `theme-public` and `schedule_slot_unavailable`, cause unknown. The full verify takes about 1,900 s; rebuild `erp_test` first (gate note of every brief).
 - Briefs and plan are guarded while a step is issued. To change them: after the REVIEW agent finished: `pause`, `gate`, edit, `replan`, `resume`, `next`.
 - A second attempt of a Sonnet step starts on Opus high, whatever `ab.mjs` prints.
