@@ -16,6 +16,7 @@ import {
   type OpenItem,
   type PlanField,
   type PlanObject,
+  type ProposeHints,
   rankTypes,
   type SourceTable,
   type TargetField,
@@ -109,6 +110,8 @@ export interface MapRequestInput {
   toAsk?: readonly ToAsk[];
   samples: MapSamples;
   allowNewFields: boolean;
+  /** What the rules were given; without them a currency, zone or country of a new field counts as theirs. */
+  hints?: ProposeHints;
 }
 
 export interface MapRequest {
@@ -247,10 +250,16 @@ const isSameList = (a: readonly string[], b: readonly string[] | undefined) =>
   a.length === b?.length && a.every((text, n) => text === b[n]);
 
 /**
- * Whether the rules could have written the transform of a new field for the column. What the hints
- * decide (a zone, a country, a usual currency) is not known here and counts as theirs.
+ * Whether the rules could have written the transform of a new field for the column. What a hint
+ * decides (a zone, a country, the usual currency) counts as theirs when the hint is not known.
  */
-function isRulesTransform(transform: PlanField['transform'], format: ColumnProfile['format']) {
+function isRulesTransform(
+  transform: PlanField['transform'],
+  format: ColumnProfile['format'],
+  { defaultCountry, defaultCurrency, zone }: ProposeHints = {},
+) {
+  const isHint = (hint: string | undefined, text: string | undefined) =>
+    hint === undefined || text === undefined || text === hint;
   switch (transform.kind) {
     case 'text':
       return transform.maxLength === undefined;
@@ -258,11 +267,20 @@ function isRulesTransform(transform: PlanField['transform'], format: ColumnProfi
     case 'money':
       return (
         transform.decimal === format?.decimal &&
-        (transform.thousands ?? '') === (format.thousands ?? '')
+        (transform.thousands ?? '') === (format.thousands ?? '') &&
+        (transform.kind === 'number' ||
+          'column' in transform.currency ||
+          transform.currency.fixed === format.currency ||
+          isHint(defaultCurrency, transform.currency.fixed))
       );
+    case 'phone':
+      return isHint(defaultCountry, transform.defaultCountry);
     case 'date':
     case 'dateTime':
-      return [format?.date, ...(format?.dateAlternatives ?? [])].includes(transform.format);
+      return (
+        [format?.date, ...(format?.dateAlternatives ?? [])].includes(transform.format) &&
+        (transform.kind === 'date' || isHint(zone, transform.zone))
+      );
     case 'boolean':
       return (
         isSameList(transform.trueValues, format?.trueValues) &&
@@ -287,12 +305,17 @@ function isRulesTransform(transform: PlanField['transform'], format: ColumnProfi
  * header, its type the column's kind, its transform what they read off the cells. Every other new
  * field was chosen or changed by a profile or a person.
  */
-function isRulesNewField(field: PlanField, name: string, { kind, format }: ColumnProfile): boolean {
+function isRulesNewField(
+  field: PlanField,
+  name: string,
+  { kind, format }: ColumnProfile,
+  hints: ProposeHints | undefined,
+): boolean {
   const { to, from, transform, onError } = field;
   if (!('newField' in to) || !('column' in from) || onError !== 'skip_value') return false;
   const type = kind === 'identifier' ? 'text' : kind;
   if (to.newField.type !== type || to.newField.label !== cut(name.trim(), 200)) return false;
-  return isRulesTransform(transform, format);
+  return isRulesTransform(transform, format, hints);
 }
 
 /** Whether the field still has the pattern the rules start with when day and month may be swapped. */
@@ -305,6 +328,7 @@ function questionOf(
   column: Omit<Column, 'question'>,
   open: ReadonlySet<OpenItem['kind']>,
   table: Pick<View, 'object' | 'typeOpen'>,
+  hints: ProposeHints | undefined,
 ): Question | null {
   const { readers, name, kind, profile } = column;
   if (table.typeOpen) return kind === 'empty' ? null : 'field';
@@ -315,13 +339,14 @@ function questionOf(
     if (open.has('reference_unresolved')) return 'reference';
     return open.has('column_unmatched') ? 'field' : null;
   }
-  if (!second && reader.to === 'field' && isRulesNewField(reader.field, name, profile))
+  if (!second && reader.to === 'field' && isRulesNewField(reader.field, name, profile, hints)) {
     return 'field';
+  }
   const isUndecided = (r: Reader) => r.to === 'field' && hasFirstPattern(r.field, profile);
   return open.has('date_order') && readers.some(isUndecided) ? 'date_order' : null;
 }
 
-function viewsOf(input: Pick<MapRequestInput, 'tables' | 'plan' | 'open'>): View[] {
+function viewsOf(input: Pick<MapRequestInput, 'tables' | 'plan' | 'open' | 'hints'>): View[] {
   const objects = new Map<string, PlanObject>();
   for (const object of input.plan.objects) {
     if (!objects.has(object.source)) objects.set(object.source, object);
@@ -344,7 +369,12 @@ function viewsOf(input: Pick<MapRequestInput, 'tables' | 'plan' | 'open'>): View
       const { index, kind } = profile;
       const name = table.columns[index] ?? profile.name;
       const column = { index, name, kind, profile, readers: readers.get(name) ?? [] };
-      const question = questionOf(column, open?.get(name) ?? new Set(), { object, typeOpen });
+      const question = questionOf(
+        column,
+        open?.get(name) ?? new Set(),
+        { object, typeOpen },
+        input.hints,
+      );
       return { ...column, question };
     });
     return { source: table, profiles, object, typeOpen, columns };
@@ -356,7 +386,7 @@ function viewsOf(input: Pick<MapRequestInput, 'tables' | 'plan' | 'open'>): View
  * the plan has not answered since, and what the rules themselves made a new field of.
  */
 export function askableColumns(
-  input: Pick<MapRequestInput, 'tables' | 'plan' | 'open'>,
+  input: Pick<MapRequestInput, 'tables' | 'plan' | 'open' | 'hints'>,
 ): Map<string, string[]> {
   const askable = new Map<string, string[]>();
   for (const { source, columns } of viewsOf(input)) {

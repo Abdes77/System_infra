@@ -658,6 +658,45 @@ describe('goOn made up by a caller', () => {
     }
   });
 
+  it('attack 4: a currency, zone or country a person gave a new field is not replaced', async () => {
+    const cells = {
+      Vint: ['12.50 $', '13.75 $', '1.25 $'],
+      Wump: ['2024-03-14 10:00', '2024-04-15 11:30', '2024-05-16 12:45'],
+      Mork: ['070-123 45 67', '070-123 45 68', '070-123 45 69'],
+    };
+    const hints = { ...HINTS, defaultCurrency: 'USD' };
+    const file = [mapTable('T', cells)];
+    const zoned = { kind: 'dateTime', format: 'yyyy-MM-dd HH:mm' } as const;
+    const price = (code: string): PlanField['transform'] => ({
+      kind: 'money',
+      decimal: '.',
+      currency: { fixed: code },
+    });
+    const pairs: [string, TargetField['type'], PlanField['transform'], PlanField['transform']][] = [
+      ['Vint', 'money', price('USD'), price('CAD')],
+      ['Wump', 'dateTime', { ...zoned, zone: HINTS.zone }, { ...zoned, zone: 'Asia/Tokyo' }],
+      [
+        'Mork',
+        'phone',
+        { kind: 'phone', defaultCountry: 'SE' },
+        { kind: 'phone', defaultCountry: 'NO' },
+      ],
+    ];
+    for (const [column, type, rules, person] of pairs) {
+      const askedWith = async (transform: PlanField['transform']) => {
+        const goOn = { plan: planOf(object('T', [makes(column, type, transform)])) };
+        say = () => answer(about('T', [into(column, 'alpha')]));
+        const result = await propose({ tables: file, goOn, hints });
+        const asked = tablesSent(first(sent.splice(0))).flatMap(({ ask }) => ask);
+        return [asked.some(({ name }) => name === column), fieldsOf(result)[0]?.to];
+      };
+      // The kinds are the profile's, so what the rules wrote is still the model's to place.
+      expect(await askedWith(rules)).toEqual([true, { fieldKey: 'alpha' }]);
+      const kept = makes(column, type, person).to;
+      expect(await askedWith(person)).toEqual([false, kept]);
+    }
+  });
+
   it('attack 4: the list ends, and holds table names and numbers alone', async () => {
     const CELL = 'cell 0 1';
     say = () => ({ nonsense: true });
@@ -1021,6 +1060,48 @@ describe('wrong without a word', () => {
     });
   });
 
+  it('attack 8: a header names its currency in small letters, joined or as kronor too', async () => {
+    const price = (header: string, currency: string | null) =>
+      answered({ [header]: ['12.50', '13.75', '1.25'] }, [
+        into(header, 'price', { transform: 'money', decimal: '.', currency }),
+      ]);
+    for (const header of ['zorg_eur', 'eur_zorg', 'zorg (eur)', 'zorgEUR']) {
+      expect(codes(await price(header, 'USD'))).toEqual(['bad_currency']);
+      expect(codes(await price(header, null))).toEqual(['missing_part']);
+      expect(fieldsOf(await price(header, 'EUR'))).toHaveLength(1);
+    }
+    for (const header of ['Zorg (kr)', 'zorg_kr', 'KR zorg']) {
+      expect(codes(await price(header, 'USD'))).toEqual(['bad_currency']);
+      expect(fieldsOf(await price(header, 'NOK'))).toHaveLength(1);
+      expect(fieldsOf(await price(header, null))[0]?.transform).toMatchObject({
+        currency: { fixed: 'SEK' },
+      });
+    }
+    // A word of three small letters is no code: `all` and `try` are currencies too.
+    expect(fieldsOf(await price('zorg all try', 'USD'))).toHaveLength(1);
+  });
+
+  it('attack 8: a column of currencies that the header denies is not that of the amounts', async () => {
+    const price = (header: string, money: string[], over: Partial<Item>) =>
+      answered({ [header]: ['12.50', '13.75', '1.25'], Currency: money }, [
+        into(header, 'price', { transform: 'money', decimal: '.', ...over }),
+      ]);
+    // The model names the column, or nothing and the column is found by its header.
+    for (const over of [{ currencyColumn: 'Currency' }, {}]) {
+      const other = await price('Zorg (SEK)', ['USD', 'SEK', 'USD'], over);
+      expect(codes(other)).toEqual(['bad_currency']);
+      expect(fieldsOf(other)).toEqual([]);
+      for (const [header, money] of [
+        ['Zorg (SEK)', ['SEK', 'SEK', 'sek']],
+        ['Zorg', ['USD', 'SEK', 'USD']],
+      ] as const) {
+        expect(fieldsOf(await price(header, [...money], over))[0]?.transform).toMatchObject({
+          currency: { column: 'Currency' },
+        });
+      }
+    }
+  });
+
   it('attack 8: C# becomes C only when the model pairs them, never by its form', async () => {
     const cells = { Zorg: ['C', 'C#', 'Go', 'c'] };
     const level = into('Zorg', 'level', { transform: 'choice' });
@@ -1037,6 +1118,24 @@ describe('wrong without a word', () => {
     const cells = { Zorg: ['2024-03-04', '2024-05-06'], Blip: ['north', 'south'] };
     const item = into(['Zorg', 'Blip'], 'due', { transform: 'date', format: 'yyyy-MM-dd' });
     expect(codes(await answered(cells, [item]))).toEqual(['bad_format']);
+  });
+
+  it('attack 8: joined columns whose day and month could be swapped stay a question', async () => {
+    const joined = async (cells: Cells, format: string, join: string) =>
+      answered(cells, [into(Object.keys(cells), 'due', { transform: 'date', format, join })]);
+    const time = { Blip: ['10:00', '11:30'] };
+    const open = { Zorg: ['03/04/2024', '05/06/2024'], ...time };
+    const told = { Zorg: ['03/04/2024', '25/06/2024'], ...time };
+    for (const format of ['MM/dd/yyyy HH:mm', 'dd/MM/yyyy HH:mm']) {
+      expect(codes(await joined(open, format, ' '))).toEqual(['order_unproven']);
+    }
+    expect(codes(await joined(told, 'MM/dd/yyyy HH:mm', ' '))).toEqual(['bad_format']);
+    expect(fieldsOf(await joined(told, 'dd/MM/yyyy HH:mm', ' '))).toHaveLength(1);
+    // A day, a month and a year in columns of their own: one day past the 12th tells.
+    const parts = (day: string) => ({ Zq1: ['3', day], Zq2: ['4', '6'], Zq3: ['2024', '2024'] });
+    expect(codes(await joined(parts('5'), 'M/d/yyyy', '/'))).toEqual(['order_unproven']);
+    expect(codes(await joined(parts('25'), 'M/d/yyyy', '/'))).toEqual(['bad_format']);
+    expect(fieldsOf(await joined(parts('25'), 'd/M/yyyy', '/'))).toHaveLength(1);
   });
 
   it('attack 8: every column of an answer that is allowed and wrong is named in taken', async () => {

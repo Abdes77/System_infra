@@ -494,6 +494,7 @@ async function run(call: Call): Promise<Outcome> {
     dictionary,
     samples,
     allowNewFields: hints?.allowNewFields === true,
+    ...(hints !== undefined && { hints }),
     ...(toAsk !== undefined && { toAsk }),
   });
   call.asking = [...request.asked.map(({ source }) => source), ...request.next.map((n) => n.table)];

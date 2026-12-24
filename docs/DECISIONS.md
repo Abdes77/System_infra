@@ -6534,3 +6534,6 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPAS07: labels of fields and options are cut to 200 characters in the request, those of types to 1,000: one endless label pushed every field of its type out of the block.
 - TIMPAS07: a new field takes no key that the plan fills under a field the caller cannot see; the next free number is used.
 - TIMPAS07: an answer of the provider with a status of success that nobody could read is counted at the estimate of its request; before, it was free.
+- TIMPAS07: (review) joined columns whose day and month could be swapped are `order_unproven` too, which replaces the second half of the first line above: a `Date` beside a `Time` holds day and month in one cell, and nothing compared the headers of a day, a month and a year. One day past the 12th proves the order.
+- TIMPAS07: (review) a column of currencies is refused when one of its codes is not the currency the amount's header names (`Amount (SEK)` beside `Currency` with `USD`); a header names one in small letters when they are set apart (`price_eur`, `(eur)`), joined to a word (`priceEUR`) or as `kr` as well.
+- TIMPAS07: (review) the hints go to the request and the merge, so that a new field whose currency, zone or country is not the hint's counts as a person's. Without the hint it still counts as the rules' own.

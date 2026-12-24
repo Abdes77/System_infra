@@ -153,7 +153,7 @@ export type DropCode =
   | 'wrong_transform'
   /** A pattern, sign, separator or joiner that is not allowed or that the cells rule out. */
   | 'bad_format'
-  /** No currency, or one that the cells contradict. */
+  /** No currency, or one that the cells or the header contradict. */
   | 'bad_currency'
   /** Neither the answer nor the profile nor the hints say what the transform needs. */
   | 'missing_part'
@@ -620,14 +620,18 @@ function canMean(mark: string, code: string): boolean {
   return applyPlan(object, ['amount'], [`1 ${mark}`]).values.amount !== undefined;
 }
 
+/** A code in capitals, `Price EUR` or `priceEUR`; in small letters only set apart: `price_eur`, `(eur)`. */
+const HEADER_CODE = /(?<![\p{Lu}\p{N}])[A-Z]{3}(?![\p{L}\p{N}])|(?<=^|[_([])[a-z]{3}(?=$|[_)\]])/gu;
+const HEADER_SIGN = /\p{Sc}|(?<![\p{L}\p{N}])kr(?![\p{L}\p{N}])/giu;
+
 /** Whether the header names a currency, by its code or sign, and not this one: `Price (EUR)`. */
 function headerDenies(header: string, code: string): boolean {
   if (header.length > MAX_LABEL) return false;
-  const codes =
-    header.match(/(?<![\p{L}\p{N}])[A-Z]{3}(?![\p{L}\p{N}])/gu)?.filter(isCurrency) ?? [];
+  const words = header.match(HEADER_CODE) ?? [];
+  const codes = words.map((word) => word.toUpperCase()).filter(isCurrency);
   if (codes.length > 0) return !codes.includes(code);
-  const signs = header.match(/\p{Sc}/gu) ?? [];
-  return signs.length > 0 && !signs.some((sign) => canMean(sign, code));
+  const signs = header.match(HEADER_SIGN) ?? [];
+  return signs.length > 0 && !signs.some((sign) => canMean(sign.toLowerCase(), code));
 }
 
 /** Where the currency of the amounts comes from: the answer, the cells or the caller's default. */
@@ -639,10 +643,12 @@ function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
     const codes = codesOf(one);
     return one !== column && codes.length > 0 && codes.every(isCurrency);
   };
+  // Beside `Amount (SEK)` a column of `USD` says the currency of another amount.
+  const isDenied = (one: Column) => codesOf(one).some((code) => headerDenies(column.name, code));
   if (item.currencyColumn !== null) {
     const named = source.columns.get(item.currencyColumn);
     if (named === undefined) return 'unknown_column';
-    return isCoded(named) ? { column: named.name } : 'bad_currency';
+    return isCoded(named) && !isDenied(named) ? { column: named.name } : 'bad_currency';
   }
   // A column that says the currency of each row outdoes one currency for all, as for the rules.
   const named = [...source.columns.values()].filter(({ name }) => words.says(name, CURRENCY));
@@ -656,7 +662,9 @@ function currencyOf(context: Context): OfKind<'money'>['currency'] | DropCode {
     if (headerDenies(column.name, item.currency)) return 'bad_currency';
     return { fixed: item.currency };
   }
-  if (only !== undefined && coded.length === 1) return { column: only.name };
+  if (only !== undefined && coded.length === 1) {
+    return isDenied(only) ? 'bad_currency' : { column: only.name };
+  }
   if (mark !== undefined && isCurrency(mark)) return { fixed: mark };
   const usual = hints.defaultCurrency;
   if (named.length > 0 || usual === undefined || !isCurrency(usual)) return 'missing_part';
@@ -785,8 +793,8 @@ function patternOf(context: Context): { format: string } | DropCode {
   if (!fits) return 'bad_format';
   const proof = provenOrder(context, fromOf(context), format);
   if (proof === 'contradicted') return 'bad_format';
-  // Of a day, a month and a year in columns of their own the headers say which is which.
-  return proof === 'open' && columns.length === 1 ? 'order_unproven' : { format };
+  // Joined columns are no exception: a `Date` beside a `Time` holds day and month in one cell.
+  return proof === 'open' ? 'order_unproven' : { format };
 }
 
 function dateTransform(context: Context, kind: 'date' | 'dateTime'): Made {
@@ -1171,10 +1179,11 @@ function rolesOf(
   plan: IntakePlan,
   open: readonly OpenItem[],
   tables: readonly MapTable[],
+  hints: ProposeHints,
 ): Map<string, Map<string, Role>> {
-  const askable = askableColumns({ tables, plan, open });
+  const askable = askableColumns({ tables, plan, open, hints });
   // Without an open item only the rules' own new fields are left to ask.
-  const rulesNew = askableColumns({ tables, plan, open: [] });
+  const rulesNew = askableColumns({ tables, plan, open: [], hints });
   const objects = firstBy(plan.objects, ({ source }) => source);
   const orders = new Set(
     open.flatMap((item) =>
@@ -1558,6 +1567,7 @@ export function mergeProposal(
     const byColumn = entryOf(asked, source, () => new Map<string, ReadonlySet<string>>());
     for (const column of columns) byColumn.set(column, values.get(column) ?? new Set());
   }
+  const hints = options.hints ?? {};
   const run: Run = {
     draft: new Draft(rulesPlan, tables, targets),
     sources,
@@ -1568,9 +1578,9 @@ export function mergeProposal(
       ]),
     ),
     asked,
-    roles: rolesOf(rulesPlan, open, tables),
+    roles: rolesOf(rulesPlan, open, tables, hints),
     words: new Words(options.dictionary),
-    hints: options.hints ?? {},
+    hints,
     taken: [],
     dropped: [],
     answered: new Map(),
