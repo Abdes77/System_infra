@@ -2,8 +2,8 @@
 // numbers, mail addresses and names that are not ours. Linear in the length of the piece.
 import type { CheckContext, PostIssue, PostIssueCode } from '../doc.ts';
 import { addressesIn, type Found, type FoundAddress, mentionsIn } from '../finders.ts';
-import { normalText } from '../text.ts';
-import { knownAddresses, withScheme } from './hosts.ts';
+import { composed, normalText } from '../text.ts';
+import { knownAddresses, leadsOn, withScheme } from './hosts.ts';
 import { hiddenSigns, mailsIn, phonesIn } from './signs.ts';
 
 export interface Hit extends Found {
@@ -49,7 +49,8 @@ const DOT_BEHIND = /[\u3002\uFF0E\uFF61][A-Za-z0-9]/y;
 
 /**
  * What begins with `http(s)://` and rule 1 does not read, or not to its end, though a network may still
- * make a link of it: user info, a host in other letters or of an unknown last label, a full-width dot.
+ * make a link of it: user info, a host in other letters or of an unknown last label, a full-width dot,
+ * a host that goes on where rule 1 ends it.
  */
 function unreadAddresses(text: string, read: readonly FoundAddress[]): Found[] {
   const starts = [...text.matchAll(SCHEME)];
@@ -58,17 +59,20 @@ function unreadAddresses(text: string, read: readonly FoundAddress[]): Found[] {
   for (const [i, { index: from, 0: scheme }] of starts.entries()) {
     while (k < read.length && (read[k] as Found).to <= from) k += 1;
     const around = read[k];
-    if (around !== undefined && around.from <= from) {
-      DOT_BEHIND.lastIndex = around.to;
-      // An address in the path of another is a part of that one.
-      if (around.from < from || !DOT_BEHIND.test(text)) continue;
-    }
+    // An address in the path of another is a part of that one.
+    if (around !== undefined && around.from < from) continue;
     const part = text.slice(from, starts[i + 1]?.index);
     RUN.lastIndex = 0;
     RUN.test(part);
     let length = RUN.lastIndex;
     while (length > scheme.length && !LETTER_OR_DIGIT.test(part[length - 1] as string)) length -= 1;
-    if (length > scheme.length) found.push({ from, to: from + length });
+    if (length <= scheme.length) continue;
+    if (around?.from === from) {
+      DOT_BEHIND.lastIndex = around.to;
+      const address = text.slice(from, around.to);
+      if (!DOT_BEHIND.test(text) && !leadsOn(part.slice(0, length), address)) continue;
+    }
+    found.push({ from, to: from + length });
   }
   return found;
 }
@@ -81,14 +85,23 @@ const nameKey = (name: string): string =>
     .trim()
     .replace(/^[@＠]/, '')
     .toLowerCase();
-const mailKey = (mail: string): string => mail.trim().normalize('NFC').toLowerCase();
+const mailKey = (mail: string): string => composed(mail.trim()).toLowerCase();
 
 const BESIDE_MAIL = /[^\p{L}\p{M}\p{N}._%+-]/u;
+const BESIDE_MAIL_OR_AT = /[^\p{L}\p{M}\p{N}._%+@-]/gu;
 /** A mail address as found, without the signs that only stand before it (`»info@…`, `Mail/info@…`). */
 function bareMail(found: string): string {
   const at = found.indexOf('@');
   const name = (found.slice(0, at).split(BESIDE_MAIL).at(-1) as string).replace(/^[.-]+/, '');
   return name + found.slice(at);
+}
+
+/** Mail addresses, also those that only a sign between them joins (`a@b.se/c@d.se`). */
+function allMailsIn(text: string): Found[] {
+  const found = mailsIn(text);
+  const apart = text.replace(BESIDE_MAIL_OR_AT, (sign) => ' '.repeat(sign.length));
+  const ends = new Set(found.map(({ to }) => to));
+  return [...found, ...mailsIn(apart).filter(({ to }) => !ends.has(to))];
 }
 
 /** Reads words against what is ours and, for a person, what he put in himself. */
@@ -125,8 +138,12 @@ export function wordsReader(ctx: CheckContext, byAi: boolean): WordsReader {
       for (const one of numbers) {
         if (!phones.has(phoneKey(of(one)))) add('contact_not_ours', one);
       }
-      for (const one of mailsIn(piece)) {
-        if (!mails.has(mailKey(bareMail(of(one))))) add('contact_not_ours', one);
+      for (const one of allMailsIn(piece)) {
+        const mail = of(one);
+        // As it stands first: the name of our own may hold such a sign (`o'neil@…`).
+        if (!mails.has(mailKey(mail)) && !mails.has(mailKey(bareMail(mail)))) {
+          add('contact_not_ours', one);
+        }
       }
       for (const one of mentionsIn(piece)) {
         if (!names.has(nameKey(of(one)))) add('mention_not_allowed', one);

@@ -615,6 +615,23 @@ const CASES: Case[] = [
   ],
   [
     'contact_not_ours',
+    'mail addresses that only a sign joins',
+    says('info@ours.example.com/a@b.se|c@d.se'),
+    [
+      issue('facebook', 'contact_not_ours', inText(22, 28)),
+      issue('facebook', 'contact_not_ours', inText(29, 35)),
+    ],
+    says('info@ours.example.com/Info@ours.example.com'),
+  ],
+  [
+    'contact_not_ours',
+    'a mail address with an apostrophe',
+    says('Mail o\u2019neil@b.se', { ctx: { byPerson: ["o'neil@b.se"] } }),
+    [issue('facebook', 'contact_not_ours', inText(5, 16))],
+    says("Mail O'Neil@b.se", { ctx: { byPerson: ["o'neil@b.se"] } }),
+  ],
+  [
+    'contact_not_ours',
     'what a person put in, not in an automatic post',
     says('070-123 45 67 a@b.se', { ctx: { byPerson: ['+46701234567', 'A@b.se'], ...AUTOMATIC } }),
     [
@@ -1025,6 +1042,11 @@ describe('hosts are compared as hosts', () => {
     ['https://1.2.3.4/a', 0],
     ['https://my_sub.evil.com', 0],
     ['https://evil\u200b.com', 0],
+    // Our own host, which goes on where rule 1 ends it.
+    ['https://ours.example.com-.evil.com/a', 0],
+    ['https://ours.example.com\u0436.evil.com/a', 0],
+    ['https://ours.example.com%2eevil.com/a', 0],
+    ['https://ours.example.com\uff0e\u043f\u0440\u0438\u043c\u0435\u0440.com', 0],
   ])('in a text by AI: %s', (address) => {
     const found = check(says(`See ${address}!`, byAi)).filter((i) => i.code === 'link_foreign');
     expect(found).toContainEqual(issue('facebook', 'link_foreign', inText(4, 4 + address.length)));
@@ -1032,6 +1054,17 @@ describe('hosts are compared as hosts', () => {
     expect(own).toContainEqual(
       issue('facebook', 'link_foreign', inText(4, 4 + address.length), WARNING),
     );
+  });
+
+  it.each([
+    `${OURS}.`,
+    'https://ours.example.com, and more.',
+    'https://ours.example.com,and more',
+    'https://ours.example.com\u2013more',
+    'https://ours.example.com\uff0ewww.ours.example.com',
+    'https://ours.example.com-.ours.example.com',
+  ])('what follows our own address makes it no other: %s', (text) => {
+    expect(check(says(text, byAi))).toEqual([]);
   });
 
   it('an address in the path of ours is a part of ours, and a scheme alone is none', () => {
@@ -1299,6 +1332,23 @@ describe('the time grows with the length', () => {
       expect(run(unit, 80_000)).toBeLessThanOrEqual(40 * Math.max(run(unit, 8_000), 1));
     },
   );
+
+  it('a mail address with a long run of marks', () => {
+    // `normalize` takes time with the square of such a run.
+    const of = (signs: number) => `a${'\u0301\u0323'.repeat(signs / 2)}@b.se `;
+    const time = (signs: number) => {
+      const doc = docOf({ facebook: channel({ text: of(signs) }) });
+      let least = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 3; i += 1) {
+        const start = performance.now();
+        const issues = checkPost(doc, ctx);
+        least = Math.min(least, performance.now() - start);
+        expect(issues.some(({ code }) => code === 'contact_not_ours')).toBe(true);
+      }
+      return least;
+    };
+    expect(time(80_000)).toBeLessThanOrEqual(40 * Math.max(time(8_000), 1));
+  });
 
   it('a text of a file on fifty channels is read once', () => {
     const files = Array.from({ length: 20 }, (_, i) => `f${i}`);

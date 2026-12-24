@@ -30,6 +30,18 @@ export function hostOf(address: string): string | null {
   return url === null ? null : hostIn(url);
 }
 
+/**
+ * Whether a browser reads `whole`, which begins with `address`, as an address below another host:
+ * `https://ours.example-.evil.test`, `https://ours.example%2eevil.test`. A host with any other sign in it,
+ * as a comma that only follows the address, is none that can be reached.
+ */
+export function leadsOn(whole: string, address: string): boolean {
+  const host = hostOf(whole);
+  const own = hostOf(address);
+  if (host === null || own === null || !/^[a-z0-9_.-]+$/.test(host)) return false;
+  return host.split('.').length > own.split('.').length;
+}
+
 /** Whether `value` is an absolute https address and nothing else. */
 export function isHttps(value: string): boolean {
   return HTTPS.test(value) && hiddenSigns(value).length === 0 && hostOf(value) !== null;

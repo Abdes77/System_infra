@@ -24,7 +24,7 @@ const MANY_MARKS = /\p{M}{256}/u;
  * The text in NFC. A run of marks longer than any language writes is normalized in pieces: the time of
  * `normalize` grows with the square of such a run.
  */
-function composed(text: string): string {
+export function composed(text: string): string {
   if (!MANY_MARKS.test(text)) return text.normalize('NFC');
   return text.replace(/\P{M}*\p{M}{0,256}/gu, (part) => part.normalize('NFC'));
 }
