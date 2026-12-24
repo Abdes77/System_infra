@@ -52,6 +52,7 @@ const expected = {
     'inbox-widget-client',
     'site',
     'ads-wire-microsoft',
+    'ads-wire-google',
   ],
 };
 

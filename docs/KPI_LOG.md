@@ -2576,3 +2576,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADBS14b | KAD14-plain | 0 plain e-mail or phone in 560 built requests | target met |
 | 2026-12-22 | TADBS14b | K6 | navigation p95 66.9 ms; shell 319.71 kB gzip | target met; visited p95 66.9 ms, hovered p95 36.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADB | K6 | navigation p95 64.3 ms; shell 319.71 kB gzip | target met; visited p95 64.3 ms, hovered p95 38.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TADGS16a | K6 | navigation p95 85.5 ms; shell 319.71 kB gzip | target met; visited p95 85.5 ms, hovered p95 44.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TADGS16a | KAD14 | 33 of 33 operations with build, answer and error fixture; 0 plain e-mail or phone in built requests | target met; pnpm test packages/ads-wire-google |
+| 2026-12-22 | TADG closing | K6 | navigation p95 81.1 ms; shell 319.71 kB gzip | target met; visited p95 81.1 ms, hovered p95 44.2 ms; browser test e2e/perf/navigation.spec.ts |
