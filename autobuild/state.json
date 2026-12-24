@@ -1,17 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:22:01Z",
   "runner": "01Mqro997mc7tJd4r6xqAbYz",
   "lean": true,
   "current": {
     "id": "T15DS09",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "add2dcb3b90dedb25b5de6ba401eeeaa782f4c46",
     "issued": false,
-    "issued_at": "2026-12-24T04:31:11Z",
-    "idle": 0
+    "issued_at": "2026-12-24T06:35:31Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T15DS01": {
@@ -121,7 +122,6 @@
   ],
   "watchdog": "trig_01SdUxzy7vvn5kryT7LMJdTp",
   "runner_started_at": "2026-12-23T07:22:03Z",
-  "reason": "reviewer rules into the briefs",
   "last_failure": {
     "id": "T15DS09",
     "phase": "build",
