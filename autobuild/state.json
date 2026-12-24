@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-18T10:19:56Z",
   "runner": "01LiNex3ADxEFTwcEbVKWKhW",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TVSP2S06",
+    "phase": "build",
+    "attempt": 1,
+    "base": "847ee9d6a58c85a1b30cfed33c708b9a7542ac3e",
+    "issued": true,
+    "issued_at": "2026-12-23T04:16:52Z"
+  },
   "steps": {
     "TVSP2S01": {
       "status": "done",
@@ -48,7 +55,7 @@
     },
     "TVSP2S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TVSP2S07": {
       "status": "todo",
@@ -109,7 +116,8 @@
     "TVSP2S08",
     "TVSP2S09"
   ],
-  "watchdog": "trig_01Sr8HEoitqBbWtJLchZeono",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T10:20:00Z",
-  "taken_over_at": "2026-12-22T19:04:46Z"
+  "taken_over_at": "2026-12-22T19:04:46Z",
+  "reason": "TVSP2 is chain A's since 23 December 2026 (board claim, branch claude/final-build-tvsp2-b-a, pull request 196, held by order 323); this branch is superseded, do not resume it"
 }
