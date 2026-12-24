@@ -39,7 +39,7 @@ A track is continued on a copy of its branch by its own session's rules: `node a
 
 "see log": the run is archived (its track is finished or closing).
 
-Ready, finished tracks that only chain A lands, after 29 December 16:00 UTC (order 278): 185 (T13B), 180 (T11F), 192 (TS7B), 196 (TVSP2), 187 (TAB1, see below), and 199 (TS9B with T20B) if it is not in main by then. In main since the morning: 182, 186, 188, 193.
+Ready, finished tracks that only chain A lands, after 29 December 16:00 UTC (order 278): 185 (T13B), 180 (T11F), 192 (TS7B), 196 (TVSP2), 187 (TAB1, see below). In main since the morning: 182, 186, 188, 193, 199 (TS9B, T20B): TS9C can go on.
 
 Waiting for something: TS7C (TS6B), TEVL2 (TINB4), TS9C (TS9B), TS6E (TS6B, TS6D), TS10S (TS10B). TINB4's three screens wait for TUI17 and TUI01.
 
