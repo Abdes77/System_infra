@@ -26,6 +26,7 @@ import { restoreExcludedUsersProviders } from './replay.ts';
 export const ACCESS_LISTS = [
   'membersRemoved',
   'membersNotRestored',
+  'membersGone',
   'membersRestored',
   'rolesLowered',
   'rolesRaised',
@@ -79,6 +80,7 @@ export function accessLists(plan: TenantAccessPlan, sessionsEnded: string[] = []
   return {
     membersRemoved: sorted(plan.remove.map((m) => m.userId)),
     membersNotRestored: sorted(plan.notRestored),
+    membersGone: sorted(plan.gone),
     membersRestored: sorted(plan.add.map((m) => m.userId)),
     rolesLowered: sorted(plan.setRole.filter(lowered).map((c) => c.userId)),
     rolesRaised: sorted(plan.setRole.filter((c) => !lowered(c)).map((c) => c.userId)),
@@ -117,6 +119,7 @@ function planJson(plan: TenantAccessPlan): JsonObject {
     })),
     invitations: plan.invitations,
     notRestored: plan.notRestored,
+    gone: plan.gone,
     keptLive: plan.keptLive,
     sessionUsers: plan.sessionUsers,
     ownerAfter: plan.ownerAfter,
@@ -154,6 +157,7 @@ function savedPlan(value: Json | undefined): TenantAccessPlan | null {
     add,
     invitations: ids(p.invitations),
     notRestored: ids(p.notRestored),
+    gone: ids(p.gone),
     keptLive: ids(p.keptLive),
     sessionUsers: ids(p.sessionUsers),
     ownerAfter: p.ownerAfter === true,

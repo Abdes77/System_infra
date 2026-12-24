@@ -14,8 +14,8 @@
 //   aside (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
 // - `access.tenantRolesChanged`: user ids whose rows of `user_roles`, `user_group_members` or
 //   `user_org_units` differ; and the lists of the sign-in plan (access.ts, TRST1S07):
-//   `membersRemoved`, `membersNotRestored`, `membersRestored`, `rolesLowered`, `rolesRaised`,
-//   `rolesKeptLive`, `invitationsRemoved` (ids) and `sessionsEnded`, nothing written;
+//   `membersRemoved`, `membersNotRestored` (`membersGone`: those no option gives back),
+//   `membersRestored`, `rolesLowered`, `rolesRaised`, `rolesKeptLive`, `invitationsRemoved` (ids) and `sessionsEnded`, nothing written;
 // - `objects`: `stat` of every restored, not deleted `file_objects` row of the snapshot (`missing`,
 //   up to 1,000 `missingIds`), and the live rows not in the snapshot (`newerKept`, up to 1,000
 //   `newerIds`); `checked: false` when no object store is configured. Nothing is written to or

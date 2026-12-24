@@ -338,7 +338,7 @@ Counts and ids only, never a value of a record (decision 006):
 `tables: { <name>: { kind, live, snapshot, removed, added, kept, absentAtPoint? } }` (rows by
 primary key: only live, only in the snapshot, in both), `records: { <type id>: { live, snapshot,
 removed, added } }`, `keepLive: { <name>: live }`, `outbox: { setAside, byTopic, ids }`,
-`access: { membersRemoved, membersNotRestored, rolesLowered, rolesKeptLive, invitationsRemoved,
+`access: { membersRemoved, membersNotRestored, membersGone, rolesLowered, rolesKeptLive, invitationsRemoved,
 sessionsEnded, tenantRolesChanged }` (user ids), `objects: { missing, missingIds, newerKept,
 newerIds }`, `schema: { migrationsSince, onlineStepsSince }`, `swap: { ms, tables }`, `undoAt`
 (the second before the swap: a second run to that moment undoes this one, while the host's window

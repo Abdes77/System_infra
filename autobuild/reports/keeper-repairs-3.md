@@ -119,7 +119,10 @@ test they can run. Their branches were not touched.
 - **The 500** (KR3-23): now 429 `TENANT_BUSY`, only when the save was still waiting for the lock,
   and only in the client, portal and key APIs.
 
-### The merge of main (60cd040ec)
+- **Order 452** (KR3-25): the preview never showed a name or an e-mail address, only user ids. New
+  list `access.membersGone`: those of `membersNotRestored` that no option gives back.
+
+### The merges of main (60cd040ec, then 72a6fb265)
 
 - In conflict: `autobuild/FINDINGS.md` and `docs/DECISIONS.md`, both sides kept whole; the entry of
   repairs 1 that called need A12-54-3 open now points to the repair. Compared with main afterwards

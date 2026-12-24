@@ -381,6 +381,8 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
   const expected = (): JsonObject => ({
     membersRemoved: [castA.n],
     membersNotRestored: sort([castA.rm, castA.d, castA.e]),
+    // Not RM, who only left; ids only, as everywhere in the report.
+    membersGone: sort([castA.d, castA.e]),
     membersRestored: [],
     rolesLowered: [castA.l],
     rolesRaised: [],
@@ -398,6 +400,7 @@ describe('A: a dry run, then a real run without restoreRemovedAccess', () => {
       expect([dry.state, dry.errorCode]).toEqual(['done', null]);
       dryLists = lists(dry);
       expect(dryLists).toEqual(expected());
+      expect(JSON.stringify(dry.report)).not.toContain('@');
       expect(await authState(a.tenantId, [x, a.ownerId])).toEqual(aBefore);
     },
     RUN_CASE_MS,
@@ -548,6 +551,7 @@ describe('C: a real run with restoreRemovedAccess', () => {
     expect(lists(run)).toEqual({
       membersRemoved: [castC.n],
       membersNotRestored: sort([castC.d, castC.e]),
+      membersGone: sort([castC.d, castC.e]),
       membersRestored: [castC.rm],
       rolesLowered: [castC.l],
       rolesRaised: [castC.k],

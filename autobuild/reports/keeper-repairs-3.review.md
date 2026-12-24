@@ -580,3 +580,71 @@ The diff `b5e778565..d6bc1a7d8` whole, code and tests; KR3-21 to KR3-23. Every f
 of the mark and every place that maps `TenantBusyError`. For the merge: the three-way comparison
 of file lists and of the five documents by a script of my own, main's migrations, and a search of
 every file main added or changed for writers of tenant rows.
+
+## Closing 4: 5a7ad163c..3873a944a (the answers to Closing 3)
+
+Read: the whole diff, both commits. Run, one vitest process at a time: `record-version.test.ts` at
+the head (16 passed); the same with plant M2 again; the same with
+`autobuild/wip/restore-chosen-id.test.patch` applied, then the file put back.
+
+### Part 1
+
+Verdict: **approved as a batch that leaves M1 open and says so.** M1 is not repaired. It is named
+in KR3-24, in `autobuild/FINDINGS.md` (OPEN, for the keeper) and in the report, and kept as a red
+test. No new must.
+
+- The red test is real. Applied to the head it gives what its output file says: 1 failed, 16
+  passed; the stale save "resolved instead of rejecting". It applies cleanly. It expects a repair
+  by versions; a repair that refuses the id (below) would need another last step.
+- Nothing is worse than main because M1 stays. On main the record made again begins at 1 too, and
+  there every other record also meets its old versions. Here only a row made again under a chosen
+  id does. The raise, the empty rows and the next swap do not depend on that row's number.
+- KR3-21: the false sentence is corrected. KR3-23, `procedure-errors.ts:30-33`, the finding and
+  the report now say "that change" and name the ways that still answer 500 (S1, S2: wording only,
+  as asked).
+
+**Should** (wording of KR3-24; the keeper decides on it)
+
+- S5, a way without a migration exists; KR3-24 reads as if none did. The swap can leave each
+  record it would take away as a deleted, emptied row at the table's new version, as KR3-21 does
+  for settings. The contract already refuses that id: records.md §6.8, "an id already used ... by
+  a deleted row too, `id_taken`" (`packages/records/src/store/write.ts:264-265` reads without
+  `deleted_at`). No kept table, no lookup, no change of "version 1". Its price: one row stays per
+  record made after the point, of a type the restored configuration may not have; counts and
+  quotas see it; it does not help the schedules. I did not try it. The kept table is the cleaner
+  way; the ruling should name this one as not chosen, with the price.
+  The other ways I looked for do not hold: the audit log has no index by object or action (a scan
+  at each create with an id; the offline app always sends one); `change_log` is cut by age and has
+  no index by record; `command_log` is swept; `storage_state` is closed to the app roles (checked
+  in the catalog).
+- S6, "answered from `command_log`, which is kept" is true for 14 days only. The restore keeps the
+  table, but the sweep deletes commands older than `COMMAND_LOG_DAYS`
+  (`packages/db/src/command-log.ts:21`, `:161-170`; run by `packages/server/src/jobs/record-jobs.ts:41`).
+  After that a repeat of the same command is a new create under the same id.
+
+**Note**
+
+- 9: "a create is version 1" stands in records.md §6.8 ("The row gets `version` 1") and in the
+  table of §6.12; KR3-24 names only §6.12.
+- 10: the other claims of KR3-24 are right: both creates take the caller's id; `record_versions`
+  is restored; a deleted schedule made again under its id begins at 1 (read).
+- 11: KR3-23 names the staff app, SCIM, SSO and the OAuth callback. The plain routes of the client
+  app and of the portal app (`onError` of `packages/server/src/app.ts:241`, `portal/app.ts`) are the
+  same.
+
+### Part 2
+
+Verdict: **approved.** S3 and S4 are done.
+
+- S3: the stale hand-over is now the first stale write on A after its restore
+  (`record-version.test.ts:413-414`). With plant M2 (no raise of the record tables) the case now
+  fails there: "expected 4 to be 'conflict'". The control and the lock case use the same helper.
+- S4: the old patch and its output are deleted. It held three cases (the control, after a
+  restore, after the undo) and the check for leftovers. All four are in the suite; the undo case
+  there asks more.
+
+| # | Fault | Caught by |
+|---|---|---|
+| M2 again | the swap does not raise the record tables | seven cases, the first at the hand-over (`:414`) |
+
+Not checked: `pnpm verify`; the way of S5 by a run; the schedule side of M1 by a run.
