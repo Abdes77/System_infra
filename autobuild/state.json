@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:45:09Z",
   "runner": "01Mqro96R6a23LRMS9X7hfej",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15US04c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "a2de549b5c24b6ca5ad7042478c11b983614d71a",
+    "issued": false,
+    "issued_at": "2026-12-24T00:39:41Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15US01": {
       "status": "done",
@@ -104,7 +113,7 @@
     },
     "T15US04c": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     }
   },
   "known": [
@@ -129,6 +138,5 @@
     "T15US16"
   ],
   "watchdog": "trig_01FBcqCoCdZn1PcxesXBgfqG",
-  "runner_started_at": "2026-12-23T02:45:14Z",
-  "reason": "between steps"
+  "runner_started_at": "2026-12-23T02:45:14Z"
 }
