@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TWS9",
-  "branch": "claude/final-build-tws9",
+  "branch": "claude/final-build-tws9-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmBrqnrxWmiYARHWgR",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex29E9YYkSwm26X4Rtu",
   "requirements": {
     "Q45.901": "Platform 4530 payment_accounts: account id is the key, closed rows stay, at most one row a tenant that is not closed; reached through platform_api.payment_account_* only",
     "Q45.902": "payments.account.get, connect, disconnect with grant customize, connect with a fresh sign-in; the platform creates the account and stores its id before it asks for Stripe's pages; ready only when it may take payments and pay out; an account never moves to another tenant",

@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T04:38:33Z",
-  "runner": "016VpDmmBrqnrxWmiYARHWgR",
+  "runner": "01LiNex29E9YYkSwm26X4Rtu",
   "lean": true,
   "current": {
     "id": "TWS9S18",
@@ -219,7 +219,7 @@
     "TWS9S10",
     "TWS9S10b"
   ],
-  "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T04:38:35Z",
   "last_failure": {
     "id": "TWS9S18",
@@ -231,5 +231,6 @@
     "no_report": false,
     "at": "2026-12-24T07:49:29Z"
   },
-  "reason": "Account pause of 24 December 2026, about 08:30 UTC (chain A); resumes on 29 December after 16:00 UTC"
+  "reason": "Account pause of 24 December 2026, about 08:30 UTC (chain A); resumes on 29 December after 16:00 UTC",
+  "taken_over_at": "2026-12-24T21:38:28Z"
 }
