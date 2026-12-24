@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T23:26:25.143Z",
+   "beat": "2026-12-24T23:44:25.535Z",
    "slots": 12,
    "read": 483
   },
@@ -732,6 +732,14 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-24T23:34:59.657Z"
+  },
+  {
+   "pr": 219,
+   "what": "TADK: the advertising spend guard, package @erp/ads (pure arithmetic; nothing imports it yet)",
+   "branch": "claude/final-build-tadk-c",
+   "chain": "c",
+   "deploy": "nothing: no migration, no variable, no feature key; no app imports the package",
+   "at": "2026-12-24T23:44:25.535Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
