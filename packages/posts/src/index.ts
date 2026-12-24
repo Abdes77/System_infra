@@ -1,9 +1,7 @@
 // @erp/posts is pure: relative imports only, each naming its file with the `.ts` extension, no clock,
 // no chance, no process (test/pure.test.ts). Every public name is here, one clause per file, never as a
-// star export.
-//
-// Still to come, each with its step of track TPO9:
-//   S08   the entries ./stand-in and ./stand-in/contract
+// star export. The pretended networks are two entries of their own (`./stand-in`, `./stand-in/contract`):
+// they are never handed on here, so no page loads them.
 export { checkPost } from './check.ts';
 export {
   type AccountFacts,

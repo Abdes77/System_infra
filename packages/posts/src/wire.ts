@@ -85,6 +85,8 @@ export interface SendMedia {
   height: number;
   bytes: number;
   seconds: number | null;
+  /** Lower case, as `MediaFacts.codec`; missing or null: not known. */
+  codec?: string | null;
   alt: string;
   ai: boolean;
   /** A signed address for one hour, made for this call, where the rules say `by: 'address'`. In no log. */
