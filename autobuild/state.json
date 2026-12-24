@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-23T22:50:15Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "406b51fac19009429e06c1df51bff239f19d5c73"
   },
   "steps": {
     "T15DS01": {
