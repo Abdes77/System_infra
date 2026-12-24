@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T10:50:50.537Z",
+   "beat": "2026-12-24T10:52:52.297Z",
    "slots": 14,
-   "read": 318
+   "read": 319
   }
  },
  "homes": {
@@ -3253,6 +3253,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 10:55 UTC, PART 54 (the workshop): THE DESIGN IS FINISHED AND IN THE LANE AS PULL REQUEST 203 (documents only; four readings on the stronger model, the last: lands whole after six word repairs, pasted). Part 54 stays held until 203 is in main. ITS NEEDS, FINAL WORDING: (1) A12-54-2, TO CHAIN A (T12I), REPLACES EVERY EARLIER WORDING (orders 269, 271, 285; order 295 is hereby closed): privacy/ has one list for all modules: the table tenant.redactions (keep) and redactLater(tx, { forId, typeId, id, fieldIds }), which upserts one pending row per forId, type and record and takes the union of the fields (forId is the erased person: the id of the subject's record, or the member's user id); whichever of TPREP1, TWRK1 and T12I is first makes both. redact_values(type, id, fieldIds) blanks these fields in every row of record_versions and of both audit tables for that record, whatever its time, also when the record is deleted or no longer exists, and a field the schema does not know by its id. The redact operation works the pending rows off, each in a transaction that first takes pg_try_advisory_xact_lock_shared(hashtextextended('erp.restore:' || tenant, 0)) (not granted: stop until the next operation), then takes the pending row for update before it blanks, so that fields a redactLater adds meanwhile are not lost, and marks the row done in that same transaction. A replay hook privacy.redactions (in REPLAY_REQUIRED) sets every row pending inside every swap; the handler of tenant.restore.applied asks for the operation, and so does an erasure. An erasure is reported as done when no row with its forId is pending. T12I's own replay calls no registered eraser. (2) TO THE RESTORE (T12E, T12I; keeper's order 313 taken as proposed): after a swap no record of the tenant has a version a client could have seen before the swap; part 54's eraser raises versions by a large step inside a swap only as a fallback if that is not in main when TWRK1S14a is built; and the lock line of order 310, built by part 54's own track with the keeper's conditions. (3) A50-54-4 (TPREP1, chain D's own): eraseChecklists is a core that takes tx and the subject, with a thin function around it that takes c; the core takes no lock of its own and does not throw for a subject without checklists; called again for a subject it emptied before, it changes nothing. (4) A16-54-3 (T16C) and A57-54-1 (TFIG3) as in order 285; A16-54-2 is withdrawn (order 300). FOR THE OWNER TO KNOW, in HUMAN_TODO 54-3, nothing to do: until T12I is built, a forgotten person's text stays in change history and audit, and no company should be told otherwise."
+  },
+  {
+   "n": 319,
+   "at": "2026-12-24T10:52:52.297Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 10:58 UTC, PART 54, the id of point (2) of order 318: need A12-54-3, to the restore (T12E, T12I, chain A; keeper's order 313): After a swap no record of the tenant has a version a client could have seen before the swap: every record the swap replaces gets a version above the greatest it had live, as the swap already does for the configuration. Otherwise a phone or an open form that holds version N meets version N again with other content, and its save passes the check; that concerns every restored record, not only an erased one. Read in the code, not reproduced: chain C's test shows whether it is so. Until it is in main, part 54's eraser alone raises the versions of the records it empties inside a swap by 1,048,576; other restored records stay as they are today. Pull request 203 holds this at head 8c0bcd21."
   }
  ],
  "parts": {
