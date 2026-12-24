@@ -1,6 +1,6 @@
 # Spec of track TFIN11: bank statements matched to payments and entries
 
-Part 53 (`docs/design/part-53.md`; read D25, D23, section 3 (TFIN11), 4.0, 4.11 and 5). A person loads the bank's file; the program proposes which money already in the books, which invoice, bill, advance or account each line belongs to; a person says yes, and the line is tied, or the payment or entry is made. Needs: TFIN6 (advances, unplaced money; brings TFIN13, T15I and TBUY6), T17I (supplier payments), T18A (entries). Migrations 5385 to 5394. Feature key `bank.statements`. Branch `claude/final-build-tfin11`. **Nothing here needs part 48**; the track stays held by the owner's order 61.
+Part 53 (`docs/design/part-53.md`; read D25, D23, section 3 (TFIN11), 3.1, 4.0, 4.11 and 5). A person loads the bank's file; the program proposes which money already in the books, which invoice, bill, advance or account each line belongs to; a person says yes, and the line is tied, or the payment or entry is made. Needs: TFIN6 (advances, unplaced money; brings TFIN13, T15I and TBUY6), T17I (supplier payments), T18A (entries), TIP8 (the pages; only steps S09 and S10 use it). Migrations 5385 to 5394. Feature key `bank.statements`. Branch `claude/final-build-tfin11`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track (design, section "Screens"). The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -30,7 +30,7 @@ Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 
 - **Q53.189 Agreement.** `bank.accounts.compare` `{ day }`: bank balance less ledger balance = open bank lines less journal lines on that account that are not tied; both lists by name; the rest is 0 or shown as unexplained. Entries before the start day, and the pairs of Q53.192, count as tied. Money from and to a provider stands on the clearing account: its transfer is a `ledger_account`. The line of a payment made here is tied as soon as its entry is posted.
 - **Q53.190 Personal data.** Names and accounts of payers are seen only with `pay` on invoices; they stand in no log and no event. Files are kept as accounting material, as long as the entries.
 - **Q53.192 Undone by somebody else.** A tie to an entry that was reversed counts no more in the comparison at once; the job `bank.untie` opens the bank line and tells who had matched it. An entry and its reversal, a payment and its counter-payment, a receipt and its undoing count as tied from the day both stand in the books: the comparison of 31 December stays right after an undoing in January (a test).
-- **Q53.191 Screens.** Bank file: load, lines with proposal and reason, yes to all sure ones, split, set aside, undo; what will be booked is said before the yes, and `booked` says that nothing is. Bank against books: both balances on a day, open lines of both sides, the rest.
+- **Q53.191 Screens.** Bank file: load, lines with proposal and reason, yes to all sure ones, split, set aside, undo; what will be booked is said before the yes, and `booked` says that nothing is. Bank against books: both balances on a day, open lines of both sides, the rest. They are the pages `sale_money_bank` and `sale_money_bank_compare` of the module `sale_money`, which needs no units.
 
 ## KPIs of this track
 
@@ -67,13 +67,13 @@ A second bank account per legal entity (needs a ledger account on the payment, a
 - The day of the payment is the bank's booking day.
 - One yes may confirm many `sure` lines at once.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-None.
+The module `sale_money` (TIP8): two pages in a file of its own in `objects/`, with the feature key `bank.statements`; its `module.json` and its line in the packs `vehicles` and `boats` if no other track has made them. S01 to S08 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
-Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Words from the catalog and the pack's terms, `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Texts from the catalog with the pack's words (`$t(words:<word>.<form>)`), `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN11S06 | A person's yes | build | Confirm, split, unplaced, two at once, kills. The same suite | opus, high | opus, high | Q53.185, Q53.187 |
 | TFIN11S07 | Undo and agreement | build | Q53.188, Q53.189, Q53.192, the job `bank.untie`. The same suite | opus, high | opus, high | Q53.188, Q53.189, Q53.192 |
 | TFIN11S08 | Large files | test | KFN10. `large.test.ts` | sonnet, medium | opus, high | Q53.181 |
-| TFIN11S09 | Screen: bank file | build | Block `bank.lines`, hook member `bank`. One path in `e2e/bank.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.191, Q53.184, Q53.185 |
-| TFIN11S10 | Screen: bank against books | build | Block `bank.compare`. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.191, Q53.189 |
+| TFIN11S09 | Screen: bank file | build | Block `bank.lines`, page in the module, `composeStack(['sale_money'])`, hook member `bank`. One path in `e2e/bank.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.191, Q53.184, Q53.185 |
+| TFIN11S10 | Screen: bank against books | build | Block `bank.compare`, page in the module. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.191, Q53.189 |
 | TFIN11S11 | Independent review | review | A line used twice, another entity, unsafe XML. `node tools/checks/findings.mjs --closed TFIN11S11` | opus, high | opus, high | all |
 | TFIN11S12 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `docs/HOWTO.md` ("Add a bank file format", "Add a match target") | sonnet, medium | sonnet, medium | all |

@@ -1,6 +1,6 @@
 # Spec of track TFIN14: paying out through a payment provider, as the sender of a settlement
 
-Part 53 (`docs/design/part-53.md`; read D11, D29, section 3 (TFIN14), 4.9 "Paying out" and 5; and `docs/design/part-49.md` D20, 4.4 and section 10 "Payouts"). An approved line of a settlement is paid through the provider at the press of a button, once, and only to an account that a second person has checked. This track carries the money; the payment in the books is always written by part 49. Needs: TFIN10 (providers, Swish, reading of unknown answers), TBUY3 (settlements, payees). Migrations 5372 and 5373. Feature key `payments.payouts`. Branch `claude/final-build-tfin14`.
+Part 53 (`docs/design/part-53.md`; read D11, D29, section 3 (TFIN14), 3.1, 4.9 "Paying out" and 5; and `docs/design/part-49.md` D20, 4.4 and section 10 "Payouts"). An approved line of a settlement is paid through the provider at the press of a button, once, and only to an account that a second person has checked. This track carries the money; the payment in the books is always written by part 49. Needs: TFIN10 (providers, Swish, reading of unknown answers), TBUY3 (settlements, payees), TIP8 (the page; only step S04 uses it). Migrations 5372 and 5373. Feature key `payments.payouts`. Branch `claude/final-build-tfin14`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track (design, section "Screens"). The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -23,7 +23,7 @@ The provider, the instruction ids and the reading of lost answers of TFIN10; app
 - **Q53.233 The books.** This track writes no supplier payment. The answer goes to `payoutResult` in the same change as our row: `paid`, `failed` or `unknown`. A test counts supplier payments: one per paid line, written by part 49.
 - **Q53.234 Lost answers.** `unknown` ends only by `readOut(instructionId)`; a repeated send uses the same id. After 24 hours a person is told.
 - **Q53.235 Who may, and the stop.** `invoicePayments.payouts.list` (read), `.approve`, `.refuse`, `.setLimit` (always; a fresh sign-in; no support session; the assistant only proposes). Stop for all: `payments.payouts`, and `supplier.<key>`; money on its way is still read.
-- **Q53.236 Screens.** What waits and why, second yes or "do not send" with sum, receiver (four characters of the account) and reason; what is unknown; the daily sum, for admins.
+- **Q53.236 Screens.** What waits and why, second yes or "do not send" with sum, receiver (four characters of the account) and reason; what is unknown; the daily sum, for admins. It is the page `sale_money_payouts` of the module `sale_money`, under `when` for the module `buying`.
 
 ## KPIs of this track
 
@@ -60,13 +60,13 @@ Payments to accounts part 49 has not checked; paying ordinary supplier bills in 
 
 - United States: read the IRS instructions for Forms 1099-NEC and 1099-K on who reports a payout that a payment provider carries. Only then may Q53.238 be lifted, together with a rule in T17N for this kind of payment.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-None of its own; part 49 has them.
+The module `sale_money`, one page with the feature key `payments.payouts` (TIP8). Everything else comes through part 49. S01 to S03 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
-Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Words from the catalog and the pack's terms, `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path; every other case is a component test. The time limit of the browser suite is never raised.
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Texts from the catalog with the pack's words (`$t(words:<word>.<form>)`), `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path; every other case is a component test. The time limit of the browser suite is never raised.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN14S01 | Table and key | build | 5372, factories, matrix, restore kind `keep`. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.230, Q53.232 |
 | TFIN14S02 | Sending | build | The sender, the job, the second look at the payee, `payoutResult`, lost answers. `send.test.ts` | opus, high | opus, high | Q53.230, Q53.231, Q53.233, Q53.234 |
 | TFIN14S03 | Limit, second person, stop | build | Procedures, rights, the stop. The same suite, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q53.232, Q53.235, Q53.237, Q53.238 |
-| TFIN14S04 | Screen: payouts | build | Block `payments.payouts`. One path in `e2e/payouts.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.236 |
+| TFIN14S04 | Screen: payouts | build | Block `payments.payouts`, page in the module. One path in `e2e/payouts.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.236 |
 | TFIN14S05 | Attack and failure cases | test | Cases 3, 7, 8, 11 of design section 5, KFN13. `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.230 to Q53.238 |
 | TFIN14S06 | Independent review | review | Money sent twice, to the wrong account, above the limit, by one person alone; findings repaired with a case each. `node tools/checks/findings.mjs --closed TFIN14S06` | opus, high | **fable, high** | all |
 | TFIN14S07 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `docs/RUNBOOK.md` (an unknown payout), `docs/THREAT_MODEL.md`, `docs/HUMAN_TODO.md` line checked | sonnet, medium | sonnet, medium | all |

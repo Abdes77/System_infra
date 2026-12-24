@@ -2,18 +2,20 @@
 
 Written by the design session so that four designers, working at the same time, decided the same thing. Where a design (`docs/design/part-49.md`, `part-53.md`, `part-55.md`, `part-57.md`) says otherwise, the design wins. Section A is also what part 54 assumes, and what the design of part 48 can answer yes or no.
 
-## A. What we assume of part 48 (design not written yet)
+## A. What we use of part 48
 
-Each design has a section "What this part assumes of part 48". Use these ids and this wording for the ones you use, add your own as `A48-<your part>-<n>`, and say for each what in your part changes if part 48 decides otherwise. Reach every one of them through ONE small file of yours (a port: an interface with a test stand-in) so that a different decision of part 48 changes one file.
+Part 48 is designed (`docs/design/part-48.md`; sections 10 and 14 are the interface and win over this page). The assumptions A48-1 to A48-8 that stood here were all answered yes, three of them with a change. In short:
 
-- A48-1. A unit is a record in the record store of a record type with the neutral key `unit`, keyed by tenant, type and record id like every record; read and written only through the record store and `commitChange`; normal access rules, hidden fields and org units (branch) apply. No second unit table.
-- A48-2. A unit has a class (a value from the industry pack: `classKey`), identifiers (several, each with a kind), a title, a life-cycle state from a neutral list with the pack's words over it, a branch, a legal entity (T14F), usage readings (amount and a measure named by the pack: distance, hours, none), a year or date of first use, and ownership periods (who owned it from when to when; the company itself or a contact).
-- A48-3. A unit the company does not own (a customer's unit, consignment, stored goods) is still a `unit` record; the ownership period says whose it is, and it never counts as own stock.
-- A48-4. TIP3 gives a unit's money: cost entries (kind, amount in minor units with currency, legal entity, date, source document type and id, idempotency key), expected cost entries beside real ones, the asked price with its history, and one margin calculation. Other parts add cost entries through one server function of TIP3, never by writing its table. Cost and margin are fields that can be hidden per role.
-- A48-5. An industry pack is versioned, validated data. A module declares its own named section of the pack with a Zod schema (for example `financing`, `rental`, `storage`, `figures`, `help`); the pack registry validates it at load and a company reads the section resolved for its pack and version. No pack chosen, or a section left out: the module works with neutral defaults kept in the module.
-- A48-6. Built-in texts use terms: a catalog key whose word (singular, plural, language map) the pack may replace; the module's own default is the neutral word (unit, seller, buyer, rental, stored goods).
-- A48-7. The pack says which modules are on by default; the feature keys of the module still decide, and still start off.
-- A48-8. TIP7 gives the registry in which the pack names which outside supplier serves a purpose. Its purposes are registers, risk checks and trade systems. An adapter of parts 49, 53, 55 or 57 follows the adapter pattern of the platform with its own interface and stand-in, and does not wait for TIP7; the pack section only names the supplier's key.
+- **The unit** (A48-1 to A48-3): a record of type `unit`, read and written through the record store; side facts (identifiers, holdings, costs, sale periods) only through `packages/server/src/units/`. Whose it is stands in `holding` (`own`, `consigned`, `customer`, `stored`, `none`). An ordered unit is `own` from the day of the order; **in stock means `own` and `received_on` set**, and age counts from `received_on`. The branch field is `branch`.
+- **Money of a unit** (A48-4): `addUnitCost` with `{ amount, currency }` and, when known, `holdingId`; `reverseUnitCost` takes a whole cost back. Only `setUnitPurchaseCost` writes the real purchase cost, and buying is its registered owner. A hidden price is absent, no price is `null`; an absent one is never added up as zero.
+- **A module** (A48-7): `templates/modules/<key>/` with `module.json`. Ours: `buying`, `billing` (pages of TRNT2, TRNT6, TFIN6 and TFIN9; the first to merge makes the file), `sale_money`, `rental` (requires `billing`), `storage`, `figures`. Role and other keys are unique per kind over all layers. The pack names the modules; the plan and staff decide the feature keys, which start off.
+- **The section of a pack** (A48-5): schema and neutral value in `packages/industry-packs/src/sections/<key>.ts`, read with `packSection(ctx, key, { classKey })`: the pack the class comes from, else the neutral value. No price, rate, formula, server address, right or feature key. Starting values count only after a person accepts them in the settings.
+- **Words** (A48-6): `$t(words:<word>.<form>)`; a module's own words in `packages/industry-packs/src/words/<module>.ts`.
+- **Suppliers** (A48-8): part 48 names the purposes; our adapters follow their own interface with a stand-in.
+- **Panels**: a block on another module's page is registered for a place, and is absent, not empty, for who may not see it. Nobody edits another module's page.
+- **Several units in one change**: `lockIdentifiers`, then `lockUnits`, before the first write.
+
+Each design reaches part 48 through one port file.
 
 ## B. Who owns what, where the four parts touch
 
@@ -28,7 +30,7 @@ Each design has a section "What this part assumes of part 48". Use these ids and
 | Tax on the margin (which units qualify, the calculation, the invoice text) | TFIN5 | TBUY records what it needs at purchase (who sold it, with or without deductible tax) through the interface TFIN5 states |
 | Recurring billing engine: periods, one draft invoice per period and never two | TRNT2, written neutrally (an agreement with billing lines) | TRNT1 and TRNT5 use it |
 | Buying calculation, purchase case, taking a unit in part payment | TBUY1, TBUY3 | TSAL2's offer shows it; TFIG2 reads it |
-| Market value, comparable units, public statistic adapters | TBUY2 (value), TFIG4 (statistic) | |
+| Market value, comparable units, public statistic adapters | TBUY2 (value), TFIG9 (statistic) | |
 | Financing calculator | TFIN1 (a pure package, no I/O) | TSAL2, website |
 | Figures over all of it | TFIG2, TFIG3 | read only through the record store and the owning module's own query functions; no part 57 table holds a second copy of truth |
 
@@ -45,4 +47,4 @@ Invoices, credit notes, payments, tax, supplier bills, purchase orders, stock mo
 - Screens: every track builds its own (the owner's order 79 of 23 December 2026).
 - What the assistant (part 46) may do: every procedure is an action with a class; name the class for each (see docs/design/part-46.md).
 - Never a typed tax rate. Money in minor units with currency. UTC times, and calendar dates in the legal entity's time zone where a day matters (billing periods!).
-- Catalog hold: every track says it waits for the unit record's interface; a track or steps that truly need nothing of part 48 are named, but stay held by order 61 until the chain lifts it.
+- Catalog hold: no track of parts 49 to 57 starts before TIP2 and TIP8 are in main or in the lane as code. A track or steps that truly need nothing of part 48 are named, but stay held until the chain lifts it.

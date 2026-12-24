@@ -1,16 +1,21 @@
 {
- "about": "The tracks of part 49, buying and intake (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Design: docs/design/part-49.md, its review with the repairs: docs/design/part-49-review.md; one spec per track in autobuild/specs/. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has); the numbers after \"B:\" are the requirements of the build report there. Migrations: TBUY1 4900 to 4919, TBUY2 4920 to 4939, TBUY3 4940 to 4959, TBUY4 4960 to 4969, TBUY5 4970 to 4979, TBUY6 4980 to 4989 (platform); 4990 to 4999 are free. Feature keys, all off and in no plan: buying.cases (TBUY1), buying.valuation and buying.market_data (TBUY2), buying.part_payment and buying.settlements (TBUY3), buying.consignment (TBUY4), buying.bill_split (TBUY5); TBUY6 has none. Every track builds its own screens (docs/REQUIREMENTS.md section 23). Every track is held by the owner's order 61 until the unit record's interface (part 48: TIP1 and TIP2, and TIP3 for TBUY1, TBUY2 and TBUY5) is in main or in the lane. TBUY6, the stop for a module for all tenants that parts 49, 53, 55 and 57 share, truly needs nothing of part 48 and nothing else; so do these steps: TBUY1S01, S02; TBUY2S01, S02; TBUY3S01; TBUY4S01, S02; TBUY5S01. They stay held by order 61 until the chain lifts it. TBUY1, TBUY3, TBUY4 and TBUY5 cannot close before part 48 has said how a module's record types reach a workspace (assumption A48-49-1, the same question as A48-54-1). Changed against the first cut, with the reasons in section 11 of the design: TBUY1 also needs T15D and TBUY6; TBUY2 needs TBUY1 and TIP3 instead of TIP2; TBUY3 also needs TFIN13 (it brings T15Q); the origin columns of payments are TFIN13's (5335) and T17I's (1711), so TBUY3 uses 4940 to 4942; provider payouts are TFIN14, which needs TBUY3; TBUY4 also needs TFIN5 and uses TSAL4 by events and functions only, never by a migration; TBUY5 also needs TBUY1; TBUY6 is new. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 49, buying and intake (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Design: docs/design/part-49.md, its review with the repairs: docs/design/part-49-review.md; one spec per track in autobuild/specs/. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has); the numbers after \"B:\" are the requirements of the build report there. Migrations: TBUY1 4900 to 4919, TBUY2 4920 to 4939, TBUY3 4940 to 4959, TBUY4 4960 to 4969, TBUY5 4970 to 4979, TBUY6 4980 to 4989 (platform); 4990 to 4999 are free. Feature keys, all off and in no plan: buying.cases (TBUY1), buying.valuation and buying.market_data (TBUY2), buying.part_payment and buying.settlements (TBUY3), buying.consignment (TBUY4), buying.bill_split (TBUY5); TBUY6 has none. Every track builds its own screens (docs/REQUIREMENTS.md section 23). HOLD: no track of parts 49 to 57 starts before TIP2 and TIP8 are in main or in the lane as code. TBUY6, the stop for a module for all tenants that parts 49, 53, 55 and 57 share, needs nothing of part 48 and nothing else; so do these steps: TBUY1S01; TBUY2S01, S02; TBUY3S01; TBUY4S01, S02; TBUY5S01. They stay held until the chain lifts it. Fitted to the design of part 48 on 24 December 2026 (what is used of it: section 10 of the design): the needs name the TIP tracks each track really uses; the module's record types reach a workspace as the pinned layer templates/modules/buying/ (rank 20), which TBUY1S03 makes and TBUY2 to TBUY5 add to. Changed against the first cut, with the reasons in section 11 of the design: TBUY1 also needs T15D and TBUY6; TBUY2 needs TBUY1 and, of part 48, TIP3, TIP8 and TIP14 instead of TIP2; TBUY3 also needs TFIN13 (it brings T15Q); the origin columns of payments are TFIN13's (5335) and T17I's (1711), so TBUY3 uses 4940 to 4942; provider payouts are TFIN14, which needs TBUY3; TBUY4 also needs TFIN5 and uses TSAL4 by events and functions only, never by a migration; TBUY5 also needs TBUY1; TBUY6 is new. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TBUY1",
    "part": 49,
    "name": "The purchase case: offers from sellers matched to wishes, the highest bid calculated from expected price, costs and margin, approval below the margin, and decisions with reasons and a report (B: 05.01, 05.05, 05.06)",
    "needs": [
+    "TIP1",
+    "TIP2",
     "TIP3",
+    "TIP8",
+    "TIP9",
+    "TIP14",
     "T15D",
     "TBUY6"
    ],
-   "steps_estimate": 17,
+   "steps_estimate": 19,
    "branch": "claude/final-build-tbuy1",
    "priority": 4
   },
@@ -20,7 +25,9 @@
    "name": "Market value of a unit with confidence and freshness, comparable units, demand and price outlook, from the company's own sales and from licensed market data behind an adapter with a stand-in (B: 05.02, 05.03, 05.04)",
    "needs": [
     "TBUY1",
-    "TIP3"
+    "TIP3",
+    "TIP8",
+    "TIP14"
    ],
    "steps_estimate": 15,
    "branch": "claude/final-build-tbuy2",
@@ -32,6 +39,7 @@
    "name": "A unit taken in as part of a payment, its outstanding loan included, and paying a private seller over several lines with the difference billed (B: 05.07, 05.10)",
    "needs": [
     "TBUY1",
+    "TIP8",
     "T15I",
     "T17I",
     "TFIN13"
@@ -46,6 +54,9 @@
    "name": "Consignment: selling for an owner with term, notice, renewal, commission and a final settlement (B: 05.08)",
    "needs": [
     "TBUY3",
+    "TIP2",
+    "TIP3",
+    "TIP8",
     "TSAL4",
     "TFIN5"
    ],
@@ -59,7 +70,10 @@
    "name": "One supplier bill split over several units, the parts always adding up to the bill (B: 05.09)",
    "needs": [
     "TBUY1",
+    "TIP2",
     "TIP3",
+    "TIP8",
+    "TIP14",
     "T17I"
    ],
    "steps_estimate": 9,

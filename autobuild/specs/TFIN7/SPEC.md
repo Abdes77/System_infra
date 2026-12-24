@@ -1,6 +1,6 @@
 # Spec of track TFIN7: links to outside accounting systems
 
-Part 53 (`docs/design/part-53.md`; read D24, section 3 (TFIN7), 4.0, 4.10 and 5). A company that keeps its books elsewhere gets each journal entry of our ledger there exactly once, after a test posting that agrees. Needs: T18A, TBUY6 (the stop). **Built and off**: whether this link falls under the owner's pause of exports is question C53-6; until it is answered the keys are switched on for nobody. Migrations 5375 to 5384. Feature keys `accounting.links`, `connectors.fortnox`, `connectors.visma_eaccounting`. Branch `claude/final-build-tfin7`. **Nothing here needs part 48**; the track stays held by the owner's order 61.
+Part 53 (`docs/design/part-53.md`; read D24, section 3 (TFIN7), 4.0, 4.10 and 5). A company that keeps its books elsewhere gets each journal entry of our ledger there exactly once, after a test posting that agrees. Needs: T18A, TBUY6 (the stop). **Built and off**: whether this link falls under the owner's pause of exports is question C53-6; until it is answered the keys are switched on for nobody. Migrations 5375 to 5384. Feature keys `accounting.links`, `connectors.fortnox`, `connectors.visma_eaccounting`. Branch `claude/final-build-tfin7`.
 
 It is named in the owner's plan of 23 December 2026 (B 12.08, 12.09) and uses no code of the paused export (question C16).
 
@@ -32,7 +32,7 @@ The ledger, connections, OAuth, outbox. Looked at on npm: `fortnox` 1.1.4 and `f
 - **Q53.169 Fortnox and Visma eAccounting**, against recorded answers. The step reads the official pages for vouchers, series, search, sums per account, limits per minute and closed periods, and records what they say; `canFindByRef` and `canReadBalances` are set from that.
 - **Q53.170 Limits.** The adapter names its limit per minute; the job stays under it and waits as told by the system.
 - **Q53.171 Who may**: admin for links and maps; `post` on the ledger entry type for replay; the lists, the comparison and the check per voucher need reading of journal entries **and** lines, because they show accounts and sums (attack case 6). Stop for all: `accounting`, and `supplier.<key>`.
-- **Q53.173 Screens.** Link: connect, propose and confirm the account map, test with its result, switch on, pause. Vouchers: blocked with reasons, replay some or all, settle by hand, month against month with differences.
+- **Q53.173 Screens.** Link: connect, propose and confirm the account map, test with its result, switch on, pause. Vouchers: blocked with reasons, replay some or all, settle by hand, month against month with differences. Both are tabs of one route of Settings, `/settings/accounting-links`, beside the ledger and the SIE file.
 
 ## KPIs of this track
 
@@ -68,13 +68,13 @@ Reading entries, customers or invoices from the other system; sending invoices t
 - The order of sending follows posting; one blocked entry does not hold up the others.
 - `tools/kpi/sale-money.mjs` is written here if no other track has.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-None.
+Nothing: its screens are a route of Settings and need no module (design D30). No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
-Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Words from the catalog and the pack's terms, `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Texts from the catalog with the pack's words (`$t(words:<word>.<form>)`), `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN7S07 | Comparison | build | Q53.167, Q53.168. The same suite | sonnet, medium | opus, high | Q53.167, Q53.168 |
 | TFIN7S08 | Fortnox | build | Connector with OAuth and adapter, recorded answers. `pnpm test packages/server/test/connectors packages/server/test/accounting-links` | opus, high | opus, high | Q53.169 |
 | TFIN7S09 | Visma eAccounting | build | The same for the second system | sonnet, medium | opus, high | Q53.169 |
-| TFIN7S10 | Screen: the link | build | Block `accounting.link`, hook member `accountingLinks`. One path in `e2e/accounting-links.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.173, Q53.161, Q53.162 |
-| TFIN7S11 | Screen: vouchers | build | Block `accounting.postings`. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.173, Q53.166, Q53.167 |
+| TFIN7S10 | Screen: the link | build | Block `accounting.link` on the route `/settings/accounting-links`, hook member `accountingLinks`. One path in `e2e/accounting-links.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.173, Q53.161, Q53.162 |
+| TFIN7S11 | Screen: vouchers | build | Block `accounting.postings`, second tab of the route. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.173, Q53.166, Q53.167 |
 | TFIN7S12 | Independent review | review | A second voucher, a wrong entity, secrets. `node tools/checks/findings.mjs --closed TFIN7S12` | opus, high | opus, high | all |
 | TFIN7S13 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `docs/HOWTO.md` ("Add an accounting system"), `docs/RUNBOOK.md` (blocked entries) | sonnet, medium | sonnet, medium | all |

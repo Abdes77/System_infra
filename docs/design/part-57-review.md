@@ -178,3 +178,24 @@ Read: commit `a6941a25a`, all nine specs, the catalog, and the code named below.
 | Help check, S12 | Fails only on faults in articles that exist; missing ones are printed; coverage is measured at TFIG5's acceptance; no duty for other chains | Design 9, 10; TFIG5 Q57.109, Coverage |
 | Size of TFIG6 | S08 cut in two (17 steps, 106 in all); S08 needs S04 only; the block comes before the plans | TFIG6 outline and order; catalog |
 | Left for the planners | Statements at the same time or one after another; the cost of a second currency; one build per process; the copy as a job; part 54's functions; which keys belong to parts 48 to 58 | "For the planner of the track" in TFIG1, TFIG2, TFIG3, TFIG5, TFIG6 |
+
+## Fitted to part 48 (24 December 2026)
+
+By the designer, against `docs/design/part-48.md` sections 2, 3.2, 4 and 10. Not reviewed by somebody else yet. Still 106 steps; no step was added.
+
+| Point | What changed | Where |
+| --- | --- | --- |
+| Hold | No track before TIP2 and TIP8 are in `main` or in the lane as code; which steps need nothing of part 48 is listed again (TFIG6 is no longer one of them as a whole) | "Held" in each spec; design 11; catalog |
+| Needs | TFIG2 + TIP2, TIP14; TFIG4 + TIP2, TIP3; TFIG5 + TIP1, TIP11; TFIG6 + TIP1, TIP8, TIP11; TFIG7 + TIP2; TFIG9 + TIP1. TFIG1, TFIG3 and TFIG8 none | Catalog; "Needs" in the specs |
+| The module | `templates/modules/figures/module.json`: rank 90, no types, no roles, `when` for Stock and Hours and jobs, tables that count at a rollback, keys with the prefix `figures_`. The starters of the builder go: staff can add the module to any company. TFIG1, help and settings are routes | Design D18, 4.7; TFIG6 Q57.122, S12; the screen steps of TFIG2, TFIG3, TFIG4, TFIG7, TFIG8, TFIG9 |
+| In stock, age | `holding = own` and `received_on` set, age from `received_on`; units on their way stand apart; they can close a purchasing gap; old stock counts from the day received | Design, words, 4.2, 4.6; TFIG7 Q57.50, Q57.51, Q57.55; TFIG4 Q57.86 |
+| Turnover | It was read from `acquired_on` and `disposed_on`. That would count units not here yet and units on consignment, and `received_on` is emptied when a unit leaves. Now from the units here and the holdings of those that left, at most 2,000; the speed target has a second value for it (1,000 ms) | TFIG7 Q57.54, KPIs |
+| The worked numbers | Checked again: all stay. Added: a unit on its way and one on consignment beside the seven; 73 days here though ordered 83 days ago; `cost_over` 5,200 where preparation is 5,400 over; 20 and 30 days of supply | Design 4.6 |
+| `cost_over` | Total less all expected, empty while nothing is expected: what the rule can and cannot see is said; it has no index, so candidates are narrowed first | TFIG4 Q57.86, Q57.90 |
+| Outcome of one unit | A registered panel with `needs`, no template object; one holding; margin and its state from `unitMargin`; `amount` and `base` of an entry; an entry without a rate is in no sum | Design 4.2, 4.7, 5.2; TFIG2 Q57.35, Q57.42 to Q57.44, Q57.47 |
+| Hidden and none | Absent is unknown and never zero; `null` is left out and counted | Design D12, 5.2; TFIG2 Q57.47; TFIG4 Q57.90; TFIG7 Q57.51, Q57.56 |
+| Cost per unit and day | `dayCost` is a starting value, in no figure before a person accepted it; `figures.stock.startingValues` and a row in the settings | Design D19, 4.2, 4.7; TFIG7 Q57.53, Q57.60, S03, S08 |
+| Pack sections | `figures` and `help` in `packages/industry-packs/src/sections/`; read by class; which step makes which member. A series holds no address any more: the adapter has it. `help` names no role sets: a set is given, not followed | Design, "What this part uses of part 48", D15; TFIG5 Q57.110; TFIG6 Q57.122; TFIG7 Q57.52, Q57.55; TFIG9 Q57.99, Q57.100 |
+| Words | `$t(words:…)` in place of the form of our own; one word of ours, `sale` | TFIG5 Q57.110; TFIG6 Q57.122; design 4.7 |
+| Rights in a pack | A pack gives nobody `advice_decide` and puts no block on a home page | TFIG4, decisions; TFIG5 Q57.121 |
+| Index on `rt_buying_case.unit_id` | Part 49 has it; 5720 goes | Design 3.3, 3.4; TFIG2; catalog |

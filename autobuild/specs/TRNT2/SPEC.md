@@ -1,7 +1,7 @@
 # Spec of track TRNT2: the billing engine
 
-Part 55, rental and storage (`docs/design/part-55.md`; read "In plain language", D1 to D11, D27, sections 3.1, 4 (E1 to E3, E7), 5.1, 6, 7, 9). Any agreement of a company with its customer
-is billed by period: one draft invoice per agreement and period, never two, never none. The engine knows no unit, no rental and no storage. Needs: TFIN13 (which brings T15Q, T15I, T15D, T14F, T15K) and TBUY6 (the stop for all). Migrations 5500 to 5514.
+Part 55, rental and storage (`docs/design/part-55.md`; read "In plain language", D1 to D11, D27, D28, sections 3.1, 4 (E1 to E3, E7), 5.1, 5.7, 6, 7, 9). Any agreement of a company with its customer
+is billed by period: one draft invoice per agreement and period, never two, never none. The engine knows no unit, no rental and no storage. Needs: TFIN13 (which brings T15Q, T15I, T15D, T14F, T15K) and TBUY6 (the stop for all); of part 48 TIP1, TIP8 and TIP14, for the two screens. Migrations 5500 to 5514.
 Step ids `TRNT2S01` and on. Branch `claude/final-build-trnt2`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models), 14 (context) and 15 (scale) of `autobuild/COORDINATION.md`. Step gates run the step's own checks plus
@@ -10,7 +10,7 @@ there and use neutral words; a word of one trade stands only in a pack or a test
 ids from `newId()`. Before writing a piece that is not special to this product, look for an installed package, then a maintained one under a licence `CLAUDE.md` allows; the report says what was looked at.
 Where a merged neighbour differs from this text, its code is right: map the name in the port file and write one `docs/DECISIONS.md` line.
 
-**Hold.** The track is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2) is in `main` or in the lane. This track itself uses nothing of part 48: when the chain lifts the hold for it, it can be built with invoices alone.
+**Hold.** No track of parts 49 to 57 starts before TIP2 and TIP8 (part 48) are in `main` or in the lane as code. Steps S01 to S12 use nothing of part 48 and need invoices alone; the screens S13 and S14 use TIP1, TIP8 and TIP14.
 
 ## Where the track starts
 
@@ -79,7 +79,7 @@ Q55.29 is free.
 
 ## What changes for people using the app
 
-Nothing at release: key off. With `recurring.billing`: the overview page, the billing block for pages of records, drafts in the invoice list, one notification a day.
+Nothing at release: key off. With `recurring.billing`: the overview page (in a company that has the module `billing`), billing on the customer's page, drafts in the invoice list, one notification a day.
 
 ## Frozen clauses changed
 
@@ -99,9 +99,9 @@ Posting, sending, reminders, payments; supplier costs (TRNT6); joining drafts an
 - Missed periods are not joined. Drafts are never rewritten.
 - 1,000 lines is T15I's limit; an agreement has at most 100 live lines.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-None.
+The engine: nothing. The screens: a module's layer and `composeStack` (TIP8), `registerRecordPanel` and the block `module_panels` on the customer's pages (TIP14), the module list of the three packs (TIP1). No unit, no section, no word of a pack.
 
 ## Assumptions about other parts
 
@@ -117,8 +117,8 @@ T15I, T15Q, TFIN13 and TBUY6 as design sections 5.1 and 11; S01 compares the fie
 
 Rules for all screens: design section 7 (states, phone, words, hidden amounts). Each block follows `docs/BLOCKS.md` (settings, lazy component, registered in `standard.ts`), reads only through its hook, uses `start/end` and tokens, and has component tests for every state, right to left and 390 pixels of width. One browser path per track; `pnpm test:a11y` covers its pages.
 
-- **Q55.26 Billing of a record**: block `recurring.billing`, setting "record" (operand), for any record type. Shows rule, lines, the next 6 periods with amounts, billed periods with invoice and state, waiting charges. Drawers: start, change with its effect shown first ("+100.00 on the next draft"), pause, end, tie an old invoice. Past periods are asked about with their number.
-- **Q55.27 Billing overview**: block `recurring.overview` with the page "Repeating invoices" and its menu line. Tabs: due now (choose, "make drafts", what was made and what failed with its reason), to decide (bill again, skip with a reason; a final bill whose paper is gone, with a link to its record), waiting (charges, tax to confirm with the choice of a code). Counts on the tabs. Browser path: start a billing on a customer, make the draft, delete it, bill it again.
+- **Q55.26 Billing of a record**: block `recurring.billing`, setting "record" (operand), for any record type; registered as a panel on `customer` and `person` (design 5.7), so any company has it on the customer's page; the pages of a rental and a storage agreement place it as a node. Shows rule, lines, the next 6 periods with amounts, billed periods with invoice and state, waiting charges. Drawers: start, change with its effect shown first ("+100.00 on the next draft"), pause, end, tie an old invoice. Past periods are asked about with their number.
+- **Q55.27 Billing overview**: block `recurring.overview` on the page `billing_repeating_invoices` ("Repeating invoices") with its menu line, in the module `billing`: `templates/modules/billing/objects/repeating_invoices.json`, feature key `recurring.billing`. If TFIN6 or TFIN9 has not made it yet, this track makes `module.json` (rank 45, `requires` empty, no types, no roles); `billing` goes into the three packs where it is missing. In both cases it adds its key and, under `tables`, `recurring_agreements` and `recurring_charges`. It works for a company with neither units nor rental: tested with `composeStack(['billing'])` alone and with the pack `services`. A period to decide whose record cannot be opened is named by its reference, without a link. Tabs: due now (choose, "make drafts", what was made and what failed with its reason), to decide (bill again, skip with a reason; a final bill whose paper is gone, with a link to its record), waiting (charges, tax to confirm with the choice of a code). Counts on the tabs. Browser path: start a billing on a customer, make the draft, delete it, bill it again.
 
 ## Step outline
 
@@ -138,8 +138,8 @@ Models by `autobuild/COORDINATION.md` section 13; reviewers did not see the work
 | TRNT2S10 | Once, under fire; histories | test | KRS1; KRS12 on the database | opus, high | opus, high | Q55.4, Q55.11 |
 | TRNT2S11 | Stop, events, hook | build | `useRecurring`; KRS9 | sonnet, medium | opus, high | Q55.20, Q55.21 |
 | TRNT2S12 | Isolation, rights, speed | test | cases, matrix, `tools/kpi/recurring.mjs`; KRS3, KRS4, KRS11 | opus, high | opus, high | Q55.19, Q55.23 |
-| TRNT2S13 | Screen: billing of a record | build | block `recurring.billing`. `pnpm test packages/blocks/test/recurring.billing`, `pnpm test:a11y` | opus, high | opus, high | Q55.26 |
-| TRNT2S14 | Screen: billing overview | build | block `recurring.overview`, page, menu line; `pnpm test:e2e e2e/recurring.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q55.27 |
+| TRNT2S13 | Screen: billing of a record | build | block `recurring.billing`, its panel, absent for who cannot read invoices. `pnpm test packages/blocks/test/recurring.billing`, `pnpm test:a11y` | opus, high | opus, high | Q55.26 |
+| TRNT2S14 | Screen: billing overview, module `billing` | build | `module.json`, line in the packs, block `recurring.overview`, page, menu line; the two stacks without units or rental; `pnpm check`; `pnpm test:e2e e2e/recurring.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q55.27 |
 | TRNT2S15 | Independent review | review | findings repaired, each with a case. `node tools/checks/findings.mjs --closed TRNT2S15` | opus, high | **fable, high** | all |
 | TRNT2S16 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; KPIs measured | sonnet, medium | sonnet, medium | Q55.24 |
 

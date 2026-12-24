@@ -1,6 +1,6 @@
 # Spec of track TFIN9: one invoice for several jobs, and many invoices at once
 
-Part 53 (`docs/design/part-53.md`; read D20 to D21, D26, section 3 (TFIN9), 4.0, 4.8 and 10.3). Several jobs of one customer go on one invoice and can be credited one by one; hundreds of invoices are dated, posted, sent and printed in one run that can be stopped. Needs: TFIN13 (draft sources, removing and crediting inside our change; brings T15I and T15Q), T15S, TBUY6 (the stop). Migrations 5360 to 5364. Feature keys `invoicing.combine`, `invoicing.runs`. Branch `claude/final-build-tfin9`. **Nothing here needs part 48**; the track stays held by the owner's order 61.
+Part 53 (`docs/design/part-53.md`; read D20 to D21, D26, section 3 (TFIN9), 3.1, 4.0, 4.8 and 10.3). Several jobs of one customer go on one invoice and can be credited one by one; hundreds of invoices are dated, posted, sent and printed in one run that can be stopped. Needs: TFIN13 (draft sources, removing and crediting inside our change; brings T15I and T15Q), T15S, TBUY6 (the stop), TIP8 (the pages; only steps S08 and S09 use it). Migrations 5360 to 5364. Feature keys `invoicing.combine`, `invoicing.runs`. Branch `claude/final-build-tfin9`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track (design, section "Screens"). The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -30,7 +30,7 @@ Posting, sending and rendering of T15I and T15S, unchanged. `@cantoo/pdf-lib` 2.
 - **Q53.127 Stop.** A stop takes effect after the invoice in work. A killed or repeated job posts nothing twice and leaves no gap in the numbers. `invoicing.runs` is the key of the stop for all tenants (TBUY6).
 - **Q53.128 Printing.** The stored PDFs joined in files of at most 200 invoices, in the order of the list; the originals are unchanged; the file is deleted after 7 days.
 - **Q53.129 `sourcesOf(ctx, sources)`** answers for a job: billed or not, on which invoice, released when.
-- **Q53.130 Screens.** To invoice: finished jobs by customer, choose, one draft; drafts together, with the question which head counts; credit one job. Runs: choose, start, watch, stop, go on, what was refused and why.
+- **Q53.130 Screens.** To invoice: finished jobs by customer, choose, one draft; drafts together, with the question which head counts; credit one job. Runs: choose, start, watch, stop, go on, what was refused and why. They are the pages `billing_to_invoice` and `billing_runs` of the module `billing`.
 
 ## KPIs of this track
 
@@ -70,13 +70,13 @@ What a job costs (TWRK2); billing periods (TRNT2); a combined invoice over two c
 
 - If TWRK2 is merged with the old shape of `claimBilling`, an adapter in `packages/server/src/invoicing/sources.ts` maps the lines; the guard stays TWRK2's.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-None.
+The module `billing` (TIP8): its `module.json` if none of TRNT2, TRNT6 and TFIN6 has made it (then also its line in the three packs), else our lines in it; the pages `billing_to_invoice` and `billing_runs` in a file of its own in `objects/`, with the feature keys `invoicing.combine` and `invoicing.runs`. S01 to S07 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
-Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Words from the catalog and the pack's terms, `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Texts from the catalog with the pack's words (`$t(words:<word>.<form>)`), `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN9S05 | Crediting one job | build | `sources.credit`, the extension `sources`. `pnpm test packages/server/test/invoicing-sources` | opus, high | opus, high | Q53.125 |
 | TFIN9S06 | Runs | build | Q53.126, Q53.127, KFN8. `run.test.ts` | opus, high | opus, high | Q53.126, Q53.127 |
 | TFIN9S07 | Printing | build | Q53.128. `pnpm test packages/server/test/invoicing-runs` | sonnet, medium | opus, high | Q53.128 |
-| TFIN9S08 | Screen: to invoice | build | Block `billing.combine`, page in the template. One path in `e2e/billing.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.130, Q53.122, Q53.125 |
-| TFIN9S09 | Screen: invoice runs | build | Block `billing.runs`. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.130, Q53.126 |
+| TFIN9S08 | Screen: to invoice | build | Block `billing.combine`, page and menu line in the module `billing`; `composeStack(['billing'])`. One path in `e2e/billing.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.130, Q53.122, Q53.125 |
+| TFIN9S09 | Screen: invoice runs | build | Block `billing.runs`, page and menu line in the module. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.130, Q53.126 |
 | TFIN9S10 | Independent review | review | A source billed twice, a tie lost, a run that posts without the right; findings repaired with a case each. `node tools/checks/findings.mjs --closed TFIN9S10` | opus, high | opus, high | all |
 | TFIN9S11 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `docs/HOWTO.md` ("Let a module put its work on an invoice"), `docs/RUNBOOK.md` (stop a run) | sonnet, medium | sonnet, medium | all |

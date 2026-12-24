@@ -1,7 +1,7 @@
 # Spec of track TRNT6: costs passed on to a customer
 
-Part 55, rental and storage (`docs/design/part-55.md`; read D10, sections 3.3, 4 (E7), 5.3, 6, 7). A line of a supplier's bill is marked as payable by a customer, or as not; a marked one is on that customer's next draft invoice once, with its tax and account.
-Needs: TRNT2, T17I. Migrations 5530 to 5539. Step ids `TRNT6S01` and on. Branch `claude/final-build-trnt6`. It works for any company, with or without units.
+Part 55, rental and storage (`docs/design/part-55.md`; read D10, D28, sections 3.3, 4 (E7), 5.3, 5.7, 6, 7). A line of a supplier's bill is marked as payable by a customer, or as not; a marked one is on that customer's next draft invoice once, with its tax and account.
+Needs: TRNT2 (which brings the module `billing`), T17I, and for the screen TIP8 and TIP14. Migrations 5530 to 5539. Step ids `TRNT6S01` and on. Branch `claude/final-build-trnt6`. It works for any company, with or without units.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models), 14 (context) and 15 (scale) of `autobuild/COORDINATION.md`. Step gates run the step's own checks plus
 `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. New texts come from `packages/i18n/locales` in every language file
@@ -9,7 +9,7 @@ there and use neutral words; a word of one trade stands only in a pack or a test
 ids from `newId()`. Before writing a piece that is not special to this product, look for an installed package, then a maintained one under a licence `CLAUDE.md` allows; the report says what was looked at.
 Where a merged neighbour differs from this text, its code is right: map the name in the port file and write one `docs/DECISIONS.md` line.
 
-**Hold.** The track is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2) is in `main` or in the lane. This track itself uses nothing of part 48.
+**Hold.** No track of parts 49 to 57 starts before TIP2 and TIP8 (part 48) are in `main` or in the lane as code. Only the screen S06 uses part 48.
 
 ## Where the track starts
 
@@ -63,15 +63,15 @@ Splitting a line over customers; sending the supplier's paper to the customer (i
 - Only posted bills. Undecided is not the same as "not billable".
 - A cost is passed on as the company's own supply with the matching sales tax code.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-None.
+The module's layer (TIP8) and `registerRecordPanel` (TIP14), for S06 alone.
 
 ## Screens
 
 Rules for all screens: design section 7 (states, phone, words, hidden amounts). Each block follows `docs/BLOCKS.md` (settings, lazy component, registered in `standard.ts`), reads only through its hook, uses `start/end` and tokens, and has component tests for every state, right to left and 390 pixels of width. One browser path per track; `pnpm test:a11y` covers its pages.
 
-- The screen of Q55.58: block `recurring.recharge` with the page "Costs to pass on" and as a block for the bill's own page (TUI14 places it). Per line billable or not, customer, markup with the resulting amount, tax when a person must choose, product; several lines at once; a filter by bill and customer; who may not see costs does not see the page. Browser path: added to `e2e/recurring.spec.ts` (one line decided, it stands on the next draft).
+- The screen of Q55.58: block `recurring.recharge` on the page `billing_costs_to_pass_on` ("Costs to pass on") with its menu line, in the module `billing` (`objects/costs_to_pass_on.json`, feature key `recurring.recharge`, table `recurring_recharges`), and registered as a panel on `supplier_bill` (design 5.7), whose page T17I owns. Both work in a company with neither units nor rental (`composeStack(['billing'])`). Per line billable or not, customer, markup with the resulting amount, tax when a person must choose, product; several lines at once; a filter by bill and customer; who may not see costs sees neither the page nor the panel. Browser path: added to `e2e/recurring.spec.ts` (one line decided, it stands on the next draft).
 
 ## Step outline
 
@@ -82,7 +82,7 @@ Rules for all screens: design section 7 (states, phone, words, hidden amounts). 
 | TRNT6S03 | Amount, tax, account | build | `recurring/recharge-tax.ts` (pure over the pack), tests | sonnet, medium | opus, high | Q55.52 to Q55.54 |
 | TRNT6S04 | Deciding and listing | build | procedures; `recharge.test.ts` | opus, high | opus, high | Q55.50, Q55.51, Q55.56, Q55.58 |
 | TRNT6S05 | The supplier's credit | build | handler, notification. `recharge-credit.test.ts` | sonnet, medium | opus, high | Q55.57 |
-| TRNT6S06 | Screen: costs to pass on | build | block and page; `pnpm test packages/blocks/test/recurring.recharge`, `pnpm test:e2e e2e/recurring.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q55.58 |
+| TRNT6S06 | Screen: costs to pass on | build | block, page in the module `billing`, panel; `pnpm check`; `pnpm test packages/blocks/test/recurring.recharge`, `pnpm test:e2e e2e/recurring.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q55.58 |
 | TRNT6S07 | Hidden costs, isolation | test | `recharge-hidden.test.ts`, cases, matrix | opus, high | opus, high | Q55.55, Q55.59 |
 | TRNT6S08 | Independent review | review | findings repaired. `node tools/checks/findings.mjs --closed TRNT6S08` | opus, high | **fable, high** | all |
 | TRNT6S09 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict` | sonnet, medium | sonnet, medium | Q55.59 |

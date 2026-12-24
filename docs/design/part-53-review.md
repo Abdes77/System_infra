@@ -278,3 +278,29 @@ Part 57 (sections on TFIN2 and TFIN12, l. 228, 698, 699; TFIG2 Q57.35, Q57.42) a
 | Names | TRNT5 dropped, `rental` added, paragraph "Asked of part 54" | 4.8, 10.3 |
 
 Checked by a new script: 200,000 random lives over locked months with uses, credits, refunds held, sent and refused, receipts by mistake and undoing, 97,024 counter-payments among them; 200,000 consignments with up to four part credits: 0 faults. Open for the planner, in the specs of TFIN6, TFIN9, TFIN13 and TFIN14: a bill of total 0 closed by a credit note of 0 in T15I, the built forms of T15I, T18A and TWRK2, and the United States rule for payouts.
+
+## Fitted to part 48 (24 December 2026)
+
+By the designer, after part 48 was designed (`docs/design/part-48.md`). "Assumes" became "What this part uses of part 48" in the design, and "What this track uses of part 48" in every spec; no assumption about part 48 is open. The names of design 4.0 and section 10 that other parts use are unchanged.
+
+| Point | What changed | Where |
+| --- | --- | --- |
+| Module `sale_money` | Five record types (the text said a template with four), four roles, the pages of eight tracks, `when`, `tables`, rank 55; `module.json` by the first track that is merged | D7, D30, 3.1; Q53.14, Q53.21, Q53.32, Q53.70; specs of TFIN1 to TFIN4, TFIN8, TFIN11, TFIN12, TFIN14 |
+| Module `billing` | "Money held", "To invoice", "Invoice runs"; shared with TRNT2 and TRNT6, in all three packs | D30, 3.1; TFIN6S10, TFIN9S08, TFIN9S09 |
+| Outside accounting | A route of Settings, no module | D30, Screens; Q53.173 |
+| Pack section `financing` | Its form; plans are starting plans that count after a person published them; no yearly rate is shipped; `financing.plans.starting`, `startKey`; a new step, so TFIN1 has 13 | D31, 4.1; Q53.13, TFIN1S08 |
+| Milestones | The pack can hide some; a company renames them as options. The pack no longer renames them | 4.5; Q53.72 |
+| Facts of the fit rules | Read from `class`, `maker`, `first_use_on`, `usage_amount`, `branch`, `legal_entity`; `brand` is now `maker`; hidden is unknown | 4.1; Q53.7 |
+| Tax without a margin leak | `registerSaleNet('margin', saleNet)`; consigned units through `consignmentPurchase`; `null` for who may not see unit costs | 4.6, 10.3; Q53.97 |
+| Which holding a line sells | Stored with the line, proposed, can be chosen; `setLineUnit` takes an optional `holdingId` | D32, 3, 4.6, 10.3; Q53.94 |
+| Own cost of a cover | One entry, on the holding of the sale also after the delivery, taken back at a cancel | 4.3; Q53.52 |
+| The unit on its way | Made at the order with `orderUnit` by a person; before, only at the arrival, so the maker's bill had no unit | D33, 4.5; Q53.79 |
+| Portal role | `for: 'portal'`, only our two types, a condition on every rule, the updates through the order | 4.5; Q53.70 |
+| Unit costs in the ledger | One row per holding instead of a counter of rounds; a late bill of the first time leaves the second alone; replaced purchase costs; units on their way apart; other legal entity, rate and sale price as named differences; an archived unit | D32, 3, 4.12; Q53.201 to Q53.209 |
+| Consigned unit in the ledger | Never in stock; its costs become cost of goods sold with the sale, a credit gives each back to its own account. The earlier text booked only the purchase | 4.12; Q53.203 |
+| Who sees costs | `canSeeUnitCosts` in place of an own question; without units the right to read supplier bills | 4.0, 4.4, 4.6, 4.12; Q53.66, Q53.95 |
+| Panels | Ten, with places, keys and `needs` | Screens; the step of each screen |
+| Order of locks | `lockUnits` for all units of a document before the number | 4.0; Q53.86 |
+| Needs | Each track names the tracks of part 48 it uses; none starts before TIP2 and TIP8 are in | 11; the catalog |
+
+**The second repairs read once more.** N1 to N13 stand in design and specs as the table above this section says. Checked by hand again: the example of N1 ends at 0 on every account; N2 gives 13,700.00 and 2,740.00, and 640.00 + 9,200.00 + 160.00 = 10,000.00. Two texts were made exact: N9 asks about people with all their roles together, not about single roles (D14); N13's late costs now go by holding (4.12).

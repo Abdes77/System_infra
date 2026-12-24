@@ -1,6 +1,6 @@
 # Spec of track TFIN4: price lists and the configurator
 
-Part 53 (`docs/design/part-53.md`; read D6, D12, section 3 (TFIN4), 4.4 and 10.3). Makers' price lists with versions, and a configurator that refuses options that do not fit together. A company needs no units for it: an installer configures a heat pump in the same way. Needs: TSAL2 (only step S08), TBUY6 (the stop, key `configurator`). Migrations 5325 to 5334. Feature key `configurator.core`. Branch `claude/final-build-tfin4`.
+Part 53 (`docs/design/part-53.md`; read D6, D12, section 3 (TFIN4), 3.1, 4.0, 4.4 and 10.3). Makers' price lists with versions, and a configurator that refuses options that do not fit together. A company needs no units for it: an installer configures a heat pump in the same way. Needs: TSAL2 (only step S08), TBUY6 (the stop, key `configurator`), TIP1, TIP3, TIP8, TIP14 (the word `maker`, who sees costs, the module, the panel). Migrations 5325 to 5334. Feature key `configurator.core`. Branch `claude/final-build-tfin4`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track (design, section "Screens"). The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -22,9 +22,9 @@ Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 
 - **Q53.63 The rules.** `packages/configurator` (`@erp/configurator`), pure: `requires`, `excludes`, `one_of`, `includes`, and `fits` (which base an option belongs to). `check` names both options and the rule. `complete` adds what is included, at price 0 when the rule says so. `checkList` finds unknown codes, rules that no choice can meet, and circles.
 - **Q53.64 Refused early.** An invalid combination cannot be saved, and an offer that holds one cannot be sent: `configurationIssues(ctx, ids)` is what TSAL2 calls before sending (11.08).
 - **Q53.65 Price.** `priceOf` adds whole minor units in the list's currency; the list says whether prices hold tax; no tax is computed here.
-- **Q53.66 Purchase prices apart.** `price_list_costs` is read only by `configurator.costs` with the right to see costs; no other answer of this group carries a cost.
-- **Q53.67 Without a sale.** Lists, configurator and prices work with the feature key alone, in a workspace without units and without offers.
-- **Q53.68 Screens.** Price lists: load a file, match columns, see what was not read and what changed against the version before, publish. Configurator: base, options by group; what does not fit is marked at once with both names and the choices that solve it; price; save, also to an offer; reprice with the difference. Purchase prices only with the right to costs. Usable at 390 px and by keyboard.
+- **Q53.66 Purchase prices apart.** `price_list_costs` is read only by `configurator.costs` with `canSeeCosts` of the port `unit.ts` (design 4.0): part 48's `canSeeUnitCosts` where there are units, else the right to read supplier bills; no other answer of this group carries a cost.
+- **Q53.67 Without a sale.** Lists, configurator and prices work with the feature key alone, in a workspace without units and without offers: `composeStack(['sale_money'])`, no module `unit`.
+- **Q53.68 Screens.** Price lists: load a file, match columns, see what was not read and what changed against the version before, publish. Configurator: base, options by group; what does not fit is marked at once with both names and the choices that solve it; price; save, also to an offer, where it stands as the panel `configuration`; reprice with the difference. Purchase prices only with the right to costs. Usable at 390 px and by keyboard.
 
 ## KPIs of this track
 
@@ -59,13 +59,13 @@ Orders to the maker (TFIN8); reading a price list, or prices directly, from a ma
 - A list has one currency.
 - An option that a new version no longer has makes `reprice` answer `option_gone` with its name.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-A48-1 only when a configuration becomes a unit (TFIN8), A48-5 (`suppliers.maker`), A48-6. **S01 to S07 need nothing of part 48**; the track stays held by order 61.
+The word `maker`, which TFIN1 adds (TIP1), `canSeeUnitCosts` (TIP3), the module `sale_money`, to which this track adds two pages (TIP8), the panel on the offer (TIP14). A configuration becomes a unit in TFIN8. S01 to S03 and S05 to S07 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
-Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Words from the catalog and the pack's terms, `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Texts from the catalog with the pack's words (`$t(words:<word>.<form>)`), `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
@@ -81,12 +81,12 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN4S01 | The rules | build | Q53.63, Q53.65: package and slow reference. `pnpm test packages/configurator`, `pnpm check` | sonnet, medium | opus, high | Q53.63, Q53.65 |
 | TFIN4S02 | Checking a list | build | `checkList`: codes, circles, rules that cannot be met. The same suite | opus, high | opus, high | Q53.63 |
 | TFIN4S03 | Tables and keys | build | 5325 to 5330, no change of a published version, factories, matrix. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.60, Q53.66 |
-| TFIN4S04 | Lists over the API | build | list, get, publish, archive, costs. `pnpm test packages/server/test/configurator` | sonnet, medium | opus, high | Q53.60, Q53.66 |
+| TFIN4S04 | Lists over the API | build | list, get, publish, archive, costs with `canSeeCosts`, with and without units. `pnpm test packages/server/test/configurator` | sonnet, medium | opus, high | Q53.60, Q53.66 |
 | TFIN4S05 | Import | build | Q53.61 with kills. `import.test.ts` | opus, high | opus, high | Q53.61 |
 | TFIN4S06 | Configurations | build | check, save, reprice, the content hash. The same suite | sonnet, medium | opus, high | Q53.62, Q53.64 |
 | TFIN4S07 | A workspace without units | test | An example company with configurable goods, no unit type, no offers. The same suite | sonnet, medium | opus, high | Q53.67 |
 | TFIN4S08 | The offer | build | `configurationIssues` in the port of TSAL2 and its use before sending. `pnpm test packages/server/test/configurator/offer.test.ts` | opus, high | opus, high | Q53.62, Q53.64 |
-| TFIN4S09 | Screen: price lists | build | Block `configurator.list`, page in the template. Component tests, `pnpm test:a11y` | opus, high | opus, high | Q53.68, Q53.61 |
-| TFIN4S10 | Screen: configurator | build | Block `configurator.choose`, rules in the browser through `@erp/configurator`. One path in `e2e/configurator.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.68, Q53.64 |
+| TFIN4S09 | Screen: price lists | build | Block `configurator.list`, page in the module. Component tests, `pnpm test:a11y` | opus, high | opus, high | Q53.68, Q53.61 |
+| TFIN4S10 | Screen: configurator | build | Block `configurator.choose`, rules in the browser through `@erp/configurator`, and its panel. One path in `e2e/configurator.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.68, Q53.64 |
 | TFIN4S11 | Independent review | review | Invalid combination sent, sent offer changed, cost seen. `node tools/checks/findings.mjs --closed TFIN4S11` | opus, high | opus, high | all |
 | TFIN4S12 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `docs/HOWTO.md` ("Load a price list") | sonnet, medium | sonnet, medium | all |

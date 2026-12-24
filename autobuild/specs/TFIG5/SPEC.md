@@ -2,7 +2,7 @@
 
 Part 57, figures and advice (`docs/design/part-57.md`; read D16, 3.1 (5780), 4.2, 4.7, 5). Help articles in the words of the company's industry, found by search, by page and by error code, and a list of first steps per role that ticks itself where the platform can see that a step is done.
 Inventory row: help and first steps (02.10, 24.08).
-Needs: TIP4 (a company's industry and its words). Migration 5780; numbers 5780 to 5789 are this track's. Step ids `TFIG5S01` and on. Branch `claude/final-build-tfig5`. Feature keys `help.articles`, `help.first_steps`, both off.
+Needs: TIP4 (a company's industry, `packSection`), TIP11 (`wordsOf`), TIP1 (the section `help`). Migration 5780; numbers 5780 to 5789 are this track's. Step ids `TFIG5S01` and on. Branch `claude/final-build-tfig5`. Feature keys `help.articles`, `help.first_steps`, both off.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. Step gates run the
 step's own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. New texts come from
@@ -10,7 +10,7 @@ the catalogs, in every language file there. Words are neutral: unit, sale, selle
 app from starting when a variable is missing. Before writing a piece that is not special to this product, look for an installed package, then a maintained one under a licence
 `CLAUDE.md` allows; say in the report what was looked at.
 
-**Held.** Like every track of part 57 it is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2) is in `main` or in the lane. S01, S02, S03 and S06 need nothing of part 48.
+**Held.** No track of parts 49 to 57 starts before TIP2 and TIP8 of part 48 are in `main` or in the lane as code. S01, S02, S03 and S06 need nothing of part 48.
 
 ## Where the track starts
 
@@ -28,16 +28,18 @@ app from starting when a variable is missing. Before writing a piece that is not
 ## Requirements
 
 - **Q57.108 An article.** Package `packages/help` (`@erp/help`, server side): `defineArticle({ key, features, audiences, pages, codes, related })`; texts in `packages/help/locales/<language>/<key>.md` with a title, a summary of one sentence, numbered steps, and "if it does not work". Limited Markdown (headings, lists, links to articles and pages); raw HTML is refused.
-- **Q57.109 The check.** `tools/checks/help-articles.mjs` with a self-test. It fails only on a fault in an article that exists: a catalog language without it, an unknown feature key, page or code, raw HTML, a word of one trade. Feature keys and failure codes without an article are printed and never fail, so no other chain has a duty and `pnpm check` stays green when a module arrives. `--coverage` measures what this track itself delivers, at its acceptance.
-- **Q57.110 The industry's words.** Terms stand in the text as `{term:unit}`, `{term:unit.plural}` and are filled from the pack of the company through `ports/pack.ts`; without a pack the neutral word. Test with a pack for boats and one for a firm without units; an article that needs units is absent for the second.
+- **Q57.109 The check.** `tools/checks/help-articles.mjs` with a self-test. It fails only on a fault in an article that exists: a catalog language without it, an unknown feature key, page or code, raw HTML, a word of one trade, a word reference that Q57.110 refuses. Feature keys and failure codes without an article are printed and never fail, so no other chain has a duty and `pnpm check` stays green when a module arrives. `--coverage` measures what this track itself delivers, at its acceptance.
+- **Q57.110 The industry's words.** Words stand in the text as `$t(words:unit.one)`, `$t(words:unit.many)` and so on, never right after "a", "an" or "the" (the forms `a` and `the` are there for that). They are filled on the server with `resolveWords` and `wordsOf(ctx, language)`; without a pack that gives the neutral words. The check of Q57.109 refuses a word or form nobody defined and one after an article. Search looks in the filled text.
+  The pack section `help` (`packages/industry-packs/src/sections/help.ts`; neutral: empty) holds keys of articles and first steps to leave out or put first, read without a class. The check of Q57.109 compares the keys in the packs with what exists (S05 adds both rules to it). Test with the packs `boats` and `services`; an article or step that needs units is absent where `unitType` is null.
+  This track needs TIP4, so S05 also makes `ports/pack.ts` read `packSection` and `packSections` for the section `figures`, if no earlier track did.
 - **Q57.111 Only what one has.** `help.search`, `.get` and `.forPlace` give only articles of features the workspace has and audiences the caller belongs to; another is `NOT_FOUND`.
 - **Q57.112 Searching.** `help.search({ query })`: at most 10, by title, summary, keywords and text, with prefix and one typing error, in the reader's language, else English and said so. Queries are not stored. 20 set questions, written before the articles, find the right one in the first three.
 - **Q57.113 In place.** `help.forPlace({ page?, code? })`: the article for the page or the error. A failed import with a refused sign-in at the other side gives the article whose steps end in "test the connection"; following its steps through the API makes the next run succeed. This is a test.
-- **Q57.114 First steps.** `defineFirstStep({ key, audience, feature, article, page, done? })`. Audiences come from rights, not names: `admin` (grant `customize`), `lead` (named action `people_figures`), `seller` (may create the sale type), `worker` (may work on work orders), `everyone`. `done(ctx)` looks at the caller's own data (a unit exists, a connection works, one's name and language are set); steps without it are ticked by hand.
+- **Q57.114 First steps.** `defineFirstStep({ key, audience, feature, article, page, done? })`. Audiences come from rights, not from names or the pack's role sets: `admin` (grant `customize`), `lead` (named action `people_figures`), `seller` (may create the sale type), `worker` (may work on work orders), `everyone`. `done(ctx)` looks at the caller's own data (a unit exists, a connection works, one's name and language are set); steps without it are ticked by hand.
 - **Q57.115 The list.** `help.steps.list`: at most 12 steps for the caller in order, with state, article and page. `help.steps.mark` writes one's own row in `tenant.first_steps_done` (`done`, `skipped`), through `commitChange`; nobody sees another person's list. A module switched on later adds its steps; that is the training for a new module. A list where all is done or skipped is empty.
 - **Q57.116 A new employee.** Test: a person with the role of a seller finds a unit by its title (`records.search`), its open tasks (`records.list` by the unit) and the guide on that subject (`help.search`), in three calls. For the company without units the same with an assignment.
 - **Q57.120 Screen: help.** A button in the header of every page and a link beside each error with a known code open a drawer: the article for this place, search, reading, back. Loaded on demand; the shell grows by at most 1 kB compressed. Focus goes in and comes back; Escape closes.
-- **Q57.121 Screen: first steps.** Block `help.first_steps`: steps with tick, link and article; a tick by hand where nothing can be checked; gone when all is done or skipped. It stands on top of the help drawer, and a pack or an admin can put it on the home page of a role (`config.homePageId`, in `main`). The "Today" page of `docs/REQUIREMENTS.md` section 23 is in no track of the catalog; nothing here needs it, and whoever builds it can place the block.
+- **Q57.121 Screen: first steps.** Block `help.first_steps`: steps with tick, link and article; a tick by hand where nothing can be checked; gone when all is done or skipped. It stands on top of the help drawer, and an admin can put it on the home page of a role (`config.homePageId`, in `main`). The "Today" page of `docs/REQUIREMENTS.md` section 23 is in no track of the catalog; nothing here needs it, and whoever builds it can place the block.
 
 ## KPIs of this track
 
@@ -69,7 +71,7 @@ A company's own articles (knowledge base); videos; a guided tour over the screen
 
 ## Decisions taken by default
 
-- Articles are part of the product and change with a release; a pack changes words and may leave articles out, not write text.
+- Articles are part of the product and change with a release; a pack changes words and may leave out or order articles and steps, not write text.
 - English and the test language first; other languages when the platform's catalogs have them.
 - A manual tick is believed.
 
@@ -90,11 +92,10 @@ Not settled by the design; look at the code first and write the answer into the 
 
 - How the script knows that a key belongs to parts 48 to 58: `FEATURES` has only `key` and `description`. A list in the check's own fixture, made at the acceptance, is enough, because nothing later depends on it.
 
-## Assumptions about part 48 used here
+## Used of part 48
 
-- A48-5 and A48-6 through `ports/pack.ts`: words, articles to leave out, which role template belongs to which audience.
-- A48-7: only the feature keys decide what is shown.
-- S01, S02, S03, S06 need nothing of part 48.
+- `defineSection` (TIP1), `packSection` (TIP4), `resolveWords` (TIP1) and `wordsOf` (TIP11), through `ports/pack.ts`; `unitType`.
+- No module: the drawer stands on every page. Only the feature keys and one's rights decide what is shown.
 
 ## Step outline
 
@@ -107,7 +108,7 @@ concurrency; every review by an agent that did not see the work. No step builds 
 | TFIG5S02 | Search and reading | build | Index, three procedures, language fallback. `pnpm test packages/server/test/help` | sonnet, medium | opus, high | Q57.111, Q57.112 |
 | TFIG5S03 | Articles: the platform and failures | build | Records, import, connections, reports, roles; each failure code. `pnpm check` | sonnet, medium | opus, high | Q57.109, Q57.113 |
 | TFIG5S04 | Articles: the modules | build | Every module of parts 48 to 58 that is in `main`. `pnpm check` | sonnet, medium | opus, high | Q57.109 |
-| TFIG5S05 | The industry's words | build | Terms, `ports/pack.ts`, two packs. `help-words.test.ts` | opus, high | opus, high | Q57.110 |
+| TFIG5S05 | The industry's words | build | Words in the articles, the section `help` with lines in the three packs, `ports/pack.ts` on the real functions. `help-words.test.ts`, `pnpm test packages/industry-packs`, `pnpm check` | opus, high | opus, high | Q57.110 |
 | TFIG5S06 | Table and progress | build | 5780, `help.steps.*`, audiences from rights. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q57.114, Q57.115 |
 | TFIG5S07 | The steps | build | At least five steps per audience with their checks. `first-steps.test.ts` | sonnet, medium | opus, high | Q57.114, Q57.115 |
 | TFIG5S08 | New employee, failed import | test | The two stories through the API, for both companies. `help-stories.test.ts` | opus, high | opus, high | Q57.113, Q57.116 |

@@ -7,8 +7,9 @@ screens or names are copied.
 
 Words used here. A **figure** is a number worked out from records: a count, a sum, a share. A
 **sale** is whatever record type a company uses for something it won or lost: a deal, an order, an
-assignment. A **unit** is one identifiable thing a company buys, holds, sells or services. **Basis
-points** are hundredths of a percent: 926 basis points is 9.26 %. **Stored totals** are the sums the
+assignment. A **unit** is one identifiable thing a company buys, holds, sells or services. **In
+stock** means our own and here: `holding` is `own` and `received_on` is set (part 48, D19); own and not
+here yet is **on its way**. **Basis points** are hundredths of a percent: 926 basis points is 9.26 %. **Stored totals** are the sums the
 record store keeps up to date for large record types (part 32).
 
 Two example companies run through the text.
@@ -73,7 +74,7 @@ sees them.
 joins nothing. Margin, cost, extras and days held must therefore be fields of the record that is
 summed. The platform has a safe way for that: a computed field with `stored: true` (T07D), hidden
 together with its sources. This part reads such fields and never writes them. Section "What this part
-assumes of part 48" lists the fields. *Rejected:* reading 10,000 sales and adding up in the server.
+uses of part 48" lists those of the unit. *Rejected:* reading 10,000 sales and adding up in the server.
 
 **D4. A company says what its "sale" is.** One module setting, `figures.sales_source`, names the
 record type and which field plays which role:
@@ -95,11 +96,11 @@ record type and which field plays which role:
 
 Ids are stored, found once by key, as `packages/server/src/binding/by-keys.ts` does it for the inbox;
 a field that is gone makes the setting stale and the figures answer `SOURCE_STALE` instead of a wrong
-number. The industry pack proposes the setting through its `figures` section; Plain's admin sets it
-by hand. *Rejected:* a fixed "sale" type: it would not fit Plain, and the word of one template would
+number. The section `figures` of the industry pack may propose the setting (`salesSource`); an admin confirms
+it, or sets it by hand, with or without a pack. *Rejected:* a fixed "sale" type: it would not fit Plain, and the word of one template would
 enter the packages, which the check `no-crm-code` refuses.
 
-**The money family.** `cost`, `margin`, `marginShare`, `extrasMargin` of a sale, and `cost_total`, `cost_expected`, `cost_over` of a unit, belong together:
+**The money family.** `cost`, `margin`, `marginShare`, `extrasMargin` of a sale, and `cost_total`, `cost_expected`, `cost_over` of a unit (one field tag, `unit_cost`), belong together:
 from two of them the third follows. A measure of the family is given only when the caller may see **all** of the family that is bound. `figures.source.set` returns the
 issue `family_split` when a role hides one and not the others.
 
@@ -208,6 +209,7 @@ access (configuration, schema, policy), the store, the person, language, zone an
   It cannot be made from the export policy: the result of `actionPolicy` has no named actions any more, so asking it for `people_figures` refuses everybody.
 - `runFigure` is the one function that runs a figure, for a procedure and for the print loader. It asks for the figure's feature and for the stop of that feature. While stopped, a page shows the stop's text, and a file leaves the block out and says so in its notes.
 - A measure whose fields are hidden is absent: no zero, no dash with a hint. The same holds for sorting, ranks, targets of margin and the rules of advice.
+- An amount read from a function of part 48 is absent when it is hidden and `null` when there is none. An absent one is unknown: what needs it is absent too, and it never enters a sum as zero. One that is `null` is left out of the sum, and the number of those left out is said.
 - A workflow has no step that reads a figure, so there is nothing to prove there.
 
 *Rejected:* a second function for print: it would drift, and the riskiest way out would be the least tested.
@@ -251,7 +253,7 @@ change, and one more copy of record data.
 - A purchasing gap is worked out from the decider's own view, so a decision on it always counts for that person alone.
 - There is no rule about a person.
 
-**D15. The statistic is public data in the platform's schema.** Series are named by the industry pack.
+**D15. The statistic is public data in the platform's schema.** Series are named by the industry pack, by supplier, dataset and filters only; the address that is called, and the one shown as the source, stand in the supplier's adapter, because a pack holds no address (part 48, D11).
 A daily job fetches them once for all companies, like exchange rates (`packages/server/src/adapters/fx.ts`). No tenant data leaves. Each
 answer has the period, the own measure it is compared with, and, where the statistic is a count, the market's number; where it is an index the answer is a
 comparison of growth, never a share. A turnover index is compared with own revenue, not with a number of sales. Until a contract gives counts by trade, the default series therefore shows growth and no share. First real adapter: Eurostat. Its statistics interface answers as
@@ -270,6 +272,12 @@ as records of each tenant: 5,000 copies to update.
 
 **D17. Four tracks more.** The owner's plan has five tracks. TFIG1 held two unrelated things, and
 TFIG2, TFIG3 and TFIG4 each held work that waits for different neighbours. Section 11 has the split.
+
+**D18. One module, `figures`.** Its pages reach a workspace as the pinned layer `templates/modules/figures/` (part 48, D1): a pack names the module, or staff add it to any company, with or without a pack. 4.7 has what is in it.
+Scheduled reports, help and the settings of this part are routes of the shell and need no module. *Rejected:* also offering the pages as starters in the builder: two copies of one page that drift apart.
+
+**D19. What a pack may say about figures.** Two sections, `figures` and `help` (section "What this part uses of part 48"). What is about a kind of unit is read for its class, so a boat follows the boats pack in a company that also sells cars.
+The cost per unit and day (`dayCost`) is only a **starting value**: it stands in the settings as "Starting value for your industry" and is in no figure and no advice before a person has accepted or changed it. *Rejected:* taking it as the default: it would look like the company's own number.
 
 ## 3. Data
 
@@ -349,11 +357,11 @@ map to the statistic: module settings (`tenant.module_settings`, module `figures
 ### 3.3 Migration numbers
 
 TFIG1 5700 to 5709; TFIG6 5710 to 5719; TFIG2 5720 to 5729; TFIG7 5730 to 5739; TFIG3 5740 to 5749; TFIG8 5750 to 5759; TFIG4
-5760 to 5769; TFIG9 5770 to 5779; TFIG5 5780 to 5789. TFIG7, TFIG3 and TFIG8 plan none; TFIG2 only an index if part 49 lacks it (section "other parts"). 5790 to 5799 are spare.
+5760 to 5769; TFIG9 5770 to 5779; TFIG5 5780 to 5789. TFIG2, TFIG7, TFIG3 and TFIG8 plan none. 5790 to 5799 are spare.
 
 ### 3.4 Existing tenants
 
-Every migration only adds an empty table (5720, if needed, one index, built without locking). No other online step, no conversion, nothing in a tenant's configuration changes. A new
+Every migration only adds an empty table. No online step, no conversion, nothing in a tenant's configuration changes; the pages come when the module is added. A new
 stored-totals shape (D2) is built by TS9B's own job, which can be stopped and resumed.
 
 **After a restore** the schedules are as in the snapshot and the deliveries are the live ones. `arm` takes the later of `last_fired_at` and the newest delivery's `due_at` as the last run and arms from there, so a period already sent is not sent again.
@@ -396,7 +404,7 @@ for the assistant (part 46, D4). Every read of a figure answers `{ asOf, sources
 | `reportSchedules.setStatus`, `.remove`, `.sendNow` | same | as update | always | `{ id, status? , commandId }` | schedule / count | TFIG1 |
 | `reportSchedules.preview` | same | as get | read | `{ cadence, period, legalEntityId? }` | the next five times and their periods | TFIG1 |
 | `reportSchedules.deliveries` | same | as get | read | `{ id, cursor? }` | rows without figures | TFIG1 |
-| `figures.source.get` / `.set` | `figures.core` | member / `customize` | read / always | the roles of D4 | setting, issues | TFIG6 |
+| `figures.source.get` / `.set` | `figures.core` | member / `customize` | read / always | the roles of D4 | setting, issues, the pack's proposal | TFIG6 |
 | `figures.read` | `figures.core`, and the figure's own key | as the figure | read | `{ figure, params }` | the `FigureTable` of D12; what the block `report.figures` calls | TFIG6 |
 | `figures.plans.list`, `.get` | `figures.plans` | what the reader may see (5.2) | read | `{ startMonth?, kind? }` / `{ id }` | plans; lines | TFIG6 |
 | `figures.plans.save` | same | plan editors | write | `{ id?, name, kind, legalEntityId, startMonth, currency, lines (at most 2,400), replace, expectedVersion?, commandId }` | plan | TFIG6 |
@@ -406,10 +414,11 @@ for the assistant (part 46, D4). Every read of a figure answers `{ asOf, sources
 | `figures.scenarios.evaluate` | same | plan editors | read | `{ basePlanId?, assumptions }` | months, year, gap | TFIG6 |
 | `figures.sales.summary` | `figures.sales` | member | read | `{ from, to, by: 'none' \| 'channel' \| 'orgUnit' \| 'legalEntity' \| 'category' \| 'month', currency?, compare? }` | won, lost, conversion, amount, cost, margin, extras, open; `filter` per row; without `currency` and with several of them, amounts per currency and no share | TFIG2 |
 | `figures.sales.sellers` | same | member; all rows with `people_figures` | read | `{ from, to, orgUnitId?, sort, currency? }` | rows, `rank` or null, rates used | TFIG2 |
-| `figures.units.outcome` | `figures.units` | who may read the unit | read | `{ unitId }` | per kind expected, actual, difference, entries with source type and id; financing income apart | TFIG2 |
-| `figures.stock.summary` | `figures.stock` | member | read | `{ orgUnitId?, classKey? }` | count, count by life-cycle state (18.08, availability), value, sum of asked prices, average age, buckets, holding cost a day, turnover | TFIG7 |
+| `figures.units.outcome` | `figures.units` | who may read the unit and its costs | read | `{ unitId }` | per kind expected, actual, difference, entries with source type and id; margin with its state; financing income apart | TFIG2 |
+| `figures.stock.summary` | `figures.stock` | member | read | `{ orgUnitId?, classKey? }` | of the units in stock: count, count by life-cycle state (18.08, availability), value, sum of asked prices, average age, buckets, holding cost a day, turnover; apart from them the units on their way | TFIG7 |
+| `figures.stock.startingValues` | same | `customize` | read | `{}` | the packs' `dayCost`, per pack and currency, for the settings; accepting one is `settings.module.set` | TFIG7 |
 | `figures.stock.units` | same | member | read | `{ bucket?, group?, cursor? }` | units of a bucket through `store.list` | TFIG7 |
-| `figures.stock.slow` | same | member | read | `{ days, limit }` | groups with stock, sold, days of supply | TFIG7 |
+| `figures.stock.slow` | same | member | read | `{ days, limit }` | groups with stock, on their way, sold, days of supply | TFIG7 |
 | `figures.calculators.turnover`, `.work` | `figures.calculators` | member | read | the inputs of 4.1; `fromStock?` | result with every step | TFIG7 |
 | `figures.work.summary` | `figures.work` | member | read | `{ from, to, orgUnitId? }` | capacity, attendance, worked, billed, three shares, open work, revenue, discount | TFIG3 |
 | `figures.work.people` | same | own row; all with `people_figures` | read | the same | rows with filters | TFIG3 |
@@ -442,7 +451,7 @@ All new, all off: `reports.schedule` (needs `reports.pages` and `reports.export`
 | `statistics.fetch` | daily, platform | fetches the series the packs name | TFIG9 |
 
 Audit actions: `report_schedule.*`, `figures.source.set`, `figures.plan.*`, `figures.own_parties.set`, `figures.advice.decide`, `help.step.mark`.
-Notification kind: `reports.schedule_problem` (on).
+Notification kind: `reports.schedule_problem` (on). No handler listens to the events of a unit: figures are read live.
 
 ### 4.5 How a scheduled report runs
 
@@ -496,13 +505,14 @@ one more statement per month of the period (won in that month, by group), so tha
 
 **Outcome of a unit.** Expected: purchase 150,000, transport 2,000, preparation 6,000, selling 1,000 = 159,000; price 175,000; margin 16,000. Real:
 150,000, 1,800, 11,400, 1,000 = 164,200; price 172,000; margin 7,800. Preparation is 5,400 over; opening it lists the entries, among them the job line that
-caused it.
+caused it. `cost_over` of the unit is 164,200 - 159,000 = 5,200: transport stayed 200 under.
 
-**Stock on 31 December.** Two units 20 days old worth 300,000; one of 60 days, 200,000; three of 130 days, 420,000; one of 200 days, 90,000. Seven units,
-1,010,000, average age 98.6 days. Limits 30, 60, 90 give 2, 1, 0, 4. At 7 % a year the money costs 193.70 a day; at 40.00 a day per unit the rest costs 280.00.
-**One unit:** 150,000 for 73 days and a 6,000 job for 63 days, 7 %: 2,172.49; plus 73 x 40 = 2,920.00; together 5,092.49.
+**Stock on 31 December.** Age is counted from the day received. Two units 20 days old worth 300,000; one of 60 days, 200,000; three of 130 days, 420,000; one of 200 days, 90,000. Seven units,
+1,010,000, average age 98.6 days. An eighth was ordered on 20 December for 120,000 and is not here: it stands apart as "on its way: 1, 120,000" and is in none of these numbers. A ninth, on consignment, is nowhere in them. Limits 30, 60, 90 give 2, 1, 0, 4. At 7 % a year the money costs 193.70 a day; at 40.00 a day per unit the rest costs 280.00.
+**One unit,** ordered 83 and received 73 days ago: 150,000 for 73 days (not 83) and a 6,000 job for 63 days, 7 %: 2,172.49; plus 73 x 40 = 2,920.00; together 5,092.49.
 
-**Turnover.** Month-end counts 50, 52, 55, 58, 60, 62, 60, 58, 57, 60, 63, 64, 61: average 58.46. 240 sold: 4.11 times a year, 88.9 days.
+**Turnover.** Month-end counts 50, 52, 55, 58, 60, 62, 60, 58, 57, 60, 63, 64, 61: average 58.46. 240 sold: 4.11 times a year, 88.9 days. A unit ordered on 20 December and received on 8 January is first counted at the end of January.
+**Days of supply.** Two of a kind in stock, nine sold in 90 days: 20 days. With one more on its way 30 days: no purchasing gap under a floor of 30.
 
 **Gain from faster turnover.** 240 sales a year, 60 units in stock at 150,000: 91.25 days. At 60 days the same sales need 39.45 units: 3,082,191.78 less tied up,
 saving 215,753.42 at 7 % and 300,000.00 at 40 a day, together 515,753.42 a year. A change that costs 200,000 is paid back in 4.65 months. Or the same stock sells 125 more
@@ -537,9 +547,18 @@ The rule of 9 December 2026 against new screens is over (`docs/REQUIREMENTS.md` 
 
 - `useFigure(key, params)` in `@erp/blocks` calls `figures.read`; the other blocks have one hook each. No block fetches by itself. Feature keys: `report.figures` has `figures.core`, and the figure's own key is asked by the server; the others have `figures.plans` (two), `figures.calculators`, `figures.advice` and `help.first_steps`.
 - The period, branch and person at the top are the parameter bar (`report.params`, screen half by TUI10); a figure's parameters are bound to its variables.
-- The pages lie as template objects in `templates/modules/figures/objects/` (assumption A48-55-1). The builder's starters list them too ("Results", "Stock", "Hours and jobs", "Group", "Targets", "Market"), so a company without a pack adds one with two clicks.
-- Limits and rates are module settings; their form is the one of every module (TUI08, step 9: wanted by TFIG6, TFIG7, TFIG4 and TFIG9, no need). Until it is there they are set through `settings.module.*`, also by the assistant. Nothing is built for them here.
-- Tiles, bars, tables and colours are those of board 26 and of `report.chart`; every bar chart has its table for a screen reader. Built-in words are in the catalogs, the industry's words come from the pack, `start` and `end`, never left and right.
+- **The module's layer** is `templates/modules/figures/`. TFIG6 makes `module.json` (rank 90); each track adds its page and menu item to `objects/`. The keys of all objects begin with `figures_` (`figures_results`), because keys are unique over all layers.
+
+  | Member | Value |
+  | --- | --- |
+  | `requires`, `types`, `options`, `extensible` | empty: no record type of its own; it works without the module `unit` |
+  | `features` | the `figures.*` keys; each track adds its own |
+  | `when` | the page and menu item "Stock" need `unit`; "Hours and jobs" need `work` |
+  | `roles` | none. Who sees what follows from the reader's own rights; the menu items are for everyone, and a company limits them in its own document. The named actions `people_figures` and `advice_decide` are given by the company's admin in its roles, never by a pack |
+  | `tables` | `figure_plans`, `advice_decisions`: a rollback that would hide them is refused |
+- **The outcome of one unit is a panel, no page:** `registerRecordPanel({ on: 'unit', key: 'figures_outcome', feature: 'figures.units', order: 25, needs: { fields: ['cost_total'] }, … })`. The page of the unit is not touched. Who may not see costs has no tab and no sign of one; the procedure refuses all the same.
+- Limits and rates are module settings; their form is the one of every module (TUI08, step 9: wanted by TFIG6, TFIG7, TFIG4 and TFIG9, no need). Until it is there they are set through `settings.module.*`, also by the assistant. One thing is built for them here: the starting value of the cost per day, on this part's settings page (TFIG7).
+- Tiles, bars, tables and colours are those of board 26 and of `report.chart`; every bar chart has its table for a screen reader. Built-in texts are in the catalogs and take the industry's words as `$t(words:<word>.<form>)`, never right after "a", "an" or "the"; of our own there is one word, `sale` (`packages/industry-packs/src/words/figures.ts`); `start` and `end`, never left and right.
 
 **Every screen has these states:** empty (says what is missing and links to where it is set, if the person may set it), loading (a frame of the same height), no right (the figure or column is not there; a page whose only figure is refused says "not available to you"), error (one sentence and "try again"; `TOO_MANY_RECORDS` says why),
 module not in the plan (the lock of section 23, drawn by the menu). A hidden column leaves no gap and no hint. Phone: one column, the parameter bar in a drawer, tables scroll inside their frame with the first column fixed.
@@ -552,8 +571,9 @@ module not in the plan (the lock of section 23, drawn by the menu). A hidden col
 | Targets and budgets | plan editors; others read | list of plans; grid of months; copy last year with a change; spread a year; make active; plan against result with the sales behind a number | conflict on saving; lines of others not shown, with their number; phone: one person at a time | list 13, `figures.plan`, `report.figures` | `figures.plans.*` | TFIG6S14 |
 | What if | plan editors | lines per kind with volume, price, margin share; gap beside the real result; keep as scenario | says "changes nothing" at all times; phone: sliders one under the other | `figures.scenario` (26) | `figures.scenarios.evaluate`, `figures.plans.save` | TFIG6S15 |
 | Results | managers; sellers for themselves | by channel, branch, kind and month, with the period before; sellers with rank, or only the own row | figures of people off: own row and why | `report.figures` (26) | `figures.read` | TFIG2S09 |
-| Outcome of one unit | who sees its costs | tab on the unit: expected, real, difference, folding out to the entry and its source | no costs visible: the tab is not there | detail 24, `report.figures` | `figures.read` | TFIG2S09 |
-| Stock | managers, buyers | count, state, value, asked prices, age by bucket, cost a day, turnover; open a bucket; kinds that stand still | rate not set: says so and links to it | `report.figures` (26), list 13 | `figures.read` | TFIG7S08 |
+| Outcome of one unit | who sees its costs | registered panel on the unit: expected, real, difference, folding out to the entry and its source | no costs visible: the panel is not there; tax not yet taken off, or a cost without a rate: said beside the margin | detail 24, `report.figures` | `figures.read` | TFIG2S09 |
+| Stock | managers, buyers | count, state, value, asked prices, age by bucket, cost a day, turnover; open a bucket; kinds that stand still; what is on its way, apart | rate or cost per day not set: says so and links to it | `report.figures` (26), list 13 | `figures.read` | TFIG7S08 |
+| Holding cost (settings) | admin | the pack's starting value for the cost per unit and day: use it, or type another | no pack or none offered: only the field | settings 21, form 25 | `figures.stock.startingValues`, `settings.module.*` | TFIG7S08 |
 | Calculators | managers | faster turnover, more billed hours; every step; filled from real stock on request | alternatives stand side by side, never as a sum | `figures.calculator` (26) | `figures.calculators.*` | TFIG7S09 |
 | Hours and jobs | service managers; workers for themselves | three shares by branch, people with the right, open and unbilled work, parts against target | entries still running; entries of others only with the right | `report.figures` (26) | `figures.read` | TFIG3S07 |
 | Group | owner, finance | companies side by side, the two internal lines, total, what does not match with its entries; the sentence of D13 always visible | a company left out for a missing rate; phone: total first, companies folded | `report.figures` (26) | `figures.read` | TFIG8S08 |
@@ -562,7 +582,7 @@ module not in the plan (the lock of section 23, drawn by the menu). A hidden col
 | Market | owner, sales manager | own number beside the statistic, with period, source and "share" or "growth" | not published yet; no series chosen | `report.figures` (26) | `figures.read`, `figures.statistic.series` | TFIG9S07 |
 | Statistic series (staff) | staff with `jobs.manage` | state of each series, last fault, fetch now | source off | staff 27, list 13 | `tradeStatistics.*` | TFIG9S07 |
 | Help | everybody | a button in the header and beside an error opens a drawer: article for this place, search, read | no article for this place: search; phone: full height | drawer of the shell (25) | `help.search`, `.get`, `.forPlace` | TFIG5S09 |
-| First steps | everybody | up to 12 steps with tick, link and article: on top of the help drawer, and as a block on the home page of a role when a pack or an admin puts it there. No track builds the "Today" page of section 23, so nothing here waits for it | all done: it goes away | `help.first_steps` (26) | `help.steps.*` | TFIG5S10 |
+| First steps | everybody | up to 12 steps with tick, link and article: on top of the help drawer, and as a block on the home page of a role when an admin puts it there. No track builds the "Today" page of section 23, so nothing here waits for it | all done: it goes away | `help.first_steps` (26) | `help.steps.*` | TFIG5S10 |
 
 Browser suite: it is near its time limit, which stays. One short path per row group (one spec file per track, plus the scan of `pnpm test:a11y`); every other state is a component test. Each acceptance step writes the suite's time before and after into its report.
 
@@ -592,8 +612,8 @@ Sign-in does not change. No new door to tenant data: `getTenantDb`, the record s
 | seller figures | no margin, no rank by margin | their branch | own row, `rank` null | refused |
 | plans, plan against result | lines of margin absent | lines of their branches and their own | own line, also for plan editors; others' lines counted, not shown | refused |
 | hours | not relevant | their branch | own hours and own entries; others only as totals per branch | refused |
-| unit outcome | costs absent: `NOT_FOUND` for the whole answer | as the unit | not relevant | refused |
-| stock | value and holding cost absent, count and age stay | their branch | not relevant | refused |
+| unit outcome | costs hidden: no panel, and `NOT_FOUND` for the whole answer; only the price hidden: costs stay, price and margin absent | as the unit | not relevant | refused |
+| stock | value and holding cost absent, also of units on their way; count and age stay | their branch | not relevant | refused |
 | advice, list and decision | thin margin and overrun rules absent, not empty | their branch | not relevant | refused |
 | group | not relevant | needs the ledger read right for each entity | not relevant | refused |
 
@@ -620,14 +640,14 @@ Each change gets its `CONTRACT` line in `docs/DECISIONS.md` and its independent 
 
 ## 7. What people using the app notice
 
-Nothing until a key is on. Then: a report in the inbox at the time they chose, and the screens of 4.7. No other page waits for any of this. The jobs run on the queues `bulk`
+Nothing until a key is on, and for the pages until the module `figures` is in the workspace. Then: a report in the inbox at the time they chose, and the screens of 4.7. No other page waits for any of this. The jobs run on the queues `bulk`
 and `automation`, not on `interactive` or `pdf`. A figure that is too large to answer says so within 2 seconds. An upgrade adds empty tables and interrupts nobody. A clock change or a new time zone shows in the "next time".
 
 ## 8. Stand-ins, and lines for `docs/HUMAN_TODO.md`
 
 - Mail and PDF: the stand-ins of T07 and T10. Model: the stand-in of the AI harness. Rates: the `fixture` of `FX_SOURCE`.
 - Statistic: `TRADE_STATISTIC_SOURCE` = `eurostat`, `fixture` or `off` (default `off`; a missing value stops nothing). The fixture holds invented series.
-- Neighbours not built: one port file each with a stand-in under `packages/server/src/figures/ports/`.
+- Neighbours not built: one port file each with a stand-in under `packages/server/src/figures/ports/`; for units the stand-in is `createPretendedUnits()` of `@erp/units/testing`.
 
 The lines for the owner (statistic contracts per country, lawyer, accountant) are in the shared list handed to the session that publishes this design.
 
@@ -649,7 +669,7 @@ The lines for the owner (statistic contracts per country, lawyer, accountant) ar
 Each track is accepted with `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`. One end-to-end test for the part (TFIG2S08): the manager of a branch opens a missed
 target and reaches the sales behind it; group management compares two branches; the manager still cannot read the other branch.
 
-## 10. Interfaces others rely on, and what is assumed
+## 10. Interfaces others rely on
 
 - `defineTotalsDemand(key, extract)` (TFIG2): any module may ask for stored totals.
 - `defineFigureSource({ key, typesOf, state })` in `packages/server/src/figures/sources.ts` (TFIG1): any importer or connection may say that it is incomplete. Parts 49 to 55 register theirs.
@@ -660,30 +680,34 @@ target and reaches the sales behind it; group management compares two branches; 
 - `buildPrint` with `preface` and `withSheets` (TFIG1).
 - `@erp/figures` (TFIG6).
 
-## What this part assumes of part 48
+## What this part uses of part 48
 
-Each is reached through one port file in `packages/server/src/figures/ports/`, with a stand-in for the tests.
+Its text (`docs/design/part-48.md`, 10) wins over this one. The unit and the pack are each reached through a port file in `packages/server/src/figures/ports/`.
 
-| Id | Used by | Port file | If part 48 decides otherwise |
-| --- | --- | --- | --- |
-| A48-1 the unit is a record of type `unit` in the record store | TFIG2, TFIG7, TFIG4 | `ports/unit.ts` | a unit outside the record store would need its own access rule for figures: TFIG7 would have to be designed again |
-| A48-2 class, state, branch, legal entity, ownership periods | TFIG7, TFIG4, TFIG9 | `ports/unit.ts` | other field names: the port changes |
-| A48-3 a unit of somebody else is never own stock | TFIG7 | `ports/unit.ts` | the filter "own" changes |
-| A48-4 cost entries, expected entries, asked price, one margin | TFIG2, TFIG7, TFIG4 | `ports/unit-costs.ts` | without expected entries, plan against outcome uses only TBUY1's calculation |
-| A48-5 pack sections `figures` and `help` | TFIG2, TFIG4, TFIG5, TFIG7, TFIG9 | `ports/pack.ts` | the defaults of the module stay; the pack changes only words |
-| A48-6 terms in catalog texts | TFIG4, TFIG5 | `ports/pack.ts` | texts keep the neutral words |
-| A48-7 the pack turns modules on, keys decide | TFIG5 | none | first steps follow the keys alone |
-| A48-8 suppliers named by the pack | TFIG9 | `ports/pack.ts` | the series list moves to the staff app |
+| What | Names | Used by |
+| --- | --- | --- |
+| The unit's record, by the caller's own store | `unitType(schema)` (null: no units here). Fields `state`, `class`, `branch`, `legal_entity`, `holding` (`own`, `consigned`, `customer`, `stored`, `none`), `received_on`, `acquired_on`, `disposed_on`, `sold_on`, `sold_internally`, `days_held`, `asked_price`, `asked_price_changed_on` | `ports/unit.ts`: TFIG2, TFIG7, TFIG4 |
+| In stock | `holding = own` and `received_on` set (`inStock` of `@erp/units`); age from `received_on`; `days_held` from the later of acquired and received. `received_on` is emptied when a unit leaves; the holding keeps its own copy: `unitHoldings(ctx, ids)`, at most 200 | `ports/unit.ts`: TFIG7, TFIG4 |
+| Costs | Stored `cost_total`, `cost_expected`, `cost_over` (total less all expected, empty while nothing is expected), `cost_incomplete`, all with the tag `unit_cost`, in the currency of the holding's legal entity | `ports/unit-costs.ts`: TFIG2, TFIG7, TFIG4 |
+| Cost entries and margin | `canSeeUnitCosts(ctx)`; `unitCostEntries(ctx, ids)`, at most 200: `holdingId`, `kind`, `expected`, `amount`, `base` (null: no rate yet), `date`, `legalEntityId` (who bore it), `source` with `line`, `reverses`, `reversed`; `unitMargin(ctx, id)`: `holdingId`, `state`, `net`, `costs`, `margin`. Money is `{ amount, currency }` | `ports/unit-costs.ts`: TFIG2, TFIG7 |
+| The module's layer | `templates/modules/figures/module.json`; `composeStack` of `@erp/config/testing`; the check `module-layers` | TFIG6; the other tracks add pages |
+| Panel | `registerRecordPanel` with `needs` | TFIG2 |
+| Words | `$t(words:<word>.<form>)`, `defineWord`, `resolveWords`, `serverText`, `wordsOf(ctx, language)`; `unit`, `seller`, `buyer`, `branch`, `price` of part 48, `work_order` of part 54, `sale` of ours | every text; TFIG5 in its articles |
+| Pack sections | `defineSection`, `startingAmount`; `packSection(ctx, key, { classKey })`: the pack the class comes from, else the neutral value; `packSections(ctx, key)` for a list over all packs | `ports/pack.ts`: TFIG2, TFIG4 to TFIG7, TFIG9 |
 
-Own additions:
+**The two sections** (`packages/industry-packs/src/sections/{figures,help}.ts`, module `figures`). No price, rate, address, formula, right or feature key.
 
-- **A48-57-1.** (The first field is the one A48-55-3 of part 55 asks for: whether the present owner is the company itself.) The `unit` type has these groupable, indexed fields: `holding` (choice: own, consigned, customer, stored), `acquired_on` and `disposed_on` (dates in the legal entity's zone), `class`, `org_unit`, `legal_entity`. If `acquired_on` is worked out only from ownership periods, TIP2 must store it, because
-  a total can group by a field only.
-- **A48-57-2.** It has stored fields kept by TIP3 in the same change as the entry: `cost_total` and `cost_expected` (money in the legal entity's currency), `cost_over` (actual less expected), `days_held` (set when the unit is disposed of). The three about cost carry one field tag, so that a role hides all or none (D4, the money family). All but the last hide with cost. If TIP3 sums only on reading, stock value and the overrun rule cannot
-  be answered for more than some hundreds of units, and TFIG7 needs a step in TIP3's code.
-- **A48-57-3.** `unitCostEntries(ctx, unitIds)` (at most 200 ids) gives actual and expected entries with `kind`, amount, date, `sourceType`, `sourceId`, through the caller's rights. TFIG2 needs the source to open the job line behind an overrun.
-- **A48-57-5.** (TIP3) The unit has stored, indexed fields `asked_price` (money) and `asked_price_changed_on` (date). Without the date the rule "price review" has only the market value; without the price the stock figure shows no prices.
-- **A48-57-4.** The pack's `figures` section may hold: `salesSource` (D4, by keys), `stockGroupField` (what "same kind" means), `ageLimits`, `dayCost`, `statistics` (series). Its `help` section may hold: article keys to leave out or put first, and which role template belongs to which first-steps audience.
+| Section, member | Holds | Neutral value | Read | Made by |
+| --- | --- | --- | --- | --- |
+| `figures.salesSource` | the roles of D4 by keys: a proposal | none | active pack | TFIG6S03; filled in the packs by TFIG2S07 |
+| `figures.stockGroupField` | the field that says what "same kind" is | `class` | by class | TFIG7S03 |
+| `figures.ageLimits` | days, rising, 1 to 6 | 30, 60, 90 | by class | TFIG7S03 |
+| `figures.dayCost` | `startingAmount()`: a starting value (D19) | none | all packs, in the settings only | TFIG7S03 |
+| `figures.statistics` | series of Q57.100, without an address | one Eurostat series | all packs | TFIG9S03 |
+| `help` | keys of articles and of first steps to leave out or put first | none | active pack | TFIG5S05 |
+
+`packSection` is built by TIP4 (its S07). `ports/pack.ts` gives the neutral value until then; whichever track of this part builds after it puts the call in, TFIG5S05 at the latest, which needs TIP4.
+Who belongs to an audience of first steps follows from rights (Q57.114), not from the pack's role sets: a set is given once and not followed, so it does not say who has it.
 
 ## What this part assumes of other parts not built yet
 
@@ -692,7 +716,7 @@ Own additions:
 | TS9B | `wantedOf` accepts shapes from a registry; no change of its tables | not there; TFIG2 makes the change after its merge | live totals only, up to the 2 second guard |
 | TUI10 | the parameter bar and the screen halves of the report blocks | yes | `report.figures` has fixed parameters until then |
 | TBUY6 | `moduleStopped(key)` and `defineModuleStop` with `reading: 'goes_on'` or `'stops'` per key | design 49, 4.6 | TFIG1 waits for it |
-| TBUY1 | expected purchase price, costs and margin written as TIP3's expected entries | design 49, section 10: `latestCalculation(ctx, caseId)` | port `ports/purchase-case.ts` finds the case of a unit (`rt_buying_case.unit_id`, through the caller's store) and reads its calculation when TIP3 has no expected entries. Part 49 has no index on `unit_id`; asked for there, else TFIG2 adds it with 5720 |
+| TBUY1 | expected purchase price, costs and margin written as TIP3's expected entries | design 49, section 10: `latestCalculation(ctx, caseId)` | port `ports/purchase-case.ts` finds the case of a unit (`rt_buying_case.unit_id`, indexed by part 49, through the caller's store) and reads the expected price from its calculation, and the expected costs when the unit has no expected entries |
 | TBUY2 | `marketValueOf(ctx, unitIds)`: the last saved valuation with day and source, for the price review; `demandOf(ctx, filter, period)`: stock, sold and days of supply of one profile, for the purchasing gap, so that TFIG4 shows the number the buyer sees; TFIG7's list of slow kinds asks the same port | design 49, section 10 | the price review uses only the time since the last price change; the purchasing gap uses TFIG7's own days of supply (the same formula) |
 | TSAL2 | on the sale record, stored fields: `cost`, `margin`, `margin_share`, `extras_amount`, `extras_count`, `extras_margin`; state with won and lost; `decided_on`; the reason for a loss. `cost`, `margin`, `margin_share` and `extras_margin` carry one field tag. The margin is without financing income | margin, extras and reason yes; stored fields no | margin and extras are absent for that sale type |
 | TFIN2 | `saleIncome(ctx, saleIds)`, expected and realised income from financing, nothing for a caller who may not read `sale_income` | design 53, 10.3 | that line is absent. It always stands apart: it is never on the sale and never added into the stored margin |
@@ -723,7 +747,7 @@ Own additions:
 | Row (build report id) | Requirements | Track |
 | --- | --- | --- |
 | Reports by e-mail on a schedule (18.04) | Q57.1 to Q57.18 | TFIG1 |
-| Targets, budgets and scenarios (18.05) | Q57.20 to Q57.34, Q57.117 to Q57.119 | TFIG6 |
+| Targets, budgets and scenarios (18.05), with the module `figures` | Q57.20 to Q57.34, Q57.117 to Q57.119, Q57.122 | TFIG6 |
 | Sales and seller results (18.06) | Q57.35 to Q57.41, Q57.46 | TFIG2 |
 | Plan against outcome per deal (18.07) | Q57.42 to Q57.45, Q57.47 | TFIG2 |
 | Stock age and tied-up money (18.08) | Q57.50 to Q57.56, Q57.60 | TFIG7 |
@@ -742,7 +766,7 @@ Own additions:
 | Track | Now holds | Why |
 | --- | --- | --- |
 | TFIG1 | scheduled reports only | targets share nothing with it |
-| TFIG6 (new) | plans, scenarios, the sale setting, the package `@erp/figures`, the block `report.figures` | needs nothing of part 48; the other tracks of figures stand on it |
+| TFIG6 (new) | plans, scenarios, the sale setting, the package `@erp/figures`, the block `report.figures` | the other tracks of figures stand on it, also on the module's layer it makes |
 | TFIG2 | sale and seller results, outcome per unit | |
 | TFIG7 (new) | stock and calculators | waits only for TIP3, not for buying and offers |
 | TFIG3 | jobs, hours, parts | |
@@ -754,15 +778,16 @@ Own additions:
 **Needs.**
 
 - TFIG1: TBUY6, the stop for all companies. The other tracks reach it through TFIG1; TFIG5 connects to no stop.
-- TFIG6: TFIG1, for the notes on incomplete sources and the scheduled file the block is proven in; TUI10, for the parameter bar and the screen halves of the report blocks (all its steps can start now).
-- TFIG2: added TFIG6 (setting and package), TIP3 (cost entries), TS9B (registration of shapes). TSAL2 kept; it brings TBUY1. TS9B stays a need, because a step changes its file `totals/plan-tenant.ts`; it is far ahead of TSAL2.
-- TFIG7: TFIG6, TIP3. Not TBUY1 and TSAL2: stock age needs neither.
+- TFIG6: TFIG1, for the notes on incomplete sources and the scheduled file the block is proven in; TUI10, for the parameter bar and the screen halves of the report blocks (all its steps can start now). TIP1 (section and words), TIP8 (the module's layer), TIP11 (words in built-in texts).
+- TFIG2: added TFIG6 (setting and package), TIP2 and TIP3 (unit, holdings, cost entries, margin), TIP14 (panel), TS9B (registration of shapes). TSAL2 kept; it brings TBUY1. TS9B stays a need, because a step changes its file `totals/plan-tenant.ts`; it is far ahead of TSAL2.
+- TFIG7: TFIG6, TIP2, TIP3. Not TBUY1 and TSAL2: stock age needs neither.
 - TFIG3: added TFIG6, and TWRK2 for billed minutes; T14F and T18R move to TFIG8. TWRK4 is wanted, not needed: only the parts figures wait for it.
 - TFIG8: T14F, T18R, TFIG6. T17L is named as wanted, not needed.
-- TFIG4: TFIG2, TFIG3 kept, TFIG7 added. The statistic left.
-- TFIG9: TFIG6. TFIG5: TIP4 kept.
+- TFIG4: TFIG2, TFIG3 kept, TFIG7 added, with TIP2 and TIP3, whose fields its rules read. The statistic left.
+- TFIG9: TFIG6, TIP1 (its member of the section). TFIG5: TIP4 kept; TIP1 (the section `help`) and TIP11 (`wordsOf`) named beside it.
 
-**Without anything of part 48.** All of TFIG1, TFIG6, TFIG8 and TFIG9 (its series come from the module's defaults until the pack has a section), and the first steps of TFIG7 (calculators) and TFIG5 (article store, search). All stay held by the owner's order 61 until the chain lifts it.
+**The hold, and what needs nothing of part 48.** No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code. Of themselves these need nothing of part 48: all of TFIG1; TFIG3 and TFIG8 but for their page in the module (through TFIG6);
+in TFIG6 the package, tables, measures, plans, `defineFigure` and print (S01, S02, S04 to S11; S03 only for the section); TFIG7S01 and S02; TFIG9 but for S03 and S07; TFIG5S01, S02, S03 and S06. They stay held until the chain lifts it for them.
 
 **Sizes.** The catalog had 55 steps for five tracks. The specs have 106 for nine: TFIG1 15, TFIG2 11, TFIG3 9, TFIG4 11, TFIG5 12, TFIG6 17, TFIG7 11, TFIG8 11, TFIG9 9. Eighteen are reviews and acceptances, and 15 are screens, which the first cut did not have. The rest of the
 difference is the ports to the neighbours, the clock of the schedules and the way of a figure into print. No track passes 18 steps, so the screens stay with their feature.

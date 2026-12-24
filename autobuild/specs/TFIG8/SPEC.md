@@ -2,7 +2,7 @@
 
 Part 57, figures and advice (`docs/design/part-57.md`; read D13, 4.1 (`eliminate`), 4.2, 4.6 "Group", 4.7, 5). One income statement over several legal entities of one workspace, in one currency, with the sales between them taken out. For management, not statutory group accounts.
 Inventory row: group totals; also results by unit of business and internal transfers of 18.11.
-Needs: TFIG6 (package, sales by legal entity), T14F (the field `legalEntity`), T18R (income statement). Wanted, not needed: T17L (supplier bills in the ledger). Migrations: none planned; numbers 5750 to 5759 are this track's. Step ids `TFIG8S01` and on. Branch `claude/final-build-tfig8`. Feature key `figures.group`, off.
+Needs: TFIG6 (package, sales by legal entity, module), T14F (the field `legalEntity`), T18R (income statement). Wanted, not needed: T17L (supplier bills in the ledger). Migrations: none planned; numbers 5750 to 5759 are this track's. Step ids `TFIG8S01` and on. Branch `claude/final-build-tfig8`. Feature key `figures.group`, off.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. Step gates run the
 step's own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. New texts come from
@@ -10,7 +10,7 @@ the catalogs, in every language file there. Words are neutral: unit, sale, selle
 app from starting when a variable is missing. Before writing a piece that is not special to this product, look for an installed package, then a maintained one under a licence
 `CLAUDE.md` allows; say in the report what was looked at.
 
-**Held.** Like every track of part 57 it is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2) is in `main` or in the lane. Every step of it needs nothing of part 48; it waits for the ledger.
+**Held.** No track of parts 49 to 57 starts before TIP2 and TIP8 of part 48 are in `main` or in the lane as code. Of itself the track needs of part 48 only the module's layer for its page, which comes with TFIG6; it waits for the ledger.
 
 ## Where the track starts
 
@@ -52,7 +52,7 @@ At most 5,000 internal entries per call, else `TOO_MANY_RECORDS` with the advice
 
 ## What changes for people using the app
 
-Nothing until the key is on; then the page "Group".
+Nothing until the key is on; then the page "Group", where the module `figures` is.
 
 ## Independent review
 
@@ -78,14 +78,14 @@ Built here, after the API, from the table of design 4.7 (states empty, loading, 
 
 | Screen | Built of | Procedures | Requirement | Step |
 | --- | --- | --- | --- | --- |
-| Group | `report.params`, `report.figures` twice (statement; what does not match) (board 26); `templates/modules/figures/objects/group.json` and a builder's starter | `figures.read` | Q57.82 | S08 |
+| Group | `report.params`, `report.figures` twice (statement; what does not match) (board 26); `templates/modules/figures/objects/group.json` | `figures.read` | Q57.82 | S08 |
 | Own companies | settings frame and form (boards 21, 25); on the settings page of TFIG6S13 | `figures.group.ownParties.*` | Q57.83 | S09 |
 
 Browser path: `e2e/figures-group.spec.ts`: an admin confirms a link, finance opens Group and the entries that do not match.
 
-## Assumptions about part 48 used here
+## Used of part 48
 
-None. A company without units uses all of it.
+Only the layer of the module `figures` for the page "Group" (TFIG6); own companies are a route of Settings. A company without units uses all of it.
 
 ## Step outline
 
@@ -101,7 +101,7 @@ concurrency; every review by an agent that did not see the work. No step builds 
 | TFIG8S05 | The whole statement | build | Matching in the answer, the design's example with real postings. `group.test.ts` | opus, high | opus, high | Q57.77 to Q57.79 |
 | TFIG8S06 | The figure and its sentence | build | Registered with `defineFigure`; the sentence in answer, sheet and PDF; `LEDGER_OFF`. `group-texts.test.ts`, `print.test.ts` | sonnet, medium | opus, high | Q57.74, Q57.81 |
 | TFIG8S07 | Matrix, isolation, speed | test | Cases of design 5; 200,000 lines. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q57.74 |
-| TFIG8S08 | Screen: group | build | Template page, starter, component tests. `pnpm test packages/blocks packages/builder`, `pnpm test:e2e e2e/figures-group.spec.ts`, `pnpm test:a11y` | sonnet, medium | opus, high | Q57.82 |
+| TFIG8S08 | Screen: group | build | Page and menu item in the module's layer, key added to `features`, component tests. `pnpm test packages/blocks packages/config`, `pnpm check`, `pnpm test:e2e e2e/figures-group.spec.ts`, `pnpm test:a11y` | sonnet, medium | opus, high | Q57.82 |
 | TFIG8S09 | Screen: own companies | build | Settings form. `pnpm test apps/client` | sonnet, medium | opus, high | Q57.83 |
 | TFIG8S10 | Independent review | review | Findings repaired. `node tools/checks/findings.mjs --closed TFIG8S10` | opus, high | **fable, high** | all |
 | TFIG8S11 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md` | sonnet, medium | sonnet, medium | all |

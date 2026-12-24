@@ -2,7 +2,7 @@
 
 Part 49 (`docs/design/part-49.md`, read 4.6, 5 and "Screens"; the behaviour comes from `docs/design/part-55.md` D27). Our staff can stop a module for every tenant at once, with a reason and without a deployment, and release it again.
 Parts 49, 53, 55 and 57 connect to it; none of them builds a stop of its own. Needs: nothing. Migration `platform/4980_module_stops.sql`; numbers 4980 to 4989 are this track's. Step ids `TBUY6S01` and on. Branch `claude/final-build-tbuy6`.
-It needs nothing of part 48, but stays held with the other tracks by the owner's order 61 until the chain lifts it.
+Held: no track of parts 49 to 57 starts before TIP2 and TIP8 are in main or in the lane as code. This one needs nothing of part 48, but stays held with them until the chain lifts it.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models), 14 (context) and 15 (scale) of `autobuild/COORDINATION.md`. Step gates run the step's own
 checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. Texts come from the catalog in every language file.
@@ -44,9 +44,9 @@ Nothing until our staff stops a module. Then its actions are refused with a clea
 
 The path of `design_default`, the request path, the job runner, the staff audit, the parts of `apps/admin/src/routes/operations/`. From npm nothing. Written new: one table, one cached read, one registry.
 
-## Assumptions about part 48 used here
+## What it uses of part 48
 
-None.
+Nothing.
 
 ## Independent review
 

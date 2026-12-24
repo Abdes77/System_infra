@@ -1,14 +1,17 @@
 {
- "about": "The tracks of part 53, financing and money around a sale (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Design: docs/design/part-53.md; its independent review: docs/design/part-53-review.md; one spec per track in autobuild/specs/<track>/SPEC.md. Source: docs/research/dealership/ (inventory.md); the numbers after \"B:\" are the requirements of the build report there. The first cut had seven tracks; the design cut TFIN4, TFIN6 and TFIN7 (TFIN8 to TFIN11) and added TFIN12; the repairs after the review added TFIN13 and TFIN14 (design section 11 says why, also for each changed need). Migrations: TFIN1 5300-5304, TFIN2 5305-5314, TFIN3 5315-5324, TFIN4 5325-5334, TFIN13 5335-5338, TFIN8 5339, TFIN5 5340-5349, TFIN6 5350-5359, TFIN9 5360-5364, TFIN10 5365-5371 and 5374, TFIN14 5372-5373, TFIN7 5375-5384, TFIN11 5385-5394, TFIN12 5395-5399. Feature keys, all off: financing.core, financing.public, financing.applications, cover.core, configurator.core, orders.incoming, invoicing.margin, advances.core, invoicing.combine, invoicing.runs, payments.invoices, payments.swish, payments.payouts, accounting.links, bank.statements, ledger.unit_cost, and the connectors lender_demo, cover_demo, maker_demo, swish, fortnox, visma_eaccounting. Every track is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2, and TIP3 where named) is in main or in the lane. Truly nothing of part 48 is needed by TFIN6, TFIN7, TFIN9, TFIN10, TFIN11 and TFIN13 as a whole, by steps S01 to S07 of TFIN1, S01 and S02 of TFIN2, S01 to S07 of TFIN4, S01, S02, S04 and S07 of TFIN5, and S01 of TFIN12; they stay held all the same until the chain lifts the order. TFIN13 is shared by parts 49, 53, 54 and 55 and alone writes what they do to invoices inside their own change; creating a draft is T15Q's createDraftInChange (its full shape: design 4.0); the stop for all tenants is TBUY6 (part 49). Every track builds its own screens (design, section Screens). TFIN7 is built and switched on for nobody until question C53-6 is answered. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 53, financing and money around a sale (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Design: docs/design/part-53.md; its independent review and what was fitted to part 48: docs/design/part-53-review.md; one spec per track in autobuild/specs/<track>/SPEC.md. Source: docs/research/dealership/ (inventory.md); the numbers after \"B:\" are the requirements of the build report there. The first cut had seven tracks; the design cut TFIN4, TFIN6 and TFIN7 (TFIN8 to TFIN11) and added TFIN12; the repairs after the review added TFIN13 and TFIN14 (design section 11 says why, also for each changed need). Migrations: TFIN1 5300-5304, TFIN2 5305-5314, TFIN3 5315-5324, TFIN4 5325-5334, TFIN13 5335-5338, TFIN8 5339, TFIN5 5340-5349, TFIN6 5350-5359, TFIN9 5360-5364, TFIN10 5365-5371 and 5374, TFIN14 5372-5373, TFIN7 5375-5384, TFIN11 5385-5394, TFIN12 5395-5399. Feature keys, all off: financing.core, financing.public, financing.applications, cover.core, configurator.core, orders.incoming, invoicing.margin, advances.core, invoicing.combine, invoicing.runs, payments.invoices, payments.swish, payments.payouts, accounting.links, bank.statements, ledger.unit_cost, and the connectors lender_demo, cover_demo, maker_demo, swish, fortnox, visma_eaccounting. No track of parts 49 to 57 starts before TIP2 and TIP8 are in main or in the lane as code. The needs name the tracks of part 48 that a track itself uses; which steps use nothing of it stands in each spec. Pages and record types stand in the modules sale_money and billing (the second shared with part 55; design 3.1), not in templates/crm. TFIN13 is shared by parts 49, 53, 54 and 55 and alone writes what they do to invoices inside their own change; creating a draft is T15Q's createDraftInChange (its full shape: design 4.0); the stop for all tenants is TBUY6 (part 49). Every track builds its own screens (design, section Screens). TFIN7 is built and switched on for nobody until question C53-6 is answered. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TFIN1",
    "part": 53,
    "name": "Financing calculator for cash, loan and lease, the same on an offer and on a website, with rules for which financing fits which unit (B: 11.01, 11.02, 22.03)",
    "needs": [
-    "TIP2"
+    "TIP1",
+    "TIP2",
+    "TIP8",
+    "TIP14"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 13,
    "branch": "claude/final-build-tfin1",
    "priority": 4
   },
@@ -18,7 +21,11 @@
    "name": "Financing applications to lenders behind an adapter with a stand-in, followed to decision and expiry, and the income from them, hidden from the customer (B: 11.03, 11.04)",
    "needs": [
     "TSAL2",
-    "TBUY6"
+    "TBUY6",
+    "TIP1",
+    "TIP2",
+    "TIP8",
+    "TIP14"
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tfin2",
@@ -29,7 +36,12 @@
    "part": 53,
    "name": "Insurance and guarantee products matched to the unit, compared, accepted and registered once through suppliers behind an adapter with a stand-in (B: 11.05, 11.06, 22.04)",
    "needs": [
-    "TFIN2"
+    "TFIN2",
+    "TIP1",
+    "TIP2",
+    "TIP3",
+    "TIP8",
+    "TIP14"
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tfin3",
@@ -41,7 +53,11 @@
    "name": "Manufacturers' price lists with versions and a configurator that refuses options that do not fit together, also for a company without units (B: 11.07, 11.08)",
    "needs": [
     "TSAL2",
-    "TBUY6"
+    "TBUY6",
+    "TIP1",
+    "TIP3",
+    "TIP8",
+    "TIP14"
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tfin4",
@@ -57,7 +73,10 @@
     "T15K",
     "T15S",
     "T18A",
-    "T18V"
+    "T18V",
+    "TIP2",
+    "TIP3",
+    "TIP14"
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tfin5",
@@ -71,7 +90,9 @@
     "TFIN13",
     "T18A",
     "T18V",
-    "TBUY6"
+    "TBUY6",
+    "TIP8",
+    "TIP14"
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tfin6",
@@ -98,7 +119,11 @@
     "TFIN2",
     "TSAL4",
     "T17O",
-    "T20B"
+    "T20B",
+    "TIP1",
+    "TIP2",
+    "TIP8",
+    "TIP14"
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tfin8",
@@ -111,7 +136,8 @@
    "needs": [
     "TFIN13",
     "T15S",
-    "TBUY6"
+    "TBUY6",
+    "TIP8"
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tfin9",
@@ -123,7 +149,8 @@
    "name": "Paying an invoice by link or code through cards and local providers behind an adapter, with refunds, and confirmations repeated safely (B: 12.06, 21.05)",
    "needs": [
     "TFIN6",
-    "TWS9"
+    "TWS9",
+    "TIP14"
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tfin10",
@@ -136,7 +163,8 @@
    "needs": [
     "TFIN6",
     "T17I",
-    "T18A"
+    "T18A",
+    "TIP8"
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tfin11",
@@ -147,7 +175,10 @@
    "part": 53,
    "name": "The cost of a sold unit in the ledger on accounts of its own, for normal tax and tax on the margin, so that a unit's margin and the accounts agree (B: 12.02; the owner's check)",
    "needs": [
+    "TIP2",
     "TIP3",
+    "TIP8",
+    "TIP9",
     "T17L",
     "T18A",
     "TFIN5"
@@ -174,7 +205,8 @@
    "name": "Paying out through a payment provider as the sender of part 49's settlement: a checked payee, a daily limit, a second person (B: 12.06)",
    "needs": [
     "TFIN10",
-    "TBUY3"
+    "TBUY3",
+    "TIP8"
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tfin14",

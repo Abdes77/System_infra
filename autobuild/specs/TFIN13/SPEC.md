@@ -1,6 +1,6 @@
 # Spec of track TFIN13: what other modules do to invoices, drafts and payments inside their own change
 
-Part 53 (`docs/design/part-53.md`; read D20a, D26, section 3 (TFIN13), 4.0 and 5). Parts 49, 53, 54 and 55 pay, credit, check and remove invoices in the same transaction as their own rows. This track gives them one set of functions, so that nobody writes a second way. Needs: T15I (invoices, credit notes, payments), T15Q (`createDraftInChange`, which stays there). Migrations 5335 to 5338. No feature key of its own: the functions stand behind `invoicing.core`. Branch `claude/final-build-tfin13`. **Nothing here needs part 48**: by its content this track can start as soon as T15I and T15Q are in.
+Part 53 (`docs/design/part-53.md`; read D20a, D26, section 3 (TFIN13), 4.0 and 5). Parts 49, 53, 54 and 55 pay, credit, check and remove invoices in the same transaction as their own rows. This track gives them one set of functions, so that nobody writes a second way. Needs: T15I (invoices, credit notes, payments), T15Q (`createDraftInChange`, which stays there). Migrations 5335 to 5338. No feature key of its own: the functions stand behind `invoicing.core`. Branch `claude/final-build-tfin13`. By its content this track can start as soon as T15I and T15Q are in.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -68,9 +68,9 @@ Creating a draft (T15Q); the supplier side, `recordSupplierPaymentInChange` and 
 - T15I's period guard on payments is said to refuse a void in a locked month (`docs/design/part-15.md` 4.6; plan, not built when this was written). If the built form differs, only Q53.219's choice of the way changes.
 - Which entry T18A makes for a payment in a foreign currency decides how the mirror is read back; it is read from the posted entry, never computed again.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-None.
+Nothing. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 

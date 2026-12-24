@@ -2,7 +2,7 @@
 
 Part 57, figures and advice (`docs/design/part-57.md`; read D15, 3.1 (5770), 4.2, 4.6 "Statistic", 4.7, 5). A company compares its own sales with a public statistic that its industry pack names: a share of the market where the statistic is a count, growth against growth where it is an index. Period and market number always stand beside the result.
 Inventory row: market share, in its general form (18.09).
-Needs: TFIG6 (sale source, package). Wanted, not needed: TUI08 (the settings form of every module, step 9) for `figures.statistic_map`. Migration 5770 (platform); numbers 5770 to 5779 are this track's. Step ids `TFIG9S01` and on. Branch `claude/final-build-tfig9`. Feature key `figures.statistic`, off.
+Needs: TFIG6 (sale source, package, module), TIP1 (the pack section). Wanted, not needed: TUI08 (the settings form of every module, step 9) for `figures.statistic_map`. Migration 5770 (platform); numbers 5770 to 5779 are this track's. Step ids `TFIG9S01` and on. Branch `claude/final-build-tfig9`. Feature key `figures.statistic`, off.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. Step gates run the
 step's own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. New texts come from
@@ -10,7 +10,7 @@ the catalogs, in every language file there. Words are neutral: unit, sale, selle
 app from starting when a variable is missing. Before writing a piece that is not special to this product, look for an installed package, then a maintained one under a licence
 `CLAUDE.md` allows; say in the report what was looked at.
 
-**Held.** Like every track of part 57 it is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2) is in `main` or in the lane. Every step can be built without part 48; only the pack's own series wait for it.
+**Held.** No track of parts 49 to 57 starts before TIP2 and TIP8 of part 48 are in `main` or in the lane as code. Of itself the track needs of part 48 only TIP1 in S03 (its member of the pack section) and, through TFIG6, the module's layer for its page.
 
 ## Where the track starts
 
@@ -26,8 +26,8 @@ app from starting when a variable is missing. Before writing a piece that is not
 ## Requirements
 
 - **Q57.98 The table.** `platform.trade_statistics` as design 3.1 and `platform_api.trade_statistic(...)`. Public data; no tenant id, no tenant's number is ever written there or sent out.
-- **Q57.99 The adapter.** `TradeStatistic = { key; fetch(series, since): Promise<Observation[]> }` in `packages/server/src/adapters/trade-statistic.ts`; `TRADE_STATISTIC_SOURCE` = `eurostat`, `fixture`, `off` (default `off`; missing or wrong value: `off` and a line in the log). A second supplier is one file and one line.
-- **Q57.100 Series.** `{ key, supplier, dataset, filters, kind: 'count' | 'index', period, regions, sourceName, sourceUrl, own: { measure: 'sales_count' | 'revenue', categoryKeys? }, adjusted: { season: boolean, prices: boolean } }`, validated by zod. A count goes with `sales_count`, a turnover index with `revenue`; another pair is refused. The module holds one neutral default (Eurostat's turnover index of services, by country, with `revenue`); a pack's `figures.statistics` adds its own.
+- **Q57.99 The adapter.** `TradeStatistic = { key; source(dataset): { name; url }; fetch(series, since): Promise<Observation[]> }` in `packages/server/src/adapters/trade-statistic.ts`; `TRADE_STATISTIC_SOURCE` = `eurostat`, `fixture`, `off` (default `off`; missing or wrong value: `off` and a line in the log). A second supplier is one file and one line. The host that is called and the page shown as the source stand in the adapter's code, never in a pack.
+- **Q57.100 Series.** `{ key, supplier, dataset, filters, kind: 'count' | 'index', period, regions, own: { measure: 'sales_count' | 'revenue', categoryKeys? }, adjusted: { season: boolean, prices: boolean } }`, the member `statistics` of the pack section `figures` (`packages/industry-packs/src/sections/figures.ts`), validated by zod; `dataset` and the filters are letters, digits, `_` and `-` only, so no address fits in. A count goes with `sales_count`, a turnover index with `revenue`; another pair is refused. The neutral value is one series (Eurostat's turnover index of services, by country, with `revenue`). A company gets the series of all packs it uses (`packSections`, the active pack first, doubles dropped by key), so a dealer of cars and boats has both. The purpose `statistics` of the section `suppliers` is not read: a series names its own supplier, because a dataset is that supplier's.
 - **Q57.101 Fetching.** Job `statistics.fetch`, daily, once for all companies, only series some active workspace with the key uses. One request at a time, 10 seconds each, back-off on 429 and 5xx. Killed or run twice: same rows. A revised value replaces the old one and raises `revision`. A failure keeps the old values and shows in the staff's `tradeStatistics.status`.
 - **Q57.102 The comparison.** `figures.statistic.compare({ series, region, periods })`: per period own number and which measure it is, market number or index, share or the two growths, the statistic's name, address, `published_on` and `fetched_at`. Design's numbers: 2.50 % and 2.00 %; +20.00 % of revenue against +5.36 % of the trade's turnover index. The answer says whether the index is adjusted for season or prices, because the own number is not.
 - **Q57.103 Same period, same region.** Own sales are counted over exactly the statistic's period and only from branches the setting `figures.statistic_map` assigns to the region (default: all branches to the country of the legal entity). A period not published yet is shown as "not published", never compared with an estimate. A market number of 0 gives no share.
@@ -49,7 +49,7 @@ app from starting when a variable is missing. Before writing a piece that is not
 
 ## What changes for people using the app
 
-Nothing until the key is on; then the page "Market".
+Nothing until the key is on; then the page "Market", where the module `figures` is.
 
 ## Independent review
 
@@ -75,14 +75,14 @@ Built here, after the API, from the table of design 4.7 (states empty, loading, 
 
 | Screen | Built of | Procedures | Requirement | Step |
 | --- | --- | --- | --- | --- |
-| Market | `report.params`, `report.figures` (board 26); `templates/modules/figures/objects/market.json` and a builder's starter | `figures.read`, `figures.statistic.series` | Q57.106 | S07 |
+| Market | `report.params`, `report.figures` (board 26); `templates/modules/figures/objects/market.json` | `figures.read`, `figures.statistic.series` | Q57.106 | S07 |
 | Statistic series (staff) | list and button (boards 27, 13) in `apps/admin` | `tradeStatistics.status`, `.fetchNow` | Q57.106 | S07 |
 
 Browser path: `e2e/figures-market.spec.ts`: open Market with the fixture source, change the period, read the source.
 
-## Assumptions about part 48 used here
+## Used of part 48
 
-A48-5 and A48-8 through `ports/pack.ts` (the pack names series and supplier). Until the pack has the section, the module's default series and the setting serve. A48-2 (class) only for a series by kind of unit. A company without units uses all of it.
+The member `statistics` of the section `figures` (TIP1), read through `ports/pack.ts`: until TIP4 has built `packSections`, the neutral series. The layer of the module `figures` (TFIG6) for the page "Market". A company without units uses all of it.
 
 ## Step outline
 
@@ -93,11 +93,11 @@ concurrency; every review by an agent that did not see the work. No step builds 
 | --- | --- | --- | --- | --- | --- | --- |
 | TFIG9S01 | Table and function | build | 5770, `trade_statistic`, method in `platform-api.ts`, key. `pnpm db:migrate` twice, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q57.98 |
 | TFIG9S02 | Adapter, fixture, Eurostat | build | Interface, three sources, recorded answers. `trade-statistic.test.ts`, `pnpm check` | opus, high | opus, high | Q57.99 |
-| TFIG9S03 | Series and map | build | Schema, default series, `ports/pack.ts`, setting. `pnpm settings:docs`, `statistic-series.test.ts` | sonnet, medium | opus, high | Q57.100, Q57.103 |
+| TFIG9S03 | Series and map | build | Member `statistics` with its neutral series and lines in the packs, `ports/pack.ts`, setting. `pnpm settings:docs`, `statistic-series.test.ts`, `pnpm test packages/industry-packs` | sonnet, medium | opus, high | Q57.100, Q57.103 |
 | TFIG9S04 | Fetching and staff | build | Job, revisions, back-off, staff procedures, the stop's key. `pnpm test packages/server-admin packages/server/test/figures` | opus, high | opus, high | Q57.101, Q57.105 |
 | TFIG9S05 | Comparing | build | `againstCount`, `againstIndex`, the procedure. `statistic.test.ts` | opus, high | opus, high | Q57.102 to Q57.104 |
 | TFIG9S06 | Isolation and failures | test | Isolation inputs, nothing of a tenant in outgoing calls, cut answers. `pnpm kpi:k1 --gate` | opus, high | opus, high | Q57.98, Q57.101 |
-| TFIG9S07 | Screens: market, series for staff | build | Template page, starter, staff page, component tests. `pnpm test packages/blocks apps/admin`, `pnpm test:e2e e2e/figures-market.spec.ts`, `pnpm test:a11y` | sonnet, medium | opus, high | Q57.106 |
+| TFIG9S07 | Screens: market, series for staff | build | Page and menu item in the module's layer, key added to `features`, staff page, component tests. `pnpm test packages/blocks packages/config apps/admin`, `pnpm check`, `pnpm test:e2e e2e/figures-market.spec.ts`, `pnpm test:a11y` | sonnet, medium | opus, high | Q57.106 |
 | TFIG9S08 | Review | review | Findings repaired. `node tools/checks/findings.mjs --closed TFIG9S08` | opus, high | opus, high | all |
 | TFIG9S09 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md` | sonnet, medium | sonnet, medium | all |
 

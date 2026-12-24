@@ -1,6 +1,6 @@
 # Spec of track TFIN3: insurance and guarantees
 
-Part 53 (`docs/design/part-53.md`; read D7 to D11, section 3 (TFIN3), 4.0, 4.3 and 10.3). Products matched to the unit, compared, accepted, and registered exactly once at delivery, through suppliers behind an adapter with a stand-in, or as the company's own guarantee. Needs: TFIN2 (shared supplier code, `sale_income`; through it TSAL2). Migrations 5315 to 5324. Feature keys `cover.core`, `connectors.cover_demo`. Branch `claude/final-build-tfin3`.
+Part 53 (`docs/design/part-53.md`; read D7 to D11, section 3 (TFIN3), 3.1, D32, 4.0, 4.3 and 10.3). Products matched to the unit, compared, accepted, and registered exactly once at delivery, through suppliers behind an adapter with a stand-in, or as the company's own guarantee. Needs: TFIN2 (shared supplier code, `sale_income`; through it TSAL2), TIP1, TIP2, TIP3, TIP8, TIP14 (the purpose `cover`, holdings, the cost entry, the module, the panel). Migrations 5315 to 5324. Feature keys `cover.core`, `connectors.cover_demo`. Branch `claude/final-build-tfin3`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track (design, section "Screens"). The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -25,10 +25,11 @@ The supplier code, fit rules, states pattern and hidden income of TFIN1 and TFIN
 - **Q53.45 Active means a number.** The database refuses `active` without `policy_number`, `starts_on` and `registered_at`.
 - **Q53.46 Evidence.** The certificate and the terms of that version can be fetched later from the cover, by staff and by the customer it belongs to (11.06). If the insurer sends the certificate later, the state is `active` with `certificate_waiting`.
 - **Q53.47 Online facts.** `publicCovers(db, { unitId, yearlyUsage })` returns name, terms, eligibility, price and expiry for TSHO5; identification of the person is TSHO5's and TSAL5's.
-- **Q53.48 Own cost and mark-up** stand in `sale_income` and `own_cost` and are hidden as in TFIN2 (Q53.28).
+- **Q53.48 Own cost and mark-up** stand in `sale_income` and `own_cost` and are hidden as in TFIN2 (Q53.28); who sees the own cost is part 48's `canSeeUnitCosts` (`canSeeCosts` of the port).
 - **Q53.49 Own guarantee.** Active in the same call with a number of its own series (`autoNumber`), without supplier.
 - **Q53.50 Cancel.** Before registration: at once. After it: through the insurer; the state changes when the insurer confirms.
-- **Q53.51 Screens.** Products: versions, rule, price, own cost (only with the right). Covers of a sale: compare with what is left out, accept, pending and active told apart in words, certificate, cancel; an expired quote offers a new comparison. The stop key is `cover`.
+- **Q53.51 Screens.** Products: versions, rule, price, own cost (only with the right). Covers of a sale: compare with what is left out, accept, pending and active told apart in words, certificate, cancel, as the panel `covers` on the sale; an expired quote offers a new comparison. The stop key is `cover`.
+- **Q53.52 The cost entry of a cover.** When a cover with an own cost and a unit becomes `active`, exactly one entry of kind `cover` is written in the same transaction (`addUnitCost`, key `cover:<id>`, `holdingId` = the newest own or consigned holding, also when the unit is already the customer's); its id stands in `unit_cost_id`; cancelling takes it back once (`reverseUnitCost`). The row of the cover is locked before the unit. A test sells, delivers and registers in both orders: the cost stands on the holding of the sale.
 
 ## KPIs of this track
 
@@ -63,13 +64,13 @@ A real insurer (a later step per contract); claims; tax on premiums (the product
 - A guarantee is a cover of kind `guarantee`; there is no second module.
 - The delivery is never blocked by a cover that is still `registering`; staff get a notice after one hour.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-A48-1, A48-2, A48-4 (a cover's own cost is added through TIP3's function, once, when active), A48-5 (`suppliers.cover`), A48-8. Without units, products without a rule work for any sale.
+The purpose `cover` of the section `suppliers` (TIP1), the facts and `unitHoldings` (TIP2), `addUnitCost`, `reverseUnitCost` and `canSeeUnitCosts` (TIP3), the module `sale_money`, to which this track adds the type `cover`, its rules and the page of products (TIP8), the panel on the sale (TIP14). Without units, products without a rule work for any sale and no cost entry is written. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
-Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Words from the catalog and the pack's terms, `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Texts from the catalog with the pack's words (`$t(words:<word>.<form>)`), `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
@@ -82,15 +83,15 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 
 | Step | Title | Kind | Produces, proven by | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TFIN3S01 | Tables and types | build | 5315 to 5317 with the database rule of Q53.45, template, factories, matrix. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.40, Q53.45 |
+| TFIN3S01 | Tables and types | build | 5315 to 5317 with the database rule of Q53.45, the type and its rules in the module, factories, matrix. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.40, Q53.45 |
 | TFIN3S02 | States | build | Pure table of steps. `pnpm test packages/server/test/cover/states.test.ts` | sonnet, medium | opus, high | Q53.43, Q53.50 |
 | TFIN3S03 | Products over the API | build | `cover.products.*`, versions, rules. `pnpm test packages/server/test/cover` | sonnet, medium | opus, high | Q53.40 |
 | TFIN3S04 | Adapter and stand-in | build | `CoverAdapter`, `cover_demo` with outage, delay, loss of the answer. The same suite | sonnet, medium | opus, high | Q53.43 |
 | TFIN3S05 | Compare and accept | build | Q53.41, Q53.42, the time limit. The same suite | opus, high | opus, high | Q53.41, Q53.42, Q53.43 |
-| TFIN3S06 | Register once | build | Q53.44, Q53.49, the job, KFN4. `register.test.ts` | opus, high | opus, high | Q53.44, Q53.45, Q53.49 |
-| TFIN3S07 | Evidence and cancelling | build | Certificate, terms, late certificate, cancel. The same suite | sonnet, medium | opus, high | Q53.46, Q53.50 |
+| TFIN3S06 | Register once | build | Q53.44, Q53.49, the cost entry, the job, KFN4. `register.test.ts` | opus, high | opus, high | Q53.44, Q53.45, Q53.49, Q53.52 |
+| TFIN3S07 | Evidence and cancelling | build | Certificate, terms, late certificate, cancel with the cost taken back. The same suite | sonnet, medium | opus, high | Q53.46, Q53.50, Q53.52 |
 | TFIN3S08 | Income and the public function | build | `sale_income` rows, `publicCovers`, `hidden.test.ts` extended | opus, high | opus, high | Q53.47, Q53.48 |
-| TFIN3S09 | Screen: products | build | Block `cover.product`, page in the template. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.51, Q53.40 |
-| TFIN3S10 | Screen: covers of a sale | build | Block `cover.compare`. One path in `e2e/cover.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.51, Q53.41 to Q53.43 |
+| TFIN3S09 | Screen: products | build | Block `cover.product`, page in the module. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.51, Q53.40 |
+| TFIN3S10 | Screen: covers of a sale | build | Block `cover.compare` and its panel. One path in `e2e/cover.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.51, Q53.41 to Q53.43 |
 | TFIN3S11 | Independent review | review | Outage, twice, expired, hidden numbers. `node tools/checks/findings.mjs --closed TFIN3S11` | opus, high | opus, high | all |
 | TFIN3S12 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `docs/HOWTO.md` ("Add an insurer"), `docs/RUNBOOK.md` | sonnet, medium | sonnet, medium | all |

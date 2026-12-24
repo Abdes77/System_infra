@@ -185,3 +185,35 @@ The rule of D6 was written again, smaller, and played by a script over 240,000 r
 | Found by the script | `valid_to` could be set only once, so E2's "taken back" was refused by our own trigger: it may be brought forward. A credit must never go on the closing invoice. An invoice that our own credit note used up is not "to decide" | design 3.1, D6, D7; Q55.5, Q55.16, Q55.18 |
 
 Left as points "For the planner of the track": three in TRNT2 (cutting S09, credits by hand without a line, a discount and a later rise), three in TRNT3 (a wrong day of return after a posted credit note, the deposit under a credited closing invoice, "not applicable" in part 50). Steps, needs, migrations and feature keys are unchanged (96 steps).
+
+## Fitted to part 48 (24 December 2026)
+
+By the designer, against `docs/design/part-48.md` with its sections 10 and 14. Not independently reviewed. Steps (96), migrations and feature keys are unchanged; the numbers of section 4 use nothing that part 48 defined anew.
+
+| Point | What changed | Where |
+| --- | --- | --- |
+| Modules | `billing`, `rental`, `storage` with `module.json`, roles, `extensible`, `when`, tables; keys of roles and pages begin with the module's key | design D28, 5.7; Q55.26, Q55.27, Q55.31, Q55.58, Q55.66, Q55.80, Q55.105 |
+| Without units, without rental | The pages of TRNT2 and TRNT6 are in `billing`, tested on it alone and with the pack `services`; `storage` works without `unit` for places and products | design D28, 10; Q55.27, Q55.58, Q55.80 |
+| Billing on the customer's page | A panel on `customer` and `person`; before, the page of another module had to be changed | design 5.7; Q55.26 |
+| Sections | Files in `packages/industry-packs`, read by the class's pack; no amount in them, so a price that is missing refuses the offer | design 5.7; Q55.33, Q55.82, Q55.115 |
+| Measurements by class | Fields of the pack on `storage_piece`; `class_key` on the piece, following the unit; the section keeps positions, groups, required | design D20b, 3.5; Q55.82, Q55.83 |
+| Taking in | One change with `receiveUnit` in place of two with a command id of its own; what happens for each case; a set that comes back | design D20, D20a, 5.5; Q55.88, Q55.92 |
+| In stock | `own` and `received_on`: an ordered set is neither here nor offered, a missing own set stays in stock until archived, days count from `received_on` | design D20; Q55.81, Q55.96, Q55.98, Q55.116, Q55.131 |
+| Renting | Own units only, ordered ones not before they came; nothing written on the unit but readings; both units locked in an exchange | design D29, 5.2; Q55.36, Q55.38, Q55.39, Q55.70 |
+| Cost of a used set | Two entries `goods` on stored holdings, purchase cost untouched, then `archived` in place of "marked as sold" (the state `sold` is part 52's) | design D26, 3.6; Q55.117 |
+| Hidden | A hidden cost is absent, never 0; who may not see whose a unit is gets `holder_unknown` | design 6; Q55.36, Q55.119 |
+| Panels | `storage.set`, `storage.fit`, `storage.exchange`, `recurring.recharge` are registered; the rental's page takes panels of others | design 5.7, 7; Q55.48, Q55.58, Q55.123 to Q55.125 |
+| Camera | `CodeReader` of TIP10, needed by TRNT7 and TRNT5 | Q55.123, Q55.128, Q55.129 |
+| Needs and hold | Each track names the TIP tracks it uses; one sentence for the hold | design 1, 13; specs; catalog |
+
+Asked of part 48 and others (nothing waits for it but where said):
+
+| Of | What | Until then |
+| --- | --- | --- |
+| Part 48, 11 point 6 and Q48.413 | `activePack`, `packSection`, `packSections` are built in TIP4, but no module may wait for TIP4: move them to TIP2 or TIP8 | `pack.ts` gives the neutral value; the packs are proven by tests that hand it a section. `storage.core` is of use to a company with measured classes only after it |
+| Part 48, 10.4 | `unitClass(ctx, classKey)`, answering `storable`, `measure`, `measureUnit`, `fields` of the class from its own pack | a class counts as storable when its pack's section `storage` names it |
+| Part 48, 10.5 | A panel's `needs` by class (`storable`), so that a unit that is never stored has no tab for it | the panel says so in one sentence |
+| Part 48, 10.2 | `changeUnitHolder` with `to: null` empties `received_on` | our lists go by `holding` |
+| Part 48, D11 | A word: a closed list of comparisons between two fields (`fits`) in a section is no "condition" | taken as allowed |
+| Part 48, 11 point 6 | "TRNT4 needs TIP10" becomes "TRNT7 and TRNT5" | our catalog says so |
+| Part 54 (TWRK1) | The block `module_panels` with `on: 'work_order'` on the job's page; part 48's 10.6 names only T15I, T17I and part 52 | the exchange is opened from the agreement's page |

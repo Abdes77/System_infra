@@ -1,6 +1,6 @@
 # Spec of track TFIN6: advances and money held for a customer
 
-Part 53 (`docs/design/part-53.md`; read D17 to D20a, D23, D26, section 3 (TFIN6), 4.0, 4.7, 5 and 10.2). A company asks for an advance or a security deposit, receives it, uses it on the final bill and pays back the rest, with the right tax and the right entries at each moment. Rental (TRNT3), the shop (TSHO5) and jobs call the functions of design 10.2. Needs: TFIN13 (payments and credit notes inside our change; brings T15I and T15Q), T18A, T18V (the tax report), TBUY6 (the stop). Migrations 5350 to 5359. Feature key `advances.core`. Branch `claude/final-build-tfin6`. **Nothing here needs part 48**; the track stays held by the owner's order 61.
+Part 53 (`docs/design/part-53.md`; read D17 to D20a, D23, D26, section 3 (TFIN6), 3.1, 4.0, 4.7, 5 and 10.2). A company asks for an advance or a security deposit, receives it, uses it on the final bill and pays back the rest, with the right tax and the right entries at each moment. Rental (TRNT3), the shop (TSHO5) and jobs call the functions of design 10.2. Needs: TFIN13 (payments and credit notes inside our change; brings T15I and T15Q), T18A, T18V (the tax report), TBUY6 (the stop), TIP8, TIP14 (the page and the panel; only steps S09 and S10 use them). Migrations 5350 to 5359. Feature key `advances.core`. Branch `claude/final-build-tfin6`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track (design, section "Screens"). The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -38,7 +38,7 @@ Invoices, credit notes, payments, ledger sources, period locks, the functions of
 - **Q53.110 A receipt typed by mistake** is taken back whole by `payBackAdvance` with `undoes`, in the receipt's own method: a receipt of 10,000.00 by bank leaves bank, 1680 and `held_money` or advances at 0. Refused when a part was used, credited or is on its way (`advance_receipt_used`). Dated today; nothing is deleted.
 - **Q53.111 The set-off of a unit** taken in part payment is not done here (TBUY3); a test shows that no function takes a unit as payment.
 - **Q53.114 Country data.** `TaxSection.advances` in the pack format with validator and tests; Sweden's member is filled only from the official page read in S03, with source and day; else it stays empty and only held money works. None for the United States.
-- **Q53.115 Screens.** On a sale, rental, job or invoice: ask, record a receipt, what is left, use it on this bill with asked, taken and left, pay back. A list of all advances and money held, with age, money that fits nothing first, and last differences.
+- **Q53.115 Screens.** On a sale, rental, job or invoice: ask, record a receipt, what is left, use it on this bill with asked, taken and left, pay back. A list of all advances and money held, with age, money that fits nothing first, and last differences. The first is the panel `advances` on those four pages, the second the page `billing_money_held` of the module `billing`: a company without units has both.
 
 ## KPIs of this track
 
@@ -82,13 +82,13 @@ Setting off a unit (TBUY3); paying by link and sending money (TFIN10); interest 
 - A bill that an advance covers to the last cent has the total 0. T15I must let a credit note of total 0 close it and set it `reversed`; if its built form does not, TFIN6S06 asks for that change in T15I with a test.
 - How part 14's money fields show a negative `closing_difference` in the list.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-None. A sale, agreement, unit or job is only `{ typeId, id }`.
+The module `billing`: its `module.json` if none of TRNT2, TRNT6 and TFIN9 has made it (then also its line in the three packs), else our lines in it; the page `billing_money_held` in a file of its own in `objects/`, with the feature key `advances.core` (TIP8). The panel on the invoice, the sale, the rental and the work order (TIP14); where a page is not built yet the panel waits for it. A sale, agreement, unit or job is only `{ typeId, id }`. S01 to S08 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
-Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Words from the catalog and the pack's terms, `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Texts from the catalog with the pack's words (`$t(words:<word>.<form>)`), `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN6S06 | Paying back | build | Credit note, repayment, `held`, `sent`, `dropped`, `undoes`, release after a credit. The same suite | opus, high | opus, high | Q53.106, Q53.110, Q53.113, Q53.116 |
 | TFIN6S07 | Money held | build | `security`, `unplaced`, contacts as payers, calls from a job, the source `held_money` with exchange differences, undoing in a locked month. The same suite | opus, high | opus, high | Q53.107, Q53.108, Q53.117 |
 | TFIN6S08 | All of it together | test | KFN5, two callers at once, attack cases 3, 7, 9, 11; a rental deposit of a private person used by a job, a job, the margin sale of design 4.7. `money.test.ts` | opus, high | opus, high | Q53.100, Q53.105, Q53.111, Q53.113, Q53.116, Q53.117 |
-| TFIN6S09 | Screen: advance or deposit of a record | build | Block `advances.panel`, hook member `advances`. One path in `e2e/advances.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.115, Q53.112 |
-| TFIN6S10 | Screen: money held | build | Block `advances.list`, page in the template. Component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.115, Q53.107 |
+| TFIN6S09 | Screen: advance or deposit of a record | build | Block `advances.panel` and its panels, hook member `advances`. One path in `e2e/advances.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.115, Q53.112 |
+| TFIN6S10 | Screen: money held | build | Block `advances.list`, page and menu line in the module `billing`. Component tests, `pnpm check` (`module-layers`), `composeStack(['billing'])`, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.115, Q53.107 |
 | TFIN6S11 | Independent review | review | Money that appears, vanishes, is used twice or taxed twice; findings repaired with a case each. `node tools/checks/findings.mjs --closed TFIN6S11` | opus, high | **fable, high** | all |
 | TFIN6S12 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `docs/HOWTO.md` ("Take money in advance from another module") | sonnet, medium | sonnet, medium | all |

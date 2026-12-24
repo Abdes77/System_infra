@@ -1,6 +1,6 @@
 # Spec of track TFIN10: paying an invoice by link or code, refunds and payouts
 
-Part 53 (`docs/design/part-53.md`; read D10, D11, D22, D23, section 3 (TFIN10), 4.0, 4.9, 5 and 10.3). A customer pays an invoice or an advance by card or a local method; money comes back through the same provider; nothing is counted twice, and what arrives too much is kept as money held. Needs: TFIN6 (money held; brings TFIN13, T15I, T18A and TBUY6), TWS9 (card payments). Migrations 5365 to 5371 and 5374. Feature keys `payments.invoices`, `payments.swish`, `connectors.swish`. Paying out is TFIN14. Branch `claude/final-build-tfin10`. **Nothing here needs part 48**; the track stays held by the owner's order 61.
+Part 53 (`docs/design/part-53.md`; read D10, D11, D22, D23, section 3 (TFIN10), 4.0, 4.9, 5 and 10.3). A customer pays an invoice or an advance by card or a local method; money comes back through the same provider; nothing is counted twice, and what arrives too much is kept as money held. Needs: TFIN6 (money held; brings TFIN13, T15I, T18A and TBUY6), TWS9 (card payments), TIP14 (the panel; only step S10 uses it). Migrations 5365 to 5371 and 5374. Feature keys `payments.invoices`, `payments.swish`, `connectors.swish`. Paying out is TFIN14. Branch `claude/final-build-tfin10`.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, buyer, maker). Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track (design, section "Screens"). The numbers in this spec were computed by a script on 23 December 2026 and become tests; a legal detail is checked against its official source in the step that names it, and stays off if it cannot be checked.
 
@@ -32,7 +32,7 @@ TWS9 for cards, the QR code of `@erp/print`, connections, `advances` for excess 
 - **Q53.150 The ledger.** All money from a provider, Swish too, is recorded with the method `card`, whose account is a clearing account, and the provider's name in the reference; the bank account moves only when the transfer is matched (TFIN11). Fees are not guessed.
 - **Q53.151 Who may.** `pay` on the invoice type; refunds need a fresh sign-in and refuse support sessions; the assistant never gets a link.
 - **Q53.152 Stop for all**: `payments.invoices` stops new links and refunds; `payments.invoices.settle` alone stops the booking of money that has arrived; `supplier.swish` stops one provider.
-- **Q53.153 Screens.** On the invoice: make, send, cancel a link; its attempts with their states; refund one, with the sum that can still go back. The pay page in the look of the sign-in board: made for the phone, works without a script, in the buyer's language, right to left; paid, credited, expired and failed in words.
+- **Q53.153 Screens.** On the invoice, as the panel `payment_links` with `needs: { actions: ['pay'] }`: make, send, cancel a link; its attempts with their states; refund one, with the sum that can still go back. The pay page in the look of the sign-in board: made for the phone, works without a script, in the buyer's language, right to left; paid, credited, expired and failed in words.
 
 ## KPIs of this track
 
@@ -69,13 +69,13 @@ Saved cards, direct debit, instalments; paying out (TFIN14); payment files to a 
 - A link stays valid until the invoice is paid, at most 90 days; choosing a way to pay makes a new attempt; one that still waits is shown again in the same browser.
 - Above a provider's largest amount its way to pay is not offered, and the page shows the bank details.
 
-## Assumptions about part 48 used here
+## What this track uses of part 48
 
-None; the pack section `suppliers` may name a default provider (A48-5).
+The panel on the invoice (TIP14). No module, no section of the pack: which provider is used is the workspace's setting. All steps but S10 use nothing of it. No track of parts 49 to 57 starts before TIP2 and TIP8 are in `main` or in the lane as code.
 
 ## Screens
 
-Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Words from the catalog and the pack's terms, `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, `mockups/`). States, the phone and the rule for new blocks: section "Screens" of the design. Texts from the catalog with the pack's words (`$t(words:<word>.<form>)`), `start/end`, design tokens, data only through the hooks of `@erp/blocks`; a hidden field never appears. One short browser path per group and its page in `pnpm test:a11y`; every other case is a component test. The time limit of the browser suite is never raised.
 
 | Screen | Procedures | Step |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | TFIN10S07 | Swish | build | Connector and provider against recorded answers. The same suite | sonnet, medium | opus, high | Q53.144 |
 | TFIN10S08 | Refunds | build | `payment_refunds`, the three places with hold, booking and release, unknown. `outgoing.test.ts` | opus, high | opus, high | Q53.147, Q53.149, Q53.151 |
 | TFIN10S09 | States on both sides | build | Staff list, page and the invoice's own state; the stop keys. The same suite | sonnet, medium | opus, high | Q53.146, Q53.152 |
-| TFIN10S10 | Screen: payments by link | build | Block `payments.link` on the invoice, hook member `invoicePayments`. One path in `e2e/invoice-pay.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.153, Q53.147 |
+| TFIN10S10 | Screen: payments by link | build | Block `payments.link` and its panel on the invoice, hook member `invoicePayments`. One path in `e2e/invoice-pay.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.153, Q53.147 |
 | TFIN10S11 | Screen: the pay page | build | The look, every state, languages, phone, without a script. `page.test.ts`, `pnpm test:a11y` | sonnet, medium | opus, high | Q53.153, Q53.141 |
 | TFIN10S12 | Attack and failure cases | test | Cases 2, 3, 7, 8, 9, 11 of design section 5, all kills together. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | all |
 | TFIN10S13 | Independent review | review | Money twice, money lost, two attempts on one link, a refund above an attempt; findings repaired with a case each. `node tools/checks/findings.mjs --closed TFIN10S13` | opus, high | **fable, high** | all |

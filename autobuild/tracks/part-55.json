@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 55, rental and storage (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Corrected with the design of 23 December 2026: docs/design/part-55.md, its review and the repairs in docs/design/part-55-review.md; the specs are autobuild/specs/TRNT1 to TRNT7. Changes to the first cut: TRNT2, the recurring billing engine, is a track of its own that needs invoices only (through TFIN13) and the shared stop (TBUY6), and TRNT1 needs it; TRNT6, costs passed on from supplier bills, was cut out of it because it alone waits for T17I; TRNT4 also needs TSAL1 and TIP3, against which \"never sold, never valued\" is proven; TRNT5 also needs TSAL4 for signing. Each track builds its own screens (the owner's order 79); TRNT7 holds those of TRNT4, which would have made it too long. Migrations: TRNT2 5500 to 5514, TRNT1 5515 to 5529, TRNT6 5530 to 5539, TRNT3 5540 to 5554, TRNT4 5555 to 5569, TRNT5 5570 to 5584, TRNT7 none; 5585 to 5599 are free. Feature keys, all off: recurring.billing (TRNT2), recurring.recharge (TRNT6), rental.core (TRNT1), rental.returns and rental.evidence_link (TRNT3), storage.core (TRNT4, TRNT7), storage.agreements and storage.fit (TRNT5). Every track is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2, and TIP3 for TRNT4 and TRNT5) is in main or in the lane. TRNT2 and TRNT6 truly need nothing of part 48, nor do steps TRNT4S02 to TRNT4S04 (places); they stay held until the chain lifts the order for them. Reviews on Fable: TRNT2S15, TRNT1S15, TRNT6S08, TRNT3S15, TRNT4S13, TRNT5S15. The numbers after \"B:\" are the requirements of the build report in docs/research/dealership/ (inventory.md). Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 55, rental and storage (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Corrected with the design of 23 December 2026: docs/design/part-55.md, its review and the repairs in docs/design/part-55-review.md; the specs are autobuild/specs/TRNT1 to TRNT7. Changes to the first cut: TRNT2, the recurring billing engine, is a track of its own that needs invoices only (through TFIN13) and the shared stop (TBUY6), and TRNT1 needs it; TRNT6, costs passed on from supplier bills, was cut out of it because it alone waits for T17I; TRNT4 also needs TSAL1 and TIP3, against which \"never sold, never valued\" is proven; TRNT5 also needs TSAL4 for signing. Each track builds its own screens (the owner's order 79); TRNT7 holds those of TRNT4, which would have made it too long. Migrations: TRNT2 5500 to 5514, TRNT1 5515 to 5529, TRNT6 5530 to 5539, TRNT3 5540 to 5554, TRNT4 5555 to 5569, TRNT5 5570 to 5584, TRNT7 none; 5585 to 5599 are free. Feature keys, all off: recurring.billing (TRNT2), recurring.recharge (TRNT6), rental.core (TRNT1), rental.returns and rental.evidence_link (TRNT3), storage.core (TRNT4, TRNT7), storage.agreements and storage.fit (TRNT5). Hold: no track of parts 49 to 57 starts before TIP2 and TIP8 (part 48) are in main or in the lane as code. The steps TRNT2S01 to TRNT2S12, TRNT6 without its screen TRNT6S06, and TRNT4S02 use nothing of part 48; they stay held until the chain lifts it for them. Fitted to part 48 on 24 December 2026: each track names the TIP tracks it uses itself; the code reader (TIP10) is used by TRNT7 and TRNT5, not by TRNT4. Modules: billing (rank 45; pages of TRNT2 and TRNT6, for companies with neither units nor rental; the first of TRNT2, TFIN6 and TFIN9 to merge makes it), rental (TRNT1; requires billing and unit), storage (TRNT4; requires nothing). Reviews on Fable: TRNT2S15, TRNT1S15, TRNT6S08, TRNT3S15, TRNT4S13, TRNT5S15. The numbers after \"B:\" are the requirements of the build report in docs/research/dealership/ (inventory.md). Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TRNT2",
@@ -7,7 +7,10 @@
    "name": "The recurring billing engine for any agreement with a customer: by days, calendar month, same date, season or year, prorated, changed in the middle, with one draft invoice per agreement and period and never two, and the signed terms that cannot change (B: 16.04, 16.05)",
    "needs": [
     "TFIN13",
-    "TBUY6"
+    "TBUY6",
+    "TIP1",
+    "TIP8",
+    "TIP14"
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-trnt2",
@@ -20,7 +23,11 @@
    "needs": [
     "TSAL1",
     "TSAL4",
-    "TRNT2"
+    "TRNT2",
+    "TIP1",
+    "TIP2",
+    "TIP8",
+    "TIP14"
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-trnt1",
@@ -32,7 +39,9 @@
    "name": "Costs of supplier bills passed on to a customer, with a billable mark, tax and account kept, each line once (B: 16.07)",
    "needs": [
     "TRNT2",
-    "T17I"
+    "T17I",
+    "TIP8",
+    "TIP14"
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-trnt6",
@@ -46,7 +55,9 @@
     "TRNT1",
     "TPREP1",
     "TPREP4",
-    "TFIN6"
+    "TFIN6",
+    "TIP2",
+    "TIP8"
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-trnt3",
@@ -57,11 +68,14 @@
    "part": 55,
    "name": "Customers' goods in storage beside own goods: measurements per class of goods, places by room, rack and shelf, labels, scanning, photos by code and stocktaking (B: 15.01, 15.02, 15.04, 15.05, 15.06)",
    "needs": [
-    "TIP6",
-    "TIP3",
     "TSAL1",
     "T16C",
-    "TBUY6"
+    "TBUY6",
+    "TIP1",
+    "TIP2",
+    "TIP3",
+    "TIP8",
+    "TIP9"
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-trnt4",
@@ -72,7 +86,10 @@
    "part": 55,
    "name": "The screens of stored goods: a set with its pieces and place, taking in on a phone, places as a tree with moves, scanning by camera, and counting with its result (B: 15.01, 15.04, 15.05, 15.06)",
    "needs": [
-    "TRNT4"
+    "TRNT4",
+    "TIP8",
+    "TIP10",
+    "TIP14"
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-trnt7",
@@ -87,7 +104,14 @@
     "TRNT4",
     "TWRK1",
     "TSAL2",
-    "TSAL4"
+    "TSAL4",
+    "TIP1",
+    "TIP2",
+    "TIP3",
+    "TIP8",
+    "TIP9",
+    "TIP10",
+    "TIP14"
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-trnt5",

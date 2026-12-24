@@ -11,7 +11,7 @@ the catalogs, in every language file there. Words are neutral: unit, sale, selle
 app from starting when a variable is missing. Before writing a piece that is not special to this product, look for an installed package, then a maintained one under a licence
 `CLAUDE.md` allows; say in the report what was looked at.
 
-**Held.** Like every track of part 57 it is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2) is in `main` or in the lane. No step needs anything of part 48, so it can start when TBUY6 is in and the chain lifts the hold.
+**Held.** No track of parts 49 to 57 starts before TIP2 and TIP8 of part 48 are in `main` or in the lane as code. Of itself no step needs anything of part 48; it can start when TBUY6 is in and the chain lifts the hold.
 
 ## Where the track starts
 
@@ -96,7 +96,7 @@ Built here, after the API, from the table of design 4.7 (states empty, loading, 
 
 | Screen | Built of | Procedures | Requirement | Step |
 | --- | --- | --- | --- | --- |
-| Scheduled reports, with form and deliveries | list, form in a drawer, settings frame (boards 13, 25, 21); `apps/client/src/views/settings/report-schedules.tsx` | `reportSchedules.*` | Q57.18 | S13 |
+| Scheduled reports, with form and deliveries | list, form in a drawer, settings frame (boards 13, 25, 21); `apps/client/src/views/settings/report-schedules.tsx`, a route of Settings behind its key, with one line in TUI01's list of entries (in today's settings menu until that is there) | `reportSchedules.*` | Q57.18 | S13 |
 
 Browser path: `e2e/report-schedules.spec.ts`: an admin makes a monthly schedule for a colleague, sees the next times, sends it now and finds the delivery.
 
@@ -107,9 +107,9 @@ Not settled by the design; look at the code first and write the answer into the 
 - Whether "one build per worker process" is best kept by a counter in the process or by the queue's own settings (`packages/db/src/queue.ts`: `bulk` has 2 places per worker and 1 per tenant). `again` must not count as a failed attempt.
 - How the five limits of KFG10 are measured with one local worker set; if 5,000 files in 60 minutes and the short wait of others cannot both hold, the short wait wins and the time is written down.
 
-## Assumptions about part 48 used here
+## Used of part 48
 
-None. A company without units uses all of it.
+Nothing, and no module: a route of Settings works in every company. A company without units uses all of it.
 
 ## Step outline
 

@@ -1,8 +1,8 @@
 # Part 53: financing and money around a sale
 
-Designed on 23 December 2026 by chain C from `docs/research/dealership/inventory.md` (the rows B 11, 12.02, 12.05, 12.06, 12.08, 12.09, 14.08, 21.05, 21.09, 22.03, 22.04), the owner's plan of the same day and the code. Reviewed independently and repaired the same day (`docs/design/part-53-review.md`). Each track has its own spec in `autobuild/specs/<track>/SPEC.md`.
+Designed on 23 December 2026 by chain C from `docs/research/dealership/inventory.md` (the rows B 11, 12.02, 12.05, 12.06, 12.08, 12.09, 14.08, 21.05, 21.09, 22.03, 22.04), the owner's plan of the same day and the code. Reviewed independently and repaired the same day (`docs/design/part-53-review.md`); fitted to the design of part 48 on 24 December 2026. Each track has its own spec in `autobuild/specs/<track>/SPEC.md`.
 
-Words used here. A **unit** is a thing a company sells, rents or works on, one by one (part 48). A **maker** is the manufacturer. **Posting** a document makes it final: it gets its number and never changes. The **margin** is the selling price less the purchase price of one unit. A **stand-in** is code that answers like an outside supplier, for tests. A **port** is one small file through which this part reaches a neighbour, so that a changed neighbour changes one file. **Hidden** means that the record store removes the value before it leaves the server.
+Words used here. A **unit** is a thing a company sells, rents or works on, one by one (part 48). A **maker** is the manufacturer. **Posting** a document makes it final: it gets its number and never changes. The **margin** is the selling price less the purchase price of one unit. A **stand-in** is code that answers like an outside supplier, for tests. A **port** is one small file through which this part reaches a neighbour, so that a changed neighbour changes one file. **Hidden** means that the record store removes the value before it leaves the server. A **module**, a **holding** and a **panel** are those of `docs/design/part-48.md`: a layer with types and pages, one period in which somebody owned a unit, and a block that a module puts on a page of another.
 
 ## 1. What this part delivers, and what stays out
 
@@ -14,7 +14,7 @@ Fourteen tracks: `TFIN1` calculator, `TFIN2` applications and income, `TFIN3` in
 
 **A company that sells units.** It buys a used machine from a private person for 80,000.00 and sells it for 100,000.00 with tax on the margin, a loan, an insurance and 10,000.00 paid beforehand, which are held without tax until the sale (D17). It uses every track.
 
-**A company that is no dealer at all: an installer of heat pumps.** It has no unit records. It uses, without part 48: the calculator with an amount typed by hand, applications to a lender, price lists and the configurator (a pump with options), orders to the maker, advances, one invoice for several jobs, invoice runs, paying by link, the outside accounting link and bank statements. It cannot use the tax on the margin or `TFIN12`, because that needs a purchase per unit, and fit rules that ask about a unit do not match.
+**A company that is no dealer at all: an installer of heat pumps.** It has no unit records. With the modules `sale_money` and `billing`, and without the module `unit`, it uses: the calculator with an amount typed by hand, applications to a lender, price lists and the configurator (a pump with options), orders to the maker, advances, one invoice for several jobs, invoice runs, paying by link, the outside accounting link and bank statements. It cannot use the tax on the margin or `TFIN12`, because that needs a purchase per unit, and fit rules that ask about a unit do not match.
 
 ### What stays out
 
@@ -42,7 +42,7 @@ Fourteen tracks: `TFIN1` calculator, `TFIN2` applications and income, `TFIN3` in
 
 **D6. Plans and price lists have versions in tables, not records.** They hold nested tiers and rules, a published version may never change, and offers point at a version. Record fields hold no nested data and records can be edited. An offer saves a **snapshot** (input, result, version id, engine number) in its own offer version; this part keeps no second copy.
 
-**D7. Applications, covers and incoming orders are records.** Lists, role rules, hidden fields, branches, history, search and the portal then work as for every record. Fields that only the server may write are system columns of a typed table (`T15D`). Their types come from the template `templates/sale-money`, never from `templates/crm`.
+**D7. Applications, covers and incoming orders are records.** Lists, role rules, hidden fields, branches, history, search and the portal then work as for every record. Fields that only the server may write are system columns of a typed table (`T15D`). Their types come from the module `sale_money` (D30), never from `templates/crm`.
 
 **D8. Income from financing and insurance is a record type of its own, `sale_income`.** Commission and funding rate never stand on the application, the cover, the plan or the offer. Whoever may not read the type gets nothing from any list, export, total, portal page, print or answer of the assistant, with no field to forget. There is one row per application or cover and kind (a unique key), and `saleIncome()` is the only function that reports it, so it counts once. It is never also written as a negative cost of the unit.
 
@@ -56,7 +56,7 @@ Fourteen tracks: `TFIN1` calculator, `TFIN2` applications and income, `TFIN3` in
 
 **D13. The tax on the margin is one more tax code of the pack.** The code `M25` has category `E`, rate 0, exemption code `VATEX-EU-F` and the text the law wants. A new member `margin` says by which code the margin is taxed. The way `T15I` computes a document stays unchanged. Rejected: a separate invoice type (two paths), and category `O` (not allowed beside other rows).
 
-**D14. The margin never enters the invoice; it does stand in the journal.** Purchase price, margin and tax stand in the table `tenant.invoice_margin_lines`, which no record type maps. So the invoice record, the portal, the PDF, the e-invoice and the export of invoices cannot carry it. The journal must carry it, because the tax return is read from it: whoever may read `ledger_line` can work out what a unit cost, here as with every cost of goods. **Reading journal lines is therefore a right to see costs.** The template gives it to `finance` and `admin` only, and `invoicing.margin` and `ledger.unit_cost` can be switched on only after an admin has confirmed the list of roles that read journal lines or entries, whose totals say as much, but not unit costs (`roles_see_cost`; empty with the template as it is). Merging the two income lines would not help: the tax alone gives the margin away.
+**D14. The margin never enters the invoice; it does stand in the journal.** Purchase price, margin and tax stand in the table `tenant.invoice_margin_lines`, which no record type maps. So the invoice record, the portal, the PDF, the e-invoice and the export of invoices cannot carry it. The journal must carry it, because the tax return is read from it: whoever may read `ledger_line` can work out what a unit cost, here as with every cost of goods. **Reading journal lines is therefore a right to see costs.** The base gives it to its roles `finance` and `admin` only (part 18), and no role of our modules names a type of the ledger. `invoicing.margin` and `ledger.unit_cost` can be switched on only after an admin has confirmed the list of people who read journal lines or entries, whose totals say as much, but not the unit's field `cost_total` (`roles_see_cost`). It is made from all roles of a person together; with the base as it is, it names whoever has `finance` and no role of the module `unit`. Merging the two income lines would not help: the tax alone gives the margin away.
 
 **D15. Normal tax is the rule, tax on the margin the choice.** A person chooses the code on the line; the server then checks that the unit qualifies and refuses with reasons. It never switches by itself.
 
@@ -92,6 +92,14 @@ Fourteen tracks: `TFIN1` calculator, `TFIN2` applications and income, `TFIN3` in
 
 **D29. Money goes out to a person or supplier only through part 49's settlement.** Its payees are checked by a second person and its accounts cannot be changed unseen. So there is no payout procedure of our own: `TFIN14` is the sender of that settlement, carries the money, and calls `payoutResult`; the supplier payment is always written by part 49. Refunds of a payment go back the way they came and need no account.
 
+**D30. Two modules carry our types and pages; what stands on another page is a panel.** `sale_money` has the record types, the roles and the pages of `TFIN1` to `TFIN4`, `TFIN8`, `TFIN11`, `TFIN12` and `TFIN14`. `billing`, which part 55 shares, has the pages of `TFIN6` and `TFIN9`. The outside accounting link (`TFIN7`) is a route of Settings, beside those of the ledger and the SIE file, and needs no module. `TFIN5` and `TFIN10` have only panels. Nobody edits the page of an invoice, a sale, an offer or a unit. Content: 3.1. Rejected: a module of our own for the bank and one for payouts; two more pins for three pages.
+
+**D31. A financing plan of an industry pack is a proposal until an admin publishes it.** The pack's section `financing` holds templates with starting values. The page of plans shows them as "Starting plan for your industry"; taking one over makes an ordinary draft plan of the company, which counts only when an admin has published it. `financing.offers`, `financing.calculate` and `publicFinancing` read the company's plans and never the section. A later version of the pack changes nothing that was taken over. The starter packs leave the yearly rate empty, because nobody has checked one: the draft cannot be published before a person types it.
+
+**D32. Costs and sale meet on the holding.** A unit can be bought, sold, bought back and passed between two companies of ours. Each time is a holding of part 48 with costs and totals of its own. So `TFIN12` keeps one row per holding, takes the holding of a cost from the cost entry, and the holding of a sale from the invoice line, where it is proposed, can be chosen, and is stored. Rejected: finding it again from days, which is wrong for a late bill.
+
+**D33. A unit ordered from the maker exists from the day of the order** (`orderUnit`), as `own` and on its way. So the maker's bill, the transport and a sale before it came have a holding to belong to. It is in stock only when it has been received; the cost of a unit on its way stands on the same ledger account, and the screen names that sum apart.
+
 ## 3. Data
 
 All tables are in schema `tenant`, start their primary key with `tenant_id`, are protected with `tenant_fn.protect`, hold money as `bigint` minor units with a currency column `char(3)`, and have `created_at` and `created_by`. Every migration is additive. There is no existing data to move and no online step. What a restore does with each table (`docs/HOWTO.md`): **`keep`** for what the outside world has seen or what must stay deleted: `financing_sealed`, `sale_supplier_events`, `invoice_payment_requests`, `invoice_payment_attempts`, `invoice_payment_events`, `payment_refunds`, `payment_payouts`, `accounting_postings`; **`guard`** for what stands behind posted documents and entries: `advances`, `advance_parts`, `advance_moves`, `advance_uses`, `invoice_margin_lines`, `margin_live`, `invoice_line_units`, `invoice_credit_lines`, `invoice_refund_holds`, `invoice_sources`, `bank_matches`, `bank_match_lines`, `unit_stock_state`, `unit_stock_moves`; every other table goes back with the restore.
@@ -117,15 +125,15 @@ The three "call source" migrations re-create the check on `tenant.connector_call
 
 No column of this part has a foreign key to a table of another part except to tables in main or in tracks named in its `needs`. A unit, sale, agreement or job is kept as `<x>_type_id`, `<x>_id` and read through a port.
 
-**TFIN1.** `financing_plans(id, key, legal_entity_id null, kind 'loan'|'lease', name jsonb, lender_key null, priority int, fallback boolean, current_version_id null, archived_at, version)`; unique `(tenant_id, key)`. `financing_plan_versions(id, plan_id, number, state 'draft'|'published', valid_from date, valid_to date null, terms jsonb, fit jsonb null, published_at)`. A trigger refuses any change of a published row except `valid_to` from null to a later day. `terms` is validated by the schema `PlanTerms` (4.1).
+**TFIN1.** `financing_plans(id, key, legal_entity_id null, kind 'loan'|'lease', name jsonb, lender_key null, priority int, fallback boolean, start_key null, current_version_id null, archived_at, version)`; unique `(tenant_id, key)`. `start_key` names the pack and the template a plan was taken over from (D31); it is only a mark. `financing_plan_versions(id, plan_id, number, state 'draft'|'published', valid_from date, valid_to date null, terms jsonb, fit jsonb null, published_at)`. A trigger refuses any change of a published row except `valid_to` from null to a later day. `terms` is validated by the schema `PlanTerms` (4.1).
 
 **TFIN2.** `rt_financing_application`: user columns `sale_type_id, sale_id, customer_id, unit_id, plan_version_id, delivery_date, legal_entity_id, note`; system columns `state, supplier_key, external_ref, amount, deposit, months, snapshot_hash, approved_amount, approved_terms, valid_until, submitted_at, decided_at, closed_at, attempt`. `rt_sale_income(source_kind 'financing'|'cover', source_id, sale_type_id, sale_id, unit_id, legal_entity_id, income_kind 'commission'|'rate_share'|'markup', expected, realised, realised_on, realised_source)`; unique `(tenant_id, source_kind, source_id, income_kind)`. `financing_sealed(application_id, box bytea, delete_after)`: sealed with `sealSecret`, kind `transient`. `sale_supplier_events(supplier_kind 'lender'|'cover'|'maker', supplier_key, external_event_id, subject_id, received_at, state 'new'|'done'|'ignored')`; primary key over tenant, kind, key and event id. The body of the call is not stored. `financing_income_rules(id, plan_id null, lender_key, valid_from, funding_rate numeric(7,4) null, rate_share_percent numeric(7,4), commission_percent numeric(7,4), commission_fixed)`.
 
-**TFIN3.** `cover_products(id, key, kind 'insurance'|'guarantee', supplier_key null, name jsonb, archived_at, version)`: a guarantee the company gives itself has no supplier. `cover_product_versions(id, product_id, number, state, valid_from, terms jsonb, fit jsonb null, price jsonb, own_cost bigint null)`; `own_cost` is returned only to who may read `sale_income`. `rt_cover`: user columns `sale_type_id, sale_id, customer_id, unit_id, product_version_id, addons`; system columns `state, supplier_key, external_ref, price, currency, valid_until, starts_on, ends_on, policy_number, certificate (attachment), registered_at`.
+**TFIN3.** `cover_products(id, key, kind 'insurance'|'guarantee', supplier_key null, name jsonb, archived_at, version)`: a guarantee the company gives itself has no supplier. `cover_product_versions(id, product_id, number, state, valid_from, terms jsonb, fit jsonb null, price jsonb, own_cost bigint null)`; `own_cost` is returned only to who may read `sale_income`. `rt_cover`: user columns `sale_type_id, sale_id, customer_id, unit_id, product_version_id, addons`; system columns `state, supplier_key, external_ref, price, currency, valid_until, starts_on, ends_on, policy_number, certificate (attachment), registered_at, unit_cost_id`.
 
 **TFIN4.** `price_lists(id, maker_name, maker_company_id null, currency, prices_include_tax boolean, archived_at, version)`. `price_list_versions(id, price_list_id, number, state 'loading'|'draft'|'published', valid_from, valid_to, source_file_id, item_count, content_hash)`. `price_list_items(version_id, code, kind 'base'|'option', group_code null, name jsonb, price, fits text[])`, primary key `(tenant_id, version_id, code)`. `price_list_rules(version_id, position, kind, when_codes text[], then_codes text[])`. `price_list_costs(version_id, code, cost)`: apart from the items, so that no reading of a list can carry a purchase price. `configurations(id, version_id, base_code, option_codes text[], result jsonb, content_hash, source_type_id, source_id)`: insert only.
 
-**TFIN5.** `invoice_margin_lines(invoice_line_id, invoice_id, unit_id, purchase_id, tax_code, taxed_by_code, rate, currency, sale_base, purchase_base, margin_base, tax_base, base_base, credits_line_id null, facts jsonb)`; insert only. `purchase_id` is `source.id` of the facts; `facts` is the copy this row was counted with; the newest row of a sale line is the one that counts (4.6). One live sale per purchase (the row of `margin_live(purchase_id, invoice_line_id)` is its lock; a full credit deletes it). All amounts are in the legal entity's own currency. For a credit note, `tax_base` and `base_base` are the change. `invoice_line_units(invoice_line_id, invoice_id, unit_id, role 'sale'|'other')`: `sale` means that this line sells the unit; a loan difference, a repair or a fee is `other`. `unit_purchase_facts(id, unit_id, acquired_on, facts jsonb, version)`: for units bought without part 49; the newest day counts.
+**TFIN5.** `invoice_margin_lines(invoice_line_id, invoice_id, unit_id, purchase_id, tax_code, taxed_by_code, rate, currency, sale_base, purchase_base, margin_base, tax_base, base_base, credits_line_id null, facts jsonb)`; insert only. `purchase_id` is `source.id` of the facts; `facts` is the copy this row was counted with; the newest row of a sale line is the one that counts (4.6). One live sale per purchase (the row of `margin_live(purchase_id, invoice_line_id)` is its lock; a full credit deletes it). All amounts are in the legal entity's own currency. For a credit note, `tax_base` and `base_base` are the change. `invoice_line_units(invoice_line_id, invoice_id, unit_id, role 'sale'|'other', holding_id null)`: `sale` means that this line sells the unit, and `holding_id` is then the holding it is sold from (4.6); a loan difference, a repair or a fee is `other`. `unit_purchase_facts(id, unit_id, acquired_on, facts jsonb, version)`: for units bought without part 49; the newest day counts.
 
 **TFIN13.** On `tenant.invoicing_payments` (T15I): `origin_kind text null`, `origin_id uuid null`, both or none, never changed (trigger); `reverses_id uuid null`: this row is the counter-payment of that one, unique, same document, currency, method and origin, opposite amount (trigger). `invoice_refund_holds(invoice_id, origin_kind, origin_id, amount)`: money of a credited invoice that a provider is sending back; the row goes when the refund is recorded or has failed. `invoice_credit_lines(credit_line_id, credit_invoice_id, credited_line_id, credited_invoice_id)`: which line a credit line credits; written when the credit note is drafted; removed with its draft line.
 
@@ -141,7 +149,34 @@ No column of this part has a foreign key to a table of another part except to ta
 
 **TFIN11.** `bank_accounts(id, legal_entity_id, name, account_number, bic, start_on, archived_at)`: one live row per legal entity, in its own currency; its ledger account is the one of the role `bank`. `bank_statements(id, bank_account_id, format, file_id, content_hash, statement_ref, from_on, to_on, opening, closing, line_count, state 'loading'|'ready')`; unique on account and hash. `bank_lines(id, statement_id, bank_account_id, position, booked_on, value_on, amount, currency, reference, end_to_end_id, counterparty_name, counterparty_account, text, line_hash, matched, state 'open'|'part'|'matched'|'set_aside')`, index `(tenant_id, bank_account_id, state, booked_on)`. `bank_matches(id, line_id, target_kind, target_id, amount, result_id, state 'pending'|'done'|'undone', decided_by, command_id)`. `bank_match_lines(match_id, ledger_line_id, released_at null)`: one tie can hold several lines of the journal; a line can be tied once (unique on `ledger_line_id` where `released_at` is null).
 
-**TFIN12.** `unit_stock_state(unit_id, legal_entity_id, held, round, gone null 'sold'|'released', sold_line_id null, version)`: one row per unit, locked by every move; `held` is what stands on the account `unit_inventory`; `round` grows when a sold unit is bought again. `unit_stock_moves(id, unit_id, legal_entity_id, kind 'opening'|'in'|'out'|'late'|'back'|'released', amount, moved_on, cost_entry_id null, invoice_line_id null, from_account_id null, reason)`: insert only, unique on `(tenant_id, kind, cost_entry_id)` and `(tenant_id, kind, invoice_line_id)`. Amounts are in the legal entity's currency.
+**TFIN12.** `unit_stock_state(holding_id, unit_id, legal_entity_id, held, gone null 'sold'|'released', sold_line_id null, version)`: one row per holding (D32), locked by every move; `held` is what stands on the account `unit_inventory`. `unit_stock_moves(id, holding_id, unit_id, legal_entity_id, kind 'opening'|'in'|'out'|'late'|'back'|'released', amount, moved_on, cost_entry_id null, invoice_line_id null, from_account_id null, reason)`: insert only, unique on `(tenant_id, holding_id, kind, cost_entry_id, invoice_line_id)`, nulls not distinct. Amounts are in the legal entity's currency.
+
+### 3.1 The two modules
+
+| | `templates/modules/sale_money/` | `templates/modules/billing/` |
+| --- | --- | --- |
+| `rank`, `requires` | 55, nothing | 45, nothing; `rental` requires it |
+| `types` | `financing_application`, `sale_income` (TFIN2), `cover` (TFIN3), `incoming_order`, `incoming_update` (TFIN8) | none |
+| Pages | financing plans (TFIN1), applications, income (TFIN2), products (TFIN3), price lists, configurator (TFIN4), incoming orders, "My order" of the portal (TFIN8), bank file, bank against books (TFIN11), units in the books (TFIN12), payouts (TFIN14) | money held (TFIN6), to invoice, invoice runs (TFIN9); part 55: repeating invoices, costs to pass on |
+| `features` | `financing.core`, `financing.applications`, `cover.core`, `configurator.core`, `orders.incoming`, `bank.statements`, `ledger.unit_cost`, `payments.payouts` | `advances.core`, `invoicing.combine`, `invoicing.runs`; part 55 adds its own |
+| `when` | `unit`: the field `unit` of the four types that have one, the page of units in the books. `buying`: the page of payouts | nothing |
+| `extensible` | nothing | nothing |
+| `tables` | `financing_plans`, `cover_products`, `price_lists`, `configurations`, `bank_accounts`, `unit_stock_state`, `payment_payouts` | `advances`, `invoice_sources`, `invoice_runs` |
+
+- **Who makes the file.** The first track of a module that is merged makes its `module.json`; each track adds its own file in `objects/` and its lines. Whoever makes it also puts the module into the packs: `sale_money` into `vehicles` and `boats`, `billing` into all three.
+- **Keys** of pages, menu lines, views and roles begin with the module's key (`sale_money_plans`, `billing_runs`), because they are unique over all layers, `crm` included. The five types keep their keys.
+- **Fields that point at a unit** have their column marked `optional: true` in the registry of typed tables, so that the types are valid without the module `unit`. A sale is kept as type and id and needs no module.
+- **Roles** of `sale_money`, without grants; `billing` has none, because its procedures go by the rights on invoices:
+
+| Role | `for` | May |
+| --- | --- | --- |
+| `sale_money_manager` | `admins` | everything on the five types |
+| `sale_money_seller` | `choose` | read, create and change applications, covers, incoming orders and updates; nothing on `sale_income` |
+| `sale_money_income` | `choose` | read `sale_income` |
+| `sale_money_incoming_customer` | `portal` | 4.5 |
+
+  TFIN2 makes the first three; TFIN3 and TFIN8 add the rules for their types, TFIN8 the last. The role set `seller` of the packs gets `sale_money.sale_money_seller`.
+- **Tests** run on `composeStack(['unit', 'sale_money'])` and `composeStack(['billing', 'sale_money'])` of `@erp/config/testing`: once with units, once without.
 
 ## 4. Server and API
 
@@ -249,7 +284,9 @@ It writes through the store of `c`, so the caller's rights and hidden fields hol
 
 **Suppliers of a sale** (`packages/server/src/sale-suppliers/`, written by `TFIN2`, used by `TFIN3` and `TFIN8`): `defineSaleSupplier({ kind, key, connector, verify(req) -> { externalEventId, subjectRef } | null })`; the route `POST /api/hooks/sale-suppliers/<connection id>` on the **workspace's own host**, which gives the tenant; the job `saleSuppliers.read`. A supplier's credentials stand in the tenant's connection (`defineConnector`), calls go through `callConnector`, and the stand-in `demo` exists only outside production.
 
-**Ports** (`packages/server/src/sale-money/ports/`): `unit.ts` (part 48), `sale.ts` (`TSAL2`), `purchase-facts.ts` (`TBUY1`), `consignment.ts` (`TBUY4`), `invoicing.ts` (`T15I`, `T15S`), `orders.ts` (`T17O`), `ledger.ts` (`T18A`), `tenant-payments.ts` (`TWS9`), `supplier-bills.ts` (`T17I`), `agreement.ts` (`TSAL4`). Each has a stand-in in `packages/server/test/sale-money/ports/`. A track writes only the ports it uses.
+**A unit in an extension.** An extension that writes on units calls part 48's `lockUnits` for all units of the document at the start of its `check`, before the number is taken; so two documents with the same units in another order never wait for each other.
+
+**Ports** (`packages/server/src/sale-money/ports/`): `unit.ts` and `pack.ts` (part 48; what they use stands in "What this part uses of part 48"), `sale.ts` (`TSAL2`), `purchase-facts.ts` (`TBUY1`), `consignment.ts` (`TBUY4`), `invoicing.ts` (`T15I`, `T15S`), `orders.ts` (`T17O`), `ledger.ts` (`T18A`), `tenant-payments.ts` (`TWS9`), `supplier-bills.ts` (`T17I`), `agreement.ts` (`TSAL4`). Each has a stand-in in `packages/server/test/sale-money/ports/`. A track writes only the ports it uses. `unit.ts` also answers `canSeeCosts(ctx)`: where the workspace has units it is part 48's `canSeeUnitCosts`; without units it is the right to read supplier bills, or, where there are none, `grant: 'customize'`.
 
 ### 4.1 TFIN1: calculator (`financing.core`, `financing.public`)
 
@@ -290,11 +327,22 @@ sameResult(saved: Snapshot): boolean;
 
 Deposit steps (price 300,000.00, 60 months; 6.95 % from 20 %, 5.95 % from 30 %): deposit 60,000.00 gives 4,746.63 a month; deposit 90,000.00 gives 4,055.01.
 
-**Facts of the fit rules** (`packages/server/src/financing/facts.ts`, a fixed `RecordTypeDef` with permanent field ids): `unitClass`, `brand`, `usage`, `ageMonths`, `price`, `branch`, `legalEntity`, `buyerKind`, `programme` (text), `condition` (`new`|`used`). Without a unit, a person gives the facts by hand or leaves them out.
+**Facts of the fit rules** (`packages/server/src/financing/facts.ts`, a fixed `RecordTypeDef` with permanent field ids): `unitClass`, `maker`, `usage`, `ageMonths`, `price`, `branch`, `legalEntity`, `buyerKind`, `programme` (text), `condition` (`new`|`used`). From a unit the port takes `class`, `maker`, `usage_amount`, `branch` and `legal_entity`, `ageMonths` from `first_use_on`, and `condition` `used` when that day is set; the price is that of the call. A field that is empty or hidden from the reader is an unknown fact. Without a unit, a person gives the facts by hand or leaves them out. For the public function the port reads as the platform (`unitsJobCtx`); the answer names no fact.
+
+**The section `financing` of an industry pack** (`packages/industry-packs/src/sections/financing.ts`; the neutral value has nothing in it):
+
+```ts
+{ plans: { key: string; name: LanguageMap; kind: 'loan' | 'lease'; classes: string[]; terms: StartingTerms }[];
+  programmes: { key: string; name: LanguageMap }[];      // values for the fact `programme`
+  hiddenMilestones: string[] }                            // 4.5
+```
+
+`StartingTerms` is `PlanTerms` with every percentage and the yearly rate as `startingPercent()`, the rate optional, and every fee as `startingAmount()`. `classes` names classes of the same pack; when a template is taken over they become the plan's rule on `unitClass`. `financing.plans.starting` `{ legalEntityId }` lists the templates of all packs of the workspace (`packSections`, the active one first), leaves out one whose fees have no amount in the entity's currency, and says which were taken over already. `financing.plans.save` with `startKey` takes one over as a draft (D31). `programmes` of a unit come from the pack of its class.
 
 | Procedure | Who | Class |
 | --- | --- | --- |
 | `financing.plans.list`, `.get` | member | read |
+| `financing.plans.starting` | admin | read |
 | `financing.plans.save`, `.publish`, `.archive` | admin | always |
 | `financing.calculate` `{ planId?, input }` | member | read |
 | `financing.offers` `{ unitId?, facts?, price, deposit, months, yearlyUsage }` returns fitting plans with results, the others with the reason | member | read |
@@ -326,21 +374,25 @@ Expected income: `commission_fixed + amount x commission_percent + (interest at 
 
 States: `quoting`, `pending` (no answer yet), `quoted`, `accepted`, `registering`, `active`, `ended`, `cancelled`, `expired`, `refused`. The adapter `CoverAdapter { quote, find, accept, register, read, cancel, certificate }` follows the same shape. Procedures: `cover.products.*` (list read, change always), `cover.compare` `{ saleId | facts, productIds? }` (write: it asks suppliers), `cover.accept` `{ id, expectedVersion, commandId }` (always), `cover.register` `{ id, deliveredOn, commandId }` (always), `cover.cancel` (always). `registerCoversForSale(ctx, { saleTypeId, saleId, deliveredOn })` is what the delivery calls (`TSAL5`); it may be called again. An expired quote answers `quote_expired` and needs a new `compare`. The certificate is stored with `storeSystemAttachment` on the cover. A guarantee of the company's own becomes `active` in the same call, with a number of its own series.
 
+**The own cost of a cover** is one cost entry of the unit, written when the cover becomes `active`: `addUnitCost` with kind `cover`, the key `cover:<id>`, the cover as source, and `holdingId` = the newest own or consigned holding of the unit (`unitHoldings`), because on the day of delivery the unit may already be the customer's. The entry's id stands on the cover (`unit_cost_id`); a cover cancelled afterwards takes it back with `reverseUnitCost`. The row of the cover is locked first, then the unit (`lockUnits`). A sale without a unit has no such entry.
+
 ### 4.4 TFIN4: price lists and configurator (`configurator.core`)
 
 Package `@erp/configurator` (pure): `checkList(list)` finds rules that can never be met and codes that do not exist; `complete(list, { base, options })` adds what `includes` demands; `check(list, choice): { code: 'requires' | 'excludes' | 'one_of' | 'not_for_base', options: string[] }[]`; `priceOf(list, choice): { base, options: { code, price }[], total }`.
 
-Procedures `configurator.lists.*` (`importStart`, `publish`, `archive`: admin, always; `list`, `get`: read), `configurator.check` (read), `configurator.save` (write; refuses an invalid choice), `configurator.reprice` `{ configurationId, versionId }` (write; makes a new configuration), `configurator.costs` (read; needs the right to see costs). A file (CSV or XLSX, at most 50,000 rows) is read by the job `configurator.import`: `csv-parse` 7 (MIT, in the catalog) and `read-excel-file` 9 (MIT; `TIMPR` brings it, else the step adds it).
+Procedures `configurator.lists.*` (`importStart`, `publish`, `archive`: admin, always; `list`, `get`: read), `configurator.check` (read), `configurator.save` (write; refuses an invalid choice), `configurator.reprice` `{ configurationId, versionId }` (write; makes a new configuration), `configurator.costs` (read; needs `canSeeCosts`, 4.0, so it works without units too). A file (CSV or XLSX, at most 50,000 rows) is read by the job `configurator.import`: `csv-parse` 7 (MIT, in the catalog) and `read-excel-file` 9 (MIT; `TIMPR` brings it, else the step adds it).
 
 `TSAL2` calls `configurationIssues(ctx, ids)` before it sends an offer. A sent offer keeps its configuration, whose version never changes; a new version is used only by new configurations.
 
 ### 4.5 TFIN8: orders to the maker (`orders.incoming`)
 
-Two record types in `templates/sale-money`: `incoming_order` (customer, sale, unit, `purchase_order`, `source_key` unique, maker's reference, expected date, current milestone, internal note) and `incoming_update` (order, kind `milestone`|`message`|`document`, milestone, planned day, reached at, text, attachment, `audience` `internal`|`customer`, origin `person`|`maker`|`customer`). Milestones: `ordered`, `confirmed`, `in_production`, `shipped`, `arrived`, `ready`, `delivered`, `invoiced`, `serviced`; the pack may rename them.
+Two record types of the module `sale_money`: `incoming_order` (customer, sale, unit, goods and options as text, `purchase_order`, `source_key` unique, maker's reference, expected date, current milestone, internal note) and `incoming_update` (order, kind `milestone`|`message`|`document`, milestone, planned day, reached at, text, attachment, `audience` `internal`|`customer`, origin `person`|`maker`|`customer`). Milestones: `ordered`, `confirmed`, `in_production`, `shipped`, `arrived`, `ready`, `delivered`, `invoiced`, `serviced`. The pack may hide some (`hiddenMilestones`); a company renames them like any option of a field.
 
 `incoming.create` `{ saleId, configurationId?, commandId }` (always) needs signed terms (port `agreement`), makes the draft purchase order (`T17O`) with the costs and the `incoming_order`. The maker is told only when a person places the purchase order. `source_key` is `<sale id>:<line>`, so a second call answers the first order. `incoming.link` sets the maker's reference (always). A maker's update finds its order by connection and reference; no match goes to a person as a notice and changes nothing.
 
-The portal role `incoming_customer` reads an `incoming_order` when `customer = user.portalRecord`, with `purchase_order`, `internal note`, maker's reference and sale hidden, and an `incoming_update` only when `audience = customer`; it may create one of kind `message` with audience `customer`. The default audience is `internal`.
+**The unit on its way** (D33). Once the purchase order is placed, `incoming.makeUnit` `{ id, classKey, profile?, identifiers?, commandId }` (always; needs `create` on the unit) makes the unit with part 48's `orderUnit`: holder `own`, legal entity and branch of the purchase order, the day it was placed, the incoming order as source, key `incoming:<id>`; known identifiers are locked first (`lockIdentifiers`). It writes the unit on the incoming order in the same change. A person presses it, because only a person knows the class; one who has made the unit elsewhere chooses it in the field. `TFIN8` books no cost: the maker's bill does, through part 49. When the unit is taken in, `unit.received` with `how: 'arrival'` sets the milestone `arrived`, as the receipt of the purchase order does.
+
+The role `sale_money_incoming_customer` (`for: 'portal'`, `audience: 'portal'`) names only these two types, and each of its rules has a condition. It reads an `incoming_order` when `customer = user.portalRecord`, with `purchase_order`, unit, sale, internal note and maker's reference hidden. It reads an `incoming_update` only through such an order (`via`) and when `audience = customer`. It may create one of kind `message` with audience `customer` on such an order. No member holds it and no role set names it; the company gives it to a customer where it gives portal roles. The default audience is `internal`.
 
 ### 4.6 TFIN5: tax on the margin (`invoicing.margin`)
 
@@ -359,7 +411,9 @@ marginScheme: {
 
 **Sweden** (new pack version): code `M25` (after `E` in the list, because `findTaxCode` takes the first code of a category; `appliesTo: 'sales'`; a test holds both) "Second-hand goods, margin scheme 25 %", category `E`, `rateClass` `standard`, rate 0, `VATEX-EU-F`, text "vinstmarginalbeskattning för begagnade varor", `margin: { taxedBy: 'S25', goods: 'second_hand' }`; accounts 2616 (output tax), 3211 and 3212 (sales with and without a taxed margin); box 07 = `sales_base` with `schemes: ['margin']`; boxes 10 `schemes: ['none', 'margin']`; box 42 stays `none`. The EU layer gets only the rules that hold in all member states (`excludes`, `sellers`); no other country has a margin code until its pack is verified. A government draft would change the Swedish rules from 1 January 2028, so `validTo` exists.
 
-**Does the unit qualify?** `marginEligibility` in `packages/tax/src/margin.ts`, pure, needs no unit record (section 10.1). `PurchaseFacts` is written out in section 10. No facts, a seller who is not identified, or normal tax charged by the seller: refused. A unit whose usage is measured in a way the pack has no rule for: `margin_new_unit_unknown`; a unit without any measure is no means of transport, so the rule does not apply to it. The limits for units not counted in distance wait for the accountant line.
+**Does the unit qualify?** `marginEligibility` in `packages/tax/src/margin.ts`, pure, needs no unit record (section 10.1). `PurchaseFacts` is written out in section 10. No facts, a seller who is not identified, or normal tax charged by the seller: refused. A unit whose usage is measured in a way the pack has no rule for: `margin_new_unit_unknown`; a unit without any measure is no means of transport, so the rule does not apply to it. The limits for units not counted in distance wait for the accountant line. The port gives first use (`first_use_on`), usage (`usage_amount`) and measure: `distance` becomes `distance_km` (a class that counts in miles is converted), `hours` stays, `count` becomes `other`.
+
+**Which holding a line sells.** `setLineUnit` with the role `sale` proposes the newest own or consigned holding of the unit in the invoice's legal entity (`unitHoldings`); a unit on its way has one, a unit without one is refused (`unit_not_ours`). Where there are several, the person sees them with their days and may choose another one. It is stored with the line. The extension `margin` fixes it in `apply`: so a later purchase or sale of the unit changes nothing of it. A consignment keeps its `consigned` holding, also when it is sold in our own name: part 49 writes the purchase cost there, and part 48 counts price and costs of one holding.
 
 **The calculation**, per unit, in the legal entity's own currency:
 
@@ -394,15 +448,23 @@ The purchase share has no tax code because the return's instructions name no box
 
 **Refusals**, all at posting and in the preview: `margin_not_enabled`, `margin_not_offered` (no scheme for the country or day), `margin_unit_missing`, `margin_quantity` (one unit per line), `margin_facts_missing`, `margin_seller`, `margin_seller_unknown`, `margin_new_unit`, `margin_new_unit_unknown`, `margin_export`, `margin_buyer_vat`, `margin_imported`, `margin_own_vat_purchase`, `margin_with_exempt`, `margin_already_sold` (this **purchase** has a live sale; a unit that was bought back has a new purchase), `margin_credit_line`.
 
-**A unit on consignment.** While it is not ours, it has no facts of its own. The `check` of the extension `margin` then asks part 49's `consignmentPurchase(ctx, unitId, salePrice)` and tests the facts this purchase will have, before anything is written. In `apply`, `consignment` runs first and writes the purchase; `margin` reads its facts and refuses to go on (`margin_facts_changed`) if they are not the ones it checked.
+**A unit on consignment.** Its holding is `consigned`, and it has no facts of its own. The `check` of the extension `margin` then asks part 49's `consignmentPurchase(ctx, unitId, salePrice)` and tests the facts this purchase will have, before anything is written. In `apply`, `consignment` runs first and writes the purchase; `margin` reads its facts and refuses to go on (`margin_facts_changed`) if they are not the ones it checked.
 
 **Credit notes.** Each credit line finds its unit through the credited line (`invoice_credit_lines`). A credit note is refused (`margin_credit_line`) when a line with a margin code has no link, when its code differs from the credited line's, or when the lines of one unit credit more than its price. The margin is computed again from what is left of the price, and the change is booked. If what is left falls under the purchase price, the tax goes to 0 and never below, and what is left moves from 3211 to 3212. Example: 5,000.00 of 100,000.00 credited: margin 15,000.00, tax 3,000.00, so tax falls by 1,000.00. On an invoice with two units only the credited one changes. A full credit books the whole tax back and frees the purchase for a new sale; its facts stay.
 
 **A part credit of a unit on consignment** lowers what the owner gets, and so the purchase price. In `check`, `margin` asks `consignmentPurchase(ctx, unitId, price that is left)` for the facts the purchase will have. In `apply`, `consignment` has just written them; `margin` compares (`margin_facts_changed`), counts with them and keeps them as the copy in the credit note's row of `invoice_margin_lines`. **That row is the second version of the facts of a live sale**; earlier rows stay, and the next credit starts from the newest. Tax booked back = the tax of all rows so far less the tax now. Example: sold for 150,000.00, commission 8 %, owner's costs 2,500.00: the owner gets 135,500.00, margin 14,500.00, tax 2,900.00. Credit 10,000.00: the owner gets 126,300.00, margin 13,700.00, tax 2,740.00. The credit note books 3211 9,840.00 (640.00 of it with `M25`, 9,200.00 of the purchase share) and 2616 160.00 against receivables 10,000.00. Once a document of the settlement is posted, `consignmentPurchase` answers the facts as they stand, and the old price stays. For a unit of our own the facts never change under a live sale.
 
+**The margin on the unit's page.** Part 48 shows a unit's margin and asks one reader per tax scheme what is left of a price without tax. This track registers its own, asked before the one for ordinary tax: `registerSaleNet('margin', saleNet)`, with `saleNet(ctx, { unitId, gross, onDate })` → `{ net, scheme: 'margin' } | null`.
+
+1. It takes the newest purchase of the unit that is not after `onDate`: the live rows of `invoice_margin_lines` know the older ones, `purchase-facts.ts` the newest.
+2. A posted line sells this purchase: with a margin code the net is `gross` less the tax booked for it, credit notes included; with another code the answer is `null`, and the reader for ordinary tax answers.
+3. Not sold yet: for a consigned unit the facts are those of `consignmentPurchase(ctx, unitId, gross)`; if there are none, because it is sold in the owner's name, the answer is `null` and part 49's own reader (its D22) answers. If the key is on and `marginEligibility` says yes, the net is `gross` less `marginTax`; else `null`. So the page shows the margin as it will be if a person chooses the code (D15).
+
+Example: bought for 80,000.00, asked 100,000.00: net 96,000.00. A price in another currency is converted with the rate of `onDate`, as part 48 converts it. The net gives the purchase price away: a caller who may not see unit costs gets `null`, as `unitMargin` gives. With the key off only point 2 holds, so that the figures of past sales stay right. `marginPreview` (10.1) uses the same inner function.
+
 **What the customer gets.** The line, the full price, the text, no tax amount. PDF and e-invoice read the invoice records only.
 
-Procedures: `margin.facts.get`, `margin.preview` `{ invoiceId }` (read, need the right to see the unit's cost), `margin.facts.set` (always), `margin.line.setUnit` `{ invoiceLineId, unitId, role }` (write; also with `ledger.unit_cost` alone, because `TFIN12` needs the unit for normal tax too).
+Procedures: `margin.facts.get`, `margin.preview` `{ invoiceId }` (read), `margin.facts.set` (always), `margin.line.setUnit` `{ invoiceLineId, unitId, role, holdingId? }` (write; also with `ledger.unit_cost` alone, because `TFIN12` needs the unit for normal tax too). The facts need `canSeeUnitCosts`. `margin.preview` answers unit, role and holding of each line to whoever may read the invoice and the unit, and tax, facts and the reasons only with `canSeeUnitCosts`; without it these members are absent, with no sign that they are missing.
 
 ### 4.7 TFIN6: advances and money held (`advances.core`)
 
@@ -600,15 +662,15 @@ Formats: `camt.053` versions 02 and 08, and CSV with a saved column map. The XML
 
 ### 4.12 TFIN12: the cost of a sold unit (`ledger.unit_cost`)
 
-A company switches it on per legal entity with a start day. The ledger source `unit_stock` books one entry per row of `unit_stock_moves`; its id makes a second booking impossible. The rows are written by the job `unitStock.follow` from two events: a cost was added to a unit (TIP3), and an invoice or credit note was posted.
+A company switches it on per legal entity with a start day. The ledger source `unit_stock` books one entry per row of `unit_stock_moves`; its id makes a second booking impossible. The rows are written by the job `unitStock.follow` from two events: `unit.cost.added { unitId, costId }`, which reaches this module's own handler in the outbox, and an invoice or credit note that was posted. The job reads the entry with `unitCostEntries` as the platform (`unitsJobCtx`) and shows it to nobody.
 
 **Own accounts.** The roles `unit_inventory` and `unit_cogs` are new and optional in the pack format; the switch needs both (`role_missing`). They are never `T16L`'s `inventory` and `cogs`, so that parts on stock and units can stand in one company and each of the two proves its own balance. Sweden gets a sub-account of each group; the pack step proposes 1461 and 4961, and the accountant confirms.
 
 | Move | When | Debit | Credit |
 | --- | --- | --- | --- |
-| `in` | a cost from a posted supplier bill, unit unsold | `unit_inventory` | the account the bill line was booked on |
+| `in` | a cost from a posted supplier bill on an own holding that is not sold | `unit_inventory` | the account the bill line was booked on |
 | `out` | an invoice line that **sells** the unit is posted | `unit_cogs` | `unit_inventory`, all that is held |
-| `late` | a cost comes after the sale | `unit_cogs` | the account the bill line was booked on |
+| `late` | a cost comes to a holding that is sold | `unit_cogs` | the account the bill line was booked on |
 | `back` | the sale line is credited in full | `unit_inventory` | `unit_cogs`, all that was booked out for that line |
 | `released` | scrapped, or taken into own use | `stock_adjustment` | `unit_inventory` |
 | `late` | a cost comes after `released` | `stock_adjustment` | the account the bill line was booked on |
@@ -616,18 +678,35 @@ A company switches it on per legal entity with a start day. The ledger source `u
 
 - **Only a sale moves stock.** `invoice_line_units.role` is `sale` when the sale of the unit made the line (`TSAL2`, or a person who chose "this line sells the unit"). A repair, a fee or a loan difference billed for a unit is `other` and moves nothing.
 - **The credit account of `in` and `late` is read from the bill's own journal entry** (`rt_ledger_line` by its source and line), not worked out again from a product that may have changed. No entry yet: the move waits. No line carries a tax code, so the return counts the purchase once; a test holds that.
-- **A unit bought again** after its sale starts a new `round`. A cost dated before the new purchase is `late` for the old round.
+- **Everything goes by the holding** (D32). A cost belongs to the `holdingId` of its entry: whoever booked the bill chose it (part 49 proposes it and stores it with the bill's line), or part 48 found it by the day. This job never works it out again. A sale line sells the holding stored with it. So a unit bought back has a new row; a late bill for the first time is `late` there, and the present stock value does not move. A unit that passes to another company of ours is sold in one row and comes in to another.
+- **Taking back.** An entry with `reverses` moves the amount of the first one with the sides swapped: back to the account the first came from, out of where the cost of the holding stands now (`unit_inventory`; after the sale `unit_cogs`; after `released` `stock_adjustment`). If the first moved nothing, it moves nothing. So it is when part 49 replaces a purchase cost, which writes back the old entry and adds the new one. A supplier's credit note is a negative cost on the holding of the entry it credits and swaps the sides.
+- **On its way.** An ordered unit is own from the day of the order, so its costs are `in` before it has come. In stock means own and received; `unitStock.compare` therefore splits the balance of `unit_inventory` into units in stock and units on their way.
+- **Whose books.** The amount is the one in the bill's own entry, in the currency of that legal entity. A cost that another company of ours bore (`legalEntityId` of the entry is not that of the holding) stays in that company's accounts: no move, and a named difference.
 - `back` is recognised through `invoice_credit_lines`: the credit lines linked to the sale line add up to its whole net.
 
 Example: bought for 80,000.00, repair bill 4,000.00 net, sold for 100,000.00 with tax on the margin (tax 4,000.00). `unit_inventory` goes to 84,000.00 and back to 0; the two purchase accounts go back to 0. Income 96,000.00 less cost 84,000.00 = 12,000.00, which is the unit's margin after tax: 20,000.00 - 4,000.00 - 4,000.00. The same unit sold with normal tax at 100,000.00 net: 16,000.00. A cost of 500.00 that comes later: cost of goods sold 84,500.00. A full credit note then puts 84,500.00 back into stock.
 
 - A bill line that a person already booked on the account of `unit_inventory` gives an `in` without an entry of its own.
 - A price reduction (part credit) moves no cost.
-- A unit that is not ours (consignment, a customer's) never gets an `in`. When a consignment is bought at the moment of the sale, its cost arrives as `late`.
+- Only an own holding gets an `in`; a customer's unit and stored goods move nothing at all. **A consigned unit never stands in our stock.** What we paid for it before the sale stays where its bill was booked; when a line sells the holding, each of these costs is booked as `late`, and so is the purchase cost, which part 49 writes at the sale and whose bill follows. A full credit undoes each of these moves to its own account, never into `unit_inventory`: the unit is again the owner's.
+- An own unit that was archived ends its holding and keeps its costs: while `held` is not 0 it stands on the page as "to be taken out of stock", and a person does it with `unitStock.release`.
 - Own work and other costs that no supplier bill carries are in the unit's margin but not in the ledger. They are not booked by guess.
-- `unitStock.compare` `{ unitIds ≤ 200 | month }` (read; needs the right to see costs) sets the unit's margin beside the ledger and names every difference: `not_in_ledger`, `waiting`, `before_start`, `booked_by_stock`, `purchase_price_differs` (TIP3's purchase cost, which the ledger follows, is not the price in the purchase facts, which the tax follows). No difference without a name is allowed.
+- `unitStock.compare` `{ unitIds ≤ 200 | month }` (read; needs `canSeeUnitCosts`) sets the unit's margin beside the ledger, one line per holding, and names every difference:
 
-Other procedures: `unitStock.start` `{ legalEntityId, startOn, fromAccountId | null, opening: { unitId, amount }[] }` (admin, always): with an account, one entry moves the sum from it to `unit_inventory`; without, the sum must equal the balance of `unit_inventory`. `unitStock.release` `{ unitId, reason, on, commandId }` (always).
+| Name | Means |
+| --- | --- |
+| `not_in_ledger` | a cost without a supplier bill |
+| `waiting` | the bill or its entry is not posted yet, or a cost has no rate |
+| `before_start` | a cost from before the start day |
+| `booked_by_stock` | the line's product is a stock product |
+| `other_entity` | another company of ours bore the cost |
+| `exchange_rate` | part 48 converted a cost with the rate of its day, the bill with its own |
+| `purchase_price_differs` | the unit's purchase cost, which the ledger follows, is not the price in the purchase facts, which the tax follows |
+| `sale_price_differs` | the unit's sale price is not what the invoice bills, for example after a price reduction |
+
+No difference without a name is allowed. The margin of the present or last holding is part 48's `unitMargin`; that of an earlier one is the posted net price less `totalsOf` its entries (`@erp/units`). `unitMargin` answers `null`, and a price is absent, when the reader may not see it: then the line says "not known", gives no difference and enters no sum, never as zero.
+
+Other procedures: `unitStock.start` `{ legalEntityId, startOn, fromAccountId | null, opening: { unitId, amount }[] }` (admin, always): each amount belongs to the unit's open own holding of that legal entity and is proposed from the costs of that holding up to the start day, units on their way named apart. With an account, one entry moves the sum from it to `unit_inventory`; without, the sum must equal the balance of `unit_inventory`. `unitStock.release` `{ unitId, holdingId?, reason, on, commandId }` (always; without a holding the newest one that still holds something).
 
 ### 4.13 Jobs and events
 
@@ -644,7 +723,7 @@ Other procedures: `unitStock.start` `{ legalEntityId, startOn, fromAccountId | n
 | `unitStock.follow` | automation | cost added, document posted; swept hourly |
 | `accounting.send` | automation | ledger entries posted; swept every 15 minutes |
 
-Events: `financing.application.changed`, `cover.changed`, `incoming.updated`, `advances.changed`, `invoicing.sources.changed`, `invoicePayments.changed`, `accounting.posting.changed`, `bank.statement.imported`, `unit.stock.moved`, each `{ id }` and, where there is one, `{ sourceTypeId, sourceId }`. No event carries money or a person's data.
+Events: `financing.application.changed`, `cover.changed`, `incoming.updated`, `advances.changed`, `invoicing.sources.changed`, `invoicePayments.changed`, `accounting.posting.changed`, `bank.statement.imported`, `unitStock.moved`, each `{ id }` and, where there is one, `{ sourceTypeId, sourceId }`. No event carries money or a person's data.
 
 ## 5. Isolation, sign-in and permissions
 
@@ -653,14 +732,15 @@ New tables, procedures and jobs get rows in the isolation suite (K1) and the per
 1. A supplier's call back with tenant A's connection id and tenant B's reference changes nothing.
 2. A pay link of A opened on B's host: not found, with the same answer and time as an unknown token.
 3. A job of A with an event that names B's advance, run, request, entry or bank line reads and writes nothing.
-4. A member without the right to `sale_income` finds no trace of an amount: list, search, export, totals, history, workflow, assistant, the `financing.offers` answer.
-5. A portal customer and a public link get no margin, commission, cost, purchase order or internal update; also not through an error text.
+4. A member without the right to `sale_income`, or to `cost_total` of the unit, finds no trace of an amount: list, search, export, totals, history, workflow, assistant, the `financing.offers` answer.
+5. A portal customer and a public link get no margin, commission, cost, purchase order or internal update; also not through an error text. The role `sale_money_incoming_customer` opens no record of another customer and no other type.
 6. A posted margin invoice: PDF text, UBL file, `portal.records.get`, CSV and the outbox events hold none of the numbers of `invoice_margin_lines`. The test searches for each number in every usual writing. A member who may not read journal entries or lines finds none of them in ledger lists, the lists of `TFIN7`, reports by account, the ledger export or the voucher text of `TFIN7`.
 7. A second legal entity: an advance of one cannot be used on a bill of the other; a run mixes none.
 8. A payout whose payee was changed or blocked after the approval is not sent. A support session cannot refund, approve a payout, submit an application or activate a link.
 9. A payment with an origin voided or countered by anybody but its owner, money that is on its way back used a second time, an advance invoice or an advance line credited by hand, a margin line credited under a normal code: refused.
 10. `combine` of drafts of two customers, two legal entities, or one draft the caller may not update: refused, nothing moved.
 11. Two advances applied by two people at once, two runs over the same invoice, two confirmations of one bank line: one wins.
+12. A starting plan of a pack that nobody published reaches no offer and no public answer. A person to whom unit costs are hidden gets no panel "how it was bought", and on an invoice no sign that tax members are missing; `saleNet` answers them `null`.
 
 **What the independent reviewer examines on Fable at high effort** (`autobuild/COORDINATION.md`, section 13). Point 2, code that moves or limits money: `TFIN13` step 8, `TFIN5` step 12, `TFIN6` step 11, `TFIN10` step 13, `TFIN14` step 6. Point 1, isolation or permissions: `TFIN2` step 11 (an open route that names a record; the hidden income), `TFIN8` step 9 (what a customer sees). Point 4: one review of this design. Every other review runs on Opus at high effort by an agent that did not see the work.
 
@@ -677,39 +757,56 @@ The country pack format is versioned data with a validator and tests, not a froz
 
 ## 7. What people using the app notice
 
-Nothing while the keys are off. A pack update adds one tax code to the Swedish list; `finance.tax.codes.list` leaves out codes with `margin` while `invoicing.margin` is off. The Swedish chart gets two accounts for units and four roles; no figure of a report changes. A payment that another record made can no longer be voided on the invoice; the message names the place. With a key on: the screens of section "Screens". Normal pages load no code of this part: each block, and with it the pure packages, is loaded when a page has it.
+Nothing while the keys are off and the modules are not in the company's app. A pack update adds one tax code to the Swedish list; `finance.tax.codes.list` leaves out codes with `margin` while `invoicing.margin` is off. The Swedish chart gets two accounts for units and four roles; no figure of a report changes. A payment that another record made can no longer be voided on the invoice; the message names the place. With a key on: the screens of section "Screens". Normal pages load no code of this part: each block, and with it the pure packages, is loaded when a page has it.
 
 ## Screens
 
-Look: `autobuild/designs/vanyre/` (`BRIEF.md`, boards in `mockups/`). Pages, menu lines, lists and views are objects of the module's template `sale-money`, made of the blocks that exist (`list`, `detail`, `form`, `board`, `calendar`, `figure`, `tabs`); words come from the catalog and the pack's terms; `start/end`, design tokens, data only through the hooks of `@erp/blocks`.
+Look: `autobuild/designs/vanyre/` (`BRIEF.md`, boards in `mockups/`). Pages, menu lines, lists and views are objects of the modules `sale_money` and `billing` (3.1), made of the blocks that exist (`list`, `detail`, `form`, `board`, `calendar`, `figure`, `tabs`); the texts come from the catalog, with the pack's words as `$t(words:<word>.<form>)`, never right after "a", "an" or "the". This part adds the word `maker` (`packages/industry-packs/src/words/sale_money.ts`); `start/end`, design tokens, data only through the hooks of `@erp/blocks`.
 
 **The same for all.** *Empty*: a sentence and the first action. *Loading*: the block's skeleton. *No right*: the block is absent, and no hint says what is hidden. *Error*: the refusal in words, "try again", and what was typed stays. *Module locked*: the platform's lock in the menu. *Stopped*: "This function is paused. Nothing is lost." A hidden amount is left out with its column. What asks for a yes shows first what will happen, with the sums the server gives. On a phone lists become cards, drawers fill the screen, the main button stays at the bottom. **A new block** stands only where data is in no record or an action calls a procedure with a check, which no setting of the standard blocks can express.
 
+**Panels.** What stands on the page of a unit, an invoice, a sale or an offer is registered with `registerRecordPanel` for that place; the page's owner has put the block `module_panels` there once. A panel whose `needs` a person does not meet is absent, and its procedure refuses all the same.
+
+| Panel | Places (`on`) | Feature | `needs` | Step |
+| --- | --- | --- | --- | --- |
+| `financing_calculator` | `offer` | `financing.core` | none | TFIN1S12 |
+| `financing_application` | `sale` | `financing.applications` | types `financing_application` | TFIN2S09 |
+| `sale_income` | `sale` | `financing.applications` | types `sale_income` | TFIN2S10 |
+| `covers` | `sale` | `cover.core` | types `cover` | TFIN3S10 |
+| `configuration` | `offer` | `configurator.core` | none | TFIN4S10 |
+| `incoming_orders` | `sale` | `orders.incoming` | types `incoming_order` | TFIN8S07 |
+| `unit_purchase` | `unit` | `invoicing.margin` | fields `cost_total` | TFIN5S11 |
+| `invoice_units` | `invoice` | `invoicing.margin` or `ledger.unit_cost` | types `unit` | TFIN5S11 |
+| `advances` | `invoice`, `sale`, `rental`, `work_order` | `advances.core` | types: the invoice type | TFIN6S09 |
+| `payment_links` | `invoice` | `payments.invoices` | actions `pay` | TFIN10S10 |
+
+`needs` can name fields of the page's own type only, and an invoice has no `cost_total`. So `invoice_units` shows everybody who may read the unit which unit a line sells, and the server leaves out all that says something about tax or cost for whoever may not see unit costs (4.6). A panel has one feature key; asked of TIP14: a list, of which one is enough. Until then `invoice_units` goes by `invoicing.margin`, and with `ledger.unit_cost` alone a line gets its unit from the sale (`TSAL2`) or by the procedure.
+
 | Screen | Who | What it must do | On a phone | Made of | Procedures | Step |
 | --- | --- | --- | --- | --- | --- | --- |
-| Financing plans | admin | list; one plan with its tiers, residuals, fees and rule; publish; older versions | read | new block `financing.plan` (nested tiers are no record); boards 21, 25 | `financing.plans.*` | TFIN1S10 |
-| Calculator | seller | price, deposit, months; plans side by side, updated while typing; why a plan does not fit | one plan at a time | new block `financing.calculator`, also on an offer; board 26 | `financing.offers`, `.calculate` | TFIN1S11 |
-| Application | seller | send, open the lender's page, state, expiry, withdraw; list by state | yes | `list`, `detail`; new block `financing.application`; boards 13, 24 | `records.*`, `financing.applications.*` | TFIN2S09 |
-| Income | who may read it | expected and realised per sale and lender; enter what came; rules | read | `list`, `figure`; new block `financing.income`; board 26 | `financing.income.*` | TFIN2S10 |
+| Financing plans | admin | list; one plan with its tiers, residuals, fees and rule; publish; older versions; the starting plans of the industry, to take over | read | new block `financing.plan` (nested tiers are no record); boards 21, 25 | `financing.plans.*` | TFIN1S11 |
+| Calculator | seller | price, deposit, months; plans side by side, updated while typing; why a plan does not fit | one plan at a time | new block `financing.calculator`, a panel on the offer; board 26 | `financing.offers`, `.calculate` | TFIN1S12 |
+| Application | seller | send, open the lender's page, state, expiry, withdraw; list by state | yes | `list`, `detail`; new block `financing.application`, also a panel on the sale; boards 13, 24 | `records.*`, `financing.applications.*` | TFIN2S09 |
+| Income | who may read it | expected and realised per sale and lender; enter what came; rules | read | `list`, `figure`; new block `financing.income`, also a panel on the sale; board 26 | `financing.income.*` | TFIN2S10 |
 | Insurance and guarantee products | admin | products, versions, rule, price, own cost | read | new block `cover.product`; boards 21, 25 | `cover.products.*` | TFIN3S09 |
-| Covers of a sale | seller | compare, what is left out, accept, pending or active in words, certificate, cancel | one product at a time | new block `cover.compare`; board 24 | `cover.compare`, `.accept`, `.register`, `.cancel` | TFIN3S10 |
+| Covers of a sale | seller | compare, what is left out, accept, pending or active in words, certificate, cancel | one product at a time | new block `cover.compare`, a panel on the sale; board 24 | `cover.compare`, `.accept`, `.register`, `.cancel` | TFIN3S10 |
 | Price lists | admin | load a file, match columns, what was not read, difference to the version before, publish | read | new block `configurator.list`; boards 13, 21 | `configurator.lists.*` | TFIN4S09 |
-| Configurator | seller | base, options by group; a choice that does not fit is marked at once with both names and a way out; price; save to an offer; reprice | group by group | new block `configurator.choose`; board 25 | `configurator.check`, `.save`, `.reprice` | TFIN4S10 |
-| Incoming orders | seller, office | by milestone and expected day, late first; write an update, choose who sees it, link the maker's reference | list | `list`, `board`, `calendar`, `detail`, `form`; the two actions in new block `incoming.actions`; boards 13, 22, 24 | `records.*`, `incoming.create`, `.link` | TFIN8S07 |
+| Configurator | seller | base, options by group; a choice that does not fit is marked at once with both names and a way out; price; save to an offer; reprice | group by group | new block `configurator.choose`, also a panel on the offer; board 25 | `configurator.check`, `.save`, `.reprice` | TFIN4S10 |
+| Incoming orders | seller, office | by milestone and expected day, late first; write an update, choose who sees it, link the maker's reference, make the unit on its way | list | `list`, `board`, `calendar`, `detail`, `form`; the three actions in new block `incoming.actions`, also a panel on the sale; boards 13, 22, 24 | `records.*`, `incoming.create`, `.link`, `.makeUnit` | TFIN8S07 |
 | My order, in the portal | the customer | line of milestones with days, messages, documents, write a message | made for the phone first | `detail`, `list`, `form` in the portal's frame; new part `steps` | `portal.records.*` | TFIN8S08 |
-| Tax of a unit on an invoice | invoicing people with rights to costs | which unit a line sells or concerns; does it qualify and every reason why not; tax due; how the unit was bought | yes | new block `invoicing.margin` on the invoice and the unit; boards 24, 25 | `margin.preview`, `.facts.*`, `.line.setUnit` | TFIN5S11 |
-| Advance or deposit of a record | seller, invoicing people | ask, record a receipt, what is left; use it on a bill: asked, taken, left; pay back | yes | new block `advances.panel` on a sale, rental, job or invoice; boards 24, 25 | `advances.*` | TFIN6S09 |
+| Tax of a unit on an invoice; how a unit was bought | invoicing people; tax and purchase only with the right to costs | which unit a line sells or concerns, and which time it was ours where there are several; does it qualify and every reason why not; tax due; how the unit was bought | yes | new block `invoicing.margin` as two panels, on the invoice and on the unit; boards 24, 25 | `margin.preview`, `.facts.*`, `.line.setUnit` | TFIN5S11 |
+| Advance or deposit of a record | seller, invoicing people | ask, record a receipt, what is left; use it on a bill: asked, taken, left; pay back | yes | new block `advances.panel`, a panel on a sale, rental, job and invoice; boards 24, 25 | `advances.*` | TFIN6S09 |
 | Money held | who has `pay` | all advances, deposits and money that fits nothing; how old; use or pay back; last differences | cards | new block `advances.list` (tables, no records); board 13 | `advances.list`, `.apply`, `.payBack` | TFIN6S10 |
 | To invoice | invoicing people | finished jobs by customer, choose, make one draft; put drafts together with the question which head counts; credit one job | choose for one customer | new block `billing.combine`; boards 13, 25 | `invoicing.sources.*` | TFIN9S08 |
 | Invoice runs | invoicing people | choose invoices, start, watch, stop, go on; what was refused and why | watch and stop | new block `billing.runs`; board 13 | `invoicing.runs.*` | TFIN9S09 |
-| Payments of an invoice by link | invoicing people | make, send, cancel a link; attempts with their state; refund one | yes | new block `payments.link` on the invoice; board 24 | `invoicePayments.*` | TFIN10S10 |
+| Payments of an invoice by link | invoicing people | make, send, cancel a link; attempts with their state; refund one | yes | new block `payments.link`, a panel on the invoice; board 24 | `invoicePayments.*` | TFIN10S10 |
 | The pay page | the customer, without account | seller, number, amount open now, ways to pay, code, state; paid, credited, expired in words | made for the phone first | the plain server page of S03 in the look of board 16 | none; `/api/invoice-pay/<token>` | TFIN10S11 |
 | Payouts | finance; admin | what waits and why, second yes, unknown ones; the daily sum | approve and read | new block `payments.payouts`; boards 13, 21 | `invoicePayments.payouts.*` | TFIN14S04 |
-| Outside accounting | admin | connect, propose and confirm the account map, test, switch on, pause | read | new block `accounting.link`; board 21 | `accounting.links.*`, `.map.*` | TFIN7S10 |
-| Vouchers sent | accountant | blocked with reasons, replay, settle by hand; month against month | read and replay | new block `accounting.postings`; board 13 | `accounting.postings.*`, `.links.compare` | TFIN7S11 |
+| Outside accounting | admin | connect, propose and confirm the account map, test, switch on, pause | read | new block `accounting.link` on the route `/settings/accounting-links`; board 21 | `accounting.links.*`, `.map.*` | TFIN7S10 |
+| Vouchers sent | accountant | blocked with reasons, replay, settle by hand; month against month | read and replay | new block `accounting.postings`, second tab of the same route; board 13 | `accounting.postings.*`, `.links.compare` | TFIN7S11 |
 | Bank file | accountant | load a file; lines with proposal and reason, yes to all sure ones, split, set aside, undo | one line at a time | new block `bank.lines`; boards 13, 25 | `bank.statements.*`, `.lines.*`, `.matches.*` | TFIN11S09 |
 | Bank against books | accountant | balance on both sides on a day, open lines on both sides, the rest | read | new block `bank.compare`; board 26 | `bank.accounts.*` | TFIN11S10 |
-| Units in the books | admin; who may see costs | start with day and opening amounts; margin beside ledger, differences by name; take out of stock | read | new block `unit_stock.compare`; boards 13, 25 | `unitStock.*` | TFIN12S06 |
+| Units in the books | admin; who may see costs | start with day and opening amounts; margin beside ledger per time we owned it, differences by name; in stock and on its way apart; take out of stock | read | new block `unit_stock.compare`; boards 13, 25 | `unitStock.*` | TFIN12S06 |
 
 `TFIN13` has no screen: its refusals appear on the pages of invoices (`TUI12`). The page of an invoice and the settings page of invoicing belong to that track; ours can be opened without them. The stop for all is a staff screen of `TBUY6`. **Browser tests:** one short path per group (`e2e/financing.spec.ts`, `cover`, `configurator`, `incoming`, `margin`, `advances`, `billing`, `invoice-pay`, `payouts`, `accounting-links`, `bank`, `unit-stock`), each with its page in `pnpm test:a11y`; states, the phone's width and right to left are component tests. The time limit of the browser suite is not raised.
 
@@ -722,7 +819,7 @@ Every supplier has a stand-in, `demo`, that can answer slowly, twice, wrongly or
 - **Swish.** Each company signs with its own bank and uploads its certificate; the platform needs the test certificate only. Confirmed by a test payment and a test refund.
 - **Fortnox and Visma eAccounting.** Register the platform as an integration partner; set `OAUTH_FORTNOX_CLIENT_ID/SECRET` and `OAUTH_VISMA_EACCOUNTING_CLIENT_ID/SECRET`. Confirmed by the test voucher.
 - **Lawyer.** Sweden: what must be shown with a monthly cost (the consumer credit act in force since 20 November 2026), whether showing or arranging credit or insurance needs a licence or registration, and the sentence about commission. United States: the same under federal and state rules.
-- **Accountant, Sweden.** Confirm: the split of a margin sale over 3211, 3212 and 2616; that the purchase share belongs in no box; advances as a negative line; tax on an advance at receipt and its exceptions (building work, goods to other EU countries); **whether money paid before a sale taxed on the margin is taxed at receipt** (we hold it without tax until the sale); 2420 and the account for held deposits; the accounts for units in stock and their cost (1461 and 4961 are our proposal); the limits for new units that are not counted in distance; unit costs taken into stock and to cost of goods sold (4.12), and whether own work belongs in the stock value.
+- **Accountant, Sweden.** Confirm: the split of a margin sale over 3211, 3212 and 2616; that the purchase share belongs in no box; advances as a negative line; tax on an advance at receipt and its exceptions (building work, goods to other EU countries); **whether money paid before a sale taxed on the margin is taxed at receipt** (we hold it without tax until the sale); 2420 and the account for held deposits; the accounts for units in stock and their cost (1461 and 4961 are our proposal); the limits for new units that are not counted in distance; unit costs taken into stock and to cost of goods sold (4.12), whether a unit that is ordered and not received yet may stand on the same account, and whether own work belongs in the stock value.
 - **Accountant, United States.** Which states lower the taxed price for a unit taken in part payment, and whether the tax provider can be told. Until then the set-off stays off there.
 
 ## 9. Tests and measurements
@@ -740,7 +837,7 @@ Every supplier has a stand-in, `demo`, that can answer slowly, twice, wrongly or
 | KFN7 outside vouchers after kills at each point | one per entry in 10,000; sums equal | TFIN7 |
 | KFN8 a run of 5,000 invoices, killed 20 times, stopped twice | each posted once, no gap in the numbers | TFIN9 |
 | KFN9 margin deals: 20 examples written by hand before the code | invoice, journal and tax report equal to the cent | TFIN5 |
-| KFN11 1,000 random lives of units (costs, sale, late cost, credit, kills) | `unit_inventory` equals the sum of `held`, also with `T16L` on in the same entity; ledger result per unit = margin less the named differences | TFIN12 |
+| KFN11 1,000 random lives of units (order, arrival, costs, replaced purchase cost, sale, late cost, credit, bought back, passed to another own company, sold on consignment, kills) | `unit_inventory` equals the sum of `held`, also with `T16L` on in the same entity; ledger result per holding = margin less the named differences | TFIN12 |
 | KFN12 `combine` over drafts with periods, advances, units and jobs, two at once, with kills | every tie moved or nothing; no source billed twice | TFIN9 |
 | KFN10 statement of 10,000 lines | imported in at most 60 s; proposals for a page of 100 lines at most 500 ms at p95; bank less ledger explained to the last minor unit, also when payments were typed before the file came | TFIN11 |
 | KFN14 screens | every screen of the table: 0 findings of `pnpm test:a11y`, right at 390 and 1,280 px, light and dark, right to left | each track |
@@ -809,15 +906,15 @@ If `@erp/tax` may not depend on Zod when the step is built, the schema stands in
 
 Rules for whoever writes them:
 
-- The facts are written **when the purchase is closed**, in the same change as the owner's change of the unit, and are never guessed later. Missing or `identified: false` means: normal tax at the sale.
+- The facts are written **when the purchase is closed**, in the same change in which the unit becomes ours (part 48's `orderUnit`, `receiveUnit` or `changeUnitHolder`; for a consignment in our own name, in the posting of its sale), and are never guessed later. Missing or `identified: false` means: normal tax at the sale.
 - `paidToSeller` is everything the seller gets for the unit, in all forms: money, the agreed value when the unit is taken in part payment, and the loan paid off in the seller's place. It does **not** hold repairs, transport by others, interest, or fees to third parties.
 - For a unit in part payment it is the **agreed value**, not the difference paid.
 - If a cost is corrected later, the facts are replaced only while **this purchase** has no live sale with tax on the margin: `marginSold(ctx, purchaseIds: string[]): Promise<Set<string>>` (at most 200; `purchaseIds` are the `source.id` of the facts) in `packages/server/src/invoicing/margin/index.ts` gives the sold ones. A unit can be bought and sold more than once. **One exception:** a part credit of a unit on consignment, where `consignment` writes new facts in the posting itself, before the settlement (4.6).
 - Part 49 keeps the facts in its own table, because a migration never points at a higher part. It exports `purchaseFactsOf(db: TenantDb, unitIds: string[]): Promise<Map<string, PurchaseFacts>>`. The port `purchase-facts.ts` asks it first, then `tenant.unit_purchase_facts`.
 - A consignment sold in our own name has its facts before the sale is posted through `consignmentPurchase(ctx, unitId, salePrice)` of part 49, which the `check` of the extension `margin` asks (4.6). Asked for a consignment that is sold, it gives the facts a part credit down to that price will leave; once a document of the settlement is posted, the facts as they stand.
-- The purchase price, and so the facts, are cost: hidden from who may not see costs.
+- The purchase price, and so the facts, are cost: hidden from who may not see unit costs (`canSeeUnitCosts`).
 
-Also offered: `marginPreview(ctx, { unitId, salePrice }): { qualifies, reasons, margin, tax }` for the buying calculation and the offer; it needs the right to see costs.
+Also offered: `marginPreview(ctx, { unitId, salePrice }): { qualifies, reasons, margin, tax }` for the buying calculation and the offer; it needs `canSeeUnitCosts`.
 
 ### 10.2 Advances and money held (for TRNT3, TBUY3, TSAL2, TSHO5, TWRK2)
 
@@ -880,9 +977,10 @@ interface AdvanceView { id: string; kind: 'advance' | 'security' | 'unplaced'; s
 | `registerCoversForSale` | TSAL5, TSHO5 |
 | `configurationIssues`, `configurator.save` | TSAL2 |
 | `defineBillingSource` with `read`, `claim`, `release` (4.8), `sourcesOf(ctx, sources)` (is this job billed, on which invoice; at most 200) | TWRK2 (`billableWork`, `claimBilling`) |
-| `setLineUnit(c, { invoiceLineId, unitId, role: 'sale' \| 'other' })` | TSAL2 (`sale`); TBUY3, TWRK2 (`other`) |
+| `setLineUnit(c, { invoiceLineId, unitId, role: 'sale' \| 'other', holdingId? })`; without `holdingId` the rule of 4.6 | TSAL2 (`sale`); TBUY3, TWRK2 (`other`) |
+| `saleNet` for the scheme `margin`, registered with `registerSaleNet` (4.6) | part 48's `unitMargin`, and through it part 57 |
 | `TFIN13` (4.0): `recordPaymentInChange`, `voidPaymentInChange`, `definePaymentOrigin`, `reverseLinkedPayment`, `undoDayOf`, `holdRefundInChange`, `releaseRefundInChange`, `creditInvoiceInChange`, `creditedLines`, `definePostingExtension`, `defineDraftSource`, `removeDraftInChange` | parts 49, 54, 55 |
-| `unitStock.compare`, `unitLedgerOf(ctx, unitIds)`, at most 200 ids a call; a difference by name | TFIG2, the owner's monthly check |
+| `unitStock.compare`, `unitLedgerOf(ctx, unitIds)`, at most 200 ids a call; one entry per holding with its `holdingId`; a difference by name | TFIG2, the owner's monthly check |
 | `defineMatchTarget`, `defineBookingGroup`, `definePaymentProvider`, `defineAccountingAdapter` | later suppliers |
 
 **Asked of part 54.** One invoice for several jobs is `TFIN9`'s, not `TFIN6`'s; `TFIN6` has the deposits. `TWRK2` registers `defineBillingSource({ typeKey: 'work_order', read, claim, release })` (4.8). `read(ctx, ids)` is `billableWork`, in the shape `BillableItem`: one item per job, `part: ''`, each line with its `sourceLineId`, and `customerId` or, for a private person, `buyer`. `claim` is `claimBilling(c, { invoiceId, items: { sourceId, part, lines: { sourceLineId, invoiceLineId }[] }[] })` in place of `{ orderIds, lineIds, invoice }`; it locks the orders by id, writes `invoice` and `invoice_line`, and refuses with `already_billed` and the invoice's id when a line has one (`line_billed` stays for changing such a line). `release(c, { invoiceId, items, reason })` frees the lines of **these jobs only**, also when the rest of the invoice stays billed; a second call changes nothing. So "a partial credit changes nothing" holds only for credits that do not close a job, and `bill_state` counts released lines as free. `work.billing.create` stays the ordinary way: `T15Q`'s `createDraftInChange` in the shape of 4.0 (answer `{ id, lineIds, events }`), then the same `claimBilling`. `TWRK2` also registers `TFIN13`'s `defineDraftSource({ key: 'work', owns, moved, removed })`: `moved` sets the new invoice id on the order's lines, whose invoice line ids do not change; `removed` frees them. A line that names a unit calls `setLineUnit(c, { invoiceLineId, unitId, role: 'other' })` where `TFIN5` is there. Needs of `TWRK2`: `TWRK1` and `TFIN13` (which brings `T15I` and `T15Q`); none on `TFIN6` or `TFIN9`.
@@ -891,40 +989,65 @@ interface AdvanceView { id: string; kind: 'advance' | 'security' | 'unplaced'; s
 
 ## 11. Corrections
 
-- **TFIN4 is cut in two.** Lists and configurator are useful to a company without any order to a maker. `TFIN8` holds the orders and needs `TFIN4`, `TSAL4`, `T17O`, `T20B`; `TFIN4` needs only `TSAL2`.
+- **TFIN4 is cut in two.** Lists and configurator are useful to a company without any order to a maker. `TFIN8` holds the orders and needs `TFIN4`, `TSAL4`, `T17O`, `T20B`; of these `TFIN4` needs none, only `TSAL2`.
 - **TFIN6 is cut in three.** `TFIN6` advances and money held; `TFIN9` combined invoices and runs; `TFIN10` paying by link or code. Together they were about 30 steps. `TRNT3` needs only `TFIN6`. **`TSHO5` needs `TFIN10` as well**, because it takes and refunds a payment: an order for part 56.
 - **TFIN7 is cut in two.** `TFIN7` outside systems, `TFIN11` bank statements: they share no code.
-- **TFIN12 is new.** No track booked the cost of a sold unit (part 49, section 11). It needs `TIP3`, `T17L` (how a bill line was booked), `T18A` and `TFIN5` (which unit stands on an invoice line).
+- **TFIN12 is new.** No track booked the cost of a sold unit (part 49, section 11). It needs `T17L` (how a bill line was booked), `T18A`, `TFIN5` (which unit and holding stand on an invoice line) and part 48 as below.
 - **TFIN13 is new** (after the review): parts 49, 53, 54 and 55 share what they do to invoices inside their own change. It needs `T15I` and `T15Q`.
 - **TFIN14 is new** (after the review): paying out is the sender of part 49's settlement and needs `TBUY3`; paying by link must not wait for it.
 - **Needs.** `TFIN3` needs `TFIN2` (the shared supplier code and `sale_income`), and through it `TSAL2`. `TFIN5` needs `TBUY1` (the file `margin.ts`, the purchase facts; through it `TIP3` and `TBUY6`), `TFIN13`, `T15K`, `T15S` (PDF and e-invoice, where the margin must not leak), `T18A`, `T18V`. `TFIN6` needs `TFIN13`, `T18A`, `T18V` (the report of an advance), `TBUY6`. `TFIN9` needs `TFIN13`, `T15S`, `TBUY6`. `TFIN10` needs `TFIN6`, `TWS9`, and no longer `T17I`. `TFIN11` needs `TFIN6`, `T17I`, `T18A`. `TFIN2`, `TFIN4` and `TFIN7` need `TBUY6` for their stop.
+- **Needs of part 48.** `needs` names the tracks a track itself uses, also when another one brings them:
+
+| Track | Of part 48 | For |
+| --- | --- | --- |
+| `TFIN1` | `TIP1`, `TIP2`, `TIP8`, `TIP14` | the section, the facts of a unit, the page, the panel on the offer |
+| `TFIN2` | `TIP1`, `TIP2`, `TIP8`, `TIP14` | the purpose `lender`, the field `unit`, the types and roles, the panels on the sale |
+| `TFIN3` | `TIP1`, `TIP2`, `TIP3`, `TIP8`, `TIP14` | the purpose `cover`, `unitHoldings`, `addUnitCost`, the type, the panel on the sale |
+| `TFIN4` | `TIP1`, `TIP3`, `TIP8`, `TIP14` | the word `maker`, `canSeeUnitCosts`, the pages, the panel on the offer |
+| `TFIN5` | `TIP2`, `TIP3`, `TIP14` | the unit and its holdings, `registerSaleNet`, the two panels |
+| `TFIN6` | `TIP8`, `TIP14` | the page in `billing`, the panel; steps S09 and S10 only |
+| `TFIN8` | `TIP1`, `TIP2`, `TIP8`, `TIP14` | the purpose `maker`, `orderUnit`, the types and the portal role, the panel on the sale |
+| `TFIN9` | `TIP8` | the pages in `billing`; steps S08 and S09 only |
+| `TFIN10` | `TIP14` | the panel on the invoice; step S10 only |
+| `TFIN11`, `TFIN14` | `TIP8` | their pages; steps S09 and S10, and S04 |
+| `TFIN12` | `TIP2`, `TIP3`, `TIP8`, `TIP9` | holdings, cost entries and margin, the page, `inStock` and `totalsOf` |
+| `TFIN7`, `TFIN13` | none | |
+
+- **Held.** No track of parts 49 to 57 starts before `TIP2` and `TIP8` are in `main` or in the lane as code; that holds for `TFIN7` and `TFIN13` too, until the chain lifts it for them.
 - **`TFIN6` and `T17L` change the same function** (`vatRoleOf`). Our rule goes by the role `customer_advances` and is tested before the one of `T17L`; both tracks carry the same test, so the order of merging does not matter.
 - **The plan's "advance invoice"** is made at receipt (D17), not beforehand, and only where the pack says so.
 - `docs/plan/ROADMAP.md` calls bank reconciliation "a later module" (`docs/design/part-18.md`): it is `TFIN11`.
 - `TWS9` gives a payment page only from the tenant's own **website** addresses. An invoice is also paid by companies without a website, so `TFIN10` widens that check to the workspace address; it is a part of its Fable review.
 - **The state in the portal** (B 21.05): the portal shows the invoice record, whose payment state is the one everybody sees. A button "pay" there belongs to the track of the portal's screens (`TUI23`); it calls `invoicePayments.linkCreate`.
 
-## What this part assumes of part 48
+## What this part uses of part 48
 
-Each is reached through `ports/unit.ts` or `ports/pack.ts`.
+Part 48 is designed; `docs/design/part-48.md`, section 10, has the exact forms and wins over this table. Server code reaches it through `ports/unit.ts` and `ports/pack.ts` only.
 
-- **A48-1** A unit is a record in the record store of a record type with the neutral key `unit`, keyed by tenant, type and record id like every record; read and written only through the record store and `commitChange`; normal access rules, hidden fields and org units apply. *If not:* the port returns the same shape from elsewhere.
-- **A48-2** A unit has a class, identifiers, a title, a life-cycle state, a branch, a legal entity, usage readings with a measure, a year or date of first use, and ownership periods. *If a fact is missing:* fit rules that name it do not match, and `margin_new_unit` asks a person to confirm first use and usage.
-- **A48-3** A unit the company does not own is still a `unit` record and never counts as own stock. *If not:* the margin check asks the ownership elsewhere.
-- **A48-4** TIP3 gives a unit's money, one function to add costs, and cost and margin as fields that can be hidden per role. *If the right to see costs is expressed otherwise:* `canSeeCost(ctx, unitId)` in the port changes. This part adds no cost entries except a cover's own cost through TIP3's function.
-- **A48-5** A module declares its own section of the pack. Ours is `financing: { plans: PlanTerms templates, facts words, programmes }` and `suppliers: { lender, cover, maker }` keys. *If not:* neutral defaults of the module.
-- **A48-6** Built-in texts use terms the pack may replace.
-- **A48-7** The pack says which modules are on by default; the feature keys decide and start off.
-- **A48-8** TIP7's registry is not waited for; the pack names a supplier's key only.
-- **A48-53-1** A template in `templates/<name>` can be applied to a workspace beside the first one, by the pack or by staff. *If only one template is possible:* the four record types of `templates/sale-money` become part of the industry template.
-- **A48-53-2** The ownership change of a unit is one server function to which a purchase can add a write in the same transaction. *If not:* the facts are written just after it with a command id.
+| Subject | Used | By |
+| --- | --- | --- |
+| The unit as a record | `unitType(schema)` (`null`: no units here); through the record store the fields `class`, `maker`, `branch`, `legal_entity`, `first_use_on`, `usage_amount`, `usage_measure`; a hidden one is an unknown fact | TFIN1, TFIN3, TFIN5 |
+| Whose it is | `unitHoldings`: `own`, `consigned`, `customer`, `stored`; `inStock` = own and received; an ordered unit is own from the day of the order | TFIN3, TFIN5, TFIN12 |
+| A unit on its way | `orderUnit`, `lockIdentifiers`; event `unit.received` with `how: 'arrival'` | TFIN8 |
+| Costs | `addUnitCost` (kind `cover`, with `holdingId`), `reverseUnitCost`; never the purchase cost, which only `setUnitPurchaseCost` writes and part 49 owns | TFIN3 |
+| Reading costs | `unitCostEntries`, `unitSales`, `unitMargin`, `totalsOf`; event `unit.cost.added` in our own outbox handler; `unitsJobCtx` for a job | TFIN12 |
+| Who sees costs | `canSeeUnitCosts`, the field `cost_total`; an absent price means hidden, `null` means none, and neither is added up as zero | TFIN4, TFIN5, TFIN12 |
+| The margin without tax | `registerSaleNet` | TFIN5 |
+| Order of locks | our own row, then `lockIdentifiers`, then `lockUnits`, before the first write | TFIN3, TFIN5, TFIN8 |
+| Modules | `templates/modules/sale_money/`, `templates/modules/billing/`, `module.json` with `when`, `tables` and roles `admins`, `choose`, `portal`; `composeStack` in tests (3.1) | all with pages |
+| The pack | our section `financing` with `startingPercent`, `startingAmount`; `packSection(ctx, key, { classKey })`, `packSections`. Until these two are merged (`TIP4S07`) `ports/pack.ts` answers the neutral value | TFIN1, TFIN8 |
+| Suppliers | the purposes `lender`, `cover`, `maker` of the section `suppliers` name a supplier's key; the adapters are ours and do not wait for `TIP7` | TFIN2, TFIN3, TFIN8 |
+| Words | `$t(words:<word>.<form>)`; ours is `maker` | all screens |
+| Panels | `registerRecordPanel`, places `unit`, `invoice`, `sale`, `offer`, `rental`, `work_order` | TFIN1 to TFIN6, TFIN8, TFIN10 |
 
-- **A48-53-3** TIP3 sends an event for each cost entry added or written back, and an entry names its source document and, for a supplier bill, the line. *If the line is missing:* the credit goes to the role `purchases_goods` or `purchases_services`, and the comparison says so.
+The pack names the modules a company starts with; the plan and staff decide the feature keys, which start off.
 
 ## What this part assumes of other parts not built yet
 
 | Part | Assumed | If not |
 | --- | --- | --- |
+| T15I, part 52, parts 54 and 55 | the block `module_panels` once on the page of the invoice, the sale and the offer, the work order and the rental (part 48, 10.5) | our panels are not shown there; the procedures work |
+| T15D | a column marked `optional: true` for a field whose type may be missing | the types need the module `unit` |
 | T15D, T15I | a line of a draft can be moved to another draft (its guard reads both parents); the functions of `docs/design/part-15.md` 4.4 and 4.6 with these names; negative quantities on lines; a posting function in one transaction | the port changes; without negative lines, an advance needs a prepaid amount in the model and the e-invoice |
 | T15S | one stored PDF per document; `buildEInvoice` reads records only | the leak test of case 6 fails and the step repairs it |
 | T17I, T17O | `recordSupplierPayment`; a draft order is a normal create | port |
@@ -933,6 +1056,7 @@ Each is reached through `ports/unit.ts` or `ports/pack.ts`.
 | T15Q | `createDraftInChange` in the shape of 4.0 (its Q15.104, step T15QS04) | TFIN13S05 holds only the test over it, and adds a member only if the merged one lacks it |
 | TRNT2 | `moveBilled`; registers `recurring` | until then `combine` refuses drafts with a billed period |
 | TWRK2 | `billableWork`, `claimBilling`, a release; registers `work` | its jobs are billed only by its own way |
+| TBUY1, TBUY5 | the purchase cost through `setUnitPurchaseCost` on the holding of the purchase, with the bill and its line as source; other shares of a bill with the holding the person chose | the cost is a named difference, `not_in_ledger` |
 | TBUY3 | `definePayoutSender`, `payoutResult`; `payeeForPayout` gives, beside the account, the payee's id and fingerprint, whether it is blocked, the fingerprint that was approved, and `approvedBy`, the person who approved the line | TFIN14 waits |
 | TBUY4 | `consignmentPurchase`, also for a consignment that is sold (10.1); the extension `consignment`, which writes the new facts in `apply` | port with a stand-in; no consignment in own name |
 | T17I | `recordSupplierPaymentInChange`, `voidSupplierPaymentInChange` with `origin` and the refusal `linked_payment` (its Q17.57, step T17IS25, columns in its own `1711`), and the counter-payment of 4.0 for its side. TBUY3 and TFIN11 only use them | T17I is not done; nobody else writes them |
@@ -947,18 +1071,18 @@ Each is reached through `ports/unit.ts` or `ports/pack.ts`.
 | Row | Requirements | Track |
 | --- | --- | --- |
 | 11.01 calculator | Q53.1 to Q53.5, Q53.11, Q53.12 | TFIN1 |
-| 11.02 fit rules | Q53.6, Q53.7 | TFIN1 |
+| 11.02 fit rules | Q53.6, Q53.7, Q53.13 | TFIN1 |
 | 22.03 the same online | Q53.8 to Q53.10 | TFIN1 |
-| 11.03 applications | Q53.20 to Q53.25, Q53.29, Q53.30 | TFIN2 |
+| 11.03 applications | Q53.20 to Q53.25, Q53.29, Q53.30, Q53.32 | TFIN2 |
 | 11.04 income | Q53.26 to Q53.28, Q53.31 | TFIN2 |
 | 11.05 quotes and outage | Q53.40 to Q53.43, Q53.49, Q53.50 | TFIN3 |
 | 11.06 registered once, evidence | Q53.44 to Q53.46, Q53.51 | TFIN3 |
 | 22.04 expired quote | Q53.42, Q53.47, Q53.48 | TFIN3 |
 | 11.07 price lists | Q53.60 to Q53.62, Q53.66, Q53.67 | TFIN4 |
 | 11.08 options that do not fit | Q53.63 to Q53.65, Q53.68 | TFIN4 |
-| 11.09 order and status | Q53.70 to Q53.73 | TFIN8 |
+| 11.09 order and status | Q53.70 to Q53.73, Q53.79 | TFIN8 |
 | 21.09 maker's updates | Q53.74 to Q53.78 | TFIN8 |
-| 12.02 tax on the margin | Q53.80 to Q53.96 | TFIN5 |
+| 12.02 tax on the margin | Q53.80 to Q53.97 | TFIN5 |
 | 14.08 deposits on the final bill | Q53.100 to Q53.117 | TFIN6 (internal jobs: Q53.123, TFIN9) |
 | 12.05 combined invoices, runs | Q53.120 to Q53.130 | TFIN9 |
 | 12.06 links, refunds | Q53.140 to Q53.153 | TFIN10 |

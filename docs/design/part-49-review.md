@@ -208,3 +208,27 @@ Open for a planner, in the specs under "For the planner of the track": a unit ma
 | A locked month | As soon as one of the two is locked, both halves are undone by counter-payment on one day (`reverseLinkedPayment`, `reverseLinkedSupplierPayment`) | D17, 4.4, attack case 12; Q49.50 |
 | Payouts | `approvedBy`; line state `waiting`; reasons `not_sent`, `payee_changed`; `payout_reporting_rule` refuses the sending; method `card` | D20, 3.3, 4.4, 10; Q49.49 |
 | Part credit of a consignment | No refusal any more; `consignmentPurchase` answers for a sold consignment; tax 2,740.00 as in design 53 | D22, 10, 13.5; Q49.66, Q49.74 |
+
+## Fitted to part 48 (24 December 2026)
+
+By the designer, against `docs/design/part-48.md` (sections 2, 3.2, 4, 10, 11, 14). No independent agent has looked at this round yet. Names in the sections above that differ from the design are those of their day.
+
+| Point | What changed | Where |
+| --- | --- | --- |
+| Assumptions | All answered; the section says what is used, with the final names | design 10; the specs' "What it uses of part 48" |
+| The module's layer | `templates/modules/buying/` with `module.json`: rank 20, requires nothing, unit fields under `when`; roles `buying_admin` (`for: 'admins'`), `buying_buyer`, `buying_approver`, `buying_finance`, `buying_stock`, rules only for our own types; so `split`, `value` and `purchase_cost` are actions on our types, no longer on the bill's or the unit's. `extensible` empty: a field of a pack on a case would stand outside the approval | design 4.2, 5, 10; Q49.3; TBUY1S03 |
+| Section and words | `packages/industry-packs/src/{sections,words}/buying.ts`; read by the class; `searchLinks` are `outsideLink` | design 10; Q49.3, Q49.4, Q49.25 |
+| D10, one change | `lockIdentifiers`, `lockUnits`, `receiveUnit`, purchase, costs and state in the change of `takeIn`; state `taking_in`, refusal `intake_running` and the column `identifier` of the purchases are gone; the job `buying.intake` is the safety net for arrivals | D3, D10, 3.1, 4.3; Q49.12, KBUY3 |
+| Bought before it comes | `orderUnit`, state `ordered`, `cases.arrived`; nothing is paid or set off before arrival (`payBeforeArrival`, off); `createUnits` orders what is still to come | D10, 4.2, 4.4; Q49.12, Q49.44, Q49.46, Q49.49, Q49.85 |
+| Found on the way | Part 48 lets any `receiveUnit` make an ordered unit arrive, so a second case could have taken the first one's unit: refused `already_ours`, with a test | D10, attack case 6; Q49.12 |
+| D24, purchase cost | `setUnitPurchaseCost` keeps one per holding; we register as owner and decide the source; a purchase names its holding; `purchases.setCost` for a unit without case and bill, since people are refused on the unit's page. TBUY1's test now asks for one caller and one live entry | D24, 3.1, attack case 16; Q49.20; new step TBUY1S18 |
+| Expected costs | The agreed price is one of them, because *over* is total less all expected; example 170,000.00 and −1,000.00 | D10, 13.1; Q49.12 |
+| Consignment | Purchase cost on the `consigned` holding, where the sale period is; expected return as expected cost; a reader through `registerSaleNet` for the owner's name; the unit's page shows 9,600.00 in all three ways | D21, D22, 13.5; Q49.63, Q49.66, Q49.68, Q49.74 |
+| Hidden prices | Absent is hidden (`price_hidden`), `null` is no price (`no_price`), never zero; periods by id; a sale that fell through (`undone`) is no sale | D12 to D14, 3.2; Q49.21, Q49.26, Q49.28, Q49.29, Q49.32 |
+| Holding per line | Proposed, chosen, stored; a credit goes to the holding of its share | D23, 3.5; Q49.82 to Q49.84 |
+| Taking back | Whole costs with `reverseUnitCost`: undone purchase, changed split, full credit. Bill costs in base currency as booked, else part 48 would convert a second time | D10, D23; Q49.12, Q49.83, Q49.84 |
+| Panels | `buying.purchase` and `buying.value` on the unit, `buying.bill_split` on the supplier bill; no page of others is edited | "Screens"; Q49.19, Q49.36, Q49.88 |
+| System writes on a type that is no document | TIP2, step 1, not TBUY1S02 | design 10; TBUY1S02 |
+| Needs, hold, steps | Needs name the TIP tracks used; one hold sentence; TBUY1 has 19 steps (S18 purchase cost, S19 ports, settings, sweep and stop, taken out of S08 and S03); 77 in all | `part-49.json`; specs; design 11 |
+
+Open, in TBUY1 and TBUY4 "For the planner of the track": a unit we know that is ordered again; released identifiers in `findUnits`; `packSection` before TIP4; the order of `registerSaleNet` readers.

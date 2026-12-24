@@ -11,7 +11,7 @@ the catalogs, in every language file there. Words are neutral: unit, sale, selle
 app from starting when a variable is missing. Before writing a piece that is not special to this product, look for an installed package, then a maintained one under a licence
 `CLAUDE.md` allows; say in the report what was looked at.
 
-**Held.** Like every track of part 57 it is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2) is in `main` or in the lane. The track needs nothing of part 48 directly, but its neighbours in part 54 do.
+**Held.** No track of parts 49 to 57 starts before TIP2 and TIP8 of part 48 are in `main` or in the lane as code. Of itself the track needs of part 48 only the module's layer for its page, which comes with TFIG6; its neighbours in part 54 need more.
 
 ## Where the track starts
 
@@ -49,7 +49,7 @@ The functions of TWRK2, TWRK3 and TWRK4, `store.totals` for work orders that are
 
 ## What changes for people using the app
 
-Nothing until the key is on; then the page "Hours and jobs".
+Nothing until the key is on; then the page "Hours and jobs", where the modules `figures` and `work` are.
 
 ## Independent review
 
@@ -75,7 +75,7 @@ Built here, after the API, from the table of design 4.7 (states empty, loading, 
 
 | Screen | Built of | Procedures | Requirement | Step |
 | --- | --- | --- | --- | --- |
-| Hours and jobs | `report.params`, `report.figures` (board 26); `templates/modules/figures/objects/work.json` and a builder's starter | `figures.read` | Q57.71 | S07 |
+| Hours and jobs | `report.params`, `report.figures` (board 26); `templates/modules/figures/objects/work.json` | `figures.read` | Q57.71 | S07 |
 
 Browser path: `e2e/figures-work.spec.ts`: a manager opens the page and a branch's open work; a worker sees only the own row.
 
@@ -85,9 +85,9 @@ Not settled by the design; look at the code first and write the answer into the 
 
 - Part 54 has no design yet. If its functions take only the request's `ctx`, agree the shape with its designer before S06; a wrapper here that skips their rights is not allowed.
 
-## Assumptions about part 48 used here
+## Used of part 48
 
-A48-1 only through TWRK1, which refers to a unit when there is one; nothing here reads a unit. A company without units uses all of it.
+Nothing here reads a unit. The page "Hours and jobs" and its menu item lie in the layer of the module `figures` (TFIG6) and are there only with the module `work` (`when`); texts say `$t(words:work_order.…)`. A company without units uses all of it.
 
 ## Step outline
 
@@ -102,7 +102,7 @@ concurrency; every review by an agent that did not see the work. No step builds 
 | TFIG3S04 | Down to the entries | build | Queries behind each share; midnight and clock change. `work.test.ts` | opus, high | opus, high | Q57.65 |
 | TFIG3S05 | Work, money, parts | build | Second half of the summary, two measures, `figures.work.parts`. `work-parts.test.ts` | opus, high | opus, high | Q57.67 to Q57.69 |
 | TFIG3S06 | The real modules, matrix | test | Port joined to TWRK3 and TWRK2, and to TWRK4 when present; matrix, isolation inputs. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q57.63, Q57.66 |
-| TFIG3S07 | Screen: hours and jobs | build | Template page, starter, component tests. `pnpm test packages/blocks packages/builder`, `pnpm test:e2e e2e/figures-work.spec.ts`, `pnpm test:a11y` | sonnet, medium | opus, high | Q57.71 |
+| TFIG3S07 | Screen: hours and jobs | build | Page and menu item in the module's layer with their `when`, key added to `features`, component tests; `composeStack` with and without `work`. `pnpm test packages/blocks packages/config`, `pnpm check`, `pnpm test:e2e e2e/figures-work.spec.ts`, `pnpm test:a11y` | sonnet, medium | opus, high | Q57.71 |
 | TFIG3S08 | Independent review | review | Findings repaired. `node tools/checks/findings.mjs --closed TFIG3S08` | opus, high | **fable, high** | all |
 | TFIG3S09 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md` | sonnet, medium | sonnet, medium | all |
 
