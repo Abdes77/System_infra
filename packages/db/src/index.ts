@@ -42,6 +42,12 @@ export {
   GeneratedApplyError,
 } from './generated/apply.ts';
 export {
+  type KnownPlacement,
+  mirrorAsMigrator,
+  type ReportedPlacements,
+  reportPlacements,
+} from './generated/mirror.ts';
+export {
   COLUMN_KINDS,
   type ColumnKind,
   fieldColumn,

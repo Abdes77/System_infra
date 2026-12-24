@@ -105,6 +105,9 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TS10BS11 (part 33, 2.13): mirrors one placement on its platform row with the migrator's URLs
+  // (which no app holds), one read-only tenant transaction; no tenant data and no handle leaves it.
+  'mirrorAsMigrator',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
@@ -143,6 +146,9 @@ const ENTRY_FUNCTIONS = [
   // another database, as the migrator (URLs or variables given by the caller); DDL and ledger
   // rows only, no tenant data and no handle leaves it.
   'replayGeneratedMigrations',
+  // TS10BS11 (part 33, 2.13): reads the placements of the given handle's tenant in its read
+  // transactions and sends ids, states and counts to `platform_api.record_type_move_report`.
+  'reportPlacements',
   // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
   // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
   'reportingState',
@@ -370,6 +376,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'dated-parts.ts',
         // TS10AS06: the generated-migrations phase, as the migrator (part 33, 2.2, 2.6).
         'generated/apply.ts',
+        // TS10BS11: the mirror of one placement as the migrator (part 33, 2.13), read only on the
+        // tenant database, one update of `platform.record_type_moves`.
+        'generated/mirror.ts',
         // TS10AS12: the replay of one tenant's generated migrations, as the migrator (part 33, 4.1).
         'generated/replay.ts',
         'isolation-probe.ts',

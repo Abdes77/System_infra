@@ -21,6 +21,10 @@
 // (c) a table without its ledger row: recorded without DDL when it matches what the plan renders,
 // otherwise the item fails and nothing is run.
 //
+// The platform row mirrors the placement as it is after the work, read and written under the lock
+// every writer of the mirror takes (mirror.ts). An item's error is written to its placement, where
+// the reports find it, and goes when the item succeeds; one that is only a wait is only logged.
+//
 // One tenant never stops the phase for another: whatever goes wrong with a row (a lock its tenant
 // holds on either database, a plan that is refused) is that row's failure, and only a lost
 // connection, or something that is no tenant's, ends the run. A tenant whose item met a lock until
@@ -35,7 +39,7 @@
 // it lacks; the tenant and type come from its placement read under `app.tenant_id`.
 import { createHash } from 'node:crypto';
 import type postgres from 'postgres';
-import { commandEnv, type Env, loadDbEnv } from '../env.ts';
+import { commandEnv, type Env, loadDbEnv, tenantUrl } from '../env.ts';
 import {
   assertDirectUrl,
   assertLockHolder,
@@ -46,6 +50,7 @@ import {
   quoteIdent,
   withTryLock,
 } from '../migrate.ts';
+import { mirrorLock, readPlacementNow, runnerOf, writeMirror } from './mirror.ts';
 import {
   GeneratedPlanError,
   generatedTableName,
@@ -87,11 +92,42 @@ export interface ApplyGeneratedResult {
   failed: { name: string; error: string }[];
 }
 
-/** An item that cannot be applied as it stands; `code` is written to the platform row. */
+/**
+ * The codes of the phase. One in a placement's `last_error` was written by it (`table_cap` by the
+ * jobs too), and goes when the item succeeds; every other code is a job's.
+ */
+const PHASE_CODES = [
+  'ddl_failed',
+  'generated_id_invalid',
+  'generated_plan_invalid',
+  'index_failed',
+  'index_mismatch',
+  'placement_missing',
+  'plan_mismatch',
+  'plan_type_mismatch',
+  'records_table_missing',
+  'table_cap',
+  'table_mismatch',
+  'table_missing',
+  'tenant_id_invalid',
+  'tenant_mismatch',
+  'tenant_not_set',
+] as const;
+type PhaseCode = (typeof PHASE_CODES)[number];
+
+const isPhaseCode = (code: unknown): boolean => (PHASE_CODES as readonly unknown[]).includes(code);
+
+/** What a failed item leaves on its placement: a code and an id. */
+interface ItemError {
+  code: PhaseCode;
+  fieldId?: string;
+}
+
+/** An item that cannot be applied as it stands; `code` is written to the placement. */
 export class GeneratedApplyError extends Error {
-  readonly code: string;
+  readonly code: PhaseCode;
   readonly fieldId: string | undefined;
-  constructor(code: string, message: string, fieldId?: string) {
+  constructor(code: PhaseCode, message: string, fieldId?: string) {
     super(message);
     this.name = 'GeneratedApplyError';
     this.code = code;
@@ -137,7 +173,6 @@ interface Placement {
   state: string;
   table_name: string | null;
   plan: unknown;
-  last_error: unknown;
 }
 
 interface ColumnRow {
@@ -176,17 +211,12 @@ export function isConnectionError(error: unknown): boolean {
 const isLockTimeout = (error: unknown): boolean =>
   (error as { code?: unknown } | null)?.code === '55P03';
 
-/** The URL of a tenant database by its id, which comes from data: own members of `urls` only. */
-export function tenantUrl(urls: Record<string, string>, databaseId: string): string | undefined {
-  return Object.hasOwn(urls, databaseId) ? urls[databaseId] : undefined;
-}
-
 /** An error a later attempt in this run can get past, on the same (locked) connection. */
 export function isRetryable(error: unknown): boolean {
   return isTransient(error) && !isConnectionError(error);
 }
 
-function codeOf(error: unknown): string {
+function codeOf(error: unknown): PhaseCode {
   if (error instanceof GeneratedApplyError || error instanceof GeneratedPlanError) {
     return error.code;
   }
@@ -538,8 +568,7 @@ async function record(
 // ---------------------------------------------------------------------------------------------
 // One tenant's type
 
-const PLACEMENT = `select tenant_id::text as tenant_id, type_id::text as type_id, state, table_name,
-         plan, last_error
+const PLACEMENT = `select tenant_id::text as tenant_id, type_id::text as type_id, state, table_name, plan
     from tenant.record_type_placements where type_id = $1`;
 const COLUMN_ROWS = `select field_id::text as field_id, state, index_state, index_attempts
     from tenant.record_type_columns where type_id = $1 order by field_id`;
@@ -571,6 +600,38 @@ async function existingTable(tx: Tx, p: Placement, tenant: string) {
     throw new GeneratedApplyError('table_missing', 'the placement table does not exist');
   }
   return { plan, table };
+}
+
+/** Writes the failure of an item on its placement, where it outlives the next report. */
+async function keepError(tx: Tx, typeId: string, error: ItemError): Promise<void> {
+  // Every update of a placement raises its `rev`: none for an error that is there already.
+  await tx.unsafe(
+    `update tenant.record_type_placements set last_error = $2::jsonb
+      where type_id = $1 and last_error is distinct from $2::jsonb`,
+    // An object: the driver serialises a jsonb parameter itself.
+    [typeId, { ...error }],
+  );
+}
+
+/**
+ * Takes an error the phase wrote off the placement once nothing is pending any more; one a job
+ * wrote stays. An index that was given up is not solved: while there is one, `index_failed` names
+ * it.
+ */
+async function clearSolved(tx: Tx, typeId: string): Promise<void> {
+  const now = await readPlacementNow(runnerOf(tx), typeId);
+  const had = now?.lastError as { code?: unknown; fieldId?: unknown } | null | undefined;
+  if (!now || !had || now.report.ddlPending || !isPhaseCode(had.code)) return;
+  // A flagged type waits at the cap for its table: a job wrote that.
+  if (had.code === 'table_cap' && now.state === 'flagged') return;
+  const [first] = now.failedIndexes;
+  if (had.code === 'index_failed' && now.failedIndexes.some((id) => id === had.fieldId)) return;
+  const left: ItemError | null = first ? { code: 'index_failed', fieldId: first } : null;
+  await tx.unsafe(
+    `update tenant.record_type_placements set last_error = $2::jsonb
+      where type_id = $1 and last_error = $3::jsonb`,
+    [typeId, left as postgres.JSONValue, had as postgres.JSONValue],
+  );
 }
 
 /** Indexable kinds (2.5): a field index exists only for these. */
@@ -871,6 +932,7 @@ async function applyIndexes(
                   where type_id = $1 and field_id = $2::uuid and index_state = 'requested'`,
                 [row.typeId, item.fieldId],
               );
+              await clearSolved(tx, row.typeId);
             }
             return entry;
           }),
@@ -890,44 +952,6 @@ async function applyIndexes(
   }
 }
 
-const ERROR_CODE = /^[a-z][a-z_]{0,39}$/;
-
-/**
- * A placement's `last_error` as the platform row may hold it: `{ code, recordId?, fieldId? }`, the
- * shape `platform_api.record_type_move_report` takes; null for anything else. The app roles write
- * that column with any json: a value the platform table refuses would stop the phase for every
- * tenant after this one, and free text would reach the staff page.
- */
-function mirroredError(value: unknown): Record<string, string> | null {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const out: Record<string, string> = {};
-  for (const [key, v] of Object.entries(value)) {
-    const pattern = key === 'code' ? ERROR_CODE : UUID;
-    if (!['code', 'recordId', 'fieldId'].includes(key)) return null;
-    if (typeof v !== 'string' || !pattern.test(v)) return null;
-    out[key] = v;
-  }
-  return out.code === undefined ? null : out;
-}
-
-/** What is still to do for a placement: a `create`, a `columns` or an `index`. */
-async function stillPending(sql: postgres.Sql, s: Locked, row: PendingRow) {
-  return inTenant(sql, row.tenantId, s, async (tx) => {
-    const [found] = await tx.unsafe(PLACEMENT, [row.typeId]);
-    const p = found as unknown as Placement | undefined;
-    if (!p) return null;
-    let pending = p.state === 'planned';
-    if (!pending && p.table_name !== null) {
-      const columns = (await tx.unsafe(COLUMN_ROWS, [row.typeId])) as unknown as ColumnRow[];
-      pending = columns.some(
-        (c) =>
-          c.state === 'requested' || (c.index_state === 'requested' && c.state !== 'requested'),
-      );
-    }
-    return { pending, state: p.state, lastError: mirroredError(p.last_error) };
-  });
-}
-
 /**
  * One platform row: its placement's DDL, its indexes, then the row itself. Whatever fails for this
  * tenant is in `failed`; only a lost connection is thrown. Answers whether the item met a lock of
@@ -942,15 +966,20 @@ async function applyOne(
   result: ApplyGeneratedResult,
 ): Promise<boolean> {
   const label = `${row.tenantId}/${row.typeId}`;
-  let error: { code: string; fieldId?: string } | null = null;
+  let error: ItemError | null = null;
+  let failed = false;
   let metLock = false;
   const fail = (name: string, e: unknown, building = false): void => {
     const code = codeOf(e);
     result.failed.push({ name, error: code });
-    error ??= {
-      code,
-      ...(e instanceof GeneratedApplyError && e.fieldId ? { fieldId: e.fieldId } : {}),
-    };
+    failed = true;
+    // What only waited is tried again at the next run: it is no error of the type.
+    if (!isRetryable(e)) {
+      error ??= {
+        code,
+        ...(e instanceof GeneratedApplyError && e.fieldId ? { fieldId: e.fieldId } : {}),
+      };
+    }
     metLock ||= !building && isLockTimeout(e);
     s.log(`migrate: generated ${name} failed: ${explain(e)}`);
   };
@@ -966,12 +995,17 @@ async function applyOne(
       inTenant(sql, row.tenantId, s, async (tx, tenant): Promise<Step> => {
         const p = await readPlacement(tx, row.typeId, tenant);
         if (!p) return { kind: 'no placement' };
-        if (p.state === 'planned') return applyCreate(tx, s, p, tenant, base, item);
+        if (p.state === 'planned') {
+          const made = await applyCreate(tx, s, p, tenant, base, item);
+          await clearSolved(tx, row.typeId);
+          return made;
+        }
         if (p.table_name === null) return { kind: 'no table', state: p.state };
         const columns = (await tx.unsafe(COLUMN_ROWS, [row.typeId])) as unknown as ColumnRow[];
         const requested = columns.filter((c) => c.state === 'requested').map((c) => c.field_id);
-        const name =
-          requested.length > 0 ? await applyColumns(tx, s, p, tenant, requested, item) : null;
+        if (requested.length === 0) return { kind: 'table', applied: null, adopted: false };
+        const name = await applyColumns(tx, s, p, tenant, requested, item);
+        await clearSolved(tx, row.typeId);
         return { kind: 'table', applied: name, adopted: false };
       }),
     );
@@ -995,7 +1029,7 @@ async function applyOne(
     s.log(`migrate: generated ${label} skipped: ${why}`);
   }
   // The platform row, as the migrator, after the tenant's work committed (stop point (a)). It only
-  // mirrors the tenant's rows, so a lock on it is not waited for twice: the next run writes it.
+  // mirrors the tenant's rows, so no lock is waited for twice here: the next run writes it.
   try {
     if (step?.kind === 'no placement') {
       // Nothing to make: the row stops waiting, unless it was reported anew since it was read (its
@@ -1009,23 +1043,22 @@ async function applyOne(
       );
       return metLock;
     }
-    const now = await stillPending(sql, s, row);
-    if (!now) return metLock;
-    await onPlatform(platform, s, (tx) =>
-      tx.unsafe(
-        `update platform.record_type_moves
-            set ddl_pending = $3, state = $4, last_error = $5::jsonb, updated_at = now()
-          where tenant_id = $1 and type_id = $2`,
-        [
-          row.tenantId,
-          row.typeId,
-          now.pending,
-          now.state,
-          // An object or null: the driver serialises a jsonb parameter itself.
-          (error ?? now.lastError) as postgres.JSONValue,
-        ],
-      ),
-    );
+    // First the placement's error, committed: the row mirrors nothing that could still be rolled
+    // back. After a lock of the tenant it waits for the next run, like the item.
+    const found = error;
+    if (found && !metLock) {
+      await inTenant(sql, row.tenantId, s, (tx) => keepError(tx, row.typeId, found));
+    } else if (!failed && step?.kind === 'table') {
+      await inTenant(sql, row.tenantId, s, (tx) => clearSolved(tx, row.typeId));
+    }
+    // Reading and writing under the mirror's lock (mirror.ts): a request reported meanwhile waits
+    // for it, reads later, and so is not overwritten.
+    await inTenant(sql, row.tenantId, s, async (tx) => {
+      await mirrorLock(runnerOf(tx), row.typeId);
+      const now = await readPlacementNow(runnerOf(tx), row.typeId);
+      if (!now) return;
+      await onPlatform(platform, s, (p) => writeMirror(runnerOf(p), row.tenantId, now.report));
+    });
   } catch (e) {
     if (isConnectionError(e)) throw e;
     fail(nameOf(row.tenantId, row.typeId), e);

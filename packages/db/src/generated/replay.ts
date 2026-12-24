@@ -17,7 +17,7 @@
 // row; every other entry runs with its ledger row in one transaction.
 import { createHash } from 'node:crypto';
 import type postgres from 'postgres';
-import { type Env, loadDbEnv } from '../env.ts';
+import { type Env, loadDbEnv, tenantUrl } from '../env.ts';
 import {
   assertDirectUrl,
   assertLockHolder,
@@ -32,7 +32,6 @@ import {
   indexOf,
   type LockedSession,
   runAlone,
-  tenantUrl,
 } from './apply.ts';
 import { generatedTableName } from './plan.ts';
 import {

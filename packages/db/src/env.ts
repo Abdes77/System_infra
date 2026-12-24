@@ -67,6 +67,11 @@ export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
   return { platformUrl, tenantUrls };
 }
 
+/** The URL of a tenant database by its id, which comes from data: own members of `urls` only. */
+export function tenantUrl(urls: Record<string, string>, databaseId: string): string | undefined {
+  return Object.hasOwn(urls, databaseId) ? urls[databaseId] : undefined;
+}
+
 /** A database id as the `_<ID>` of a variable name: upper case letters, digits and `_`. */
 const ID_NAME = /^[A-Z0-9_]+$/;
 
