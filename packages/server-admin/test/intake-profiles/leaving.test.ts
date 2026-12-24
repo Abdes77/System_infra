@@ -230,6 +230,12 @@ describe('leaving', () => {
       profile_id: null,
     });
     expect(await answeredBy(s.signature)).toEqual([]);
+
+    // B can still take that one back, and its other offer stands.
+    await withdraw(s.b, s.bBehind.id);
+    expect(await offerRow(s.bBehind.id)).toMatchObject({ state: 'withdrawn', body: null });
+    expect(await rowsHolding(s.bBehind.word)).toEqual([]);
+    expect(await rowText(OFFERS, s.bOpen.id)).toBe(bOpen);
   });
 
   it('deleting: a profile stays while another workspace offers the very same text', async () => {

@@ -5622,7 +5622,9 @@ read, change or withdraw another's offers. Repaired, each with a test:
   the profile stayed published with the text of a customer who was gone, and nobody could remove it.
 - `4032` has the words the migrator looks for, so a half-built index needs no step by hand.
 - A withdrawal and a deletion wait at most 5 seconds for the row of the workspace while everybody else waits for the shelf; then
-  `SHELF_BUSY` (`tenants.delete`: `CONFLICT` `shelf_busy`), nothing is changed, and the same call may be made again (`4033`).
+  `SHELF_BUSY` (`tenants.delete`: `CONFLICT` `shelf_busy`), and the same call may be made again (`4033`). A withdrawal has then changed
+  nothing. A deletion asks before it cancels or removes anything; when the row is held only at its end, the records are gone already, so it tries
+  its last part three times before it is refused, and running it again finishes it.
 - A search by signature finds nothing when it is asked with more than 20 signatures or with one that is none (`4033`).
 - The staff list of offers reads a page by an index (`4034`). Its order named the text of the id, which no index held; it now names the
   column, and the order is the same.
@@ -5631,5 +5633,9 @@ Full `pnpm verify` after the last change of code: exit 0 in 2,027.5 s, 1,905 tes
 skipped, 0 failed. K1: 0 leaks, 3,070 cases. The two `--reviewed` checks passed. `pnpm accept:run --only verify` ran out of its 1,000 s again (1001.1 s), and
 `docs/acceptance/suites.json` says so; the limit was not raised. These runs used a private PostgreSQL 16 of this step, not the machine's own (the
 decisions of TIMPL1R1 say why). `main` was not merged in this step, and K2, K4 and `pnpm test:e2e` were not run again.
+
+Its independent review added the repeated last part of a deletion and two test cases, and ran on the machine's own PostgreSQL after its last
+change of code: `pnpm verify` exit 0 in 2,153.1 s, 1,905 test files passed and 28 skipped, 77,860 tests passed, 51 skipped, 0 failed. K1: 0 leaks,
+3,071 cases. The two `--reviewed` checks passed. `accept:run`, K2, K4 and `pnpm test:e2e` were not run again.
 
 Screens owed: Staff: offered and published profiles: review with unfamiliar words marked; publish, reject, rename, retire (`staff.intakeProfiles.offers`, `.offer`, `.publish`, `.reject`, `.list`, `.get`, `.rename`, `.retire`).

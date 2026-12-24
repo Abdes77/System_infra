@@ -9248,7 +9248,7 @@ The order is always the lock of the shelf, then the row of the workspace (`platf
 offers, then the profile, and nobody who holds the row of a workspace asks for the shelf, so no two wait in a
 ring; the comment of `leaveShelf` in `packages/server-admin/src/procedures/delete.ts` has the whole order of a deletion. The row is waited for
 5 seconds at most, because everybody else waits for the shelf meanwhile. Then the call is refused with `SHELF_BUSY`:
-nothing was changed, and the same call may be made again.
+its transaction changed nothing, and the same call may be made again.
 
 ### Limits
 
@@ -9269,7 +9269,9 @@ nothing was changed, and the same call may be made again.
 The text a workspace gave leaves with it. `deleteTenant` withdraws each of its published offers with
 `platform_api.intake_profile_withdraw`, so the rule above decides about the profile, and then deletes all its offers. It asks for
 the row of the workspace once before it cancels or removes anything, so a workspace whose row is held is refused with
-everything in place; when the row is held only at the end, the platform transaction is undone whole and running the deletion again finishes it.
+everything in place. When the row is held only at the end, the subscriptions, the objects and the records are gone already: the
+platform transaction is then undone whole and tried again, three times in all, and after the last one the deletion is refused with the
+platform and sign-in rows in place; running it again finishes it.
 
 A restore of a workspace changes neither table (`RESTORE_OUTSIDE` says `keep`), so it never brings a withdrawn
 text back; nor does putting a deleted workspace back from a backup, whose offers are gone and whose profile stays withdrawn. Offers

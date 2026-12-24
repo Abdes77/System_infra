@@ -406,10 +406,16 @@ describe('what the role of the workspaces may do', () => {
     }
   });
 
-  it('case 26: it may not take the lock of the shelf', async () => {
-    const helper = 'platform.intake_profiles_lock()';
+  it.each([
+    ['the lock of the shelf', 'platform.intake_profiles_lock()', 'platform.intake_profiles_lock()'],
+    [
+      'the row of a workspace by the helper of the shelf',
+      'platform.intake_profiles_lock_tenant(uuid, boolean)',
+      `platform.intake_profiles_lock_tenant('${newId()}', true)`,
+    ],
+  ])('case 26: it may not take %s', async (_what, helper, call) => {
     await expectThere('to_regprocedure', helper);
-    expect((await refusalOf(asClient(`select ${helper}`)))?.code).toBe('42501');
+    expect((await refusalOf(asClient(`select ${call}`)))?.code).toBe('42501');
     expect(
       await asMigrator(`select has_function_privilege('erp_client', $1, 'execute') as may`, [
         helper,

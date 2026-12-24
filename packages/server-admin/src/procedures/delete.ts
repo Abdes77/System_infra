@@ -146,8 +146,9 @@ async function leaveShelf(tx: SqlRunner, tenantId: string): Promise<void> {
  *
  * A tenant whose platform row another transaction holds for more than 5 seconds is refused with
  * `PlatformApiError` `SHELF_BUSY`, "try again". That is asked before anything is cancelled or
- * removed; when it happens only later, the platform transaction is undone whole, and the second run
- * finishes the deletion.
+ * removed. When the row is held only later, the subscriptions, the objects and the records are gone
+ * already: the platform transaction is then undone whole and tried again (`PLATFORM_TRIES`), and
+ * only after the last try the call is refused; the next run finishes the deletion.
  */
 export async function deleteTenant(
   tenantId: string,
@@ -162,6 +163,29 @@ export async function deleteTenant(
   // Only the prefix of this tenant; a second call finds nothing there and succeeds.
   await objectStore()?.removeTenant(tenantId.toLowerCase());
   await purgeTenantData(tenantId);
+  for (let tried = 1; ; tried++) {
+    try {
+      return await removePlatformRows(tenantId, beforeCommit);
+    } catch (error) {
+      if (!isShelfBusy(error) || tried >= PLATFORM_TRIES) throw error;
+    }
+  }
+}
+
+/**
+ * How often the platform transaction of a deletion runs when it meets `SHELF_BUSY`. No pause in
+ * between: each try waits for the row itself, and lets go of the shelf before the next one.
+ */
+const PLATFORM_TRIES = 3;
+
+const isShelfBusy = (error: unknown): boolean =>
+  error instanceof PlatformApiError && error.code === 'SHELF_BUSY';
+
+/** The platform and sign-in rows of the tenant, in one transaction (the end of `deleteTenant`). */
+function removePlatformRows(
+  tenantId: string,
+  beforeCommit?: (tx: SqlRunner, deleted: DeletedTenant) => Promise<void>,
+): Promise<DeletedTenant> {
   return authDb('admin').transaction(async (tx) => {
     // Signups of the tenant go first: they name its users, and funnel events name them.
     await tx.query(
@@ -263,7 +287,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
       }),
     );
   } catch (error) {
-    if (error instanceof PlatformApiError && error.code === 'SHELF_BUSY') {
+    if (isShelfBusy(error)) {
       throw errors.CONFLICT({ data: { reason: 'shelf_busy' } });
     }
     if (!(error instanceof TenantDeleteError)) throw error;

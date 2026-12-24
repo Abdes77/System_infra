@@ -385,7 +385,7 @@ describe('a deletion that finds the row of the workspace held gives up whole', (
   );
 
   it(
-    'at its end: every platform row stands, and running it again finishes',
+    'at its end, until its last try: every platform row stands, and running it again finishes',
     async () => {
       const offer = await offered();
       await publishedFrom(offer);
@@ -402,6 +402,32 @@ describe('a deletion that finds the row of the workspace held gives up whole', (
       });
       expect(refused).toEqual(before);
       expect(await deleteTenant(offer.tenantId)).toEqual(DELETED);
+      await expectGone(offer);
+    },
+    WAIT_CASE_MS,
+  );
+
+  it(
+    'at its end, for one try: it goes on by itself, so that it is not left half done',
+    async () => {
+      const offer = await offered();
+      await publishedFrom(offer);
+      const running = await holding(SHELF, [], async (shelf) => {
+        const deletion = deleteTenant(offer.tenantId);
+        await watching('deletion', deletion, shelf.pid);
+        await holding(TENANT, [offer.tenantId], async ({ pid }) => {
+          await shelf.query('rollback');
+          // It has the shelf and waits for the row, so the test gets the shelf only once that try
+          // was refused and undone.
+          await watching('deletion', deletion, pid);
+          await shelf.query('begin');
+          await shelf.query(SHELF);
+          expect(await ownRows(offer.tenantId)).toEqual([]);
+          expect(await tenantGone(offer.tenantId)).toBe(false);
+        });
+        return { deletion };
+      });
+      expect(await running.deletion).toEqual(DELETED);
       await expectGone(offer);
     },
     WAIT_CASE_MS,

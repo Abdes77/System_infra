@@ -2803,7 +2803,7 @@ reason. It cannot be undone. The four reasons:
 profile, because a workspace still sees the name beside its own offer.
 
 **Retire.** `staff.intakeProfiles.retire { profileId }` takes a published profile off the shelf: no workspace gets
-it any more. There is no way back for that profile, and its text stays in the table until its offer is withdrawn. Find
+it any more. There is no way back for that profile, and its text stays in the table until its offer is withdrawn or the workspace that made it is deleted. Find
 profiles with `staff.intakeProfiles.list { state }` and read one with `staff.intakeProfiles.get { profileId }`.
 
 **When a workspace withdraws.** Its offer's text is gone at once, and staff have nothing to do. If the offer was
@@ -2813,7 +2813,8 @@ a workspace does the same for each offer it had published, and then removes all 
 bring an offer or a withdrawn text back, also not when a deleted workspace is put back from a backup.
 
 **When `tenants.delete` answers `CONFLICT` with `shelf_busy`.** Another change of the same workspace was running for more than 5
-seconds. Send the same `tenants.delete` again; it finishes what is left.
+seconds. Send the same `tenants.delete` again; it finishes what is left. Do not leave it at that: the refusal may come at the end of
+the deletion, when the subscriptions are cancelled and the workspace's records are gone, and only its platform and sign-in rows are left.
 
 Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
 confirmed headers.
