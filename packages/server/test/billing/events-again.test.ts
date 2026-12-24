@@ -360,7 +360,8 @@ describe('an old event that comes late', () => {
       const tenantId = await tenantOf(signup.id);
       expect(await seatsOf(tenantId)).toEqual([6]);
       expect(await rig.post(at(old, -30))).toBe(200);
-      // Until the newer one is here the older may be believed (DECISIONS, TUI08S12c); never after it.
+      // Not believed either while the newer one is still to come (TUI08S13b, events-order.test.ts).
+      expect(await seatsOf(tenantId)).toEqual([6]);
       if (!before) expect(await rig.post(newer)).toBe(200);
       expect(await seatsOf(tenantId)).toEqual([6]);
     },

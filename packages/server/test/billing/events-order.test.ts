@@ -18,6 +18,7 @@ import {
   onceRig,
   paySession,
   platformSql,
+  sessionAt,
   sessionEvent,
   straySession,
   subscriptionAt,
@@ -438,6 +439,36 @@ describe('the read at Stripe', () => {
     );
     // Bounded, so that the event fails while Stripe still waits for our answer.
     expect(retrieve).toHaveBeenCalledWith(expect.any(String), {}, EVENT_READ);
+  });
+
+  it('is bounded for every other kind of event too', async () => {
+    const { sub, attach, email } = await paid();
+    const retrieve = asked();
+    /** The subscriptions Stripe was asked for since the last look, each within the bound. */
+    const reads = () => {
+      const calls = retrieve.mock.calls.splice(0) as unknown[][];
+      for (const call of calls) expect(call).toEqual([expect.any(String), {}, EVENT_READ]);
+      return calls.map((call) => call[0]);
+    };
+    const invoiceOf = async (work: () => Promise<unknown>) => {
+      const event = (await rig.hold(work)).find((e) => e.type.startsWith('invoice.'));
+      if (!event) throw new Error('no invoice was sent');
+      return event;
+    };
+    const tenantId = await attach();
+    expect(reads()).toEqual([sub]);
+    // The invoice of a second one: it is looked up, then the one the workspace keeps.
+    const customer = subscriptionAt(rig, sub).customer as string;
+    const session = await workspaceSession(rig, { tenantId, email }, customer);
+    const second = await invoiceOf(() => rig.mock.pay(session));
+    expect(await rig.post(second)).toBe(200);
+    expect(reads()).toEqual([sessionAt(rig, session).subscription, sub]);
+    // A payment from before the failure that started the clock.
+    const early = await invoiceOf(() => rig.mock.renew(sub, 'paid'));
+    expect(await rig.post(await invoiceOf(() => rig.mock.renew(sub, 'failed')))).toBe(200);
+    reads();
+    expect(await rig.post(at(early, -3600))).toBe(200);
+    expect(reads()).toEqual([sub]);
   });
 
   it('with a key of another account or mode, which knows neither the subscription nor its customer: not ended', async () => {

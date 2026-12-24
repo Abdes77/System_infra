@@ -91,7 +91,7 @@ import {
   subscriptionSeats,
   tenantOfCustomer,
 } from './store.ts';
-import { cancelSubscription, readSubscription, stripeClient } from './stripe.ts';
+import { cancelSubscription, EVENT_READ, readSubscription, stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 
 export const HANDLED_EVENTS: ReadonlySet<string> = new Set([
@@ -216,6 +216,13 @@ async function tenantOfSubscription(
   return customerId ? tenantOfCustomer(customerId, deps.db) : null;
 }
 
+/**
+ * A subscription as Stripe has it now, asked as `readSubscription` asks (`EVENT_READ`): a failure is
+ * then noted while Stripe still waits for our answer. Throws whatever goes wrong.
+ */
+const subscriptionNow = (deps: BillingDeps, id: string): Promise<Stripe.Subscription> =>
+  (deps.stripe ?? stripeClient()).subscriptions.retrieve(id, {}, EVENT_READ);
+
 /** The state of a subscription as it is known now, to be named by the save decided on it. */
 export const tokenOf = async (api: PlatformApi, subscriptionId: string): Promise<string> =>
   (await api.billing_event_state('', subscriptionId, new Date())).token;
@@ -286,7 +293,7 @@ async function cancelDuplicate(
   // Only over the state read before Stripe was asked: were the kept one paid in between and its event
   // applied, this older answer would end it here, and two would charge.
   const token = await tokenOf(api, trace.keptSubscriptionId);
-  const kept = await stripe.subscriptions.retrieve(trace.keptSubscriptionId);
+  const kept = await subscriptionNow(deps, trace.keptSubscriptionId);
   if (!isCurrent(kept)) {
     await keepSubscription(api, deps, tenantId, kept, token);
     return false;
@@ -378,7 +385,7 @@ async function attachPaid(
     if (!runtime) return ignored(session.id, 'no open tenant');
     // Before Stripe is asked: a save over anything written after this is refused.
     const token = await tokenOf(api, subscriptionId);
-    const sub = await (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId);
+    const sub = await subscriptionNow(deps, subscriptionId);
     if (!isBuyers(sub)) return ignored(session.id, 'the subscription names another owner');
     const invoiceId = idOf(session.invoice) ?? idOf(sub.latest_invoice);
     /** From here on the subscription is this tenant's: while it charges, staff hear of it. */
@@ -457,7 +464,7 @@ async function secondInEvent(
   if (row && isCurrent(row)) return null;
   const tenantId = row?.tenantId ?? (await buyerOf(api, paidFor));
   if (!tenantId || (await subscriptionSeats(tenantId, deps.db)) === null) return null;
-  const sub = await (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId);
+  const sub = await subscriptionNow(deps, subscriptionId);
   if (!isCurrent(sub)) return 'over';
   if (madeByStaff(sub)) return null;
   // As for a paid session: only this tenant's own is ever cancelled.
@@ -605,7 +612,7 @@ async function invoiceEvent(
       // Not newer than what is known: it counts only when Stripe says so now.
       if (!subscriptionId) return;
       asOf = new Date();
-      const sub = await (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId);
+      const sub = await subscriptionNow(deps, subscriptionId);
       if (!(failed ? OVERDUE : PAID_UP).has(sub.status)) return;
     }
     const since = failed ? at : null;

@@ -455,6 +455,28 @@ describe('the server dies between Stripe and the save', () => {
     expect(charges(ws)).toBe(1);
   });
 
+  it('and the seats changed at Stripe since: the used key answers the old state, which is not believed', async () => {
+    const ws = await workspace();
+    const { planKey, seats, prorationDate } = await ws.agreed(3);
+    let dies = true;
+    onUpdate(async (ask) => {
+      if (!dies) return ask();
+      await rig.hold(ask);
+      throw new Error('the server died');
+    });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(heard(await ws.change({ planKey, seats, prorationDate }))).toBe(500);
+    quiet.mockRestore();
+    dies = false;
+    await rig.hold(() => rig.mock.setQuantity(ws.subscriptionId, 2));
+    // The same request word for word, so Stripe answers it as the first time, with three seats.
+    expect(heard(await ws.change({ planKey, seats, prorationDate }))).toBe('changed_meanwhile');
+    await expectBoth(ws, 'active', 2, dear);
+    expect(charges(ws)).toBe(1);
+    expect(await deliverHeld()).toBe(3);
+    await expectBoth(ws, 'active', 2, dear);
+  });
+
   it('seats and plan are one write: neither stands without the other', async () => {
     const ws = await workspace();
     const terms = await ws.agreed(3);
