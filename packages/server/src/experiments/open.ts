@@ -17,6 +17,8 @@ export type OpenTests = readonly OpenTest[] & { readonly readAt: string };
 const KEPT_MS = 10_000;
 /** The lists of so many tenants are kept; the one asked for longest ago goes first. */
 const MAX_TENANTS = 1_000;
+/** How long a fresh caller waits at most for another read to end before its own begins. */
+const MAX_WAIT_MS = 1_000;
 
 /** An open test of the platform; its goals are no part of an `OpenTest`. */
 const platformTestOf = ({ goals: _, ...row }: ExperimentRow): OpenTest => ({
@@ -58,6 +60,14 @@ interface Slot {
   kept: (Read & { list: OpenTests }) | null;
   /** The newest read that is still running. */
   running: (Read & { list: Promise<OpenTests> }) | null;
+  /** The read that fresh callers wait for and that has not begun yet. */
+  next: Next | null;
+}
+interface Next {
+  list: Promise<OpenTests>;
+  begin(): void;
+  /** Gives the waiting callers the list of a read that has just begun. */
+  settle(begun: Promise<OpenTests>): void;
 }
 /** Whose tests are read, and how. */
 interface Source {
@@ -66,7 +76,7 @@ interface Source {
   whose: string;
   read(): Promise<readonly OpenTest[]>;
 }
-const emptySlot = (): Slot => ({ kept: null, running: null });
+const emptySlot = (): Slot => ({ kept: null, running: null, next: null });
 
 let platform = emptySlot();
 /** By tenant id, the one asked for longest ago first. */
@@ -90,7 +100,10 @@ function reportFailed(error: unknown, { scope, whose }: Source): void {
   );
 }
 
-/** Begins a read now. Its list is kept, unless one of a read that began later is kept already. */
+/**
+ * Begins a read now, also for the callers who wait for the next one. Its list is kept, unless one of
+ * a read that began later is kept already.
+ */
 function begin(slot: Slot, source: Source): NonNullable<Slot['running']> {
   reads += 1;
   const no = reads;
@@ -105,16 +118,51 @@ function begin(slot: Slot, source: Source): NonNullable<Slot['running']> {
       reportFailed(error, source);
       throw error;
     } finally {
-      if (slot.running?.no === no) slot.running = null;
+      if (slot.running?.no === no) {
+        slot.running = null;
+        slot.next?.begin();
+      }
     }
   };
   // One step later, so that `running` is set before the read can end.
-  slot.running = { no, at, list: Promise.resolve().then(run) };
-  return slot.running;
+  const running = { no, at, list: Promise.resolve().then(run) };
+  slot.running = running;
+  slot.next?.settle(running.list);
+  return running;
+}
+
+/**
+ * The list of a read that begins after this call; the one place that says when a fresh read begins.
+ * All who ask before it has begun share it, and its failure. When no read runs it begins at the end
+ * of this turn of the event loop. Otherwise it begins when the running one ends, well or not, or
+ * after `MAX_WAIT_MS` beside it: one that hangs holds nobody up for longer.
+ */
+function freshList(slot: Slot, source: Source): Promise<OpenTests> {
+  if (slot.next) return slot.next.list;
+  let answer: (list: Promise<OpenTests>) => void = () => {};
+  const list = new Promise<OpenTests>((resolve) => {
+    answer = resolve;
+  });
+  const start = () => {
+    begin(slot, source);
+  };
+  const timer = slot.running ? setTimeout(start, MAX_WAIT_MS) : undefined;
+  const turn = slot.running ? undefined : setImmediate(start);
+  slot.next = {
+    list,
+    begin: start,
+    settle(begun) {
+      clearTimeout(timer);
+      clearImmediate(turn);
+      slot.next = null;
+      answer(begun);
+    },
+  };
+  return list;
 }
 
 async function listOf(slot: Slot, source: Source, fresh = false): Promise<OpenTests> {
-  if (fresh) return begin(slot, source).list;
+  if (fresh) return freshList(slot, source);
   if (slot.kept && isYoung(slot.kept)) return slot.kept.list;
   // A read that hangs holds up those who came in its first 10 seconds, not everybody.
   const running = slot.running && isYoung(slot.running) ? slot.running : begin(slot, source);
@@ -133,9 +181,10 @@ const PLATFORM: Source = {
 };
 
 /**
- * The open tests of the platform, at most 10 seconds old in this process. `fresh` begins a read now
- * and throws when it fails. Without it a failed read answers the list before it, which its `readAt`
- * shows, and the next call reads again; only without such a list the failure is thrown.
+ * The open tests of the platform, at most 10 seconds old in this process. `fresh` answers a list whose
+ * read began after the call, and throws when that read fails; those who wait for it share it. Without
+ * `fresh` a failed read answers the list before it, which its `readAt` shows, and the next call reads
+ * again; only without such a list the failure is thrown.
  */
 export function openTests(opts: { fresh?: boolean } = {}): Promise<OpenTests> {
   return listOf(platform, PLATFORM, opts.fresh);

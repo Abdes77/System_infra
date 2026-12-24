@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T02:36:42Z",
   "runner": "016VpDmmWtaaiGDgoP9vfcCs",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB1S12b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7aaaaa97a9405ada1293f90bcf50013f9b58bd35",
+    "issued": false,
+    "issued_at": "2026-12-23T23:25:59Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB1S01": {
       "status": "done",
@@ -137,6 +146,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TAB1S12b": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -161,5 +174,5 @@
   ],
   "watchdog": "trig_012kL3smjorSjQSGsTPjNvrW",
   "runner_started_at": "2026-12-23T02:36:44Z",
-  "reason": "repair step for KTB4"
+  "reason": "gate of the repair"
 }
