@@ -148,11 +148,11 @@ describe('the classification of the contract', () => {
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
       signin.directoryMapGet money.context money.entities.list money.currencies.list
       money.rates.list money.rates.table access.explain audit.list ai.conversationList
-      ai.conversationGet money.packs.list
+      ai.conversationGet money.packs.list money.numbering.list
       money.packs.status money.packs.defaults knowledge.playbook.get
       publicApi.self publicApi.schema apiKeys.list apiKeys.usage
       screens.check webhooks.events webhooks.list webhooks.deliveries
-      inventory.warehouses.list`.split(/\s+/);
+      finance.periods.list inventory.warehouses.list`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [

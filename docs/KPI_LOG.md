@@ -2263,6 +2263,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T14FS06 | K3 | list p95 53.5 ms; total 774.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | T14F-close | K3 | list p95 57.2 ms; total 906.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | T14F-close | K6 | navigation p95 70.3 ms; shell 319.91 kB gzip | target met; visited p95 70.3 ms, hovered p95 36.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T14N-start | K6 | navigation p95 106.3 ms; shell 319.91 kB gzip | target met; visited p95 106.3 ms, hovered p95 57.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T14N-start | KS2 | split of 2000000 records in 5.2 min; longest lock 9 ms | target met; 1001 tenants moved |
+| 2026-12-22 | T14N-start | K3 | list p95 68.2 ms; total 711.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14NS04 | K5 | signup 7.38 s; provisioning 1.34 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | T14NS04 | K6 | navigation p95 73 ms; shell 319.96 kB gzip | target met; visited p95 73 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T14NS04 | K3 | list p95 52.3 ms; total 630.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T15D-start | KS2 | split of 2000000 records in 4.6 min; longest lock 7 ms | target met; 1001 tenants moved |
+| 2026-12-23 | T15D-start | K3 | list p95 34.7 ms; total 502 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T15D-start | K6 | navigation p95 53.7 ms; shell 319.7 kB gzip | target met; visited p95 53.7 ms, hovered p95 34.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T15P-merge | KTP1 | 100 % of the shared cases on both drivers: fake 17 cases, stripe_tax 17 cases, 113 driver tests, 0 failed | target met; node autobuild/archive/T15P/steps/t15p-cases.mjs ktp1 |
 | 2026-12-23 | T15P-merge | K1 | 0 leaks (2776 cases, 0 failed; tenant tables covered 105 of 105; tenant procedures covered 246 of 246; tenant jobs covered 54 of 54) | target met; pnpm kpi:k1 --gate, 222 s; the suite kpi:k1 stopped at its 240 s limit twice before |
 | 2026-12-23 | TSI0S08 | KSI1 | 0 histories that break a rule | target met; 0 of 100000 histories (3997475 events) break a rule; 8 of 8 planted faults found; 28.2 s |

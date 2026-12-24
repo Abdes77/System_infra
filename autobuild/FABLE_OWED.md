@@ -425,6 +425,7 @@ frozen-contract change. **Done on Fable at high on 23 December 2026, all 8, open
 | TADL | TADLS09 | second look at `setStatus`, `setBudget`, `setBid` and `setEndDay` (money: a change that is lost or misread) (review done on Opus at high) | `git log --oneline --grep '^TADLS09'`: 8d87485e5, db188d53d |
 | TADL | TADLS11 | second look at the signature check of `leadHook` and the reading of leads (secrets, personal data) (review done on Opus at high) | `git log --oneline --grep '^TADLS11'`: cd5f75754, 246eae389 |
 | TADL | TADLS12 | second look at hashing and the proof that no plain personal data leaves (review done on Opus at high) | `git log --oneline --grep '^TADLS12'`: 9a713b765, 63e2e19aa |
+| T14N | plan | completeness and architecture critic of the plan (done on Opus at high; autobuild/PLAN_REVIEW.md of the track) | `git log --oneline -- autobuild/archive/T14N/PLAN_REVIEW.md` |
 
 
 ## Track TADF: wire package for Meta
@@ -500,4 +501,5 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
 | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
 | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
+| T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)

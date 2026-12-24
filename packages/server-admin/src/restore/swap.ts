@@ -15,7 +15,9 @@
 //    tenant lock every write holds, so the copy engine cannot begin or flip meanwhile: refused
 //    `records_copying` when the tenant's records are being moved, and `changed_since:
 //    storage_state` when the layout after the rows were replaced is not the one before (the
-//    check phase's guard could not see a change made after it);
+//    check phase's guard could not see a change made after it). For the same reason every `guard`
+//    table must hold the same rows after the swap as before it, else the run is refused
+//    `changed_since:<table>`: an invoice posted after the check is never lost;
 // 4. the built-in replay step `config.republish`: the restored published configuration becomes a
 //    new version above the greatest live one, so a version number a cache keys on never comes
 //    back with another document (the loader caches by version);
@@ -49,7 +51,13 @@ import {
 import { OUTBOX_IDS_MAX } from './count.ts';
 import type { PhaseContext, RestorePhase, RestoreRun, RestoreRunState } from './engine.ts';
 import { failureCode, RestoreRefusal } from './errors.ts';
-import { BUILT_IN_REPLAYS, RECORDS_COPYING, restoreReplays } from './replay.ts';
+import {
+  BUILT_IN_REPLAYS,
+  guardTableRewound,
+  lockedGuardPrints,
+  RECORDS_COPYING,
+  restoreReplays,
+} from './replay.ts';
 import { stagedTables } from './stage.ts';
 
 /** The object kind of the tenant's entries about a run. */
@@ -356,6 +364,8 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
         const info = ctx.manifest[t];
         if (info?.restore === 'counter') merge[t] = [...(info.columns ?? [])];
       }
+      const guarded = replace.filter((t) => ctx.manifest[t]?.restore === 'guard');
+      const guardedBefore = await lockedGuardPrints(q, guarded, tx.tenantId);
       const [swapped] = await q(RESTORE_SWAP_SQL, [
         tx.tenantId,
         run.id,
@@ -375,6 +385,13 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
       if (layout?.value !== tx.storage.records) {
         throw new RestoreRefusal('changed_since:storage_state');
       }
+      const rewound = await guardTableRewound(
+        q,
+        guardedBefore,
+        (t) => Number(asObject(counts[t]).deleted),
+        tx.tenantId,
+      );
+      if (rewound !== null) throw new RestoreRefusal(`changed_since:${rewound}`);
       // 4. config.republish.
       const config = await republishConfig(q, tx.tenantId, live);
       // 4. records.imports.stop.

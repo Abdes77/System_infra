@@ -16,8 +16,10 @@ export {
   type NumberPattern,
   PATTERN_DIGITS_DEFAULT,
   PATTERN_MAX,
+  type PatternEntity,
   type PatternPart,
   parsePattern,
+  patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
@@ -73,6 +75,14 @@ export {
   writeComputed,
 } from './store/computed.ts';
 export { countLiveByType, type LiveCount } from './store/counts.ts';
+export {
+  LOCK_RESTARTS_MAX,
+  type LockedRow,
+  type LockedRows,
+  lockParents,
+  lockWithParents,
+} from './store/document-locks.ts';
+export { type DocumentStatus, documentStatus } from './store/document-state.ts';
 export { filterIssue } from './store/filter-check.ts';
 export {
   COUNT_CAP,
@@ -141,6 +151,7 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
+export { databaseRefusal, dropSystem } from './store/system-fields.ts';
 export {
   createTotalsMemory,
   TOTALS_MEMORY_MAX,

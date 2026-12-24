@@ -332,6 +332,11 @@ export const FEATURES = [
       'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
   },
   {
+    key: 'money.numbering',
+    description:
+      'Number patterns per legal entity and fiscal year, and the Numbering page to see and raise counters; off unless granted',
+  },
+  {
     key: 'ai.builder',
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
@@ -388,6 +393,11 @@ export const FEATURES = [
     key: 'webhooks.core',
     description:
       "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
+  },
+  {
+    key: 'finance.periods',
+    description:
+      'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
   },
   {
     key: 'inventory.core',

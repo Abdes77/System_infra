@@ -202,6 +202,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // delivery is evidence of a call made outside the database. Never rewound.
   webhook_endpoints: { restore: 'keep' },
   webhook_deliveries: { restore: 'keep' },
+  // T15D: the closed periods of each legal entity; a restore must never open one again.
+  period_locks: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
@@ -214,6 +216,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // their rows.
   record_type_placements: { restore: 'guard' },
   record_type_columns: { restore: 'guard' },
+  // T15D: invoices with their lines and tax rows, and the stored files of posted documents.
+  rt_invoice: { restore: 'guard' },
+  rt_invoice_line: { restore: 'guard' },
+  rt_invoice_tax: { restore: 'guard' },
+  document_renders: { restore: 'guard' },
   // T16C: the stock ledger, legally fixed: a posted entry is never changed, deleted or rewound.
   rt_stock_entry: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no

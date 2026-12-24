@@ -585,6 +585,32 @@ describe('audit.list: record values outside the plain record writes', () => {
     expect(none).toEqual({ typeId: DEAL, fields: [] });
   });
 
+  it('the row of a stored document file: {} without the document, never its size and hash', async () => {
+    const rowOf = (documentId: string) => ({
+      table: 'tenant.audit_log_v2' as const,
+      action: 'finance.document.render',
+      kind: 'document_render',
+      detail: {
+        typeId: DEAL,
+        documentId,
+        kind: 'pdf',
+        fileId: newId(),
+        bytes: 4,
+        sha256: sha256('file'),
+      },
+    });
+    const details = [rowOf(won), rowOf(lead)];
+    const [wonRow, leadRow] = await seedRows(details);
+    const shown = details.map(({ detail: { bytes, sha256: hash, ...rest } }) => rest);
+    const seen = await walk({ objectKind: 'document_render' }, 100, ws.members.admin);
+    expect(seen.find((i) => i.id === wonRow)?.detail).toEqual(shown[0]);
+    expect(seen.find((i) => i.id === leadRow)?.detail).toEqual(shown[1]);
+    await asRole(NARROW, async (detailOf) => {
+      expect(await detailOf('finance.document.render', wonRow)).toEqual(shown[0]);
+      expect(await detailOf('finance.document.render', leadRow)).toEqual({});
+    });
+  });
+
   it('gives {} for a record outside the read rule and a booking of an unreadable type', async () => {
     await setUserRoles(ws.db, seedActor, ws.mover.userId, [NARROW]);
     try {

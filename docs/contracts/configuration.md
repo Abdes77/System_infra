@@ -62,7 +62,8 @@ An issue is `ConfigIssue = { path, code, message? }`; tests and callers rely on 
   - `invalid_base`: `l` exists and `o.base` is absent or `o.base.layer` is not the `templateId` of the layer `l` belongs to; or `o.base` is present and names no layer below `o` (so any `base` in a lowest layer, §3.4);
   - `kind_changed`, `key_changed`, `type_changed`, `storage_changed`: `o` is an override or tombstone that differs from `l` in something permanent (§4.4); a patch entry is judged by the object it makes of `l` (by its own `kind` and `key` when it does not apply), so one whose `kind` is not `l`'s is `kind_changed` and is never applied;
   - `stale_patch`: a patch entry that does not apply (§3.2): no live object below it, a unit `applyPatch` skips, or a patched body that fails §4.1 for its kind. The live object is then the one below, unpatched. No version is ever written with it (§4.5): every writer that changes pins rebases the patches first (§7.8);
-  - `reserved_key` (§1.4): an entry of a layer whose key starts with `x_`; an entry of the tenant document without `base` whose key does not.
+  - `reserved_key` (§1.4): an entry of a layer whose key starts with `x_`; an entry of the tenant document without `base` whose key does not;
+  - `invalid_storage` (records.md §1.5): a record type of the tenant document with no object of its id in a layer below, on a typed table that must be mapped in full (`mapAll`): only a template brings such a type.
 
   Rules on the live objects:
   - `duplicate_key`: two live objects of one kind have one key (fields: two fields of one `typeId`); reported at each of them but the one with the smallest id;

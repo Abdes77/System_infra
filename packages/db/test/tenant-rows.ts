@@ -35,6 +35,20 @@ function aiConversationRow(tenantId: string): JsonObject & { id: string } {
   };
 }
 
+/** A draft invoice of `tenantId`; its legal entity is an id, checked only when it is posted. */
+function draftInvoiceRow(tenantId: string): JsonObject & { id: string } {
+  return { tenant_id: tenantId, id: newId(), type_id: newId(), legal_entity_id: newId() };
+}
+
+/** A row of a table whose rows belong to an invoice, with its draft invoice as the parent. */
+function ofDraftInvoice(tenantId: string): TenantRows {
+  const invoice = draftInvoiceRow(tenantId);
+  return {
+    row: { tenant_id: tenantId, id: newId(), type_id: newId(), invoice_id: invoice.id },
+    parents: [{ table: 'rt_invoice', row: invoice }],
+  };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -375,6 +389,31 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       legal_entity_id: newId(),
       pack_id: 'xa',
       pack_version: '2026-01-01',
+    },
+  }),
+  period_locks: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      legal_entity_id: newId(),
+      area: 'sales',
+      locked_through: '2026-01-31',
+    },
+  }),
+  rt_invoice: (tenantId) => ({ row: draftInvoiceRow(tenantId) }),
+  rt_invoice_line: ofDraftInvoice,
+  // Its `invoice_id` is a system column: an app role needs the setting of 1510 to insert the row.
+  rt_invoice_tax: ofDraftInvoice,
+  document_renders: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      document_id: newId(),
+      kind: 'pdf',
+      file_id: newId(),
+      content_type: 'application/pdf',
+      bytes: 3,
+      sha256: createHash('sha256').update(newId()).digest('hex'),
     },
   }),
   jobs_done: (tenantId) => ({

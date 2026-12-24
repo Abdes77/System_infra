@@ -17,6 +17,9 @@
 // module settings are read with that grant alone (`settings.module.*`), so they are cut as well, and
 // so is the content of an offline working set: its stored filter may name a field hidden from the
 // reader since, which `offline.policy` keeps from them.
+// The row of a raised number counter says how many records were numbered: its values are for a reader
+// who sees that counter in `money.numbering.list` (the grant, the field, a scope of its present
+// pattern, the record it is kept for).
 // The name of an uploaded file is shown by the file's own procedures only, after the check of its
 // record and field: no reader of the log gets it.
 import {
@@ -32,6 +35,7 @@ import {
 import { type AuditDetailInput, auditDetailsFor, EVERY_TYPE } from '@erp/records';
 import { type InboxBindings, type InboxTypeKey, readBinding } from '../inbox/binding.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { COUNTER_AUDIT_KIND, visibleCounterObjects } from '../money/numbering.ts';
 import { readScheduleBinding } from '../schedule/binding.ts';
 import { impl } from './base.ts';
 
@@ -78,6 +82,8 @@ const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
 const CUSTOMIZE_KINDS: ReadonlySet<string> = new Set(['module_setting', 'offline_working_set']);
 /** The object kind of the rows of uploads (`procedures/files.ts`, `jobs/file-jobs.ts`). */
 const FILE_KIND = 'file';
+/** The object kind of the rows of stored document files (`finance/renders.ts`). */
+const DOCUMENT_FILE_KIND = 'document_render';
 
 /**
  * By object kind of the money settings: the members of `changes` a reader without the grant
@@ -116,10 +122,10 @@ function without(detail: Json, members: readonly string[]): Json {
   return Object.fromEntries(Object.entries(detail).filter(([key]) => !members.includes(key)));
 }
 
-type DetailReader = Pick<TenantContext, 'db' | 'schema' | 'policy' | 'actor' | 'grants'>;
+type DetailReader = Pick<TenantContext, 'db' | 'schema' | 'policy' | 'store' | 'actor' | 'grants'>;
 type DetailRow = Pick<AuditLogRow, 'action' | 'object_kind' | 'object_id' | 'detail'>;
 /** What the masking must be told of a row beyond the row itself. */
-type About = Pick<AuditDetailInput, 'typeId' | 'copies' | 'counts'>;
+type About = Pick<AuditDetailInput, 'typeId' | 'copies' | 'counts'> & { objectId?: string };
 
 /** The record type `detail` names itself, if any. */
 const typeIdIn = (detail: Json): unknown => (detail as { typeId?: unknown } | null)?.typeId;
@@ -169,6 +175,15 @@ async function aboutOf(
   const imports = await importTypes(t, rows);
 
   return (r) => {
+    if (r.object_kind === DOCUMENT_FILE_KIND) {
+      // The row is about one document, which the reader must be able to read now. The size and the
+      // hash are of a file that may show fields hidden from the reader (`renderDownloadAllowed`).
+      const documentId = (r.detail as { documentId?: unknown } | null)?.documentId;
+      return {
+        objectId: typeof documentId === 'string' ? documentId : '',
+        copies: { bytes: null, sha256: null },
+      };
+    }
     if (r.object_kind === 'schedule_booking' && r.action === BOOK_ACTION) {
       const fields = booking?.typeId === typeIdIn(r.detail) ? booking?.fields : undefined;
       return {
@@ -212,8 +227,10 @@ async function aboutOf(
  * `schedule.book` row has the booking record's id as its object and repeats three of its values;
  * the stored schedule binding names their fields. When the binding is gone or names another type
  * now, those values are not shown. Rows that count records are cut to what the member may read
- * (`aboutOf`). The name of a file is never shown. A reader without `customize` sees the rows of
- * money settings cut to `MONEY_SHOWN` and those of `CUSTOMIZE_KINDS` without their values.
+ * (`aboutOf`). The row of a stored document file is `{}` for a reader who cannot read the document.
+ * The name of a file is never shown, nor the size and the hash of a document's file. A reader without `customize` sees the rows of
+ * money settings cut to `MONEY_SHOWN` and those of `CUSTOMIZE_KINDS` without their values. The row
+ * of a raised counter is `{}` for a reader who does not see that counter.
  */
 export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]): Promise<Json[]> {
   const about = await aboutOf(t, rows);
@@ -226,8 +243,15 @@ export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]):
       ...about(r),
     })),
   );
+  const counters = t.grants.customize
+    ? await visibleCounterObjects(
+        t,
+        rows.filter((r) => r.object_kind === COUNTER_AUDIT_KIND).map((r) => r.object_id),
+      )
+    : new Set<string>();
   return details.map((detail, i) => {
     const kind = rows[i]?.object_kind ?? '';
+    if (kind === COUNTER_AUDIT_KIND) return counters.has(rows[i]?.object_id ?? '') ? detail : {};
     if (kind === FILE_KIND) return without(detail, ['name']);
     if (t.grants.customize) return detail;
     if (CUSTOMIZE_KINDS.has(kind)) return without(detail, ['before', 'after']);

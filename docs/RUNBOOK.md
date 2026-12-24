@@ -1576,6 +1576,8 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      - `changed_since:<table>`: a table of posted documents changed after `at`; those are never
        rewound. `changed_since:storage_state`: the tenant's record layout (`legacy`, `copying`,
        `split`) is not the one it had at `at`; choose a moment after the move to the split table.
+       The swap checks the tables of posted documents again: an invoice written while the run
+       worked ends it `failed` with this code, nothing changed.
      - `records_copying`: the tenant's records are being moved to the split table (the online
        step `0250_records_split`), live or at `at`; wait until the step is done and choose a
        moment after it. Also checked again while the run counts and in the swap (the run then
