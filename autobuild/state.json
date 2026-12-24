@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01Mqro967D3xQYnPr4p7B3BF",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADKS16B",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e04a13c3a7ca741b57a38e8b3a3e399b58924ddf",
+    "issued": false,
+    "issued_at": "2026-12-24T01:58:14Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -148,7 +157,7 @@
     },
     "TADKS16B": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADKS17": {
       "status": "todo",
@@ -248,6 +257,5 @@
   ],
   "watchdog": "trig_01UixXaknxwn2khy4S7T5KU1",
   "runner_started_at": "2026-12-22T00:43:19Z",
-  "taken_over_at": "2026-12-23T16:20:37Z",
-  "reason": "TADKS16 review: briefs of TADKS17 and 17B get histories without the watchdog"
+  "taken_over_at": "2026-12-23T16:20:37Z"
 }

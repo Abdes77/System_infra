@@ -1,0 +1,19 @@
+// @vitest-environment node
+// 500 of the 2,000 stories of the watchdog alone (`watchdog.ts`); four files, because a file runs on one processor.
+import { describe, expect, it } from 'vitest';
+import { watchSpend } from '../../src/watch.ts';
+import type { Totals } from './tally.ts';
+import { allHold, lacking } from './watchdog.ts';
+
+describe('the watchdog alone', () => {
+  const watched: Totals = {};
+
+  it.each([5, 6, 7, 8])('leaves no limit passed in 125 stories of seed %i', async (seed) => {
+    await allHold(watchSpend, seed, 125, watched);
+  });
+
+  it('was asked in stories of every kind', () => {
+    expect(watched.stories).toEqual([500, 500]);
+    expect(lacking(watched)).toEqual([]);
+  });
+});
