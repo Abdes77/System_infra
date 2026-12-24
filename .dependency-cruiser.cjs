@@ -26,6 +26,7 @@ const folders = [
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/intake-files',
   'packages/inbox-widget-client',
   'packages/intake',
   'packages/jobs',
@@ -44,6 +45,7 @@ const folders = [
   'packages/server',
   'packages/server-admin',
   'packages/settings-registry',
+  'packages/site',
   'packages/stock',
   'packages/tax',
   'packages/ui',
@@ -80,7 +82,8 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
-  'packages/knowledge': [],
+  // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
+  'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
@@ -91,6 +94,9 @@ const allowed = {
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
   'packages/ads-wire-linkedin': [],
+  // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
+  // import it.
+  'packages/intake-files': [],
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],
@@ -191,6 +197,7 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('site'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -206,11 +213,19 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('knowledge'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
   // of workflow.
   'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
+  // Tenant websites as data (TWS7S01): pure, and rendered on the server only.
+  'packages/site': [
+    T('blocks', { subs: ['blocks/text/markdown'] }),
+    T('config', { subs: ['design'] }),
+    T('i18n', { subs: ['text'] }),
+    T('workflow', { subs: ['canonical'] }),
+  ],
   'packages/workflow': [],
   // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
   'apps/worker': [T('db'), T('jobs'), T('server')],
@@ -232,6 +247,8 @@ const serverOnly = [
   'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
+  'packages/site',
+  'packages/intake-files',
 ];
 for (const f of folders) {
   if (f === 'apps/client') {
@@ -262,6 +279,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/intake-files imports no workspace package either (part 40, 14.2).
+  if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
   if (f === 'packages/intake') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];

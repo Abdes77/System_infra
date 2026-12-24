@@ -33,6 +33,7 @@ const expected = {
     'formula',
     'money',
     'stock',
+    'intake-files',
     'tax',
     'country-packs',
     'einvoice',
@@ -48,6 +49,7 @@ const expected = {
     'ads-wire-meta',
     'ads-wire-tiktok',
     'inbox-widget-client',
+    'site',
   ],
 };
 

@@ -85,7 +85,7 @@ const fillRuns: RecordIndexFillRun[] = [];
 /** A bound CRM tenant with `inbox.core` and `inbox.test`, a test channel and its route. */
 async function hookTenant(index: number): Promise<HookTenant> {
   const t = await inboxTenant(`kinb${index}`);
-  await grantFeatures(t.tenantId, ['inbox.core', 'inbox.test', 'inbox.ai.reply']);
+  await grantFeatures(t.tenantId, ['inbox.core', 'inbox.test', 'inbox.ai.reply', 'webhooks.core']);
   const mark = `kinb${index}x${newId().replaceAll('-', '').slice(-8)}`;
   const channelId = newId();
   const account = `${mark}-account`;
