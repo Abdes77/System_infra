@@ -24,6 +24,10 @@
       "title": "Service credits of {{month}} are not applied",
       "body": "The service credits of {{month}} were computed but are still not applied 6 days after the month ended. Open the credits in the admin app and apply, hold or waive them."
     },
+    "signup_plan_unavailable": {
+      "title": "Nobody can sign up: the standard plan is not offered",
+      "body": "A signup that names no plan gets the plan with the key standard, and that plan cannot be chosen now ({{state}}), so every such signup is refused. No other plan is taken in its place. missing: the plan does not exist. retired: its status is not active. not_public: it is not marked as public. Open Plans in the admin app, open the plan standard and make it active and public; if it is missing, run pnpm seed:platform. This alert then closes by itself within five minutes."
+    },
     "billing_duplicate": {
       "title": "A workspace paid for a second subscription",
       "body": "Workspace {{tenantId}} paid for subscription {{duplicateSubscriptionId}} (invoice {{invoiceId}}) while it keeps subscription {{keptSubscriptionId}}. Kind: {{kind}}, a second checkout was paid. State of the second one: {{state}}. cancelled: it was cancelled at once and charges nothing more; refund the invoice by hand in Stripe. not_cancelled_yet: Stripe has not confirmed the cancellation; it is tried again by itself, and if this stays, cancel the second subscription by hand in Stripe and then refund the invoice."

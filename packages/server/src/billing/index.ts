@@ -64,6 +64,7 @@ export {
   type PluginPlan,
   pluginPlans,
 } from './plugin.ts';
+export { assertSignupSale, judgeSale, SaleError, type SaleRefusal } from './sale.ts';
 export {
   allowanceIn,
   applyReadOnly,

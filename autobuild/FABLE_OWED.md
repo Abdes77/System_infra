@@ -504,3 +504,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
 | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+| TUI08 | TUI08S14 (server) | money and sign-up: independent look at which plan a signup may take (`judgeSale`), the plan an offer opens (migration 5986, client role) and the price of a payment page | `packages/server/src/billing/sale.ts`, `packages/server/src/procedures/signup.ts`, `packages/db/migrations/platform/5986_billing_plan_by_offer.sql` |

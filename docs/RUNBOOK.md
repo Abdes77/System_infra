@@ -246,6 +246,9 @@ So: deploy right after the migrations, let the endpoint in Stripe name the produ
 the address of one deployment, and do not go back to the old code afterwards. If you must, the
 migrations stay (they harm nothing), and the points above hold again from that moment.
 
+Migration 5986 (TUI08S14) belongs to the same release: apply it before the new code, whose signup calls
+its functions for a plan that is not public. The old code runs beside it unchanged.
+
 Migration 5983 (TUI08S13b) belongs to the same release and the same rule: apply it before the new code,
 which calls its functions for every event of a subscription. To see the events that came late and were
 rightly not applied: `select * from platform.billing_events where outcome = 'older'`. Events that were
@@ -1825,7 +1828,7 @@ What happens when the device connects. A revocation does not reach into the devi
 ## Alerts and fleet health (track T11D)
 
 The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
-staff worker every 30 seconds) evaluates five rules and refreshes each tenant's health
+staff worker every 30 seconds) evaluates six rules and refreshes each tenant's health
 (`docs/ARCHITECTURE.md`, "The fleet tick, health and alerts"). Warning and critical alerts are
 emailed once to the addresses in `ALERT_EMAILS` (admin project; without it they are only shown in
 the app). Staff with `fleet.read` (owner, support) read alerts with `alerts.list`; `alerts.manage`
@@ -1851,6 +1854,10 @@ for the owner's mockups); until then read the alert through `alerts.list`.
 - `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
   days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
   waive them. It resolves when the month is applied or waived.
+- `signup_plan_unavailable` (critical): the plan with the key `standard` is missing, retired or not
+  public, so every signup whose link names no plan is refused; no other plan is taken instead. In the
+  admin app open Plans, then `standard`, and make it active and public; if it is missing, run
+  `pnpm seed:platform`. It resolves within five minutes. Not raised where self-signup is off.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. Apart from the payment alerts below, an
@@ -2213,7 +2220,7 @@ The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they 
 
 **Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
 
-**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
+**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
 
 **Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old.
 

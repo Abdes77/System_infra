@@ -113,6 +113,8 @@ export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
 /** The plan of the world's tenants: every tenant feature key. */
 export const PLAN = 'isolation';
+/** The plan of a world's signup: public, since only a plan that is sold starts a trial. */
+export const SIGNUP_PLAN = 'isolation-signup';
 
 const actor = { userId: null, staffId: null, requestId: 'k1-isolation-seed' };
 
@@ -255,6 +257,11 @@ async function ensurePlan(): Promise<void> {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
       [PLAN],
+    );
+    await c.query(
+      `insert into platform.plans (key, name, public) values ($1, $1, true)
+       on conflict (key) do nothing`,
+      [SIGNUP_PLAN],
     );
     await c.query(
       'insert into platform.features (key) select unnest($1::text[]) on conflict do nothing',
@@ -912,7 +919,7 @@ async function buildTenant(
     userId: user(ownerEmail),
     companyName: `${sentinel} signup`,
     subdomain: `${sentinel}s`,
-    planKey: PLAN,
+    planKey: SIGNUP_PLAN,
     seats: 1,
   });
   // An `http` connection with a secret, made the way `connections.create` makes it.

@@ -13,13 +13,24 @@ import { issuesOf } from './rules';
 export const RESEND_AFTER_MS = 30_000;
 
 type Message =
-  | { kind: 'alert'; key: 'codeRefused' | 'generic' | 'tooManyCodes' | 'selfSignupOff' }
+  | {
+      kind: 'alert';
+      key: 'codeRefused' | 'generic' | 'tooManyCodes' | 'selfSignupOff' | 'planGone' | 'seatsGone';
+    }
   | { kind: 'wait'; seconds: number }
   | { kind: 'sent' }
   | null;
 
 /** What a new call of `start` led to: a code is on its way, or a refusal to show here. */
 export type Resent = 'sent' | 'tooManyCodes' | 'selfSignupOff' | 'generic' | 'left';
+
+/** Why the server did not look at the code; `generic`: no answer says it. */
+function refusalOf(error: unknown): 'selfSignupOff' | 'planGone' | 'seatsGone' | 'generic' {
+  const issue = issuesOf(error)[0];
+  if (issue?.code === 'self_signup_off') return 'selfSignupOff';
+  if (issue?.path === 'planKey') return 'planGone';
+  return issue?.path === 'seats' ? 'seatsGone' : 'generic';
+}
 
 export function TrialCode({
   days,
@@ -74,12 +85,12 @@ export function TrialCode({
       if (ok || (unanswered.current && (await taken()))) return onVerified(signupId);
       refuse();
     } catch (error) {
-      const off = issuesOf(error).some((i) => i.code === 'self_signup_off');
-      if (!off) {
+      const key = refusalOf(error);
+      if (key === 'generic') {
         unanswered.current = true;
         if (await taken()) return onVerified(signupId);
       }
-      setMessage({ kind: 'alert', key: off ? 'selfSignupOff' : 'generic' });
+      setMessage({ kind: 'alert', key });
       field.current?.focus();
     }
     setBusy(false);

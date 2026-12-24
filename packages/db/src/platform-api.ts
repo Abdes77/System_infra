@@ -31,6 +31,7 @@ import type {
   JsonObject,
   ListedDomain,
   OAuthState,
+  OfferedPlan,
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
@@ -267,6 +268,12 @@ const signupOf = (r: Row): Signup => ({
   status: r.status as Signup['status'],
   tenantId: r.tenant_id as string | null,
   createdAt: r.created_at as Date,
+});
+
+const offeredPlanOf = (r: Row): OfferedPlan => ({
+  key: r.key as string,
+  seatMin: r.seat_min as number,
+  seatMax: r.seat_max as number | null,
 });
 
 const domainOf = (r: Row): CustomDomain => ({
@@ -516,6 +523,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         cardRequired: r.card_required as boolean,
       };
       return offer;
+    },
+    async plan_by_offer(planKey, code, email) {
+      const r = await first(
+        'select * from platform_api.plan_by_offer($1::text, $2::text, $3::text)',
+        [planKey, code, email],
+      );
+      return r ? offeredPlanOf(r) : null;
+    },
+    async signup_plan_by_offer(signupId) {
+      const r = await first('select * from platform_api.signup_plan_by_offer($1::uuid)', [
+        signupId,
+      ]);
+      return r ? offeredPlanOf(r) : null;
     },
     async signup_set_offer(signupId, offerId) {
       const r = await first('select * from platform_api.signup_set_offer($1::uuid, $2::uuid)', [

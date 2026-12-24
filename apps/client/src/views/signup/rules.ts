@@ -24,15 +24,25 @@ export function subdomainProblem(subdomain: string): SubdomainProblem | null {
   return null;
 }
 
+/** An issue the API lists; `message` of refused seats is the plan's bound, a number. */
+export type Issue = { path: string; code: string; message?: string };
+
 /** The issues the API lists for a refused `signup.start`: `{ path, code }` each. */
-export function issuesOf(error: unknown): { path: string; code: string }[] {
+export function issuesOf(error: unknown): Issue[] {
   const data = (error as { data?: { issues?: unknown } } | null)?.data;
   const issues = Array.isArray(data?.issues) ? data.issues : [];
   return issues.filter(
-    (i): i is { path: string; code: string } =>
+    (i): i is Issue =>
       typeof (i as { path?: unknown })?.path === 'string' &&
       typeof (i as { code?: unknown })?.code === 'string',
   );
+}
+
+/** The bound of the plan that refused seats name; null when the answer names none. */
+export function boundOf(issue: Issue): string | null {
+  return typeof issue.message === 'string' && /^\d{1,9}$/.test(issue.message)
+    ? issue.message
+    : null;
 }
 
 import { type Asked, askedOf } from './asked';

@@ -1,7 +1,8 @@
 // `signup` on `app.<domain>` (docs/ARCHITECTURE.md section 12): `start` validates the company
-// name and the subdomain, creates the signup, records the funnel event `signup_started`, gives it
-// the trial offer it is entitled to (docs/design/part-06.md 4.3) and returns the Checkout URL, or
-// for a card-less trial mails a six-digit code instead (no Checkout, no Stripe object); `verify`
+// name and the subdomain, judges the plan and the seats as `billing.checkout` does (`judgeSale` in
+// ../billing/sale.ts), all before the first write, then creates the signup, records the funnel event
+// `signup_started`, gives it the trial offer it is entitled to (docs/design/part-06.md 4.3) and
+// returns the Checkout URL, or for a card-less trial mails a six-digit code instead (no Checkout, no Stripe object); `verify`
 // checks that code, then makes the signup a `trial` and provisions it, or (refused) lets it go on
 // as a paid one; `status` follows the signup until its workspace exists and then offers the
 // hand-off into it, or the Checkout of a refused trial (one, until it is paid: then `payment` says
@@ -12,7 +13,9 @@ import {
   type PlatformApi,
   PlatformApiError,
   platformApi,
+  type SeatBounds,
   type SignupStatus,
+  type TrialOfferMatch,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { scrubError } from '../adapters/scrub.ts';
@@ -30,11 +33,17 @@ import {
 } from '../auth/index.ts';
 import { afterSpent } from '../auth/unavailable.ts';
 import {
+  assertSignupSale,
   BillingError,
   createCheckout,
   finishSignupPayment,
+  judgeSale,
   PLAN_KEY,
+  priceObjectOf,
+  SaleError,
+  type SaleRefusal,
   signupPayment,
+  stripeClient,
 } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import { rateStore } from '../limits/rate.ts';
@@ -46,7 +55,7 @@ const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const NAME_MAX = 100;
 const SEATS_MAX = 100_000;
 
-type Issue = { path: string; code: string };
+type Issue = { path: string; code: string; message?: string };
 
 /** The issues of a signup: path and code, no free text. */
 export function signupIssues(input: {
@@ -84,6 +93,32 @@ const PLATFORM_ISSUES: Record<string, Issue> = {
   INVALID_SEATS: { path: 'seats', code: 'out_of_range' },
 };
 
+/**
+ * What is said of a plan or a number of seats that is not sold (`judgeSale`). One answer for a plan
+ * that does not exist, is retired or is not public, so nobody learns that a plan exists. `named` false:
+ * the visitor named no plan and the standard one is not sold. The seats carry the bound they break as
+ * `message`, a number: they are judged only for a plan that is public or that an offer opened.
+ */
+export function saleIssue(refusal: SaleRefusal, named = true): Issue {
+  if (refusal.path === 'planKey') {
+    return { path: 'planKey', code: named ? 'unknown' : 'standard_unavailable' };
+  }
+  const code = refusal.bound === 'min' ? 'too_few' : 'too_many';
+  return { path: 'seats', code, message: String(refusal.limit) };
+}
+
+/** Of a payment page or a trial that is refused: its issue; null for any other error. */
+function refusalIssue(error: unknown, named = true): Issue | null {
+  if (error instanceof SaleError) return saleIssue(error.refusal, named);
+  return error instanceof BillingError ? { path: 'planKey', code: error.reason } : null;
+}
+
+/**
+ * How often in a minute one user may ask whether an offer opens a plan that is not public. Above it the
+ * answer is the one for a wrong code, so codes cannot be tried at speed.
+ */
+export const OFFER_TRIES_PER_MINUTE = 20;
+
 const isLocal = (hostname: string): boolean =>
   hostname === 'localhost' || hostname.endsWith('.localhost');
 
@@ -109,22 +144,17 @@ async function ready(
 }
 
 /**
- * The trial a new signup gets, stored on it: `trial_offer_resolve` always runs (a plan offer and a
- * prospect offer apply without a code), then `signup_set_offer` checks it again. Null: no trial,
- * and the signup goes on exactly as one without offer. An offer that stopped being valid in
- * between is no offer either. `cardRequired` false: the card-less trial, a code step and no
- * Checkout.
+ * The offer `trial_offer_resolve` gave a new signup, stored on it: `signup_set_offer` checks it again,
+ * and one that stopped being valid in between is no offer (null), so the signup goes on without a
+ * trial. `cardRequired` false: the card-less trial, a code step and no Checkout.
  */
-async function trialOf(
+async function storeOffer(
   platform: PlatformApi,
-  signup: { id: string; planKey: string },
-  code: string | null,
-  email: string,
+  signupId: string,
+  offer: TrialOfferMatch,
 ): Promise<{ days: number; cardRequired: boolean } | null> {
-  const offer = await platform.trial_offer_resolve(signup.planKey, code, email);
-  if (!offer) return null;
   try {
-    await platform.signup_set_offer(signup.id, offer.id);
+    await platform.signup_set_offer(signupId, offer.id);
   } catch (error) {
     if (error instanceof PlatformApiError && error.code === 'OFFER_NOT_VALID') return null;
     throw error;
@@ -219,6 +249,28 @@ export const signup = {
     if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
 
     const platform = platformApi();
+    const planKey = input.planKey ?? PLAN_KEY;
+    const named = input.planKey !== undefined;
+    const code = input.offer || null;
+    // Everything the plan refuses is refused before the first write.
+    const judged = await judgeSale<SeatBounds>(platform, {
+      planKey,
+      seats,
+      openedByOffer: async () => {
+        const store = context.rateStore ?? rateStore();
+        const asked = await store.hit(`signup.offer:${user.id}`, OFFER_TRIES_PER_MINUTE);
+        return asked.ok ? platform.plan_by_offer(planKey, code, user.email) : null;
+      },
+    });
+    if ('refused' in judged) {
+      throw errors.VALIDATION({ data: { issues: [saleIssue(judged.refused, named)] } });
+    }
+    // Always asked: a plan offer and a prospect offer apply without a code. Null: no trial.
+    const offer = await platform.trial_offer_resolve(planKey, code, user.email);
+    const pays = !offer || offer.cardRequired;
+    if (pays && !(await priceObjectOf(stripeClient(), planKey, { fresh: true }))) {
+      throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: 'no_price' }] } });
+    }
     let created: Awaited<ReturnType<typeof platform.signup_create>>;
     try {
       created = await platform.signup_create({
@@ -227,7 +279,7 @@ export const signup = {
         userId: user.id,
         companyName: input.workspaceName.trim(),
         subdomain,
-        planKey: input.planKey ?? PLAN_KEY,
+        planKey,
         seats,
       });
     } catch (error) {
@@ -236,7 +288,7 @@ export const signup = {
       throw error;
     }
     await platform.funnel_track(created.id, null, 'signup_started');
-    const trial = await trialOf(platform, created, input.offer || null, user.email);
+    const trial = offer && (await storeOffer(platform, created.id, offer));
 
     if (trial && !trial.cardRequired) {
       // The card-less trial: the address is proven first, by a code; no Stripe object exists.
@@ -258,9 +310,9 @@ export const signup = {
         verify: false,
       };
     } catch (error) {
-      if (error instanceof BillingError) {
-        throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: error.reason }] } });
-      }
+      // The plan, its price or the offer that opened it went since the check above: no session was made.
+      const issue = refusalIssue(error, named);
+      if (issue) throw errors.VALIDATION({ data: { issues: [issue] } });
       throw error;
     }
   }),
@@ -272,6 +324,16 @@ export const signup = {
     const platform = platformApi();
     const found = await ownSignup(platform, input.signupId, user.id);
     if (!found) throw errors.NOT_FOUND();
+    if (found.status === 'started') {
+      // Before the code, which counts once: a plan that is not sold any more starts no trial.
+      try {
+        await assertSignupSale(platform, found);
+      } catch (error) {
+        const issue = refusalIssue(error);
+        if (issue) throw errors.VALIDATION({ data: { issues: [issue] } });
+        throw error;
+      }
+    }
     if ((await checkSignupCode(found.id, input.code.trim())) !== 'ok') return { ok: false };
 
     // The code is used up from here on: a database connection lost now is a 500, not the 503 that
@@ -316,14 +378,14 @@ export const signup = {
         try {
           return { ...waiting('started'), checkoutUrl: await checkoutOf(context, found) };
         } catch (error) {
-          if (!(error instanceof BillingError)) throw error;
-          if (error.reason === 'payment_processing') {
+          const issue = refusalIssue(error);
+          if (!issue) throw error;
+          if (issue.code === 'payment_processing') {
             noteLooked(found.id, true);
             return PROCESSING;
           }
-          paid = error.reason === 'already_paid';
-          const issues = [{ path: 'planKey', code: error.reason }];
-          if (!paid) throw errors.VALIDATION({ data: { issues } });
+          paid = issue.code === 'already_paid';
+          if (!paid) throw errors.VALIDATION({ data: { issues: [issue] } });
         }
       } else {
         const payment = await paymentOf(found.id);

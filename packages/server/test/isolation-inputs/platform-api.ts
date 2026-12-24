@@ -111,6 +111,27 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The plan an offer opens (migration 5986): plan, code and address name no tenant; B's owner's
+  // address answers at most the key and the seat bounds of a plan staff offered to that address.
+  plan_by_offer: {
+    args: [
+      { type: 'text', value: () => 'isolation' },
+      { type: 'text', value: () => null },
+      {
+        type: 'text',
+        value: (t) => t.ownerEmail,
+        id: 'ownerEmail',
+        swap: ['ownerEmail', ...FOREIGN],
+      },
+    ],
+  },
+  // The plan of a signup that stored such an offer (migration 5986): B's signup answers at most its
+  // plan's key and seat bounds; the client app passes the signup of its own signed-in user.
+  signup_plan_by_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
   // The offer stored on a started signup (migration 0642): B's own signup, or B's ids of another
   // kind, with an id that is no offer is refused (`OFFER_NOT_VALID`, `SIGNUP_NOT_FOUND`) and
   // changes nothing; the client app passes the signup it just created for its own user.

@@ -1504,6 +1504,12 @@
       "tooManyCodes": "Too many codes were sent to your address. Try again in an hour.",
       "selfSignupOff": "New workspaces cannot be created here at the moment.",
       "planRefused": "The plan of your link cannot be chosen.",
+      "planRefusedOffer": "The plan of your link cannot be chosen with this offer code. Check the code, or use the standard plan.",
+      "standardUnavailable": "The standard plan cannot be chosen at the moment. Try again later, or open a link that names another plan.",
+      "planGone": "This plan can no longer be chosen. Go back to your entries to choose again.",
+      "seatsGone": "This plan no longer takes this number of seats. Go back to your entries to change it.",
+      "seatsTooFew": "This plan needs more seats. The smallest number is {{limit}}.",
+      "seatsTooMany": "This plan does not take that many seats. The largest number is {{limit}}.",
       "useStandardPlan": "Use the standard plan",
       "planUnpayable": "The plan cannot be paid for at the moment. Try again later.",
       "trialRefused": "The free trial cannot be started for this signup. You can go on by paying."

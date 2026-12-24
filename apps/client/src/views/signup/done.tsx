@@ -58,10 +58,14 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
     issue?.code === 'self_signup_off'
       ? 'signup.selfSignupOff'
       : issue?.path === 'planKey'
-        ? 'signup.planUnpayable'
-        : succeeded
-          ? 'signup.generic'
-          : 'signup.statusFailed';
+        ? issue.code === 'unknown'
+          ? 'signup.planGone'
+          : 'signup.planUnpayable'
+        : issue?.path === 'seats'
+          ? 'signup.seatsGone'
+          : succeeded
+            ? 'signup.generic'
+            : 'signup.statusFailed';
 
   function content() {
     if (processing) {

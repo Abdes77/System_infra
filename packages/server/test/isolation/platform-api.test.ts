@@ -19,7 +19,15 @@ import { testApp } from '../../src/testing.ts';
 import { ACROSS_TENANTS } from '../isolation-inputs/platform-api.ts';
 import type { PlatformArg } from '../isolation-inputs/types.ts';
 import { platformInputs } from './registry.ts';
-import { changed, createWorld, fingerprint, leaksOf, PLAN, type World } from './world.ts';
+import {
+  changed,
+  createWorld,
+  fingerprint,
+  leaksOf,
+  PLAN,
+  SIGNUP_PLAN,
+  type World,
+} from './world.ts';
 
 const signatures = await withConn('migrator', 'platform', (c) =>
   c.query<{ name: string; nargs: number }>(
@@ -460,7 +468,7 @@ describe('the platform functions, as erp_client', () => {
         c.query(
           `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
            values ($1::uuid, 'campaign', $2, $3, 14, false, $4::uuid)`,
-          [offerId, `k1offer-${offerId.slice(-12)}`, PLAN, newId()],
+          [offerId, `k1offer-${offerId.slice(-12)}`, SIGNUP_PLAN, newId()],
         ),
       );
       try {
@@ -483,6 +491,12 @@ describe('the platform functions, as erp_client', () => {
             w.b.ids.signupId,
           ]);
           expect(signup, 'signup_get reveals the same signup').toBeDefined();
+          // Of that signup's plan `signup_plan_by_offer` (migration 5986) says the key and the bounds.
+          expect(
+            await c.query('select * from platform_api.signup_plan_by_offer($1::uuid)', [
+              w.b.ids.signupId,
+            ]),
+          ).toEqual([{ key: SIGNUP_PLAN, seat_min: 1, seat_max: null }]);
         });
       } finally {
         await withConn('migrator', 'platform', (c) =>
