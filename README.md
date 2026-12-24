@@ -461,7 +461,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 10. Pull request 124, TADG, chain e. Deploy: nothing
 11. Pull request 132, TADB, chain e. Deploy: nothing
 12. Pull request 128, chain E's records and the catalog entries of TADR and TADQ (documents only), chain e. Deploy: nothing
-13. Pull request 212, T06D, chain e. Deploy: platform migration 0670_billing_meter.sql (additive: one table, five functions); an hourly job that bills nothing until staff set ai.overage = 1; no variable
 
 ## Who builds what
 
@@ -546,7 +545,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 442; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-24T21:45Z, orders read 442 of 442; 12 places
 - d: last heard from 2026-12-24T21:24Z, orders read 437 of 442; 13 places
-- e: last heard from 2026-12-24T21:37Z, orders read 439 of 442; 24 places
+- e: last heard from 2026-12-24T21:46Z, orders read 439 of 442; 24 places
 
 ## Held by the owner
 

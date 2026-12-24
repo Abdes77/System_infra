@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-24T21:37:04.833Z",
+   "beat": "2026-12-24T21:46:06.999Z",
    "slots": 24,
    "read": 439
   },
@@ -675,14 +675,6 @@
    "chain": "e",
    "deploy": "nothing",
    "at": "2026-12-24T21:20:41.923Z"
-  },
-  {
-   "pr": 212,
-   "track": "T06D",
-   "branch": "claude/final-build-t06d",
-   "chain": "e",
-   "deploy": "platform migration 0670_billing_meter.sql (additive: one table, five functions); an hourly job that bills nothing until staff set ai.overage = 1; no variable",
-   "at": "2026-12-24T21:26:55.784Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
