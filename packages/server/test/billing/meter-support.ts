@@ -267,8 +267,13 @@ export async function meterWorld() {
       return key;
     },
 
-    /** A tenant that pays for `plan` at the stand-in and used `use` tokens this month. */
-    async tenant(plan: string, use = 0): Promise<MeterTenant> {
+    /**
+     * A tenant that pays for `plan` at the stand-in and used `use` tokens this month. It was billed
+     * beyond the plan's allowance in the previous month too (a row without use, which `rows` leaves
+     * out: it was last written at the epoch), so its use counts from the month's start; not so with
+     * `first`.
+     */
+    async tenant(plan: string, use = 0, first = false): Promise<MeterTenant> {
       const t: MeterTenant = { id: newTenantId(), plan, ...(await subscribed()) };
       await withConn('migrator', 'platform', async (c) => {
         await c.query('begin');
@@ -289,6 +294,15 @@ export async function meterWorld() {
            values ($1::uuid, 'standard', $2::uuid, $3, $4, 'active', now() - interval '1 day')`,
           [newId(), t.id, t.customer, t.subscription],
         );
+        if (!first) {
+          await c.query(
+            `insert into platform.meter_reports (tenant_id, metric, month, allowance, plan_key, updated_at)
+             select $1::uuid, 'ai_tokens', $2::text::date, platform.meter_allowance(p.limits), p.key, 'epoch'
+               from platform.plans p
+              where p.key = $3 and platform.meter_allowance(p.limits) is not null`,
+            [t.id, monthOf(1), plan],
+          );
+        }
         await c.query('commit');
       });
       tenants.push(t);
@@ -440,7 +454,8 @@ export async function meterWorld() {
     ): Promise<{ month: string; reported: number; pending: number | null }[]> {
       return (await sql(
         `select month::text as month, reported::float8 as reported, pending::float8 as pending
-           from platform.meter_reports where tenant_id = $1::uuid order by month desc`,
+           from platform.meter_reports
+          where tenant_id = $1::uuid and updated_at <> 'epoch' order by month desc`,
         [t.id],
       )) as { month: string; reported: number; pending: number | null }[];
     },

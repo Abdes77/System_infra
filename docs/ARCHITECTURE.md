@@ -7872,10 +7872,17 @@ not `trialing`.
 
 | State | How it is reached | Target | What comes next |
 | --- | --- | --- | --- |
-| none | | | billable: open (`item_for` copied from the previous month's row; use so far exempt after a stopped row or a trial). A trial: stopped |
+| none | | | billable: open (`item_for` copied from the previous month's row). Not billable, but the previous month's row is open: stopped, owing nothing |
 | open: `allowance` set, month running | `meter_open` | follows use and the noted allowance | each `meter_open` notes allowance, plan and `owed` afresh; not billable: stopped; the month ends: ended |
-| stopped: `allowance` null | `meter_open` | `owed`, frozen at the last pass that saw it open (0 for a trial) | billable while the month runs: open; the use in between is exempt |
+| stopped: `allowance` null | `meter_open` | `owed`, frozen at the last pass that saw it open | billable while the month runs: open |
 | ended: `allowance` set, previous month | the calendar | follows use and the allowance noted last | the month after: no longer listed |
+
+**The exempt amount.** A change of the limits never makes use owed that was not owed when it was made.
+Each `meter_open` judges the use so far by the row as noted last (an open row: beyond its allowance; a
+stopped one: its `owed`, and the use since is free; no row: the previous month's row when that is open,
+else all use so far is free) and raises `exempt` so far that no more is owed by the limits it finds. So a
+trial, overage switched on, and a lowered allowance bill only what is used afterwards; a raised one
+exempts nothing and lowers what is owed.
 
 In every state the amount moves the same way: idle, `meter_claim` (target above `reported`), pending,
 `meter_reported`, idle. Nothing else changes `reported` or `pending`.

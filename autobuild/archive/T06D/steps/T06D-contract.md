@@ -56,7 +56,7 @@ null`, `reported bigint not null default 0`, `updated_at timestamptz not null de
 | `allowance bigint` | The allowance as last noted while the month ran; null = the row is **stopped** |
 | `plan_key text` | The plan as last noted while the row was open |
 | `owed bigint not null default 0` | The use beyond the allowance as last noted; what a stopped row is settled up to |
-| `exempt bigint not null default 0` | The use of the month that is never billed: made in a trial or while the row was stopped |
+| `exempt bigint not null default 0` | The use of the month that is never billed, although it is beyond the allowance noted now |
 | `counted bigint not null default 0` | The use less `exempt`, as last noted while the row was open |
 | `reported_customer text` | The customer all of `reported` went to; null: nothing reported, or more than one or an unknown one got a part |
 | `item_for text` | `<subscription id>:<plan key>` whose metered item is known to be there; null = not known |
@@ -72,10 +72,24 @@ change nothing here.
 
 | State | Reached by | Target | Next |
 | --- | --- | --- | --- |
-| none | | | billable at `meter_open`: **open** (`item_for` copied from the previous month's row; the use so far is exempt when the newest earlier row is stopped or a trial reached into this month). A trial, whatever its limits: **stopped** |
+| none | | | billable at `meter_open`: **open** (`item_for` copied from the previous month's row). Not billable, but the previous month's row is open: **stopped**, with `owed` 0 |
 | open: `allowance` set, month running | `meter_open` | follows use and the noted allowance | each `meter_open` notes allowance, plan and `owed` = target afresh; not billable: **stopped**; the month ends: **ended** |
-| stopped: `allowance` null | `meter_open` | `owed`, frozen at the last pass that saw it open (0 for a trial) | billable while the month runs: **open**, and the use since it was last noted open is exempt; `owed` is not above what it was |
+| stopped: `allowance` null | `meter_open` | `owed`, frozen at the last pass that saw it open | billable while the month runs: **open** |
 | ended: `allowance` set, previous month | the calendar | follows use and the allowance noted last | the month after: never listed again |
+
+**The exempt amount: one rule** (T06DR01). A change of the limits never makes use owed that was not owed when it
+was made. At each `meter_open` the use so far is judged by the row as it was noted last, `before`:
+
+- open: what was owed is `greatest(use - exempt - allowance before, 0)`;
+- stopped: what was owed is `owed`, and the use since the row was open is free: it takes nothing of the allowance;
+- no row yet: as the previous month's row with no use, when that is open (the month goes on, its first hour is
+  billed too); else as a stopped row that owes nothing, so all use so far is free.
+
+`exempt` becomes the least amount, never less than it was, with which `greatest(use - exempt - allowance now, 0)` is not
+above that. So a trial, overage switched off and on, overage switched on during the month, a lowered allowance and a
+plan change that lowers it bill only what is used after they are noted. Example: allowance 1,000, use 700, lowered
+to 100: owed 0; use 900: owed 200. A raised allowance exempts nothing; it lowers what is owed and not yet reported.
+What was reported before a raise is not credited, but counts towards what is owed later.
 
 In every state, the amount moves the same way: *idle* → `meter_claim` (target > reported) → *pending* →
 `meter_reported` → *idle*. Nothing else changes `reported` or `pending`.
@@ -207,11 +221,13 @@ it in, with the `billing` state the request already holds (`TenantState`).
 4. Month end: the previous month stays due until reported, by the allowance and at the plan noted while it ran. A
    plan change, or `ai.overage` switched on later, never bills a past month anew.
 5. Allowance changed during the month: the running month follows the allowance noted at each look that works on a
-   pass, and no total is claimed above what the limits in force at the claim allow. Lowered: the difference becomes
-   billable. Raised: counts at once; what was reported stays, nothing is credited. (T06DR01)
+   pass, and no total is claimed above what the limits in force at the claim allow. Lowered: only use made
+   after it is noted is billed; what was owed stays owed. Raised: counts at once; what was reported stays, nothing is
+   credited. (T06DR01)
 6. Overage ends during the month (plan change, limit removed): the use up to the last hourly pass is
    still billed, later use is not, also not when overage comes back in the same month: what was used in
-   between is exempt and takes nothing of the allowance. (T06DR01)
+   between is exempt and takes nothing of the allowance. The same holds for the use of the month before overage is
+   first noted. (T06DR01)
 7. `restricted`: nothing is sent (Q6.49), a pending total included. It is reported when the tenant is active or
    past due again, in that month or the next one; after that it is not billed.
 8. Two runs at once are harmless: the claim gives both the same amount and identifier. The cursors only save work.
@@ -241,6 +257,10 @@ it in, with the `billing` state the request already holds (`TenantState`).
 - (i) After a restore of the platform database `reported` and `pending` are older than what Stripe holds: before cron runs
   again, `reported` must be set from Stripe's sum (RUNBOOK), or use is lost or billed twice.
 - (j) Seats of a subscription with a metered item are changed in the app: Stripe's portal does not offer it.
+- (k) A tenant whose previous month was not billable to its end (a new one, overage switched on) is billed only for
+  use after the first pass that sees it: up to an hour of use, or all since the job last ran, is free, also beyond
+  the allowance. An allowance raised and lowered again between two looks was never noted: use in between is judged
+  by the one before. (T06DR01)
 
 ## 8. Every build step
 

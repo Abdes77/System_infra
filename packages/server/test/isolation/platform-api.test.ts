@@ -399,18 +399,22 @@ describe('the platform functions, as erp_client', () => {
             period_start: daysAgo(1),
           }),
         ]);
+        // Opened before the use, which would be free otherwise; then noted with it.
+        const was = await writesOf(c);
+        await c.query('select platform_api.meter_open()');
+        const what = written(was, await writesOf(c));
+        expect(what.filter((t) => t !== 'platform.meter_reports update')).toEqual([
+          'platform.meter_reports insert',
+        ]);
         await c.query('select platform_api.usage_add($1::jsonb)', [
           JSON.stringify([
             { tenantId: w.a.ids.tenantId, day, metric: 'ai_tokens', value: 150, set: true },
           ]),
         ]);
-        const was = await writesOf(c);
+        const used = await writesOf(c);
         await c.query('select platform_api.meter_open()');
         const opened = await writesOf(c);
-        const what = written(was, opened);
-        expect(what.filter((t) => t !== 'platform.meter_reports update')).toEqual([
-          'platform.meter_reports insert',
-        ]);
+        expect(written(used, opened)).toEqual(['platform.meter_reports update']);
         const due = 'select * from platform_api.meter_due($1::int, $2::uuid)';
         const rows = await c.query(due, [BIG, null]);
         expect(written(opened, await writesOf(c))).toEqual([]);

@@ -93,9 +93,16 @@ interface Fixture {
   subs?: Sub[];
   /** AI tokens of the running month. */
   use?: number;
+  /** No row of the previous month, though its limits would give it one (see `tenant`). */
+  first?: boolean;
 }
 const subOf = (tenantId: string): string => `sub_${tenantId}`;
 
+/**
+ * A tenant that was billed beyond its allowance in the previous month too, when its limits say so:
+ * its use of the running month counts from the start. That row used nothing and is never due;
+ * `stored` leaves it out (it was last written at the epoch). Not so for a trial, or with `first`.
+ */
 async function tenant(c: SqlRunner, f: Fixture): Promise<string> {
   const id = uuid();
   await c.query(
@@ -116,7 +123,22 @@ async function tenant(c: SqlRunner, f: Fixture): Promise<string> {
   for (const s of f.subs ?? [{ id: subOf(id) }]) await subscribe(c, id, s);
   if (f.override) await override(c, id, f.override);
   if (f.use !== undefined) await use(c, id, f.use);
+  const trial = f.trialEnds !== undefined || f.subs?.some((s) => s.status === 'trialing');
+  if (!f.first && !trial) await billedBefore(c, id);
   return id;
+}
+
+async function billedBefore(c: SqlRunner, id: string): Promise<void> {
+  await c.query(
+    `insert into platform.meter_reports (tenant_id, metric, month, allowance, plan_key, updated_at)
+     select t.id, 'ai_tokens', $2::text::date, a.allowance, t.plan_key, 'epoch'
+       from platform.tenants t
+       join platform.plans p on p.key = t.plan_key
+       left join platform.tenant_overrides o on o.tenant_id = t.id
+       cross join lateral platform.meter_allowance(p.limits || coalesce(o.limits, '{}')) a(allowance)
+      where t.id = $1::uuid and a.allowance is not null`,
+    [id, await monthOf(c, 1)],
+  );
 }
 
 /** Sets the tenant's use of the month `back` months ago. */
@@ -193,12 +215,13 @@ async function due(
     );
 }
 
-/** The stored rows of the tenant, the newest month first, without the times. */
+/** The stored rows of the tenant, the newest month first, without the times and the fixture's row. */
 async function stored(c: SqlRunner, id: string): Promise<Row[]> {
   const rows = await c.query(
     `select month::text as month, allowance::float8 as allowance, plan_key, owed::float8 as owed,
             reported::float8 as reported, pending::float8 as pending, item_for
-       from platform.meter_reports where tenant_id = $1::uuid order by month desc`,
+       from platform.meter_reports where tenant_id = $1::uuid and updated_at <> 'epoch'
+      order by month desc`,
     [id],
   );
   return rows;
@@ -404,7 +427,10 @@ describe('meter_open and meter_due: who is listed (0670)', () => {
         [id, await monthOf(c)],
       );
       await open(c);
-      expect(await due(c, [id])).toMatchObject([{ used: 155, owed: 55 }]);
+      expect(await due(c, [id])).toMatchObject([
+        { month: await monthOf(c, 1), used: 5000 },
+        { month: await monthOf(c), used: 155, owed: 55 },
+      ]);
     });
   });
 
@@ -446,7 +472,7 @@ describe('the amount: reported, a changed allowance (0670)', () => {
     });
   });
 
-  it('a lowered allowance makes the difference due; a raised one credits nothing and is due again only beyond what was reported', async () => {
+  it('a lowered allowance bills only what is used after it is noted; a raised one credits nothing and is due again only beyond what was reported', async () => {
     await rolledBack(async (c) => {
       const key = await plan(c, ON);
       const id = await tenant(c, { plan: key, use: 150 });
@@ -459,12 +485,16 @@ describe('the amount: reported, a changed allowance (0670)', () => {
       await override(c, id, { 'ai.tokens_month': 80 });
       expect(await due(c, [id])).toEqual([]);
       await open(c);
-      expect(await due(c, [id])).toMatchObject([{ allowance: 80, owed: 70, reported: 50 }]);
+      expect(await due(c, [id])).toEqual([]);
+      expect(await stored(c, id)).toMatchObject([{ allowance: 80, owed: 50, reported: 50 }]);
+      await use(c, id, 160);
+      expect(await due(c, [id])).toMatchObject([{ allowance: 80, owed: 60, reported: 50 }]);
+      // 40 more than before: 20 of them were exempt, so 60 less 40 is owed.
       await override(c, id, { 'ai.tokens_month': 120 });
       await open(c);
       expect(await due(c, [id])).toEqual([]);
-      expect(await stored(c, id)).toMatchObject([{ allowance: 120, owed: 30, reported: 50 }]);
-      await use(c, id, 171);
+      expect(await stored(c, id)).toMatchObject([{ allowance: 120, owed: 20, reported: 50 }]);
+      await use(c, id, 191);
       expect(await due(c, [id])).toMatchObject([{ owed: 51, reported: 50 }]);
     });
   });
@@ -491,7 +521,8 @@ describe('the states of a row (0670, contract section 3)', () => {
       const version = async () =>
         (
           await c.query(
-            'select ctid::text as v from platform.meter_reports where tenant_id = $1::uuid',
+            `select ctid::text as v from platform.meter_reports
+              where tenant_id = $1::uuid and updated_at <> 'epoch'`,
             [id],
           )
         )[0]?.v;
@@ -502,8 +533,9 @@ describe('the states of a row (0670, contract section 3)', () => {
       await setPlan(c, id, other);
       await claim(c, id, month, 50);
       await open(c);
+      // A smaller allowance: owed is what was beyond the one before.
       expect(await stored(c, id)).toEqual([
-        { ...row, allowance: 60, plan_key: other, owed: 110, pending: 50 },
+        { ...row, allowance: 60, plan_key: other, owed: 70, pending: 50 },
       ]);
     });
   });
@@ -635,7 +667,13 @@ describe('the states of a row (0670, contract section 3)', () => {
       await override(c, id, { 'ai.overage': 1 });
       expect(await due(c, [id])).toEqual([]);
       await open(c);
-      expect(await due(c, [id])).toMatchObject([{ month: await monthOf(c), owed: 800 }]);
+      // Listed for its item only: the use so far is free and takes nothing of the allowance.
+      const month = await monthOf(c);
+      expect(await due(c, [id])).toMatchObject([{ month, owed: 0, itemKnown: false }]);
+      await use(c, id, 1000);
+      expect(await due(c, [id])).toMatchObject([{ month, owed: 0 }]);
+      await use(c, id, 1030);
+      expect(await due(c, [id])).toMatchObject([{ month, owed: 30 }]);
     });
   });
 
@@ -749,7 +787,7 @@ describe('use that was not billable when it was made (0670, contract section 3)'
       [50, 110, 100, 0, 0],
       [90, 600, 100, 0, 20],
       [150, 150, 100, 50, 80],
-      // Raised meanwhile: counts at once. Lowered: nothing of the use so far.
+      // Raised meanwhile: counts at once. Lowered: bills nothing of the use so far.
       [150, 1150, 120, 30, 60],
       [150, 1150, 60, 50, 80],
       [50, 110, 20, 0, 30],
@@ -805,7 +843,6 @@ describe('use that was not billable when it was made (0670, contract section 3)'
         for (const first of [on, off]) {
           const id = await tenant(c, { plan: first, use: 900, ...trial() });
           await open(c);
-          expect(await stored(c, id)).toMatchObject([{ allowance: null, owed: 0 }]);
           await use(c, id, 950);
           await open(c);
           expect(await due(c, [id])).toEqual([]);
@@ -855,6 +892,128 @@ describe('use that was not billable when it was made (0670, contract section 3)'
         { month: await monthOf(c, 1), owed: 50 },
         { month: await monthOf(c), owed: 30 },
       ]);
+    });
+  });
+
+  it('a lowered allowance: the use so far that was inside the old one is free, what was owed stays owed', async () => {
+    // [the allowances one after another, each noted at a use; owed then], ...
+    const cases: [string, [allowance: number, use: number, owed: number][]][] = [
+      [
+        'the example: 200 of the 200 used after it',
+        [
+          [1000, 700, 0],
+          [100, 700, 0],
+          [100, 900, 200],
+        ],
+      ],
+      [
+        'still below the new one: its rest is left',
+        [
+          [1000, 60, 0],
+          [100, 60, 0],
+          [100, 130, 30],
+        ],
+      ],
+      [
+        'use beyond the old one is owed, also since the pass before',
+        [
+          [500, 700, 200],
+          [100, 750, 250],
+          [100, 800, 300],
+        ],
+      ],
+      [
+        'twice',
+        [
+          [1000, 700, 0],
+          [500, 800, 0],
+          [100, 900, 100],
+          [100, 950, 150],
+        ],
+      ],
+      [
+        'raised, then lowered',
+        [
+          [100, 90, 0],
+          [1000, 700, 0],
+          [100, 700, 0],
+          [100, 900, 200],
+        ],
+      ],
+      [
+        'lowered, raised, lowered again',
+        [
+          [1000, 700, 0],
+          [100, 700, 0],
+          [100, 800, 100],
+          [2000, 900, 0],
+          [100, 950, 0],
+          [100, 1000, 50],
+        ],
+      ],
+    ];
+    await rolledBack(async (c) => {
+      const got: typeof cases = [];
+      for (const [name, steps] of cases) {
+        // Every other step changes the plan, the others an override of the tenant's.
+        const id = await tenant(c, {
+          plan: await plan(c, { ...ON, 'ai.tokens_month': steps[0]?.[0] }),
+        });
+        const owed: (typeof cases)[number][1] = [];
+        for (const [n, [allowance, used]] of steps.entries()) {
+          await use(c, id, used);
+          const limits = { ...ON, 'ai.tokens_month': allowance };
+          if (n % 2 === 1) await override(c, id, limits);
+          else {
+            await override(c, id, {});
+            await setPlan(c, id, await plan(c, limits));
+          }
+          await open(c);
+          // A second pass changes nothing.
+          await open(c);
+          owed.push([allowance, used, Number((await stored(c, id))[0]?.owed)]);
+        }
+        got.push([name, owed]);
+      }
+      expect(got).toEqual(cases);
+    });
+  });
+
+  it('the first row of a tenant: the use so far is free, but not when the previous month was billable to its end', async () => {
+    await rolledBack(async (c) => {
+      const key = await plan(c, ON);
+      const fresh = await tenant(c, { plan: key, use: 150, first: true });
+      const goesOn = await tenant(c, { plan: key, use: 150 });
+      // Lowered at the change of the month: judged by what the previous month allowed.
+      const lowered = await tenant(c, { plan: key, use: 150 });
+      await override(c, lowered, { 'ai.tokens_month': 20 });
+      const older = await tenant(c, { plan: key });
+      await monthEnds(c, older);
+      await use(c, older, 150);
+      await open(c);
+      const owed = async () =>
+        Promise.all(
+          [fresh, goesOn, lowered, older].map(async (id) => (await stored(c, id))[0]?.owed),
+        );
+      expect(await owed()).toEqual([0, 50, 50, 0]);
+      for (const id of [fresh, goesOn, lowered, older]) await use(c, id, 270);
+      await open(c);
+      expect(await owed()).toEqual([20, 170, 170, 20]);
+    });
+  });
+
+  it('not billable when the month begins, though the previous one was to its end: the use until it is again is free', async () => {
+    await rolledBack(async (c) => {
+      const key = await plan(c, ON);
+      const id = await tenant(c, { plan: key, use: 150, override: { 'ai.overage': 1 } });
+      await override(c, id, { 'ai.overage': 0 });
+      await open(c);
+      expect(await stored(c, id)).toMatchObject([{ allowance: null, plan_key: null, owed: 0 }]);
+      await use(c, id, 400);
+      await open(c);
+      expect(await due(c, [id])).toEqual([]);
+      await override(c, id, {});
+      expect(await reopened(c, id, 400, 130)).toEqual([0, 30]);
     });
   });
 
@@ -1016,7 +1175,7 @@ describe('meter_due page by page (0670)', () => {
 describe('meter_claim, meter_reported and meter_item_noted (0670)', () => {
   it('without a row: no answer, and none is created', async () => {
     await rolledBack(async (c) => {
-      const id = await tenant(c, { plan: await plan(c, ON), use: 150 });
+      const id = await tenant(c, { plan: await plan(c, ON), use: 150, first: true });
       const month = await monthOf(c);
       expect(await claim(c, id, month, 50)).toBeNull();
       await reported(c, id, month, 50);
@@ -1079,7 +1238,7 @@ describe('meter_claim, meter_reported and meter_item_noted (0670)', () => {
       const age = (text: string) =>
         c.query(
           `update platform.meter_reports set pending_since = now() - $2::text::interval
-            where tenant_id = $1::uuid`,
+            where tenant_id = $1::uuid and pending is not null`,
           [id, text],
         );
       await age('22 hours 59 minutes');
@@ -1190,7 +1349,7 @@ describe('meter_claim, meter_reported and meter_item_noted (0670)', () => {
         const [r] = await c.query(
           `select reported::float8 as reported, pending::float8 as pending,
                   pending_since is not null as since, pending_customer as customer
-             from platform.meter_reports where tenant_id = $1::uuid`,
+             from platform.meter_reports where tenant_id = $1::uuid and updated_at <> 'epoch'`,
           [id],
         );
         return r;

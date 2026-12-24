@@ -470,6 +470,9 @@ describe('the end of a month', () => {
     await w.limits(t, { 'ai.tokens_month': 20 });
     await w.use(t, 30);
     await w.pass();
+    expect([w.sum(t, 1), w.sum(t)]).toEqual([90, 0]);
+    await w.use(t, 40);
+    await w.pass();
     expect([w.sum(t, 1), w.sum(t)]).toEqual([90, 10]);
     await w.limits(t, { 'ai.tokens_month': 500 });
     await w.use(t, 60);
@@ -539,21 +542,47 @@ describe('the end of a month', () => {
 });
 
 describe('the allowance and the overage change during the month', () => {
-  it('lowered: the difference is billed; raised: what was reported stays', async () => {
+  it('lowered: only what is used after it is billed; raised: what was reported stays', async () => {
     const t = await w.tenant(await w.plan(), 150);
     await w.pass();
     await w.limits(t, { 'ai.tokens_month': 80 });
     await w.use(t, 160);
     await w.pass();
+    expect(w.sum(t)).toBe(60);
+    await w.use(t, 180);
+    await w.pass();
     expect(w.sum(t)).toBe(80);
     await w.limits(t, { 'ai.tokens_month': 200 });
-    await w.use(t, 170);
+    await w.use(t, 190);
     await w.pass();
     expect(w.sum(t)).toBe(80);
-    await w.use(t, 300);
+    await w.use(t, 320);
     await w.pass();
     expect(w.sum(t)).toBe(100);
-    expect(w.steps(t)).toEqual([0, 50, 80]);
+    expect(w.steps(t)).toEqual([0, 50, 60, 80]);
+  });
+
+  it('lowered below the use, all of it inside the old allowance: nothing at first, then what is used beyond', async () => {
+    const [large, small] = [await w.plan({ ...ON, 'ai.tokens_month': 1000 }), await w.plan()];
+    const t = await w.tenant(large, 700);
+    await w.pass();
+    await w.changePlan(t, small);
+    await w.pass();
+    expect(w.sum(t)).toBe(0);
+    await w.use(t, 900);
+    await w.pass();
+    expect(w.sum(t)).toBe(200);
+  });
+
+  it('switched on in mid-month: the use so far is free', async () => {
+    const t = await w.tenant(await w.plan({ ...ON, 'ai.overage': 0 }), 900);
+    await w.pass();
+    await w.limits(t, { 'ai.overage': 1 });
+    await w.pass();
+    expect(w.sum(t)).toBe(0);
+    await w.use(t, 1040);
+    await w.pass();
+    expect(w.sum(t)).toBe(40);
   });
 
   for (const [what, limits] of [

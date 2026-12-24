@@ -2273,17 +2273,18 @@ application also sets an override limit, with the key typed by hand.
    the plan key. For one tenant: `overrides.setLimit { tenantId, key, value }` with the same two keys.
    Only the number 1 switches it on. A trial offer's limits are not read by the meter: use of a trial
    is never billed, see (g).
-2. Do it best at the start of a month (UTC): for a tenant that was not billed beyond an allowance
-   before, use of the running month so far counts at once, use made before the switch included. For one
-   whose overage was switched off and comes back, the use in between is free: it is not billed and
-   takes nothing of the allowance.
+2. It can be done at any time: the use of the running month so far is free, it is not billed and takes
+   nothing of the allowance. Only use after the job's next pass (within the hour) counts. The same
+   holds when overage was switched off and comes back: the use in between is free.
 3. To switch one tenant off, `overrides.setLimit` with `ai.overage` and `value: 0` (`null` returns it
    to the plan's value). What the last hourly pass saw is still billed.
 
 Billing does not wait for `LIMITS_ENFORCE`. A tenant with no current subscription is not billed
 (and in `enforce` is stopped at the allowance).
 
-**Allowance changed in mid-month.** Lowered: the difference becomes billable at the next pass.
+**Allowance changed in mid-month.** Lowered, also by a plan change: only use made after the next pass
+is billed beyond the new allowance; use that was inside the old one is not, and what was already owed
+stays owed (allowance 1,000, use 700, lowered to 100: nothing; at a use of 900: 200).
 Raised: it counts at once, also for a pass that is under way; what was reported stays reported,
 nothing is credited. A past month is never worked out anew: it is billed by the allowance noted last,
 and in the last hour of a UTC month the allowances are noted every minute.
@@ -2384,6 +2385,10 @@ With one customer:
   does not offer it. In the app that needs the feature `billing.self_service`, which no plan has by
   default; give it to the plans with `ai.overage` (`plans.setFeature`), or change the seats for the
   customer in the Stripe dashboard.
+- (k) A new tenant, and one whose overage was just switched on, is billed only for use after the first
+  pass that sees it: the use before (up to an hour, or since the job last ran) is free, also beyond the
+  allowance. An allowance raised and lowered again between two passes was never seen: use in between
+  is judged by the one before.
 
 **After a restore of the platform database** (see "Restore a backup or a point in time").
 

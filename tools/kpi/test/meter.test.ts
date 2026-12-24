@@ -11,6 +11,7 @@ import { localDbEnv } from '../../../packages/db/src/env.ts';
 import type { PlatformApi } from '../../../packages/db/src/index.ts';
 import { readKpi, record } from '../lib.mjs';
 import {
+  beginsAt,
   CHANGES,
   CRASHES,
   changeAllowances,
@@ -26,11 +27,13 @@ import {
   meterDbEnv,
   meterReading,
   optionsOf,
+  owedAt,
   PAGE,
   RUNS,
   randomOf,
   reaches,
   seenBy,
+  setAllowance,
 } from '../meter.mjs';
 import { designOrder } from '../meter-worker.ts';
 
@@ -44,8 +47,10 @@ interface Tenant {
   allowance: number;
   use: Record<string, number>;
   current?: number;
-  change?: string;
-  seen?: Record<string, { use: number; allowance: number }[]>;
+  owed?: number;
+  from?: number;
+  changes?: string[];
+  seen?: Record<string, number[]>;
 }
 interface Event {
   identifier: string;
@@ -56,8 +61,8 @@ interface Event {
 
 /** A run that passes: each tenant's use beyond the allowance in two events a month. */
 function passingRun() {
-  const wanted = (change: 'raised' | 'lowered') =>
-    Object.values(CHANGES).reduce((n, c) => n + c[change], 0);
+  const wanted = (of: 'raised' | 'lowered' | 'again') =>
+    Object.values(CHANGES).reduce((n, c) => n + c[of], 0);
   const tenants: Tenant[] = Object.entries(KINDS).flatMap(([kind, n]) =>
     Array.from(
       { length: n },
@@ -70,18 +75,19 @@ function passingRun() {
       }),
     ),
   );
-  // The last of "over": some got a raised allowance after 30 were reported, some a lowered one.
+  // The last of "over": 30 were owed when some got a raised allowance and some a lower one; some of
+  // the raised a lower one again.
   const over = tenants.filter((t) => t.kind === 'over').reverse();
   for (const [i, t] of over.slice(0, wanted('raised') + wanted('lowered')).entries()) {
+    t.seen = { [MONTH]: [30] };
     const raised = i < wanted('raised');
-    t.change = raised ? 'raised' : 'lowered';
-    t.current = raised ? 500 : 60;
-    t.seen = {
-      [MONTH]: [
-        { use: 130, allowance: 100 },
-        { use: 150, allowance: t.current },
-      ],
-    };
+    t.changes = [raised ? 'raised' : 'lowered'];
+    setAllowance(t, 130, raised ? 500 : 60);
+    if (i < wanted('again')) {
+      t.changes.push('lowered');
+      setAllowance(t, 140, 60);
+    }
+    seenBy([t], MONTH);
   }
   const events: Event[] = [];
   const reported: {
@@ -178,20 +184,50 @@ describe('the judge', () => {
     expect(value).toEqual({ off: 1, twice: 1, stray: 0 });
   });
 
-  it('expects what was beyond a raised allowance before the raise, and all that is beyond a lowered one', () => {
-    const { tenants } = passingRun();
-    const of = (change: string) => tenants.find((t) => t.change === change) as Tenant;
-    expect(expectedOf(of('raised'), MONTH)).toBe(30);
-    expect(expectedOf(of('lowered'), MONTH)).toBe(90);
+  const of = (run: Pick<Run, 'tenants'>, changes: string) =>
+    run.tenants.find((t) => t.changes?.join() === changes) as Tenant;
+
+  it('expects what was owed before a raise, and after a lowering what is used from then on', () => {
+    const run = passingRun();
+    // 130 used of 100, then 150.
+    expect(expectedOf(of(run, 'raised'), MONTH)).toBe(30);
+    expect(expectedOf(of(run, 'lowered'), MONTH)).toBe(50);
+    expect(of(run, 'raised,lowered').seen).toEqual({ [MONTH]: [30, 10] });
   });
 
-  it('use billed although it is inside a raised allowance; a lowered allowance that is not followed', () => {
-    for (const [change, by] of [
+  it('reckons the changes in their order', () => {
+    const t = { allowance: 1000 } as Tenant;
+    setAllowance(t, 700, 100);
+    expect([700, 900].map((use) => owedAt(t, use))).toEqual([0, 200]);
+    setAllowance(t, 900, 40);
+    expect([900, 950].map((use) => owedAt(t, use))).toEqual([200, 250]);
+    expect(() => setAllowance(t, 950, 50)).toThrow(/not raised/);
+    // A rest is left of the old allowance, and of the new one; use beyond the old one stays owed.
+    const rest = { allowance: 1000 } as Tenant;
+    setAllowance(rest, 60, 100);
+    expect([60, 100, 130].map((use) => owedAt(rest, use))).toEqual([0, 0, 30]);
+    const beyond = { allowance: 500 } as Tenant;
+    setAllowance(beyond, 700, 100);
+    expect([700, 750].map((use) => owedAt(beyond, use))).toEqual([200, 250]);
+    const raised = { allowance: 100 } as Tenant;
+    setAllowance(raised, 130, 500);
+    expect([130, 510].map((use) => owedAt(raised, use))).toEqual([0, 10]);
+    setAllowance(raised, 400, 100);
+    expect([400, 510].map((use) => owedAt(raised, use))).toEqual([0, 110]);
+    // Newly billed at 900: the whole allowance is ahead.
+    const first = { allowance: 100 } as Tenant;
+    beginsAt(first, 900);
+    expect([900, 1000, 1030].map((use) => owedAt(first, use))).toEqual([0, 0, 30]);
+  });
+
+  it('use billed that was inside the allowance of its time, raised or lowered since; use not billed after a lowering', () => {
+    for (const [changes, by] of [
       ['raised', 20],
+      ['lowered', 40],
       ['lowered', -20],
     ] as const) {
       const { value } = missed((run) => {
-        const { tenantId } = run.tenants.find((t) => t.change === change) as Tenant;
+        const { tenantId } = of(run, changes);
         eventAt(run, tenantId).value += by;
         const row = run.reported.find((r) => r.tenantId === tenantId);
         if (row) row.reported += by;
@@ -359,10 +395,15 @@ describe('a run that is too small is refused', () => {
   });
 
   it('without changed allowances, or with none changed in the middle of a pass', () => {
-    for (const change of ['raised', 'lowered']) {
+    for (const [changes, count] of [
+      ['raised', 25],
+      ['lowered', 20],
+      ['raised,lowered', 5],
+    ] as const) {
       refused((run) => {
-        delete run.tenants.find((t) => t.change === change)?.change;
-      }).toThrow(`19 tenants with a ${change} allowance, fewer than 20`);
+        const t = run.tenants.find((x) => x.changes?.join() === changes) as Tenant;
+        t.changes = changes === 'raised,lowered' ? ['raised'] : undefined;
+      }).toThrow(`${count - 1} tenants with a ${changes} allowance, fewer than ${count}`);
     }
     refused((run) => {
       for (const r of run.runs) if (r.midPass) Object.assign(r, { changed: 0 });
@@ -465,36 +506,44 @@ describe('the pieces of the run', () => {
   });
 
   it('a pass has the tenants over their allowance with more than was seen before', () => {
-    const tenants = passingRun().tenants.filter((t) => !t.change);
+    const tenants = passingRun().tenants.filter((t) => !t.changes);
     const [first, second] = tenants as [Tenant, Tenant];
     const all = dueIds(tenants, MONTH);
-    expect(all).toHaveLength(60);
+    expect(all).toHaveLength(55);
     seenBy([first, second], MONTH);
     first.use[MONTH] = 151;
     expect(dueIds(tenants, MONTH)).toEqual(all.filter((id) => id !== second.tenantId));
-    first.current = 101;
-    expect(dueIds(tenants, MONTH)).toHaveLength(58);
-    expect(first.seen).toEqual({ [MONTH]: [{ use: 150, allowance: 100 }] });
+    setAllowance(first, 151, 101);
+    expect(dueIds(tenants, MONTH)).toHaveLength(53);
+    expect(first.seen).toEqual({ [MONTH]: [50] });
   });
 
-  it('changes the allowance of tenants above the given one, each once: raised holds all use, lowered is smaller', () => {
+  it('changes the allowance of tenants above the given one: raised holds all use, lowered is smaller, again both', () => {
     const { tenants } = passingRun();
-    for (const t of tenants)
-      for (const key of ['change', 'current', 'seen'] as const) delete t[key];
-    const change = () =>
-      changeAllowances(tenants, MONTH, { raised: 3, lowered: 2 }, randomOf(1), 'over-3');
-    change();
-    change();
-    const changed = tenants.filter((t) => t.change);
-    expect(changed.map((t) => t.change).sort()).toEqual([
+    for (const t of tenants) {
+      for (const key of ['changes', 'current', 'seen', 'from', 'owed'] as const) delete t[key];
+    }
+    const change = (again: number) => {
+      const counts = { raised: 3, lowered: 2, again };
+      changeAllowances(tenants, MONTH, counts, randomOf(1), 'over-3');
+    };
+    change(0);
+    const early = tenants.filter((t) => t.changes?.[0] === 'raised');
+    for (const t of early) expect(t.current).toBeGreaterThan(t.use[MONTH] as number);
+    change(1);
+    const changed = tenants.filter((t) => t.changes);
+    expect(changed.map((t) => t.changes?.join()).sort()).toEqual([
       ...Array(4).fill('lowered'),
-      ...Array(6).fill('raised'),
+      ...Array(5).fill('raised'),
+      'raised,lowered',
     ]);
+    expect(early.some((t) => t.changes?.length === 2)).toBe(true);
     for (const t of changed) {
       expect(t.tenantId > 'over-3' && t.kind).toMatch(/^(over|previous)$/);
       const allowance = t.current as number;
-      if (t.change === 'raised') expect(allowance).toBeGreaterThan(t.use[MONTH] as number);
-      else expect(allowance).toBeLessThan(t.allowance);
+      if (t.changes?.at(-1) === 'raised') {
+        expect(allowance).toBeGreaterThan(t.use[MONTH] as number);
+      } else expect(allowance).toBeLessThan(t.allowance);
       expect(allowance).toBeGreaterThan(0);
     }
   });
@@ -524,7 +573,9 @@ describe('the pieces of the run', () => {
       fault: undefined,
       seed: 12,
     });
-    expect(optionsOf(['--fault', 'design-order']).fault).toBe('design-order');
+    for (const fault of ['design-order', 'late-limits']) {
+      expect(optionsOf(['--fault', fault]).fault).toBe(fault);
+    }
     expect(() => optionsOf(['--fault'])).toThrow(/unknown fault/);
     expect(() => optionsOf(['--fault', 'none'])).toThrow(/unknown fault/);
     expect(() => optionsOf(['--seed', 'x'])).toThrow(/unusable seed/);

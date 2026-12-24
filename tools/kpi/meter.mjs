@@ -1,4 +1,4 @@
-// `pnpm kpi:meter [--gate] [--seed <n>] [--fault design-order]`: KM1 of track T06D (autobuild/SPEC.md
+// `pnpm kpi:meter [--gate] [--seed <n>] [--fault design-order|late-limits]`: KM1 of track T06D (autobuild/SPEC.md
 // "KPIs of this track"), recorded as KM1-T06D: what Stripe adds up for each tenant is its use beyond
 // the allowance, although the processes that report it are killed. Measured against the product's
 // report job on its own database, with real processes and the stand-in for Stripe. Built on the
@@ -6,9 +6,10 @@
 //
 //  1. Database `erp_meter_kpi` is dropped, created and migrated; the stand-in runs in this process
 //     on a free port. Every child is `node --import tsx tools/kpi/meter-worker.ts <mode>`.
-//  2. Tenants (`KINDS`), all paying at the stand-in: 90 over their allowance, 10 more that also have
-//     open use of the previous month; the controls, whose use is beyond an allowance as well: 10
-//     without `ai.overage`, 5 `restricted`.
+//  2. Tenants (`KINDS`), all paying at the stand-in: 80 over their allowance, 10 more that also have
+//     open use of the previous month, and 10 whose overage is new: their use before the first run is
+//     free. The others' previous month was billable to its end. The controls, whose use is beyond an
+//     allowance as well: 10 without `ai.overage`, 5 `restricted`.
 //  3. 20 runs, an hour of the job's clock apart. A run is one child that calls the job as cron does
 //     until no pass is open (`billing.meter.after` empty). Before each of the first `GROWTH_RUNS` the
 //     use of every tenant grows by a random amount; the last three runs follow the last growth and
@@ -16,23 +17,26 @@
 //     which is checked from outside (its signal, the database, the stand-in's events). After two of
 //     them the pending totals are made 25 hours old and the stand-in forgets the identifiers. 3
 //     runs are two processes at once (`DOUBLES`), two of them directly after a crash. Before the runs
-//     of `CHANGES` some tenants get a raised and some a lowered allowance. One of these runs goes on
-//     with the pass of a killed one 10 minutes later: the changed tenants are those that pass had not
-//     reached, so use inside a raised allowance would be billed by a job that reckons by the old one.
+//     of `CHANGES` some tenants get a raised and some a lowered allowance, and some raised ones a lower
+//     one again. One of these runs goes on with the pass of a killed one 10 minutes later: the changed
+//     tenants are those that pass had not reached, so use inside a raised allowance would be billed by
+//     a job that reckons by the old one.
 //  4. The reading `{ off, twice, stray }` from the stand-in's events:
 //       off    tenants over their allowance with another sum, or another `reported`, than their use
 //              beyond the allowance, in either month; also a control whose `reported` is not what
 //              Stripe holds, or any tenant with a total still pending
 //       twice  units counted twice: a sum above the use after any run, or two events of one range
 //       stray  units at a control, or at another customer than that of the tenant in the identifier
-//     What is expected is reckoned here from the use and the allowances this tool chose: the most
-//     that was beyond the allowance of the time at any pass that reached the tenant (`reaches`),
+//     What is expected is reckoned here, from the use and the changes this tool chose and their order
+//     (`setAllowance`): the most that was owed at any run that reached the tenant (`reaches`),
 //     because what was reported before a raise stays. The job's rows are read only for `reported`,
 //     which is compared, and to check where a kill landed.
 //
 // The random numbers come from one seed, which is printed; `--seed` runs with a given one (the ids
 // differ all the same). `--fault design-order` gives the job a platform that stores after sending, as
-// docs/design/part-06.md 4.4 has it, to show that the measurement can fail; it records nothing.
+// docs/design/part-06.md 4.4 has it; `--fault late-limits` stores each changed allowance only after the
+// run it belongs to, as if the job judged by the one before. Both show that the measurement can fail and
+// record nothing.
 // Writes KM1-T06D into autobuild/kpi.json and a row into docs/KPI_LOG.md (step from KM_STEP, default
 // T06DS03). Exits 0 once measured; with `--gate`, or a fault, 1 on a miss. Exits 1 without a reading
 // when the run was too small (tenants, runs, growth, landed kills) or broke. Removes its database
@@ -51,9 +55,9 @@ import { isMain, record, repoRoot } from './lib.mjs';
 export const DATABASE = 'erp_meter_kpi';
 export const ID = 'KM1-T06D';
 /** How many tenants of each kind. */
-export const KINDS = { over: 90, previous: 10, plain: 10, restricted: 5 };
+export const KINDS = { over: 80, previous: 10, first: 10, plain: 10, restricted: 5 };
 /** The tenants that are billed beyond their allowance. */
-export const OVER = KINDS.over + KINDS.previous;
+export const OVER = KINDS.over + KINDS.previous + KINDS.first;
 export const RUNS = 20;
 /** The use grows before each of these; the runs after the last growth, itself included, are clean. */
 export const GROWTH_RUNS = 18;
@@ -71,19 +75,20 @@ export const CRASHES = {
 export const DOUBLES = [5, 8, 16];
 export const AGED = 2;
 /**
- * The runs before which `raised` and `lowered` tenants get another allowance. With `midPass` the run
+ * The runs before which `raised` and `lowered` tenants get another allowance, and `again`
+ * of those raised before a lower one. With `midPass` the run
  * before was killed, this one goes on with its pass within the hour, and the tenants are taken from
  * those that pass had not reached.
  */
 export const CHANGES = {
-  3: { raised: 10, lowered: 10, midPass: false },
-  14: { raised: 10, lowered: 10, midPass: true },
+  3: { raised: 15, lowered: 10, again: 0, midPass: false },
+  14: { raised: 10, lowered: 10, again: 5, midPass: true },
 };
 /** How long after a killed run its pass is gone on with, at a change in the middle of it. */
 const MID_PASS_MS = 600_000;
-export const FAULTS = ['design-order'];
+export const FAULTS = ['design-order', 'late-limits'];
 export const TARGET =
-  '100 tenants over their allowance, 40 of them with a changed one, 20 runs, 5 kills: 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer';
+  '100 tenants over their allowance, 45 of them with a changed one, 10 newly billed, 20 runs, 5 kills: 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer';
 
 const WORKER_FILE = join(repoRoot, 'tools', 'kpi', 'meter-worker.ts');
 const HOUR = 3_600_000;
@@ -94,19 +99,47 @@ const CHILD_MS = 120_000;
 // ---------------------------------------------------------------------------------------------
 // The judge (pure).
 
-const isOver = (tenant) => tenant.kind === 'over' || tenant.kind === 'previous';
+const isOver = (tenant) =>
+  tenant.kind === 'over' || tenant.kind === 'previous' || tenant.kind === 'first';
 
 /**
- * What Stripe should hold for the tenant and month, from the use and the allowances the tool chose:
- * the most that was beyond the allowance at a pass that reached the tenant (`tenant.seen`); without
- * one, the use beyond the allowance it began with.
+ * What a tenant owes for the running month at `use`: what it owed when its allowance was last lowered
+ * (`owed`), and every unit from `from` on, which is where its allowance is used up.
+ */
+export function owedAt(t, use) {
+  return (t.owed ?? 0) + Math.max(0, use - (t.from ?? t.allowance));
+}
+
+/** The overage of a tenant is noted first at `use`: that use is free, the allowance begins with it. */
+export function beginsAt(t, use) {
+  t.from = use + t.allowance;
+}
+
+/**
+ * The tenant gets the allowance `next` at `use`. A higher one covers as much more use. A lower one
+ * takes from what is left of the old one, and never makes use owed that was inside it.
+ */
+export function setAllowance(t, use, next) {
+  const now = t.current ?? t.allowance;
+  const from = t.from ?? t.allowance;
+  if (next < now) {
+    t.owed = owedAt(t, use);
+    t.from = use + Math.max(0, Math.max(0, from - use) - (now - next));
+  } else {
+    if (t.owed) throw new Error('a lowered allowance is not raised again here');
+    t.from = from + next - now;
+  }
+  t.current = next;
+}
+
+/**
+ * What Stripe should hold for the tenant and month: the most it owed at a run that reached it
+ * (`tenant.seen`); without one, the use beyond the allowance it began with.
  */
 export function expectedOf(tenant, month) {
   if (!isOver(tenant)) return 0;
-  const seen = tenant.seen?.[month] ?? [
-    { use: tenant.use[month] ?? 0, allowance: tenant.allowance },
-  ];
-  return Math.max(0, ...seen.map((at) => at.use - at.allowance));
+  const seen = tenant.seen?.[month] ?? [(tenant.use[month] ?? 0) - tenant.allowance];
+  return Math.max(0, ...seen);
 }
 
 /**
@@ -123,54 +156,49 @@ export function reaches(tenantId, kill, before) {
   return tenantId === kill.tenantId && kill.point !== 'send';
 }
 
-/** Notes the use and allowance with which a run reaches these tenants. */
+/** Notes what these tenants owe as a run reaches them. */
 export function seenBy(tenants, month) {
   for (const t of tenants) {
     t.seen ??= {};
     t.seen[month] ??= [];
-    t.seen[month].push({ use: t.use[month], allowance: t.current ?? t.allowance });
+    t.seen[month].push(owedAt(t, t.use[month]));
   }
 }
 
 /** The ids of the tenants a new pass has something to report for, in its order. */
 export function dueIds(tenants, month) {
   return tenants
-    .filter((t) => {
-      const seen = t.seen?.[month] ?? [];
-      const done = Math.max(0, ...seen.map((at) => at.use - at.allowance));
-      return isOver(t) && t.use[month] - (t.current ?? t.allowance) > done;
-    })
+    .filter((t) => isOver(t) && owedAt(t, t.use[month]) > Math.max(0, ...(t.seen?.[month] ?? [])))
     .map((t) => t.tenantId)
     .sort();
 }
 
 /**
- * Gives `raised` of the tenants over their allowance one that holds all their use, and `lowered` ones a
- * smaller one; each tenant at most once in a measurement, and only those above `after`.
+ * Gives `raised` of the tenants over their allowance one that holds all their use, `lowered` ones a
+ * smaller one, and `again` of those raised before one that is smaller than the first; only tenants
+ * above `after`. `t.changes` lists what a tenant got.
  */
-export function changeAllowances(tenants, month, { raised, lowered }, random, after = '') {
-  const free = tenants.filter((t) => isOver(t) && !t.change && t.tenantId > after);
+export function changeAllowances(tenants, month, { raised, lowered, again }, random, after = '') {
   const take = (n, change, fits, allowanceOf) => {
+    let left = tenants.filter((t) => isOver(t) && t.tenantId > after && fits(t));
     for (let i = 0; i < n; i++) {
-      const left = free.filter((t) => !t.change && fits(t));
       if (left.length === 0) throw new Error(`no tenant left whose allowance can be ${change}`);
       const t = left[random(0, left.length - 1)];
-      t.current = allowanceOf(t);
-      t.change = change;
+      setAllowance(t, t.use[month], allowanceOf(t));
+      t.changes = [...(t.changes ?? []), change];
+      left = left.filter((other) => other !== t);
     }
   };
+  const smaller = (t) => random(1, t.allowance - 1);
+  // First those raised in an earlier run.
+  take(again, 'lowered', (t) => t.changes?.join() === 'raised' && t.allowance > 1, smaller);
   take(
     raised,
     'raised',
-    () => true,
-    (t) => t.use[month] + random(1, 20_000),
+    (t) => !t.changes && t.kind !== 'first',
+    (t) => t.use[month] + random(1, 100_000),
   );
-  take(
-    lowered,
-    'lowered',
-    (t) => t.allowance > 1,
-    (t) => random(1, t.allowance - 1),
-  );
+  take(lowered, 'lowered', (t) => !t.changes && t.allowance > 1, smaller);
 }
 
 /** An event of the stand-in as the judge reads it; its month is that of its timestamp, as Stripe's. */
@@ -271,6 +299,8 @@ export function refusal({ tenants, runs, kills }) {
   }
   const short = tenants.find((t) => !Object.values(t.use).some((use) => use > t.allowance));
   if (short) return `tenant ${short.tenantId} has no use beyond an allowance`;
+  const idle = tenants.find((t) => isOver(t) && Object.keys(t.use).every((m) => !expectedOf(t, m)));
+  if (idle) return `tenant ${idle.tenantId} owes nothing`;
   const ended = runs.filter((r) => r.ended || r.killed);
   if (ended.length < RUNS) return `${ended.length} runs, fewer than ${RUNS}`;
   const grown = runs.filter((r) => r.grew === tenants.length).length;
@@ -290,15 +320,21 @@ export function refusal({ tenants, runs, kills }) {
   }
   const aged = kills.filter((k) => k.problem === null && k.aged).length;
   if (aged < AGED) return `a day passed after ${aged} kills, fewer than ${AGED}`;
-  for (const change of ['raised', 'lowered']) {
-    const least = Object.values(CHANGES).reduce((n, c) => n + c[change], 0);
-    const changed = tenants.filter((t) => t.change === change).length;
-    if (changed < least)
-      return `${changed} tenants with a ${change} allowance, fewer than ${least}`;
+  for (const [change, of] of [
+    ['raised', (c) => c.raised],
+    ['lowered', (c) => c.lowered],
+    ['raised,lowered', (c) => c.again],
+  ]) {
+    // A tenant raised and then lowered counts as raised too.
+    const least = Object.values(CHANGES).reduce((n, c) => n + of(c), 0);
+    const got = tenants.map((t) => t.changes?.join() ?? '');
+    const changed = got.filter(
+      (c) => c === change || (change === 'raised' && c.startsWith('raised')),
+    );
+    if (changed.length < least) {
+      return `${changed.length} tenants with a ${change} allowance, fewer than ${least}`;
+    }
   }
-  const early = runs.findIndex((r, i) => r.changed && !r.midPass && !(runs[i - 1]?.ended ?? true));
-  if (early >= 0)
-    return `the allowances changed before run ${early + 1}, after a run that was killed`;
   if (!runs.some((r, i) => r.changed && r.midPass && runs[i - 1]?.killed)) {
     return 'no allowance changed in the middle of a pass';
   }
@@ -311,7 +347,7 @@ export function refusal({ tenants, runs, kills }) {
 
 /**
  * The reading. `tenants`: `{ tenantId, customerId, kind, allowance, use: {month: units} }`, all chosen
- * by the tool, with `seen` and `change` where the allowance changed; `runs`: `{ grew, changed, midPass,
+ * by the tool, with `seen` and, where the allowance changed, `changes`; `runs`: `{ grew, changed, midPass,
  * processes, ended, killed, atOnce, twice }`, `twice` being the rows of
  * `countUnits` with units twice after that run; `kills`: `{ point, aged, problem }`; `events`: of the
  * stand-in (`eventOf`); `reported`: `{ tenantId, month, reported, pending }`, the job's rows; `errors`: the
@@ -353,9 +389,9 @@ export function meterReading({ tenants, runs, kills, events, reported, repeats =
   const over = tenants.filter(isOver).length;
   const units = rows.reduce((n, r) => n + r.sum, 0);
   const detail =
-    `${over} tenants over their allowance (${KINDS.previous} also with use of the previous month) and ` +
-    `${tenants.length - over} controls, ${tenants.filter((t) => t.change === 'raised').length} allowances raised and ` +
-    `${tenants.filter((t) => t.change === 'lowered').length} lowered between runs, ${runs.length} runs, use grown before ${runs.filter((r) => r.grew > 0).length}; ` +
+    `${over} tenants over their allowance (${KINDS.previous} also with use of the previous month, ${KINDS.first} newly billed) and ` +
+    `${tenants.length - over} controls, ${tenants.filter((t) => t.changes?.[0] === 'raised').length} allowances raised and ` +
+    `${tenants.filter((t) => t.changes?.at(-1) === 'lowered').length} lowered between runs, ${runs.length} runs, use grown before ${runs.filter((r) => r.grew > 0).length}; ` +
     `${kills.length} kills with SIGKILL (${kills.map((k) => `${k.point}${k.aged ? ', then a day later' : ''}`).join('; ')}); ` +
     `${runs.filter((r) => r.processes === 2).length} runs of two processes; ${events.length} events kept, ${repeats} ` +
     `repeats dropped, ${errors} not countable; ${units} units at Stripe, ` +
@@ -523,7 +559,7 @@ function writeUse(tenants, month) {
 /** Stores the allowances the tool changed; the rest of the override stays. */
 function writeAllowances(tenants) {
   const rows = tenants
-    .filter((t) => t.change)
+    .filter((t) => t.changes)
     .map((t) => `(${literal(t.tenantId)}::uuid, ${t.current})`);
   sql(
     `update platform.tenant_overrides o set limits = o.limits || jsonb_build_object('ai.tokens_month', v.n)
@@ -543,7 +579,9 @@ async function seedTenants(mock, random, { month, previous }) {
     Array.from({ length: n }, () => {
       const plan = kind === 'plain' ? plans[2] : plans[random(0, 1)];
       // One in three has an allowance of its own, laid over the plan's.
-      const own = random(1, 3) === 1 ? random(1, 50_000) : null;
+      // One newly billed has a small one, so that it uses it up once its use counts.
+      const small = kind === 'first' ? random(1, 5_000) : null;
+      const own = small ?? (random(1, 3) === 1 ? random(1, 50_000) : null);
       const allowance = own ?? plan.limits['ai.tokens_month'];
       return {
         kind,
@@ -569,17 +607,16 @@ async function seedTenants(mock, random, { month, previous }) {
   writeUse(tenants, month);
   writeUse(tenants, previous);
   // The previous month is billed by the allowance noted in it, whatever changes later.
-  seenBy(
-    tenants.filter((t) => t.use[previous] !== undefined),
-    previous,
-  );
+  for (const t of tenants) {
+    if (t.use[previous] !== undefined) t.seen = { [previous]: [t.use[previous] - t.allowance] };
+  }
   // The previous month as its last hourly pass left it: open, noted, nothing reported.
   const ended = tenants
-    .filter((t) => t.kind === 'previous')
+    .filter((t) => t.kind !== 'first' && t.kind !== 'plain')
     .map(
       (t) =>
         `(${literal(t.tenantId)}::uuid, 'ai_tokens', '${previous}-01'::date, ${t.allowance}, ` +
-        `${literal(t.plan)}, ${t.use[previous] - t.allowance})`,
+        `${literal(t.plan)}, ${Math.max((t.use[previous] ?? 0) - t.allowance, 0)})`,
     );
   sql(
     `insert into platform.meter_reports (tenant_id, metric, month, allowance, plan_key, owed)
@@ -606,7 +643,11 @@ function killOf(point, { random, tenants, over, month, previous }) {
   }
   if (point === 'between') return { point, tenantId: over[PAGE - 1] };
   if (point === 'middle') {
-    return { point, tenantId: over[random(0, 2) * PAGE + random(1, PAGE - 2)] };
+    // Neither first nor last of its page.
+    const inside = over.filter(
+      (_, i) => i % PAGE > 0 && i % PAGE < PAGE - 1 && i < over.length - 1,
+    );
+    return { point, tenantId: inside[random(0, inside.length - 1)] };
   }
   return { point, tenantId: over[random(0, over.length - 1)], month };
 }
@@ -673,12 +714,16 @@ async function measure({ fault, seed }, mock) {
       }
       writeUse(tenants, month);
     }
+    // Overage switched on during the month: only use after it is first noted counts.
+    if (n === 1) {
+      for (const t of tenants) if (t.kind === 'first') beginsAt(t, t.use[month]);
+    }
     const change = CHANGES[n];
     if (change) {
       changeAllowances(tenants, month, change, random, change.midPass ? killed?.tenantId : '');
-      writeAllowances(tenants);
+      if (fault !== 'late-limits') writeAllowances(tenants);
       log(
-        `run ${n}: ${change.raised} allowances raised, ${change.lowered} lowered` +
+        `run ${n}: ${change.raised} allowances raised, ${change.lowered + change.again} lowered` +
           `${change.midPass ? ', in the middle of the pass that was killed' : ''}`,
       );
     }
@@ -699,11 +744,12 @@ async function measure({ fault, seed }, mock) {
     await Promise.all(started.map((c) => c.ready));
     for (const c of started) c.proc.stdin.write('go\n');
     const done = await Promise.all(started.map((c) => c.ended));
+    if (change && fault === 'late-limits') writeAllowances(tenants);
 
     const results = done.map((c) => c.said('MK_RUN'));
     const run = {
       grew,
-      changed: change ? change.raised + change.lowered : 0,
+      changed: change ? change.raised + change.lowered + change.again : 0,
       midPass: change?.midPass ?? false,
       processes,
       killed: false,

@@ -10,8 +10,8 @@
 -- The states of a row: open (`allowance` set, month running), stopped (`allowance` null: a trial, or
 -- the plan or the overage ended; `owed` stays as last noted), ended (`allowance` set, the previous
 -- month). The amount due is `target`: while `allowance` is set the use beyond it, less `exempt`,
--- else `owed`. Use that was not billable when it was made (a trial, a stopped row) becomes `exempt`
--- when the row opens again: it is never billed and takes nothing of the allowance.
+-- else `owed`. A change of the limits never makes use owed that was not when it was made (free, or
+-- inside the allowance of its time): `meter_open` puts it into `exempt`.
 -- Every function: security definer, `pg_temp` last in its search_path, every table and type
 -- named with its schema, executable by `erp_client` and `erp_admin` by name only. The table has no
 -- grant to `erp_client` and no foreign key (as `platform.billing_notices`). Additive.
@@ -28,7 +28,7 @@ create table platform.meter_reports (
   plan_key text,
   -- The use beyond the allowance as last noted; what a stopped row is settled up to.
   owed bigint not null default 0,
-  -- The use of the month that is never billed: made in a trial or while the row was stopped.
+  -- The use of the month that is never billed, although it is beyond the allowance noted now.
   exempt bigint not null default 0,
   -- The use less `exempt`, as last noted while the row was open.
   counted bigint not null default 0,
@@ -85,14 +85,18 @@ revoke all on function platform.meter_allowance(pg_catalog.jsonb) from public;
 -- limits are the plan's with the tenant's override laid over, as `tenant_runtime` computes them. A
 -- tenant is billable when `meter_allowance` finds an allowance in them and `billing_state` is not
 -- `trialing` (`past_due` and `restricted` change nothing here).
---   * billable, no row: a row is created, `item_for` copied from the previous month's row. The use
---     so far is exempt when the tenant's newest earlier row is stopped or a trial reached into
---     this month: it was not billable when it was made;
+--   * billable, no row or a stopped one: open;
 --   * billable, an open row: allowance, plan, `counted` and `owed` noted afresh;
---   * billable, a stopped row: open again. The use since it was last noted open is exempt, and as
---     much more as keeps `owed` from being above what was noted then;
 --   * not billable, an open row: stopped (`allowance` null); the rest stays as last noted;
---   * a trial without a row: a stopped row, so that the use of the trial is known to be one.
+--   * not billable, no row, but the previous month's is open: a stopped row, so that the month does
+--     not count as going on when the tenant is billable again.
+-- One rule gives the exempt amount: what is owed for the use so far is judged by the row as it was
+-- noted last, never by the limits found now. Of an open row that is the use beyond its allowance;
+-- of a stopped row its `owed`, and the use since it was open takes nothing of the allowance
+-- either. A month without a row goes on from the previous month's row when that is open (its
+-- allowance, no use yet); else it is as a stopped row that owes nothing: the use so far is free.
+-- So a lowered allowance and overage switched on bill only what is used from now on. A raised
+-- allowance exempts nothing, it only lowers what is owed.
 -- Writes only what differs; never `reported`, `pending` or a row of another month. Calls run one
 -- after another (a transaction lock taken before the limits are read), so a call that read older
 -- limits never writes over a newer one's; a `meter_claim` that holds a row is waited for, and
@@ -107,14 +111,13 @@ declare
   v_month pg_catalog.date := date_trunc('month', now() at time zone 'utc')::pg_catalog.date;
   v_previous pg_catalog.date := (v_month - '1 month'::pg_catalog.interval)::pg_catalog.date;
   v_next pg_catalog.date := (v_month + '1 month'::pg_catalog.interval)::pg_catalog.date;
-  v_start pg_catalog.timestamptz := v_month::pg_catalog.timestamp at time zone 'utc';
 begin
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('platform.meter_reports:open', 0));
 
   with limits as materialized (
     -- `billing_state` is computed only for a tenant that has a trial that may still run.
-    select t.id, t.plan_key, tb.trial_ends_at,
+    select t.id, t.plan_key,
            platform.meter_allowance(coalesce(p.limits, '{}'::pg_catalog.jsonb)
              || coalesce(o.limits, '{}'::pg_catalog.jsonb)) as allowance,
            case when tb.trial_ends_at > now()
@@ -129,10 +132,12 @@ begin
      where t.status = 'active'
   ),
   known as materialized (
-    select l.id, l.plan_key, l.trial, l.trial_ends_at,
-           case when not l.trial then l.allowance end as allowance,
-           m.tenant_id is not null as has_row, m.allowance as was_allowed, m.exempt, m.counted,
-           m.owed, e.month as earlier, e.allowance as earlier_allowed, e.item_for,
+    -- `was_allowed`: the allowance the use so far was made under; null: it was free.
+    select l.id, l.plan_key, case when not l.trial then l.allowance end as allowance,
+           m.tenant_id is not null as has_row, b.item_for,
+           case when m.tenant_id is null then b.allowance else m.allowance end as was_allowed,
+           coalesce(m.exempt, 0) as exempt, coalesce(m.counted, 0) as counted,
+           coalesce(m.owed, 0) as owed,
            (select coalesce(sum(u.value), 0)::pg_catalog.int8
               from platform.usage_daily u
              where u.tenant_id = l.id and u.metric = 'ai_tokens'
@@ -140,35 +145,23 @@ begin
       from limits l
       left join platform.meter_reports m
         on m.tenant_id = l.id and m.metric = 'ai_tokens' and m.month = v_month
-      left join lateral (
-        select x.month, x.allowance, x.item_for
-          from platform.meter_reports x
-         where x.tenant_id = l.id and x.metric = 'ai_tokens' and x.month < v_month
-         order by x.month desc
-         limit 1
-      ) e on true
-     where l.trial or l.allowance is not null or m.allowance is not null
+      left join platform.meter_reports b
+        on b.tenant_id = l.id and b.metric = 'ai_tokens' and b.month = v_previous
   ),
   freed as (
     select k.*,
-           case
-             when k.allowance is null then 0
-             when k.has_row and k.was_allowed is not null then k.exempt
-             when k.has_row then
-               greatest(k.exempt, k.used - k.counted, k.used - k.allowance - k.owed)
-             when (k.earlier is not null and k.earlier_allowed is null)
-                  or k.trial_ends_at >= v_start
-                  or exists (select 1 from auth.subscription s
-                              where s.reference_id = k.id and s.trial_end >= v_start)
-               then greatest(k.used, 0)
-             else 0
-           end as free
+           greatest(k.exempt,
+                    k.used - k.allowance
+                      - case when k.was_allowed is null then k.owed
+                             else greatest(k.used - k.exempt - k.was_allowed, 0) end,
+                    case when k.was_allowed is null then k.used - k.counted end) as free
       from known k
+     where k.allowance is not null or k.was_allowed is not null
   ),
   noted as materialized (
-    select f.id, f.has_row, f.trial, f.allowance, f.free,
+    select f.id, f.has_row, f.allowance, f.item_for,
            case when f.allowance is not null then f.plan_key end as plan_key,
-           case when f.earlier = v_previous then f.item_for end as item_for,
+           case when f.allowance is null then 0 else f.free end as free,
            case when f.allowance is null then 0 else f.used - f.free end as counted,
            case when f.allowance is null then 0
                 else greatest(f.used - f.free - f.allowance, 0) end as owed
@@ -180,7 +173,7 @@ begin
     select n.id, 'ai_tokens', v_month, n.allowance, n.plan_key, n.owed, n.free, n.counted,
            n.item_for
       from noted n
-     where not n.has_row and (n.trial or n.allowance is not null)
+     where not n.has_row
     on conflict on constraint meter_reports_pkey do nothing
   ),
   stopped as (

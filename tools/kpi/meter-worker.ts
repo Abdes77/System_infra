@@ -17,7 +17,7 @@
 //           store    the job calls `meter_reported` for it; the database has not been asked
 //           middle   the job is done with the tenant, which is neither first nor last of its page
 //           between  the job asks for the page after a full one that ended with the tenant
-//         With `fault` "design-order" the job gets a platform that never stores what is under way, so
+//         The fault "late-limits" is the harness's own. With `fault` "design-order" the job gets a platform that never stores what is under way, so
 //         it works in the order of docs/design/part-06.md 4.4: send `used - allowance - reported`,
 //         store afterwards.
 import { writeSync } from 'node:fs';
@@ -50,7 +50,7 @@ interface RunConfig {
   pageSize: number;
   tenantId: string;
   kill?: Kill;
-  fault?: 'design-order';
+  fault?: 'design-order' | 'late-limits';
 }
 interface SeedConfig {
   mockUrl: string;
