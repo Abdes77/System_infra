@@ -480,3 +480,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
 | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
+| TADY | TADYS12b | second look at the end of collection when the feature key stays away (independent review done on Opus at high) | git log --oneline --grep '^TADYS12b' |
