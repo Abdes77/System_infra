@@ -150,3 +150,5 @@ Track session, after TWS9S12: `acceptPayment` refuses money in another currency 
 Track session, after TWS9S13: TWS18's reviewed `countDoor` (6c3259f7) is merged without that track's run files, and TWS9S16 fills the seam before the independent review of TWS9S09 instead of after it. Not reviewed by a critic of its own: one seam, in one package, by an interface TWS9S12 fixed.
 
 Track session, after TWS9S08b: the builder and the reviewer of TWS9S08b both confirmed a race in `isBehind` that makes the total given back too high or too low until the next look. TWS9S17 repairs it before the independent review, because 4531 can be changed in place only until the merge. Not reviewed by a critic of its own; its Fable review is TWS9S09.
+
+Track session, after TWS9S09: `main` was 3,648 commits ahead, so it is merged before the acceptance instead of at closing (the merge of CHAIN.md step 6 b, done once); TWS9S18 proves the merged tree, and its Fable review covers the merge itself.
