@@ -6,7 +6,7 @@
 import { ERRORS, type ErrorCode } from '@erp/api-contract';
 import { ORPCError } from '@orpc/server';
 import { PREVIEW_HEADER, previewOptions } from '../context.ts';
-import type { RequestContext, TenantContext } from '../middleware/context.ts';
+import { type RequestContext, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { moduleSettingsFor } from '../settings-module/resolver.ts';
 import {
   PERSONAL_FIELDS,
@@ -85,11 +85,14 @@ function refusal(code: Extract<ErrorCode, 'FORBIDDEN' | 'NOT_FOUND'>): Error {
  * The context as a member's, or null for whoever is none: no tenant, user or session, an API key,
  * or a visitor of the portal. A portal visitor is told by the kind of session (a `PortalContext`
  * names its `portalUser`): their configuration, policy and store are filled like a member's.
+ * A member's context without the access parts (a procedure with `access: 'lazy'` before
+ * `buildAccess`) is a mistake of the caller and throws: its `grants` are all false, so a preview
+ * could not be told from an ordinary request.
  */
 function memberContext(ctx: RequestContext): TenantContext | null {
   if (!ctx.tenant || !ctx.user || !ctx.session || !ctx.db || !ctx.runtime) return null;
   if (ctx.apiKey || 'portalUser' in ctx) return null;
-  return ctx as TenantContext;
+  return tenantContext(ctx);
 }
 
 /** Any preview: read-only, live, or as roles (which needs one of the two). */

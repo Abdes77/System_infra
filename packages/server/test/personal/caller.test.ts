@@ -4,7 +4,7 @@
 // the contexts no request of the member's app has. Each context is one the request path made.
 import { newId } from '@erp/db/id';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { RequestContext, TenantContext } from '../../src/middleware/context.ts';
+import { noGrants, type RequestContext, type TenantContext } from '../../src/middleware/context.ts';
 import { errorResponse } from '../../src/middleware/errors.ts';
 import { allowedParts } from '../../src/personal/caller.ts';
 import { personalCaller, personalReader } from '../../src/personal/makers.ts';
@@ -127,6 +127,15 @@ const strangers = (): Record<string, RequestContext> => {
   };
 };
 
+/**
+ * The context of a procedure with `access: 'lazy'` before `buildAccess`: the access is not there
+ * and every grant is false, so `previewOptions` answers null for every preview.
+ */
+const withoutAccess = (ctx: TenantContext): RequestContext => ({
+  ...ctx,
+  ...{ config: null, schema: null, policy: null, store: null, grants: noGrants() },
+});
+
 describe('personalCaller', () => {
   it('caller: the member of the session, for every part and kind', async () => {
     for (const part of PARTS) {
@@ -184,6 +193,16 @@ describe('personalCaller', () => {
     for (const [name, ctx] of Object.entries(strangers())) {
       for (const kind of KINDS) {
         expect(await refusal(personalCaller(ctx, kind, 'fields')), name).toEqual(forbidden);
+      }
+    }
+  });
+
+  it('caller: a context whose access was not built is never served, since a preview cannot be told there', async () => {
+    for (const headers of [{}, ...Object.values(PREVIEWS)]) {
+      const ctx = withoutAccess(previewing(owner, headers));
+      for (const kind of KINDS) {
+        const error = await thrown(personalCaller(ctx, kind, 'layout'));
+        expect((error as Error).message).toContain('without a tenant, member, session or access');
       }
     }
   });
@@ -369,6 +388,15 @@ describe('personalReader', () => {
       ]);
       error.mockClear();
     }
+  });
+
+  it('reader: null for a context whose access was not built, and it is logged as a failure', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const headers of Object.values(PREVIEWS)) {
+      expect(await personalReader(withoutAccess(previewing(owner, headers)))).toBeNull();
+    }
+    expect(error).toHaveBeenCalledTimes(Object.keys(PREVIEWS).length);
+    expect(error.mock.calls[0]?.[0]).toBe('personal.reader_failed');
   });
 
   it('reader: it never throws, also for a context that is broken', async () => {
