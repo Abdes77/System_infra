@@ -1,0 +1,75 @@
+// Removes the files of the releases nobody can go back to (autobuild/SPEC.md Q39.202). Which those
+// are is decided by `platform_api.finder_catalogue_clean` alone (migration 3900): never the release
+// in use, nor the one that was in use before it. Run under `tsx`.
+//
+// A release is marked first, and its files are removed afterwards. A marked release can no longer be
+// put in use, and it is answered true again, so what a killed run left is finished by the next one.
+import { FinderLockLostError, withFinderLock } from './lock.mjs';
+
+/** @typedef {{ release: string, files: number }} Cleaned */
+
+/**
+ * Marks and removes, release by release, under the lock of the import: throws `FinderBusyError`, and
+ * has done nothing, when that is taken. `log` is told of each release once its files are gone.
+ *
+ * @param {{
+ *   sql: import('postgres').Sql,
+ *   store: { removeRelease(release: string): Promise<number> },
+ *   log?: (line: string) => void,
+ * }} options `sql` from `connect` of `@erp/db`, as the owner of the tables
+ * @returns {Promise<Cleaned[]>}
+ */
+export async function cleanReleases({ sql, store, log = () => {} }) {
+  return withFinderLock(sql, async (held) => {
+    const cleaned = [];
+    const rows = await held.unsafe(
+      `select release from platform.finder_catalogues order by release collate "C"`,
+    );
+    for (const { release } of rows) {
+      // A statement of its own on the connection of the lock: the mark is stored before the first
+      // file goes, and a run that has lost the lock ends here.
+      const [answer] = await held.unsafe(
+        'select platform_api.finder_catalogue_clean($1::text) as may_go',
+        [release],
+      );
+      if (answer?.may_go !== true) continue;
+      const files = await store.removeRelease(release);
+      // Without the lock an import of this release may have begun meanwhile: then it is not clean.
+      await held.unsafe('select 1').catch((error) => {
+        throw new FinderLockLostError(error?.code);
+      });
+      cleaned.push({ release, files });
+      log(`${release}: ${files} files removed`);
+    }
+    return cleaned;
+  });
+}
+
+/**
+ * What `cleanReleases` would remove now, by the rule of `finder_catalogue_clean`, which itself
+ * cannot be asked without marking. It only reads, and neither takes nor needs the lock.
+ *
+ * @param {import('postgres').Sql} sql
+ * @returns {Promise<{ release: string, state: string, marked: boolean, files: number }[]>} `files`
+ *   as the row counts them: those of the countries that were complete
+ */
+export async function releasesToClean(sql) {
+  const age = (row) =>
+    `(split_part(${row}.release, '.', 1) collate "C", split_part(${row}.release, '.', 2)::int4)`;
+  const rows = await sql.unsafe(
+    `select c.release, c.state, c.cleaned_at is not null as marked,
+        (select coalesce(sum((entry.value ->> 'files')::int4), 0)::int4
+           from jsonb_each(c.countries) entry) as files
+       from platform.finder_catalogues c
+      where c.cleaned_at is not null
+         or (c.state = 'old' and exists (
+              select from platform.finder_catalogues later
+               where later.state = 'old' and later.cleaned_at is null
+                 and later.activated_at > c.activated_at))
+         or (c.state in ('ready', 'importing') and exists (
+              select from platform.finder_catalogues used
+               where used.state = 'active' and ${age('c')} < ${age('used')}))
+      order by c.release collate "C"`,
+  );
+  return rows.map(({ release, state, marked, files }) => ({ release, state, marked, files }));
+}

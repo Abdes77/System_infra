@@ -28,6 +28,7 @@
     "feed:reset": "tsx tools/db/feed-reset.mjs",
     "secrets:key": "node tools/secrets/key.mjs",
     "fx:load": "tsx tools/fx/load.ts",
+    "finder:import": "node --max-old-space-size=3072 --import tsx tools/finder/places-import.mjs",
     "ai:catalogue": "tsx tools/ai/block-catalogue.ts",
     "ai:eval": "node tools/ai-eval/run.mjs",
     "jobs:rebuild": "tsx tools/jobs/rebuild.ts",

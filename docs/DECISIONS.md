@@ -6382,3 +6382,7 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - TLFCS12: the row of a release whose files were removed counts for nothing when it is imported anew, and an entry of a country that is no longer open is dropped.
 - TLFCS12: the index must hold as many places as the release's report says were kept, else the import stops before the index is sent.
 - TLFCS12: when the connection of the lock fails, the error names only the code, never the driver's message, which can hold the host.
+- TLFCS13: the command refuses a bucket together with a local database set, and a database that is not local without a bucket, because which release is in use stands in the database: rows and files of two places must never be joined. Rejected: trusting whoever types the command.
+- TLFCS13: `--if-new` does nothing with a `ready` or `old` release whose files were removed; it is not new, and importing it again is asked for by leaving the flag out. One that was still `importing` is imported.
+- TLFCS13: a report file is written only when an import began, also when it failed; `--dry-run` only prints it.
+- TLFCS13: `--clean --dry-run` reads by the same rule instead of calling `finder_catalogue_clean` in a transaction that is rolled back, so that it writes nothing and blocks nobody; a test compares the two.
