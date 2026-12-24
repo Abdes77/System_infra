@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "01Mqro97f7xdwmHy6DMVQo9i",
   "lean": false,
-  "current": {
-    "id": "TUI05S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1f69b374961bae0c8b562893e5d23fe0b9c4413e",
-    "issued": false,
-    "issued_at": "2026-12-24T08:43:03Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI05S00": {
       "status": "done",
@@ -33,8 +24,12 @@
       "review": "none"
     },
     "TUI05S03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T08:58:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI05S04": {
       "status": "done",
@@ -211,5 +206,6 @@
     "TUI05S28"
   ],
   "watchdog": "trig_01J9FfvZTa6cEg8uXubPjexs",
-  "runner_started_at": "2026-12-23T21:04:05Z"
+  "runner_started_at": "2026-12-23T21:04:05Z",
+  "reason": "S23 is still in review; its full verify is owed"
 }
