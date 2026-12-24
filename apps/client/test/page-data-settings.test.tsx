@@ -1,8 +1,4 @@
-<<<<<<< Updated upstream
 // The organisation, staff access, device, billing and legal-entities pages open ready (QNAV2.1 to QNAV2.4): the
-=======
-// The organisation, staff access, device, billing and company pages open ready (QNAV2.1 to QNAV2.4): the
->>>>>>> Stashed changes
 // real client router of `src/router.tsx` (set up as in page-data-builder.test.tsx: the API client
 // is a fake, the host is a flag) is rendered with the real shell. The fake API's calls wait for
 // gates the test opens; the organisation page's chunk is held the same way. While a page's data
@@ -90,7 +86,6 @@ const ANSWERS: Record<string, unknown> = {
     ],
     limit: 5,
   },
-<<<<<<< Updated upstream
   'money.currencies.list': { enabled: ['NOK'], usable: ['NOK'] },
   'money.context': {
     entities: [],
@@ -106,8 +101,6 @@ const ANSWERS: Record<string, unknown> = {
     missing: ['NOK'],
   },
   'money.rates.list': { rates: [], nextCursor: null },
-=======
->>>>>>> Stashed changes
   'billing.status': {
     plan: { key: 'gold', name: PLAN },
     seats: { used: 2, limit: 5 },
@@ -198,11 +191,7 @@ const meOf = (over: Record<string, unknown> = {}) => ({
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
   roles: [],
   grants: GRANTS,
-<<<<<<< Updated upstream
   features: ['core', 'org.units', 'device.copy', 'money.entities', 'money.currencies'],
-=======
-  features: ['core', 'org.units', 'device.copy', 'money.entities'],
->>>>>>> Stashed changes
   permissionsVersion: 1,
   configVersion: 1,
   billingAlert: null,
@@ -219,14 +208,10 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
   };
   device: { loading: string; loadFailed: string };
   billing: { page: { loading: string; loadFailed: string } };
-<<<<<<< Updated upstream
   money: {
     entities: { loading: string; loadFailed: string };
     currencies: { loading: string; loadFailed: string };
   };
-=======
-  money: { entities: { loading: string; loadFailed: string } };
->>>>>>> Stashed changes
 };
 
 type PageSpec = {
@@ -286,13 +271,8 @@ const PAGES: PageSpec[] = [
     pending: { role: 'status', className: 'text-muted-foreground' },
   },
   {
-<<<<<<< Updated upstream
     name: 'legal entities',
     path: '/settings/legal-entities',
-=======
-    name: 'company',
-    path: '/settings/company',
->>>>>>> Stashed changes
     call: 'money.entities.list',
     page: (host) => host.querySelector('[data-slot="entities-page"]'),
     hasData: (host) => host.textContent?.includes(COMPANY) === true,
@@ -300,7 +280,6 @@ const PAGES: PageSpec[] = [
     failed: en.money.entities.loadFailed,
     pending: { role: null, className: 'text-sm text-muted-foreground' },
   },
-<<<<<<< Updated upstream
   {
     name: 'currencies',
     path: '/settings/currencies',
@@ -311,8 +290,6 @@ const PAGES: PageSpec[] = [
     failed: en.money.currencies.loadFailed,
     pending: { role: null, className: 'text-sm text-muted-foreground' },
   },
-=======
->>>>>>> Stashed changes
 ];
 const CALLS = PAGES.map((p) => p.call);
 
@@ -468,18 +445,11 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   fake.emit = null;
   holdAll();
   setup();
-<<<<<<< Updated upstream
   // The legal-entities page's route asks for its data only once its chunk is in. The chunk is read here
   // ahead, so that a case never counts turns of the event loop against the time a module takes to
   // be transformed (`page-data-chunks.test.tsx` holds the chunk back and proves it is one).
   await import('../src/views/settings/legal-entities.tsx');
   await import('../src/views/settings/currencies.tsx');
-=======
-  // The company page's route asks for its data only once its chunk is in. The chunk is read here
-  // ahead, so that a case never counts turns of the event loop against the time a module takes to
-  // be transformed (`page-data-chunks.test.tsx` holds the chunk back and proves it is one).
-  await import('../src/views/settings/company.tsx');
->>>>>>> Stashed changes
 }
 
 beforeEach(async () => {
@@ -501,11 +471,7 @@ afterEach(async () => {
 /** The calls of the five pages and the chunk, made so far: `[call, count]` of those made. */
 const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
 
-<<<<<<< Updated upstream
 describe('the organisation, staff access, device, billing and legal-entities routes load their data first', () => {
-=======
-describe('the organisation, staff access, device, billing and company routes load their data first', () => {
->>>>>>> Stashed changes
   it("keeps the previous page visible until the next page's data has loaded", async () => {
     for (const spec of PAGES) {
       await restart();

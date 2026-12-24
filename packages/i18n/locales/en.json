@@ -3191,7 +3191,6 @@
     "currency": "Currency",
     "currencyOption": "{{code}} – {{name}}",
     "currencies": {
-<<<<<<< Updated upstream
       "menu": "Currencies",
       "title": "Currencies",
       "help": "The currencies of this workspace and their exchange rates.",
@@ -3216,11 +3215,6 @@
     },
     "entities": {
       "menu": "Company",
-=======
-      "menu": "Currencies"
-    },
-    "entities": {
->>>>>>> Stashed changes
       "title": "Company",
       "help": "The companies of this workspace.",
       "loading": "Loading companies…",
@@ -3295,7 +3289,6 @@
         "too_many": "You can have {{limit}} companies.",
         "general": "That did not work. Try again."
       }
-<<<<<<< Updated upstream
     },
     "pack": {
       "column": "Country rules",
@@ -3395,8 +3388,6 @@
       "refused": "These amounts could not be converted.",
       "notDrawn": "Not converted and not in the chart:",
       "group": "{{group}}: {{amounts}}"
-=======
->>>>>>> Stashed changes
     }
   },
   "datasources": {},

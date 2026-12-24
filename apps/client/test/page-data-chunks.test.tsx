@@ -1,8 +1,4 @@
-<<<<<<< Updated upstream
 // The settings pages that are chunks of their own (members, groups, domain, email, connections, legal entities)
-=======
-// The settings pages that are chunks of their own (members, groups, domain, email, connections, company)
->>>>>>> Stashed changes
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -331,15 +327,9 @@ const PAGES: PageSpec[] = [
     ],
   },
   {
-<<<<<<< Updated upstream
     name: 'legal entities',
     path: '/settings/legal-entities',
     module: '../src/views/settings/legal-entities.tsx',
-=======
-    name: 'company',
-    path: '/settings/company',
-    module: '../src/views/settings/company.tsx',
->>>>>>> Stashed changes
     calls: ['money.entities.list'],
     page: (host) => host.querySelector('[data-slot="entities-page"]'),
     hasData: (host) => host.querySelector(`[data-entity="${COMPANY}"]`) !== null,

@@ -23,11 +23,7 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
-<<<<<<< Updated upstream
 import { currenciesPage, entitiesPage } from './views/settings/data-in-pages';
-=======
-import { companyPage } from './views/settings/data-in-pages';
->>>>>>> Stashed changes
 import {
   DesignSettingsPage,
   DesignSettingsPending,
@@ -273,15 +269,11 @@ const connectionsRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
-<<<<<<< Updated upstream
 const entitiesRoute = createRoute({ getParentRoute: () => authRoute, ...entitiesPage.route });
 const currenciesRoute = createRoute({
   getParentRoute: () => authRoute,
   ...currenciesPage.route,
 });
-=======
-const companyRoute = createRoute({ getParentRoute: () => authRoute, ...companyPage.route });
->>>>>>> Stashed changes
 
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
@@ -351,12 +343,8 @@ export const router = createRouter({
       domainRoute,
       emailRoute,
       connectionsRoute,
-<<<<<<< Updated upstream
       entitiesRoute,
       currenciesRoute,
-=======
-      companyRoute,
->>>>>>> Stashed changes
       deviceRoute,
       billingRoute,
     ]),
