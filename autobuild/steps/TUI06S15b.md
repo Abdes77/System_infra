@@ -86,6 +86,8 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
 - First load (order 213): main 3dc414200 had 331.47 kB of 350.
 - **Reviewer (order 231)**: RUN the step's own tests and TRY TO BREAK them: at least one planted fault in the step's code that a test must catch, taken out again (`git diff` proves it). Follow every new or changed function, hook, procedure and setting to ALL its callers and readers. End the review report with two lists: "Ran" (commands and results) and "Read" (files). A review that ran nothing does not count.
 - After a merge of main, before any run (orders 250, 255): `git diff <merged head> origin/main --stat`, and in every file that was in conflict no line of main is lost without a reason; `fingerprint` in `packages/server/test/isolation/world.ts` is main's, whole. `pnpm kpi:k1` is read by its last line or run with `--gate`.
+- From S06b: the money journey takes 13.4 to 14.9 of its 16 s and has nothing to give to other files.
+- For the report, under `Open:`: a new amount that is **saved** before `money.context` has answered is still stored in USD, because the form does not know that the input waits (`packages/blocks/src/blocks/form/`, TUI09).
 
 ## Out of scope
 

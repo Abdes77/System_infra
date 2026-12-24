@@ -86,6 +86,7 @@ All of it in a file beside the page (`oauth-accounts.tsx` with `useOAuthReturn`,
 - Learned in S03's review: a dialog stays open while its call runs, so that a refusal is seen; it never stays on "Loading…" after a refusal; after each change the list is read again.
 - First load (order 213): every page and heavy part stays behind a lazy import. After the last change run `pnpm kpi:k6` once, put `autobuild/kpi.json` back, and write `First load: <kB> kB` in the report (main 3dc414200: 331.47 kB, limit 350).
 - **Reviewer (order 231)**: RUN the step's own tests and TRY TO BREAK them: at least one planted fault in the step's code that a test must catch, taken out again (`git diff` proves it). Follow every new or changed function, hook, procedure and setting to ALL its callers and readers. End the review report with two lists: "Ran" (commands and results) and "Read" (files). A review that ran nothing does not count.
+- Shared since S06b, not to be written again: `views/settings/parts/controls.ts` (`usePhone`, the classes of a native select and of a table's head) and the names of a country and a currency in `parts/countries.ts`.
 
 ## Out of scope
 

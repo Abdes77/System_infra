@@ -58,3 +58,8 @@ S05 built what its brief said: such an amount is stored in USD. That is a wrong 
 
 From S06a on every review runs the step's tests, plants a fault, follows the callers and lists what it ran and read. The six reviews before it were
 looked at: each had run the tests; none was done again. S15b names the checks after a merge of main.
+
+## After milestone 1 (S06b, "Plan changes needed")
+
+S15a: the default company is a USD one without a country, and the empty state cannot be reached on a seeded workspace. S15b: no seconds to take from the
+money journey; an amount saved before the context answers is reported for TUI09. The page steps name the helpers S06b made shared.

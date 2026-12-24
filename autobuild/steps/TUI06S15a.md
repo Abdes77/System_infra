@@ -79,6 +79,8 @@ Every new screen and state of the track scanned and seen (`autobuild/SPEC.md` se
 - Learned in S03's review: a dialog stays open while its call runs, so that a refusal is seen; it never stays on "Loading…" after a refusal; after each change the list is read again.
 - First load (order 213): every page and heavy part stays behind a lazy import. After the last change run `pnpm kpi:k6` once, put `autobuild/kpi.json` back, and write `First load: <kB> kB` in the report (main 3dc414200: 331.47 kB, limit 350).
 - **Reviewer (order 231)**: RUN the step's own tests and TRY TO BREAK them: at least one planted fault in the step's code that a test must catch, taken out again (`git diff` proves it). Follow every new or changed function, hook, procedure and setting to ALL its callers and readers. End the review report with two lists: "Ran" (commands and results) and "Read" (files). A review that ran nothing does not count.
+- From S06b: every workspace starts with a default company without a country, in USD (`packages/server/src/provision.ts`). A company of `ensureCompany` is therefore **not** the default and the base stays USD unless the test calls `money.entities.setDefault`; the page's empty state ("Add your company") cannot be reached on a seeded workspace, so do not try to scan it in the browser (the component tests hold it).
+- `e2e/money-settings.spec.ts` takes 13.4 to 14.9 of its 16 s: a state missing there costs seconds it does not have; put it into `e2e/a11y/data-in.spec.ts` instead.
 
 ## Out of scope
 
