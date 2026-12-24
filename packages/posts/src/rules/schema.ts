@@ -55,7 +55,8 @@ const choice = z.strictObject({
 const source = z
   .strictObject({
     what: z.string().min(1),
-    page: z.url({ protocol: /^https$/ }),
+    // The URL parser alone also takes `https:host` and a space inside; one around it zod cuts off.
+    page: z.url().regex(/^https:\/\/[^\s/]\S*$/, 'no full https address'),
     read: z.iso.date(),
     confirmed: bool,
     note: some(z.string().min(1)),
@@ -107,11 +108,16 @@ const rules = z.strictObject({
 type Bag = Readonly<Record<string, unknown>>;
 const isBag = (x: unknown): x is Bag => typeof x === 'object' && x !== null;
 
-/** The value at a path as `pictures.ratioFrom`; undefined where no own member leads there. */
+const isMember = Object.prototype.propertyIsEnumerable;
+
+/**
+ * The value at a path as `pictures.ratioFrom`; undefined where no member of the file leads there. The
+ * `length` of a list is an own member too, but none of the file: it is not enumerable.
+ */
 function at(input: unknown, path: string): unknown {
   let value = input;
   for (const key of path.split('.')) {
-    if (!isBag(value) || !Object.hasOwn(value, key)) return undefined;
+    if (!isBag(value) || !isMember.call(value, key)) return undefined;
     value = value[key];
   }
   return value;

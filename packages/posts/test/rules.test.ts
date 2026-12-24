@@ -525,6 +525,7 @@ describe('readRules', () => {
     'title',
     'sources.1',
     'pictures.formats.3',
+    'text.refused.length',
     '__proto__',
     'text.advised',
   ])('refuses a source for %s, which is no value of the file', (what) => {
@@ -560,6 +561,8 @@ describe('readRules', () => {
     ['sources.0.read', '23.12.2026'],
     ['sources.0.page', 'http://docs.x.com/x-api'],
     ['sources.0.page', 'docs.x.com'],
+    ['sources.0.page', 'https:docs.x.com'],
+    ['sources.0.page', 'https://docs.x.com/a b'],
     ['sources.0.note', ''],
     ['text.max', 0],
     ['text.max', 2.5],
