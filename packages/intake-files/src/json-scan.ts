@@ -11,6 +11,7 @@ const EXACT_DIGITS = 15;
 const QUOTE = 0x22;
 const COMMA = 0x2c;
 const MINUS = 0x2d;
+const ZERO = 0x30;
 const COLON = 0x3a;
 const OPEN_ARRAY = 0x5b;
 const BACKSLASH = 0x5c;
@@ -68,14 +69,18 @@ function keyOf(written: string): string | undefined {
   }
 }
 
-/** Behind the number that begins at `at`, and whether it is an integer of too many digits. */
+/**
+ * Behind the number that begins at `at`, and whether it is an integer of too many digits. One that
+ * begins with a zero is no JSON, which `JSON.parse` has to see.
+ */
 function numberEnd(text: string, at: number): { end: number; long: boolean } {
   const digits = text.charCodeAt(at) === MINUS ? at + 1 : at;
   let end = digits;
   while (isDigit(text.charCodeAt(end))) end++;
   const whole = end;
   while (isDigit(text.charCodeAt(end)) || isNumberSign(text.charCodeAt(end))) end++;
-  return { end, long: end === whole && whole - digits > EXACT_DIGITS };
+  const long = end === whole && whole - digits > EXACT_DIGITS && text.charCodeAt(digits) !== ZERO;
+  return { end, long };
 }
 
 /** What may come next: a value; a value, key or end just after an opening; a key; a comma or end. */
@@ -84,7 +89,8 @@ type Due = 'value' | 'first' | 'key' | 'next';
 /**
  * `invalid`: no JSON. `deep`: more than 1,000 levels, found before the rest is looked at. Else the
  * text may go to `JSON.parse`, which alone judges the escapes and the form of a number, and
- * `longIntegers` says whether a double would change an integer in it.
+ * `longIntegers` says where the integers begin that a double may change, in ascending order. They are
+ * no more than `maxCells` and the values directly under a top-level key.
  *
  * Throws a `ReadStop` for more than `maxRows` elements in the top array or in an array directly
  * under a key of the top object, and for more top-level keys than 50 times `maxTables`. The values
@@ -94,13 +100,13 @@ type Due = 'value' | 'first' | 'key' | 'next';
 export function scanJson(
   text: string,
   budget: Budget,
-): 'invalid' | 'deep' | { longIntegers: boolean } {
+): 'invalid' | 'deep' | { longIntegers: number[] } {
   const { limits } = budget;
   /** For each open level whether it is an object; level 0 is the document. */
   const isObject = new Uint8Array(MAX_DEPTH + 1);
   let depth = 0;
   let due: Due = 'value';
-  let longIntegers = false;
+  const longIntegers: number[] = [];
   let rows = 0;
   let keys = 0;
   /** The level whose elements are rows. */
@@ -162,7 +168,7 @@ export function scanJson(
       if (at < 0) return 'invalid';
     } else if (isDigit(c) || c === MINUS) {
       const { end, long } = numberEnd(text, at);
-      longIntegers ||= long;
+      if (long) longIntegers.push(at);
       at = end;
     } else {
       const word = ['true', 'false', 'null'].find((w) => text.startsWith(w, at));

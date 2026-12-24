@@ -31,17 +31,17 @@ describe('lines without a value', () => {
     readVcard(utf8(text), decoded(text), budget, new Notices());
 
   // 600 kB of zip gave 500 million such lines; vCard took 31 s and 3 GB for them, CSV 12 s.
-  it.each<[string, (text: string, budget: Budget) => unknown, string, number]>([
+  it.each<[string, (text: string, budget: Budget) => Promise<unknown>, string, number]>([
     ['CSV', csv, 'a\n1\n\n\r\n,\r"x\ny"\n', 6],
     ['vCard', vcard, 'BEGIN:VCARD\nFN:a\n b\n\n\r\nEND:VCARD\n\n', 7],
-  ])('are read up to 10,000,000 in all, of %s', (_what, reader, text, count) => {
+  ])('are read up to 10,000,000 in all, of %s', async (_what, reader, text, count) => {
     const budget = full();
-    reader(text, budget);
+    await reader(text, budget);
     expect(budget.left.lines).toBe(LINES - count);
     for (let taken = count; taken < LINES - count; taken++) budget.takeLine();
-    reader(text, budget);
+    await reader(text, budget);
     expect(budget.left.lines).toBe(0);
-    expect(() => reader(text, budget)).toThrow(
+    await expect(reader(text, budget)).rejects.toThrow(
       expect.objectContaining({ code: 'too_many_rows', detail: 'lines' }),
     );
   });
@@ -161,20 +161,22 @@ describe('the encoding of a text', () => {
     const names = asked.mock.calls.map(([name]) => name);
     asked.mockRestore();
     expect(table?.[1]?.slice(0, 9)).toEqual(['a', ...Array(7).fill(null), 'a']);
-    expect(names).toEqual(['utf8']);
+    expect(names).toEqual([]);
   });
 
   // 25 million phones that are empty once decoded, 1.4 MB of zip, took over 90 s.
-  it('is applied to 4,000,000 values', () => {
+  it('is applied to 4,000,000 values', async () => {
     const text = 'BEGIN:VCARD\nFN:\u00e9\nTEL;B:=\nTEL;B:=\nTEL:\nEND:VCARD\n';
     const budget = full();
     const decoded = { text, encoding: 'utf-8', guessed: false };
     const readOnce = () => readVcard(utf8(text), decoded, budget, new Notices());
-    readOnce();
+    await readOnce();
     expect(budget.left.decoded).toBe(3_999_997);
     while (budget.left.decoded > 3) budget.takeDecoded();
-    readOnce();
-    expect(readOnce).toThrow(expect.objectContaining({ code: 'too_many_cells', detail: 'values' }));
+    await readOnce();
+    await expect(readOnce()).rejects.toThrow(
+      expect.objectContaining({ code: 'too_many_cells', detail: 'values' }),
+    );
   });
 
   // 1,990 files of a zip that give no table took 32 ms for each guess, 13 to 16 s with 250 whole ones.

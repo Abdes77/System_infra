@@ -9,39 +9,54 @@
 // value the store returned (so a hidden field never reaches it); the import ignores the column. A
 // `multiReference` cell is the record ids joined by `;`, read back the same way and checked id by
 // id by the store. The value of a field with `autoNumber` is given by the store, never by the file.
+// A `legalEntity` cell is the legal entity's code in an export, because people read it; a file read
+// in may hold the code or the id (design part 14, 4.5).
 // `records.importStart` takes a file of up to `import.rows` rows for the job `records.import`
 // (design part 6, 2.11): the same checks as `importCsv`, then the import, its rows in chunks of 500
 // (each row with the command id its write will claim) and the job's event in one `commitChange`.
 // `importStatus` and `importCancel` answer only the importer. The pieces both imports and the job
-// share (parser, header, rows, the write of one row) are in `csv-import.ts`.
+// share (parser, header, rows, the write of one row) are in `csv-import.ts`; starting and
+// cancelling an import, also for server code that has rows instead of a file, is
+// `../imports/start.ts`.
 // Each export writes the audit action and event `records.exported` `{ typeId, rows, truncated }`
 // (design part 10, 2.27).
 // Computed fields (docs/design/part-07.md 2.21, 2.25): the export has a column for each stored one
 // (`save`, `job`) the caller sees, never for one computed on read, which has no stored value; the
 // import drops the column of every computed field the caller sees and names it in `notices`, as
 // the store would drop the value anyway.
-import { fairUseOf } from '@erp/config';
-import { commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+// The export reads on the tenant's reporting copy when one is configured and usable (design part
+// 32, 2.14): through a second record store built with exactly the request store's dependencies but
+// its `db`, so hidden fields and the read condition apply as on the database itself; its `asOf`
+// is the earliest `tx.asOf` of its transactions. It is recorded with the request's own handle, and
+// the import writes through the request's store.
+import { commitChange, ForbiddenError, getTenantDb, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import {
+  createRecordStore,
   type FieldDef,
+  FieldNotReadyError,
+  type ListQuery,
   type Money,
   NotFoundError,
+  QueryLimitError,
   type RecordRow,
+  type RecordStore,
   type RecordTypeDef,
 } from '@erp/records';
+import { entitiesIn } from '@erp/records/entities';
 import { plansOf } from '@erp/records/formula/server';
 import type { SchemaView } from '@erp/records/model';
+import { cancelImport, prepareImport, writeImport } from '../imports/start.ts';
 import { limitsMode, over } from '../limits/mode.ts';
 import { checkQuota } from '../limits/quota.ts';
-import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { type StoreDeps, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 import {
   type Column,
   columnsOf,
+  dryRowOf,
   fieldKeys,
-  IMPORT_CHUNK_ROWS,
   IMPORT_INLINE_MAX_ROWS,
   IMPORT_MAX_BYTES,
   IMPORT_MAX_ERRORS,
@@ -49,6 +64,7 @@ import {
   type ImportError,
   type ImportMode,
   type ImportNotice,
+  importEntities,
   isBlankRow,
   LIST_SEPARATOR,
   lockedFields,
@@ -60,6 +76,7 @@ import {
   REFERENCE_SEPARATOR,
   readHeader,
   readRow,
+  resolveEntities,
   rowErrors,
   rowsToCreate,
   UUID,
@@ -149,8 +166,31 @@ async function fileNames(
   return new Map(found.map((f) => [fileKey(f.record_id, f.field_id, f.id), f.name]));
 }
 
+type EntityCodes = ReadonlyMap<string, string>;
+
+/**
+ * The codes of the entities in the `legalEntity` values of `rows` (as the store returned them, so
+ * without hidden fields), by id, archived ones too: one read of the tenant's own legal entities.
+ */
+async function entityCodes(
+  db: TenantDb,
+  columns: readonly Column[],
+  rows: readonly RecordRow[],
+): Promise<EntityCodes> {
+  const fields = columns.filter((c) => c.field.type === 'legalEntity').map((c) => c.field.id);
+  const ids = rows.flatMap((row) =>
+    fields.flatMap((fieldId) => {
+      const value = row.values[fieldId];
+      return typeof value === 'string' ? [value] : [];
+    }),
+  );
+  if (ids.length === 0) return new Map();
+  const found = await db.read((tx) => entitiesIn(tx, ids));
+  return new Map([...found].map(([id, entity]) => [id, entity.code]));
+}
+
 /** The text of one cell of an export. Numbers and booleans are not text: no quote in front. */
-function cellOf(column: Column, row: RecordRow, names: FileNames): string {
+function cellOf(column: Column, row: RecordRow, names: FileNames, codes: EntityCodes): string {
   const value = row.values[column.field.id];
   if (value === undefined || value === null) return '';
   if (column.field.type === 'attachment') {
@@ -160,6 +200,10 @@ function cellOf(column: Column, row: RecordRow, names: FileNames): string {
       return name ? [name] : [];
     });
     return neutralise(listed.join(FILE_SEPARATOR));
+  }
+  // An id that names no legal entity of the tenant stays as it is.
+  if (column.field.type === 'legalEntity') {
+    return neutralise(codes.get(String(value)) ?? String(value));
   }
   if (column.field.type === 'money') {
     if (!isMoney(value)) return '';
@@ -175,49 +219,122 @@ function cellOf(column: Column, row: RecordRow, names: FileNames): string {
 
 // ---------- export ----------
 
+/**
+ * `db` (a reporting handle) as a handle that reads exactly as `db` does and remembers the
+ * earliest `tx.asOf` of the transactions it ran (a rerun included), before `fn` sees them.
+ */
+function trackingAsOf(db: TenantDb): { db: TenantDb; earliest: () => Date | null } {
+  let earliest: Date | null = null;
+  const tracked: TenantDb = {
+    ...db,
+    read: (fn) =>
+      db.read((tx) => {
+        if (tx.asOf && (earliest === null || tx.asOf.getTime() < earliest.getTime())) {
+          earliest = new Date(tx.asOf.getTime());
+        }
+        return fn(tx);
+      }),
+  };
+  return { db: tracked, earliest: () => earliest };
+}
+
+/** What one export read: the file, its rows and the type. */
+interface ExportRead {
+  csv: string;
+  rows: number;
+  truncated: boolean;
+  type: RecordTypeDef;
+}
+
+/** The file of an export, read page by page through `store` and `db` (one handle, one store). */
+async function readExport(
+  { schema, policy }: Pick<TenantContext, 'schema' | 'policy'>,
+  input: Pick<ListQuery, 'typeId' | 'filter' | 'sort'>,
+  store: RecordStore,
+  db: TenantDb,
+): Promise<ExportRead> {
+  // Only the records the caller may export (design part 12, 2.14): `read` and `export` both hold
+  // on each. The first page also refuses an unknown or unreadable type, and a type the caller may
+  // not export (`FORBIDDEN`).
+  let page = await store.list({
+    typeId: input.typeId,
+    action: 'export',
+    ...(input.filter ? { filter: input.filter } : {}),
+    ...(input.sort ? { sort: input.sort } : {}),
+    limit: PAGE,
+  });
+  const type = schema.types.find((t) => t.id === input.typeId);
+  if (!type) throw new NotFoundError();
+  const columns = columnsOf(
+    storedFields(schema, type, visibleFields(type, policyOf(policy, type.id))),
+  );
+  const lines = [csvLine(['id', ...columns.map((c) => c.header)])];
+  let count = 0;
+  let truncated = false;
+  for (;;) {
+    const names = await fileNames(db, type, columns, page.rows);
+    const codes = await entityCodes(db, columns, page.rows);
+    for (const row of page.rows) {
+      if (count >= EXPORT_MAX_ROWS) {
+        truncated = true;
+        break;
+      }
+      lines.push(csvLine([row.id, ...columns.map((c) => cellOf(c, row, names, codes))]));
+      count += 1;
+    }
+    if (truncated || page.nextCursor === null) break;
+    page = await store.list({
+      typeId: input.typeId,
+      action: 'export',
+      ...(input.filter ? { filter: input.filter } : {}),
+      ...(input.sort ? { sort: input.sort } : {}),
+      cursor: page.nextCursor,
+      limit: PAGE,
+    });
+  }
+  return { csv: `${lines.join('\r\n')}\r\n`, rows: count, truncated, type };
+}
+
+/**
+ * A refusal because something of the query is still being prepared: a stored computed field or the
+ * index of a field. The copy may say so for a while after the database itself is ready.
+ */
+const stillPreparing = (e: unknown): boolean =>
+  e instanceof FieldNotReadyError ||
+  (e instanceof QueryLimitError && e.code === 'FILTER_INDEX_FILLING');
+
 export const csvProcedures = {
   exportCsv: impl.records.exportCsv.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { store, schema, policy, db, actor } = tenantContext(context);
-      // The first page also refuses an unknown or unreadable type.
-      let page = await store.list({
-        typeId: input.typeId,
-        ...(input.filter ? { filter: input.filter } : {}),
-        ...(input.sort ? { sort: input.sort } : {}),
-        limit: PAGE,
-      });
-      const type = schema.types.find((t) => t.id === input.typeId);
-      if (!type) throw new NotFoundError();
-      const columns = columnsOf(
-        storedFields(schema, type, visibleFields(type, policyOf(policy, type.id))),
-      );
-      const lines = [csvLine(['id', ...columns.map((c) => c.header)])];
-      let count = 0;
-      let truncated = false;
-      for (;;) {
-        const names = await fileNames(db, type, columns, page.rows);
-        for (const row of page.rows) {
-          if (count >= EXPORT_MAX_ROWS) {
-            truncated = true;
-            break;
-          }
-          lines.push(csvLine([row.id, ...columns.map((c) => cellOf(c, row, names))]));
-          count += 1;
-        }
-        if (truncated || page.nextCursor === null) break;
-        page = await store.list({
-          typeId: input.typeId,
-          ...(input.filter ? { filter: input.filter } : {}),
-          ...(input.sort ? { sort: input.sort } : {}),
-          cursor: page.nextCursor,
-          limit: PAGE,
-        });
-      }
-      const csv = `${lines.join('\r\n')}\r\n`;
+      const ctx = tenantContext(context);
+      const { store, storeDeps, db, actor } = ctx;
+      // The request's own store on the database itself, whose data reaches up to now.
+      const fromDatabase = async (): Promise<ExportRead & { asOf: Date }> => {
+        const asOf = new Date();
+        return { ...(await readExport(ctx, input, store, db)), asOf };
+      };
+      const fromCopy = async (deps: StoreDeps): Promise<ExportRead & { asOf: Date }> => {
+        const startedAt = new Date();
+        const copy = trackingAsOf(getTenantDb(db.tenantId, undefined, { copy: 'reporting' }));
+        const copyStore = createRecordStore({ ...deps, db: copy.db });
+        const read = await readExport(ctx, input, copyStore, copy.db);
+        return { ...read, asOf: copy.earliest() ?? startedAt };
+      };
+      // A context without the deps (one not made by `withAccess`) has nothing to build a second
+      // store from: it reads as before the copy. When the copy says "still being prepared", the
+      // database itself decides: it gives the file, or the same refusal.
+      const read = storeDeps
+        ? await fromCopy(storeDeps).catch((e: unknown) => {
+            if (stillPreparing(e)) return fromDatabase();
+            throw e;
+          })
+        : await fromDatabase();
+      const { csv, rows, truncated, type, asOf } = read;
       // The export is recorded (design part 10, 2.27): identifiers and counts only, never record
       // data. A refused export (an unknown or unreadable type, a query over the limits) threw
       // above and records nothing. The procedure stays a read for the read-only billing stage.
-      const detail = { typeId: type.id, rows: count, truncated };
+      // Written with the request's own handle: a reporting handle never writes.
+      const detail = { typeId: type.id, rows, truncated };
       await commitChange(db, {
         actor,
         action: 'records.exported',
@@ -228,7 +345,7 @@ export const csvProcedures = {
         audit: () => detail,
         events: () => [{ topic: 'records.exported', payload: detail }],
       });
-      return { csv, rows: count, truncated };
+      return { csv, rows, truncated, asOf: asOf.toISOString() };
     }),
   ),
 
@@ -275,13 +392,21 @@ export const csvProcedures = {
       }
 
       const keyOf = fieldKeys(type);
-      const dry = input.dryRun ? { rule, locked: lockedFields(rule) } : undefined;
+      const locked = lockedFields(rule);
+      const entities = await importEntities(ctx.db, type, columns, locked, input.dryRun);
+      const dry = input.dryRun ? dryRowOf(ctx, type, rule, locked, entities) : undefined;
       let created = 0;
       let updated = 0;
       for (const [index, cells] of body.entries()) {
         const rowNumber = index + 2;
         if (isBlankRow(cells)) continue;
-        const parsed = readRow(columns, cells, keyOf);
+        const parsed = resolveEntities(
+          readRow(columns, cells, keyOf),
+          columns,
+          entities,
+          locked,
+          keyOf,
+        );
         if (parsed.errors.length > 0) {
           failed += 1;
           for (const e of parsed.errors) fail(rowNumber, e.field, e.message);
@@ -290,7 +415,7 @@ export const csvProcedures = {
         try {
           const done = await writeRow(store, type, input.mode, parsed, { dry });
           if (done === 'updated') updated += 1;
-          else created += 1;
+          else if (done === 'created') created += 1;
         } catch (error) {
           failed += 1;
           for (const e of rowErrors(error, keyOf)) fail(rowNumber, e.field, e.message);
@@ -305,25 +430,16 @@ export const csvProcedures = {
   importStart: impl.records.importStart.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const ctx = tenantContext(context);
-      const { type, rule, header, body } = openImport(ctx, input.typeId, input.mode, input.csv);
-      if (body.length > fairUseOf(ctx.limits).importRows) {
-        throw new ValidationError([{ path: 'csv', code: 'too_many_rows' }]);
-      }
-      const { columns, errors: refused } = readHeader(type, rule, header);
-      if (refused.length > 0) {
-        // At most the errors `importCsv` answers with: a header of millions of bad columns must
-        // not become an answer of millions of issues.
-        throw new ValidationError(
-          refused
-            .slice(0, IMPORT_MAX_ERRORS)
-            .map((e) => ({ path: `csv.header.${e.field ?? ''}`, code: e.message })),
-        );
-      }
-      await recordQuota(ctx, await rowsToCreate(ctx.store, type.id, input.mode, columns, body));
+      const { header, body } = openImport(ctx, input.typeId, input.mode, input.csv);
+      const prepared = await prepareImport(ctx, ctx.limits, {
+        typeId: input.typeId,
+        mode: input.mode,
+        header,
+        body,
+      });
+      await recordQuota(ctx, prepared.creates);
 
       const importId = newId();
-      // Each row with the command id its write claims, so the job writes it exactly once.
-      const lines = body.map((cells) => ({ commandId: newId(), cells }));
       await commitChange(ctx.db, {
         actor: ctx.actor,
         action: 'import.start',
@@ -331,37 +447,16 @@ export const csvProcedures = {
         authorize: async () => {},
         validate: async () => {},
         apply: async (tx) => {
-          await tx.query(
-            `insert into tenant.imports (tenant_id, id, type_id, mode, header, rows, created_by)
-             values ($1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7::uuid)`,
-            [
-              tx.tenantId,
-              importId,
-              type.id,
-              input.mode,
-              JSON.stringify(header),
-              body.length,
-              ctx.user.id,
-            ],
-          );
-          for (let seq = 0; seq * IMPORT_CHUNK_ROWS < lines.length; seq += 1) {
-            const first = seq * IMPORT_CHUNK_ROWS;
-            await tx.query(
-              `insert into tenant.import_chunks (tenant_id, import_id, seq, first_row, lines)
-               values ($1::uuid, $2::uuid, $3, $4, $5::jsonb)`,
-              [
-                tx.tenantId,
-                importId,
-                seq,
-                first,
-                JSON.stringify(lines.slice(first, first + IMPORT_CHUNK_ROWS)),
-              ],
-            );
-          }
+          await writeImport(tx, prepared, { importId, createdBy: ctx.user.id });
           return null;
         },
         // Ids and counts only: the cells are personal data.
-        audit: () => ({ importId, typeId: type.id, mode: input.mode, rows: body.length }),
+        audit: () => ({
+          importId,
+          typeId: prepared.typeId,
+          mode: prepared.mode,
+          rows: body.length,
+        }),
         events: () => [jobEvent(RECORDS_IMPORT_JOB, { importId })],
       });
       return { importId, rows: body.length };
@@ -404,20 +499,10 @@ export const csvProcedures = {
             [tx.tenantId, row.id, ctx.user.id],
           );
           if (!now) throw new NotFoundError();
-          if (!ACTIVE.has(now.status)) return now.status;
-          await tx.query(
-            `update tenant.imports set status = 'cancelled', finished_at = now()
-              where tenant_id = $1::uuid and id = $2::uuid`,
-            [tx.tenantId, row.id],
-          );
-          // The chunks hold the file's cells (personal data): gone with the import's end.
-          await tx.query(
-            'delete from tenant.import_chunks where tenant_id = $1::uuid and import_id = $2::uuid',
-            [tx.tenantId, row.id],
-          );
-          return 'cancelled';
+          // Locked and unfinished: a finished import keeps its status.
+          return (await cancelImport(tx, row.id)) ? 'cancelled' : now.status;
         },
-        audit: (done) => ({ importId: row.id, status: done }),
+        audit: (done) => ({ importId: row.id, typeId: row.type_id, status: done }),
         events: (done) => [
           { topic: 'records.import.cancel', payload: { importId: row.id, status: done } },
         ],
@@ -468,6 +553,7 @@ async function recordQuota(ctx: TenantContext, rows: number): Promise<void> {
 
 type ImportRow = {
   id: string;
+  type_id: string;
   status: ImportStatus;
   rows: number;
   next_row: number;
@@ -484,8 +570,8 @@ async function ownImport(ctx: TenantContext, importId: string): Promise<ImportRo
   if (!UUID.test(id)) throw new NotFoundError();
   const [row] = await ctx.db.read((tx) =>
     tx.query<ImportRow>(
-      `select id::text as id, status, rows, next_row, created, updated, failed, errors,
-              finished_at
+      `select id::text as id, type_id::text as type_id, status, rows, next_row, created,
+              updated, failed, errors, finished_at
          from tenant.imports
         where tenant_id = $1::uuid and id = $2::uuid and created_by = $3::uuid`,
       [tx.tenantId, id, ctx.user.id],

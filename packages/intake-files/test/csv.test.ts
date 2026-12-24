@@ -4,8 +4,10 @@ import { runInNewContext } from 'node:vm';
 import { parse } from 'csv-parse/sync';
 import { describe, expect, it } from 'vitest';
 import { cutText } from '../src/cells.ts';
-import { piecesOf, rowsOf } from '../src/csv.ts';
+import { piecesOf, readCsv, rowsOf } from '../src/csv.ts';
 import { type ReadLimits, readSource } from '../src/index.ts';
+import { Budget, effectiveLimits } from '../src/limits.ts';
+import { Notices } from '../src/notices.ts';
 import { describeCases } from './cases/describe.ts';
 import { lines, utf8 } from './make/bytes.ts';
 import { random } from './random.ts';
@@ -151,6 +153,21 @@ describe('the table', () => {
     expect(await read(text, { maxCells: 6 })).toMatchObject({ rows: { length: 3 } });
     expect(await read(text, { maxCells: 5 })).toBe('too_many_cells (maxCells)');
     expect(await read('a,,\n1,,\n2,,\n', { maxCells: 2 })).toMatchObject({ rows: { length: 2 } });
+  });
+
+  it('reads up to 10,000,000 fields behind the header in all files of a read together', async () => {
+    const readAfter = async (taken: number) => {
+      const budget = new Budget(effectiveLimits({ maxCells: 4 }));
+      budget.takeSurplusFields(taken);
+      // One and two; the empty field below the header is none.
+      for (const text of ['a,b\n1,2,x\n', 'a,b\n1,,"",y\n'])
+        await readCsv({ text, encoding: 'utf-8', guessed: false }, 't', budget, new Notices());
+      return budget.left.surplusFields;
+    };
+    expect(await readAfter(10_000_000 - 3)).toBe(0);
+    await expect(readAfter(10_000_000 - 2)).rejects.toThrow(
+      expect.objectContaining({ code: 'too_many_cells', detail: 'fields' }),
+    );
   });
 
   it('does not count empty rows', async () => {

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import iconv from 'iconv-lite';
 import { describe, expect, it } from 'vitest';
 import { type ReadLimits, type ReadResult, readSource } from '../src/index.ts';
 import { describeCases } from './cases/describe.ts';
@@ -104,6 +105,137 @@ describe('readSource of a vCard', () => {
     ]);
   });
 
+  // The bytes are those the codecs of Node and Python give, not of the package the reader uses.
+  it.each<[names: string, bytes: string, text: string]>([
+    ['UTF-8 utf8 csUTF8', 'c5bbc3b3c582c487', 'Żółć'],
+    ['UTF-16LE csUTF16LE UTF-16 csUTF16', '7b01f30042010701', 'Żółć'],
+    ['UTF-16BE csUTF16BE', '017b00f301420107', 'Żółć'],
+    ['US-ASCII ASCII csASCII ANSI_X3.4-1968 ISO646-US us cp367 IBM367', '416461', 'Ada'],
+    [
+      'ISO-8859-1 ISO_8859-1:1987 latin1 l1 csISOLatin1 iso-ir-100 cp819 IBM819 cp28591',
+      '636166e9',
+      'café',
+    ],
+    ['windows-1252 WIN1252 cp1252', '636166e9209620352080', 'café – 5 €'],
+    ['ISO-8859-2 ISO_8859-2:1987 latin2 l2 csISOLatin2 iso-ir-101 cp28592', 'aff3b3e6', 'Żółć'],
+    ['ISO-8859-3 latin3 l3 csISOLatin3 iso-ir-109 cp28593', 'a161f56172', 'Ħaġar'],
+    [
+      'ISO-8859-4 latin4 l4 csISOLatin4 iso-ir-110 cp28594',
+      'ab6972747320d3ba6e69f1b9',
+      'Ģirts Ķēniņš',
+    ],
+    ['ISO-8859-5 cyrillic csISOLatinCyrillic iso-ir-144 cp28595', 'bfe0d8d2d5e2', 'Привет'],
+    ['ISO-8859-6 arabic csISOLatinArabic iso-ir-127 ECMA-114 ASMO-708 cp28596', 'd3e4c7e5', 'سلام'],
+    [
+      'ISO-8859-7 greek greek8 csISOLatinGreek iso-ir-126 ECMA-118 ELOT_928 cp28597',
+      'c1e8deede1',
+      'Αθήνα',
+    ],
+    [
+      'ISO-8859-8 ISO-8859-8-I ISO-8859-8-E hebrew csISOLatinHebrew iso-ir-138 cp28598',
+      'f9ece5ed',
+      'שלום',
+    ],
+    ['ISO-8859-9 latin5 l5 csISOLatin5 iso-ir-148 cp28599', 'ddfee769', 'İşçi'],
+    ['ISO-8859-10 latin6 l6 csISOLatin6 iso-ir-157 cp28600', 'def372f0757220af', 'Þórður Ŋ'],
+    ['ISO-8859-11 cp28601', 'cac7d1cab4d5', 'สวัสดี'],
+    ['ISO-8859-13 latin7 l7 iso-ir-179 cp28603', 'c0fe756f6c6173', 'Ąžuolas'],
+    ['ISO-8859-14 latin8 l8 iso-ir-199 cp28604', 'd0796e20a8', 'Ŵyn Ẁ'],
+    ['ISO-8859-15 Latin-9 l9 iso-ir-203 cp28605', 'bc75767265203520a4', 'Œuvre 5 €'],
+    ['ISO-8859-16 latin10 l10 iso-ir-226 cp28606', 'aa7469696efee3', 'Știință'],
+    ['windows-1250 win1250 cp1250', 'aff3b3e62096208a', 'Żółć – Š'],
+    ['windows-1251 win1251 cp1251', 'cff0e8e2e5f2', 'Привет'],
+    ['windows-1253 win1253 cp1253', 'c1e8deede1209620a2', 'Αθήνα – Ά'],
+    ['windows-1254 win1254 cp1254', 'ddfee7692080', 'İşçi €'],
+    ['windows-1255 win1255 cp1255', 'f9ece5ed20a4', 'שלום ₪'],
+    ['windows-1256 win1256 cp1256', 'd3e1c7e32081', 'سلام پ'],
+    ['windows-1257 win1257 cp1257', 'c0fe756f6c6173', 'Ąžuolas'],
+    ['windows-1258 win1258 cp1258', 'd0f46e6720fe', 'Đông ₫'],
+    [
+      'Shift_JIS sjis x-sjis csShiftJIS MS_Kanji Windows-31J ms932 cp932 windows-932',
+      '8e5293632091be9859',
+      '山田 太郎',
+    ],
+    ['EUC-JP x-euc-jp csEUCPkdFmtJapanese', 'bbb3c5c420c2c0cfba', '山田 太郎'],
+    [
+      'GB2312 csGB2312 EUC-CN GB_2312-80 iso-ir-58 chinese GBK x-gbk cp936 ms936 windows-936 GB18030',
+      'cdf5d0a1c3f7',
+      '王小明',
+    ],
+    ['Big5 csBig5 cn-big5 x-x-big5 Big5-HKSCS cp950 ms950 windows-950', 'a4fda470a9fa', '王小明'],
+    [
+      'EUC-KR csEUCKR KS_C_5601-1987 KSC_5601 csKSC56011987 iso-ir-149 korean cp949 ms949 windows-949',
+      'b1e8c3b6bcf6',
+      '김철수',
+    ],
+    ['KOI8-R csKOI8R', 'f0d2c9d7c5d42c20b3d6', 'Привет, Ёж'],
+    ['KOI8-U', 'b7d6c1cb', 'Їжак'],
+    ['macintosh mac csMacintosh', '6361668e20d020ae72bf', 'café – Ærø'],
+    ['mac-cyrillic', '8ff0e8e2e5f2', 'Привет'],
+    ['IBM437 cp437 437 cspc8codepage437', '4d816c6c6572206361668220ab', 'Müller café ½'],
+    ['IBM850 cp850 850 cspc850multilingual', '92729b209a62756e67', 'Ærø Übung'],
+    ['IBM852 cp852 852 csPCp852', 'bda288862044766ffda06b', 'Żółć Dvořák'],
+    ['IBM857 cp857', '989f8769', 'İşçi'],
+    ['IBM862 cp862', '998c858d', 'שלום'],
+    ['IBM866 cp866 866 csIBM866', '8fe0a8a2a5e2', 'Привет'],
+    ['windows-874 TIS-620', 'cac7d1cab4d5', 'สวัสดี'],
+    ['hp-roman8 r8', 'db62756e67', 'Übung'],
+  ])('reads a property in %s', async (names, bytes, text) => {
+    const value = bytes.toUpperCase().replace(/../g, '=$&');
+    const list = names.split(' ');
+    const cards = list.map((name) =>
+      card(`FN;CHARSET="${name}";ENCODING=QUOTED-PRINTABLE:${value}`, `UID:${name}`),
+    );
+    const result = await read(utf8(cards.join('')));
+    expect(cardsOf(result)).toEqual(list.map((uid) => ({ full_name: text, uid })));
+    // None of them was guessed.
+    expect(noticesOf(result)).toEqual([]);
+  });
+
+  it('reads every charset of a byte a character that keeps ASCII, and by every name it has', async () => {
+    const ascii = Buffer.from(Array.from({ length: 128 }, (_, i) => i));
+    const beyond = Buffer.from(Array.from({ length: 96 }, (_, i) => i + 160));
+    // The table of the package, there once it was asked for anything.
+    iconv.encodingExists('utf-8');
+    const table = iconv.encodings as unknown as Record<string, string | { type?: string }>;
+    const isByteWide = (name: string): boolean => {
+      const codec = table[name];
+      return typeof codec === 'string' ? isByteWide(codec) : codec?.type === '_sbcs';
+    };
+    const names = Object.keys(table).filter(
+      (name) => isByteWide(name) && iconv.decode(ascii, name) === ascii.toString('latin1'),
+    );
+    expect(names.length).toBeGreaterThan(200);
+
+    const value = beyond.toString('hex').toUpperCase().replace(/../g, '=$&');
+    const cards = names.map((name) =>
+      card(`FN;CHARSET=${name};ENCODING=QUOTED-PRINTABLE:${value}`, `UID:${name}`),
+    );
+    const result = await read(utf8(cards.join('')));
+    const isAscii = (name: string) => iconv.decode(beyond, name) === '\uFFFD'.repeat(96);
+    expect(cardsOf(result)).toEqual(
+      names.map((uid) => ({
+        full_name: iconv.decode(beyond, isAscii(uid) ? 'windows-1252' : uid),
+        uid,
+      })),
+    );
+    expect(noticesOf(result)).toEqual([]);
+  });
+
+  // `UTF-7` gave `<é`, which no look at the bytes of the file would have found.
+  it.each([
+    ...['UTF-7', 'utf7-imap', 'unicode-1-1-utf-7', 'hex', 'base64', 'binary', 'ucs2', 'UTF-32'],
+    ...['CESU-8', 'cp864', 'VISCII', 'ISO646-JP', 'ISO-8859-12', 'windows-1259', '_internal', 'zz'],
+  ])('takes %s for no charset, and guesses', async (name) => {
+    const result = await read(
+      utf8(card(`FN;CHARSET=${name};ENCODING=QUOTED-PRINTABLE:+ADw-ab=E9`)),
+    );
+    expect(cardsOf(result)).toEqual([{ full_name: '+ADw-abé' }]);
+    expect(noticesOf(result)).toEqual([
+      { table: 'cards', code: 'encoding_guessed', detail: 'windows-1252' },
+    ]);
+  });
+
   it('guesses once for quoted-printable without a charset, also a short value', async () => {
     const result = await read(
       utf8(card('FN:A', 'ADR;ENCODING=QUOTED-PRINTABLE:;;Stra=DFe 1;K=F6ln')),
@@ -112,6 +244,12 @@ describe('readSource of a vCard', () => {
     expect(noticesOf(result)).toEqual([
       { table: 'cards', code: 'encoding_guessed', detail: 'windows-1252' },
     ]);
+  });
+
+  it('may be as large as maxBytes, also when a value has to be guessed', async () => {
+    const bytes = utf8(card('FN;ENCODING=QUOTED-PRINTABLE:Zo=EB'));
+    const result = await read(bytes, { maxBytes: bytes.length });
+    expect(cardsOf(result)).toEqual([{ full_name: 'Zoë' }]);
   });
 
   it('reads UTF-8 in quoted-printable without a charset without a notice', async () => {
@@ -131,6 +269,22 @@ describe('readSource of a vCard', () => {
         'TEL:2',
       ),
     ).toEqual({ full_name: 'A', note: 'Zoë', phone_1: '2' });
+  });
+
+  // Old files of Apple write `\:`. A backslash that is written `\\` stays before a colon.
+  it.each([
+    [String.raw`http\://www.acme.example`, 'http://www.acme.example'],
+    [String.raw`a\\:b`, String.raw`a\:b`],
+    [String.raw`a\\\:b`, String.raw`a\:b`],
+    [String.raw`\\\;\,\n\N\\n`, '\\;,\n\n\\n'],
+    [String.raw`\a\"\.\/`, String.raw`\a\"\.\/`],
+  ])('reads %s without the backslash of an escape', async (value, text) => {
+    expect(await cardOf(`URL:${value}`, `N:${value};${value}`, `TEL:${value}`)).toMatchObject({
+      url: text,
+      last_name: text,
+      first_name: text,
+      phone_1: text,
+    });
   });
 
   it('ends the head at the colon outside quotes, or else at the first one', async () => {

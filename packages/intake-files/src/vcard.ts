@@ -9,6 +9,8 @@ import iconv from 'iconv-lite';
 import { cutText, ownText } from './cells.ts';
 import { type Budget, ReadStop } from './limits.ts';
 import type { Notices } from './notices.ts';
+import { Pieces } from './pieces.ts';
+import { giveWay, Stretch } from './stretch.ts';
 import type { Cell, SourceTable } from './table.ts';
 import { type Decoded, decodeText } from './text.ts';
 
@@ -72,6 +74,90 @@ const MOST_PARAMETERS = 100_000;
 /** What a charset that is not known is taken as, and ISO-8859-1 too. */
 const ANSI = 'windows-1252';
 
+/**
+ * The charsets a property may name, each as `iconv-lite` knows it, with the names it has there as
+ * `knownCharset` spells them: Unicode, every one of a byte a character that keeps ASCII as it is, such as
+ * the code pages of DOS and the Macintosh in old address books, and those of eastern Asia. Of its 418
+ * names some are no charset: `UTF-7` and `hex` would hide a text from whoever looks at the bytes of the
+ * file before it is read.
+ */
+const CHARSETS = new Map<string, string>(
+  [
+    ['utf8', 'utf8 csutf8'],
+    ['utf16', 'utf16 csutf16'],
+    ['utf16le', 'utf16le csutf16le'],
+    ['utf16be', 'utf16be csutf16be'],
+    // Read as Windows reads them, which differs in 32 control characters only.
+    [ANSI, 'usascii ascii csascii ansix34 ansix341968 ansix341986 iso646us iso646irv isoir6 us'],
+    [ANSI, 'ascii8bit cp367 ibm367 1252 windows1252 win1252 cp1252 msansi'],
+    [ANSI, 'iso88591 latin1 l1 csisolatin1 isoir100 cp819 ibm819 cp28591 28591'],
+    ['iso88592', 'iso88592 latin2 l2 csisolatin2 isoir101 cp28592 28592'],
+    ['iso88593', 'iso88593 latin3 l3 csisolatin3 isoir109 cp28593 28593'],
+    ['iso88594', 'iso88594 latin4 l4 csisolatin4 isoir110 cp28594 28594'],
+    ['iso88595', 'iso88595 cyrillic csisolatincyrillic isoir144 cp28595 28595'],
+    ['iso88596', 'iso88596 arabic arabic8 csisolatinarabic isoir127 ecma114 asmo708 cp28596 28596'],
+    ['iso88597', 'iso88597 greek greek8 csisolatingreek isoir126 ecma118 elot928 cp28597 28597'],
+    ['iso88598', 'iso88598 iso88598i iso88598e hebrew hebrew8 csisolatinhebrew isoir138'],
+    ['iso88598', 'cp28598 28598'],
+    ['iso88599', 'iso88599 latin5 l5 turkish turkish8 csisolatin5 isoir148 cp28599 28599'],
+    ['iso885910', 'iso885910 latin6 l6 csisolatin6 isoir157 cp28600 28600'],
+    ['iso885911', 'iso885911 thai thai8 cp28601 28601'],
+    // There is no part 12.
+    ['iso885913', 'iso885913 latin7 l7 isoir179 cp28603 28603'],
+    ['iso885914', 'iso885914 latin8 l8 celtic celtic8 isoceltic isoir199 cp28604 28604'],
+    ['iso885915', 'iso885915 latin9 l9 isoir203 cp28605 28605'],
+    ['iso885916', 'iso885916 latin10 l10 isoir226 cp28606 28606'],
+    ...[874, 1250, 1251, 1253, 1254, 1255, 1256, 1257, 1258].map((n) => [
+      `windows${n}`,
+      `${n} windows${n} win${n} cp${n}`,
+    ]),
+    ['windows1250', 'msee'],
+    ['windows1251', 'mscyrl'],
+    ['windows1253', 'msgreek'],
+    ['windows1254', 'msturk'],
+    ['windows1255', 'mshebr'],
+    ['windows1256', 'msarab'],
+    ['windows1257', 'winbaltrim'],
+    // Not 864, which has another sign for `%`.
+    ...[437, 720, 737, 775, 808, 850, 852, 855, 856, 857, 858, 860, 861, 862, 863, 865, 866, 869]
+      .concat(922, 1046, 1124, 1125, 1129, 1133, 1161, 1162, 1163)
+      .map((n) => [`cp${n}`, `${n} cp${n} ibm${n} csibm${n}`]),
+    ['cp437', 'cspc8codepage437'],
+    ['cp775', 'cspc775baltic'],
+    ['cp850', 'cspc850multilingual'],
+    ['cp852', 'cspcp852'],
+    ['cp862', 'cspc862latinhebrew'],
+    ['cp869', 'cpgr'],
+    ['mik', 'mik'],
+    ['koi8r', 'koi8r cskoi8r cp20866 ibm878 20866'],
+    ['koi8u', 'koi8u cp21866 ibm1168 21866'],
+    ['koi8ru', 'koi8ru'],
+    ['koi8t', 'koi8t'],
+    ['macintosh', 'macintosh mac csmacintosh'],
+    ['macroman', 'macroman 10000'],
+    ['macgreek', 'macgreek 10006'],
+    ['maccyrillic', 'maccyrillic 10007'],
+    ['maccenteuro', 'maccenteuro 10029'],
+    ['maciceland', 'maciceland 10079'],
+    ['macturkish', 'macturkish 10081'],
+    ...['maccroatian', 'macromania', 'macthai', 'macukraine'].map((name) => [name, name]),
+    ['tis620', 'tis620 tis6200 tis62025291 tis62025330 isoir166'],
+    ['rk1048', 'rk1048 strk10482002'],
+    ['hproman8', 'hproman8 cshproman8 roman8 xroman8 r8 ibm1051'],
+    ...['armscii8', 'georgianacademy', 'georgianps', 'pt154'].map((name) => [name, name]),
+    ['shiftjis', 'shiftjis sjis xsjis csshiftjis mskanji windows31j ms31j ms932 cp932 windows932'],
+    ['eucjp', 'eucjp xeucjp cseucpkdfmtjapanese'],
+    ['gbk', 'gbk xgbk'],
+    ['cp936', 'cp936 ms936 windows936 gb2312 csgb2312 euccn gb231280 gb23121980 csiso58gb231280'],
+    ['cp936', 'isoir58 chinese'],
+    ['gb18030', 'gb18030'],
+    ['big5', 'big5 csbig5 cnbig5 xxbig5 big5hkscs'],
+    ['cp950', 'cp950 ms950 windows950'],
+    ['euckr', 'euckr cseuckr ksc56011987 ksc56011989 ksc5601 csksc56011987 isoir149 korean'],
+    ['euckr', 'cp949 ms949 windows949'],
+  ].flatMap(([codec = '', names = '']) => names.split(' ').map((name) => [name, codec] as const)),
+);
+
 const SPACE = 0x20;
 const TAB = 0x09;
 const QUOTE = 0x22;
@@ -97,7 +183,8 @@ function* segments(text: string, separator: string): Generator<string> {
 }
 
 /**
- * `\n`, `\,`, `\;` and `\\` in one pass, so that `\\n` is a backslash and an n. Of a value that gives
+ * `\n`, `\,`, `\;`, `\\` and the `\:` of old Apple files (`http\://`) in one pass, so that `\\n` is a
+ * backslash and an n. Of a value that gives
  * more than `most` characters only so much is read that it still does, and is cut: 25 million
  * escapes in one value took 2.8 GB.
  */
@@ -106,7 +193,7 @@ const unescaped = (value: string, most: number): string =>
     ? value
         // Each character given is at most two that are read.
         .slice(0, 2 * (most + 2))
-        .replace(/\\([\\;,nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c))
+        .replace(/\\([\\;:,nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c))
     : value;
 
 /** The parts of a structured value, split before they are unescaped. */
@@ -148,15 +235,12 @@ function unquoted(text: string): Buffer {
   return out.subarray(0, n);
 }
 
-/** The name `iconv-lite` knows a charset by, or `null`. */
+/** The name `iconv-lite` knows a charset by, or `null` for one that is not read. */
 function knownCharset(charset: string): string | null {
   if (charset.length > 40) return null;
-  // As `iconv-lite` itself reads a name.
+  // `ISO_8859-1:1987` is a name of ISO-8859-1.
   const plain = charset.toLowerCase().replace(/:\d{4}$|[^0-9a-z]/g, '');
-  if (['iso88591', 'latin1', 'usascii', 'ascii'].includes(plain)) return ANSI;
-  // Looked up here, since `encodingExists` of a name that is none makes an error of some 10 us. The
-  // table is there once a codec was asked for (`Charsets`).
-  return Object.hasOwn(iconv.encodings ?? {}, plain) ? plain : null;
+  return CHARSETS.get(plain) ?? null;
 }
 
 /** What a property says before its colon. */
@@ -218,33 +302,6 @@ function softBreakAt(line: string): number {
   let end = line.length;
   while (end > 0 && (line.charCodeAt(end - 1) === SPACE || line.charCodeAt(end - 1) === TAB)) end--;
   return line.charCodeAt(end - 1) === EQUALS ? end - 1 : -1;
-}
-
-/** So many pieces are held before they are joined: a value folded 10 million times is one string. */
-const CHUNK = 4_096;
-
-/** A text that comes in pieces. Most come in one, and a file may have millions, so it is light. */
-class Pieces {
-  #first: string | undefined;
-  #chunks: string[] | undefined;
-  #last: string[] | undefined;
-
-  push(piece: string): void {
-    if (this.#first === undefined) {
-      this.#first = piece;
-      return;
-    }
-    this.#last ??= [];
-    if (this.#last.push(piece) < CHUNK) return;
-    this.#chunks ??= [];
-    this.#chunks.push(this.#last.join(''));
-    this.#last = [];
-  }
-
-  text(): string {
-    const first = this.#first ?? '';
-    return this.#last ? first + (this.#chunks?.join('') ?? '') + this.#last.join('') : first;
-  }
 }
 
 /**
@@ -321,7 +378,6 @@ class Charsets {
 
   constructor(bytes: Uint8Array, { text, encoding }: Decoded, budget: Budget) {
     this.#budget = budget;
-    iconv.encodingExists('utf8');
     this.#isUnicode = encoding.startsWith('utf-16');
     this.#encoding = this.#isUnicode ? 'utf-8' : encoding;
     // Only text of ASCII alone has a character for each byte in UTF-8; it need not be held twice.
@@ -351,7 +407,8 @@ class Charsets {
   /** Once for a file, with what stands around the first such value: a short one alone says little. */
   #guess(at: number): string {
     if (!this.guessed) {
-      const found = decodeText(unquoted(this.view.slice(at, at + SAMPLE)), this.#budget)?.encoding;
+      const around = unquoted(this.view.slice(at, at + SAMPLE));
+      const found = decodeText(around, this.#budget, true)?.encoding;
       this.guessed = !found || found.startsWith('utf') ? ANSI : found;
     }
     return this.guessed;
@@ -449,13 +506,13 @@ function* linesOf(text: string, start: number): Generator<[line: string, at: num
  * The table of a vCard file, `cards`, or `path` for an entry of a zip. Throws a `ReadStop`: `corrupt` when not one card is whole, or
  * a broken limit, at the card that passes it.
  */
-export function readVcard(
+export async function readVcard(
   bytes: Uint8Array,
   decoded: Decoded,
   budget: Budget,
   notices: Notices,
   path?: string,
-): SourceTable {
+): Promise<SourceTable> {
   const { maxCellChars } = budget.limits;
   budget.takeTable();
   budget.takeColumns(COLUMNS.length);
@@ -489,6 +546,7 @@ export function readVcard(
     whole++;
     // Counted though it may be empty: each card costs as much to read.
     budget.takeRow();
+    budget.takeTextRow();
     const { values } = done;
     const names = [values.get('first_name'), values.get('last_name')];
     done.set('full_name', names.filter(Boolean).join(' '));
@@ -507,7 +565,9 @@ export function readVcard(
 
   // White space may stand before the first card, also on its line (B4).
   const start = Math.max(charsets.view.search(/BEGIN:VCARD/i), 0);
+  const stretch = new Stretch();
   for (const [physical, at] of linesOf(charsets.view, start)) {
+    if (stretch.endsAt(at)) await giveWay();
     const text = physical.startsWith(MARK) ? physical.slice(MARK.length) : physical;
     budget.takeLine();
     const boundary = BOUNDARY_LETTERS.has(text.charAt(0))

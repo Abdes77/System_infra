@@ -30,6 +30,7 @@ describe('TENANT_TABLES matches the catalog', () => {
       'intake_rows',
       'intake_keys',
       'intake_source_info',
+      'record_type_move_dirty',
     ]);
   });
 });
@@ -104,24 +105,36 @@ describe('the kinds of design part 38, 2.4', () => {
   // TIMPS1S02 adds the nine intake tables: five `restore` (projects, runs, uploaded files, links and
   // the ledger of what an import wrote) and four `transient` (staged tables, rows, keys and what a
   // connected source says about itself), working rows that can be read again from their source.
+  // T12FS01 adds the network allow-list `network_policy` as `keep` (same reason as `signin_policy`).
+  // T13D's two conversation tables are keep too (T13DS01).
+  // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
+  // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+  // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
+  // guard, one transient.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 38 keep in all (T06A, T11A, T19A, T20A, T05)', () => {
+  it('keeps the change log and the feed epoch, 43 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(38);
+    expect(of('keep')).toHaveLength(43);
   });
 
-  it('has 58 restore, 36 keep, two counters, six transient and one guard', () => {
-    expect(of('restore')).toHaveLength(58);
+  it('has 60 restore, 41 keep, two counters, seven transient and three guard', () => {
+    expect(of('restore')).toHaveLength(60);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(36);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(41);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
+    expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
+    expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
+    expect(TENANT_TABLES.ai_messages?.restore).toBe('keep');
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_widget_sessions?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_wa_templates?.restore).toBe('keep');
     expect(TENANT_TABLES.imports?.restore).toBe('restore');
     expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
+    expect(TENANT_TABLES.import_schedules?.restore).toBe('restore');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
@@ -132,6 +145,7 @@ describe('the kinds of design part 38, 2.4', () => {
       'intake_rows',
       'intake_keys',
       'intake_source_info',
+      'record_type_move_dirty',
     ]);
     // The projects, runs, files, links and ledger of an import go back with the records it wrote.
     expect(
@@ -139,7 +153,8 @@ describe('the kinds of design part 38, 2.4', () => {
         (t) => TENANT_TABLES[t]?.restore,
       ),
     ).toEqual(['restore', 'restore', 'restore', 'restore', 'restore']);
-    expect(of('guard')).toEqual(['storage_state']);
+    // TS10A: where a type's records live is guarded like the record layout (design part-33 3.2).
+    expect(of('guard')).toEqual(['storage_state', 'record_type_placements', 'record_type_columns']);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(
       ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'audit_log_v2', 'outbox_v2'].map(

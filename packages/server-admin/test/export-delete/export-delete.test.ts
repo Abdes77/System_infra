@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import type { DbTarget } from '@erp/db';
+import { type DbTarget, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -61,6 +61,8 @@ const STAGE = ['restore_stage'];
  * the connected source, so the archive leaves it out (docs/design/part-40-core.md section 3).
  */
 const STAGING = ['intake_objects', 'intake_rows', 'intake_keys', 'intake_source_info'];
+/** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
+const MOVE_NOTES = ['record_type_move_dirty'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -274,7 +276,7 @@ async function exportBytes(tenantId: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   sink.on('data', (chunk: Buffer) => chunks.push(chunk));
   const ended = new Promise((resolve) => sink.on('end', resolve));
-  await exportTenant(tenantId, sink);
+  await exportTenant(tenantId, sink, getTenantDb(tenantId, 'admin'));
   await ended;
   return Buffer.concat(chunks);
 }
@@ -388,7 +390,7 @@ describe('tenant export and deletion', () => {
     };
     expect(manifest.tenantId).toBe(tenantId);
     const all = await tenantCounts(tenantId);
-    const left = [...DERIVED, ...STAGE, ...STAGING, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...STAGING, ...MOVE_NOTES, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {

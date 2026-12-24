@@ -8,11 +8,13 @@ import { assertSafeDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp
 import { assertDispatchConfigured } from '@erp/db/queue';
 import { startWorker, stopOnSignal } from '@erp/jobs';
 import { registerServerJobs } from '@erp/server';
+import { assertTaxProviderConfig } from '@erp/server/adapters';
 
 setTransactionLimitMs(30000); // a worker's transaction limit (design part-02 2.10)
 try {
   await assertSafeDbRole('client');
   assertDispatchConfigured();
+  assertTaxProviderConfig();
 } catch (error) {
   const reason =
     error instanceof UnsafeDbRoleError

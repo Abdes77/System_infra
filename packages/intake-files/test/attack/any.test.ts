@@ -10,7 +10,7 @@ import { readZip } from '../../src/zip.ts';
 import { groupNames, groupOf } from '../cases/index.ts';
 import { shapeFault } from '../damage/shape.ts';
 import { archive, repeatedly, zipped } from '../make/archive.ts';
-import { utf8 } from '../make/bytes.ts';
+import { utf8, utf16 } from '../make/bytes.ts';
 import { parts, rows, t, text, texts } from '../make/workbook.ts';
 
 /** Names a plain object, a promise or `JSON.stringify` would take for something else. */
@@ -204,8 +204,8 @@ describe('an archive in a zip', () => {
 });
 
 describe('text files in a zip', () => {
-  // 0.6 MB of zip with one CSV cell of 500 MB took 9.6 s and raised the peak by 3.8 GB; held once as
-  // bytes and once as text it is 200 MB at most.
+  // 0.6 MB of zip with one CSV cell of 500 MB took 9.6 s and raised the peak by 3.8 GB; and 200 MB of
+  // short quoted fields or of vCard in 0.7 MB took 14 to 19 s. Now no more than the largest plain file.
   const zipOf = (megabytes: number, head = 'a\n') =>
     archive([
       { name: 'a.csv', data: utf8('a\n1\n') },
@@ -216,7 +216,7 @@ describe('text files in a zip', () => {
     return result.ok ? result.notices.map(({ code }) => code).join() : `${result.detail}`;
   };
 
-  it('are read up to 200,000,000 bytes in all', async () => {
+  it('are read up to 52,428,800 bytes in all', async () => {
     const zip = zipOf(1);
     const readAfter = async (taken: number) => {
       const budget = new Budget(effectiveLimits());
@@ -225,15 +225,51 @@ describe('text files in a zip', () => {
       return budget.left.text;
     };
     const size = 4 + 2 + 1_000_000;
-    expect(await readAfter(200_000_000 - size)).toBe(0);
-    await expect(readAfter(200_000_000 - size + 1)).rejects.toMatchObject({
+    expect(await readAfter(52_428_800 - size)).toBe(0);
+    await expect(readAfter(52_428_800 - size + 1)).rejects.toMatchObject({
       code: 'unpacked_too_large',
       detail: 'text',
     });
   });
 
+  it('are read up to a lower maxBytes too, whatever the zip itself has', async () => {
+    const zip = zipOf(1);
+    const size = 4 + 2 + 1_000_000;
+    expect(zip.length).toBeLessThan(10_000);
+    expect(await readSource({ bytes: zip, limits: { maxBytes: size } })).toMatchObject({
+      ok: true,
+    });
+    expect(await readSource({ bytes: zip, limits: { maxBytes: size - 1 } })).toEqual({
+      ok: false,
+      code: 'unpacked_too_large',
+      detail: 'text',
+    });
+  });
+
+  it('are counted once, also when their beginning was looked at', async () => {
+    const data = utf16('a,b\n1,2\n'.repeat(5_000), 'le');
+    expect(data.length).toBeGreaterThan(65_536);
+    const bytes = archive([{ name: 'a.csv', data }]);
+    const limits = { maxBytes: data.length };
+    // The zip itself is a little larger than its one stored file.
+    const budget = new Budget(effectiveLimits(limits));
+    await readZip(await openArchive(bytes, budget), budget, new Notices());
+    expect(budget.left.text).toBe(0);
+  });
+
+  it('are refused before more than their beginning is unpacked', async () => {
+    const budget = new Budget(effectiveLimits());
+    const archived = await openArchive(zipOf(53), budget);
+    await expect(readZip(archived, budget, new Notices())).rejects.toMatchObject({
+      code: 'unpacked_too_large',
+      detail: 'text',
+    });
+    // A look takes 65,536 bytes and what comes with them in one piece; the whole is 53 MB.
+    expect(budget.limits.maxUnpackedBytes - budget.left.bytes).toBeLessThan(200_000);
+  });
+
   it('are refused by the size they declare, and skipped when they are a document', async () => {
-    expect(await endOf(zipOf(201))).toBe('text');
-    expect(await endOf(zipOf(201, '%PDF-1.7\n'))).toBe('encoding_guessed,entry_skipped');
+    expect(await endOf(zipOf(53))).toBe('text');
+    expect(await endOf(zipOf(53, '%PDF-1.7\n'))).toBe('encoding_guessed,entry_skipped');
   });
 });

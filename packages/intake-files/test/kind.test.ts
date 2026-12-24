@@ -82,7 +82,7 @@ describe('detect', () => {
     const source = '[{"id":9007199254740993,"n":1.5,"__proto__":{"ids":[-12345678901234567890]}}]';
     const found = await of(source);
     if (typeof found !== 'object' || found.kind !== 'json') throw new Error('no JSON');
-    expect(JSON.stringify(found.json?.value)).toBe(source);
+    expect(found.json?.mark?.offJson(JSON.stringify(found.json.value))).toBe(source);
     expect(await of('[1]')).toEqual({ kind: 'json', text: text('[1]'), json: { value: [1] } });
   });
 

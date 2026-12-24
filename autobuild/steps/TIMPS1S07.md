@@ -18,6 +18,7 @@ column goes where. A plan with an error is refused whole, with every error named
 ## Owns
 
 - packages/server/src/intake/{targets,plan,store}.ts, packages/server/test/intake/plan.test.ts
+- packages/server/src/intake/stage.ts (`placeOf` only) and packages/server/test/intake/{stage,collect}.test.ts, for the small repair below
 - packages/api-contract/src/contract/intake/{plan,index}.ts, packages/server/src/procedures/intake/{plan,index}.ts
 - packages/server/test/isolation/intake-cases/plan.ts (new) and intake.test.ts (mount it), isolation-inputs/intake.ts,
   packages/server/test/billing-stage/matrix.test.ts, docs/ARCHITECTURE.md section 10 (row)
@@ -82,6 +83,10 @@ neither it nor an issue goes into an audit entry or event.
 **K2 case**, `part-40.test.ts` with its oracle: for roles with every mix of create and update on a type, a hidden field, a
 read-only field and "own records only", `targetsFor` gives exactly the types and fields, and `writable` exactly the fields, that
 `create` and `update` of the record store accept for that role, on both storage settings. Import the function by relative path.
+
+**One small repair besides** (review of S06e, `autobuild/reports/TIMPS1S06e.review.md`, "Seen, not changed"): in `placeOf` of `intake/stage.ts`, of several tables with the same
+columns and equally near files, the one whose key is the new table's own name wins, only then the oldest. A workbook with the sheets `Orders_2` and `Orders` in that order, both with the same
+columns, sent again with `Orders` alone, then replaces `Orders`. Add that test to `stage.test.ts` or `collect.test.ts`, see it fail first, and check that `replacedBy` agrees.
 
 **Rule 14.** The rights are read with the import's own helpers; `planIssues` and `loadOrder` are the package's.
 

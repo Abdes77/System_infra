@@ -155,6 +155,8 @@ describe('a part', () => {
       `<worksheet>${' '.repeat(65_536 - 11 + shift)}${doctype}</worksheet>`,
     ]),
     ['the sheet, in small letters', SHEET, worksheet(HEAD, '', '<!doctype worksheet>')],
+    // No document type, so the parser takes it: only the look at the text before it refuses this.
+    ['a comment of the sheet', SHEET, worksheet(HEAD, '', `<!-- ${doctype} -->`)],
     ['the relationships', '_rels/.rels', `${doctype}<Relationships/>`],
   ])('with a DOCTYPE in %s refuses the workbook', async (_what, part, content) => {
     expect(await readFiles(files)).toEqual([[['a', 'b']]]);
@@ -588,7 +590,12 @@ describe('the memory of a small workbook, in a process of its own', () => {
   }
   const START = '<worksheet><sheetData>';
   const END = '</sheetData></worksheet>';
-  const attributes = Array.from({ length: 100_000 }, (_, i) => ` a${i}=""`).join('');
+  /**
+   * The names all differ: a name that comes twice is refused for itself, whatever the tag costs. A block
+   * is shorter than `LONGEST_TAG`: with a `<` in each, only what the parser holds shows how long the tag is.
+   */
+  const attributesOf = (block: number) =>
+    Array.from({ length: 50_000 }, (_, i) => ` a${block}_${i}=""`).join('');
   /**
    * `head`, then `piece(i)` and `filler` `count` times, then `tail`. The pieces differ from each other,
    * unlike those of `repeatedly`; the filler is packed once, since packing each took as long as the read.
@@ -668,14 +675,14 @@ describe('the memory of a small workbook, in a process of its own', () => {
       'a tag of millions of attributes',
       'corrupt',
       SHEET,
-      () => repeatedly(`${START}<row`, attributes, 60, `/>${END}`),
+      () => inPieces(`${START}<row`, 40, attributesOf, ' ', `/>${END}`),
     ],
     [
       200,
       'such a tag with `<` in a value now and then',
       'corrupt',
       SHEET,
-      () => repeatedly(`${START}<row`, `${attributes} b="<"`, 60, `/>${END}`),
+      () => inPieces(`${START}<row`, 40, (i) => `${attributesOf(i)} b${i}="<"`, ' ', `/>${END}`),
     ],
     [
       100,

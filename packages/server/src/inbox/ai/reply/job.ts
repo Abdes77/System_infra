@@ -158,13 +158,13 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         return;
       }
       const target = await presenceTarget(ctx.db, conversationId);
-      if (target) await showPresence(ctx.db, target, settings, 'on');
+      if (target) await showPresence(ctx, target, settings, 'on');
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
       decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route);
       if (target && decision.outcome !== 'replied') {
-        await showPresence(ctx.db, target, settings, 'off');
+        await showPresence(ctx, target, settings, 'off');
       }
     }
   } catch (error) {

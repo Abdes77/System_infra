@@ -113,6 +113,7 @@ catalog:
   yauzl: 3.4.0
   "@types/papaparse": 5.5.2
   "@types/yauzl": 3.4.0
+  "fast-check": 5.0.1
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
