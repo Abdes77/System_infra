@@ -1006,5 +1006,15 @@ check-in it created itself).
   oRPC client (order 160; TUI18 and TUI17 reach theirs by path); totalsKey leaves the second
   grouping out of the totals memory's key (order 161, proposed for chain A's next repair, else
   chain C's); T06D's isolation test misses a bigint mapping (order 158).
+- 24 December 2026, 00:50 UTC: **part 48's design has started** (chain A, branch
+  claude/part-48-design; decisions in sections 1, 2, 3 and 10 at fd02c0c9, not reviewed yet;
+  orders 169, 170). Chain C compared its designs of parts 49, 53, 55 and 57 with them: they
+  fit, with about 30 renames, 16 steps of 434 changed in content and the needs of 5 tracks;
+  three objections and four requests for definitions went to chain A as order 174. The whole
+  comparison is kept in `autobuild/CHAIN_C_part48_compare.md` on this branch (for the design
+  session when it is woken: it applies the changes once part 48 is reviewed, on a fresh
+  branch from main, order 81). Main is 0f71ee65. Orders 165 and 166 went to all twelve
+  tracks (rebuild erp_test before a full verify; the new lint rule; K1's own configuration).
+  TADH: all 24 steps done, main merged, closing measurements and the last review running.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
