@@ -721,6 +721,9 @@ describe('attack 5, the job of a tenant and the tick of the fleet', () => {
     const id = await runningOf(w.a.db, w.a.sentinel);
     // The world's row of no test, and what the cases before left behind.
     await inStaffProcess(() => mendIndexRows(b));
+    // Older than the cutoff of the tick's purge (as of 1970), so a purge that reached B would take them.
+    const ancient = await plantTest(where(w.b), endedAt(daysAgo(25_000)));
+    await plantUnits(where(w.b), ancient, 3);
     await setFeature(a, false);
     try {
       const features = await Promise.all(
@@ -740,6 +743,7 @@ describe('attack 5, the job of a tenant and the tick of the fleet', () => {
         outcomeCode: 'feature_off',
       });
       expect((await tenantWork(w.b.db, new Date())).open).toContain(open.b);
+      expect((await unitCounts(where(w.b)))[ancient]).toBe(3);
     } finally {
       await setFeature(a, true);
     }
