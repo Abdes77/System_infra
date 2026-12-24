@@ -3657,6 +3657,7 @@
       "cancelTitle": "Cancel this meeting?",
       "cancelText": "{{title}} at {{time}}.",
       "cancelCalendly": "It stays in Calendly. You must cancel it there too.",
+      "cancelNotTold": "This sends no message to the customer. Tell them yourself.",
       "keep": "Keep it",
       "gone": "This meeting was already gone.",
       "origin": {
@@ -3673,6 +3674,7 @@
       "notFound": "This meeting is not there or you may not see it.",
       "email": "Email",
       "phone": "Phone",
+      "person": "Responsible: {{name}}",
       "place": "Place",
       "notes": "Notes"
     },

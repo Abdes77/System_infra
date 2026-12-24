@@ -1,6 +1,7 @@
 // The coming meetings of the block `meetings` (TUI17, QU17.20) over the real data layer and the
 // stand-in: the days of the business's zone, what each meeting says, every state, and cancelling.
 // Times have three decimals, as `toISOString` writes them.
+import type { RecordRow } from '@erp/records/model';
 import { toast } from '@erp/ui';
 import { focusManager } from '@tanstack/react-query';
 import { act } from 'react';
@@ -10,6 +11,7 @@ import { type Access, type MountedBlock, mountBlock } from '../mount-block.tsx';
 import {
   ALL_FEATURES,
   BOOKING_TYPE,
+  bookingField,
   changed,
   createStandIn,
   type NewBooking,
@@ -67,6 +69,13 @@ async function block(
 
 const meeting = (s: StandIn, over: Partial<NewBooking> = {}) =>
   s.add({ startsAt: '2027-01-05T09:00:00.000Z', title: 'Site visit', ...over });
+
+/** What somebody else writes into the booking. */
+function change(s: StandIn, id: string, values: Readonly<Record<string, string>>) {
+  const row = s.booking(id) as RecordRow;
+  row.version += 1;
+  for (const [key, value] of Object.entries(values)) row.values[bookingField(key)] = value;
+}
 
 const section = () => document.querySelector<HTMLElement>('[data-slot="meetings-block"]');
 const state = () => section()?.getAttribute('data-state');
@@ -203,6 +212,28 @@ describe('the list', () => {
     expect(shown()).toContain('Later meetings are in the calendar.');
   });
 
+  it('gives each name its own direction, and says who is the customer and who is not', async () => {
+    const s = createStandIn();
+    const made = meeting(s, {
+      title: 'פגישה!',
+      values: { customer_name: 'Ada (new)', location: 'Room 1!', assignee: 'u2' },
+    });
+    const alone = meeting(s, { startsAt: '2027-01-05T10:00:00.000Z', owner: 'u2' });
+    await block(s);
+    const own = [...(item(made.id)?.querySelectorAll('bdi') ?? [])].map((b) => b.textContent);
+    expect(own).toEqual(['פגישה!', 'Ada (new)', 'Room 1!', 'Bea']);
+    expect(item(made.id)?.textContent).toContain('Customer name Ada (new)');
+    expect(item(made.id)?.textContent).toContain('Responsible: Bea');
+    // Without a customer the member's name could be taken for one.
+    expect(item(alone.id)?.textContent).toContain('Responsible: Bea');
+    // The row follows the width of the block, and a long word breaks.
+    expect(item(made.id)?.closest('ul')?.className).toContain('@lg:divide-y');
+    expect(item(made.id)?.closest('[class*="@container"]')).not.toBeNull();
+    for (const text of item(made.id)?.querySelectorAll('bdi') ?? []) {
+      expect(text.closest('.wrap-anywhere')).not.toBeNull();
+    }
+  });
+
   it('takes its heading from the settings', async () => {
     const s = createStandIn();
     await block(s, { settings: { label: { en: 'Our visits' } } });
@@ -240,6 +271,16 @@ describe('the states', () => {
     expect(note?.textContent).toBe('You may not book meetings. Ask an administrator.');
   });
 
+  it.each(['title', 'starts_at', 'ends_at', 'status'])(
+    'offers no "Book a meeting" to a member who may not write %s: each booking would be refused',
+    async (key) => {
+      await block(createStandIn(), { access: { schedule_booking: { readonly: [key] } } });
+      expect(state()).toBe('ready');
+      expect(noButton('Book a meeting', section())).toBe(true);
+      expect(shown()).toContain('You may not book meetings. Ask an administrator.');
+    },
+  );
+
   it('says that meetings are not set up, also for a stale binding', async () => {
     const s = createStandIn();
     s.unbind();
@@ -274,9 +315,26 @@ describe('the states', () => {
     s.refuseNext('schedule.bookings.upcoming', 'INTERNAL_SERVER_ERROR');
     await block(s);
     expect(state()).toBe('error');
+    s.refuseNext('schedule.bookings.upcoming', 'INTERNAL_SERVER_ERROR');
+    await press(button('Try again', section()));
+    // The button went while it was read: the keyboard stands on the new one.
+    expect(state()).toBe('error');
+    expect(document.activeElement).toBe(button('Try again', section()));
     await press(button('Try again', section()));
     expect(state()).toBe('ready');
     expect(items()).toHaveLength(1);
+    expect(document.activeElement).toBe(section()?.querySelector('h2'));
+  });
+
+  it('does not say that none are coming after a failed read', async () => {
+    const s = createStandIn();
+    const m = await block(s);
+    expect(shown()).toContain('No meetings are coming up.');
+    s.refuseNext('schedule.bookings.upcoming', 'INTERNAL_SERVER_ERROR');
+    await act(async () => s.feed(m.client, { types: [changed(BOOKING_TYPE)] }));
+    await settle();
+    expect(shown()).toContain('This could not be loaded. Try again.');
+    expect(shown()).not.toContain('No meetings are coming up.');
   });
 
   it('keeps the rows when a repeat fails', async () => {
@@ -313,6 +371,8 @@ describe('cancelling from the list', () => {
     expect(dialog()?.textContent).toContain('Site visit at 9:00 AM.');
     expect(dialog()?.textContent).toContain('Tuesday, January 5');
     expect(dialog()?.textContent).not.toContain('Calendly');
+    // The middle of the screen also from right to left (this DOM has no layout).
+    expect(dialog()?.className).toContain('rtl:translate-x-[50%]');
     await press(button('Keep it', dialog()));
     expect(dialog()).toBeNull();
     expect(s.count('schedule.cancel')).toBe(0);
@@ -351,12 +411,74 @@ describe('cancelling from the list', () => {
     expect(items()).toHaveLength(0);
   });
 
-  it('says of a Calendly meeting that it stays in Calendly', async () => {
+  it('says of a Calendly meeting that it stays in Calendly, as part of what the dialog is about', async () => {
     const s = createStandIn();
     const made = meeting(s, { source: 'calendly' });
     await block(s);
     await press(cancelButton(made.id));
     expect(dialog()?.textContent).toContain('It stays in Calendly. You must cancel it there too.');
+    const about = document.getElementById(dialog()?.getAttribute('aria-describedby') ?? '');
+    for (const text of ['Site visit at 9:00 AM.', 'Tuesday, January 5', 'It stays in Calendly.']) {
+      expect(about?.textContent).toContain(text);
+    }
+  });
+
+  it('says of another one that the customer hears nothing by it', async () => {
+    const s = createStandIn();
+    const made = meeting(s);
+    await block(s);
+    await press(cancelButton(made.id));
+    expect(dialog()?.textContent).toContain(
+      'This sends no message to the customer. Tell them yourself.',
+    );
+  });
+
+  it('shows a meeting again that somebody confirmed after it was cancelled here', async () => {
+    const s = createStandIn();
+    const made = meeting(s);
+    const m = await block(s);
+    await cancel(made.id);
+    expect(items()).toHaveLength(0);
+    change(s, made.id, { status: 'confirmed' });
+    await act(async () => s.feed(m.client, { types: [changed(BOOKING_TYPE, made.id)] }));
+    await settle();
+    expect(items()).toHaveLength(1);
+    cancelButton(made.id);
+  });
+
+  it('asks about the time as it is now, when somebody moved the meeting meanwhile', async () => {
+    const s = createStandIn();
+    const made = meeting(s);
+    const m = await block(s);
+    await press(cancelButton(made.id));
+    change(s, made.id, {
+      starts_at: '2027-01-06T14:00:00.000Z',
+      ends_at: '2027-01-06T14:30:00.000Z',
+    });
+    await act(async () => s.feed(m.client, { types: [changed(BOOKING_TYPE, made.id)] }));
+    await settle();
+    expect(dialog()?.textContent).toContain('Site visit at 2:00 PM.');
+    expect(dialog()?.textContent).toContain('Wednesday, January 6');
+  });
+
+  it('asks nothing any more when the right to see meetings is taken away', async () => {
+    const s = createStandIn();
+    const made = meeting(s);
+    const m = await block(s);
+    await press(cancelButton(made.id));
+    s.refuseNext('schedule.bookings.upcoming', 'FORBIDDEN');
+    await act(async () => s.feed(m.client, { types: [changed(BOOKING_TYPE)] }));
+    await settle();
+    expect(state()).toBe('noRight');
+    expect(dialog()).toBeNull();
+    expect(document.body.textContent).not.toContain('Site visit');
+  });
+
+  it('offers no button to a member who may not write the status', async () => {
+    const s = createStandIn();
+    const made = meeting(s);
+    await block(s, { access: { schedule_booking: { readonly: ['status'] } } });
+    expect(noButton('Cancel meeting', item(made.id))).toBe(true);
   });
 
   it("offers no button on a colleague's meeting without the change right", async () => {

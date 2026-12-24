@@ -2,14 +2,14 @@
 // "Meeting hours" for who may.
 import { useTranslation } from '@erp/i18n';
 import { Button, Skeleton } from '@erp/ui';
-import { type ReactNode, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { usePeopleNames } from '../../hooks.ts';
 import type { KeyedType } from '../../inbox/keyed-type.ts';
 import { RightNote } from '../../inbox/rights.tsx';
 import { Empty, LoadError, NoRight, NotSetUp } from '../../inbox/States.tsx';
 import { dayLabel } from '../../inbox/times.tsx';
 import { BookingDrawer } from '../../meetings/BookingDrawer.tsx';
-import { isNotSetUp } from '../../meetings/booking-model.ts';
+import { isNotSetUp, mayBookWith } from '../../meetings/booking-model.ts';
 import { zoneName } from '../../meetings/zones.ts';
 import type { MeetingsAccess } from '../../meetings.ts';
 import { useCancelling } from './CancelDialog.tsx';
@@ -33,10 +33,38 @@ export function Loading() {
   );
 }
 
+/**
+ * "Try again" goes with its press: the focus then moves to the heading, else to the next "Try
+ * again", else to what is around, and does not fall to the top of the page.
+ */
+export function useRetry(refetch: () => void, root: RefObject<HTMLElement | null>): () => void {
+  const pressed = useRef<Element | null>(null);
+  useEffect(() => {
+    const within = root.current;
+    if (!pressed.current || pressed.current.isConnected) return;
+    if (!within || within.querySelector('[data-slot="skeleton"]')) return;
+    pressed.current = null;
+    if (document.activeElement !== document.body) return;
+    const target =
+      within.querySelector<HTMLElement>('[data-focus]') ??
+      within.querySelector<HTMLElement>('[role="alert"] button') ??
+      within;
+    target.focus();
+  });
+  return () => {
+    const button = document.activeElement;
+    pressed.current = button && root.current?.contains(button) ? button : null;
+    refetch();
+  };
+}
+
 function Hours() {
   const { t } = useTranslation('meetings');
   return (
-    <a href={HOURS_PATH} className="text-primary text-sm underline underline-offset-4">
+    <a
+      href={HOURS_PATH}
+      className="inline-flex items-center text-primary text-sm underline underline-offset-4 max-sm:min-h-11"
+    >
       {t('hours')}
     </a>
   );
@@ -58,24 +86,10 @@ export function Upcoming({
   const lang = i18n.language;
   const upcoming = meetings.useUpcoming();
   const [booking, setBooking] = useState(false);
-  const mayBook = type.type.access.create.allow;
+  const mayBook = mayBookWith(type);
   const zone = upcoming.timeZone ?? meetings.timeZoneOfMember;
   const root = useRef<HTMLDivElement>(null);
   const days = useId();
-  const cancelling = useCancelling({
-    meetings,
-    typeId: type.typeId,
-    statusField: type.field('status') as string,
-    zone,
-    root,
-  });
-
-  const rows = new Map(upcoming.rows.map((row) => [row.id, row]));
-  const shown = upcoming.rows
-    .map((row) => meetingOf(row, type.field))
-    .filter((m) => m.status !== 'cancelled' && !cancelling.cancelled.has(m.id));
-  const names = usePeopleNames([...new Set(shown.flatMap((m) => m.personId ?? []))]);
-
   const refusal = upcoming.error?.refusal;
   const state = isNotSetUp(refusal)
     ? 'notSetUp'
@@ -86,6 +100,22 @@ export function Upcoming({
         : upcoming.error?.code === 'FORBIDDEN'
           ? 'noRight'
           : 'error';
+
+  const rows = new Map(upcoming.rows.map((row) => [row.id, row]));
+  const cancelling = useCancelling({
+    meetings,
+    type,
+    zone,
+    ready: state === 'ready',
+    rowOf: (bookingId) => rows.get(bookingId),
+    root,
+  });
+  const shown = upcoming.rows
+    .filter((row) => !cancelling.isCancelled(row))
+    .map((row) => meetingOf(row, type.field))
+    .filter((m) => m.status !== 'cancelled');
+  const names = usePeopleNames([...new Set(shown.flatMap((m) => m.personId ?? []))]);
+  const retry = useRetry(upcoming.refetch, root);
 
   const content = () => {
     if (state === 'notSetUp') {
@@ -98,15 +128,15 @@ export function Upcoming({
       );
     }
     if (state === 'noRight') return <NoRight ns="meetings" />;
-    if (state === 'error') return <LoadError ns="meetings" onRetry={upcoming.refetch} />;
+    if (state === 'error') return <LoadError ns="meetings" onRetry={retry} />;
     if (state === 'loading') return <Loading />;
     return (
-      <div ref={root} className="flex flex-col gap-4">
+      <div className="@container flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2
             data-focus
             tabIndex={-1}
-            className="rounded-sm font-semibold text-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="wrap-anywhere min-w-0 rounded-sm font-semibold text-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             {label || t('upcoming.title')}
           </h2>
@@ -129,9 +159,12 @@ export function Upcoming({
         </div>
         {mayBook ? null : <RightNote>{t('error.FORBIDDEN')}</RightNote>}
         {cancelling.gone}
-        {upcoming.error ? <LoadError ns="meetings" onRetry={upcoming.refetch} /> : null}
+        {upcoming.error ? <LoadError ns="meetings" onRetry={retry} /> : null}
         {shown.length === 0 ? (
-          <Empty text={t('upcoming.empty')} />
+          // Not after a failed read: there may be some by now.
+          upcoming.error ? null : (
+            <Empty text={t('upcoming.empty')} />
+          )
         ) : (
           <>
             <p className="text-[13px] text-muted-foreground">
@@ -145,7 +178,7 @@ export function Upcoming({
                 >
                   {dayLabel((ofDay[0] as (typeof ofDay)[number]).startsAt, { lang, zone })}
                 </h3>
-                <ul className="flex flex-col max-sm:gap-2.5 sm:divide-y sm:rounded-[12px] sm:border sm:bg-card">
+                <ul className="flex flex-col @max-lg:gap-2.5 @lg:divide-y @lg:rounded-[12px] @lg:border @lg:bg-card">
                   {ofDay.map((meeting) => {
                     const row = rows.get(meeting.id);
                     if (!row) return null;
@@ -154,13 +187,13 @@ export function Upcoming({
                         key={meeting.id}
                         as="li"
                         meeting={meeting}
-                        typeId={type.typeId}
+                        type={type}
                         row={row}
                         zone={zone}
                         memberZone={meetings.timeZoneOfMember}
                         person={meeting.personId ? names[meeting.personId] : undefined}
                         note={cancelling.noteOf(meeting.id)}
-                        onCancel={() => cancelling.ask(meeting, row)}
+                        onCancel={() => cancelling.ask(row)}
                       />
                     );
                   })}
@@ -178,7 +211,16 @@ export function Upcoming({
 
   return (
     <>
-      {frame(state, content())}
+      {frame(
+        state,
+        <div
+          ref={root}
+          tabIndex={-1}
+          className="rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          {content()}
+        </div>,
+      )}
       {cancelling.dialog}
       {mayBook ? <BookingDrawer open={booking} onOpenChange={setBooking} formKey="page" /> : null}
     </>

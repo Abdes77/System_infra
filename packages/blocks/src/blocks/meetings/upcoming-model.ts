@@ -2,7 +2,7 @@
 // list, the times of a meeting and the addresses that reach a customer. Days are those of the
 // zone given, never the machine's.
 import type { RecordRow } from '@erp/records/model';
-import { dayInZone, sameClock, timeInZone } from '../../meetings/zones.ts';
+import { dayInZone, inMillis, sameClock, timeInZone } from '../../meetings/zones.ts';
 
 /** The fields a meeting is drawn without, where the member has them not. */
 export const OPTIONAL_KEYS = [
@@ -90,11 +90,29 @@ export function groupByDay<T extends { startsAt: string }>(
 
 type Span = Pick<Meeting, 'startsAt' | 'endsAt'>;
 
-/** From and to, in the zone. */
+const DAY_MS = 86_400_000;
+const at = (iso: string): number => Date.parse(inMillis(iso));
+
+/** Whether the meeting has ended; false when its end cannot be read. */
+export const isOver = ({ endsAt }: Pick<Meeting, 'endsAt'>, now: number = Date.now()): boolean =>
+  at(endsAt) <= now;
+
+/** The date of a day `YYYY-MM-DD`, short. */
+const shortDate = (day: string, lang: string): string =>
+  new Intl.DateTimeFormat(lang, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+
+/** From and to, in the zone; the end with its date from 24 hours on, where a time misleads. */
 export function timeRange({ startsAt, endsAt }: Span, zone: string, lang: string): string {
   const from = timeInZone(startsAt, zone, lang);
   const to = timeInZone(endsAt, zone, lang);
-  return to === '' ? from : `${from} – ${to}`;
+  if (to === '') return from;
+  const isLong = at(endsAt) - at(startsAt) >= DAY_MS;
+  return `${from} – ${isLong ? `${shortDate(dayInZone(endsAt, zone), lang)}, ` : ''}${to}`;
 }
 
 /**
@@ -107,13 +125,7 @@ export function ownTime(span: Span, zone: string, memberZone: string, lang: stri
   const range = timeRange(span, memberZone, lang);
   const theirs = dayInZone(span.startsAt, memberZone);
   if (theirs === '' || theirs === dayInZone(span.startsAt, zone)) return range;
-  const date = new Intl.DateTimeFormat(lang, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  }).format(new Date(`${theirs}T00:00:00Z`));
-  return `${date}, ${range}`;
+  return `${shortDate(theirs, lang)}, ${range}`;
 }
 
 /**

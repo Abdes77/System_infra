@@ -74,6 +74,8 @@ export interface MeetingBookingState {
   status: LoadStatus;
   row: RecordRow | null;
   timeZone: string | null;
+  /** It is being read, also again while a row is there; false while a read waits for a connection. */
+  loading: boolean;
   error: MeetingRefusal | null;
   refetch(): void;
 }

@@ -1,7 +1,9 @@
 // Cancelling a meeting (TUI17, QU17.20), for the list and for one booking: it asks first, says that
-// a Calendly meeting stays in Calendly, and says what became of the press. A refusal of the right
-// is remembered (`useChangeRight`); without an answer nothing is said before the booking has been
-// read again; a meeting that was gone is said to have been.
+// a Calendly meeting stays in Calendly and that the customer hears nothing by this, and says what
+// became of the press. A refusal of the right is remembered (`useChangeRight`); without an answer
+// nothing is said before the booking has been read again; a meeting that was gone is said to have
+// been. While it asks, the dialog follows what is read: the time as it is now, and no question any
+// more about a meeting that is cancelled, or that the member may not cancel or see.
 import { useTranslation } from '@erp/i18n';
 import type { RecordRow } from '@erp/records/model';
 import {
@@ -13,25 +15,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@erp/ui';
-import { type ReactNode, type RefObject, useRef, useState } from 'react';
-import { RightNote, useChangeRight } from '../../inbox/rights.tsx';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import type { KeyedType } from '../../inbox/keyed-type.ts';
+import { type ChangeRight, RightNote, useChangeRight } from '../../inbox/rights.tsx';
 import { dayLabel } from '../../inbox/times.tsx';
+import { mayWrite } from '../../meetings/booking-model.ts';
 import { meetingRefusalKey } from '../../meetings/refusals.ts';
 import { timeInZone } from '../../meetings/zones.ts';
 import type { MeetingRefusal, MeetingsAccess } from '../../meetings.ts';
-import { type Meeting, ownTime } from './upcoming-model.ts';
+import { meetingOf, ownTime } from './upcoming-model.ts';
 
-interface Asked {
-  meeting: Meeting;
-  row: RecordRow;
-}
 type Note = 'forbidden' | { unanswered: MeetingRefusal };
-type Outcome = 'closed' | 'cancelled' | 'gone' | Note;
+type Outcome = 'closed' | 'gone' | { cancelled: RecordRow } | Note;
+
+/**
+ * The right to cancel: to change the booking, and in it the status, without which the server
+ * refuses every cancel.
+ */
+export function useMayCancel(type: KeyedType, row: RecordRow): ChangeRight {
+  const { may, refused } = useChangeRight(type.typeId, row);
+  return { may: may && mayWrite(type, 'status'), refused };
+}
 
 export interface Cancelling {
-  ask(meeting: Meeting, row: RecordRow): void;
-  /** Cancelled here: it may still be in what was read before. */
-  cancelled: ReadonlySet<string>;
+  ask(row: RecordRow): void;
+  /** Cancelled here, where `row` was read before that; a later change of the booking counts. */
+  isCancelled(row: RecordRow): boolean;
   /** What the press on this meeting's button gave, to stand beside it. */
   noteOf(bookingId: string): ReactNode;
   /** The sentence of a meeting that was gone, and the dialog. */
@@ -41,21 +50,26 @@ export interface Cancelling {
 
 export function useCancelling({
   meetings,
-  typeId,
-  statusField,
+  type,
   zone,
+  ready,
+  rowOf,
   root,
 }: {
   meetings: MeetingsAccess;
-  typeId: string;
-  statusField: string;
+  type: KeyedType;
   zone: string;
+  /** The meetings are on the screen: not when the right was taken away meanwhile. */
+  ready: boolean;
+  /** The booking as last read. */
+  rowOf(bookingId: string): RecordRow | undefined;
   /** Around the meetings and `gone`: where the focus goes when the dialog closes. */
   root: RefObject<HTMLElement | null>;
 }): Cancelling {
   const { t } = useTranslation('meetings');
-  const [asked, setAsked] = useState<Asked | null>(null);
-  const [cancelled, setCancelled] = useState<ReadonlySet<string>>(() => new Set());
+  const [asked, setAsked] = useState<RecordRow | null>(null);
+  /** The version each booking had once it was cancelled here. */
+  const [cancelled, setCancelled] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [notes, setNotes] = useState<ReadonlyMap<string, Note>>(() => new Map());
   const [wasGone, setGone] = useState(false);
   const last = useRef('');
@@ -71,9 +85,11 @@ export function useCancelling({
   const done = (bookingId: string, outcome: Outcome) => {
     setAsked(null);
     if (outcome === 'closed') return;
-    if (outcome === 'cancelled') setCancelled((now) => new Set(now).add(bookingId));
-    else if (outcome === 'gone') setGone(true);
-    else note(bookingId, outcome);
+    if (outcome === 'gone') setGone(true);
+    else if (typeof outcome === 'object' && 'cancelled' in outcome) {
+      const { version } = outcome.cancelled;
+      setCancelled((now) => new Map(now).set(bookingId, version));
+    } else note(bookingId, outcome);
   };
 
   // What was said of a meeting that was gone, else the meeting's button while it is there, else
@@ -91,13 +107,13 @@ export function useCancelling({
   };
 
   return {
-    ask(meeting, row) {
-      last.current = meeting.id;
+    ask(row) {
+      last.current = row.id;
       setGone(false);
-      note(meeting.id, undefined);
-      setAsked({ meeting, row });
+      note(row.id, undefined);
+      setAsked(row);
     },
-    cancelled,
+    isCancelled: (row) => (cancelled.get(row.id) ?? -1) >= row.version,
     noteOf(bookingId) {
       const found = notes.get(bookingId);
       if (found === undefined) return null;
@@ -106,7 +122,7 @@ export function useCancelling({
         <Unanswered
           meetings={meetings}
           bookingId={bookingId}
-          statusField={statusField}
+          statusField={type.field('status') as string}
           refusal={found.unanswered}
         />
       );
@@ -123,11 +139,12 @@ export function useCancelling({
     ) : null,
     dialog: asked ? (
       <CancelDialog
-        {...asked}
         meetings={meetings}
-        typeId={typeId}
+        row={rowOf(asked.id) ?? asked}
+        type={type}
         zone={zone}
-        onDone={(outcome) => done(asked.meeting.id, outcome)}
+        ready={ready}
+        onDone={(outcome) => done(asked.id, outcome)}
         onClosed={focusBack}
       />
     ) : null,
@@ -151,7 +168,12 @@ function Unanswered({
 }) {
   const { t } = useTranslation('meetings');
   const read = meetings.useBooking(bookingId);
-  const quiet = read.status === 'pending' || read.row?.values[statusField] === 'cancelled';
+  // Said after the read that the cancel began, and then left standing through later ones.
+  const [isRead, setRead] = useState(false);
+  useEffect(() => {
+    if (!read.loading) setRead(true);
+  }, [read.loading]);
+  const quiet = !isRead || read.row?.values[statusField] === 'cancelled';
   return (
     <p role="status" className="text-[13px] text-destructive">
       {quiet ? null : t(meetingRefusalKey(refusal, { action: 'cancel' }))}
@@ -161,26 +183,39 @@ function Unanswered({
 
 function CancelDialog({
   meetings,
-  meeting,
   row,
-  typeId,
+  type,
   zone,
+  ready,
   onDone,
   onClosed,
-}: Asked & {
+}: {
   meetings: MeetingsAccess;
-  typeId: string;
+  row: RecordRow;
+  type: KeyedType;
   zone: string;
+  ready: boolean;
   onDone(outcome: Outcome): void;
   onClosed(): void;
 }) {
   const { t, i18n } = useTranslation('meetings');
   const lang = i18n.language;
-  const right = useChangeRight(typeId, row);
+  const meeting = meetingOf(row, type.field);
+  const right = useMayCancel(type, row);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<MeetingRefusal | null>(null);
   const busy = useRef(false);
   const own = ownTime(meeting, zone, meetings.timeZoneOfMember, lang);
+  const [before, after] = t('upcoming.cancelText', {
+    title: '\n',
+    time: timeInZone(meeting.startsAt, zone, lang),
+  }).split('\n');
+
+  // There is nothing to ask any more. Not while it is sent: its answer is said.
+  const isOut = !sending && (!ready || !right.may || meeting.status === 'cancelled');
+  useEffect(() => {
+    if (isOut) onDone('closed');
+  }, [isOut]);
 
   const confirm = async () => {
     if (busy.current) return;
@@ -188,8 +223,7 @@ function CancelDialog({
     setSending(true);
     setFailed(null);
     try {
-      await meetings.cancel(meeting.id);
-      onDone('cancelled');
+      onDone({ cancelled: await meetings.cancel(row.id) });
     } catch (error) {
       const refusal = error as MeetingRefusal;
       if (refusal.code === 'FORBIDDEN') {
@@ -215,6 +249,8 @@ function CancelDialog({
       <DialogContent
         showCloseButton={false}
         data-slot="cancel-dialog"
+        // `DialogContent` is centred for left to right only: without this it is half off the screen.
+        className="rtl:translate-x-[50%]"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           onClosed();
@@ -222,24 +258,32 @@ function CancelDialog({
       >
         <DialogHeader>
           <DialogTitle>{t('upcoming.cancelTitle')}</DialogTitle>
-          <DialogDescription>
-            {t('upcoming.cancelText', {
-              title: meeting.title,
-              time: timeInZone(meeting.startsAt, zone, lang),
-            })}
+          {/* All of it describes the dialog: a screen reader reads it when it opens. */}
+          <DialogDescription asChild>
+            <div className="wrap-anywhere flex flex-col gap-2">
+              <p>
+                {before}
+                <bdi>{meeting.title}</bdi>
+                {after}
+              </p>
+              <p>
+                <span className="block text-foreground">
+                  {dayLabel(meeting.startsAt, { lang, zone })}
+                </span>
+                {own === null ? null : (
+                  <span className="block">{t('upcoming.yourTime', { time: own })}</span>
+                )}
+              </p>
+              <p className="font-semibold text-foreground">
+                {t(
+                  meeting.origin === 'calendly'
+                    ? 'upcoming.cancelCalendly'
+                    : 'upcoming.cancelNotTold',
+                )}
+              </p>
+            </div>
           </DialogDescription>
         </DialogHeader>
-        <p className="text-sm">
-          {dayLabel(meeting.startsAt, { lang, zone })}
-          {own === null ? null : (
-            <span className="block text-muted-foreground">
-              {t('upcoming.yourTime', { time: own })}
-            </span>
-          )}
-        </p>
-        {meeting.origin === 'calendly' ? (
-          <p className="font-semibold text-sm">{t('upcoming.cancelCalendly')}</p>
-        ) : null}
         {failed ? (
           <p role="alert" className="text-destructive text-sm">
             {t(meetingRefusalKey(failed, { action: 'cancel' }))}

@@ -347,6 +347,7 @@ export function createMeetingsMembers(
         status,
         row: status === 'success' ? (data ?? null) : null,
         timeZone: zone ?? null,
+        loading: query.isFetching,
         error: reads ? error : null,
         refetch: () => {
           if (reads) void query.refetch({ cancelRefetch: false });

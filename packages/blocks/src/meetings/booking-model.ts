@@ -1,6 +1,7 @@
 // Pure rules of the booking drawer (TUI17): the free days and the times of a day, what is sent for
 // a form, what is missing in it, and at which field a refusal stands. No React and no reading of
 // the machine's time zone: a day of a time is its day in the business's zone.
+import { type KeyedType, REQUIRED_FIELD_KEYS } from '../inbox/keyed-type.ts';
 import type { MeetingForm, MeetingInput, MeetingSlot } from '../meetings.ts';
 import { dayInZone } from './zones.ts';
 
@@ -44,6 +45,20 @@ export const TIME_REFUSALS: ReadonlySet<string> = new Set([
 ]);
 const NOT_SET_UP: ReadonlySet<string> = new Set(['schedule_not_bound', 'schedule_binding_stale']);
 export const isNotSetUp = (refusal: string | undefined): boolean => NOT_SET_UP.has(refusal ?? '');
+
+// ---------- rights ----------
+
+/** Whether the member may write the field: the server drops the others without a word. */
+export const mayWrite = (type: KeyedType, key: string): boolean =>
+  type.type.fields.find((f) => f.key === key)?.readonly === false;
+
+/**
+ * Whether a booking of this member can be accepted: the create right, and the fields every booking
+ * has. Without one of these the server refuses each booking (`schedule/book.ts`, `savedAsHeld`).
+ */
+export const mayBookWith = (type: KeyedType): boolean =>
+  type.type.access.create.allow &&
+  REQUIRED_FIELD_KEYS.schedule_booking.every((key) => mayWrite(type, key));
 
 // ---------- days ----------
 

@@ -4,6 +4,7 @@ import type { RecordRow } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import {
   groupByDay,
+  isOver,
   mailHref,
   meetingOf,
   ownTime,
@@ -82,6 +83,24 @@ describe('the days and times', () => {
     const night = span('2027-03-28T00:45:00.000Z', '2027-03-28T01:15:00.000Z');
     expect(timeRange(night, 'Europe/Paris', 'en')).toBe('1:45 AM – 3:15 AM');
     expect(timeRange(span(night.startsAt, ''), 'Europe/Paris', 'en')).toBe('1:45 AM');
+  });
+
+  it('names the date of an end 24 hours or more after the start', () => {
+    const start = '2027-01-05T09:00:00.000Z';
+    expect(timeRange(span(start, '2027-01-07T17:00:00.000Z'), 'UTC', 'en')).toBe(
+      '9:00 AM – Thu, Jan 7, 5:00 PM',
+    );
+    // Over one midnight the times say it.
+    expect(timeRange(span(start, '2027-01-06T08:00:00.000Z'), 'UTC', 'en')).toBe(
+      '9:00 AM – 8:00 AM',
+    );
+  });
+
+  it('knows when a meeting is over, also from the six decimals of the record store', () => {
+    const now = Date.parse('2027-01-05T10:00:00.000Z');
+    expect(isOver({ endsAt: '2027-01-05T10:00:00.000000Z' }, now)).toBe(true);
+    expect(isOver({ endsAt: '2027-01-05T10:00:01.000000Z' }, now)).toBe(false);
+    expect(isOver({ endsAt: '' }, now)).toBe(false);
   });
 
   it("says the member's time only where it differs, with the date where the day does", () => {

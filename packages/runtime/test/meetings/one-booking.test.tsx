@@ -1,5 +1,6 @@
 // One booking of the block `meetings` (TUI17, QU17.21: `bookingId` set) over the real data layer
 // and the stand-in. Times have three decimals, as `toISOString` writes them.
+import type { RecordRow } from '@erp/records/model';
 import { focusManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { type Access, type MountedBlock, mountBlock } from '../mount-block.tsx';
 import {
   ALL_FEATURES,
   BOOKING_TYPE,
+  bookingField,
   changed,
   createStandIn,
   type NewBooking,
@@ -73,6 +75,13 @@ async function block(
 
 const meeting = (s: StandIn, over: Partial<NewBooking> = {}) =>
   s.add({ startsAt: '2027-01-05T09:00:00.000Z', title: 'Site visit', ...over });
+
+/** What somebody else writes into the booking. */
+function change(s: StandIn, id: string, values: Readonly<Record<string, string>>) {
+  const row = s.booking(id) as RecordRow;
+  row.version += 1;
+  for (const [key, value] of Object.entries(values)) row.values[bookingField(key)] = value;
+}
 
 const section = () => document.querySelector<HTMLElement>('[data-slot="meetings-block"]');
 const state = () => section()?.getAttribute('data-state');
@@ -187,6 +196,8 @@ describe('one booking', () => {
     expect(state()).toBe('error');
     await press(button('Try again'));
     expect(state()).toBe('ready');
+    // The button went with its press: the focus stays in the block.
+    expect(section()?.contains(document.activeElement)).toBe(true);
   });
 
   it('leaves out a hidden field', async () => {
@@ -265,6 +276,54 @@ describe('one booking', () => {
     expect(dialog()?.textContent).toContain('It stays in Calendly. You must cancel it there too.');
   });
 
+  it('says it also to a member who may not write the status', async () => {
+    const s = createStandIn();
+    const made = meeting(s);
+    await block(s, made.id, { access: { schedule_booking: { readonly: ['status'] } } });
+    expect(buttons()).toEqual([]);
+    expect(shown()).toContain(WHO_CAN);
+  });
+
+  it('offers no "Cancel" for a meeting that is over, and one while it runs', async () => {
+    const s = createStandIn();
+    const over = meeting(s, { startsAt: '2027-01-04T07:30:00.000Z' });
+    const runs = meeting(s, { startsAt: '2027-01-04T07:45:00.000Z' });
+    await block(s, over.id);
+    expect(shown()).toContain('Confirmed');
+    expect(buttons()).toEqual([]);
+    expect(shown()).not.toContain(WHO_CAN);
+
+    document.body.innerHTML = '';
+    await block(s, runs.id);
+    expect(buttons()).toEqual(['Cancel meeting']);
+  });
+
+  it('asks nothing any more when somebody else cancelled it meanwhile', async () => {
+    const s = createStandIn();
+    const made = meeting(s);
+    const m = await block(s, made.id);
+    await press(button('Cancel meeting'));
+    change(s, made.id, { status: 'cancelled' });
+    await act(async () => s.feed(m.client, { types: [changed(BOOKING_TYPE, made.id)] }));
+    await settle();
+    expect(dialog()).toBeNull();
+    expect(shown()).toContain('Cancelled');
+    expect(s.count('schedule.cancel')).toBe(0);
+  });
+
+  it('is confirmed again when somebody confirmed it after it was cancelled here', async () => {
+    const s = createStandIn();
+    const made = meeting(s);
+    const m = await block(s, made.id);
+    await cancel();
+    expect(shown()).toContain('Cancelled');
+    change(s, made.id, { status: 'confirmed' });
+    await act(async () => s.feed(m.client, { types: [changed(BOOKING_TYPE, made.id)] }));
+    await settle();
+    expect(shown()).toContain('Confirmed');
+    expect(buttons()).toEqual(['Cancel meeting']);
+  });
+
   it('says that it was already gone when it went before the press', async () => {
     const s = createStandIn();
     const made = meeting(s);
@@ -283,6 +342,25 @@ describe('one booking', () => {
     await cancel();
     expect(shown()).toContain('Cancelled');
     expect(shown()).not.toContain('No answer came');
+  });
+
+  it('reads it again before it says that no answer came, and then keeps saying it', async () => {
+    const s = createStandIn();
+    const made = meeting(s);
+    const m = await block(s, made.id);
+    s.refuseNext('schedule.cancel', 'INTERNAL_SERVER_ERROR');
+    const release = s.holdNext('records.get');
+    await cancel();
+    expect(dialog()).toBeNull();
+    expect(shown()).not.toContain('No answer came');
+    await act(async () => release());
+    await settle();
+    expect(shown()).toContain('No answer came');
+    const later = s.holdNext('records.get');
+    await act(async () => s.feed(m.client, { types: [changed(BOOKING_TYPE, made.id)] }));
+    await settle();
+    expect(shown()).toContain('No answer came');
+    await act(async () => later());
   });
 
   it('follows a change somebody else made', async () => {
