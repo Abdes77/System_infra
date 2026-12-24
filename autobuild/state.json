@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:33:47Z",
   "runner": "016VpDmnMckpUXSnEiLugwuw",
   "lean": true,
-  "current": {
-    "id": "TAS8S10br",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e0188cbe3cdcec9ed45e040fe8e164374f20c4ae",
-    "issued": false,
-    "issued_at": "2026-12-24T04:13:46Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS8S01": {
       "status": "done",
@@ -192,8 +183,12 @@
       "review": "applied"
     },
     "TAS8S10br": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:26:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAS8S11r": {
       "status": "todo",
@@ -232,5 +227,6 @@
     "summary": "The agent changed files it must not touch: autobuild/steps/TAS8S02.md; autobuild/steps/TAS8S09.md. They were restored. Do the work without editing them.",
     "log": null,
     "at": "2026-12-23T06:59:56Z"
-  }
+  },
+  "reason": "hand-over to the Fable review of TAS8S11r"
 }
