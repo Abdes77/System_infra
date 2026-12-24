@@ -135,3 +135,16 @@ Verdict: **may not land yet**. 4 MUST, 9 SHOULD, 6 NOTE. M2 and M4 hold; M1, M3,
 | 14 to 19 | NOTE | Type in the key; T12I's replay calls no eraser; an item that fails; the erasure's id and field ids; comments have no files; `holding` in the list of columns | In 4.1, 4.2 and A12-54-2 |
 
 Not looked at in this round: the designs of parts 48, 49 and 55 beyond a search; T16C's and T16I's code; the object store's deletion job after a restore; notices, e-mails, webhook deliveries and printed output as places of personal text; TWRK6, 9 and 10 beyond their changed lines.
+
+### The same reviewer again, on `9c30c0a3a`
+
+Eight of the 13 repairs solved, five in part. Verdict: **may not land yet**, 3 MUST, 2 SHOULD, 2 NOTE, all narrow and all repaired. **These last repairs were read by nobody but their writer.**
+
+| No. | Weight | Finding | Repair |
+| --- | --- | --- | --- |
+| A | MUST | Text saved while the eraser waited for the order was later than its `at` and stayed in history | `clock_timestamp()` after the last look (4.5) |
+| B | MUST | A redaction during a restore closed rows whose old text had just come back | A `stamp`, new at every write and reset; `done` closes by stamp (4.2, 4.6, A12-54-2) |
+| C | MUST | A part billed untaken, credited and billed again left the stock twice | `left_with`, and the question whether the goods came back (6.6, TWRK2S09a, TWRK4S07) |
+| D | SHOULD | "Emptied by itself" would have emptied a loan that is out again | It gets `open` again (4.6) |
+| E | SHOULD | With a feature off, held parts and a deleted draft had no way out | `.release` belongs to `work.orders`; `settle` runs first (6.6, 6.12) |
+| | NOTE | The wrong question when all parts came back; `parts_held` missing in Q54.206 | Corrected |
