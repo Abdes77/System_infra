@@ -17,6 +17,7 @@ import { paymentProvider } from '../../../server/src/tenant-payments/provider/in
 import { testApp } from '../../../server/src/testing.ts';
 import { supportSession } from '../../../server/test/device/support.ts';
 import type { Workspace } from '../../../server/test/procedures/support.ts';
+import { removeSupportStaff } from '../../../server/test/support/staff-member.ts';
 import { type Office, officeOf, signedInAgo } from '../../../server/test/tenant-payments/office.ts';
 import {
   type AppRig,
@@ -84,6 +85,8 @@ beforeAll(async () => {
   if (first === null) throw new Error('the workspace has no account');
   await platformApi().payment_account_set(shop.tenantId, first.accountId, 'closed', first.askedAt);
 }, 30_000);
+// One place removes the staff members `supportSession` made for this file.
+afterAll(removeSupportStaff);
 afterAll(() => rig.close());
 
 it('has at least 96 cases', () => {

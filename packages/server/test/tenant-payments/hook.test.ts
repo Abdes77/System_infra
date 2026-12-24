@@ -862,6 +862,45 @@ describe('a failure: 500, nothing is stored, and the repeat works', () => {
     onEffect(null);
     expect(await receive()).toBe('done');
   });
+
+  it('while the database of the tenant is being moved: no alarm for the operators', async () => {
+    const t = await payingTenant(rig);
+    const p = await rig.opened(t);
+    const event: ProviderEvent = {
+      id: `evt_${newId()}`,
+      type: 'checkout.session.completed',
+      accountId: t.accountId,
+      livemode: false,
+      about: { kind: 'session', id: p.sessionId, paymentRef: p.paymentId },
+    };
+    await rig.during(() => rig.connect.paySession(p.sessionId));
+    const report = vi.fn(async () => {});
+    const receive = () =>
+      receivePaymentEvent(event, paymentProvider() as PaymentProvider, {
+        requestId: 'hook-test',
+        report,
+      });
+    const setState = (state: string | null) =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query('select hosting.set_state($1::uuid, $2::text, $3::text)', [
+          t.tenantId,
+          state,
+          state === 'moved' ? 'gone' : null,
+        ]),
+      );
+    try {
+      for (const state of ['read_only', 'moved']) {
+        await setState(state);
+        expect(await receive(), state).toBe('failed');
+      }
+    } finally {
+      await setState(null);
+    }
+    expect(report).not.toHaveBeenCalled();
+    await untouched(p);
+    expect(await receive()).toBe('done');
+    expect(await effectsOf(p)).toEqual(PAID_ONCE);
+  });
 });
 
 describe('a client app that is killed', () => {

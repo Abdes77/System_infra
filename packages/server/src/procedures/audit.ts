@@ -17,6 +17,9 @@
 // module settings are read with that grant alone (`settings.module.*`), so they are cut as well, and
 // so is the content of an offline working set: its stored filter may name a field hidden from the
 // reader since, which `offline.policy` keeps from them.
+// The rows of the payments of the workspace's customers and of its payment account say what
+// `payments.*` answers with the grant `customize` alone (sums, refunds, what was paid for): without
+// it their detail is `{}`.
 // The row of a raised number counter says how many records were numbered: its values are for a reader
 // who sees that counter in `money.numbering.list` (the grant, the field, a scope of its present
 // pattern, the record it is kept for).
@@ -80,6 +83,8 @@ const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
  * settings (`settings-module/store.ts`) and offline working sets (`offline/settings.ts`).
  */
 const CUSTOMIZE_KINDS: ReadonlySet<string> = new Set(['module_setting', 'offline_working_set']);
+/** The object kinds of tenant payments (`tenant-payments/`): `{}` without the grant `customize`. */
+const PAYMENT_KINDS: ReadonlySet<string> = new Set(['payment', 'payments', 'payment_account']);
 /** The object kind of the rows of uploads (`procedures/files.ts`, `jobs/file-jobs.ts`). */
 const FILE_KIND = 'file';
 
@@ -242,6 +247,7 @@ export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]):
     if (kind === COUNTER_AUDIT_KIND) return counters.has(rows[i]?.object_id ?? '') ? detail : {};
     if (kind === FILE_KIND) return without(detail, ['name']);
     if (t.grants.customize) return detail;
+    if (PAYMENT_KINDS.has(kind)) return {};
     if (CUSTOMIZE_KINDS.has(kind)) return without(detail, ['before', 'after']);
     const shown = MONEY_SHOWN.get(kind);
     return shown ? shownChanges(detail, shown) : detail;

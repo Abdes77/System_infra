@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "3376 cases, 0 failed; tenant tables covered 123 of 123; tenant procedures covered 293 of 293; tenant jobs covered 65 of 65"
+    "detail": "3469 cases, 0 failed; tenant tables covered 126 of 126; tenant procedures covered 297 of 297; tenant jobs covered 69 of 69"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "19573 of 19573 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 11272)"
+    "detail": "19895 of 19895 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 11594)"
   },
   "K3": {
     "value": 57.2,
@@ -317,5 +317,17 @@
     "target": "per base rate 2, 5, 10, 20, 50, 80, 95 % and offset 0, +2 and -2 points, caps reached with 20 times the units, grades in pairs, traffic in working hours or with an hour of four times the mean, weekends at a fifth: four figures <= 5 %, each count <= 3.5 %, all causes <= 15 %; halved result found in >= 95 % at 5, 20, 80 %; in 14 days after the trial, means 0.1 to 50 and 1, 2, 5, 20 and 200 tenants: a burst sends back <= 1 %, after failures 3, 5 and 10 times as many for good <= 1 % a week from the third week on, one tenant with 60 failing units <= 2 % from 5 tenants on, a breakdown sent back within 15 minutes (median) from a mean of 1 on; under 60 s",
     "pass": false,
     "detail": "105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 36.7 s"
+  },
+  "KWS20": {
+    "value": {
+      "paidWithoutEffect": 0,
+      "effectWithoutPayment": 0,
+      "foreignAccount": 0,
+      "refundedBeyond": 0,
+      "wrongState": 0
+    },
+    "target": "1,000 histories with repeated, late, lost, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another account, 0 refunded beyond what was paid, 0 in a wrong state",
+    "pass": true,
+    "detail": "1000 histories (seed 953330), 196 kills with SIGKILL (29 session.received, 29 session.done, 27 refund.received, 19 refund.done, 31 handler, 29 committed, 32 random), 1231 lost events, 295 foreign ones, 254 races for refunds; 99 payments waited, 181 differed (74 accepted), 351 had a refund or dispute made in Stripe, 87 refunds failed later; not judged: 0 events our hook did not take in six deliveries, 24 payments given back beyond the amount by hand after our look, 155 lookups an event of another account caused on its own account, 1 refunds under way when a tenant took our access away"
   }
 }

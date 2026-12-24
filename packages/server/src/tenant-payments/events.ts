@@ -20,6 +20,7 @@ import {
   type TenantDb,
 } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { refreshAccount } from './accounts.ts';
 import { applySnapshot, noteEvent, readLook } from './apply.ts';
@@ -186,8 +187,9 @@ async function workOff(
 
 /**
  * Works off a verified event. Never throws: a failure is logged with the type of the event and our
- * ids, and one that is neither the provider's nor a busy database goes to the operators. An event
- * whose id or type is not the provider's kind of text is ignored before anything is read.
+ * ids, and one that is neither the provider's, nor a busy database, nor a tenant whose database is
+ * being moved (as everywhere, no alarm: the provider sends the event again) goes to the operators.
+ * An event whose id or type is not the provider's kind of text is ignored before anything is read.
  */
 export async function receivePaymentEvent(
   event: ProviderEvent,
@@ -202,7 +204,8 @@ export async function receivePaymentEvent(
     const { requestId, report = reportError } = options;
     const ids = JSON.stringify({ ...trace, requestId });
     console.error(`payments hook: ${event.type} ${ids}: ${scrubError(error)}`);
-    if (!(error instanceof PaymentProviderError || error instanceof TenantBusyError)) {
+    const passes = error instanceof TenantBusyError || hostingRefusal(error) !== null;
+    if (!(error instanceof PaymentProviderError || passes)) {
       try {
         await report(error, { requestId });
       } catch (failure) {

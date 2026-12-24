@@ -11,6 +11,7 @@ import type { AccountState } from '../../src/tenant-payments/types.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import { grantFeatures } from '../inbox/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import {
   type AppRig,
   type Paid,
@@ -98,6 +99,8 @@ beforeAll(async () => {
   await grantFeatures(ws.tenantId, ['payments.tenant']);
   await grantFeatures(other.tenantId, ['payments.tenant']);
 }, 120_000);
+// One place removes the staff members `supportSession` made for this file.
+afterAll(removeSupportStaff);
 afterAll(() => rig.close());
 beforeEach(() => {
   rig.use();

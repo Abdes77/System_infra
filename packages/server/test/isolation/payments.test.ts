@@ -45,6 +45,7 @@ import type { TestSession } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import { inChange } from '../inbox/support.ts';
 import type { Workspace } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { officeOf, signedInAgo } from '../tenant-payments/office.ts';
 import {
   type AppRig,
@@ -255,6 +256,8 @@ beforeAll(async () => {
   [b, c] = [ofB, ofC];
   for (const { tenantId } of [a, b, c]) tenants.add(tenantId);
 }, 60_000);
+// One place removes the staff members `supportSession` made for this file.
+afterAll(removeSupportStaff);
 afterAll(async () => {
   vi.unstubAllEnvs();
   await rig.close();
