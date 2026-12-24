@@ -6178,6 +6178,8 @@ Readings of TS7BS18 (`autobuild/archive/TS7B/reports/TS7BS18.md`, 24 December 20
 
 `pnpm verify` of TS7BS18: exit 0 in 1,864 s (79,298 tests passed, 51 skipped). The 1,000 s limit of the suite `verify` was **missed**.
 
+After the third merge of `main` (70fff32f, 24 December 2026; `autobuild/archive/TS7B/reports/TS7B-merge-main-3.md`): `pnpm verify` exit 0 in 2,008 s (84,393 tests passed, 62 skipped), `pnpm test:e2e` 191 passed, K1 0 leaks of 3,413 cases, K2 19,594 of 19,594, K4 0 failed of 5,102 requests. K3, K5, K6 and K7 were not measured again.
+
 Suites this track adds, and two of track TS7A that had no row (`docs/acceptance/suites.json`):
 
 | Suite | Command | Result |
