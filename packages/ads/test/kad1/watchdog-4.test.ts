@@ -25,6 +25,8 @@ interface Fault {
   noEffect?: boolean;
   /** The pause is there at once. */
   noWay?: boolean;
+  /** The figures show at once what was spent. */
+  noDelay?: boolean;
   /** Each account counts up to its touched days also at a month end, as before TADKS13A. */
   noMonthEnd?: boolean;
 }
@@ -41,7 +43,16 @@ vi.doMock('../../src/capabilities.ts', () => ({
           return fault.noEffect ? 0 : one.spend.effectMinutes;
         },
       };
-      return [platform, { ...one, spend }];
+      return [
+        platform,
+        {
+          ...one,
+          spend,
+          get figureDelayMinutes() {
+            return fault.noDelay ? 0 : one.figureDelayMinutes;
+          },
+        },
+      ];
     }),
   ),
 }));
@@ -158,5 +169,79 @@ describe.each(PLATFORMS)('the worst moment between two looks at %s', (platform) 
 
   it.each(TOO_SLOW)('is missed by one that %s', (_, planted, options) => {
     expect(passed(told, planted, options)).toEqual(isPassed);
+  });
+});
+
+/**
+ * The same moment where the known share and the worst case ask for no haste: a campaign has spent all that its
+ * platform allows it for the week or the month, and another one, for today only, began 10 minutes ago and is in no
+ * figure yet. Under half of the limit is known and the worst case fits, so only what a platform with nothing but the
+ * day rule can spend in 180 minutes keeps the next look at 15. Not at LinkedIn: with an end day it has no limit for
+ * the week, and its worst case is that of the day rule.
+ */
+const AT_THEIR_MOST: [platform: AdsPlatform, day: string, began: number][] = [
+  ['google', '2027-01-18', 17],
+  ['meta', '2027-01-14', 4],
+  ['microsoft', '2027-01-18', 17],
+  ['tiktok', '2027-01-16', 6],
+  ['amazon', '2027-01-18', 17],
+];
+
+describe.each(AT_THEIR_MOST)(
+  'a campaign at the most of its period at %s',
+  (platform, day, began) => {
+    const moment = worstMoment(platform);
+    const told: Story = {
+      ...moment,
+      day,
+      accounts: moment.accounts.map((account) => ({
+        ...account,
+        campaigns: [
+          // since one o'clock on the first day of the month, or of the platform's week
+          { dailyMinor: 1000, ago: began * 1440 - 60 - moment.lead, endsIn: 0 },
+          { dailyMinor: 50_000, ago: 10, endsIn: -1 },
+        ],
+      })),
+    };
+    const most = (CAPABILITIES[platform].spend.dayPerMille / 1000) * (1000 * (began + 1) + 50_000);
+
+    it('is asked about again in 15 minutes, and held', () => {
+      const { over, tally } = tellStory(told, watchSpend);
+      expect(over).toEqual([]);
+      // both campaigns, at the second look
+      expect(tally).toMatchObject({ 'near:15': 1, 'pause:limit': 2, 'pause:later': 2 });
+    });
+
+    it('is missed by a watchdog that goes by the share and the worst case alone', () => {
+      const hasty: typeof watchSpend = (input) =>
+        watchSpend(input).map((one) =>
+          one.verdict === 'near' ? { ...one, verdict: 'ok', nextCheckMinutes: 180 } : one,
+        );
+      const month = `a0 ${platform} 2027-01`;
+      expect(tellStory(told, hasty).over).toEqual([`${month}: ${most} of ${most - 1}`]);
+    });
+  },
+);
+
+/**
+ * Where figures are a day late: a campaign began at 22:30 the day before the first look, so its first day is in no
+ * figure before 22:30, and a pause decided then works after midnight.
+ */
+describe.each(['tiktok', 'amazon'] as const)('a first day in no figure yet at %s', (platform) => {
+  const moment = worstMoment(platform);
+  const told: Story = {
+    ...moment,
+    accounts: moment.accounts.map((account) => ({
+      ...account,
+      campaigns: [{ dailyMinor: 1000, ago: 1530 - moment.lead, endsIn: 25 }],
+    })),
+  };
+  const day = CAPABILITIES[platform].spend.dayPerMille;
+
+  it('is counted, and missed by a watchdog that takes 0 for the delay of the figures', () => {
+    expect(passed(told, {})).toEqual([]);
+    expect(passed(told, { noDelay: true })).toEqual([
+      `a0 ${platform} 2027-01: ${3 * day} of ${3 * day - 1}`,
+    ]);
   });
 });

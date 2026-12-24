@@ -5899,6 +5899,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADKS16B: the faults a story must see are planted in the real `watchSpend` by replacing one value it imports (`effectMinutes`, `WAY_MINUTES`, `beginsOverADayAfter`), as `month-inputs.ts` does, not in a copy of it. Half as many looks is the story's own doing.
 - TADKS16B: every campaign in the stories is ours. One of a person cannot be paused by the watchdog, so it could pass any limit without a mistake of anybody (Q41.123: `near`, never `pause`).
 - TADKS16B: beside clocks 25 hours apart, with pauses that arrive at once, today's rule without the 60 minutes holds and the one before TADKS13A does not: so the days to the end of the month hold by themselves, not only thanks to the 60 minutes on the way.
+- TADKS16B review: an account of which nothing runs any more is not asked about again; the stories asked once more after the last pause had arrived, which could only bring the next look at the others forward. The pauses of the 2,000 stories stay the same.
+- TADKS16B review: the generated stories hardly see two mistakes (an `ok` by the share and the worst case alone: 0 of 2,000; the delay of the figures taken as 0: 4 of 2,000), so both have stories worked out by hand in `watchdog-4.test.ts`. The first is not told at LinkedIn (with an end day its worst case is that of the day rule), the second only where figures are a day late (TikTok, Amazon).
 
 ## Preview repair for main
 

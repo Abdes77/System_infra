@@ -436,9 +436,7 @@ export function tellStory(told: Story, watch: Watch, options: Options = {}): Tol
       }
     }
     for (const account of accounts) {
-      // nothing is left to pause where nothing runs
-      if (!isRunning(account)) account.due = Number.POSITIVE_INFINITY;
-      else if (!told.hasOwnClocks) account.due = shortest;
+      if (!told.hasOwnClocks && isRunning(account)) account.due = shortest;
     }
   }
 
@@ -451,6 +449,8 @@ export function tellStory(told: Story, watch: Watch, options: Options = {}): Tol
     const when = { sentAt: iso(sentAt), confirmedAt: iso(at), platform, timeZone };
     item.guard = itemAfter(item.guard, pauseOf(item), when);
     item.pause = null;
+    // nothing is left to pause where nothing runs
+    if (!isRunning(account)) account.due = Number.POSITIVE_INFINITY;
   }
 
   for (;;) {
