@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T05:34:36.445Z",
+   "beat": "2026-12-24T05:50:17.164Z",
    "slots": 26,
    "read": 257
   },
@@ -654,14 +654,6 @@
    "chain": "c",
    "deploy": "nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms",
    "at": "2026-12-23T21:58:01.651Z"
-  },
-  {
-   "pr": 182,
-   "what": "design of part 48, industry packs and the unit record: documents only",
-   "branch": "claude/part-48-design",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-24T00:52:59.913Z"
   },
   {
    "pr": 184,
