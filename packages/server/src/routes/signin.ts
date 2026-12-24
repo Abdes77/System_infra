@@ -3,8 +3,9 @@
 // for the platform, and with `?workspace=<host>` it also lists what that workspace accepts (the
 // parameter is ignored on a tenant host; an unknown or closed workspace gives `workspace: null`).
 // The answer holds nothing a visitor of the workspace's own sign-in page could not see: its name,
-// its address, its id and the methods its page offers.
-import { normaliseHost } from '@erp/db';
+// its address, its id and the methods its page offers. On a workspace's own host `sso` names its
+// active single sign-on connections (docs/design/part-12.md 4.3): id, name and protocol only.
+import { getTenantDb, normaliseHost } from '@erp/db';
 import {
   type ClientAuth,
   deployedMethods,
@@ -17,6 +18,8 @@ import {
 import { platformOrigin } from '../auth/instance.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
 import type { HostInfo } from '../middleware/context.ts';
+import { activeConnections, SSO_METHOD, type SsoProtocolName } from '../sso/connections.ts';
+import { ownTenant } from './sso.ts';
 import type { RouteModule } from './types.ts';
 
 export const SIGNIN_OPTIONS_PATH = '/api/signin/options';
@@ -43,6 +46,8 @@ export interface SigninOptions {
   workspace: { tenantId: string; host: string; name: string } | null;
   /** The session this browser has on this host: none, enrolment-only (`pending`) or full. */
   session: 'none' | 'pending' | 'full';
+  /** The active single sign-on connections of this workspace; empty on the platform address. */
+  sso: { id: string; name: string; protocol: SsoProtocolName }[];
 }
 
 /** The active workspace a `workspace` parameter names, with its tenant's region, or null. */
@@ -63,6 +68,19 @@ async function sessionState(
   const session = await getSession(request, auth);
   if (!session || session.tenantId !== (host.tenant?.id ?? null)) return 'none';
   return session.pending === 'second-factor' ? 'pending' : 'full';
+}
+
+/** The connections a sign-in may start with here (`GET /api/sso/start`). */
+async function ssoOptions(
+  host: HostInfo,
+  methods: readonly string[],
+): Promise<SigninOptions['sso']> {
+  // The policy accepts `sso` exactly while the tenant holds the key and has an active connection.
+  if (!methods.includes(SSO_METHOD)) return [];
+  const tenant = await ownTenant(host);
+  if (!tenant) return [];
+  const connections = await activeConnections(getTenantDb(tenant.id));
+  return connections.map(({ id, name, protocol }) => ({ id, name, protocol }));
 }
 
 /** The answer of the route for a request on `host`. */
@@ -96,6 +114,7 @@ export async function signinOptions(
     platformDomain: platformAppHost('localhost'),
     workspace,
     session: await sessionState(request, host, auth),
+    sso: await ssoOptions(host, policy.methods),
   };
 }
 

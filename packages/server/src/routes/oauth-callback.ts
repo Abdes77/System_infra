@@ -28,7 +28,8 @@ import { platformAppHost, resolveWorkspace } from '../domain.ts';
 import { fail, internalError, serviceUnavailable } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
 
-const PRIVATE: Readonly<Record<string, string>> = {
+/** What an answer to an address with a code or a state in it carries (`./sso.ts` too). */
+export const PRIVATE: Readonly<Record<string, string>> = {
   'cache-control': 'no-store',
   'referrer-policy': 'no-referrer',
 };
@@ -38,7 +39,7 @@ function answer(status: number, headers: Record<string, string>, body: string | 
 }
 
 /** An answer of the shared error forms, made private like every other answer here. */
-function privately(response: Response): Response {
+export function privately(response: Response): Response {
   for (const [name, value] of Object.entries(PRIVATE)) response.headers.set(name, value);
   return response;
 }

@@ -7,6 +7,7 @@
 // judged once more. Deployments are played by their variables and `SIGNIN_METHODS`; each tenant
 // lies in a database of its region (`twoRegions`). Google is the stand-in of tools/idp-mock.
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import {
@@ -57,10 +58,12 @@ const { getUserRoleIds } = await import('@erp/permissions/server');
 const { addOrganizationMember, createAuth, isMember } = await import('../../src/auth/index.ts');
 const { RESUME_AFTER_MS } = await import('../../src/provision.ts');
 const { testApp } = await import('../../src/testing.ts');
+const { saveSsoConnection } = await import('../../src/sso/connections.ts');
 const { features, passkeySetup, policyRow } = await import('../auth/passkey-support.ts');
 const { appHost, Jar, localPerson, socialSetup } = await import('../auth/social-support.ts');
 const { cookieOf, sql, unique } = await import('../auth/support.ts');
 const { ensureStandardPlan, provisionForTest } = await import('../billing/support.ts');
+const { IDP, pem } = await import('../sso/support.ts');
 const { handoffUsed } = await import('../workspace/support.ts');
 
 type Auth = ReturnType<typeof createAuth>;
@@ -138,6 +141,20 @@ async function workspace(
   return { signupId: signup.id, tenantId, host: String(row?.hostname), userId };
 }
 type Workspace = Awaited<ReturnType<typeof workspace>>;
+
+/** The workspace has a company sign-in (SAML) that is switched on, made in its own region. */
+async function companySignin(w: Workspace): Promise<void> {
+  const actor = { userId: null, staffId: null, requestId: 'regions-sso' };
+  const saml = { entityId: 'urn:acme', ssoUrl: `${IDP}/saml/sso`, certificates: [pem('cert')] };
+  await withCrossRegion('provision', () =>
+    saveSsoConnection(
+      getTenantDb(w.tenantId),
+      actor,
+      { protocol: 'saml', name: 'Acme', status: 'active', saml },
+      (ids) => [...ids],
+    ),
+  );
+}
 
 /** Makes a person a member; of a workspace of another region too, as this deployment does not. */
 const join = (w: Workspace, userId: string, auth: Auth) =>
@@ -309,6 +326,32 @@ describe('from the EU, a workspace of another region with a policy of its own', 
       expect((await statusUrl(p, w)).searchParams.get('signup')).toBe(w.signupId);
     });
     expect(status).toEqual([w.tenantId]);
+  });
+
+  it('with a company sign-in and no `signin.policy`: nothing is read, and its own side decides', async () => {
+    const p = await googlePerson();
+    const w = await workspace(p.userId, p.email, 'na', ['signin.sso'], p.auth);
+    await companySignin(w);
+    const other = await googlePerson();
+    await join(w, other.userId, other.auth);
+    const urls: URL[] = [];
+    const reads = await tenantReads(async () => {
+      urls.push(await memberUrl(other, w));
+      expect((await options(p, w)).workspaceMethods).toBeNull();
+    });
+    expect(reads).toEqual([]);
+    expect(await provisioningReads(async () => urls.push(await statusUrl(p, w)))).toEqual([
+      w.tenantId,
+    ]);
+    const [asOther, asFounder] = urls as [URL, URL];
+    const na = northAmerica();
+    await refused(na, asOther, w, other.userId);
+    await getsIn(na, asFounder, w, ['email-code', 'google']);
+    // In the EU the same workspace says itself what it accepts.
+    deploy('eu');
+    const home = await workspace(p.userId, p.email, 'eu', ['signin.sso'], p.auth);
+    await companySignin(home);
+    expect((await options(p, home)).workspaceMethods).toEqual(['email-code', 'sso']);
   });
 
   it('control: a workspace of the EU is read, refused early and gets no `signup`, as before', async () => {
@@ -523,6 +566,48 @@ describe('the founder’s rule at the redeem, one condition missing', () => {
     const day = 24 * 3600_000;
     await refused(northAmerica(), await url(w, `&signup=${w.signupId}`, GOOGLE, w.userId, day), w);
   });
+
+  it('a company sign-in in the hand-off: it is for one workspace and is never handed over', async () => {
+    const w = await founded('na', ['signin.sso']);
+    await companySignin(w);
+    const na = northAmerica();
+    for (const methods of [['sso'], ['google', 'sso'], ['email-code', 'sso']]) {
+      await refused(na, await url(w, `&signup=${w.signupId}`, methods), w);
+    }
+  });
+
+  it.each(['na', 'eu'] as const)(
+    '%s: a founder of whom the stored policy requires company sign-on, whatever they carry; the break-glass member gets in',
+    async (region) => {
+      const w = await founded(region, ['signin.policy', 'signin.sso']);
+      const glass = await localPerson(`${unique('rh-glass')}@example.test`, true, auth());
+      await join(w, glass, auth());
+      await companySignin(w);
+      await policyRow(w.tenantId, { methods: ['email-code'] });
+      await withConn('migrator', region === 'na' ? 'tenant:na1' : 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [w.tenantId]);
+        await c.query(
+          `insert into tenant.sso_domains (tenant_id, domain, token, verified_at)
+           values ($1::uuid, 'example.test', 'token', now())`,
+          [w.tenantId],
+        );
+        await c.query(
+          `update tenant.signin_policy set sso_required = true, break_glass_user_id = $2::uuid
+            where tenant_id = $1::uuid`,
+          [w.tenantId, glass],
+        );
+        await c.query('commit');
+      });
+      const app = region === 'na' ? northAmerica() : testApp({ auth: auth() });
+      for (const methods of [['email-code'], GOOGLE]) {
+        await refused(app, await url(w, `&signup=${w.signupId}`, methods), w);
+      }
+      const inside = await follow(app, await url(w, '', ['email-code'], glass));
+      expect(inside.status).toBe(302);
+      expect(await sessionsOn(glass, w.tenantId)).toEqual([['email-code']]);
+    },
+  );
 
   it('a missing, malformed, repeated or unknown `signup`', async () => {
     const w = await founded();

@@ -134,11 +134,16 @@ async function redeemSelf(
   );
   if (state !== 'full') return fail(c, 'FORBIDDEN');
   const effective = await handoffPolicy(tenant.id, auth, features);
-  if (handoffRefusal(effective.policy, carried) !== null) {
+  // The address is read only where the policy asks for it (company sign-on by verified domain).
+  const person = effective.policy.ssoRequired
+    ? ((await internalAdapter.findUserById(handoff.userId)) as { email?: string | null } | null)
+    : null;
+  const user = { id: handoff.userId, email: person?.email ?? null };
+  if (handoffRefusal(effective.policy, carried, new Date(), user) !== null) {
     // In another region than the platform address, the founder of this workspace is judged once
     // more (`founderAtRedeem`); everybody else, and the control plane's region, is refused here.
     const signups = c.req.queries('signup') ?? [];
-    carried = await founderAtRedeem(signups, handoff, effective, carried, auth);
+    carried = await founderAtRedeem(signups, handoff, effective, carried, user, auth);
     if (!carried) return fail(c, 'FORBIDDEN');
   }
   let session: Awaited<ReturnType<typeof createHandoffSession>>;

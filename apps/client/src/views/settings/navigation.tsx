@@ -315,18 +315,15 @@ export function NavigationSettingsPage() {
   );
 }
 
-/** The route's loader: the settings, fresh, before the page shows, for the user the page lets in. */
-export async function loadNavigationSettingsPage(): Promise<void> {
+/**
+ * The route's data loader (`pageChunk` calls it once this chunk is in): the settings, fresh, before
+ * the page shows, for the user the page lets in.
+ */
+export async function loadData(): Promise<void> {
   const me = cachedMe();
   if (!mayOpen(me)) return;
   await loadFresh(VIEW_KEY, () => queryClient.prefetchQuery(viewQuery()));
   if (me?.grants.manageMembers === true) {
     await loadFresh(PEOPLE_KEY, () => queryClient.prefetchQuery(peopleQuery()));
   }
-}
-
-/** The page's loading text, as the route's pending view. */
-export function NavigationSettingsPending() {
-  const { t } = useTranslation('shell');
-  return <p className="text-sm text-muted-foreground">{t('navigation.loading')}</p>;
 }

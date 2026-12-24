@@ -25,6 +25,7 @@ import {
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
 import { mockHostedDomains } from '../../src/adapters/hosting.ts';
+import { mintApiKey } from '../../src/api-keys/format.ts';
 import { AUTH_ALLOWED, AUTH_BASE_PATH } from '../../src/auth/allow-list.ts';
 import { findOrCreateUser, isMember } from '../../src/auth/index.ts';
 import { sealSecrets } from '../../src/connectors/index.ts';
@@ -50,7 +51,14 @@ import {
 } from '../../src/routes/inbox-widget.ts';
 import { type RouteModule, routes } from '../../src/routes/index.ts';
 import { SCHEDULE_CALENDLY_HOOK_PATH } from '../../src/routes/schedule-hooks.ts';
+import { SSO_START_PATH } from '../../src/routes/sso.ts';
 import { calendlyBoxOwner, newCalendlyRouteKey } from '../../src/schedule/calendly.ts';
+import { SCIM_PATH } from '../../src/scim/errors.ts';
+import { createScimToken } from '../../src/scim/tokens.ts';
+import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections.ts';
+import { OIDC_CALLBACK_PATH } from '../../src/sso/oidc.ts';
+import { SAML_ACS_PATH, SAML_METADATA_PATH } from '../../src/sso/saml.ts';
+import { encodeSsoState, SSO_SAML_COOKIE, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
 import {
   portalApp,
   portalSignIn,
@@ -64,6 +72,7 @@ import {
 import { uniqueGraphId } from '../inbox/support.ts';
 import { inboundMessage as whatsappMessage } from '../inbox/whatsapp/fixtures.ts';
 import { overrideFeatures } from '../permissions/support.ts';
+import { ROLE_IDS } from '../procedures/support.ts';
 import { NOTHING, runCron, touched } from '../regions/cron-run.ts';
 import {
   clientSessions,
@@ -75,6 +84,7 @@ import { APP_HOST, unique } from '../request-path/support.ts';
 import { calendlyOtherDelivery, calendlySignatureHeader } from '../schedule/calendly-fixtures.ts';
 import { CALENDLY_SIGNATURE_HEADER } from '../schedule/calendly-support.ts';
 import { ensureCrmTemplate, ensureStandardPlan, startSignup } from '../signup/support.ts';
+import { IDP, pem } from '../sso/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { handoffTicket, handoffUsed, sessionRows } from '../workspace/support.ts';
 import { portalContractProcedures, tenantProcedures } from './registry.ts';
@@ -422,6 +432,10 @@ interface Side {
   whatsapp: string;
   widget: { key: string; token: string };
   calendly: { routeKey: string; signingKey: string };
+  /** Its company sign-in (SAML), an API key and the token of its directory. */
+  sso: Pick<SsoConnection, 'id' | 'version'>;
+  apiKey: string;
+  scimToken: string;
 }
 
 /** The app secret Meta signs with, and the site the chat of either side stands on. */
@@ -536,6 +550,9 @@ describe('a request that reaches the deployment of another region', () => {
       'portal.domains': true,
       // Its sign-in policy lies in its own database, which a hand-off must not open elsewhere.
       'signin.policy': true,
+      'signin.sso': true,
+      'signin.scim': true,
+      'api.keys': true,
     });
     const customer = `${unique('rg-customer')}@example.test`;
     await seedPortalUser({ tenantId, email: customer });
@@ -557,6 +574,9 @@ describe('a request that reaches the deployment of another region', () => {
       whatsapp: uniqueGraphId(),
       widget: { key: generateWidgetKey(), token: '' },
       calendly: { routeKey: newCalendlyRouteKey(), signingKey: `key-${newId()}` },
+      sso: { id: '', version: 0 },
+      apiKey: '',
+      scimToken: '',
     };
     const names = platformApi();
     await names.domain_request(tenantId, side.domain);
@@ -637,6 +657,30 @@ describe('a request that reaches the deployment of another region', () => {
         [tenantId, connectionId, routeKey, JSON.stringify(linkBox)],
       );
     });
+    // Its company sign-in, its directory's token and an API key of a role of the template.
+    side.sso = await saveSsoConnection(
+      db,
+      actor,
+      {
+        protocol: 'saml',
+        name: 'Acme SAML',
+        status: 'active',
+        saml: { entityId: 'urn:acme', ssoUrl: `${IDP}/saml/sso`, certificates: [pem('cert')] },
+      },
+      (ids) => [...ids],
+    );
+    side.scimToken = (await createScimToken(db, actor, 'directory')).token;
+    const keyId = newId();
+    const { key: apiKey, secretHash, last4 } = mintApiKey(tenantId, keyId);
+    side.apiKey = apiKey;
+    await inTenant(side, (c) =>
+      c.query(
+        `insert into tenant.api_keys
+           (tenant_id, id, name, role_id, secret_hash, last4, status, created_by)
+         values ($1::uuid, $2::uuid, 'Test key', $3::uuid, $4, $5, 'active', $6::uuid)`,
+        [tenantId, keyId, ROLE_IDS.viewer, secretHash, last4, side.userId],
+      ),
+    );
     // A visitor's session on the chat, begun where the tenant is served.
     const begun = await startChat(side, testApp({ routes: deployed }));
     const session = await begun.text();
@@ -724,6 +768,10 @@ describe('a request that reaches the deployment of another region', () => {
         'POST /api/hooks/:hookId',
         'GET /api/branding/colors',
         'POST /api/auth/sign-in/email-otp',
+        `GET ${SSO_START_PATH}`,
+        `GET ${OIDC_CALLBACK_PATH}/:connectionId`,
+        `POST ${SAML_ACS_PATH}`,
+        `GET ${SCIM_PATH}/Users`,
       ]),
     );
     const requests = [{}, { cookie: side.cookie }].flatMap((headers) =>
@@ -893,6 +941,144 @@ describe('a request that reaches the deployment of another region', () => {
     const { cookie } = await signInAs(email, side.host);
     expect((await na.fetch(accept(side.host, cookie))).status).toBe(200);
     expect(await isMember(side.tenantId, userId)).toBe(true);
+  });
+
+  /** What an answer tells: its status, its body and where it leads, without a session. */
+  async function told(answer: Response) {
+    expect(answer.headers.getSetCookie().filter((c) => /session_token=[^;]/.test(c))).toEqual([]);
+    return [answer.status, await answer.text(), answer.headers.get('location')];
+  }
+  const stateOf = (host: string, sso: Side['sso']) => ({
+    connectionId: sso.id,
+    version: sso.version,
+    host,
+    state: 'relay',
+    requestId: '_request',
+    nonce: 'nonce',
+    codeVerifier: 'verifier',
+    next: '/',
+    exp: Math.floor(Date.now() / 1000) + 600,
+  });
+
+  it('regions: a company sign-in of a tenant of the other region has no start, no answer and no metadata, and tells nothing an unknown connection would not', async () => {
+    for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
+      const side = sides[there];
+      const app = clientApi(here);
+      const sessions = await sessionRows(side.userId);
+      /** Every way in, with sound state cookies of `side`, for the connection `sso`. */
+      const ways = (host: string, sso: Side['sso']): Request[] => {
+        const state = stateOf(side.host, sso);
+        const cookie = [
+          `${SSO_STATE_COOKIE}=${encodeSsoState(state)}`,
+          `${SSO_SAML_COOKIE}=${encodeSsoState(state, 'saml')}`,
+        ].join('; ');
+        return [
+          requestTo(`GET ${SSO_START_PATH}?connection=${sso.id}`, host),
+          requestTo(`GET ${SAML_METADATA_PATH}/${sso.id}`, host),
+          requestTo(`GET ${OIDC_CALLBACK_PATH}/${sso.id}?code=code&state=relay`, host, { cookie }),
+          requestTo(
+            `POST ${SAML_ACS_PATH}`,
+            host,
+            { cookie, origin: IDP, 'content-type': 'application/x-www-form-urlencoded' },
+            'SAMLResponse=PHg%2BPC94Pg%3D%3D&RelayState=relay',
+          ),
+          requestTo(
+            'POST /api/sso/confirm',
+            host,
+            { cookie },
+            `{"id":"${sso.id}","code":"123456"}`,
+          ),
+        ];
+      };
+      const own = [side.host, side.domain].flatMap((host) => ways(host, side.sso));
+      await expectUnknownHost(app, own, side.host);
+
+      // On the platform's address and on that of a tenant served here: as a connection nobody has.
+      const nobodys = { id: newId(), version: side.sso.version };
+      for (const host of [APP_HOST, sides[here].host]) {
+        const asked = ways(host, side.sso);
+        const unknown = ways(host, nobodys);
+        resetRecorded();
+        for (const [i, request] of asked.entries()) {
+          const what = `${request.method} ${request.url}`;
+          const answer = await told(await app.fetch(request));
+          expect(answer, what).toEqual(await told(await app.fetch(unknown[i] as Request)));
+          if (host === APP_HOST) expect(answer[0], what).toBe(404);
+        }
+        expect(touched(regions, there), host).toEqual(NOTHING);
+      }
+      // What a sign-in page is told of that workspace at the platform's address.
+      resetRecorded();
+      const page = await app.fetch(
+        requestTo(`GET /api/signin/options?workspace=${side.host}`, APP_HOST),
+      );
+      expect(await page.json()).toMatchObject({ workspaceMethods: null, sso: [] });
+      expect(touched(regions, there)).toEqual(NOTHING);
+      expect(await sessionRows(side.userId)).toEqual(sessions);
+
+      // Where the tenant is served the same connection starts, and its metadata is there.
+      const home = clientApi(there);
+      const [start, metadata] = ways(side.host, side.sso) as [Request, Request];
+      const begun = await home.fetch(start);
+      expect(begun.status).toBe(302);
+      expect(begun.headers.get('location')).toMatch(/^https:\/\/idp\.test\/saml\/sso\?/);
+      expect((await home.fetch(metadata)).status).toBe(200);
+    }
+  });
+
+  it('regions: an API key and a directory token of a tenant of the other region are refused like ones nobody has, and open nothing', async () => {
+    const keyUses = (side: Side) =>
+      migrator('select calls from platform.api_key_hours where tenant_id = $1::uuid', [
+        side.tenantId,
+      ]);
+    for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
+      const side = sides[there];
+      const app = clientApi(here);
+      const withBearer = (endpoint: string, host: string, bearer: string, more = {}) =>
+        requestTo(endpoint, host, { authorization: `Bearer ${bearer}`, ...more });
+      const nobodysKey = mintApiKey(newId(), newId()).key;
+      const V1 = 'POST /api/v1/publicApi/self';
+      const USERS = `GET ${SCIM_PATH}/Users`;
+      const nobody = side.host.replace(/^[^.]+/, unique('nobody'));
+      for (const [endpoint, bearer, nobodys] of [
+        [V1, side.apiKey, nobodysKey],
+        [USERS, side.scimToken, 'x'.repeat(side.scimToken.length)],
+      ] as const) {
+        // On the tenant's own addresses and by a preview name: as on a hostname nobody has.
+        const unknown = await told(await app.fetch(withBearer(endpoint, nobody, bearer)));
+        expect(unknown[0]).toBe(404);
+        resetRecorded();
+        for (const request of [
+          withBearer(endpoint, side.host, bearer),
+          withBearer(endpoint, side.domain, bearer),
+          withBearer(endpoint, APP_HOST, bearer, { 'x-tenant': side.subdomain }),
+          withBearer(endpoint, side.host, bearer, { 'x-tenant': sides[here].subdomain }),
+        ]) {
+          expect(await told(await app.fetch(request)), request.url).toEqual(unknown);
+        }
+        expect(beyondLookup()).toEqual([]);
+        // On the platform's address and on that of a tenant served here.
+        for (const [host, status] of [
+          [APP_HOST, 404],
+          [sides[here].host, 401],
+        ] as const) {
+          resetRecorded();
+          const answer = await told(await app.fetch(withBearer(endpoint, host, bearer)));
+          expect(answer[0], `${endpoint} ${host}`).toBe(status);
+          expect(answer).toEqual(await told(await app.fetch(withBearer(endpoint, host, nobodys))));
+          expect(touched(regions, there)).toEqual(NOTHING);
+          expect(recorded.asked.filter((a) => a.text.includes('api_key_usage'))).toEqual([]);
+        }
+      }
+      expect(await keyUses(side)).toEqual([]);
+
+      const home = clientApi(there);
+      const self = await home.fetch(withBearer(V1, side.host, side.apiKey));
+      expect(self.status).toBe(200);
+      expect(await self.json()).toMatchObject({ tenant: { id: side.tenantId } });
+      expect((await home.fetch(withBearer(USERS, side.host, side.scimToken))).status).toBe(200);
+      expect(await keyUses(side)).toHaveLength(1);
+    }
   });
 
   /** A visitor's browser starts a session on the chat of `side`, on any host. */

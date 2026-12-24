@@ -82,6 +82,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'NO_DATABASE',
   'DATABASE_IN_USE',
   'DATABASE_NOT_ACTIVE',
+  'INVALID_HOUR',
+  'INVALID_COUNT',
+  'INVALID_RANGE',
 ]);
 
 /**
@@ -697,6 +700,32 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return Number((r as Row).deleted);
     },
+    async signin_sessions_end_method(tenantId, method) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_method($1::uuid, $2::text) as ended',
+        [tenantId, method],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_sso_required(input) {
+      const r = await first(
+        `select platform_api.signin_sessions_sso_required($1::uuid, ${textArray(2)}, $3::uuid,
+           ${textArray(4)}, $5::boolean, $6::int, $7::int, $8::int, $9::text, $10::boolean) as ended`,
+        [
+          input.tenantId,
+          jsonText(input.domains),
+          input.exemptUserId,
+          jsonText(input.methods),
+          input.secondFactor,
+          input.idleSeconds,
+          input.rememberIdleSeconds,
+          input.absoluteSeconds,
+          input.keepToken,
+          input.dryRun,
+        ],
+      );
+      return Number((r as Row).ended);
+    },
     async signin_handoff_create(userId, tenantId, proof) {
       const r = (await first(
         `select * from platform_api.signin_handoff_create($1::uuid, $2::uuid, ${textArray(3)},
@@ -752,6 +781,32 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         latestDay: r.latest_day as string,
         monthSum: Number(r.month_sum),
       }));
+    },
+    async api_key_usage_add(tenantId, keyId, hour, calls, errors, address) {
+      await rows(
+        `select platform_api.api_key_usage_add($1::uuid, $2::uuid, $3::timestamptz, $4::int,
+           $5::int, $6::text)`,
+        [tenantId, keyId, iso(hour), calls, errors, address],
+      );
+    },
+    async api_key_usage_of(tenantId, from, to) {
+      const found = await rows(
+        'select * from platform_api.api_key_usage_of($1::uuid, $2::timestamptz, $3::timestamptz)',
+        [tenantId, iso(from), iso(to)],
+      );
+      return found.map((r) => ({
+        keyId: r.key_id as string,
+        hour: r.hour as Date,
+        calls: Number(r.calls),
+        errors: Number(r.errors),
+        addresses: r.addresses as string[],
+      }));
+    },
+    async api_key_usage_prune(tenantId) {
+      const r = await first('select platform_api.api_key_usage_prune($1::uuid) as deleted', [
+        tenantId,
+      ]);
+      return Number((r as Row).deleted);
     },
     async funnel_track(signupId, tenantId, event: FunnelEvent) {
       const r = await first(
@@ -996,6 +1051,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         tenantId,
       ]);
       return ((r as Row).preset as string | null) ?? null;
+    },
+    async knowledge_playbook_published(segment) {
+      const r = await first(
+        'select version, document from platform_api.knowledge_playbook_published($1::text)',
+        [segment],
+      );
+      return r ? { version: Number(r.version), document: r.document as Json } : null;
     },
     async schedule_route_claim(tenantId, kind, externalId, connectionId) {
       await rows(

@@ -14,6 +14,7 @@ import {
   handoffPolicyFor,
   handoffRefusal,
   invitedHere,
+  mustUseSso,
   organizationHost,
   sessionProof,
   type UserTenant,
@@ -130,13 +131,14 @@ export const tenants = {
     // The rule the redeem route applies, checked first so the page can say what is missing. Null:
     // the policy lies in another region, and the redeem there is the only check.
     const effective = await handoffPolicyFor(target.id, region, context.auth);
-    const refusal = effective && handoffRefusal(effective.policy, proof);
+    const refusal = effective && handoffRefusal(effective.policy, proof, new Date(), user);
     if (effective && refusal) {
       const { policy } = effective;
       throw errors.SIGNIN_REQUIRED({
         data: {
           reason: refusal,
-          methods: [...policy.methods],
+          // Where the workspace requires company sign-on of this person, nothing else will do.
+          methods: mustUseSso(policy, user) ? ['sso'] : [...policy.methods],
           secondFactor: policy.secondFactor === 'required',
         },
       });

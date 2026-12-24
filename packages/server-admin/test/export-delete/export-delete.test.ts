@@ -840,6 +840,40 @@ describe('tenant export and deletion', () => {
     expect(await statesOfB()).toEqual(before);
   });
 
+  it('deletes the API key hours of the tenant (T09AS01) and keeps those of B', async () => {
+    const subdomain = unique('xk');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('k')}@example.test`],
+    });
+    const hour = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.api_key_hours (tenant_id, key_id, hour, calls)
+           values ($1::uuid, $2::uuid, date_trunc('hour', now(), 'UTC'), 1)`,
+          [owner, newId()],
+        ),
+      );
+    await hour(tenantId);
+    await hour(tenantId);
+    await hour(b.tenantId);
+    const hoursOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.api_key_hours x where x.tenant_id = $1::uuid', [
+          b.tenantId,
+        ]),
+      );
+    const before = await hoursOfB();
+    expect(before).toHaveLength(1);
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.api_key_hours where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await hoursOfB()).toEqual(before);
+  });
+
   it('exports and deletes the portal names of the tenant (T20ES01) and keeps those of B', async () => {
     const subdomain = unique('xp');
     const { tenantId } = await seedTenant({

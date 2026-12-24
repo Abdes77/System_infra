@@ -14,9 +14,13 @@ import {
   type TwoRegions,
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
+import { mintApiKey } from '../../src/api-keys/format.ts';
 import type { PortalContext } from '../../src/portal/context.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
+import { SCIM_PATH } from '../../src/scim/errors.ts';
+import { OIDC_CALLBACK_PATH } from '../../src/sso/oidc.ts';
+import { encodeSsoState, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
 import {
   portalApp,
   portalSignIn,
@@ -26,6 +30,7 @@ import {
   signInAs,
   testApp,
 } from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
 
 vi.mock('@erp/db/testing', async (importOriginal) => {
@@ -63,6 +68,7 @@ beforeAll(async () => {
   const email = `${unique('owner')}@example.test`;
   const tenant = await seedTenant({ subdomain: unique('pg'), plan: 'standard', users: [email] });
   ({ tenantId, host } = tenant);
+  await overrideFeatures(tenantId, { 'signin.sso': true, 'signin.scim': true, 'api.keys': true });
   portalHost = `${tenant.subdomain}.${portalDomain()}`;
   member = (await signInAs(email, host)).cookie;
   const customer = `${unique('p')}@example.test`;
@@ -115,12 +121,19 @@ async function expectUnknownHost(
   const nobody = own.replace(/^[^.]+/, unique('nobody'));
   const unknown = await app.fetch(ask(nobody));
   expect(unknown.status).toBe(404);
-  // The error a client decodes (the oRPC handler leaves an empty `meta` out).
-  const { json } = (await unknown.json()) as { json: unknown };
+  // The error a client decodes (the oRPC handler leaves an empty `meta` out; the public API has no
+  // envelope at all).
+  const errorOf = async (answer: Response) => {
+    const body = (await answer.json()) as { json?: unknown };
+    return body.json ?? body;
+  };
+  const refusal = await errorOf(unknown);
+  expect(refusal).toMatchObject({ code: 'NOT_FOUND' });
   for (let i = 0; i < 2; i += 1) {
     const answer = await app.fetch(ask(own));
     expect(answer.status).toBe(404);
-    expect(((await answer.json()) as { json: unknown }).json).toEqual(json);
+    expect(await errorOf(answer)).toEqual(refusal);
+    expect(answer.headers.getSetCookie().filter((c) => c.includes('session_token'))).toEqual([]);
     expect(answer.headers.get('retry-after')).toBeNull();
     expect(answer.headers.get('cache-control')).toBe(unknown.headers.get('cache-control'));
   }
@@ -142,6 +155,48 @@ describe('a database of another region is an unknown host', () => {
   it('in a procedure', async () => {
     const app = testApp({ reportError: reported });
     await expectUnknownHost(app, (at) => request(at, 'POST', '/api/rpc/branding/get'), host);
+  });
+
+  it('on the public API, before the key is known', async () => {
+    const app = testApp({ reportError: reported });
+    const authorization = `Bearer ${mintApiKey(tenantId, newId()).key}`;
+    const ask = (at: string) => {
+      const asked = request(at, 'POST', '/api/v1/publicApi/self');
+      asked.headers.set('authorization', authorization);
+      return asked;
+    };
+    await expectUnknownHost(app, ask, host);
+  });
+
+  it('on the directory’s routes, before the token is known', async () => {
+    const app = testApp({ reportError: reported });
+    const ask = (at: string) => {
+      const asked = request(at, 'GET', `${SCIM_PATH}/Users`);
+      asked.headers.set('authorization', `Bearer ${'x'.repeat(43)}`);
+      return asked;
+    };
+    await expectUnknownHost(app, ask, host);
+  });
+
+  it('where a company sign-in starts and where its provider sends the browser back', async () => {
+    const connectionId = newId();
+    const app = testApp({ reportError: reported });
+    const start = `/api/sso/start?connection=${connectionId}`;
+    await expectUnknownHost(app, (at) => request(at, 'GET', start), host);
+    vi.mocked(console.warn).mockClear();
+    vi.mocked(Date.now).mockReturnValue(minute + 60_000);
+    minute += 60_000;
+    // The answer is not sent to the sign-in page with a code: that would say there is a workspace.
+    const cookie = `${SSO_STATE_COOKIE}=${encodeSsoState({
+      connectionId,
+      version: 1,
+      host,
+      state: 'state',
+      next: '/',
+      exp: Math.floor(minute / 1000) + 600,
+    })}`;
+    const back = `${OIDC_CALLBACK_PATH}/${connectionId}?code=code&state=state`;
+    await expectUnknownHost(app, (at) => request(at, 'GET', back, cookie), host);
   });
 
   it('on the portal API', async () => {

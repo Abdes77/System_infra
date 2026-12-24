@@ -37,5 +37,6 @@
   "connector-call-sources",
   "ai-tasks",
   "ai-catalogue",
+  "site-script",
   "selftest"
 ]
