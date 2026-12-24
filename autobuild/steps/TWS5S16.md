@@ -6,8 +6,9 @@ The documents describe what TWS5 built, as added sections and lines; what other 
 
 - `docs/ARCHITECTURE.md`: `## One way to read the knowledge base (track TWS5)` after `## Knowledge base (track TKNW)` (and after TKNW2's section when it is there): `readKnowledge` and its contract; the list of readers and why an object counts and not a
   shape; the two tables (who, and `off`/`public`/`all`); three queries: the state (always first; it also brings the pages when asked), the facts, the pictures; `revision` and `withheld` and what they do not tell; the setting and that a broken row means `off`; the gate before the extraction; the profile and its order of
-  origins; the repair after a restore and its hook; migrations 4540 to 4543 (4544 is not used, there is no new index); the check; which old name reads as whom.
-- `docs/HOWTO.md`: compare "Read the knowledge base" and "Use the knowledge base from a module" with the code; correct, add nothing twice.
+  origins; the repair after a restore and its hook; migrations 4540 to 4543 (4544 is not used, there is no new index); the check; which old name reads as whom; that `readKnowledge` replaced what TKNW2's section still says (the inbox reads `coreFacts(tenantId)`, the tool stands on `retrieveKnowledge`, a module without a model loop calls those two), and the option `reader` of
+  `lookUpFactsTool`: that section itself stays as it is, since no line is deleted.
+- `docs/HOWTO.md`: "Read the knowledge base" and "Use the knowledge base from a module" were compared with the code in TWS5S13; correct only what TWS5S14 changed.
 - `docs/RUNBOOK.md`: beside the codes of the crawl and the extraction, `ai_off`: what it means, that it is no fault, how facts come back (the setting, then read the website again). Under the release steps, two lines: **the workers are deployed before the web apps** (an old worker knows neither
   audience nor `ai.sends`: it would send what an administrator has just held back); **before a rollback behind TWS5**, switch off `knowledge.core` and `knowledge.crawl` for the tenants that have an internal fact or a setting other than
   `public` (the old extraction runs under `knowledge.crawl` alone), or archive the internal facts: the old code treats every fact as public.
