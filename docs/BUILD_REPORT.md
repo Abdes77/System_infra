@@ -6483,9 +6483,9 @@ Track TIMPP added profiles of known exports: the format, `matchProfile` and `pla
 | `K6_STEP=TIMPPS10 pnpm kpi:k6 --gate` (first run, before the last merges) | exit 0 |
 | `pnpm accept:run --only kpi:k1:selftest --strict` (first run) | red: stopped at the suite's limit of 300 s; run directly afterwards it exited 0 after 377 s |
 | K1's self-test in the second run | not run again; `docs/acceptance/suites.json` holds `main`'s reading of 23 December 2026, which is red and is `main`'s own |
-| `pnpm verify` | exit 0 in 1736.8 s in the first run; exit 0 in 2576.3 s in the second, on the tree with `main` 6eb2b25d1 and TIMPA's cd799445b. The verify on the tree with `main` cc4631227 runs in the track's closing, on the final tree; it had not run when this was written |
+| `pnpm verify` | exit 0 in 1736.8 s in the first run; exit 0 in 2576.3 s in the second, on the tree with `main` 6eb2b25d1 and TIMPA's cd799445b. The verify on the final tree: see "Closing" below |
 
-Merged into the branch: `main` 6c663980e with both import packages (8b7a7dfc7); then, after the first run, `main` 6eb2b25d1 (176f8241d) and track TIMPA's cd799445b with its money rules in `packages/intake` (6e72f1190); after the second run, `main` cc4631227, the keeper's batch 5 (4653e7127).
+Merged into the branch: `main` 6c663980e with both import packages (8b7a7dfc7); then, after the first run, `main` 6eb2b25d1 (176f8241d) and track TIMPA's cd799445b with its money rules in `packages/intake` (6e72f1190); after the second run, `main` cc4631227, the keeper's batch 5 (4653e7127); in the closing `main` 640ee88df, then `main` 42dad6d6b and TIMPA's closing 37ff45fe9 (1576b16d5).
 
 | System (KIMP1a) | Tables recognised (target 100 %, 0 wrong) | Rows (100 %) | Columns (at least 95 %) | Beside the figure: limit rows | Rows the store would refuse |
 | --- | --- | --- | --- | --- | --- |
@@ -6500,10 +6500,24 @@ Merged into the branch: `main` 6c663980e with both import packages (8b7a7dfc7); 
 
 All eight targets are met, every file is read, and every export has a profile.
 
-Bundle (K6): navigation p95 63.5 ms, shell 321.49 kB gzip, within the gate (150 ms, 350 kB). This reading is from before the last three merges; `autobuild/kpi.json` now holds the later one that came with `main` (102.9 ms, 331.26 kB), within the gate too. The shell was 319.67 kB at the track's start, so it is **larger than at the start**. None of it is this track's: no file of `apps/` imports `@erp/intake` or `templates/crm/intake`, the only package that imports `@erp/intake` is the server, which is no part of the shell, and this track changed no file of `apps/` or of a package other than `packages/intake`. The growth comes with merged tracks.
+Bundle (K6): navigation p95 63.5 ms, shell 321.49 kB gzip, within the gate (150 ms, 350 kB). This reading is from the first run; the closing on `main` 640ee88df read 60.4 ms and 318.84 kB. The shell was 319.67 kB at the track's start, so it was larger than at the start in the first run and is smaller in the closing. None of it is this track's: no file of `apps/` imports `@erp/intake` or `templates/crm/intake`, the only package that imports `@erp/intake` is the server, which is no part of the shell, and this track changed no file of `apps/` or of a package other than `packages/intake`. The growth comes with merged tracks.
 
 K1 to K5 and K7: not run: no tenant table, procedure, migration or online step. (K1's self-test in the first run was asked for because `main` held a red reading of it.)
 
 Deleted files: none. The merge 8b7a7dfc7 had left out three reports that `main` holds; they were restored (c3da91650) before the second run.
+
+Closing, 24 December 2026:
+
+| Command | On `main` 640ee88df and TIMPA cd799445b | On the final tree (`main` 42dad6d6b, TIMPA 37ff45fe9) |
+| --- | --- | --- |
+| `pnpm verify` | **exit 1**, 2,643 s: 85,307 passed, 1 failed | exit 0, 2,557 s: 90,196 passed, 63 skipped |
+| `pnpm test:e2e` | exit 0, 2,121 s: 191 passed | not run again |
+| `pnpm kpi:k1 --gate` | exit 0: 0 leaks, 3,384 cases | exit 0: 0 leaks, 3,490 cases |
+| `pnpm kpi:k2 --gate` | exit 0: 19,594 of 19,594 | exit 0: 22,533 of 22,533 |
+| KIMP1a `--gate` | exit 0, all eight at 100 % | exit 0, all eight at 100 % |
+| `pnpm kpi:k6 --gate` | exit 0: 60.4 ms, 318.84 kB | not run again |
+| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, `report.mjs` | exit 0 | exit 0 |
+
+The one red test is `main`'s: `packages/server-admin/test/plans/billing-policies.test.ts`, "edits default with the values it has". It compares the list of all plans before and after a save, and a test file running beside it made a plan in between. Alone it passed three times of three; `autobuild/FINDINGS.md` holds it already (TS9B-02-3). Nothing was changed for it.
 
 Not verified: no real export file of any system was read. The fixtures come from the vendor notes and from memory. From memory among others: the headers of Pipedrive's activities and notes and the columns its people and organizations are recognised by; HubSpot's lead status, last contacted, currency and most task, ticket and association headers; many of the private and bookkeeping columns of HubSpot, Pipedrive, Salesforce, Zoho CRM and Google (every column of Jobber, Outlook and the vCard is in a note, though a note may itself mark it as unseen); the Swedish `Sant` and `Falskt` of Outlook. `templates/crm/intake/README.md` marks each. A Swedish HubSpot export is recognised for contacts alone. No server applies a plan from a profile, no person has judged the mapping on a screen, and a plan from a profile has not been handed to the mapping with a model.

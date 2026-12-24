@@ -11,9 +11,9 @@ Branch `claude/final-build-timpp`. Written 24 December 2026, 08:30 UTC, in the c
 
 ## What comes next, in order
 
-1. On the tree with 42dad6d6b, one after another, nothing beside the first: `pnpm verify` (about 43 minutes), `pnpm test:e2e`, `pnpm kpi:k1 --gate`, K2 with its gate, `pnpm exec tsx tools/kpi/crm-exports.ts --print --gate`, `K6_STEP=TIMPP-close pnpm kpi:k6 --gate`, `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `node tools/checks/report.mjs`.
-2. Write the results into "Final build, track TIMPP" of `docs/BUILD_REPORT.md` (it stays the last section), commit, push.
-3. Report "ready" to chain D's session: head, exit codes, seconds, counts, `Deploy: nothing`, what is not verified, the screens owed. Chain D opens the pull request; this track opens none.
+1. Done: the closing runs, green on the final tree (`docs/BUILD_REPORT.md`, last section, "Closing"). `pnpm test:e2e` and K6 ran before the last merge only.
+2. Done: results written and pushed.
+3. "Ready" was reported to chain D's session right after this commit. Chain D opens the pull request; this track opens none.
 4. Then neither merge nor push until "at the head, merge main". At that word: merge `main` once, run typecheck, lint, check, the tests of `packages/intake`, `tools/seed` and `tools/kpi/test/crm-exports.test.ts`, the two `--reviewed` checks, push, report the head.
 5. On "done" or "merged": delete the check-in `trig_01Vmxn8FATkPMLvUM4za5U18`.
 
@@ -33,7 +33,7 @@ Branch `claude/final-build-timpp`. Written 24 December 2026, 08:30 UTC, in the c
 
 - No real export file of any system was available (owner's line 12.TIMP-2 in `docs/HUMAN_TODO.md`). Many column names come from the notes or from memory; `templates/crm/intake/README.md` marks each.
 - Nobody has judged a mapping on a screen, and no server applies a plan from a profile yet.
-- Point 1 above, until its results stand in the build report.
+- `pnpm test:e2e` and K6 on the tree with `main` 42dad6d6b.
 
 ## Traps
 
