@@ -1682,10 +1682,13 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
    that tells nothing the person may not know. Return the records read, for the grounds.
 4. **Perform.** A branch in `performAction` that checks again and runs with the stored
    `commandId`, so a repeat does it once. Map its errors in `refusalOf`.
+   `confirmProposal` asks the quota `records.count` for `create` only: a kind that adds records
+   must ask it too.
 5. **Storage and "carried out"** in `ai/proposals.ts`: `insertProposals`, `ProposalRow`, `actionOf`,
    and how `allCarriedOut` finds, by the command id, that the action ran. Without that, a crash
    between begin and finish cannot be told apart from an action that did not run. If the kind holds
    values copied from what the answer read, `proposalHeld` must require whole grounds for them.
+   It looks at the column `values` only today; `needsGrounds` in `ai/loop.ts` must agree with it.
 6. **The part.** Its members in `PROPOSAL_ACTIONS` and `answerProposalPartSchema`
    (`packages/api-contract/src/schemas/ai.ts`), in `AskPart` (`packages/blocks/src/hooks.ts`), and
    in `showParts`: only what the person may see now.
@@ -1694,4 +1697,5 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
    finish.
 8. **An evaluation case** under `packages/server/test/ai-eval/cases/actions/` with
    `proposalsExactly` (`via: 'converse'`). Run `pnpm kpi:ai --gate`.
+   The kind and its members go into `expectedProposalSchema` of `case.ts` first.
 9. **The card's line** in `autobuild/UI_DEFERRED.md`.

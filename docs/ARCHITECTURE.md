@@ -7995,12 +7995,17 @@ draft already made answers that draft's id. `list_workflows` only reads.
   also needs the record's current version (`version`, which `list_records` rows now carry:
   `version_conflict`) and may not send back a text the model was given cut (`cut_value`). An issue
   at a field the person may not read is not named.
+  A hidden field the call itself sent is `unknown_field`, as an unknown one.
 - A workflow: the feature `workflows.core`, then `checkButtonStart` of
   `packages/server/src/procedures/workflows.ts` (the conditions of `workflows.start`, without
   starting), then the month's run limit (`limit_runs`). Every other reason is `forbidden`.
 
 The checks, the tools and `performAction` take only the caller's `TenantContext` and know no
 conversation.
+The loop (`runAsk`) adds the bound of the grounds: a draft with values is refused
+(`too_many_records`) once the answer and its history drew on more records than the 200 the grounds
+hold, and after such a draft no read, total or workflow record that would pass that bound is given.
+A declined or `step_limit` answer keeps no proposal.
 
 **Stored with the answer.** The drafts are written to `tenant.ai_proposals` in the transaction
 that writes the answer. The message holds only `{ kind: 'proposal', proposalId }`, so it holds no
@@ -8040,12 +8045,17 @@ nothing either. The handler's mapping to HTTP errors is `refusalError` in `proce
 listed in the contract. Each mark is one `commitChange` with ids only; the audit actions are
 `ai.action_start`, `ai.action_confirm`, `ai.action_fail` and `ai.action_dismiss`, the events
 `ai.action_started`, `ai.action_confirmed`, `ai.action_failed` and `ai.action_dismissed`.
+After `read_only` from the action, or any other error, the proposal therefore stays begun. A
+workflow start without `workflows.core` is told as `forbidden` and keeps the code `feature_off`.
 
 **After a crash** between begin and finish the row is begun (`isBegun`). `carriedOut` asks the
 history of the record for the version written with the proposal's `command_id`, or the workflow
 runs for the run that command started for this person. Found: the proposal is shown `confirmed`,
 and the next confirm marks it. Not found: within its hour it can be confirmed again with the same
 `command_id`, so it is performed once; it cannot be dismissed.
+`isBegun` also holds for a `failed` row, because a call may have marked it while another, which then
+died, did the write: when the action is found it counts as `confirmed`, otherwise it stays `failed`
+(`not_open`).
 
 **Dismiss.** `ai.actionDismiss` calls `dismissProposal(ctx, id)`: the same first refusals; a
 dismissed one answers the same; then `conversation_closed`, `answer_withheld`, `not_open` (also a
