@@ -5,7 +5,7 @@ import { Label, Textarea } from '@erp/ui';
 import { WORKFLOW_LIMITS } from '@erp/workflow';
 import { useId } from 'react';
 import { ErrorList } from '../../forms/parts.tsx';
-import { issueText } from '../issue-text.ts';
+import { coveredAtFirst, issueText } from '../issue-text.ts';
 import { useIssues } from '../use-workflow-check.ts';
 
 export interface FormulaInputProps {
@@ -26,9 +26,7 @@ export function FormulaInput({ label, hint, value, onChange, path, required }: F
   const hintId = useId();
   const errorId = useId();
   const words = [
-    ...new Set(
-      useIssues(path).map((issue) => issueText(t, issue, value.slice(issue.from, issue.to))),
-    ),
+    ...new Set(useIssues(path).map((issue) => issueText(t, issue, coveredAtFirst(issue, value)))),
   ];
   const described = [hint ? hintId : '', words.length > 0 ? errorId : ''].filter(Boolean);
   return (

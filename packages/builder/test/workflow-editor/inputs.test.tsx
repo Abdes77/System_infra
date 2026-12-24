@@ -123,6 +123,36 @@ describe('FormulaInput', () => {
   });
 });
 
+describe('a problem while a newer text is checked', () => {
+  const name = '"nope" is not a field, relation or variable you can use here.';
+
+  it('keeps the words it was about in a formula, whatever is typed since', async () => {
+    const path = `steps.${STEP}.until`;
+    const check = checkOf([{ path, code: 'unknown_name', from: 0, to: 4 }], 'checking');
+    const draw = (value: string) => (
+      <FormulaInput label="Until" value={value} path={path} onChange={() => {}} />
+    );
+    const host = await show(check, draw('nope'));
+    for (const typed of ['nope', 'titl', '']) {
+      await show(check, draw(typed));
+      expect(describedBy(host.querySelector('textarea') as Element)).toBe(name);
+    }
+  });
+
+  it('keeps them in a text, and marks no other placeholder', async () => {
+    const path = `steps.${STEP}.subject`;
+    const check = checkOf([{ path: `${path}.en`, code: 'unknown_name', from: 3, to: 7 }]);
+    const draw = (en: string) => (
+      <TemplateInput label="S" value={{ en }} onChange={() => {}} path={path} stepId={STEP} />
+    );
+    const host = await show(check, draw('{{ nope }}'));
+    expect(host.querySelectorAll('li[data-wrong]')).toHaveLength(1);
+    await show(check, draw('{{ title }} {{ nope }}'));
+    expect(describedBy(textOf(host, 'en'))).toBe(name);
+    expect(host.querySelectorAll('li[data-wrong]')).toHaveLength(0);
+  });
+});
+
 describe('TemplateInput', () => {
   const path = `steps.${STEP}.subject`;
   const draw = (value: Record<string, string>, onChange: (v: Record<string, string>) => void) => (
@@ -272,5 +302,16 @@ describe('AuthorTextInput', () => {
     expect(field.value).toBe('Hi {{ x }}');
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(describedBy(field)).toBe('This text may use only {record}, {actor} and {count}.');
+  });
+
+  it('says which words it takes for a word in braces that is none of them', async () => {
+    const issue = { path: `${path}.en`, code: 'invalid_template', from: 3, to: 9 };
+    const host = await show(
+      checkOf([issue]),
+      draw({ en: 'Hi {name}' }, () => {}),
+    );
+    expect(describedBy(textOf(host, 'en'))).toBe(
+      'This text may use only {record}, {actor} and {count}.',
+    );
   });
 });

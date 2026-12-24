@@ -17,6 +17,22 @@ export function issueText(t: Translate, issue: WorkflowIssue, covered = ''): str
   return t([...keys, 'workflowEditor:issue.general'], { name: covered });
 }
 
+const firstCovered = new WeakMap<WorkflowIssue, string>();
+
+/**
+ * What a problem's positions covered in `text`, the text of an input, when the problem was first
+ * shown there. An answer stays while a newer text is checked, and its positions are of the older
+ * one: read again they would name words the problem was never about.
+ */
+export function coveredAtFirst(issue: WorkflowIssue, text: string): string {
+  let covered = firstCovered.get(issue);
+  if (covered === undefined) {
+    covered = issue.from === undefined ? '' : text.slice(issue.from, issue.to);
+    firstCovered.set(issue, covered);
+  }
+  return covered;
+}
+
 /** The text between an issue's positions in the formula or template at its path of `body`. */
 export function coveredText(body: unknown, issue: WorkflowIssue): string {
   const { path, from, to } = issue;

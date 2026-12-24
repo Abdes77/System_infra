@@ -2,7 +2,7 @@
 // formula.
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { issueText } from '../issue-text.ts';
+import { coveredAtFirst, issueText } from '../issue-text.ts';
 import {
   LanguageTexts,
   type LanguageTextsProps,
@@ -19,11 +19,16 @@ export function AuthorTextInput({ stepId: _stepId, ...props }: AuthorTextInputPr
   const { t } = useTranslation('workflowEditor');
 
   const read: LanguageTextsProps['read'] = (written, issues) => {
-    const words = issues.map((issue) => issueText(t, issue, written.slice(issue.from, issue.to)));
+    const refused = issueText(t, { path: props.path, code: 'author_text_formula' });
+    // `invalid_template` is here a word in braces that is none of the three, and its own text
+    // speaks of a placeholder that is not closed.
+    const words = issues.map((issue) =>
+      issue.code === 'invalid_template'
+        ? refused
+        : issueText(t, issue, coveredAtFirst(issue, written)),
+    );
     // A formula is refused at once, before the check has answered.
-    if (written.includes('{{')) {
-      words.push(issueText(t, { path: props.path, code: 'author_text_formula' }));
-    }
+    if (written.includes('{{')) words.push(refused);
     return { words: [...new Set(words)], values: [] };
   };
 

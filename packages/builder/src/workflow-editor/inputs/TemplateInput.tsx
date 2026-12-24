@@ -16,7 +16,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { useBuilder } from '../../context.tsx';
 import { useLookups } from '../../forms/context.tsx';
 import { ErrorList, Group, SmallButton, selectClass } from '../../forms/parts.tsx';
-import { issueText } from '../issue-text.ts';
+import { coveredAtFirst, issueText } from '../issue-text.ts';
 import { useCheck } from '../use-workflow-check.ts';
 import { useWorkflowEditor } from '../WorkflowEditor.tsx';
 import {
@@ -109,6 +109,8 @@ export function LanguageTexts(props: LanguageTextsProps) {
 }
 
 const WRAP = { overflowWrap: 'anywhere' } as const;
+// The app's build has no class for this here (it reads the classes of `@erp/ui`).
+const LANGUAGE = { width: 48, paddingBlockStart: 8 } as const;
 
 function LanguageRow({
   lang,
@@ -175,7 +177,7 @@ function LanguageRow({
   return (
     <div data-slot="language-text" data-lang={lang} className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-start gap-2">
-        <label htmlFor={id} className="w-12 shrink-0 pt-2 text-sm text-muted-foreground">
+        <label htmlFor={id} className="shrink-0 text-sm text-muted-foreground" style={LANGUAGE}>
           {lang}
         </label>
         {multiline ? <Textarea {...control} className="min-h-24" /> : <Input {...control} />}
@@ -220,7 +222,7 @@ export function TemplateInput({ stepId, ...props }: TemplateInputProps) {
     const words = issues
       // A text that does not split is said below, with which of its limits it is.
       .filter((issue) => parsed.ok || issue.code !== 'invalid_template')
-      .map((issue) => issueText(t as never, issue, written.slice(issue.from, issue.to)));
+      .map((issue) => issueText(t as never, issue, coveredAtFirst(issue, written)));
     let values: NamedValue[];
     if (parsed.ok) {
       values = parsed.parts.flatMap((part) =>
@@ -229,8 +231,13 @@ export function TemplateInput({ stepId, ...props }: TemplateInputProps) {
           : [
               {
                 text: part.formula,
+                // Only where the text the problem is about still stands.
                 wrong: issues.some(
-                  (i) => i.from !== undefined && i.from >= part.from && (i.to ?? i.from) <= part.to,
+                  (i) =>
+                    i.from !== undefined &&
+                    i.from >= part.from &&
+                    (i.to ?? i.from) <= part.to &&
+                    written.slice(i.from, i.to) === coveredAtFirst(i, written),
                 ),
               },
             ],
@@ -322,7 +329,7 @@ function Values({ offered, insert }: { offered(): WorkflowValue[]; insert(what: 
   }
   return values.map((v) => (
     <DropdownMenuItem key={v.path} onSelect={() => insert(`{{ ${v.path} }}`)}>
-      <span className="me-3">{v.labels.join(' / ')}</span>
+      <span>{v.labels.join(' / ')}</span>
       <code dir="ltr" className="ms-auto text-muted-foreground">
         {v.path}
       </code>
