@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T21:15:29Z",
   "runner": "01Mqro99HeRzV6vraUPcnS3H",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI17S20",
+    "phase": "build",
+    "attempt": 1,
+    "base": "7f1a6b8a15e4d252cbcd6b3e8c5483efe054d0e9",
+    "issued": true,
+    "issued_at": "2026-12-24T20:45:48Z"
+  },
   "steps": {
     "TUI17S01": {
       "status": "done",
@@ -193,7 +200,7 @@
     },
     "TUI17S20": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "merge_settled_protected": [
         "e2e/README.md",
         "tools/seed/index.mjs"
