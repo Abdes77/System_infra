@@ -64,7 +64,7 @@
       "id": "rehearse:recovery",
       "command": "pnpm rehearse:recovery",
       "step": "T01CS04",
-      "timeout": 30
+      "timeout": 60
     },
     {
       "id": "staff-roles",
@@ -82,7 +82,7 @@
       "id": "test:org-closure",
       "command": "pnpm test packages/permissions/test/org/units.test.ts",
       "step": "T12BS02",
-      "timeout": 40
+      "timeout": 25
     },
     {
       "id": "access-scopes",
@@ -479,7 +479,7 @@
       "id": "billing-stage:matrix",
       "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
       "step": "T01AS05",
-      "timeout": 30
+      "timeout": 60
     },
     {
       "id": "workflow-format",
@@ -551,7 +551,7 @@
       "id": "views-resolve",
       "command": "pnpm test packages/config/test/views-resolve.test.ts",
       "step": "T09BS02",
-      "timeout": 30
+      "timeout": 15
     },
     {
       "id": "regions-messages",
@@ -588,13 +588,13 @@
       "id": "portal:containment",
       "command": "pnpm test packages/server/test/portal/containment.test.ts",
       "step": "T20AS10",
-      "timeout": 40
+      "timeout": 25
     },
     {
       "id": "portal:domains",
       "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
       "step": "T20ES03b",
-      "timeout": 40
+      "timeout": 25
     },
     {
       "id": "kpi:ai",
