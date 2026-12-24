@@ -18,7 +18,8 @@ const mark = (entries: Fingerprint): Fingerprint => {
 /** The tables of schema `tenant` that the catalog names now. */
 export async function catalogTables(c: SqlRunner): Promise<string[]> {
   const rows = await c.query<{ name: string }>(
-    `select tablename::text as name from pg_tables where schemaname = 'tenant'`,
+    `select c.relname::text as name from pg_class c
+      where c.relnamespace = 'tenant'::regnamespace and c.relkind in ('r', 'p')`,
   );
   return rows.map((r) => String(r.name));
 }

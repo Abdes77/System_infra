@@ -948,6 +948,25 @@ describe('cross-cutting attacks', () => {
     );
   const ofScope = (scope: string) =>
     tenantProcedures.filter((p) => (p.meta as { scope?: string }).scope === scope);
+  /**
+   * Calls every procedure of `list` once with the session, at most eight at a time, and answers
+   * all of them in order. One after another the calls of one case came to 4 of its 5 seconds,
+   * most of it waiting for the database. A call turned away by a limit (429) is none of the
+   * statuses the cases ask for.
+   */
+  const callEach = async (session: Parameters<typeof callAs>[1], list: { path: string }[]) => {
+    const answers: { path: string; answer: Awaited<ReturnType<typeof callAs>> }[] = [];
+    for (let i = 0; i < list.length; i += 8) {
+      const some = list.slice(i, i + 8);
+      answers.push(
+        ...(await Promise.all(
+          some.map(async ({ path }) => ({ path, answer: await callAs(app, session, path) })),
+        )),
+      );
+    }
+    expect(answers.map(({ path }) => path)).toEqual(list.map(({ path }) => path));
+    return answers;
+  };
 
   it('signin: 11. a session without a second factor whose user has an authenticator: 401 on every tenant and app procedure and on /organization/accept-invitation', async () => {
     const start = await fingerprint(w.b);
@@ -970,12 +989,10 @@ describe('cross-cutting attacks', () => {
     const appScope = ofScope('app');
     expect(tenantScope.length).toBeGreaterThan(20);
     expect(appScope.length).toBeGreaterThan(0);
-    for (const { path } of tenantScope) {
-      const answer = await callAs(app, asPersonOnA, path);
+    for (const { path, answer } of await callEach(asPersonOnA, tenantScope)) {
       expect(answer.status, path).toBe(401);
     }
-    for (const { path } of appScope) {
-      const answer = await callAs(app, asPersonOnApp, path);
+    for (const { path, answer } of await callEach(asPersonOnApp, appScope)) {
       expect(answer.status, path).toBe(401);
     }
     const accept = await acceptOnA(invited, onA.cookie);
@@ -1005,8 +1022,7 @@ describe('cross-cutting attacks', () => {
       );
       expect(row).toMatchObject({ pending: 'second-factor', methods: ['email-code'] });
       const asMember = { host: w.a.ids.host, cookie: onA.cookie };
-      for (const { path } of ofScope('tenant')) {
-        const answer = await callAs(app, asMember, path);
+      for (const { path, answer } of await callEach(asMember, ofScope('tenant'))) {
         expect(answer.status, path).toBe(403);
         expect(answer.data, path).toMatchObject({
           code: 'SIGNIN_REQUIRED',
