@@ -1143,6 +1143,7 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, setBudget: what the path for campaigns answers when the budget was not changed, and whether it then states the old amount.
 - TADT-5, setEndDay: whether an answer still states an end when the schedule type is `SCHEDULE_FROM_NOW`, where the end has no effect.
 - **TADT2-5** Owner, early: one question needs a TikTok advertising account of our own that has already spent a little: does TikTok's report show what a post costs that somebody promotes by hand? Please let one ad and one promoted post run there for a few days with the smallest budget. Staff then run `--only figures_account --yes-this-account <id>`.
+- **TADT2-7** Staff, before `deposits.on`: ask TikTok how tax is charged on accounts under our Business Center for customers in Washington, New Mexico, West Virginia and Hawaii: on our payment, or taken from each account's balance by the day. Then compare one day's `tax_amount` in the cost records with that day's `spend` and the fall of the balance. Until it is known, a deposit may be used up by tax before the budget is spent (`docs/research/advertising-wire-tiktok.md`, "Fees and taxes on top of a budget").
 
 ## Part 40: switching in (imports)
 
@@ -1167,4 +1168,3 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: both sentences are in the published notice.
 12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
-- **TADT2-7** Staff, before `deposits.on`: ask TikTok how tax is charged on accounts under our Business Center for customers in Washington, New Mexico, West Virginia and Hawaii: on our payment, or taken from each account's balance by the day. Then compare one day's `tax_amount` in the cost records with that day's `spend` and the fall of the balance. Until it is known, a deposit may be used up by tax before the budget is spent (`docs/research/advertising-wire-tiktok.md`, "Fees and taxes on top of a budget").
