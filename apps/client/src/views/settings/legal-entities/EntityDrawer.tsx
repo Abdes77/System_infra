@@ -5,8 +5,8 @@ import { useTranslation } from '@erp/i18n';
 import { CURRENCY_CODES } from '@erp/money';
 import { MONEY_MUTATION } from '@erp/runtime';
 import { Input, Label } from '@erp/ui';
-import { useMutation } from '@tanstack/react-query';
-import { type ReactNode, useId, useReducer, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useId, useReducer, useState } from 'react';
 import { api, queryClient } from '../../../api';
 import { countryOptions, currencyOptions, type Option, timeZoneOptions } from '../parts/countries';
 import { FormDrawer } from '../parts/FormDrawer';
@@ -16,13 +16,13 @@ import {
   createInput,
   type EntityField,
   emptyValues,
-  type FormState,
   formReducer,
   missingFields,
   patchOf,
   startForm,
   valuesOf,
 } from './entity-form';
+import { dayOf, PACK_STATUS_KEY, packDefaultsQuery, packStatusQuery, prefillOf } from './pack';
 import { ENTITIES_KEY, entitiesQuery, type LegalEntity } from './queries';
 import { refusalOf } from './texts';
 
@@ -55,7 +55,8 @@ export function EntityDrawer({
   limit,
   onClose,
   onSaved,
-  packSlot,
+  packs = false,
+  focusCountry = false,
 }: {
   open: boolean;
   /** The company as the list holds it now; null adds one. */
@@ -64,8 +65,10 @@ export function EntityDrawer({
   limit: number | undefined;
   onClose: () => void;
   onSaved: (name: string, added: boolean) => void;
-  /** What the country pack adds to the form. */
-  packSlot?: (form: FormState, entity: LegalEntity | null) => ReactNode;
+  /** The workspace has the country packs (`money.packs`). */
+  packs?: boolean;
+  /** Opened to choose a country: the focus goes there. */
+  focusCountry?: boolean;
 }) {
   const { t, i18n } = useTranslation('money');
   const lang = i18n.language;
@@ -77,9 +80,48 @@ export function EntityDrawer({
   const [missing, setMissing] = useState<EntityField[]>([]);
   const [conflict, setConflict] = useState<'reloaded' | 'failed' | null>(null);
 
+  // An applied pack fixes the country and allows only its start months.
+  const packStatus = useQuery(
+    {
+      ...packStatusQuery({ id: stored?.id ?? '', country: stored?.country ?? null }),
+      enabled: packs && stored !== null,
+    },
+    queryClient,
+  );
+  const applied = packs ? (packStatus.data?.applied ?? null) : null;
+  const packValues = useQuery(
+    { ...packDefaultsQuery(stored?.country ?? ''), enabled: applied !== null },
+    queryClient,
+  );
+
+  useEffect(() => {
+    if (!focusCountry) return;
+    // After the sheet has given its first field the focus.
+    const timer = setTimeout(() => document.getElementById(`${ids}-country`)?.focus(), 0);
+    return () => clearTimeout(timer);
+  }, [focusCountry, ids]);
+
+  /** A new company takes the usual values of its country, where nothing was typed. */
+  async function prefill(country: string) {
+    // What an earlier country filled goes with it.
+    const { baseCurrency, fiscalYearStartMonth, timeZone } = emptyValues();
+    dispatch({
+      type: 'prefill',
+      country,
+      values: { baseCurrency, fiscalYearStartMonth, timeZone },
+    });
+    if (country === '') return;
+    try {
+      const defaults = await queryClient.fetchQuery(packDefaultsQuery(country));
+      dispatch({ type: 'prefill', country, values: prefillOf(defaults) });
+    } catch {
+      // Nothing is filled; a country the server refuses is told at the save.
+    }
+  }
+
   const locked = entity !== null && entity.currencyLockedAt !== null;
   const storedValues = stored ? valuesOf(stored) : initial;
-  const patch = stored ? patchOf(storedValues, form.values, locked) : undefined;
+  const patch = stored ? patchOf(storedValues, form.values, locked, applied !== null) : undefined;
   const dirty = patch
     ? Object.keys(patch).length > 0
     : Object.entries(form.values).some(([field, v]) => v !== initial[field as EntityField]);
@@ -95,6 +137,8 @@ export function EntityDrawer({
       onSaved(saved.name, stored === null);
     },
     onError: async (error) => {
+      // A pack applied meanwhile fixes the country and the months.
+      if (packs) await queryClient.invalidateQueries({ queryKey: PACK_STATUS_KEY });
       if (conflictReason(error) !== 'version') {
         // A refusal can mean the list is behind (a currency locked meanwhile).
         await queryClient.invalidateQueries({ queryKey: ENTITIES_KEY });
@@ -133,7 +177,15 @@ export function EntityDrawer({
     lang,
   );
   const zones = timeZoneOptions(lang, form.values.timeZone);
-  const months = monthOptions(lang);
+  // With a pack applied only its months are offered; a stored one outside them stays.
+  const allowedMonths = applied ? packValues.data?.allowedStartMonths : undefined;
+  const months = monthOptions(lang).filter(
+    (month) =>
+      !allowedMonths ||
+      allowedMonths.includes(Number(month.value)) ||
+      month.value === storedValues.fiscalYearStartMonth ||
+      month.value === form.values.fiscalYearStartMonth,
+  );
   const choices: Partial<Record<EntityField, Option[]>> = {
     country: countries,
     baseCurrency: currencies,
@@ -148,7 +200,11 @@ export function EntityDrawer({
   /** The label, control, refusal and stored value of one field. */
   function field(name: EntityField, extra: { blank?: string } = {}) {
     const id = `${ids}-${name}`;
-    const errorKey = missing.includes(name) ? 'entities.errors.required' : refusal.fields[name];
+    // A field the pack filled after the save asked for it is no longer missing.
+    const errorKey =
+      missing.includes(name) && form.values[name].trim() === ''
+        ? 'entities.errors.required'
+        : refusal.fields[name];
     const differs = form.conflicted && form.values[name] !== storedValues[name];
     const described =
       [errorKey ? `${id}-error` : '', differs ? `${id}-stored` : ''].join(' ').trim() || undefined;
@@ -161,6 +217,7 @@ export function EntityDrawer({
       onChange: (event: { target: { value: string } }) => {
         setMissing((list) => list.filter((f) => f !== name));
         dispatch({ type: 'type', field: name, value: event.target.value });
+        if (name === 'country' && packs && entity === null) void prefill(event.target.value);
       },
     } as const;
     const options = choices[name];
@@ -220,7 +277,22 @@ export function EntityDrawer({
       {field('name')}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {field('code')}
-        {field('country', { blank: t('entities.noCountry') })}
+        {applied ? (
+          <div className="flex min-w-0 flex-col gap-1.5" data-slot="locked-country">
+            <span className="text-sm font-medium">{t('entities.fields.country')}</span>
+            <p className="text-sm">{labelOf('country', storedValues.country)}</p>
+            <p className="text-[13px] text-muted-foreground">
+              {t('pack.countryFixed', { day: dayOf(applied.appliedAt, lang) })}
+            </p>
+            {refusal.fields.country ? (
+              <p role="alert" className="text-[13px] text-destructive">
+                {t(refusal.fields.country)}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          field('country', { blank: t('entities.noCountry') })
+        )}
       </div>
       {field('legalName')}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -249,7 +321,6 @@ export function EntityDrawer({
       )}
       {field('fiscalYearStartMonth')}
       {field('timeZone')}
-      {packSlot?.(form, stored)}
     </FormDrawer>
   );
 }

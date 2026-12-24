@@ -3262,6 +3262,39 @@
         "too_many": "You can have {{limit}} companies.",
         "general": "That did not work. Try again."
       }
+    },
+    "pack": {
+      "column": "Country rules",
+      "readFailed": "The country rules could not be read.",
+      "noPack": "There are no rules for this country yet",
+      "noCountry": "Choose a country first",
+      "notApplied": "Not applied",
+      "apply": "Apply",
+      "update": "Update to {{version}}",
+      "updateNow": "Update",
+      "applied": "Applied: version {{version}}, {{day}}",
+      "parts": "Parts: {{parts}}",
+      "applyTitle": "Apply the country rules to {{name}}?",
+      "updateTitle": "Update the country rules of {{name}}?",
+      "keeps": "The company's own currency, time zone and first month of the fiscal year stay as they are. After this the country of the company cannot change.",
+      "version": "Version {{version}}",
+      "usual": "The usual values of {{country}}",
+      "regime": "Tax regime",
+      "regimes": {
+        "eu_vat": "EU VAT",
+        "us_sales_tax": "US sales tax"
+      },
+      "done": "{{pack}} was applied to {{name}}.",
+      "countryFixed": "Fixed by the rules applied on {{day}}",
+      "errors": {
+        "entity_country_missing": "Choose a country for the company first.",
+        "no_country_pack": "There are no rules for this country yet.",
+        "invalid_country": "Choose a country from the list.",
+        "locked": "The rules of this country are applied, so it cannot change.",
+        "not_in_pack": "The rules of this country do not allow the company's first month of the fiscal year. Edit the company first.",
+        "version": "Someone else changed this. The state was read again.",
+        "general": "That did not work. Try again."
+      }
     }
   },
   "datasources": {},

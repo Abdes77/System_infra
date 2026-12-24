@@ -31,6 +31,8 @@ export type FormState = {
 
 export type FormAction =
   | { type: 'type'; field: EntityField; value: string }
+  /** Values a country's pack proposes; dropped when `country` is no longer the chosen one. */
+  | { type: 'prefill'; country: string; values: Partial<EntityValues> }
   /** A newer stored entity was read; `was` is the one the form compared against until now. */
   | { type: 'rebase'; was: EntityValues; stored: EntityValues };
 
@@ -75,6 +77,9 @@ export const startForm = (values: EntityValues): FormState => ({
   conflicted: false,
 });
 
+/** The fields a country's pack may fill. */
+const PREFILLED = ['baseCurrency', 'fiscalYearStartMonth', 'timeZone'] as const;
+
 export function formReducer(state: FormState, action: FormAction): FormState {
   if (action.type === 'type') {
     return {
@@ -82,6 +87,15 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       values: { ...state.values, [action.field]: action.value },
       typed: { ...state.typed, [action.field]: true },
     };
+  }
+  if (action.type === 'prefill') {
+    if (state.values.country !== action.country) return state;
+    const values = { ...state.values };
+    for (const field of PREFILLED) {
+      const value = action.values[field];
+      if (value !== undefined && !state.typed[field]) values[field] = value;
+    }
+    return { ...state, values };
   }
   // What was typed stays; every other field takes the newer stored value, also one that was typed
   // in and put back as it was: sending that would undo the other person's change.
@@ -118,18 +132,20 @@ export const createInput = (values: EntityValues): CreateInput => ({
 
 /**
  * The members of `values` that differ from the stored ones; the address goes whole when one of
- * its lines changed. A locked base currency is never sent.
+ * its lines changed. A locked base currency or country is never sent.
  */
 export function patchOf(
   stored: EntityValues,
   values: EntityValues,
   currencyLocked: boolean,
+  countryLocked = false,
 ): EntityPatch {
   const all = createInput(values);
   const patch: Record<string, unknown> = {};
   for (const field of ENTITY_FIELDS) {
     if (values[field] === stored[field]) continue;
     if (field === 'baseCurrency' && currencyLocked) continue;
+    if (field === 'country' && countryLocked) continue;
     const member = (ADDRESS_FIELDS as readonly string[]).includes(field) ? 'address' : field;
     patch[member] = all[member as keyof CreateInput];
   }

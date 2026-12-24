@@ -7853,3 +7853,8 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S02a: the code cell of the table is a `bdi` as on the phone card (not `dir="ltr"`), so it lines up with its column in right-to-left.
 - TUI06S02a: the shared `DialogContent` (`@erp/ui`) sits half off the screen in right-to-left; the page's archive dialog and the leave dialog of `parts/FormDrawer.tsx` add `rtl:translate-x-1/2`, and `@erp/ui` is not changed here.
 - TUI06S02a (review): after a version conflict a field that was typed in and put back as it was counts as untouched and takes the newer stored value, because sending the old one would undo the other person's change.
+- TUI06S03: whether a pack is applied is read from `status.applied` (also when outdated); the drawer then shows the country as text, and a patch never carries the country, so a `locked` refusal does not repeat on every save.
+- TUI06S03: `applied.parts` is listed in the company's row (name and version of each part), not in the dialog, which holds only facts of the pack and its country; parts have no catalog names yet, so their keys are shown.
+- TUI06S03: a new company's untyped currency, time zone and first month go back to the form's own defaults at every change of country, then take the pack's values; a failed `packs.defaults` answer fills nothing and says nothing (the save refuses a bad country).
+- TUI06S03: an apply refused with `not_in_pack` has no field in the dialog, so its text says to edit the company first; in the drawer `not_in_pack` and `locked` stand at their field.
+- TUI06S03: a tax regime without a catalog text is shown by its code; an archived company shows "Update to" and "Choose a country first" as text.

@@ -32,6 +32,9 @@ import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 import { entitiesPage, pageAllowed } from './data-in-pages';
 import { EntityDrawer } from './legal-entities/EntityDrawer';
+import { PackDialog } from './legal-entities/PackDialog';
+import { PackState } from './legal-entities/PackState';
+import { PACK_FEATURE } from './legal-entities/pack';
 import { ENTITIES_KEY, entitiesQuery, type LegalEntity } from './legal-entities/queries';
 import { issueKey } from './legal-entities/texts';
 import { PageFrame, type PageState } from './parts/PageFrame';
@@ -82,7 +85,19 @@ export function EntitiesPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   // Kept after closing, so the drawer closes itself and gives the focus back.
-  const [drawer, setDrawer] = useState<{ n: number; id: string | null; open: boolean }>();
+  const [drawer, setDrawer] = useState<{
+    n: number;
+    id: string | null;
+    open: boolean;
+    /** Opened from "Choose a country first". */
+    atCountry: boolean;
+  }>();
+  const [applying, setApplying] = useState<{
+    n: number;
+    id: string;
+    kind: 'apply' | 'update';
+    open: boolean;
+  }>();
   const [archiving, setArchiving] = useState<LegalEntity | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const archiveFocus = useReturnFocus();
@@ -113,6 +128,7 @@ export function EntitiesPage() {
   if (!me.data) return null;
   if (!allowed) return <NotFound />;
 
+  const packs = me.data.features.includes(PACK_FEATURE);
   const entities = listing.data?.entities;
   const archivedCount = entities?.filter((e) => e.archivedAt !== null).length ?? 0;
   const shown = [...(entities ?? [])]
@@ -140,10 +156,12 @@ export function EntitiesPage() {
   const currencyOf = (e: LegalEntity) =>
     t('entities.currencyName', { name: nameOf(money, e.baseCurrency), code: e.baseCurrency });
 
-  const open = (id: string | null) => {
+  const open = (id: string | null, atCountry = false) => {
     setNotice(null);
-    setDrawer((d) => ({ n: (d?.n ?? 0) + 1, id, open: true }));
+    setDrawer((d) => ({ n: (d?.n ?? 0) + 1, id, open: true, atCountry }));
   };
+  const closePack = () => setApplying((a) => (a ? { ...a, open: false } : a));
+  const applyingTo = entities?.find((e) => e.id === applying?.id);
   const close = () => setDrawer((d) => (d ? { ...d, open: false } : d));
   const act = (action: RowAction, entity: LegalEntity) => {
     if (change.isPending) return;
@@ -193,6 +211,17 @@ export function EntitiesPage() {
     </div>
   );
 
+  const packState = (e: LegalEntity) => (
+    <PackState
+      entity={e}
+      onApply={(kind) => {
+        setNotice(null);
+        setApplying((a) => ({ n: (a?.n ?? 0) + 1, id: e.id, kind, open: true }));
+      }}
+      onChooseCountry={() => open(e.id, true)}
+    />
+  );
+
   const HEAD =
     'bg-background px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase rtl:tracking-normal';
 
@@ -233,6 +262,7 @@ export function EntitiesPage() {
                     <bdi>{e.code}</bdi> · {countryOf(e)}
                   </p>
                   <p className="text-[13px] font-semibold">{currencyOf(e)}</p>
+                  {packs ? packState(e) : null}
                   {actions(e)}
                 </li>
               ))}
@@ -246,6 +276,7 @@ export function EntitiesPage() {
                     <TableHead className={HEAD}>{t('entities.columns.code')}</TableHead>
                     <TableHead className={HEAD}>{t('entities.columns.country')}</TableHead>
                     <TableHead className={HEAD}>{t('entities.columns.baseCurrency')}</TableHead>
+                    {packs ? <TableHead className={HEAD}>{t('pack.column')}</TableHead> : null}
                     <TableHead className={HEAD}>{t('entities.columns.actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -263,6 +294,9 @@ export function EntitiesPage() {
                       </TableCell>
                       <TableCell className="px-3">{countryOf(e)}</TableCell>
                       <TableCell className="px-3">{currencyOf(e)}</TableCell>
+                      {packs ? (
+                        <TableCell className="px-3 whitespace-normal">{packState(e)}</TableCell>
+                      ) : null}
                       <TableCell className="px-3">{actions(e)}</TableCell>
                     </TableRow>
                   ))}
@@ -286,16 +320,39 @@ export function EntitiesPage() {
 
       {drawer ? (
         <EntityDrawer
-          key={drawer.n}
+          key={`drawer-${drawer.n}`}
           open={drawer.open}
           limit={listing.data?.limit}
           entity={entities?.find((e) => e.id === drawer.id) ?? null}
+          packs={packs}
+          focusCountry={drawer.atCountry}
           onClose={close}
           onSaved={(name, added) => {
             close();
             setNotice({
               kind: 'done',
+              // The button that opened the drawer goes with the country it asked for.
+              focus: drawer.atCountry,
               text: t(added ? 'entities.done.added' : 'entities.done.saved', { name }),
+            });
+          }}
+        />
+      ) : null}
+
+      {packs && applying && applyingTo ? (
+        <PackDialog
+          key={`pack-${applying.n}`}
+          open={applying.open}
+          kind={applying.kind}
+          entity={applyingTo}
+          onClose={closePack}
+          onApplied={(packName) => {
+            closePack();
+            // The button that opened the dialog is gone with the old state.
+            setNotice({
+              kind: 'done',
+              text: t('pack.done', { pack: packName, name: applyingTo.name }),
+              focus: true,
             });
           }}
         />

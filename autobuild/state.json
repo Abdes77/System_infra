@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI06S03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "524f39f21b76346ded2b2d294654fd77f959cb70",
+    "issued": false,
+    "issued_at": "2026-12-24T01:45:06Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -29,7 +38,7 @@
     },
     "TUI06S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI06S04": {
       "status": "todo",
@@ -141,6 +150,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI06S02.md) says:\nThe page is built and its tests pass. One \"Done when\" item cannot hold: `pnpm check` (and so `pnpm verify`) fails in `no-crm-code`, because the brief names paths that hold the word \"company\", which the check refuses in any string under `apps/*/src`. No retry of the builder can fix this without dodging the check.\n\n## What is wrong, and the fix needed\n\n`tools/checks/no-crm-code.mjs` (protected for this step) reports exactly these six strings, all of them demanded by the brief:\n\n- `apps/client/src/views/settings/data-in-pages.tsx:19` `import('./company')`\n- `apps/client/src/views/settings/data-in-pages.tsx:22` `'/settings/company'` (the address of QU06.2)\n- `apps/client/src/views/settings/data-in-pages.tsx:26` `'money:company.menu'` (the label key, already in the catalog)\n- `apps/client/src/views/settings/company.tsx:33-35` `'./company/EntityDrawer'`, `'./company/queries'`, `'./company/texts'`\n\nThis is a false positive: a legal entity is platform data (part 14), not CRM code. Choose one, outside this step:\n\n1. Teach the check these exact strings in `apps/client/src/views/settings/` only (as `cac:Contact` was accepted, T15XS04a), with selftest fixtures. Nothing else in the step then ch",
     "log": null,
     "at": "2026-12-23T23:52:03Z"
-  },
-  "reason": "board orders 160, 164, 165, 166 go into the briefs"
+  }
 }
