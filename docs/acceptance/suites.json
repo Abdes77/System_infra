@@ -14,32 +14,32 @@
     "command": "pnpm test:e2e",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2089.5,
-    "at": "2026-12-23T09:26:16.863Z",
+    "seconds": 1960.8,
+    "at": "2026-12-24T21:18:59.862Z",
     "counts": {
-      "passed": 190,
+      "passed": 199,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "K5_RESULT {\"signupMs\":3650,\"provisionMs\":776}\n  ✓  177 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.8s)\n  ✓  178 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.2s)\n  ✓  179 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.2s)\n  ✓  180 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (845ms)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a219-48d3-70c4-a8d8-b27c7af2e7af\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a219-48d3-70c4-a8d8-b27c7af2e7af\",\"key\":\"db.concurrent\"}\n  ✓  181 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (3.3s)\n  ✓  182 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.5s)\n  ✓  183 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.3s)\n  ✓  184 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (1.1s)\n  ✓  185 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (6ms)\n  ✓  186 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (825ms)\n  ✓  187 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (201ms)\n  ✓  188 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (258ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  189 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (5.6s)\n  ✓  190 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (1.1s)\n\n  190 passed (34.6m)"
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  198 [chromium] › e2e/inbox.spec.ts:40:1 › a customer is answered and a meeting is booked (8.6s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n  ✓  199 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (3.2s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ce-1bfd-731f-877f-197fd7728548\",\"key\":\"db.concurrent\"}\n\n  199 passed (32.4m)"
   },
   {
     "id": "test:a11y",
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 376.8,
-    "at": "2026-12-23T09:32:33.988Z",
+    "seconds": 402.2,
+    "at": "2026-12-24T21:25:42.101Z",
     "counts": {
-      "passed": 29,
+      "passed": 30,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-30a5-7761-ae54-55cd410a206b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-30a5-7761-ae54-55cd410a206b\",\"key\":\"db.concurrent\"}\n  ✓  25 [chromium] › e2e/a11y/role-apps.spec.ts:233:1 › the open modal window on the gallery tenant (3.7s)\n  ✓  26 [chromium] › e2e/a11y/role-apps.spec.ts:260:1 › the theme section on globex (3.9s)\n  ✓  27 [chromium] › e2e/a11y/scan.spec.ts:17:1 › a search input with aria-expanded gives an aria-allowed-attr finding (431ms)\n  ✓  28 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.2s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a239-2a1c-72f8-a3cd-4abb0b1d9e0e\",\"key\":\"db.concurrent\"}\n  ✓  29 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (4.1s)\n\n  29 passed (6.1m)"
+    "tail": "  ✓  28 [chromium] › e2e/a11y/scan.spec.ts:25:1 › the same page without aria-expanded gives no finding (1.2s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n  ✓  29 [chromium] › e2e/a11y/search.spec.ts:17:1 › the search box: a combobox whose results are a dialog, with its keys (4.5s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a9ec-08a0-73e8-b61e-751b32317f1c\",\"key\":\"db.concurrent\"}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  30 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (21.6s)\n\n  30 passed (6.4m)"
   },
   {
     "id": "test:pwa",
@@ -65,9 +65,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 38.8,
-    "at": "2026-12-23T09:01:29.002Z",
-    "tail": "selftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest ok: 203 fixtures of 37 checks"
+    "seconds": 19.9,
+    "at": "2026-12-24T21:26:01.967Z",
+    "tail": "selftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest: experiments-imports/computed-path fails as expected\nselftest: experiments-imports/dynamic-import fails as expected\nselftest: experiments-imports/export-from fails as expected\nselftest: experiments-imports/handed-on fails as expected\nselftest: experiments-imports/package-name fails as expected\nselftest: experiments-imports/relative-path fails as expected\nselftest: site-script/foreign-import fails as expected\nselftest: site-script/inner-html fails as expected\nselftest: site-script/over-limit fails as expected\nselftest ok: 212 fixtures of 40 checks"
   },
   {
     "id": "rehearse:restore",
@@ -81,22 +81,23 @@
   {
     "id": "kpi:k1",
     "command": "pnpm kpi:k1",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 191.2,
-    "at": "2026-12-23T23:22:43.000Z",
+    "result": "fail",
+    "exitCode": null,
+    "seconds": 240.1,
+    "at": "2026-12-24T23:01:18.121Z",
     "kpi": "K1",
-    "tail": "K1: 0 leaks (3018 cases, 0 failed; tenant tables covered 106 of 106; tenant procedures covered 250 of 250; tenant jobs covered 54 of 54)"
+    "timedOut": true,
+    "tail": "(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 finish listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 finish listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 finish listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 finish listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 finish listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 finish listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 finish listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 finish listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n(node:30231) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 close listeners added to [ServerResponse]. MaxListeners is 10. Use emitter.setMaxListeners() to increase limit\n ELIFECYCLE  Command failed.\n\ntimed out after 240 s"
   },
   {
     "id": "kpi:k2",
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 65.8,
-    "at": "2026-12-23T08:47:58.464Z",
+    "seconds": 83.1,
+    "at": "2026-12-24T22:57:17.750Z",
     "kpi": "K2",
-    "tail": "> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-LxiSK7/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.6 s (closed 13, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-LxiSK7/report.json\nK2: 100% (13014 of 13014 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5234))"
+    "tail": "migrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.9 s (closed 168, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC3 cases=154 hidden=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-NJ2nKf/report.json\nK2: 100% (22543 of 22543 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 14242))"
   },
   {
     "id": "kpi:k3",
@@ -133,10 +134,10 @@
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 148.6,
-    "at": "2026-12-23T08:51:07.177Z",
+    "seconds": 162.9,
+    "at": "2026-12-24T21:48:58.239Z",
     "kpi": "K6",
-    "tail": "       0.47 kB  assets/loaded-PDPQMHYR-PnEgh4oT.js\n       0.45 kB  assets/chunk-KE7W4DVI-lBvJl1_c.js\n       0.43 kB  assets/chunk-LSWL2VF2-DCsBozgu.js\n       0.43 kB  assets/loaded-GLSVWQPW-n1X6TH-i.js\n       0.42 kB  assets/loaded-Y7QGLXJS-qyUoIYSK.js\n       0.34 kB  assets/chunk-GINYEIHX-CeWn9XAq.js\n       0.33 kB  assets/Component-D1C26s6R.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-nc1Goiuh.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n\u001b[33m(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\u001b[39m\n\u001b[33m[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\u001b[39m\n[warn] `inlineDynamicImports` option is deprecated, please use `codeSplitting: false` instead.\nK6: navigation p95 81.5 ms (visited 81.5 ms over 60, hovered 45 ms over 20, 7 pages); shell 319.91 kB gzip (production build); target met"
+    "tail": "       0.41 kB  assets/textarea-E031D_pY.js\n       0.33 kB  assets/chunk-GINYEIHX-BVHnjOkL.js\n       0.33 kB  assets/Component-Dz-QxsmO.js\n       0.32 kB  assets/keyed-type-C5UI9B-Y.js\n       0.27 kB  assets/push-CPTdGMXh.js\n       0.19 kB  assets/chunk-H635BA2V-r86KB8rx.js\n       0.16 kB  assets/check-bOdZ6rFd.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 85 ms (visited 85 ms over 60, hovered 59.3 ms over 20, 9 pages); shell 321.99 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",
@@ -445,8 +446,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 3.3,
-    "at": "2026-12-23T09:01:32.324Z",
+    "seconds": 2.2,
+    "at": "2026-12-24T21:31:44.324Z",
     "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
   },
   {
@@ -455,7 +456,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-23T09:01:32.360Z",
+    "at": "2026-12-24T21:31:44.361Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {

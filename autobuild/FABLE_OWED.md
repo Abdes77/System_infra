@@ -535,3 +535,4 @@ Planned on Opus at high; the commits are filled in at closing.
 ## TIMPA
 
 | TIMPA | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPA/PLAN_REVIEW.md` |
+| TUI17 | TUI17S01 | independent review of inbox.conversations.replyOptions and its rights done on Opus at high; Fable second look owed | 5c13fe7ae, a92529d4f, 50d358352 |
