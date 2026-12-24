@@ -82,7 +82,7 @@ const SHARED_SIGNS: Readonly<Record<string, Readonly<Record<string, string>>>> =
 };
 /** `[$symbol-language]`. Neither part takes a bracket, so that the search stays linear. */
 const BRACKET = /\[\$([^\][-]*)(?:-([^\][]*))?\]/g;
-const QUOTED = /"([^"]*)"/g;
+const QUOTED = /"[^"]*"/g;
 const CODE = /(?<!\p{L})[A-Z]{3}(?!\p{L})/gu;
 
 /** The one value of a list whose entries all agree, else `null`. */
@@ -96,12 +96,11 @@ export function currencyOf(pattern?: string, shown?: string): string | null {
   const brackets = [...format.matchAll(BRACKET)];
   const places = [
     ...brackets.map((found) => found[1] ?? ''),
-    ...[...format.matchAll(QUOTED)].map((found) => found[1] ?? ''),
+    ...(format.match(QUOTED) ?? []),
     text,
   ];
-  const codes = places
-    .flatMap((place) => place.match(CODE) ?? [])
-    .filter((code) => CURRENCY_CODES.has(code));
+  // One search over all places: a line break parts them, as the edge of a text would.
+  const codes = (places.join('\n').match(CODE) ?? []).filter((code) => CURRENCY_CODES.has(code));
   if (codes.length > 0) return onlyOne(codes);
   const signs = OWN_SIGNS.filter(([sign]) => sign.test(format) || sign.test(text));
   if (signs.length > 0) return onlyOne(signs.map(([, code]) => code));

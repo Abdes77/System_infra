@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T22:08:28Z",
   "runner": "01Mqro9795BWwa9cvmtVTBKp",
   "lean": true,
-  "current": {
-    "id": "TIMPVGS06",
-    "phase": "review",
-    "attempt": 2,
-    "base": "16caab0a20945ee3ff396b1c98505e013e987ef4",
-    "issued": false,
-    "issued_at": "2026-12-24T07:52:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVGS01": {
       "status": "done",
@@ -56,9 +47,13 @@
       "review": "applied"
     },
     "TIMPVGS06": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-24T08:09:22Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVGS07": {
       "status": "todo",
@@ -95,13 +90,5 @@
     "TIMPVGS11"
   ],
   "watchdog": "trig_017iJv6u7WKycJWjHkVVS8Rn",
-  "runner_started_at": "2026-12-22T22:08:31Z",
-  "last_failure": {
-    "id": "TIMPVGS06",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TIMPVGS06.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-24T07:52:12Z"
-  }
+  "runner_started_at": "2026-12-22T22:08:31Z"
 }

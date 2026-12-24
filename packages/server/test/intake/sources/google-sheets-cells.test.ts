@@ -451,6 +451,7 @@ describe('currency', () => {
     ['the pound of Egypt', '[$E£] #,##0', 'E£5', null],
     ['a sign inside a word', '0 "złom"', '', null],
     ['two codes', '"SEK" #,##0', '5 NOK', null],
+    ['one code in every place', '[$SEK]0;[$SEK]-0 "SEK"', '5 SEK', 'SEK'],
     ['two signs', '€#,##0', '£5', null],
     ['no code that is known', '"ABC" #,##0', '', null],
     ['a code inside a word', '"SEKEL" #,##0', '', null],
