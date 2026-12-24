@@ -2,6 +2,17 @@
 
 Each round: a fresh reviewer that did not see the writing attacks the design, the specs and the plan and changes nothing. Every MUST and SHOULD is repaired, or one line says why not. Section and step numbers are those after the repair.
 
+## Hand-over (kept up to date; read this first)
+
+- **Where it stands.** Branch `claude/part-54-design-b`, documents only. It holds `main` 6eb2b25d1; the chain session merges the newer `main` when the design is in the lane. **Part 54 is held: no pull request is open.** `origin/claude/part-54-design` never lands (board order 81); nothing is taken from it.
+- **Who read what.** Rounds 1 and 2: independent reviewers, all repaired (`0ebdc0cc6`). First reading on the stronger model of `0ebdc0cc6`: may land after 6 MUSTs; repaired (`ad7954a8d`). Round 4, one fresh reviewer, looked twice: 4 and 3 more MUSTs; repaired (`9c30c0a3a`, `bb6c14c09`). Second, narrow reading on the stronger model of `0ebdc0cc6..bb6c14c09`: **may land after 5 MUSTs**; repaired by a cut (round 5 below).
+- **NOT yet read again:** every commit after `bb6c14c09`: sections 4.5 and 4.6 whole, 6.6 "Credited, and billed again", A12-54-2, A50-54-4 and the points of round 5. A fresh reviewer is reading them; then the chain session has them read once more on the stronger model.
+- **Ruling of the chain session.** If that next reading finds a MUST in erasure with restore again: **take the one list** (the last sentences of A12-54-2: `redactLater`, one `keep` table in `privacy/`, one replay hook) **and stop patching**. Part 54 then drops `redacted_at`, `stamp`, the source and the asking for the operation.
+- **Needs on the board.** A12-54-2 must be asked of chain A again in its final wording (order 295: order 285 is not to be answered). New: A50-54-4. Changed since they were first asked: A16-54-3 (names the column `given_value`), A57-54-1 (parts sold). Accepted: A12-54-1 (order 256), A48-54-10 and A48-54-11 (order 271; in `main` as section 18 of `part-48.md`). The exact words are in the design, 5.4.
+- **To record on the board before TWRK1S14a is built:** the lock `erp.restore` in `packages/server-admin/src/restore/swap.ts`, which every eraser should take in its shared form.
+- **Owner questions** C54-1 to C54-6 are in `docs/OPEN_QUESTIONS.md`, each with a default that is built until it is answered. C54-1 was reworded in round 5.
+- **Not checked by anybody:** part 52's design; the code of T16C, T16I and T12I; the object store's deletion job after a restore; the mock-ups.
+
 ## Round 1 (24 December 2026, on `bc3feecf5`)
 
 Verdict: **not ready to build as written**. 14 MUST, 9 SHOULD, 3 NOTE. All 26 were accepted.
@@ -148,3 +159,22 @@ Eight of the 13 repairs solved, five in part. Verdict: **may not land yet**, 3 M
 | D | SHOULD | "Emptied by itself" would have emptied a loan that is out again | It gets `open` again (4.6) |
 | E | SHOULD | With a feature off, held parts and a deleted draft had no way out | `.release` belongs to `work.orders`; `settle` runs first (6.6, 6.12) |
 | | NOTE | The wrong question when all parts came back; `parts_held` missing in Q54.206 | Corrected |
+
+## Round 5: the narrow reading on the stronger model (24 December 2026, `0ebdc0cc6..bb6c14c09`)
+
+Verdict: **may land after 5 MUSTs**, four in erasure with restore and one in stock. Six readings had each found something in erasure with restore, so the chain session ruled a **cut** instead of another patch. Sections 4.5 and 4.6 are written anew.
+
+| Point | What was done |
+| --- | --- |
+| Cut 1, comments (and M3: a comment written before and edited after an erasure) | The core empties them itself; they are out of A12-54-2 |
+| Cut 2, the last look (M5: a swap that has not committed) | Gone. One lock that erasure and swap both take; `restore_running`; one line in `swap.ts` |
+| Cut 3, `draft_open` in the replay | Gone: `rt_invoice` is `guard`. The refusal of an erasure stays |
+| Cut 4, A12-54-2 | The shorter form, with the still simpler way offered to chain A |
+| M1, audit is never rewound | A row `touched` that the replay writes newly has the time of the replay |
+| M2, a field tagged `personal` after the point | `fields` on the rows `subject` and `member` |
+| M4, goods leave twice in three ways | `left_with` whenever a posted invoice line had the product; TWRK2 owns the question and `work.billing.goodsBack` |
+| S2, S3, S4, S6, S7 | The job's time; the size of one erasure (`too_large`); the version is raised; part 50's checklists (A50-54-4, new); no error for a type or field that is missing |
+| S9 | C54-1 names the plan; the stricter way costs five or six steps |
+| S10, S11, S12 | In the design at the place and in the named step's spec ("Carried into the steps") |
+
+Different from the wording that was given: the replay enters the core after its lock statement (a try beside a second waiting swap would be refused); every loan's row is opened again and the daily job's function run at once, so no times are compared; T12I counts no failures: an item that fails is tried once a day and reported each time, because a count would need the list it is told not to keep.

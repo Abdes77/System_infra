@@ -120,6 +120,9 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 From the reading of the design on 24 December 2026; the step named does it and tests it.
 
+- S03: if the system write of a multi-reference writes no link rows, this step repairs it in the record store, with an independent isolation review.
+- S02: `work_people_costs` stores the currency beside the amount and refuses another than the entity's.
+- S08b: a future slot goes together with the order's `slots` and its link rows.
 - S08b: each handler of the member eraser runs in the replay through the real swap, not against the core alone.
 - S03: a slot keeps its order from being removed (`order` with `onDelete: block`).
 

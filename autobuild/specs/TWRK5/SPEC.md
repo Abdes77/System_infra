@@ -108,6 +108,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 From the reading of the design on 24 December 2026; the step named does it and tests it.
 
+- S03: a target below what a person accepted gives a negative entry; an approved entry without a cost stops the follower with `cost_missing` (design 6.5, 6.7).
 - S03: *Book it today* and *Leave it as it is* are refused with `not_applicable` where the row does not stand at `month_closed` or `changed_by_hand`; otherwise a person could choose the month a cost falls into.
 
 ## Acceptance of the track
