@@ -2013,3 +2013,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | T20BS10a | K3 | list p95 32.5 ms; total 453.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-24 | T20BS10a | K3 vs base | branch median total 499 ms, base 445.1 ms (ratio 1.121); list p95 median 31.6 ms | worse than b97228fc; 3 rounds each; absolute 1000 ms met |
 | 2026-12-24 | T20BS10a | K3 vs base | branch median total 431.5 ms, base 430.5 ms (ratio 1.002); list p95 median 29.2 ms | not worse than b97228fc; 21 rounds each; absolute 1000 ms met |
+| 2026-12-24 | S081 | K6 | navigation p95 51 ms; shell 321.33 kB gzip | target met; visited p95 51 ms, hovered p95 27.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S066 | K5 | signup 4.35 s; provisioning 0.8 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-24 | T20BS10a | K3 | list p95 27 ms; total 420.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-24 | T20BS10a | K3 vs base | branch median total 412.6 ms, base 411 ms (ratio 1.004); list p95 median 25.7 ms | not worse than b97228fc; 21 rounds each; absolute 1000 ms met |
