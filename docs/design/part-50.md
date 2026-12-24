@@ -26,7 +26,7 @@ Terms: a **subject** is the record a checklist or a process belongs to; a **card
 | Something that hangs on any record with the rights of that record | Comments: `packages/server/src/comments/store.ts` reads the record first, always | The same pattern for checklists, cards and transports |
 | Board | `packages/blocks/src/blocks/board/`: columns are the options of one `choice` field, a move writes that field | Its column, card, scrolling and keyboard parts are taken out into shared parts and used by the new block. The block itself stays as it is |
 | Steps one after another, approvals, waits | `packages/workflow`, `packages/server/src/workflows/`: a tree, no steps side by side, no step that waits for something outside | Not used for the process: a card is a state people look at, not a script that runs. Workflows go on starting from record changes |
-| Notices with e-mail and push | `notify(tx, …)` with `dedupeKey`, `notifications/kinds.ts` | Five new kinds. "Handing over to the next team" (B 06.04) needs nothing more |
+| Notices with e-mail and push | `notify(tx, …)` with `dedupeKey`, `notifications/kinds.ts` | Six new kinds. "Handing over to the next team" (B 06.04) needs nothing more |
 | The unit, its state, branch, readings and costs | Part 48 (TIP2, TIP3): `packages/server/src/units/index.ts` | Called only through `ports.ts` (5.2). No table, state, event or function of a unit is made here |
 | A module's pages in a workspace | Part 48 (TIP8): layers in `templates/modules/<key>/`; rank 30 is ours | One layer `preparation` with two pages, no record type, no role (section 8.1) |
 | A block on another module's page | Part 48 (TIP14): `registerRecordPanel`, block `module_panels` | Our three blocks are panels (section 8.1). No page of another part is edited |
@@ -35,9 +35,9 @@ Terms: a **subject** is the record a checklist or a process belongs to; a **card
 | Safe pictures | `safePicture`, planned by TWS18 | Every picture from a link goes through it. TPREP4 needs TWS18 |
 | Upload from the browser | None: no screen calls `files.uploadStart` yet | **New**, one helper in `packages/runtime/src/files/`, for every module |
 | Working without a connection | Queue, replay, connection (`packages/runtime/src/offline/`, T21A); device key, stores, working sets (`packages/runtime/src/offline-app/`, T21C); all in `main`. Only create, change and remove of records; files left out | Extended by one kind of queue item and one store for files, as design 21, 10.2 says a later part should |
-| Links without an account | T20D: planned, read only, one record through a portal role. T20A in `main`: host to tenant, token functions (`newPortalToken`, `portalTokenHash`) | Host and token functions reused. The mechanism that lets a link do something is **new** (TPREP4) |
-| Requests from outside a session | `portalRoutes`, `routes/inbox-widget.ts`; `countRequest`, `routeLimiter`; the list `MODULES` in `packages/server/test/network/harden.test.ts` | One more route module, entered in that list |
-| Rights of a person who is not there | `principalOf` (`workflows/principal.ts`): the live rights of a member; it works outside a workflow run, and gives a store | What a partner sees is read with the rights of the person who made the link |
+| Links without an account | T20D: planned, read only, one record through a portal role. T20A in `main`: host to tenant, token functions (`newPortalToken`, `portalTokenHash`) | Host and token functions reused; the two token functions move to `portal/tokens.ts`, which holds no session. The mechanism that lets a link do something is **new** (TPREP4) |
+| Requests from outside a session | `portalRoutes`, `routes/inbox-widget.ts`; `routeLimiter`; the list `MODULES` in `packages/server/test/network/harden.test.ts` | One more route module, entered in that list |
+| Rights of a person who is not there | `principalOf` (`workflows/principal.ts`): the live rights of a member; it works outside a workflow run, and gives a store. It imports the sign-in library, which the portal's bundle may not hold (`packages/server/test/portal/app.test.ts`) | Jobs use it. On a link the same is done by `memberAccess` (6.4), built without the sign-in library |
 | Working hours | `packages/scheduling/src/{hours,time}.ts`; no function that adds working time | Reused; `addWorkingMinutes` is added there |
 | Outside suppliers | `connectors/store.ts` and `secret-box.ts` (a company's own keys, sealed), `egress().request`, stand-ins by `FAKE_EGRESS_DIR` | The carrier adapter stands on them |
 | PDF | `renderPdf` (`adapters/pdf.ts`) takes a ready document | The condition report |
@@ -60,7 +60,7 @@ Terms: a **subject** is the record a checklist or a process belongs to; a **card
 | D6 | A process is stages with steps; a step may name the steps it waits for. Steps without such a line run side by side within their stage | The whole of B 06.03 in one simple rule that an admin can read | A drawn graph |
 | D7 | **A card moves only by finishing steps.** It cannot be dragged | A required check cannot be jumped over (B 06.03) | Dragging: the board would say "clean" when nobody cleaned |
 | D8 | A required step can be set aside only by a person with the grant `customize`, with a reason, and it is in the audit log | Real life needs a way out; it must be visible | No way out; or anybody |
-| D9 | `finishStep` remembers its sources in a table of its own | The same job sent twice moves nothing, also after the step was reopened | A column on the step: forgotten at the next finish |
+| D9 | `finishStep` remembers the sources that **moved** a step in a table of its own; only the source itself, by `reopenStep`, frees its row | The same job sent twice moves nothing, also after a person reopened the step; an order that is reopened and finished again finishes the step again | A column on the step: forgotten at the next finish |
 | D10 | Late and idle are found by **one delayed job per open step and per card**, which looks again when it runs | Nothing sweeps over 5,000 companies | An hourly sweep |
 | D11 | Working time and dates of a forecast are calculated when read | Never out of date | Stored forecasts |
 | D12 | A card made by itself reads the unit with the rights of the person who saved the rule. When that person leaves, the rule stops and the admins are told | No new place with all rights; `system-importers.allow.json` stays as it is | A system store |
@@ -74,6 +74,8 @@ Terms: a **subject** is the record a checklist or a process belongs to; a **card
 | D20 | Photos are made smaller in the browser (longest side 2,048 points, JPEG) before they are sent or kept | A tenth of the bytes, and the place where the photo was taken is removed | Sending the original |
 | D21 | The report as a PDF is made from the stored answers when asked for, and kept once the checklist is locked | One truth | A PDF at every save |
 | D22 | **What part 50 writes on a unit it writes in its own jobs**, never inside a change that holds a card, a checklist or an order for a person | Part 48's order of locks is: the caller's own, identifiers, units. A card that waits for a unit while a unit's change waits for a card would stop both | Writing in the same change: one more place where two people block each other |
+| D31 | **Work that is reported done while something is missing is remembered on the step** (`work_done`) and finishes it as soon as the checklist or the photo is there | A finished job reports once. Refusing it and forgetting it would leave the step open for good | Only refusing; or finishing without the inspection |
+| D32 | Audit rows of checklists hold ids, keys and versions; what was typed before stands in a protected table of our own | Whoever may read the audit log would read answers on units they may not see, and an audit row cannot be erased (part 12, 2.33 reaches record values only) | Old answers in the audit row |
 | D23 | **The unit's state follows the cards by looking, not by counting events.** The job locks the unit, reads its cards, and sets what they say | Run twice, late or in the wrong order it ends the same | One move per event: two events that overtake each other leave the wrong state |
 | D24 | **A process says whether it moves the unit** (`movesUnit`) | A second process on the same unit ("sell the winter wheels") must not turn a ready unit back | Every process moves it |
 | D25 | **When a unit leaves** (`delivered`, `archived`), its open cards that move it end by themselves | It can come back; then `unit.received` makes a new card, which an old open one would prevent | Leaving them open: the board fills with units that are gone |
@@ -95,25 +97,28 @@ Every tenant table: primary key starting with `tenant_id`, `select tenant_fn.pro
 | 5003 | `tenant.checklist_subjects` | key `(tenant_id, type_id, record_id, checklist_id)`; `attached_at`, `attached_by` | restore | TPREP1 |
 | 5004 | `tenant.checklist_answers` | key `(tenant_id, checklist_id, item_key)`; `state`, `value` jsonb, `note`, `answered_by`, `link_id`, `answered_at`, `rival` jsonb (the other answer, with who and when), `version` | restore | TPREP1 |
 | 5005 | `tenant.checklist_photos` | `id`, `checklist_id`, `item_key`, `file_id` (unique per tenant), `position`, `taken_at`, `added_at`, `added_by`, `link_id`, `set_aside_by`, `set_aside_at`, `set_aside_reason` | restore | TPREP1 |
+| 5006 | `tenant.checklist_answer_history` | `id`, `checklist_id`, `item_key`, `version`, `state`, `value`, `note`, `answered_by`, `link_id`, `answered_at`, `why` (`replaced`, `not_chosen`, `third`), `at`. Rows are only added; read behind the subject | restore | TPREP1 |
+| 5007 | `tenant.checklist_erasures` | key `(tenant_id, checklist_id)`; `at`, `by` | **keep**: what was erased does not come back with a restore | TPREP1 |
 | 5010 | `tenant.process_templates`, `tenant.process_template_versions` | as the checklist's two tables; the template also has `type_id` | restore | TPREP2 |
 | 5011 | `tenant.process_rules` | `id`, `position`, `org_unit_id`, `class_key` (both may be empty: any), `holdings` text[] (options of the unit's field `holding`; at first `own`, `consigned`), `template_id`, `runs_as`, `active`, `stopped_reason` | restore | TPREP2 |
-| 5012 | `tenant.process_runs` | `id`, `template_version_id`, `type_id`, `record_id`, `start_key` (unique per tenant), `state` (`open`, `ready`, `closed`, `cancelled`), `stage_key`, `responsible_id`, `started_by` (a person, or the rule's `runs_as`), `started_at`, `ready_at`, `closed_at`, `end_reason` (`by_hand`, `time`, `left`, `subject_gone`), `moves_unit` (from the template's version), `moved_at`, `version`; one open or ready run per subject and template (partial unique index) | restore | TPREP2 |
-| 5013 | `tenant.process_steps` | `id`, `run_id`, `step_key`, `state` (`waiting`, `open`, `taken`, `to_approve`, `done`, `set_aside`), `owner_user_id`, `owner_group_id`, `opened_at`, `taken_at`, `planned_at`, `due_at`, `finished_at`, `finished_by`, `note`, `checklist_id`, `opened_count`, `version` | restore | TPREP2 |
+| 5012 | `tenant.process_runs` | `id`, `template_version_id`, `type_id`, `record_id`, `start_key` (unique per tenant), `state` (`open`, `ready`, `closed`, `cancelled`), `stage_key`, `responsible_id`, `started_by` (a person, or the rule's `runs_as`), `started_at`, `ready_at`, `closed_at`, `end_reason` (`by_hand`, `time`, `left`, `subject_gone`), `moves_unit` (from the template's version), `set_unit_state` (our job put the unit "in preparation" for it), `left_at` (the unit has left since), `moved_at`, `version`; one open or ready run per subject and template (partial unique index) | restore | TPREP2 |
+| 5013 | `tenant.process_steps` | `id`, `run_id`, `step_key`, `state` (`waiting`, `open`, `taken`, `to_approve`, `done`, `set_aside`), `owner_user_id`, `owner_group_id`, `opened_at`, `taken_at`, `planned_at`, `due_at`, `finished_at`, `finished_by`, `note`, `checklist_id`, `work_done_type`, `work_done_id`, `work_done_at` (D31), `opened_count`, `version` | restore | TPREP2 |
 | 5014 | `tenant.process_step_sources` | key `(tenant_id, step_id, action, source_type, source_id)`; `at` | restore | TPREP2 |
 | 5015 | `tenant.process_stage_times` | `run_id`, `seq`, `stage_key`, `entered_at`, `left_at` | restore | TPREP2 |
 | 5016 | `tenant.process_step_files` | `id`, `step_id`, `file_id` (unique), `added_by`, `link_id`, `added_at` | restore | TPREP2 |
 | 5020 | `tenant.process_capacity` | key `(tenant_id, template_id, stage_key, org_unit_key)`; `slots` | restore | TPREP3 |
-| 5030 | `tenant.action_links` | `id`, `token_hash` (unique per tenant), `action`, `subject_type`, `subject_id`, `language`, `expires_at`, `revoked_at`, `revoked_by`, `created_by`, `created_at`, `last_used_at` | **keep**: an ended link never comes back | TPREP4 |
+| 5030 | `tenant.action_links` | `id`, `token_hash` (unique per tenant), `action`, `subject_type`, `subject_id`, `language`, `expires_at`, `revoked_at`, `revoked_by`, `created_by`, `created_at`, `last_used_at`, `uses` | **keep**: an ended link never comes back | TPREP4 |
 | 5031 | `tenant.action_link_uses` | key `(tenant_id, link_id, command_id)`; `answer` jsonb, `at` | keep | TPREP4 |
 | 5032 | `tenant.action_link_files` | key `(tenant_id, file_id)`; `link_id`, `safe_file_id`, `state` (`waiting`, `ready`, `refused`), `used_at` | keep | TPREP4 |
 | 5040 | `tenant.transport_places` | `id`, `name`, `address` jsonb, `contact_name`, `contact_phone`, `contact_email`, `org_unit_id`, `archived_at`, `version` | restore | TPREP5 |
-| 5041 | `tenant.transport_orders` | `id`, `reference` (unique), `state` (`draft`, `asked`, `booked`, `collected`, `delivered`, `cancelled`, `unclear`), `carrier_key` (null: by hand), `carrier_name`, `connection_id`, `from_place_id`, `to_place_id`, `wanted_from`, `wanted_to`, `collected_at`, `delivered_at`, `booking_number`, `quote_id`, `highest_price_minor` (what the person confirmed), `price_minor` bigint, `currency`, `legal_entity_id`, `note`, `version`, who and when | **keep**: a booking is real outside | TPREP5 |
+| 5041 | `tenant.transport_orders` | `id`, `reference` (unique), `state` (`draft`, `asked`, `booked`, `collected`, `delivered`, `cancelled`, `unclear`), `carrier_key` (null: by hand), `carrier_name`, `connection_id`, `from_place_id`, `to_place_id`, `from_copy`, `to_copy` jsonb (address and contact as they were at the booking), `wanted_from`, `wanted_to`, `collected_at`, `delivered_at`, `booking_number`, `quote_id`, `highest_price_minor` (what the person confirmed), `price_minor` bigint, `currency`, `legal_entity_id`, `note`, `version`, who and when | **keep**: a booking is real outside | TPREP5 |
 | 5042 | `tenant.transport_order_items` | key `(tenant_id, order_id, type_id, record_id)`; `share_minor`, `on_unit` boolean, `holding_id`, `cost_entry_id` (the entry of part 48 that stands now), `cost_round` int, `cost_state` (`none`, `booked`, `taken_over`), `step_id`, `position` | keep | TPREP5 |
 | 5043 | `tenant.transport_events` | `id`, `order_id`, `kind`, `carrier_event_id` (unique per order), `at`, `detail` jsonb at most 4 kB | keep | TPREP5 |
-| 5060 | `tenant.partner_tasks` | `id`, `partner_name`, `partner_email`, `language`, `shown_field_ids` uuid[] (at most 5), `message`, `confirmed_at`, `made_by`, `created_at`, `sent_at`, `closed_at` | restore | TPREP7 |
-| 5061 | `tenant.partner_task_steps` | key `(tenant_id, task_id, step_id)`; `position` | restore | TPREP7 |
+| 5060 | `tenant.process_partners` | `id`, `name`, `email`, `language`, `archived_at`, `version`: outside partners, the one place with their name and address | restore | TPREP7 |
+| 5061 | `tenant.partner_tasks` | `id`, `partner_id`, `language`, `shown_field_ids` uuid[] (at most 5), `message`, `confirmed_at`, `made_by`, `created_at`, `sent_at`, `closed_at` | restore | TPREP7 |
+| 5062 | `tenant.partner_task_steps` | key `(tenant_id, task_id, step_id)`; `position` | restore | TPREP7 |
 
-Twenty-four tenant tables, no platform table. Numbers by track: TPREP1 5000 to 5009, TPREP2 5010 to 5019, TPREP3 5020 to 5029, TPREP4 5030 to 5039, TPREP5 5040 to 5049, TPREP6 5050 to 5059 (none used), TPREP7 5060 to 5069; the rest is spare. Table names in one line above count one by one in the manifest.
+Twenty-seven tenant tables, no platform table. Numbers by track: TPREP1 5000 to 5009, TPREP2 5010 to 5019, TPREP3 5020 to 5029, TPREP4 5030 to 5039, TPREP5 5040 to 5049, TPREP6 5050 to 5059 (none used), TPREP7 5060 to 5069; the rest is spare. Table names in one line above count one by one in the manifest.
 
 **Files.** A photo or document of this part is a row of `tenant.file_objects` of kind `attachment` that no record holds. When a checklist, step or link takes it, the same transaction sets `uploaded_by` to null and `attached_at` to now, and leaves `type_id`, `record_id` and `field_id` empty. So the daily sweep leaves it alone (it takes only files with an empty `attached_at`), and no record can take it over (a save takes only files uploaded by the person who saves). Who uploaded it is in our table. Such a file is reached only through our own procedures, which read the subject first; `files.download` answers `not_found` for it.
 
@@ -121,7 +126,9 @@ Twenty-four tenant tables, no platform table. Numbers by track: TPREP1 5000 to 5
 
 **When a subject is removed.** Everything on it is out of reach at once, because each read starts with the subject. A job on `record.deleted` ends open cards and links, and removes a checklist with its photos 30 days after the last record it hung on was removed. A checklist that was locked by a report also hangs on that report, so it stays as long as the report does.
 
-**When a person must be forgotten.** `eraseChecklists(c, { subject } | { id })` removes checklists with answers and photos at once, also locked ones and also photos that came through a link, and leaves an audit row without their content. It is called by the erasure of a person (T12I, part 12, 2.33) for what hangs on the person's record and by the owning module for its own subjects (TRNT3: a rental), and by a person through `checklists.erase` (grant `manageMembers`, a reason; never by the assistant). It and the removal after 30 days are the only two ways past the trigger: both set a mark that lives for the transaction, in one file, `packages/server/src/checklists/erase.ts`. Partner tasks (name, e-mail) and contacts of transport places are emptied by the same erasure through `erasePreparationPerson(c, { email })`.
+**When a person must be forgotten.** One rule: `eraseChecklists(c, { subject } | { id })` removes the **whole** checklist with answers, history and photos at once, whatever else it hangs on, locked or not, photos from a link included. What a module printed or had signed from it is that module's file and follows its own rule. It writes the id into `checklist_erasures` and an audit row with id, reason and counts. Callers: the erasure of a person, for what hangs on the person's record; the owning module for its own subjects (TRNT3: a rental); a person through `checklists.erase` (grant `manageMembers`, a reason; never by the assistant). It and the removal after 30 days are the only two ways past the triggers: both set a mark that lives for the transaction, in one file, `packages/server/src/checklists/erase.ts`.
+
+**The register of erasers.** `registerPersonEraser({ key, erase(c, { subject, emails }), replay(c) })` in `packages/server/src/privacy/erasers.ts`, made by TPREP1S09. T12I, not built yet, calls every eraser in the change of `privacy.eraseRecord`, with the person's record and the addresses it held, and every `replay` after a restore (asked of T12I, section 20). Lines of this part: `checklists` (TPREP1); `transports`, which empties the contact of places and of the copies on orders with that address (TPREP5); `partners`, which empties the row in `process_partners` (TPREP7). Until T12I is built the first is done by hand with *Erase …*, and the runbook says how for the other two. Whatever a restore brings back, a checklist whose id stands in `checklist_erasures` is left out by every read from the first moment.
 
 ### 4.1 A checklist template
 
@@ -155,7 +162,8 @@ export interface StepDef {                                                      
   required: boolean; after: string[]; owner: Owner; approver: Owner | null; workMinutes: number | null;   // working time, at most 60 days
   finishedBy: 'person' | 'job' | 'transport' | 'pictures';
   checklistTemplateId: string | null; workTemplateId: string | null; photos: number;           // least number of photos, 0 to 20
-  partner: null | { name: string; email: string; days: number; sendByItself: boolean };
+  partner?: null | { partnerId: string; days: number; sendByItself: boolean;              // from TPREP7 on; before it the member is refused
+    fieldIds: string[]; language: string | null; message: string | null };                // at most 5 fields; none: the title only; null: the partner's language, no message
 }
 ```
 
@@ -182,7 +190,10 @@ Why a checklist is no record type. A role is given rights per record type, and n
 ```ts
 // packages/server/src/checklists/index.ts (TPREP1)
 export interface Subject { typeId: string; id: string }                       // a record: type id and record id
-export function startChecklist(c, i: { templateId: string; subject: Subject; fillerId?: string; title?: string }): Promise<{ id: string }>;
+export type TemplateRef = { templateId: string } | { versionId: string } | { originKey: string };   // live version; exactly this published one; one of the industry's nobody used yet
+export function startChecklist(c, i: TemplateRef & { id?: string; subject: Subject; fillerId?: string; title?: string }): Promise<{ id: string; repeated: boolean }>; // id: made by the caller with newId(); the same id again starts nothing
+export function saveChecklistAnswers(c, i: { id: string; answers: AnswerInput[]; photos: PhotoInput[]; complete?: boolean; linkId: string }): Promise<{ complete: boolean; reason: null | 'missing' | 'two_answers' | 'locked' }>; // for actions of links; 6.2 with the link as the person
+export function registerFillRight(key: string, may: (ctx, checklistId: string) => Promise<boolean>): void;   // who else may fill in, with read on the subject
 export function ensureChecklistTemplate(c, i: { originKey: string; name: LocalizedText; doc: ChecklistDoc }): Promise<{ templateId: string }>; // section 10
 export function checklistOf(ctx, id: string): Promise<ChecklistView | null>;   // null: unknown, or none of its records readable
 export function checklistsOn(ctx, subject: Subject): Promise<ChecklistHead[]>;
@@ -206,19 +217,21 @@ export interface ChecklistView {
 - **The parts of the screen others use**, from `@erp/blocks`: `ChecklistFill` (`{ checklistId, onDone }`, the whole of filling in, 8.2 screen 1) and `ChecklistView` (read only, photos, *Set aside*). TRNT3's `rental.condition` and part 54's report use them and draw no form of their own.
 - Leaving an unfinished checklist out (TRNT3, `condition.leaveOut`) is a matter of the module's own row: the checklist stays on its subject, unfinished.
 - `attachChecklists` makes the checklists of one record also hang on a second one. An inspection made in a purchase case is then on the unit too (B 06.01). `lockChecklist` attaches `by` the same way.
-- Photos that came through a link cannot be removed or replaced by anyone; staff can only set one aside with a reason (TRNT3, Q55.64).
+- Photos that came through a link cannot be removed or replaced by anyone but the erasure of section 4; `checklists.removeDraft` refuses a draft that has one, or an answer of somebody else (`not_only_yours`); staff can only set one aside with a reason (TRNT3, Q55.64).
 - Events: `checklist.completed`, `checklist.reopened`, `checklist.locked`, each `{ id }`.
 
 ```ts
 // packages/server/src/processes/index.ts (TPREP2)
 export function finishStep(c, i: { subject: Subject; stepId: string; source: Subject }):
-  Promise<{ moved: boolean; reason: null | 'same_source' | 'already_finished' | 'checklist_missing' | 'unknown_step'; stageKey: string | null; ready: boolean }>;
+  Promise<{ moved: boolean; reason: null | 'same_source' | 'already_finished' | 'checklist_missing' | 'photos_missing' | 'unknown_step'; stageKey: string | null; ready: boolean }>;
 export function reopenStep(c, i: { subject: Subject; stepId: string; source: Subject; reason: string }): Promise<{ moved: boolean }>;
 export function stepsOn(ctx, subject: Subject): Promise<StepView[]>;          // each with id, key, state, stageKey, owner, dueAt, workTemplateId
 export function readinessOf(ctx, subject: Subject): Promise<{ hasProcess: boolean; ready: boolean; missing: { stepId: string; label: LocalizedText }[]; expectedAt: string | null }>;
 ```
 
-- `moved` is true for exactly one call per `source`, also when eight calls arrive together. `source` is an identity and is never read, so its `typeId` may be a record type id or a module's own word (`transport_order`).
+- `moved` is true for exactly one call per `source`, also when eight calls arrive together. **The row of the source is written only by a call that moved the step.**
+- `checklist_missing` and `photos_missing` are no lost calls: the source is kept as `work_done` on the step, the card shows "The work is done. The checklist is missing", and the step is finished with that source as soon as it is there (job `processes.work_done`). The caller does nothing more.
+- **An order that is reopened** calls `reopenStep` with itself as source; that opens the step it had finished, or takes its `work_done` back, and frees its row, so that finishing it again finishes the step again. When a *person* reopened the step, the same source moves nothing. The caller calls from the present state of its own record, under its own lock, never from an old event: then a late copy of the first call cannot finish what was reopened. `source` is an identity and is never read, so its `typeId` may be a record type id or a module's own word (`transport_order`).
 - A step with an approver goes to "to approve": `moved` is true and `stageKey` stays the same until the approval.
 - A finished job may finish a step whose stage has not opened yet. The step counts as done and the card moves when the steps before it are done.
 - Finishing a step that has a checklist needs that checklist complete. A job cannot go round a required inspection.
@@ -233,6 +246,7 @@ export function defineLinkAction<I, V>(def: {
   output: z.ZodType<V>;              // strict: a field not named here never leaves the server
   files?: { most: number; kinds: 'pictures' | 'documents' };
   maxDays: number;                   // 1 to 90
+  maxUses?: number;                  // default 200, at most 2,000; a repeated command does not count
   title(ctx, subjects: Subject[]): Promise<Map<string, string>>;   // names for the company's list of links, with the reader's rights; a subject may be no record
   view(c: LinkRead): Promise<V | null>;                       // null: closed
   run(c: LinkChange, input: I): Promise<{ done: true } | { refused: string }>;
@@ -242,7 +256,7 @@ export function revokeActionLinks(c, i: { action: string; subject: Subject }): P
 // LinkRead: { tx, tenantId, subject, linkId, language, now }.  LinkChange: LinkRead with a TenantWriteTx, the actor of the link, and files(ids): FileRef[]
 ```
 
-- `subject` comes from the stored row, never from the request. `LinkRead` holds no record store: a module that must read records does so through its own limited system store and names each field in `output`.
+- `subject` comes from the stored row, never from the request. `LinkRead` holds no record store: a module that must read records does so with `memberAccess` (6.4) or its own limited system store, and names each field in `output`. `view`, `run` and all they import must pass the test of the portal's bundle: nothing of `auth/`, `billing/`, `procedures/`.
 - A link has one action and one subject. Several things to do are a union in `input`; several units are one subject of the owning module that holds a fixed list (TPREP7 does this for partners).
 - `run` is executed in one change of ours, under a lock on the link's row, once per command id of the page. `files(ids)` gives only files uploaded through this link.
 - `replaces: true` ends earlier links of the same action and subject. The address of a link is shown once.
@@ -267,15 +281,18 @@ Part 48 answered the five requests of 23 December (its 10.1, A48-50-1 to A48-50-
 
 **Job `processes.unit_state { unitId }`**, queued by every start, end, readiness and reopening of a card with `moves_unit`, and by `unit.received`. In one change: `lockUnits(tx, [unitId])`; then it reads the unit's cards that move it, without locking them (each change of a card queues the job again, and what was committed is seen after the lock); then
 
-| What it finds | What it does |
+| What it finds among the cards since the unit last came in (`left_at` empty) | What it does |
 | --- | --- |
-| At least one open card | `moveUnitState` to `in_preparation` |
-| None open, at least one `ready` | `moveUnitState` to `ready` |
-| No card, or closed and cancelled ones only | nothing |
+| At least one open card | `moveUnitState` to `in_preparation`; `set_unit_state` on the open cards when it moved |
+| None open, at least one whose work was done: `ready`, or closed with a `ready_at` | `moveUnitState` to `ready` |
+| Only cancelled ones, and one of them has `set_unit_state` | `moveUnitState` from `in_preparation` back to `received`; in any other state nothing |
+| No card | nothing |
+
+So it does not matter whether the job runs before or after a card was closed, or how often.
 
 `same`, `stays` (the unit is for sale, reserved or sold and the card runs beside it), `not_ours`, `not_arrived`, `on_hold` and `not_allowed` are no failures: the card shows them as one quiet line ("For sale. The work goes on beside it.") and nothing is tried again until a card or the unit changes. `fields_missing` (asked below) lists on the card which details the unit still needs, with *Open the unit*. When a person writes the state by hand it stays until the next change of a card.
 
-**When a unit leaves.** Job `processes.unit_left` on `unit.state.changed` with `to` = `delivered` or `archived`: open cards with `moves_unit` become `cancelled`, ready ones `closed`, `end_reason` `left`; checklists stay.
+**When a unit leaves.** Job `processes.unit_left` on `unit.state.changed` with `to` = `delivered` or `archived`: open cards with `moves_unit` become `cancelled`, ready ones `closed`, `end_reason` `left`; all its cards get `left_at`; checklists stay. The two events of a unit that leaves and comes back are two jobs that can run in either order, so `processes.intake` does the same first, for every card started before its event, when `how` is `return`.
 
 **Order of locks.** Part 50 calls part 48's writing functions only in its jobs, and there: the lock on our own row first where there is one (a transport order), then `lockUnits` with all units of the change, then the calls. No job holds a card's lock while it calls them (D22).
 
@@ -285,9 +302,9 @@ Part 48 answered the five requests of 23 December (its 10.1, A48-50-1 to A48-50-
 | --- | --- | --- | --- |
 | **A48-50-6** | "The writing functions of 10.2 work from a job without a person: `unitsJobChange(tx, db, { why, requestId })` in `units/system.ts` gives a `c` whose actor has neither user nor staff and whose store only the functions of 10.2 use; every writing function of 10.2 accepts it." | The jobs above and in 6.5 have no person | The job acts for the person who started the card or made the order (`principalOf`); when that person has left, the state is not written and the card says so |
 | **A48-50-7** | "`moveUnitState` answers `{ moved: false, reason: 'fields_missing', missing: string[] }` for `ready` and `for_sale` when fields the class requires are empty; `missing` holds the keys of the fields." 4.1 says these moves check the required fields; 10.2 names no answer for it | The card says what is missing | The card says "The unit could not be marked as ready" with *Open the unit* |
-| **A48-50-8** | "A later version of a module may add to `features`, `when` and `tables` of `module.json`." 10.3 names types, fields, roles and options only | TPREP3 and TPREP5 add a key, a page and a table to our layer | TPREP2 writes all of our keys, and the table `transport_orders`, into the first version |
+| **A48-50-8** | "A later version of a module may add to `features`, `when` and `tables` of `module.json`." 10.3 names types, fields, roles and options only | TPREP3 and TPREP5 add a key, and TPREP5 a table, to our layer | They add their page and tab only. The preview of the module then does not name the two keys, and a rollback does not ask about transports; their rows stay, and the panel and the settings still show them |
 
-**Without any unit record** everything works but what is made for units (TPREP2S13 and S14, TPREP5S08 and S09): a checklist hangs on any record, and a process runs on any record type that an admin allows (an installation at a customer, a room to be cleaned, a new employee).
+**Without any unit record** everything works but what is made for units (TPREP2S15 to S17, TPREP5S08 and S09): a checklist hangs on any record, and a process runs on any record type that an admin allows (an installation at a customer, a room to be cleaned, a new employee).
 
 ### 5.3 From the other parts, and what they get
 
@@ -296,7 +313,7 @@ Part 48 answered the five requests of 23 December (its 10.1, A48-50-1 to A48-50-
 | A51-1 | TLST5 | `startListingDraft(c, { unitId, key: string }): Promise<{ id: string; repeated: boolean }>`: makes an empty draft for the unit once per `key` and never publishes. TLST5 connects it with one line, `setListingDraftStarter(startListingDraft)` | TPREP3 | We only send `process.listing.due`, and TLST5 listens |
 | A51-2 | TLST2 | When the required pictures of a unit are complete, TLST2 calls `finishStep` with itself as source. A step says so with `finishedBy: 'pictures'` | TPREP2 | A person finishes the step |
 | A54-1 | TWRK1 | `openJobForStep(c, { workTemplateId, subject, step: Subject, key }): Promise<{ id: string } \| null>`: an internal order made when a step with a job template opens | TPREP2 | A person opens the order from the card; `finishStep` works the same |
-| A54-2 | TWRK5 | Its job `work.stage` calls `finishStep` when the order is done and `reopenStep` when it is reopened, with the order as source; it finds the step with `stepsOn` by `workTemplateId` | TWRK5 | Nothing changes here |
+| A54-2 | TWRK5 | Its job `work.stage` calls `finishStep` when the order is done and `reopenStep` when it is reopened, with the order as source, from the order's present state; it finds the step with `stepsOn` by `workTemplateId`. Q54.504 there says "finishing again after a reopen moves nothing": it should say "finishes the step again when the order itself had reopened it" | TWRK5 | If it never calls `reopenStep`, the step stays finished and nothing moves twice |
 | A54-3 | TWRK3 | `daysOff(db, { orgUnitId, from, to }): Promise<string[]>` | Working days in due dates | Only weekly hours count |
 | A54-4 | TWRK2 | The block `module_panels` with the place `work_order` on the page of an order, so that checklists on an order show there | TPREP1 | Checklists on an order are reached through part 54's own report |
 | A49-1 | TBUY1 | The block `module_panels` with the place `purchase` on the page of a purchase case; an inspection made there is hung on the unit with `attachChecklists` when it is bought (part 49 plans this) | TPREP1 | The inspection is started on the unit after the purchase |
@@ -335,13 +352,13 @@ Class is the assistant's (`docs/design/part-46.md`): r = read, w = write, a = al
 | `checklists.templates.list`, `.get` | `checklists.core` | any member | r | TPREP1 |
 | `checklists.templates.save`, `.publish`, `.archive`, `.takeOrigin` (a draft from the industry's present version) | `checklists.core` | grant `customize` | w, a, a, w | TPREP1 |
 | `checklists.on`, `checklists.get` | `checklists.core` | read | r | TPREP1 |
-| `checklists.start` | `checklists.core` | change | w | TPREP1 |
-| `checklists.save` `{ commandId, id, answers, photos, complete? }` | `checklists.core` | change, or the named filler with read | w | TPREP1 |
+| `checklists.start` `{ commandId, id, template: TemplateRef, subject }`; `id` made on the device | `checklists.core` | change | w | TPREP1 |
+| `checklists.save` `{ commandId, id, answers, photos, complete? }` | `checklists.core` | change; or the named filler, or who owns the step (`registerFillRight`), with read | w | TPREP1 |
 | `checklists.choose` (between two answers), `.reopen` (with a reason), `.setPhotoAside`, `.removeDraft` | `checklists.core` | change | w, a, a, a | TPREP1 |
 | `checklists.photoLinks` (60 seconds, only `clean`), `.report` (PDF) | `checklists.core` | read | r | TPREP1 |
 | `checklists.erase` (with a reason; locked ones too) | `checklists.core` | grant `manageMembers`, and read | n | TPREP1 |
 | `processes.templates.*`, `processes.rules.*` (`.list`, `.save`, `.remove`, `.order`, `.use`: a rule the industry proposes) | `processes.core` | `customize`; reading: any member | r, w, a | TPREP2 |
-| `processes.start` `{ templateId, subjects (1 to 200), commandId }`, one answer per subject; `.cancel`, `.close`, `.setResponsible` | `processes.core` | change | w, a, w, w | TPREP2 |
+| `processes.start` `{ template: TemplateRef, subjects (1 to 200), commandId }`, one answer per subject; `.cancel`, `.close`, `.setResponsible` | `processes.core` | change | w, a, w, w | TPREP2 |
 | `processes.on`, `processes.mine`, `processes.board` | `processes.core` | read | r | TPREP2 |
 | `processes.steps.take`, `.finish`, `.addFiles` | `processes.core` | change; or the step's owner (or in its group) with read | w | TPREP2 |
 | `processes.steps.assign`, `.reopen` | `processes.core` | change | w, a | TPREP2 |
@@ -355,6 +372,7 @@ Class is the assistant's (`docs/design/part-46.md`): r = read, w = write, a = al
 | `transports.save`, `.record` (by hand: booking number, price, which units bear the cost, collected, delivered), `.cancel` | `transports.core` | change on every unit and booker | w, a, a | TPREP5 |
 | `transports.quote`, `.book` | `transports.booking` | change on every unit and booker | r, a | TPREP5 |
 | `processes.partners.create`, `.renew`, `.end`, `.list` | `processes.partners` | change on every unit of the task | a, a, a, r | TPREP7 |
+| `processes.partnerContacts.list`, `.save`, `.archive` | `processes.partners` | `customize`; or, for `.list` and `.save`, a `stepId` whose subject one may change | r, w, a | TPREP7 |
 
 No procedure makes a link for "any action": a link is made only by the owning module's own procedure, so its rights are that module's. A **booker** is a member of the groups named in the setting `transports.bookers`, or a holder of `customize`. The price of a transport is seen by bookers only. What part 48 shows of the entry on the unit follows its own rule (tag `unit_cost`).
 
@@ -367,16 +385,18 @@ Each answer in the input carries `base`, the version the person saw (0: none).
 1. The checklist is locked for the transaction. A locked one refuses with `locked`; a complete one with `complete` (it must be reopened first).
 2. `base` equals the stored version: the answer is stored, the version goes up.
 3. It does not, and the values are equal: nothing happens.
-4. It does not, they differ, and the stored one is from the same person: the one typed later (`answered_at`) wins, the other stays in the audit row. One person on two devices has no argument with themself.
-5. It does not, they differ, and the stored one is from someone else: the stored one stays, the new one is kept as its `rival`. A third one replaces the rival only when it comes from the rival's person; otherwise it goes to the audit row and the answer says `kept_in_history`. Nothing is refused and nothing is lost.
+4. It does not, they differ, and the stored one is from the same person: the one typed later (`answered_at`) wins, the other goes to `checklist_answer_history`. For a link "the same person" is the same link. One person on two devices has no argument with themself.
+5. It does not, they differ, and the stored one is from someone else: the stored one stays, the new one is kept as its `rival`. A third one replaces the rival only when it comes from the rival's person; otherwise it goes to `checklist_answer_history` and the answer says `kept_in_history`. Nothing is refused and nothing is lost.
 6. Photos are only ever added. A photo with the same id twice is one photo.
 7. `complete: true` is refused with the list of what is missing, or of items with two answers; **what was saved in the same call stays saved**.
+
+The audit row holds the checklist, the item keys and their versions, never an answer (D32). The history is shown under an item ("Earlier answers") to who may read the checklist.
 
 The same `commandId` again writes nothing and answers the state **as it is now**, with `repeated: true`: the command log keeps ids only. The browser then compares and, where its answer is not the stored one and not the rival, sends it again as a new command. Completing raises `checklist.completed`; the job `checklists.readings` gives the `usage` numbers to the units the checklist hangs on, once per version.
 
 ### 6.3 Ways into a card
 
-By hand, for one record or for up to 200 ticked ones ("Add units" on the board, for units that were there before or were imported); by a rule when a unit comes in (`unit.received`, not `import`): the first rule whose branch, class and holding fit. Branch and class are in the event; the holding is read with the rights of `runs_as`. Saving a rule is refused with `fields_hidden` when that person may not see `branch`, `class` or `holding`. `start_key` is `<event id>` or `<command id>:<record>`, so one intake gives one card (B 06.02). A unit that comes while a card of the same template is open or ready for it keeps that card.
+By hand, for one record or for up to 200 ticked ones ("Add units" on the board, for units that were there before or were imported); by a rule when a unit comes in (`unit.received`, not `import`): the first rule whose branch, class and holding fit. Branch and class are in the event; the holding is read with the rights of `runs_as`. Saving a rule is refused with `fields_hidden` when that person may not see `branch`, `class` or `holding`. `start_key` is `<event id>` or `<command id>:<record>`, so one intake gives one card (B 06.02). A unit that comes while a card of the same template is open or ready for it keeps that card, but for a `return` (5.2). At 5,000 open cards the intake makes none, the admins are told once a day (`process.rule_stopped`, reason `limit`) and the board says so; `processes.start` answers `limit` for each record that is over.
 
 ### 6.4 Links (TPREP4)
 
@@ -385,14 +405,20 @@ By hand, for one record or for up to 200 ticked ones ("Add units" on the board, 
 1. same origin, JSON only, at most 64 kB; `routeLimiter`: 120 requests a minute per address.
 2. The company from the host name, and from nothing else. Unknown: 404.
 3. The company is active and has `action_links.core`; the billing stage `shut` answers 404, `restricted` allows only `open`.
-4. The token from the header `x-action-link`: 43 characters of base64url, its hash looked up inside this company, `expires_at > now()`, `revoked_at` empty. Read at every request, never kept. Any miss is one and the same 404; more than 30 misses in 10 minutes from one address answer 429 (`countRequest`).
+4. The token from the header `x-action-link`: 43 characters of base64url, its hash looked up inside this company, `expires_at > now()`, `revoked_at` empty. Read at every request, never kept. Any miss is one and the same 404; more than 30 misses in 10 minutes from one address answer 429. Counted with `countDoor` of TWS18, never with `countRequest`: that one writes into the table of the sign-in.
 5. The action exists and its own feature is on. Then `view`, or `run` under a lock on the link's row, after the checks of step 4 were made again inside the transaction.
 
-Cookies are not read. No cookie is set. No session is made or used. Answers are `no-store`, `noindex`. The audit row names the link and its maker, never the token. Per link: 60 requests a minute, 200 uses in all, uploads as the action allows.
+Cookies are not read. No cookie is set. No session is made or used. Answers are `no-store`, `noindex`. The audit row names the link and its maker, never the token. Per link: 60 requests a minute, `maxUses` uses in all, uploads as the action allows.
+
+**The maker of a link.** `memberAccess(db, userId, requestId)` in `packages/server/src/member-access.ts`: membership now from `platform_api.auth_member_by_user`, features from the runtime, store and policy from `accessFor` of `context.ts`; `null` for who is no active member. It imports nothing of `auth/`, `billing/` or `procedures/`, and a test compares it with `principalOf` for every role of the K2 matrix.
+
+**Locks.** A request on a link takes the link's row, then what the action takes (task, cards by id). Nobody who holds a card, a task or a checklist ends a link in the same change: that is done by a job afterwards, and until then `view` and `run` see that the thing has ended and refuse.
 
 **The page** `/a` is a small app of its own in `apps/portal/src/action/` (its own entry and bundle; React, `@erp/ui`, no builder). It takes the token from behind `#`, keeps it in `sessionStorage`, clears the address, asks `open`, and draws the view registered for the action. It shows the company's logo and name, the end date, and "This link has ended" for every 404. TUI23 later adds the portal's own pages beside it; whichever comes second keeps both entries.
 
-**Files from a link**: `checkUploadStart`, a signed address for one PUT of that size and type, `completeUpload` with the link as `CompleteScope.guard`, the scan, then for pictures `safePicture` in the job `action_links.file`: only its new picture is ever shown, the original is deleted. Documents are PDF only, never shown inside a page, only offered as a download to staff after a clean scan.
+The upload goes from the browser straight to the file store: its host must stand in `connect-src` and `img-src` of `apps/portal/vercel.json`, as 9.T03-2 of `docs/HUMAN_TODO.md` says for the app (section 14).
+
+**Files from a link**: `checkUploadStart`, a signed address for one PUT of that size and type, `completeUpload` with the link as `CompleteScope.guard`, the scan, then for pictures `safePicture` in the job `action_links.file`: only its new picture is ever shown, the original is deleted. The new file is held by the link: `uploaded_by` empty, `attached_at` set, its row in `action_link_files`; so the 24-hour sweep leaves it and only `takeFiles` for this link may take it. What is not used after 7 days is released by `action_links.sweep`. Documents are PDF only, never shown inside a page, only offered as a download to staff after a clean scan.
 
 ### 6.5 Transport (TPREP5)
 
@@ -400,8 +426,9 @@ Cookies are not read. No cookie is set. No session is made or used. Answers are 
 // packages/server/src/transports/carriers/types.ts
 export interface Carrier {
   key: string; name: string;
+  price: 'quote_binds' | 'takes_limit';            // the carrier books at the quoted price, or refuses above a limit; an adapter that can do neither is not accepted
   quote(ctx: CarrierCall, order: CarrierOrder): Promise<{ quoteId: string; price: Money; collectBy: string; deliverBy: string }[]>;
-  book(ctx: CarrierCall, order: CarrierOrder & { reference: string; quoteId: string }): Promise<{ bookingNumber: string; price: Money }>;
+  book(ctx: CarrierCall, order: CarrierOrder & { reference: string; quoteId: string; highestPrice: Money }): Promise<{ bookingNumber: string; price: Money }>;
   find(ctx: CarrierCall, reference: string): Promise<CarrierState | null>;
   state(ctx: CarrierCall, bookingNumber: string): Promise<CarrierState>;
   cancel(ctx: CarrierCall, bookingNumber: string): Promise<{ cancelled: boolean; fee: Money | null }>;
@@ -410,15 +437,15 @@ export interface Carrier {
 
 - `CarrierCall` offers `request` through `egress()` with the carrier's fixed hosts and the company's own sealed keys; an adapter has no other way out.
 - **Booking**: the order becomes `asked` and the job `transports.book` is queued in one transaction, with `reference` fixed. The job calls `find(reference)` first, then `book`. No answer: `unclear`, looked up again after 1, 5, 15 and 60 minutes; still nothing: a person is told and decides. It never books again by itself.
-- The price booked must not be above the price the person confirmed; else the order is `unclear` with `price_changed` and a person decides.
+- **The highest price** the person confirmed goes to the carrier with the booking (`price` of the adapter). If the answer is above it all the same, the job cancels that booking at once, the order is `cancelled` with `price_changed`, a fee is written on it, and the person is told; if the carrier refuses to cancel, the order is `booked` with the true price, marked, and the person is told that too: it is never hidden.
 - **State**: asked every 30 minutes between booking and delivery (a delayed job per order), at most 60 days. An event counts once by the carrier's id.
 - **Cost.** When the price is known it is divided over all units of the order (equal shares, the rest to the first). A share is booked on the unit where `on_unit` is set: at first for units held as own or consigned, never for a customer's or a stored one, whatever the person ticks (`not_ours`): what a customer pays for belongs on a work order. Job `transports.cost { orderId }`: locks the order, `lockUnits` for all its units, then per item compares what should stand with what stands:
-  - nothing stands: `unitHoldings` gives the open own or consigned holding (none: nothing is booked and the order says so), `addUnitCost` with `kind: 'transport'`, `amount`, the order's `legalEntityId`, the day of collection (before it: the wanted day), `holdingId`, `source: { typeId: 'transport_order', id }`, `key` `transport:<order>:<unit>:<round>`; holding and entry are stored with the item;
+  - nothing stands, or the entry we remember is no longer there (after a restore; `cost_round` + 1): `unitHoldings` gives the own or consigned holding that covers the day of collection, else the one open now (none: nothing is booked and the order says so). A holding that is over takes the cost only while the period of that day is open for its legal entity (`assertPeriodOpen`, as part 48, D21, asks for costs by hand); else nothing is booked and the order says "The books of that month are closed." Then `addUnitCost` with `kind: 'transport'`, `amount`, the order's `legalEntityId` (who bore it: at first the entity of the first unit's holding, a booker can choose another), the day of collection (before it: the wanted day), `holdingId`, `source: { typeId: 'transport_order', id }`, `key` `transport:<order>:<unit>:<round>`; holding and entry are stored with the item;
   - another amount, or no longer `on_unit`: `reverseUnitCost(c, { costId, key: <same key>:back })`, `cost_round` + 1, then the new entry (D30);
   - our entry was taken back by somebody else (`reversed` in `unitCostEntries`): the carrier's bill has taken its place; `cost_state` becomes `taken_over` and it is never booked again;
   - the order is cancelled: taken back; a fee of the carrier is the new amount.
   A unit on which another entry of kind `transport` stands gets a line on the order: "Another transport cost stands on this unit."
-- **Delivered.** Job `transports.arrived { orderId }`: first, in one change, `finishStep` for each step with `finishedBy: 'transport'` of the units; then, in a second, `moveUnitToBranch` for each unit when the place belongs to a branch, with the order as source. A unit that was ordered and has never been here (`received_on` empty) is **not taken in by us**: who made the order and who is responsible for the card get the notice "It has arrived. Take it in", with a link to part 48's drawer for taking in (part 49 has its own page for units bought); `unit.received` then makes the card.
+- **Delivered.** Job `transports.arrived { orderId }`: first, in one change, `finishStep` for the step each item names in `step_id`, and for no other: a card can have "to the painter" and "back from the painter". `step_id` is set by *Order a transport* on the step, or proposed when the unit has exactly one open step with `finishedBy: 'transport'`; an item without a step finishes none; then, in a second, `moveUnitToBranch` for each unit when the place belongs to a branch, with the order as source. A unit that was ordered and has never been here (`received_on` empty) is **not taken in by us**: who made the order and who is responsible for the card get the notice "It has arrived. Take it in", with a link to part 48's drawer for taking in (part 49 has its own page for units bought); `unit.received` then makes the card.
 - The only adapter built is the stand-in `example` (state in the test, with faults). A real carrier is one file and one contract (section 15).
 
 ### 6.6 Jobs
@@ -427,6 +454,8 @@ export interface Carrier {
 | --- | --- | --- |
 | `checklists.subject_gone` | `record.deleted`, then 30 days later | Looks again whether a subject exists; deletes in one transaction |
 | `checklists.readings` | `checklist.completed` | The key of `addUnitReading` |
+| `processes.work_done` | `checklist.completed`, a photo became `clean` | Looks whether the step still has `work_done` and what it asks for is there |
+| `processes.subject_gone` | `record.deleted` | Ends the open cards of the record (`end_reason` `subject_gone`); a restored record gets a new card, by hand |
 | `processes.intake` | `unit.received`, `how` not `import` | `start_key` is unique |
 | `processes.unit_state` | a card with `moves_unit` changed, `unit.received` | Sets what the cards say, 5.2 |
 | `processes.unit_left` | `unit.state.changed` to `delivered` or `archived` | Looks at the unit's state again; ends what is still open |
@@ -438,16 +467,19 @@ export interface Carrier {
 | `transports.book`, `transports.follow` | an order is asked; then every 30 minutes | `reference`, state looked at under a lock |
 | `transports.cost` | price, units or state of an order changed | Compares what should stand with what stands; part 48's keys |
 | `transports.arrived` | a delivery is written | `finishStep` knows the order as source; a unit that is already there is not moved |
+| `partners.close` | a card ended, a step was finished or reopened | Closes a task whose steps are all finished or whose cards have ended, and its link |
 | `partners.send` | a step with a partner opens | The e-mail's key is `<task>:<number of link>` |
 
-Notices, new kinds: `process.step` (a step is yours), `process.late`, `process.idle`, `process.approve`, `transport.attention` (a booking is unclear, a unit has arrived and must be taken in). Their text names the step, never a field of the unit; the unit's name is added on the screen with the reader's rights.
+Notices, new kinds: `process.step` (a step is yours), `process.late`, `process.idle`, `process.approve`, `process.rule_stopped` (to the admins: a rule does not work any more, or the limit of cards is reached), `transport.attention` (a booking is unclear, a unit has arrived and must be taken in).
+
+`processes.step_due` and `processes.idle` are queued by `applyStep` from TPREP2 on, whether planning is on or not; what they do comes with TPREP3 and only while `processes.planning` is on. So steps that were open before are found as well. Their text names the step, never a field of the unit; the unit's name is added on the screen with the reader's rights.
 
 ## 7. Who may do what
 
 | | Read subject | Change subject | Step's owner (with read) | Approver (with read) | `customize` | Partner on a link |
 | --- | --- | --- | --- | --- | --- | --- |
 | See checklists, cards, transports without price | yes | yes | yes | yes | with read | only its task |
-| Fill a checklist | if named as filler | yes | the one of the step | no | with change | only the one of the step, if the company allows it |
+| Fill a checklist | if named as filler | yes | the one of the step | no | with change | only the one of the step, if the company allows it; else the step waits for the company (D31) |
 | Finish a step | no | yes | yes | no | with change | the steps of the task |
 | Approve | no | no | no | yes | no | no |
 | Set aside a required step | no | no | no | no | with change | no |
@@ -475,14 +507,14 @@ Built with their feature (`docs/REQUIREMENTS.md` section 23), from the parts and
 | `transport_list` | `unit` | `transports`, 34 | `transports.core` | TPREP5 |
 
   They are ordinary blocks as well: a company puts them on the page of any other record type in the builder.
-- **The module's layer** `templates/modules/preparation/` (part 48, 10.3): `module.json` with key `preparation`, rank 30, `requires: {}`, `types: {}`, `roles: []`, `options: {}`, `extensible: {}`, `when: {}`, `features` with our keys, `tables: ["process_runs", "transport_orders"]`; the names of the module, pages and menu entries in English and Swedish. Pages `preparation` (tabs *Board* and *Planning*) and `preparation_transports`; two menu entries. Made by TPREP2; TPREP3 adds the tab, TPREP5 the page (as later versions of the layer, A48-50-8). A company without the module still has checklists and cards on its records and in the settings; it has no board.
+- **The module's layer** `templates/modules/preparation/` (part 48, 10.3): `module.json` with key `preparation`, rank 30, `requires: {}`, `types: {}`, `roles: []`, `options: {}`, `extensible: {}`, `when: {}`, `features: ["checklists.core", "processes.core"]`, `tables: ["process_runs"]` (only what exists when TPREP2 is built: an unknown key or table would break publishing or a rollback); the names of the module, pages and menu entries in English and Swedish. Pages `preparation` (tab *Board*, later *Planning*) and later `preparation_transports`; a menu entry each. Made by TPREP2; TPREP3 adds the tab and its key, TPREP5 the page, its key and the table `transport_orders`, each as a later version of the layer (A48-50-8). A company without the module still has checklists and cards on its records and in the settings; it has no board.
 - **Settings**, routes in `apps/client`, one line each in the shell's list: `/settings/checklists`, `/settings/processes`, `/settings/links`, `/settings/transports`.
 - **Filling in opens over the page one is on**: a sheet, on a phone the whole screen, with the parameter `checklist=<id>` in the address. So a notice, a card, a panel and another module's screen lead to the same place, and going back closes it.
 - Data comes only through hooks of `@erp/blocks`: `useChecklists`, `useProcess`, `useProcessBoard`, `useTransports`, each an optional member of `BlockRuntime`, as the timeline is.
 
 ### 8.2 The screens
 
-**1. Fill in a checklist** (TPREP1; `BlockForm`, `LeadsMobile`). *Who*: `can.fill`. One section at a time with a row of sections above ("Outside 3 of 5"); a check is three large buttons and *Does not apply*; photo items open the camera or the files; note and photo fold out where the answer asks for them. Below, fixed: *Next section*, on the last *Complete*. "Saved" stands there only after the server said so; "Saving …", "Not saved, trying again" else. *Two answers*: both side by side with who and when, *Take this one*. *Complete* with things missing: the list, each leading to its item. *Errors*: camera refused ("Choose a picture instead"), a photo that cannot be read, a photo refused by the virus check, `locked`, `complete` (with *Open again …*), record no longer there (what was typed can be copied). *Empty*: cannot be. *Phone*: whole screen, buttons at least 44 points, one hand. *Calls*: `checklists.get`, `.save`, `.choose`, `.reopen`, `files.uploadStart`. *Test*: `e2e/checklists-fill.spec.ts` at 390 points.
+**1. Fill in a checklist** (TPREP1; `BlockForm`, `LeadsMobile`). *Who*: `can.fill`. One section at a time with a row of sections above ("Outside 3 of 5"); a check is three large buttons and *Does not apply*; photo items open the camera or the files; note and photo fold out where the answer asks for them. Below, fixed: *Next section*, on the last *Complete*. "Saved" stands there only after the server said so; "Saving …", "Not saved, trying again" else. *No photos in this company yet* (`files.attachments` off, or no file store): the item says so, asks for none, and the report says so. *Two answers*: both side by side with who and when, *Take this one*. *Complete* with things missing: the list, each leading to its item. *Errors*: camera refused ("Choose a picture instead"), a photo that cannot be read, a photo refused by the virus check, `locked`, `complete` (with *Open again …*), record no longer there (what was typed can be copied). *Empty*: cannot be. *Phone*: whole screen, buttons at least 44 points, one hand. *Earlier answers* fold out under an item. *Calls*: `checklists.get`, `.save`, `.choose`, `.reopen`, `files.uploadStart`. *Test*: `e2e/checklists-fill.spec.ts` at 390 points.
 
 **2. Checklists of a record** (TPREP1; `BlockDetail`), the panel. A row per checklist: name, badge *Draft*, *Complete* or *Locked* with icon and word, how far, who, when; *Go on*, *Look at*, *Report (PDF)*; under *More*: *Open again …*, *Remove draft …*, *Erase …*. *Start a checklist* offers the ones for this type and class; one alone starts at once. *Look at* shows answers and photos by section, *Set aside …* on a photo with a reason. *Empty*: "No checklist yet. Start one." or, without the right, "No checklist yet." *No template*: "No checklists are written yet" and, for an admin, the way to the settings. *Phone*: rows as cards. *Calls*: `checklists.on`, `.templates.list`, `.start`, `.photoLinks`, `.setPhotoAside`, `.report`, `.erase`. *Test*: component tests; the way in is part of test 1.
 
@@ -490,9 +522,9 @@ Built with their feature (`docs/REQUIREMENTS.md` section 23), from the parts and
 
 **4. The board** (TPREP2; `BlockBoard`), block `process_board`. A column per stage with its count; a card shows title, up to 3 fields, the next step and whose it is, *Taken*, *Late* with days, what stands in the way. Process, branch, search by title and identifier, *Mine*. A card opens the record's card as a sheet (screen 5). It cannot be dragged, and says so once to who tries: "Cards move when their steps are done." *Add units …* (or the word of the type): a picker with search and ticks, up to 200, one answer per line. *Empty*: "No card yet. They come by themselves when a unit is taken in" or "Add the first one"; no process: the way to the settings. *Too many*: "1,000 of 1,240 shown. Choose a branch." *Phone*: one stage at a time with a row of stages. *Calls*: `processes.board`, `.mine`, `.start`. *Test*: `e2e/processes-board.spec.ts`.
 
-**5. A card** (TPREP2; `BlockDetail`), block and panel `process_card`. Steps by stage, with state as icon and word, owner, time; the open ones first. Per step what `can` allows: *Take*, *Done*, *Approve*, *Send back …*, *Give to …*, *Leave out …* with a reason, *Do it again …*; its checklist (screen 1), photos, note, the work order if it has one. At the top the stage, who is responsible, the unit's state in one line (5.2) and what the unit still needs. *Close*, *Cancel …* under *More*. *Empty*: "No process runs here", *Start …*. *Errors*: `checklist_missing` and `photos_missing` lead to the thing; done by somebody else meanwhile: the new state and who. *Phone*: open steps only, the rest folded. *Calls*: `processes.on`, `.steps.*`, `.close`, `.cancel`, `.setResponsible`. *Test*: `e2e/processes-card.spec.ts`.
+**5. A card** (TPREP2; `BlockDetail`), block and panel `process_card`. Steps by stage, with state as icon and word, owner, time; the open ones first. Per step what `can` allows: *Take*, *Done*, *Approve*, *Send back …*, *Give to …*, *Leave out …* with a reason, *Do it again …*; its checklist (screen 1), photos, note, the work order if it has one, *Order a transport* where a transport finishes it. "The work is done. The checklist is missing" with the way to it (D31). At the top the stage, who is responsible, the unit's state in one line (5.2) and what the unit still needs. *Close*, *Cancel …* under *More*. *Empty*: "No process runs here", *Start …*. *Errors*: `checklist_missing` and `photos_missing` lead to the thing; done by somebody else meanwhile: the new state and who. *Phone*: open steps only, the rest folded. *Calls*: `processes.on`, `.steps.*`, `.close`, `.cancel`, `.setResponsible`. *Test*: `e2e/processes-card.spec.ts`.
 
-**6. Settings: processes** (TPREP2; `NavSettingsV2`): `/settings/processes`. *Who*: `customize`. Tabs *Processes* and *When a unit comes in*. A process: stages as columns, steps below them, a step in a side sheet (owner, approver, time, required, waits for, checklist, photos, partner); "side by side" and "waits for" said in words under each step; a circle or an unknown owner is explained at the step. Rules: branch, class, whose unit, process, in an order that can be changed; whose rights it runs with; *Stopped* with the reason and *Use my rights*. What the industry proposes stands there as "Proposed", *Use it*. *Empty* rules: "Cards are started by hand". *Phone*: reading and switching rules off. *Calls*: `processes.templates.*`, `processes.rules.*`. *Test*: `e2e/processes-settings.spec.ts`.
+**6. Settings: processes** (TPREP2; `NavSettingsV2`): `/settings/processes`. *Who*: `customize`. Tabs *Processes* and *When a unit comes in*. A process: stages as columns, steps below them, a step in a side sheet (owner, approver, time, required, waits for, checklist, photos; from TPREP7 on the partner); "side by side" and "waits for" said in words under each step; a circle or an unknown owner is explained at the step. Rules: branch, class, whose unit, process, in an order that can be changed; whose rights it runs with; *Stopped* with the reason and *Use my rights*. What the industry proposes stands there as "Proposed", *Use it*. *Empty* rules: "Cards are started by hand". *Phone*: reading and switching rules off. *Calls*: `processes.templates.*`, `processes.rules.*`. *Test*: `e2e/processes-settings.spec.ts`.
 
 **7. Planning** (TPREP3; `BlockOverview`), block `process_planning`. Three parts: *What needs attention* (late with working days, idle, steps nobody can do), *Stages* (waiting, being worked on, places, free, oldest, next expected), *Time in stage* (median, 90th percentile, or "too few"). Process and branch above. Places are changed in the row by who has `customize`. *Empty*: "Nothing is late." *Phone*: the three parts below each other, stages as cards. *Calls*: `processes.exceptions`, `.queues`, `.stageTimes`, `.capacity.set`, `.steps.plan`. *Test*: `e2e/processes-planning.spec.ts`.
 
@@ -502,17 +534,17 @@ Built with their feature (`docs/REQUIREMENTS.md` section 23), from the parts and
 
 **10. Transports of a unit** (TPREP5; `BlockDetail`), the panel: from, to, days, state, number; *Order a transport*. *Empty*: "No transport yet." *Calls*: `transports.on`.
 
-**11. A transport** (TPREP5; `BlockForm`), a sheet over the panel or the page *Transports*: places (chosen or new), wanted days, units (up to 20, "and 2 more" for those one may not see), note. By hand: *Booked …* with number and price, *Collected*, *Delivered*. With a carrier connected: *Ask for prices*, a list with price and days, *Book for 1,200.00* with the highest price said in the button. For bookers: price, share per unit, a tick per unit "Cost on the unit", the line about another transport cost. *Unclear*: a band "The carrier did not answer. We are looking" and, after an hour, *It was booked …*, *It was not booked*. *Errors*: price changed, no right on one unit (named if readable). *Phone*: whole screen. *Calls*: `transports.*`. *Test*: `e2e/transports.spec.ts` (by hand and through the stand-in).
+**11. A transport** (TPREP5; `BlockForm`), a sheet over the panel or the page *Transports*: places (chosen or new), wanted days, units (up to 20, "and 2 more" for those one may not see), for each the step it finishes, note. By hand: *Booked …* with number and price, *Collected*, *Delivered*. With a carrier connected: *Ask for prices*, a list with price and days, *Book for 1,200.00* with the highest price said in the button. For bookers: price, share per unit, a tick per unit "Cost on the unit", the line about another transport cost. *Unclear*: a band "The carrier did not answer. We are looking" and, after an hour, *It was booked …*, *It was not booked*. *Who pays*: the company's legal entity, when it has more than one. *Errors*: price changed, the books of that month are closed, no right on one unit (named if readable). *Phone*: whole screen. *Calls*: `transports.*`. *Test*: `e2e/transports.spec.ts` (by hand and through the stand-in).
 
 **12. Transports, the page** (TPREP5; the block `transport_list` in its form for a page): orders by state, branch, carrier; *Order a transport*. *Empty*: "No transport on its way." *Phone*: cards.
 
 **13. Settings: transports** (TPREP5; `NavSettingsV2`): `/settings/transports`. Places (address, contact, branch, archive), who may book, the carrier's connection when `transports.booking` is on; else "No carrier is connected yet. Transports are written by hand." *Calls*: `transports.places.*`.
 
-**14. Without a connection** (TPREP6): states on screen 1: "Kept on this device", how many wait, what was refused with *Keep the photos* and *Throw away*, how full it is, and what cannot be done now, with the reason. *Test*: `e2e/checklists-offline.spec.ts`.
+**14. Without a connection** (TPREP6): states on screen 1: "Kept on this device", how many wait, what was refused, with *Copy the answers*, *Keep the photos*, *Throw away …*, and *Open again and send* when the checklist was completed meanwhile and one may, how full it is, and what cannot be done now, with the reason. *Test*: `e2e/checklists-offline.spec.ts`.
 
-**15. Give to a partner** (TPREP7; `BlockDetail`): on a card and for ticked cards of the board: steps, name, e-mail, language, days, up to 5 fields with a preview of exactly what the partner will see, a message; *Send*. On the card afterwards: sent, confirmed, done, "by link", *New link …*, *End*. *Errors*: an address in the message, today's 20 e-mails are used up, a field one may not show. *Phone*: whole screen. *Calls*: `processes.partners.*`. *Test*: `e2e/partners-staff.spec.ts`.
+**15. Give to a partner** (TPREP7; `BlockDetail`): on a card and for ticked cards of the board: steps, the partner (one of the list or a new one with name, e-mail, language), days, up to 5 fields with a preview of exactly what the partner will see, a message; *Send*. On the card afterwards: sent, confirmed, done, "by link", *New link …*, *End*. *Errors*: an address in the message, today's 20 e-mails are used up, a field one may not show. *Phone*: whole screen. The same choice stands in a step of a process (screen 6), with *Send by itself*; the list of partners is a third tab there. *Calls*: `processes.partners.*`, `.partnerContacts.*`. *Test*: `e2e/partners-staff.spec.ts`.
 
-**16. The partner's page** (TPREP7; `LeadsMobile`), a view in screen 8: message, units with the chosen fields, per step *I will do it*, photos, checklist, note, *Done*. *States*: sent and being checked, done, waits for approval, one step refused while others went through. *Phone* first. *Test*: `e2e/partners-link.spec.ts`.
+**16. The partner's page** (TPREP7; `LeadsMobile`), a view in screen 8: message, units with the chosen fields, per step *I will do it*, photos, checklist, note, *Done*. *States*: sent and being checked, done, "Done. The company still completes a checklist", waits for approval, one step refused while others went through. *Phone* first. *Test*: `e2e/partners-link.spec.ts`.
 
 ## 9. Without a connection (TPREP6)
 
@@ -521,11 +553,11 @@ It uses T21A and T21C: the same device, consent, key, window (1 to 13 days), que
 - **One more kind of queue item**: `command` with a registered name. `defineOfflineCommand({ name, feature, maxBytes, merge?, send })` in `packages/runtime/src/offline/commands.ts`. Registered here: `checklists.start` and `checklists.save`. Nothing else is ever queued: finishing a card's step, approving, links and transports need a connection and say so.
 - **A store for files**: `files` in the device's database (`DEVICE_DB_VERSION` goes up by one, every store stays, `QUEUE_FORMAT` gets a new number with a reader for the old one). A photo is sealed under the device's offline key like the queue. A queue item names its files; the replay uploads them first, one at a time, and then sends the command.
 
-**What is kept on the device**: published checklist templates (the company's and its industry's) for the record types of the working sets (at most 50), checklists of the last 7 days that the person was filling, own unsent answers and photos. Never: other people's photos, cards, partners, transports, prices.
+**What is kept on the device**: published checklist templates (the company's; the industry's too, which the server writes into the company when it gives them to a device, so that every one has a version) for the record types of the working sets (at most 50), checklists of the last 7 days that the person was filling, own unsent answers and photos. Never: other people's photos, cards, partners, transports, prices.
 
 **Starting one offline** is possible on a record the device has, and on a record created offline: the command waits until that record is sent.
 
-**What happens on return**: files, then answers, in order. A clash is solved by 6.2 on the server, so the queue never stops on it. A record that is gone or no longer allowed: the item is `refused`; the person sees it, can keep the photos as files, or throw them away. A checklist completed or locked meanwhile: `refused` with that reason. The server uses the rights at the time of sending, not at the time of typing; `answered_at` is the device's time, `added_at` the server's, and a device time in the future or more than 14 days back is replaced by the server's.
+**What happens on return**: files, then answers, in order. A clash is solved by 6.2 on the server, so the queue never stops on it. A record that is gone or no longer allowed: the item is `refused`; the person sees it and can copy the answers, keep the photos as files, or throw it away; a checklist completed by somebody meanwhile can be opened again and sent. The checklist's id is made on the device, so a start sent twice is one checklist, and it keeps the version of the template that was on the device. A checklist completed or locked meanwhile: `refused` with that reason. The server uses the rights at the time of sending, not at the time of typing; `answered_at` is the device's time, `added_at` the server's, and a device time in the future or more than 14 days back is replaced by the server's.
 
 **Limits**: 200 photos and 150 MB per device, 2 MB a photo; warning at 80 %. When it is full, no further photo is taken and the person is told before the shutter, not after. A phone may clear a web app's storage: the page asks for lasting storage and says whether it was given.
 
@@ -548,7 +580,7 @@ The whole section is at most 300 kB, since a pack is at most 1 MB with all its s
 
 - **Words** are not in the section: `packages/industry-packs/src/words/preparation.ts` defines `checklist`, `card`, `stage`, `step`, `partner`, `transport`, `preparation` with neutral forms; a pack replaces them in its `words`.
 - **Which carrier** is proposed stands in part 48's section `suppliers` under the purpose `transport`, one line in its list of purposes.
-- **The three packs** get their lines from TPREP2S15: `preparation` among their `modules`, the words, the section. `vehicles`: arrival check with four sides, papers and keys, reading; a process with a workshop check and pictures. `boats`: hull, engine hours, on the slip. `services` (no unit): a checklist for a visit, a process for a new customer, no rule. No role set gets a line: the module has no roles.
+- **The three packs** get their lines from TPREP2S18: `preparation` among their `modules`, the words, the section. `vehicles`: arrival check with four sides, papers and keys, reading; a process with a workshop check and pictures. `boats`: hull, engine hours, on the slip. `services` (no unit): a checklist for a visit, a process for a new customer, no rule. No role set gets a line: the module has no roles.
 - **Read, not copied** (D27). `checklists.templates.list` and `.start` show the company's own templates and those of its packs (`packSections`; without a pack the neutral ones). The first start, or the first edit, writes one through `ensureChecklistTemplate` with `origin_key`: once per document, also when eight people start at once. A template of the pack that the company has not changed takes the pack's newer version at its next start; one it has changed keeps its own and says that there is a newer one. Processes do the same (`ensureProcessTemplate`). After a change of industry the old pack's unused templates simply are no longer there; what was written stays and can be archived; running cards and checklists stay.
 - **Modules with sections of their own** use `ensureChecklistTemplate` themselves (5.1); their points are not in our section.
 
@@ -567,12 +599,13 @@ What its class says (6.1), with the person's rights, through part 46's rules fil
 | Records one checklist hangs on | 10 |
 | Process template | 20 stages, 60 steps; 100 templates, 200 rules per company |
 | Records of one start | 200 |
+| At a limit | the thing is refused with `limit` and a sentence that says which; the intake: 6.3 |
 | Open cards | 5,000 per company; cards of one board call 1,000, the rest by filter |
 | Files per step | 50 |
 | Working time of a step | 60 days |
 | Idle time | 1 to 60 working days; default 5 |
 | Open links | 1,000 per company; life 1 hour to 90 days, default 30 |
-| Uploads per link | what the action says, at most 100; picture 10 MB, PDF 25 MB |
+| Uses and uploads per link | what the action says, at most 2,000 and 500 (partner tasks have both; making a task whose steps ask for more than 500 photos is refused); picture 10 MB, PDF 25 MB |
 | Partner task | 50 steps of at most 20 units, 5 fields per unit |
 | Transport order | 20 units; 5,000 open orders; carrier call 15 seconds, answer 1 MB |
 | E-mails to one partner address | 20 a day per company |
@@ -596,7 +629,7 @@ The numbers per company are limit keys that staff can change; storage counts in 
 | 9 | Changing a report after it was signed | Lock, enforced by a trigger as well; only the two removals of section 4 pass it, each with an audit row | KPREP1 |
 | 10 | Seeing the price of a transport | Left out for everybody but bookers, also in events and errors | K2 cases |
 | 10a | Learning whose a unit is, or its state, class or branch, from a rule, a card or a board by somebody from whom the field is hidden | Card and board read the unit with the reader's store; the line about the unit's state is left out when `state` is hidden; a rule is not saved (`fields_hidden`) | K2 cases |
-| 10b | Putting a cost on a unit one could not write otherwise | Booker and change on every unit; the holding and the kind are chosen by us; a customer's or stored unit is refused; part 48 shows costs by its own rule | K2 cases, KPREP10 |
+| 10b | Putting a cost on a unit one could not write otherwise | Booker and change on every unit; the holding and the kind are chosen by us; a holding that is over only while its month is open; a customer's or stored unit is refused; part 48 shows costs by its own rule | K2 cases, KPREP10 |
 | 10c | A module's template key used to change another module's or a pack's template | `ensureChecklistTemplate` is for modules' code only and writes keys that begin with the module's own name | test in TPREP1 |
 | **A partner on a link** | | | |
 | 11 | Guessing a token | 32 random bytes; misses counted | KPREP8 |
@@ -615,7 +648,7 @@ The numbers per company are limit keys that staff can change; storage counts in 
 | **A lost device** | | | |
 | 24 | Reading photos and answers from a phone | Sealed under a key that cannot be taken out; wiped by T21C's rules; the store of files is on every list of what is wiped | KPREP2 |
 
-**Independent reviews on the stronger model** (`autobuild/COORDINATION.md` section 13, point 1): TPREP1 and TPREP2 (rights that come from the subject), TPREP4 and TPREP7 (a new way into a company's data), TPREP6 (what a device keeps). The others: Opus at high effort.
+**Independent reviews on the stronger model** (`autobuild/COORDINATION.md` section 13, point 1): TPREP1 and TPREP2 (rights that come from the subject), TPREP4 and TPREP7 (a new way into a company's data), TPREP6 (what a device keeps); and, by point 2 there (money), TPREP5S06 and S08 and the last look at TPREP5. The others: Opus at high effort.
 
 ## 14. Feature keys (all new, all off)
 
@@ -633,7 +666,9 @@ The numbers per company are limit keys that staff can change; storage counts in 
 
 Taking a key away hides, never deletes. Links answer 404 within 30 seconds. Missing settings of the hosting (`PORTAL_DOMAIN`) switch links off with a reason; nothing stops an app from starting.
 
-**The stop for all companies** (TBUY6 of part 49, `defineModuleStop`): key `preparation` with the features `checklists.*`, `processes.*`, `transports.*`, `reading: 'goes_on'`, so that people still see what was written; key `action_links` with `action_links.core`, `reading: 'stops'`, so that every link is shut at once. Jobs ask before each piece of work. TPREP2S17 writes the first in `packages/server/src/processes/stops.ts`, TPREP4S09 the second in `packages/server/src/action-links/stops.ts`, each with its part of KPREP12. If TBUY6 is not in `main` then, the step says so in the "ready" message and chain D adds the call in its next bundle; until then staff take the keys out of the plans.
+**Photos** need the existing key `files.attachments`, the file store of the hosting, and its host in the security header of the app (9.T03-2 of `docs/HUMAN_TODO.md`) and of the portal (12.TPREP4-1). Without them checklists work and photo items ask for nothing (8.2, screen 1); an action with `files` shows no upload.
+
+**The stop for all companies** (TBUY6 of part 49, `defineModuleStop`): key `preparation` with the features `checklists.*`, `processes.*`, `transports.*`, `reading: 'goes_on'`, so that people still see what was written; key `action_links` with `action_links.core`, `reading: 'stops'`, so that every link is shut at once. Jobs ask before each piece of work. TPREP2S20 writes the first in `packages/server/src/processes/stops.ts`, TPREP4S10 the second in `packages/server/src/action-links/stops.ts`, each with its part of KPREP12. If TBUY6 is not in `main` then, the step says so in the "ready" message and chain D adds the call in its next bundle; until then staff take the keys out of the plans.
 
 ## 15. Scale and reliability
 
@@ -651,16 +686,16 @@ All run with `node tools/kpi/preparation.mjs --only KPREP<n> --gate` (one file p
 
 | KPI | Target | How it is measured | Track |
 | --- | --- | --- | --- |
-| KPREP1 nothing typed is lost | 0 answers or photos missing from the final state or its history in 2,000 random histories of 3 people at once; 0 changes after a lock; a save of 100 answers p95 at most 300 ms | two processes on one database | TPREP1 |
+| KPREP1 nothing typed is lost | 0 answers or photos missing from the final state or `checklist_answer_history` in 2,000 random histories of 3 people at once; 0 changes after a lock; a save of 100 answers p95 at most 300 ms | two processes on one database | TPREP1 |
 | KPREP2 without a connection | 300 answers and 60 photos made offline, the page killed at 100 random points: 0 lost, 0 twice; all sent within 3 minutes at 10 Mbit/s; 0 readable marks in the device's database; 0 left after each kind of wipe | real browser, production build | TPREP6 |
-| KPREP3 a step moves once | 0 differences from a slow second calculation in 10,000 random histories; 1 move for 8 calls at once with the same source; 0 cards ready with a required step open; after 2,000 random orders and repeats of our jobs the unit's state is what its cards say | two processes | TPREP2 |
+| KPREP3 a step moves once | 0 differences from a slow second calculation in 10,000 random histories; 1 move for 8 calls at once with the same source; 0 cards ready with a required step open; after 2,000 random orders and repeats of our jobs the unit's state is what its cards say, also with cards closed or cancelled before the job ran, and with a unit that left and came back | two processes | TPREP2 |
 | KPREP4 the board | 1,000 open cards in a company with 200,000 units, among 5,000 companies: p95 at most 500 ms; 0 cards or counts of units the reader may not see, for 4 roles | seeded database | TPREP2 |
 | KPREP5 one notice | exactly 1 notice per opened step and owner in 1,000 cards with killed processes | fault at every write | TPREP2 |
 | KPREP6 late and idle | 250,000 open steps in 5,000 companies, 10,000 due in one minute: told within 10 minutes with 4 workers, 0 twice, 0 for steps finished in time | moved clock | TPREP3 |
 | KPREP7 the forecast | 0 differences in 10,000 random processes against a calculation minute by minute, with days off and changes of the clock | pure test | TPREP3 |
 | KPREP8 links hold | 0 of 10,000 hostile requests (section 13, 11 to 22) succeed or tell two cases apart; an ended link is refused at the next request; 1 effect for 8 equal requests at once | real server | TPREP4, TPREP7 |
 | KPREP9 the link's page | first load at most 90 kB compressed; shown within 2.5 s on a simulated slow phone; `open` p95 at most 250 ms; 0 accessibility findings that are serious or critical | production build | TPREP4 |
-| KPREP10 one booking | 500 orders with silent, slow, double and wrong answers, killed at every step: 0 double bookings at the stand-in, 0 double or missing costs (what stands on the unit is each time one entry of the right amount, also after changes of the price and after another module took one back), 0 bookings above the confirmed price | stand-in with faults | TPREP5 |
+| KPREP10 one booking | 500 orders with silent, slow, double and wrong answers, killed at every step: 0 double bookings at the stand-in, 0 double or missing costs (what stands on the unit is each time one entry of the right amount, also after changes of the price and after another module took one back), 0 bookings above the confirmed price that stand without the person being told; every one the stand-in made above it is cancelled | stand-in with faults | TPREP5 |
 | KPREP11 costs others nothing | `records.list` and the home page p95 at most 1.05 times; at most 1 kB more in the first load; 0 more requests on pages without our blocks | compared with the base commit | TPREP1, TPREP2 |
 | KPREP12 off | one company: last answer at most 30 s after the switch; all: at most 60 s; everything back after switching on | running server | TPREP2, TPREP4 |
 | K1, K2 | 0 leaks, 100 % | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | each |
@@ -670,14 +705,14 @@ All run with `node tools/kpi/preparation.mjs --only KPREP<n> --gate` (one file p
 | Track | Name | Needs | Steps | Before TIP8 is in `main` |
 | --- | --- | --- | ---: | --- |
 | TPREP1 | Checklists and condition reports | TIP14 | 16 | **All.** S12 alone needs TIP14 (the panel), which itself needs nothing |
-| TPREP4 | Links on which someone without an account does something (the mechanism) | TWS18 | 11 | **All.** S05 needs `safePicture` of TWS18 |
+| TPREP4 | Links on which someone without an account does something (the mechanism) | TPREP1, TWS18 | 12 | **All.** S01 and S02 at once; S03 to S05 need `countDoor`, S06 needs `safePicture` of TWS18 and TPREP1S07 |
 | TPREP6 | Checklists and photos without a connection | TPREP1 | 9 | **All**, after TPREP1; S01 to S03 at once (T21C is in `main`) |
-| TPREP2 | Processes and the board | TPREP1, TIP2, TIP8 | 19 | S01 to S12, after TPREP1 (S01 at once). S13 and S14 need TIP2, S15 and S16 need TIP8 |
+| TPREP2 | Processes and the board | TPREP1, TIP2, TIP8 | 22 | S01 to S14, after TPREP1 (S01 at once). S15 to S17 need TIP2, S18 and S19 need TIP8 |
 | TPREP3 | Planning: queues, late, idle, forecast, draft listing | TPREP2 | 10 | S01 (pure) at once |
-| TPREP5 | Transport | TPREP2, TIP3 | 13 | S01 to S07 and S10: by hand and through the stand-in, on any record |
-| TPREP7 | Partner links on steps | TPREP2, TPREP4 | 9 | S01 when TPREP2's tables are on its branch |
+| TPREP5 | Transport | TPREP2, TIP3 | 13 | S01 to S07 and S10, after TPREP1 (the settings module) and, for S10, TIP14: by hand and through the stand-in, on any record |
+| TPREP7 | Partner links on steps | TPREP2, TPREP4 | 10 | S01 and S02 when TPREP2's tables are on its branch |
 
-87 steps. The first cut of the plan had 51 and counted no screens, no upload from the browser, no files on the device, no general link mechanism, no measuring and no reviews; the design of 23 December had 78 and put two or three screens into one step. TIP8 comes to TPREP2 for the module's layer, the words in it and `packSection`; TIP1 (words, `defineSection`) comes with TIP8, TIP2 with TIP3.
+92 steps. The first cut of the plan had 51 and counted no screens, no upload from the browser, no files on the device, no general link mechanism, no measuring and no reviews; the design of 23 December had 78 and put two or three screens into one step; the review of 24 December split the largest again. TIP8 comes to TPREP2 for the module's layer, the words in it and `packSection`; TIP1 (words, `defineSection`) comes with TIP8, TIP2 with TIP3.
 
 "Before TIP8" means building on the track's branch. It is safe because those steps are pure, or have tables of their own, or speak to a stand-in in `ports.ts`; no unit field is named before the step that needs it. No track merges before its needs. By order 61, and part 48's own rule, no track of parts 49 to 57 is released before TIP2 and TIP8 are in `main` or in the lane. **TPREP1, TPREP4 and TPREP6 use nothing of the unit record**: the reason of that order does not reach them, and the chain session can ask for their release first. TWRK7, TSHO4 and TRNT3 wait for them.
 
@@ -685,7 +720,7 @@ All run with `node tools/kpi/preparation.mjs --only KPREP<n> --gate` (one file p
 
 ## 18. For the owner
 
-`docs/HUMAN_TODO.md`, "Part 50": a contract with a carrier (12.TPREP5-1), and one try on an iPhone and one on an Android phone (12.TPREP6-1). `docs/OPEN_QUESTIONS.md`: C50-1 to C50-4. Nothing waits for them.
+`docs/HUMAN_TODO.md`, "Part 50": the file store's host in the portal's security header (12.TPREP4-1), a contract with a carrier (12.TPREP5-1), and one try on an iPhone and one on an Android phone (12.TPREP6-1). `docs/OPEN_QUESTIONS.md`: C50-1 to C50-4. Nothing waits for them.
 
 ## 19. Not built
 
@@ -702,13 +737,13 @@ All run with `node tools/kpi/preparation.mjs --only KPREP<n> --gate` (one file p
 
 ## 20. Corrections to the plan and to other parts
 
-- `autobuild/tracks/part-50.json`: seven tracks, needs as in section 17. Against the first cut TPREP1 needs neither TIP2 nor T21C but TIP14; TPREP2 also needs TIP2 and TIP8; TPREP3 no longer needs TLST5; TPREP4 no longer needs TPREP2 or T20D; TPREP5 also needs TPREP2.
+- `autobuild/tracks/part-50.json`: seven tracks, needs as in section 17. Against the first cut TPREP1 needs neither TIP2 nor T21C but TIP14; TPREP2 also needs TIP2 and TIP8; TPREP3 no longer needs TLST5; TPREP4 no longer needs TPREP2 or T20D but TPREP1 (one rule for files outside a record); TPREP5 also needs TPREP2.
 - Part 48: A48-50-6 to A48-50-8 (5.2). Its example in 10.5 writes `feature: 'preparation.checklists'`; the key is `checklists.core`.
 - Part 49: A49-1 and A49-2 (5.3).
 - Part 51: TLST5 connects `setListingDraftStarter`; TLST2 calls `finishStep` (5.3). TLST1 and TLST2 can use the upload helper of TPREP1 and, for photos without a connection, the file store of TPREP6.
 - Part 54: A54-1 to A54-4; "photos work offline" there rests on T21C, which leaves files out, and becomes true with TPREP6; one stop for all companies instead of two (5.3); its costs of outside work must not hold a transport ordered here.
-- Part 55: the names of 5.1 stand as its ports expect them; `ensureChecklistTemplate`, `ChecklistFill`, `ChecklistView` and `eraseChecklists` are new for it.
-- Part 12 (T12I): the erasure of a person calls `eraseChecklists` and `erasePreparationPerson` (section 4).
+- Part 55: the names of 5.1 stand as its ports expect them; `startChecklist` takes an `id` and answers `repeated`; `ensureChecklistTemplate`, `ChecklistFill`, `ChecklistView` and `eraseChecklists` are new for it.
+- Part 12 (T12I, not built): its `privacy.eraseRecord` calls the register `privacy/erasers.ts`, in its own change with the record and the addresses it held, and every `replay` after a restore (section 4). Wanted as a line in its spec.
 - Part 59: TUI24's steps 4 to 6 (banner, state, this device) wait for nothing any more, T21C is in `main`. Built first, they let people use TPREP6.
 - `docs/research/dealership/inventory.md` calls "Handing over to the next team" HAVE: true for the notice; choosing the next owner by itself comes with TPREP2.
 

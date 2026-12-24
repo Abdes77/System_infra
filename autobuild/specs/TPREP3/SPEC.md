@@ -27,14 +27,14 @@ Needs: TPREP2 in `main`. Read besides this page `CLAUDE.md`, the named sections 
 ## Requirements
 
 - **Q50.301 The forecast, pure.** `packages/preparation/src/forecast.ts`: `forecast(doc, steps, hours, daysOff, now)`: a finished step has its time; an open one ends at the later of `due` and now; a waiting one starts when the last it waits for ends, or at `planned_at` if later; a required step without a time makes the forecast "not known" and names the step. `delay(step, now)` in working days, one decimal, never rounded up.
-- **Q50.302 Late.** Job `processes.step_due` at `due_at`: when the step is still open with the same `due_at`, one `process.late` to the owner and the responsible person. Changing owner or time plans a new job (the first due time comes from TPREP2's `applyStep`); the old one finds a different `due_at` and does nothing.
-- **Q50.303 Idle.** Job `processes.idle` after `idleDays` working days (1 to 60, default 5) without a move: one `process.idle` to the responsible person; again only after the card has moved.
+- **Q50.302 Late.** Job `processes.step_due` at `due_at`: when the step is still open with the same `due_at`, one `process.late` to the owner and the responsible person. Changing owner or time plans a new job (queued by TPREP2's `applyStep` since that track; this one writes the handler, which asks for the key when it runs, so steps opened before are found); the old one finds a different `due_at` and does nothing.
+- **Q50.303 Idle.** Job `processes.idle` after `idleDays` working days (1 to 60, default 5) without a move: one `process.idle` to the responsible person; again only after the card has moved. The job has been queued since TPREP2 as well.
 - **Q50.304 The list of exceptions.** `processes.exceptions({ templateId?, orgUnitId?, cursor })`: late steps with working days late, idle cards, steps nobody can do, steps with a planned time that has passed; sorted by days late; only readable subjects.
 - **Q50.305 Queues and places.** `process_capacity` (5020): places per stage and branch. `processes.queues`: per stage waiting, being worked on (`taken`), places, free places (can be negative and is shown so), oldest entry, next expected. A full stage warns and never stops a card.
 - **Q50.306 Planning a step.** `processes.steps.plan({ stepId, at, expectedVersion })` sets `planned_at`; `due_at` becomes the end of its working time from there.
 - **Q50.307 Time in stage.** `processes.stageTimes({ templateId, from, to, orgUnitId? })`: median and 90th percentile per stage in working hours, number of cards; needs 5 finished visits, else "too few". Totals follow the house rule: shared only between callers with the same access rule and hidden fields, at most 60 seconds. Part 57 reads the same function.
 - **Q50.308 Draft listing.** When the point in `listingDraft` is reached (`required`, or the named steps), the job calls the starter with `key` = run id, once; only for a subject of the type `unit` that is own or consigned (`unitHoldings`); without a starter it writes the event `process.listing.due`. The draft is empty of claims and never published; the card shows "draft listing made".
-- **Q50.309 Screen.** Design 8.2, screen 7: block `process_planning`, on the tab *Planning* that this track adds to the page `preparation` of the module's layer, with the key `processes.planning` in its `features` (A48-50-8; if the answer is no, TPREP2 wrote both already); days on cards of the board ("2 days late", "expected Thursday").
+- **Q50.309 Screen.** Design 8.2, screen 7: block `process_planning`, on the tab *Planning* that this track adds to the page `preparation` of the module's layer, with the key `processes.planning` in its `features` (A48-50-8; if the answer is no, only the tab); days on cards of the board ("2 days late", "expected Thursday").
 
 ## Questions answered
 
@@ -75,7 +75,7 @@ Assigning by itself, planning people's days (TWRK2, TWRK3), making the listing (
 
 ## Early starts
 
-S01 is pure and can start at once. S02 to S05 when TPREP2's S01 to S12 are in the lane; they need no unit and no TIP8. S07 needs the layer (TPREP2S16). TLST5 is not needed: S06 ends at the starter, and the event is written without one.
+S01 is pure and can start at once. S02 to S05 when TPREP2's S01 to S14 are in the lane; they need no unit and no TIP8. S07 needs the layer (TPREP2S19). TLST5 is not needed: S06 ends at the starter, and the event is written without one.
 
 ## Step outline
 
@@ -84,7 +84,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TPREP3S01 | The forecast, pure | `forecast.ts`, `delay` | 10,000 random processes against the calculation minute by minute | opus, high | opus, high | Q50.301, Q50.310 |
-| TPREP3S02 | Late | job `processes.step_due` | finished one second before; time changed; killed and run twice | opus, high | opus, high | Q50.302 |
+| TPREP3S02 | Late | job `processes.step_due` | finished one second before; time changed; killed and run twice; opened before the key was on | opus, high | opus, high | Q50.302 |
 | TPREP3S03 | Idle | job `processes.idle`, setting | moved just before; two jobs at once | opus, high | opus, high | Q50.303 |
 | TPREP3S04 | Exceptions, queues, planning | 5020, `.exceptions`, `.queues`, `.capacity.set`, `.steps.plan` | hidden units not counted; more than places; two planners | opus, high | opus, high | Q50.304 to Q50.306 |
 | TPREP3S05 | Time in stage | `.stageTimes` | a card that went back; too few; two roles never share totals | opus, high | opus, high | Q50.307 |

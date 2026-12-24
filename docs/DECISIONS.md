@@ -9608,8 +9608,8 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 
 Where the design leaves the first cut or the build report; all decisions with their reasons are in `docs/design/part-50.md` section 3.
 
-- Seven tracks instead of five, 87 steps instead of 51 (screens, measuring and reviews are steps of their own): filling in without a connection (TPREP6) and the partner's links (TPREP7) stand alone, so TWRK7, TSHO4, TSAL3 and TRNT3 wait neither for a unit record nor for the offline track.
-- TPREP1 needs neither TIP2 nor T21C but TIP14 (the panel on other modules' pages), TPREP3 no longer TLST5, TPREP4 no longer TPREP2 or T20D: each is reached through a seam or not used.
+- Seven tracks instead of five, 92 steps instead of 51 (screens, measuring and reviews are steps of their own): filling in without a connection (TPREP6) and the partner's links (TPREP7) stand alone, so TWRK7, TSHO4, TSAL3 and TRNT3 wait neither for a unit record nor for the offline track.
+- TPREP1 needs neither TIP2 nor T21C but TIP14 (the panel on other modules' pages), TPREP3 no longer TLST5, TPREP4 no longer TPREP2 or T20D but TPREP1 (one rule for files outside a record): each is reached through a seam or not used.
 - TPREP2 needs TIP2 and TIP8, and TPREP5 also needs TPREP2, which the first cut left out: a card is made at a unit's intake, and an arrival finishes a step.
 - Checklists, cards and transports are no record types. Their rights come from the record they hang on, as with comments; a role cannot express that for records of any type.
 - A card moves only by finished steps and cannot be dragged. The build report speaks of moving cards; dragging would jump over a required inspection.
@@ -9622,6 +9622,9 @@ Where the design leaves the first cut or the build report; all decisions with th
 - An import makes no cards. A rule says whose units it is for, at first the company's own and consigned ones: a customer's car in the workshop gets none.
 - When a unit leaves, its open cards end, so that it gets a new one when it comes back.
 - Templates of an industry pack are read from the pack until a company uses or changes one; nothing is copied into companies when a pack changes. A pack's rule is a proposal that an admin accepts, because a rule runs with a person's rights.
-- A changed transport price takes the whole cost back and books a new one; a cost that a carrier's bill has replaced is never booked again.
+- A changed transport price takes the whole cost back and books a new one; a cost that a carrier's bill has replaced is never booked again; a sold unit takes a late one only while the month is open.
+- Work reported done while a checklist or photo is missing is remembered on the step and finishes it later; a source counts as used only when it moved something.
+- Audit rows of checklists hold no answers; earlier answers stand in a protected table that an erasure reaches. An erased checklist is erased whole, locked or signed or not, and does not come back with a restore.
+- An outside partner's name and address stand in one row and never in a version of a process.
 - One stop for all companies: TBUY6's, not a second one of part 54.
 - Contract records 6.8 gets half a sentence with TPREP1S07: a save claims a file only while it was never attached (design section 21). No other frozen clause changes.

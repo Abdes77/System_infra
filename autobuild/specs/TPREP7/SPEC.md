@@ -26,17 +26,18 @@ Needs: TPREP2 and TPREP4 in `main`. Read besides this page `CLAUDE.md`, the name
 
 ## Requirements
 
-- **Q50.701 Tables.** Migrations 5060 and 5061. A task is the subject of the link (`partner_task`), with 1 to 50 steps of at most 20 units, all of one company, fixed when it is made.
-- **Q50.702 Giving work out.** `processes.partners.create({ stepIds, partnerName, partnerEmail, language, days, fieldIds, message, commandId })`: change on every unit; `fieldIds` at most 5, only fields the maker may read, never of type person, money, file or relation, never one with the tag `personal` or `unit_cost`, and never `holding`, `holder_person` or `holder_company` of a unit; the step's owner stays. Days 1 to 90, default 30.
-- **Q50.703 What the partner sees.** The action `process.partner`: the company's name, the message, per unit its title and the chosen fields, per step label, help, state, photos the partner sent, and the checklist if the step has one and the setting `partnerFillsChecklists` is on (off by default). In that checklist only the answers and photos given through this link are shown, never those of staff; a different answer of staff to the same item is kept beside it (design 6.2) without telling the partner. Units and fields are read with the maker's present rights: a unit or field the maker may no longer read is left out. Other steps, stages, owners, notes, prices and other partners never appear.
-- **Q50.704 What the partner does.** A union: `confirm`, `add_files { stepId, fileIds, note }`, `save_checklist { stepId, answers, photos }`, `finish { stepId, note }`. A step outside the task is `refused`. `finish` goes through `applyStep` with the link's command as source, with the same demands (checklist, photos, approver) as for staff.
+- **Q50.701 Tables.** Migrations 5060 to 5062. Partners are rows of `process_partners`; a task and a process name them by id, so that name and address stand in one place that can be emptied. `processes.partnerContacts.*`. The schema of a step gets the member `partner` (design 4.2). A task is the subject of the link (`partner_task`), with 1 to 50 steps of at most 20 units, all of one company, fixed when it is made.
+- **Q50.702 Giving work out.** `processes.partners.create({ stepIds, partnerId or { name, email, language }, language, days, fieldIds, message, commandId })`: change on every unit; `fieldIds` at most 5, only fields the maker may read, never of type person, money, file or relation, never one with the tag `personal` or `unit_cost`, and never `holding`, `holder_person` or `holder_company` of a unit; the step's owner stays. Days 1 to 90, default 30.
+- **Q50.703 What the partner sees.** The action `process.partner`: the company's name, the message, per unit its title and the chosen fields, per step label, help, state, photos the partner sent, and the checklist if the step has one and the setting `partnerFillsChecklists` is on (off by default). In that checklist only the answers and photos given through this link are shown, never those of staff; a different answer of staff to the same item is kept beside it (design 6.2) without telling the partner. Units and fields are read with the maker's present rights (`memberAccess` of TPREP4, never `principalOf`): a unit or field the maker may no longer read is left out. Other steps, stages, owners, notes, prices and other partners never appear.
+- **Q50.704 What the partner does.** A union: `confirm`, `add_files { stepId, fileIds, note }`, `save_checklist { stepId, answers, photos, complete? }` (`saveChecklistAnswers`), `finish { stepId, note }`. A step outside the task is `refused`. `finish` goes through `applyStep` with the link's command as source, with the same demands (checklist, photos, approver) as for staff. When the checklist is not the partner's to fill in, or staff and partner answered an item differently, the step keeps `work_done` and is finished when staff have completed the checklist (design D31); the page says "Done. The company still completes a checklist", without saying what. `applyStep` and all it imports pass the portal's bundle test.
+- **Q50.718 Limits.** The action has `maxUses` 2,000 and 500 files; `.create` refuses steps that ask for more photos than that (`too_many_photos`).
 - **Q50.705 Several units.** Each is finished alone; "all of them" on the page is several commands.
-- **Q50.706 Sending.** `sendByItself` in the template: when such a step opens, the job `partners.send` makes a task with the rights of the rule's or card's `runs_as` or starter and sends one e-mail. Otherwise a person presses "send". The e-mail: fixed text, the company's name, at most 500 characters of the sender's own without addresses, the link. 20 a day per address.
+- **Q50.706 Sending.** `sendByItself` in the template: when such a step opens, the job `partners.send` makes a task (fields, language and message from the step; none: the title only, the partner's language, no message) with the rights of the rule's or card's `runs_as` or starter and sends one e-mail. Otherwise a person presses "send". The e-mail: fixed text, the company's name, at most 500 characters of the sender's own without addresses, the link. 20 a day per address.
 - **Q50.707 The link in an e-mail.** The address must exist when the e-mail is written and is stored nowhere: `partners.send` makes the link and sends in one run; if it is killed between, the next run makes a new link that ends the first (`replaces`). So two e-mails can arrive, and only the last link works.
-- **Q50.708 Renew, end, close.** `.renew` makes a new link and ends the old; `.end` ends it. A task closes by itself, and its link with it, when all its steps are finished or the card is closed or cancelled; a step that is reopened within the link's time can be done again.
+- **Q50.708 Renew, end, close.** `.renew` makes a new link and ends the old; `.end` ends it. A task closes by itself, and its link with it, when all its steps are finished or the card is closed or cancelled, by the job `partners.close` after that change, never inside it (Q50.420); until it ran, the link shows the step as ended and refuses; a step that is reopened within the link's time can be done again.
 - **Q50.709 Staff see.** On the card: partner, sent, confirmed, done, "by link"; a late partner step is late work like any other.
 - **Q50.710 Screens.** Design 8.2, screens 15 and 16: "Give to a partner" on the card, also from the board for ticked cards; the partner's page.
-- **Q50.716 The person at the partner must be forgotten.** `erasePreparationPerson(c, { email })` empties name and address of tasks and of contacts at places (design section 4).
+- **Q50.716 The person at the partner must be forgotten.** The line `partners` in `privacy/erasers.ts` empties name and address in `process_partners`; a step that names such a partner says "no partner" and sends nothing.
 
 ## Questions answered
 
@@ -78,7 +79,7 @@ Accounts for partners, chat, prices and bills of partners, their calendars.
 
 ## Early starts
 
-S01 when the tables of TPREP2 are in the lane, S02 when TPREP4 S01 and S02 are: both are server code without an open door, and need no unit and no TIP8. The rest waits for both tracks in `main`.
+S01 and S02 when the tables of TPREP2 are in the lane, S03 when TPREP4 S01 to S03 are: all are server code without an open door, and need no unit and no TIP8. The rest waits for both tracks in `main`.
 
 ## Step outline
 
@@ -86,15 +87,16 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TPREP7S01 | Tables and making a task | 5060, 5061, `.create`, `.list`, `erasePreparationPerson` | no right on one unit of three; a hidden field; a field that may not be shown; 51 steps | opus, high | fable, high | Q50.701, Q50.702, Q50.716 |
-| TPREP7S02 | What the partner sees | action `process.partner`, `view`, `title` | maker loses a field, a unit, the membership; strict output | opus, high | fable, high | Q50.703, Q50.711 |
-| TPREP7S03 | What the partner does | `run`, all four kinds | step outside the task; finish twice at once; approver; missing photo | opus, high | fable, high | Q50.704, Q50.705, Q50.713 |
-| TPREP7S04 | Sending | job `partners.send`, e-mail in the catalog | killed between link and mail; blocked address; 21st mail; an address in the message | opus, high | opus, high | Q50.706, Q50.707 |
-| TPREP7S05 | Renew, end, close | `.renew`, `.end`, closing | card cancelled while the partner uploads; the unit leaves; step reopened | opus, high | opus, high | Q50.708, Q50.717 |
-| TPREP7S06 | Screen: give to a partner | the sheet, states on the card and the board | `e2e/partners-staff.spec.ts`: one unit and three; component tests: every refusal, preview of the fields, phone | opus, high | opus, high | Q50.709, Q50.710 (screen 15) |
-| TPREP7S07 | Screen: the partner's page | view `partner` | `e2e/partners-link.spec.ts` on a phone's size: confirm, photo, finish; component tests: one of three refused, waits for approval, right-to-left | opus, high | opus, high | Q50.710 (screen 16) |
-| TPREP7S08 | Measuring, acceptance and documents | KPREP8 with this action, KPREP3 with partners; the acceptance; THREAT_MODEL; the "ready" message with its Deploy line | the attack program finds a planted unit of someone else | opus, high | opus, high | all |
-| TPREP7S09 | Independent review on the stronger model | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
+| TPREP7S01 | Partners | 5060 to 5062, `.partnerContacts.*`, `partner` in the schema of a step, the eraser | K1 for three tables; a process with an archived and an emptied partner; no address in a version of a process | opus, high | opus, high | Q50.701, Q50.716 |
+| TPREP7S02 | Making a task | `.create`, `.list` | no right on one unit of three; a hidden field; a field that may not be shown; 51 steps; too many photos | opus, high | fable, high | Q50.702, Q50.718 |
+| TPREP7S03 | What the partner sees | action `process.partner`, `view`, `title` | maker loses a field, a unit, the membership; strict output | opus, high | fable, high | Q50.703, Q50.711 |
+| TPREP7S04 | What the partner does | `run`, all four kinds | step outside the task; finish twice at once; approver; missing photo; a checklist not theirs, completed later by staff; two answers; the bundle test | opus, high | fable, high | Q50.704, Q50.705, Q50.713 |
+| TPREP7S05 | Sending | job `partners.send`, e-mail in the catalog | killed between link and mail; blocked address; 21st mail; an address in the message | opus, high | opus, high | Q50.706, Q50.707 |
+| TPREP7S06 | Renew, end, close | `.renew`, `.end`, job `partners.close` | cancel against `/run` a thousand times at once; card cancelled while the partner uploads; the unit leaves; step reopened | opus, high | opus, high | Q50.708, Q50.717 |
+| TPREP7S07 | Screen: give to a partner | the sheet, states on the card and the board, partner and list of partners in the settings of processes | `e2e/partners-staff.spec.ts`: one unit and three; component tests: every refusal, preview of the fields, phone | opus, high | opus, high | Q50.709, Q50.710 (screen 15) |
+| TPREP7S08 | Screen: the partner's page | view `partner` | `e2e/partners-link.spec.ts` on a phone's size: confirm, photo, finish; component tests: one of three refused, waits for approval, right-to-left | opus, high | opus, high | Q50.710 (screen 16) |
+| TPREP7S09 | Measuring, acceptance and documents | KPREP8 with this action, KPREP3 with partners; the acceptance; THREAT_MODEL; the "ready" message with its Deploy line | the attack program finds a planted unit of someone else | opus, high | opus, high | all |
+| TPREP7S10 | Independent review on the stronger model | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
 
 ## Acceptance of the track
 
@@ -106,4 +108,4 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 ## Deploy
 
-Deploy: migrations 5060 and 5061 run; no variable is needed; nothing changes until `processes.partners` is on.
+Deploy: migrations 5060 to 5062 run; no variable is needed; nothing changes until `processes.partners` is on.

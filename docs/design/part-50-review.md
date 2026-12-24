@@ -1,0 +1,39 @@
+# Part 50: the independent review of 24 December 2026, and what was changed
+
+The reviewer did not see the design being made. They read the design, the seven specs, part 48's text at `d412a6926`, the neighbours' designs and the code of `main` at `3dc414200`; they ran nothing. Verdict: **build it after repairs** (16 musts, 16 shoulds). All 32 are repaired; the main code claims behind the musts were checked again before.
+
+| # | Found | Repaired in (design, specs) |
+| --- | --- | --- |
+| M1 | A link's route could not use `countRequest`, `principalOf` and the token functions: the portal's bundle test forbids `auth/` | 6.4 `memberAccess`, `portal/tokens.ts`, `countDoor`; TPREP4S03 |
+| M2 | The browser would refuse uploads from a link; `files.attachments` was named nowhere | 6.4, 14, 8.2 screen 1; TPREP1 Q50.123; `docs/HUMAN_TODO.md` 12.TPREP4-1 |
+| M3 | A job reported done while the checklist was missing lost its step for good; reopened and finished again it moved nothing | D9, D31, 5.1; TPREP2 Q50.207, Q50.228 |
+| M4 | One delivery finished every transport step of a unit | 6.5; TPREP5 Q50.503, Q50.510 |
+| M5 | Old answers stood in the audit log, readable without the right to the unit and beyond erasure | D32, table 5006; TPREP1 Q50.105, Q50.118 |
+| M6 | A locked checklist survived the erasure of a person | 4: the whole checklist goes; TPREP1 Q50.121 |
+| M7 | A partner could never finish a step with a checklist | 5.1 `saveChecklistAnswers`; TPREP7 Q50.704 |
+| M8 | Starting offline had no id, no repeat and no version | 5.1 `TemplateRef`, 9; TPREP1 Q50.104, TPREP6 Q50.604, Q50.605 |
+| M9 | A unit could stay "in preparation" for ever | 5.2, the table; TPREP2S16, KPREP3 |
+| M10 | A booking above the confirmed price could not be prevented; money is reviewed on the stronger model | 6.5 `highestPrice`, `price`; TPREP5 Q50.506, S06, S13 |
+| M11 | The module's first version named a table and keys that did not exist yet | 8.1, A48-50-8; TPREP2 Q50.223 |
+| M12 | Members of a group that owns a step could not fill in its checklist | 5.1 `registerFillRight`; TPREP2 Q50.208 |
+| M13 | Transport orders had no room for the copied address, no rule for the entity, and lost a cost after a restore | table 5041, 6.5; TPREP5 Q50.502, Q50.503, Q50.509 |
+| M14 | TPREP4 could bring half of the rule for files outside a record | TPREP4 needs TPREP1 |
+| M15 | A partner's action and a cancelled card took locks in opposite order | 6.4 "Locks", job `partners.close`; TPREP4 Q50.420, TPREP7 Q50.708 |
+| M16 | A partner's name and address stood in versions that never change | table 5060 `process_partners`, 4.2; TPREP7 Q50.701, Q50.716 |
+| S17, S18 | Who calls the erasure; what a restore brings back | 4: register of erasers, `checklist_erasures`, `replay`; asked of T12I in 20 |
+| S19 | A unit that returns could keep its old card | 5.2, `left_at`; TPREP2S15 |
+| S20 | Files from a link were swept after 24 hours; states that may be taken | 6.4; TPREP1 Q50.107, TPREP4 Q50.408 |
+| S21 | A link's limits were too small for a partner's task | 5.1 `maxUses`, 12; TPREP7 Q50.718 |
+| S22 | "Send by itself" lacked fields, language, message | 4.2; TPREP7 Q50.706 |
+| S23 | A refused offline checklist lost typed answers | 8.2 screen 14, 9; TPREP6 Q50.607 |
+| S24 | A draft with a link's photo could be removed | 5.1; TPREP1 Q50.122 |
+| S25, S27 | Cards of deleted records had no job; steps open before planning were never late | 6.6; TPREP2S09, Q50.229, TPREP3 Q50.302 |
+| S26, S29 | A stopped rule and a reached limit told nobody | 6.3, 6.6 `process.rule_stopped`, 12 |
+| S28 | A template of the industry could not be named in a start | 5.1 `TemplateRef`, 6.1 |
+| S30 | Two sentences on "not applicable" disagreed | TPREP1 Q50.120 |
+| S31 | Steps too large | TPREP2 22 steps, TPREP5S03 and S04 cut anew |
+| S32 | An early start named too little | 17; TPREP5 |
+
+Found by the designer after the review: a late transport price could move the margin of a sale that is closed. It is booked on a holding that is over only while the month is open, as part 48 (D21) does for costs by hand (6.5; TPREP5 Q50.509).
+
+Not checked by the reviewer: nothing was run; the build report itself is not in the repository (`docs/research/dealership/inventory.md` was used); parts 51, 52, 53, 56 and 57 only where they name part 50; law on erasure; a carrier's real system; real phones.

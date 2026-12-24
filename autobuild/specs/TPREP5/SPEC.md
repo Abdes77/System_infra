@@ -3,7 +3,7 @@
 Part 50 (`docs/design/part-50.md`, sections 4, 5.2, 5.3, 6.1, 6.5, 8 and 13) and part 48 (`docs/design/part-48.md`, 10.2). A transport of one or several units is ordered, by hand or through a carrier's system, and its booking number, dates and cost are on each unit (build report 06.05).
 
 Step ids are `TPREP5S01` and so on; requirement ids `Q50.<n>`. Migrations 5040 to 5049. Feature keys `transports.core`, `transports.booking`, off. Branch `claude/final-build-tprep5`.
-Needs: TPREP2 and TIP3 in `main`. Read besides this page `CLAUDE.md`, the named sections of the design (they hold the exact names) and the files a step names.
+Needs: TPREP2 and TIP3 in `main` (TPREP1 and TIP14 come with TPREP2). Read besides this page `CLAUDE.md`, the named sections of the design (they hold the exact names) and the files a step names.
 
 ## Where the track starts
 
@@ -28,15 +28,15 @@ Needs: TPREP2 and TIP3 in `main`. Read besides this page `CLAUDE.md`, the named 
 ## Requirements
 
 - **Q50.501 Tables.** Migrations 5040 to 5043 as design section 4.
-- **Q50.502 Places.** `transports.places.*`: name, address, contact, branch; 2,000 per company. An order keeps its own copy of address and contact from the moment it is booked.
-- **Q50.503 The order.** `transports.save`: from, to, wanted days, 1 to 20 subjects, note; the person may change every subject and is a booker (setting `transports.bookers`; empty: holders of `customize`). Pure state machine in `packages/preparation/src/transport.ts`; `transports.record` moves it by hand with booking number, price, which units bear the cost, collected, delivered. Money is `{ amount, currency }`, as part 48 writes it.
+- **Q50.502 Places.** `transports.places.*`: name, address, contact, branch; 2,000 per company. An order keeps its own copy of address and contact (`from_copy`, `to_copy`) from the moment it is booked, by hand or by a carrier. The line `transports` in `privacy/erasers.ts` empties the contact with an erased address in places and copies.
+- **Q50.503 The order.** `transports.save`: from, to, wanted days, 1 to 20 subjects, each with the step it finishes (`stepId`, may be empty, must be on that subject's card), the legal entity that pays (at first that of the first unit's holding, else the company's own), note; the person may change every subject and is a booker (setting `transports.bookers`; empty: holders of `customize`). Pure state machine in `packages/preparation/src/transport.ts`; `transports.record` moves it by hand with booking number, price, which units bear the cost, collected, delivered. Money is `{ amount, currency }`, as part 48 writes it.
 - **Q50.504 Who sees it.** `transports.get` when the person may read at least one subject; the others appear as "and 2 more"; the price only for bookers. The list and the block follow the same rule.
 - **Q50.505 The carrier's interface.** `carriers/types.ts` and `registry.ts` as design 6.5; fixed hosts per carrier; answers read by a schema; no address in an answer is ever called. Stand-in `example` with faults: silent, slow, double, wrong order, price changed.
-- **Q50.506 Quote and book.** `transports.quote` (nothing is stored but the choice), `transports.book({ id, quoteId, highestPrice, commandId })`: state `asked`, `reference` fixed, job `transports.book`. The job: `find`, then `book`, then `booked`. No answer: `unclear`, looked up after 1, 5, 15 and 60 minutes, then a person decides ("it was booked, number …" or "it was not").
+- **Q50.506 Quote and book.** `transports.quote` (nothing is stored but the choice), `transports.book({ id, quoteId, highestPrice, commandId })`: the highest price goes to the carrier; an answer above it is cancelled at once and never hidden (design 6.5); state `asked`, `reference` fixed, job `transports.book`. The job: `find`, then `book`, then `booked`. No answer: `unclear`, looked up after 1, 5, 15 and 60 minutes, then a person decides ("it was booked, number …" or "it was not").
 - **Q50.507 Following.** Job `transports.follow` every 30 minutes, at most 60 days, plans itself in the change it writes; an event counts once.
 - **Q50.508 Cancelling.** By hand: a state. Through the carrier: `cancel`, its fee stays as cost.
-- **Q50.509 Cost on the unit.** Job `transports.cost`, exactly as design 6.5: kind `transport`, on the open own or consigned holding, one entry per unit that stands; another amount: `reverseUnitCost`, then a new entry in the next round; taken back by somebody else: `taken_over`, never booked again; a customer's or stored unit, or a subject that is no unit, gets no cost and the order still shows its share.
-- **Q50.510 Arrival.** Job `transports.arrived`, exactly as design 6.5: `finishStep` with source `{ typeId: 'transport_order', id }` in one change; `moveUnitToBranch` in the next, when the place has a branch; a unit that was never received (`received_on` empty) is not taken in: `transport.attention` to who made the order and who is responsible for the card, with the way to part 48's drawer.
+- **Q50.509 Cost on the unit.** Job `transports.cost`, exactly as design 6.5: kind `transport`, on the open own or consigned holding, one entry per unit that stands; another amount: `reverseUnitCost`, then a new entry in the next round; taken back by somebody else: `taken_over`, never booked again; the entry is gone (a restore): booked in the next round; a holding that is over: only while the month of the day is open; a customer's or stored unit, or a subject that is no unit, gets no cost and the order still shows its share.
+- **Q50.510 Arrival.** Job `transports.arrived`, exactly as design 6.5: `finishStep` for the step each item names, and no other, with source `{ typeId: 'transport_order', id }`, in one change; `moveUnitToBranch` in the next, when the place has a branch; a unit that was never received (`received_on` empty) is not taken in: `transport.attention` to who made the order and who is responsible for the card, with the way to part 48's drawer.
 - **Q50.511 Screens.** Design 8.2, screens 10 to 13: `transport_list` as a panel for `unit` with order 34 and in its form for a page, the order, the page *Transports* of the module's layer (`preparation_transports`, key `transports.core` in `features`, table `transport_orders` in `tables`; A48-50-8), `/settings/transports`. `can` from `transports/can.ts`.
 
 ## Questions answered
@@ -53,7 +53,7 @@ Needs: TPREP2 and TIP3 in `main`. Read besides this page `CLAUDE.md`, the named 
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KPREP10 | 500 orders with silent, slow, double and wrong answers, killed at every step: 0 double bookings, 0 double or missing costs (one entry of the right amount stands, also after price changes and after another module took one back), 0 bookings above the confirmed price | `node tools/kpi/preparation.mjs --only KPREP10 --gate` |
+| KPREP10 | 500 orders with silent, slow, double and wrong answers, killed at every step: 0 double bookings, 0 double or missing costs (one entry of the right amount stands, also after price changes and after another module took one back), 0 bookings above the confirmed price that stand unseen; every one the stand-in made above it is cancelled | `node tools/kpi/preparation.mjs --only KPREP10 --gate` |
 | K1, K2 | pass, with the cases this track adds; the time of K1 before and after is written into the report | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 | K4 | 0 requests failed during the upgrade | `pnpm kpi:k4 --gate` |
 
@@ -63,7 +63,7 @@ Nothing until `transports.core` is on. Then a transport can be written on a unit
 
 ## Independent review
 
-**Opus, high**, with money in mind: double booking, cost twice or not at all, price seen by others, a carrier's answer that lies.
+**Fable, high** (S06, S08 and the last look: money, `autobuild/COORDINATION.md` section 13, point 2): double booking, cost twice or not at all, price seen by others, a carrier's answer that lies.
 
 ## Frozen clauses changed
 
@@ -79,7 +79,7 @@ A real carrier (after the contract: one file, one step), planning routes, paying
 
 ## Early starts
 
-S01 to S07 and S10 before TIP8, TIP3 and TPREP2: orders by hand, the interface, the stand-in and following name subjects, not units. S08 needs `addUnitCost`, S09 `finishStep` and `moveUnitToBranch`, S11 the layer (TPREP2S16).
+S01 to S07 and S10 before TIP8, TIP3 and TPREP2: orders by hand, the interface, the stand-in and following name subjects, not units. They need TPREP1 (the settings module, `privacy/erasers.ts`), S10 also TIP14. S08 needs `addUnitCost`, S09 `finishStep` and `moveUnitToBranch`, S11 the layer (TPREP2S19).
 
 ## Step outline
 
@@ -88,18 +88,18 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TPREP5S01 | The states, pure; tables | `transport.ts`, 5040 to 5043 | every move of a state; K1 for four tables | opus, high | opus, high | Q50.501, Q50.503 |
-| TPREP5S02 | Places | `transports.places.*` | archived place in an order; copy at booking | sonnet, medium | opus, high | Q50.502 |
-| TPREP5S03 | Orders by hand | `.save`, `.record`, `.cancel`, `.get`, `.list`, `.on`, `can.ts` | no right on one of three units; two at once | opus, high | opus, high | Q50.503, Q50.504 |
-| TPREP5S04 | Who sees the price | setting `transports.bookers`, answers without price | price in no answer, event or error for others | opus, high | opus, high | Q50.504 |
+| TPREP5S02 | Places | `transports.places.*`, the eraser | archived place in an order; copy at booking, emptied by an erasure | sonnet, medium | opus, high | Q50.502 |
+| TPREP5S03 | Orders: writing by hand | `.save`, `.record`, `.cancel`, `can.ts` | no right on one of three units; two at once; a step of another card; two legal entities | opus, high | opus, high | Q50.503 |
+| TPREP5S04 | Orders: reading, and who sees the price | `.get`, `.list`, `.on`, setting `transports.bookers` | two of three units hidden; price in no answer, event or error for others | opus, high | opus, high | Q50.504 |
 | TPREP5S05 | The carrier's interface | `carriers/`, stand-in `example`, connection | wrong host refused; address in an answer not called; no keys | opus, high | opus, high | Q50.505 |
-| TPREP5S06 | Quote and book | `.quote`, `.book`, job `transports.book` | killed at every point; silent; price higher; `unclear` never books again | opus, high | opus, high | Q50.506 |
+| TPREP5S06 | Quote and book | `.quote`, `.book`, job `transports.book` | killed at every point; silent; a price above the limit is cancelled, also when cancelling fails; an adapter without a price rule refused; `unclear` never books again | opus, high | fable, high | Q50.506 |
 | TPREP5S07 | Following and cancelling | job `transports.follow`, cancelling, the fee | event twice; 60 days over; cancelled while it follows | opus, high | opus, high | Q50.507, Q50.508 |
-| TPREP5S08 | Cost on the unit | job `transports.cost` | price changed twice; killed between taking back and booking; taken over by a bill; the rest of a division; a customer's unit; sold and bought again; locks against a change that holds two of the units | opus, high | fable, high | Q50.509 |
-| TPREP5S09 | Arrival | job `transports.arrived`, notice `transport.attention` | twice; no step; place without a branch; a unit that was never taken in | opus, high | opus, high | Q50.510 |
-| TPREP5S10 | Screen: a transport, and those of a unit | `transport_list` as panel, the order, hook `useTransports` | `e2e/transports.spec.ts`: by hand, then through the stand-in; component tests: unclear, price changed, no booker, one unit hidden, phone | opus, high | opus, high | Q50.511 (screens 10, 11) |
+| TPREP5S08 | Cost on the unit | job `transports.cost` | price changed twice; killed between taking back and booking; taken over by a bill; the rest of a division; a customer's unit; sold and bought again; locks against a change that holds two of the units; an entry gone after a restore; a sold unit with an open and a closed month | opus, high | fable, high | Q50.509 |
+| TPREP5S09 | Arrival | job `transports.arrived`, notice `transport.attention` | twice; a card with two transport steps; no step; place without a branch; a unit that was never taken in | opus, high | opus, high | Q50.510 |
+| TPREP5S10 | Screen: a transport, and those of a unit | `transport_list` as panel, the order, hook `useTransports` | `e2e/transports.spec.ts`: by hand, then through the stand-in; component tests: unclear, price changed, no booker, one unit hidden, phone, *Order a transport* on a step | opus, high | opus, high | Q50.511 (screens 10, 11) |
 | TPREP5S11 | Screens: the page and the settings | page `preparation_transports`, `/settings/transports` | empty, filters, archived place, no carrier connected, phone | opus, high | opus, high | Q50.511 (screens 12, 13) |
 | TPREP5S12 | Measuring, acceptance and documents | KPREP10; the acceptance; ARCHITECTURE, HOWTO "how to add a carrier"; the "ready" message with its Deploy line | the KPI finds a planted double booking and a planted double cost | opus, high | opus, high | all |
-| TPREP5S13 | Independent review of the track | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | opus, high | all |
+| TPREP5S13 | Independent review of the track | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
 
 ## Acceptance of the track
 
