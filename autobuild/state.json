@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-24T03:32:33Z",
-  "runner": "016VpDmkz6fioEmw4xHQ6mxv",
-  "lean": true,
+  "runner": "01LiNex3pji4HERxwXibVezg",
+  "lean": false,
   "current": {
     "id": "TUI16S04",
     "phase": "build",
     "attempt": 1,
     "base": "6585f11aaac905d7d532e1256bd0aa523fdaeedf",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T07:13:02Z"
   },
   "steps": {
@@ -114,7 +114,7 @@
     "TUI16S15",
     "TUI16S16"
   ],
-  "watchdog": "trig_01DZNHwFvDJNYBeUj8bKxkwm",
+  "watchdog": null,
   "runner_started_at": "2026-12-24T03:32:36Z",
   "last_failure": {
     "id": "TUI16S01",
@@ -124,5 +124,6 @@
     "log": null,
     "at": "2026-12-24T04:21:13Z"
   },
-  "reason": "chain A pauses until 29 December 16:00 UTC (order 257); see autobuild/HANDOVER.md"
+  "reason": "chain A pauses until 29 December 16:00 UTC (order 257); see autobuild/HANDOVER.md",
+  "taken_over_at": "2026-12-24T21:53:58Z"
 }

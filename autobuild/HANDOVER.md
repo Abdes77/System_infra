@@ -35,3 +35,17 @@ When T13B (pull request 185) is in main, take main's version of the files both c
 `packages/server/test/isolation/world.ts`: git joins two versions into one that does not wait (commit 4dc8235d3).
 
 **Check-in:** scheduled task trig_01DZNHwFvDJNYBeUj8bKxkwm of the first session, switched off at the pause.
+
+## Continued by chain E, 24 December 2026 (branch `claude/final-build-tui16-e`)
+
+Board order 440 gives the track to chain E. Two points decided for the review of TUI16S04 (rule: never weaken a check):
+
+1. `@erp/db/id` in the allowed imports of `packages/blocks/test/standard.test.ts`. Default: the list is not widened, unless the
+   repository's import rules already allow a block that import elsewhere; the review names the file. To check: the entry of
+   `packages/blocks` in `.dependency-cruiser.cjs` (`T('db', { subs: idOnly })`), whether it was there before this step, and that
+   `@erp/db` itself stays refused. If it does not hold, the chat gets its id through what `@erp/blocks` already offers, or the
+   step says what is missing and stops.
+2. `role="log"` stands on an element around the list, not on the `<ol>` (axe: `listitem`, serious). The review of S04, or S08, sets
+   it right; an accessibility finding is repaired, never silenced.
+
+`packages/server/test/scim/harden.test.ts` ("T12E harden 10", 401 in place of 429) is not the step's: run once more, report, not changed.
