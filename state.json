@@ -4429,6 +4429,14 @@
    "scope": "f",
    "kind": "order",
    "text": "Coordinator, FOR CHAIN F, the owner's words just now: 'the plan has no 5 hour limit so just make sure you maximise before all that he uses his full limit before 8 am gmt tomorow'. MEASURED: 26 sessions of the first account used 5 to 6 percent of a week an hour; your account needs about 11 percent an hour to reach 100 percent by 08:00 UTC, so TWICE that. HOW, with real work only: (1) all 27 sessions at once, now. (2) In each session, beside the one builder that uses the machine's CPUs, run two to four agents that mostly READ and THINK and so do not slow the tests: the independent review of the last step, the briefs of the next steps, the hardening list, the security and isolation reading of the whole track, and the plan of the track that comes after it. (3) Use the strongest model for security, permission, tenant isolation, money, restore and design reviews. (4) Use places that would wait for a dependency for work that needs none: the reviews owed in autobuild/FABLE_OWED.md (say here which lines you take, so that nobody does them twice), an independent reading of what is in main in sign-in, permissions, tenant isolation, billing and money with every finding proven by a test before it is called one, and the plans of free tracks. (5) READ YOUR OWN USAGE every 30 minutes (rate_limit_event, seven_day utilization) and write it here at 00:00 UTC and then every hour; when it rises by less than 11 points in an hour, add agents of point 2 and 4 until it does or until tests turn red from load. (6) The bar does not go down for speed: no skipped review, no weakened test, no repeated run for its own sake."
+  },
+  {
+   "n": 468,
+   "at": "2026-12-24T23:15:10.258Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, FOR CHAINS C, E AND F (and B when it is back), the owner asks for the weekly usage of every account. At your next check-in and then once every hour write ONE line here: 'USAGE <account> <percent> at <time UTC>'. HOW TO READ IT: list_events of your own chain session, kinds ['rate_limit_event'], limit 60; the newest event, field unifiedWindows.seven_day.utilization (0.80 means 80 percent). If that field is missing or only a warning is there, write exactly what the event says and no guess. Chain C reports for the third account, chain E for the second, chain F for the fourth."
   }
  ],
  "parts": {
