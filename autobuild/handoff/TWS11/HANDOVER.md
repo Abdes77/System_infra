@@ -1,6 +1,6 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
-Written 24 December 2026, 15:10 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 10); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+Written 24 December 2026, 15:05 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 10); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
 - Done, reviewed, pushed (12 of 23): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c. Last review commit 6e748cf7b.
@@ -18,7 +18,7 @@ Written 24 December 2026, 15:10 UTC. Branch `claude/final-build-tws11`; everythi
 - Finding TWS11-S05a-2 is a must for part 45: "a file event whose audience is narrower than before narrows EVERY fact that came from that file, in the same transaction, whatever version made it; a missing `audience` … never widens". Our side is built (S05d); the rest is TWS16's, (a) to (e) of the finding, and stays a must.
 - For TWS16 (told to the chain session): in the same change that makes a file internal, narrow its facts (`narrowFileFacts` of `narrow.ts`) and give ALL its page rows another, non-null `content_hash`; always send `audience`; `contentHash` depends on the audience.
 - Every review runs the step's tests, tries to break them, follows each change to all callers, lists what it ran and read. One that ran nothing on who may read which fact is done again.
-- No browser screens where our spec says "no screen yet": S11b lists the screens owed (so far S05c: the tick box "this website and its pictures belong to my company").
+- Screens (14:54 UTC, replaces the older ruling): "a screen is built WITH its feature, nothing is put off to a later list"; the tick box "This website and its pictures belong to my company" "is a step of THIS track, before the track reports ready". Brief: `TWS11S10c.md` beside this file; NOT in the plan yet: at the next pause copy it to `autobuild/steps/`, add the step after S10b, and change the screen lines of `TWS11-common.md` and S11b. It needs TUI18 (S12, S21) in main. Asked, no answer yet: who builds the screens for public pages, questions, and the profile with its pictures; default: this track, on TUI18's knowledge page.
 - Commit and push after every closed step; this file is written again each time. No new scope.
 
 ## Merge of main (before S09, between two steps, a real merge commit)
