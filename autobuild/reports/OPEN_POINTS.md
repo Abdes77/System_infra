@@ -89,3 +89,8 @@ Written by the orchestrator from each closed step's report and review; read by T
 - Both sides kept in `links.ts`, `numbering.ts`, `system-fields.ts`, `system.ts` (T15D's `system.mts` holds `systemPolicy`), `computed.ts`. Ours on top: `formulasOf` in `documents.ts` uses `computedPatch`; needs a test (empty formula result on a not-null column in a system write).
 - Found: `insertSystemRows` refuses `rt_ledger_account` (`typeOn`): one change in T18LS07b, told to T15D.
 - To rerun after it: the attack tests of T18LS03 against 1515 and 1804 together.
+
+## Second review of T18LS05 and T18LS13 (done 24 December, `autobuild/reports/T18Lsecond.review.md`)
+- No hole today. Its 11 tests are in `packages/server/test/ledger/settings-second.test.ts`. Findings 2 to T18LS07b, 3 and 4 to T18LS14.
+- For T18A (put into the ready report): `loadAccountMap` compares each account's kind with `ACCOUNT_ROLES` and takes a misfit as not mapped (finding 1); the start day may move back without limit, and an archived entity's settings can be changed (finding 5): refuse or warn when the day moves before an opening entry.
+- For T18LS25: no test holds the two lines that keep `ledger.core` out of the test plans (`packages/server/src/testing.ts`, `packages/server/test/billing/support.ts`).
