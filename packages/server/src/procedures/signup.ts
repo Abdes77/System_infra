@@ -47,6 +47,7 @@ import {
 } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import { rateStore } from '../limits/rate.ts';
+import { clientIp } from '../middleware/client-ip.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { provision, provisionDone, provisionState, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
@@ -256,8 +257,8 @@ export const signup = {
     const within = async (bucket: string, limit: number) =>
       (await store.hit(`signup.${bucket}`, limit)).ok;
     // The host always sends the address; only local runs and tests come without one (as
-    // ../auth/rate-limit.ts), and they are not counted as one office.
-    const address = context.headers.get('x-forwarded-for') && clientAddressHash(context.headers);
+    // ../middleware/route-limiter.ts), and they are not counted as one office.
+    const address = clientIp({ headers: context.headers }) && clientAddressHash(context.headers);
     if (
       !(await within(`start:${user.id}`, STARTS_PER_MINUTE)) ||
       (code && !(await within(`offer:${user.id}`, OFFER_TRIES_PER_MINUTE))) ||

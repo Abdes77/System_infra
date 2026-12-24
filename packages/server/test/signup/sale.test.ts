@@ -492,7 +492,9 @@ describe('a plan that is not public, with an offer', () => {
     const hidden = await plan({ public: false });
     const { code } = await offer({ plan: hidden });
     const app = testApp({ rateStore: memoryRateStore() });
+    let made = 0;
     const from = async (who: Visitor, ip: string, input: Record<string, unknown>) => {
+      made += 1;
       const res = await app.fetch(
         new Request(`https://${APP_HOST}/api/rpc/signup/start`, {
           method: 'POST',
@@ -500,7 +502,8 @@ describe('a plan that is not public, with an offer', () => {
             origin: `https://${APP_HOST}`,
             cookie: who.session.cookie,
             'content-type': 'application/json',
-            'x-forwarded-for': ip,
+            // The caller writes another address before the one our proxy adds: it does not count.
+            'x-forwarded-for': `192.0.2.${made}, ${ip}`,
           },
           body: JSON.stringify({
             json: { workspaceName: 'Sale Ltd', subdomain: unique('s'), seats: 2, ...input },

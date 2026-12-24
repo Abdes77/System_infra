@@ -176,13 +176,13 @@ export const billing = {
     ]);
     // The workspace's own plan first when it is not public, as far as it can be bought or kept. Its name
     // is its key, as in `billing.status`, and what staff wrote about it stays with them. Without an answer
-    // of Stripe (`present` null) a subscription is taken to run on it; `checkPlanChange` decides.
+    // of Stripe (`present` null) a subscription is taken to run on it; `checkPlanChange` decides. Not asked
+    // for a workspace on a listed plan, so that only the others need migration 5988.
     const runsOn = seats === null ? undefined : (present?.lookup_key ?? null);
-    const own = await openOwnPlan(api, t.tenant.id, runsOn);
+    const isListed = (key: string) => listed.some((plan) => plan.key === key);
+    const own = isListed(t.runtime.planKey) ? null : await openOwnPlan(api, t.tenant.id, runsOn);
     const list =
-      !own || listed.some((plan) => plan.key === own.key)
-        ? listed
-        : [{ ...own, name: own.key, description: {} }, ...listed];
+      !own || isListed(own.key) ? listed : [{ ...own, name: own.key, description: {} }, ...listed];
     const plans = await Promise.all(
       list.map(async (plan) => {
         const price = await priceObjectOf(stripe, plan.key);

@@ -211,6 +211,12 @@ describe('trials.offers.save', () => {
     expect((await change(short)).data).toMatchObject({ code: short, days: 22 });
     expect(issuesOf(await change('spring7'))).toEqual([{ path: 'code', code: 'invalid_code' }]);
     expect((await change(short)).status).toBe(200);
+    // It is taken at sign-up until staff end it.
+    const found = () =>
+      sql('select id from platform_api.trial_offer_resolve($1, $2, null)', [planKey, short]);
+    expect(await found()).toEqual([{ id: offer.id }]);
+    expect((await call('trials.offers.end', { id: offer.id })).status).toBe(200);
+    expect(await found()).toEqual([]);
   });
 
   it('at most one active plan offer per plan: a second is CONFLICT, an ended one makes room', async () => {

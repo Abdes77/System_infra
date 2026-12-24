@@ -3,6 +3,7 @@
 // billing user: `billing.plans` lists what can be chosen and nothing else, `billing.checkout`,
 // `billing.preview` and `billing.change` take exactly that. Every other plan that is not public stays as
 // an unknown one. Stripe is the stand-in.
+import type * as db from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -17,6 +18,17 @@ import {
   testPlan,
   trialTenant,
 } from './support.ts';
+
+// `platformApi()` with functions replaced by a test.
+const over = vi.hoisted(() => ({ api: {} as Record<string, unknown> }));
+vi.mock('@erp/db', async (original) => {
+  const real = await original<typeof db>();
+  return {
+    ...real,
+    platformApi: (...args: Parameters<typeof real.platformApi>) =>
+      Object.assign(real.platformApi(...args), over.api),
+  };
+});
 
 let rig: BillingRig;
 let offerId = '';
@@ -144,4 +156,25 @@ it('a plan that is no longer public stays open to the workspace that has it', as
   expect((await t.plans()).plans[0]).toMatchObject({ key: own, name: own, description: {} });
   await pay(await t.checkout(own, 1));
   expect((await t.change(own, 2)).status).toBe(200);
+});
+
+it('before migration 5988 a workspace on a public plan sees the list and pays; only the others get an error', async () => {
+  const [listed, hidden] = [
+    await testPlan(rig, 'ownlist', { unitAmount: 1000 }),
+    await privatePlan(),
+  ];
+  const [t, other] = [await workspace(listed), await workspace(hidden)];
+  over.api = {
+    tenant_own_plan: () => Promise.reject(new Error('function tenant_own_plan does not exist')),
+  };
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect((await t.plans()).plans.map((plan) => plan.key)).toContain(listed);
+    await pay(await t.checkout(listed, 2));
+    expect((await t.change(listed, 3)).status).toBe(200);
+    await expect(other.plans()).rejects.toThrow('500');
+  } finally {
+    errors.mockRestore();
+    over.api = {};
+  }
 });

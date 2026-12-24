@@ -230,7 +230,7 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 
 1. Apply the platform migrations 5980 to 5988 (`pnpm db:migrate`). First, because the new code calls their
    functions; without 5986, for example, a signup that names a plan that is not public gets an error (500), and
-   without 5988 so does the list of plans on `/billing`.
+   without 5988 so do the list of plans on `/billing` and the payment of a workspace whose own plan is not public.
    - They need PostgreSQL 16 or later (5984 and its repair use `pg_input_is_valid`): `show server_version_num;` must
      say 160000 or more. On an older one 5984 fails and changes nothing.
    - 5981 can meet a workspace that is being made at that moment (a deadlock: PostgreSQL ends one of the two). Nothing
@@ -624,7 +624,9 @@ prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOP
 `CLIENT_IP_HEADER` when the edge sets one (letters, digits and `-`, 2 to 64 characters, not
 `x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
 count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
-any address header is not counted.
+any address header is not counted. The tries with an offer code at sign-up (60 a minute from one address)
+and the free trials without a card (three in 24 hours) are counted by the same address, so with too few
+`TRUSTED_PROXY_HOPS` all visitors share one count.
 
 The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
 deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is

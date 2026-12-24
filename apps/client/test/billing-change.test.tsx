@@ -491,6 +491,8 @@ describe('plans that cannot be chosen, and seat ranges', () => {
     expect(first?.getAttribute('data-plan')).toBe('partner-7');
     expect(first?.textContent).toContain(words.yourPlan);
     expect(first?.textContent).toContain(words.notAnew);
+    // Who wants to keep it is told what to do.
+    expect(first?.textContent).toContain('write to us');
     expect(radio('partner-7')?.disabled).toBe(true);
     await click(see());
     expect(statuses()).toContain(words.choose);
