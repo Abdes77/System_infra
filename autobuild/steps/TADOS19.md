@@ -33,6 +33,8 @@ what to do with it.
 
 ## Interfaces and what is settled
 
+- The row "Manager accounts" is in `autobuild/UI_DEFERRED.md` since 24 December 2026 (order 93 of the board): add the other three and
+  complete that one with what this track built; do not write it twice.
 - The runbook names both limits of a stop that are said openly: what a person switches on at the platform after the confirmation (seen
   within 150 minutes), and what a person switches on for a tenant that was closed (not seen by the
   stop). The second by kind of account: connected, the customer's own money; managed, our money, so what TADM's closing does at the

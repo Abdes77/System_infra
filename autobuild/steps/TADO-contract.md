@@ -184,6 +184,11 @@ Do not copy anything before `next` has issued the second step: it deletes an old
 goes to the end of `docs/DECISIONS.md` before `save`. When the patch does not apply or the run is red because of the join: a builder gets the step in the
 main checkout with the failure. Every other step is built alone.
 
+**Since 24 December 2026: three pauses instead of one.** TADOS05 starts when `needs tadh` passes, TADOS06 when `needs tadg tadb` passes
+(whichever comes first goes first; swap the two in `plan.json` if needed), TADOS01 when all five are in `main`. Before the last gate of a
+step whose follower has to wait, `ab.mjs pause` as below; after each pause the merge commands below, with that step's needs. What the
+paragraph below says of one pause for all five is replaced by this.
+
 **The pause.** TADOS02b is the last free step. When its **review** agent has ended, before the last gate:
 `node autobuild/ab.mjs pause "waits for TADM, TADS, TADH, TADG, TADB"`, then `node autobuild/ab.mjs gate --wait 540`. (`gate` works while the run is
 paused, `next` does not; so TADOS01 is not issued.) Go on when these commands pass, and not before:

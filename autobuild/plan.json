@@ -341,37 +341,6 @@
    ]
   },
   {
-   "id": "TADOS01",
-   "title": "Check what was merged",
-   "milestone": "M1",
-   "kind": "integrate",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "after TADM (with it TADS and TADH), TADG and TADB. Looking up a fixed list of names and writing down the differences is reading work for sonnet; a command proves that every question has an answer whose place exists, and every later brief says that merged code wins. Kind integrate, because only then the run stops for the corrections.",
-   "depends_on": [],
-   "covers": [],
-   "checks": [
-    "node autobuild/steps/tado-checks.mjs protected TADOS01",
-    "node autobuild/steps/tado-checks.mjs needs tadh tads tadm tadg tadb",
-    "node autobuild/steps/tado-checks.mjs answers",
-    "for w in 'Missing:' 'Optional tracks:' 'Shared files:' 'Corrections to cases:' 'Plan changes needed'; do grep -q \"$w\" autobuild/reports/TADOS01.md || { echo \"the report lacks $w\"; exit 1; }; done",
-    "grep -q 'TADO: names that differ from the spec' docs/DECISIONS.md",
-    "node autobuild/steps/tado-checks.mjs scope",
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": null,
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tado-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs",
-    "packages/server-admin/test/advertising/overview/cases"
-   ]
-  },
-  {
    "id": "TADOS05",
    "title": "Quota",
    "milestone": "M1",
@@ -380,7 +349,6 @@
    "effort": "high",
    "why": "after TADH. A part of the fleet tick that counts under repeats and kills on shared windows: concurrency on the database, so opus with an opus review.",
    "depends_on": [
-    "TADOS01",
     "TADOS03"
    ],
    "covers": [
@@ -428,9 +396,7 @@
    "model": "sonnet",
    "effort": "medium",
    "why": "after TADG, TADB. Constants read from five packages and closed lists checked against their source files: precise, small and provable, so sonnet, with an opus review for what the lists let through.",
-   "depends_on": [
-    "TADOS01"
-   ],
+   "depends_on": [],
    "covers": [
     "Q41.1931",
     "Q41.1910"
@@ -465,6 +431,37 @@
     "model": "opus",
     "effort": "high"
    },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tado-checks.mjs",
+    "autobuild/SPEC.md",
+    "autobuild/specs",
+    "packages/server-admin/test/advertising/overview/cases"
+   ]
+  },
+  {
+   "id": "TADOS01",
+   "title": "Check what was merged",
+   "milestone": "M1",
+   "kind": "integrate",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "after TADM (with it TADS and TADH), TADG and TADB. Looking up a fixed list of names and writing down the differences is reading work for sonnet; a command proves that every question has an answer whose place exists, and every later brief says that merged code wins. Kind integrate, because only then the run stops for the corrections.",
+   "depends_on": [],
+   "covers": [],
+   "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS01",
+    "node autobuild/steps/tado-checks.mjs needs tadh tads tadm tadg tadb",
+    "node autobuild/steps/tado-checks.mjs answers",
+    "for w in 'Missing:' 'Optional tracks:' 'Shared files:' 'Corrections to cases:' 'Plan changes needed'; do grep -q \"$w\" autobuild/reports/TADOS01.md || { echo \"the report lacks $w\"; exit 1; }; done",
+    "grep -q 'TADO: names that differ from the spec' docs/DECISIONS.md",
+    "node autobuild/steps/tado-checks.mjs scope",
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": null,
    "skip_verify": true,
    "protect": [
     "autobuild/steps/tado-checks.mjs",

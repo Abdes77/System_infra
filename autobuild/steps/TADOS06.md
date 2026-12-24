@@ -4,7 +4,7 @@ TikTok are in `main`. Merged code wins over the names here and in the spec (cont
 # TADOS06 · Version ends and error codes
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1931 Q41.1910`
-- After: TADOS01
+- After: nothing but TADG and TADB in `main`. It comes before TADOS01 (spec, "Order"), so check the wires' names in the merged code yourself
 
 ## Outcome
 

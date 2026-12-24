@@ -4,7 +4,7 @@ the names here and in the spec (contract section 3).
 # TADOS05 · Quota
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1930`
-- After: TADOS01, TADOS03
+- After: TADOS03, and TADH in `main`. It comes before TADOS01 (spec, "Order"), so check TADH's names in the merged code yourself
 
 ## Outcome
 

@@ -86,3 +86,13 @@ One limit is left and stands in the spec: a closed account leaves the set by our
   - The runbook (TADOS19) says that Google without invoicing and Microsoft have neither closing nor cap, so there this alert is the only
     net, and what staff do then.
   - TADM is one of the five needs of the pause, so no stand-in is needed unless TADMS05c is missing from the merged code.
+  - From TADM's report on that step (`autobuild/reports/TADMS05c.md` on `claude/final-build-tadm-c`, where the function exists under this
+    name): an account that is closed at the platform but still listed there comes back into the function once a day until it was looked at.
+    So the critical rule does not go by `new_minor` alone, else it opens again every day for old spending: it also asks whether `new_at` is
+    newer than what the last alert already told. The stale rule can show wrongly in the same hour: it waits for the next look.
+
+## Changed on 24 December 2026
+
+- TADOS05 and TADOS06 no longer wait for TADOS01: the spec's "Order" says they need only TADH, and only the wires. Every other step stays
+  behind TADOS01. At this date none of the five needs is in `main` (dcf8366bc); TADH is pull request 184, at the head of the lane.
+- Not split, again: a half of TADOS06 for the three wires in `main` would cost a builder, a review and a full run, and nothing waits for it.
