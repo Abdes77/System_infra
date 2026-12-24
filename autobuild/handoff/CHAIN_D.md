@@ -325,3 +325,13 @@ chain session".
   API, is an approval or consent needed, what limits (Notion and Airtable forbid a pasted user token: orders 488,
   490). A way in by a pasted token has its own feature key, off. File upload of the customer's own export stays
   the first way offered. OWED by chain D: one owner question listing the vendors, in the next records pull request.
+
+### Added 23:50 UTC, 24 December: for the brief of TIMPS (preview and load), from TIMPS1's step S08b
+
+- A column whose table a person took out and put in again with another type, or whose reference went because the
+  type it leads to was corrected, counts as "left out by the person": the model does not map it; plan.get and
+  plan.save name it in `issues` as `column_not_used` (TIMPS1 S12 tests that). OWED BY TIMPS: the mapping screen
+  shows these columns as waiting for the person, with one plain sentence on why (catalog, both locales); and a test
+  that the START of an import with such a column either asks, or names the column in what the person confirms. An
+  import never starts with a column silently unmapped.
+- `settled_by_person` comes only where the model wanted something else; if it agreed, the item is in neither list.
