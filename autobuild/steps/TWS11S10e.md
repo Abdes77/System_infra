@@ -36,6 +36,7 @@ On the knowledge page, first among its parts while a question is open: "A few qu
 ## Done when
 
 - the `Verify:` line of the common file stands in the report, alone at the start of its line
+- the report has the line `Browser seconds: <n>`: what the browser cases of this step add, scan included; **at most 10**
 - component tests: every key of `QUESTION_KEYS` has its words and a field that the server accepts (each answer sent through the contract's own schema); choices of each shape; empty field, "does not apply", refusal, `CONFLICT`
 - one browser case in the spec file that covers the page (no new file: the time of `test:e2e` is nearly full), data made through the API and removed again, no request to the internet, every Playwright statement awaited; three passes in a row, its seconds in the report; the page's accessibility scan with the new part open
 

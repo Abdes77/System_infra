@@ -15,13 +15,14 @@
     "1. NOW (24 December 2026): TWS11S01a to S05b are done. TWS11S05d was added after S05b for finding TWS11-S05a-2, a must for part 45 by the chain session: a file made internal makes all its facts internal. After it S05c and the rest in the order of the list. The arrangement of the early worktrees in PLAN_REVIEW.md is history.",
     "2. AFTER TWS11S05b: it is of kind integrate, so its gate prints milestone_closed and issues nothing; then only run next. No other step stops the run.",
     "3. STILL TO COME FROM OTHERS. Every step up to TWS11S10b has what it needs. TWS11S11a and S11b need TWS5 S12 to S16 and TWS18 S14 to S16 in main, and main merged into this branch. Merge main before S09 too (SPEC, Owns: TSI1 and TKNW2 work in the same folder): a commit of its own, then pnpm install --frozen-lockfile, then look whether 4549 is still free if S08 is not built yet. On 23 December 2026 nobody had taken 4545 to 4549 (main, TWS5, TWS7, TWS9, TWS18; 4544 is TWS5's).",
-    "4. MODELS. No fable in models, so no retry, third review or rescue climbs to it. A Sonnet step that failed once is started again on opus at high, whatever next prints (COORDINATION.md section 13: 'one that failed once'); ab.mjs stays unchanged, the change is noted in the run's log. The only Sonnet step left is S11b.",
+    "4. MODELS. No fable in models, so no retry, third review or rescue climbs to it. A Sonnet step that failed once is started again on opus at high, whatever next prints (COORDINATION.md section 13: 'one that failed once'); ab.mjs stays unchanged, the change is noted in the run's log. The Sonnet steps left are S10c, S10d, S10e and S11b.",
     "5. ORDER AND SIDE BY SIDE. depends_on names what a step needs, so that a blocked step skips no more than it must; the order of the list is the order of building and closing. Three pairs share no file and may be built at the same time, the second one in a worktree: S07b beside S06 (from the commit that closes S05c), S10a beside S07 (from the commit that closes S07b), S09c beside S09b (from the commit that closes S09). All others go one after the other: they edit crawl-job.ts, sources.ts, the contract, the handlers or tools/checks/knowledge-door-allow.json, and S05a and S08 bring migrations, which every test run applies to the one database erp_test for everybody. Never at the same time: two full verifies; a full verify, a gate or a KPI beside any test run of the other step. How: PLAN_REVIEW.md, 'After the merge of TWS5 and TWS18'.",
     "6. FABLE_OWED. The session writes the row '| TWS11 | TWS11S05a to TWS11S09c, TWS11S11a (reviews) | … | <commits> |' into autobuild/FABLE_OWED.md when the review of TWS11S05a closes, and adds each later step's commits; TWS11S11b completes it and names it to the chain session, which arranges that review before the merge (CHAIN_D.md, difference 7).",
     "7. PROTECT. ab.mjs compares protected paths through git add with all of them: ONE path that does not exist makes the whole list count for nothing, without a message. So a list holds only paths that exist when the step starts. Before each next: node -e 'const fs=require(\"fs\");for(const s of require(\"./autobuild/plan.json\").steps)for(const p of s.protect)if(!fs.existsSync(p))console.log(s.id,p)' must print nothing for the step that comes. Today it prints only paths under kws16 for S10b, S11a and S11b, which S10a makes. protect binds builders, not reviewers.",
     "8. TWS11S10a must go to an agent that built or reviewed none of S01 to S05c, and TWS11S11a to one that saw none of the work and starts with the holdout.",
     "9. KWS16 has no --gate: a miss is reported, it stops nothing; the checks ask that a reading was written. The verdict is the first reading of S11a's holdout. KWS14, KWS15 and KWS19 keep --gate.",
-    "10. VERIFY. A full pnpm verify takes about 2,400 s here. Each builder runs it once, after its last change (steps have skip_verify, the gate reads the line Verify: in the report); no reviewer runs it. The line is always 'Verify: exit 0 in <n> s', from a run that ended so: a red run with only known unsteady tests is noted and run again, never written as passed (the session's decision of 23 December: the gate is not widened)."
+    "10. VERIFY. A full pnpm verify takes about 2,400 s here. Each builder runs it once, after its last change (steps have skip_verify, the gate reads the line Verify: in the report); no reviewer runs it. The line is always 'Verify: exit 0 in <n> s', from a run that ended so: a red run with only known unsteady tests is noted and run again, never written as passed (the session's decision of 23 December: the gate is not widened).",
+    "11. SCREENS (rulings of the chain session, 24 December 2026, 14:54 and 14:56 UTC; board order 79). S10c to S10f are steps of this track on TUI18's knowledge page: they start only when TUI18 (with its S12 and S21) is in main and main is merged here; before their next, read the four briefs against the names main has then, e2e/channels.spec.ts and e2e/a11y/channels.spec.ts included. TUI18 not there when they come up: pause, never let one be built without it. S11a does not depend on them: when everything else is closed first, the server part may go into the lane as an early part (ask the chain session), and the track is ready only with the screens."
   ],
   "requirements": {
     "Q45.1101": "Reading a page for the profile: contact, numbers with check digits, hours, social; each value with its address and how sure it is",
@@ -1730,6 +1731,339 @@
       "skip_verify": true
     },
     {
+      "id": "TWS11S10c",
+      "title": "Screen: this website belongs to my company",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One small part of one page, written out in the brief: sonnet at medium.",
+      "depends_on": [
+        "TWS11S05c"
+      ],
+      "covers": [
+        "Q45.1107"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10c.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "awk '/^Browser seconds: [0-9.]+/{n=$3;f=1} END{exit !(f && n<=10)}' autobuild/reports/TWS11S10c.md || { echo 'no line \"Browser seconds: <n>\" of at most 10'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/inbox-setup packages/i18n packages/server/test/knowledge",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/channels.spec.ts e2e/a11y/channels.spec.ts --trace off",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/accept",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/db/migrations",
+        "packages/server/test/knowledge/old-names-readers.test.ts",
+        "packages/server/test/knowledge/kws14.test.ts",
+        "packages/server/test/knowledge/kws15.test.ts",
+        "e2e/helpers.ts",
+        "e2e/a11y/scan.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "packages/runtime",
+        "tools/checks",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/knowledge"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S10d",
+      "title": "Screen: public pages, \"Is this you?\"",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One part of one page over finished procedures: sonnet at medium.",
+      "depends_on": [
+        "TWS11S07",
+        "TWS11S10c"
+      ],
+      "covers": [
+        "Q45.1106"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10d.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "awk '/^Browser seconds: [0-9.]+/{n=$3;f=1} END{exit !(f && n<=10)}' autobuild/reports/TWS11S10d.md || { echo 'no line \"Browser seconds: <n>\" of at most 10'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/channels.spec.ts e2e/a11y/channels.spec.ts --trace off",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/accept",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/db/migrations",
+        "packages/server/test/knowledge/old-names-readers.test.ts",
+        "packages/server/test/knowledge/kws14.test.ts",
+        "packages/server/test/knowledge/kws15.test.ts",
+        "e2e/helpers.ts",
+        "e2e/a11y/scan.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "packages/runtime",
+        "tools/checks",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/knowledge"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S10e",
+      "title": "Screen: the questions to the business",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One part of one page over finished procedures: sonnet at medium.",
+      "depends_on": [
+        "TWS11S08",
+        "TWS11S10c"
+      ],
+      "covers": [
+        "Q45.1108"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10e.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "awk '/^Browser seconds: [0-9.]+/{n=$3;f=1} END{exit !(f && n<=10)}' autobuild/reports/TWS11S10e.md || { echo 'no line \"Browser seconds: <n>\" of at most 10'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/channels.spec.ts e2e/a11y/channels.spec.ts --trace off",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/accept",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/db/migrations",
+        "packages/server/test/knowledge/old-names-readers.test.ts",
+        "packages/server/test/knowledge/kws14.test.ts",
+        "packages/server/test/knowledge/kws15.test.ts",
+        "e2e/helpers.ts",
+        "e2e/a11y/scan.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "packages/runtime",
+        "tools/checks",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/knowledge"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S10f",
+      "title": "Screen: the profile, where each value came from, and its pictures",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new procedure that hands out files of a tenant, and a form over several packages: opus at high.",
+      "depends_on": [
+        "TWS11S06",
+        "TWS11S10c"
+      ],
+      "covers": [
+        "Q45.1105",
+        "Q45.1111"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S10f.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        "awk '/^Browser seconds: [0-9.]+/{n=$3;f=1} END{exit !(f && n<=10)}' autobuild/reports/TWS11S10f.md || { echo 'no line \"Browser seconds: <n>\" of at most 10'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "pnpm check:contract",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/inbox-setup packages/i18n packages/server/test/procedures packages/server/test/isolation packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/channels.spec.ts e2e/a11y/channels.spec.ts --trace off",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/db/migrations",
+        "packages/server/src/knowledge/restore.ts",
+        "packages/server/test/knowledge/old-names-readers.test.ts",
+        "packages/server/test/knowledge/kws14.test.ts",
+        "packages/server/test/knowledge/kws15.test.ts",
+        "e2e/helpers.ts",
+        "e2e/a11y/scan.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "packages/runtime",
+        "tools/checks",
+        "tools/kpi"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TWS11S11a",
       "title": "Independent review: a fresh holdout, and the owner of a hostile website",
       "milestone": "M4",
@@ -1843,7 +2177,11 @@
       "effort": "medium",
       "why": "Runs named commands, writes readings and documents and no code, so sonnet at medium; opus compares claims with code and logs.",
       "depends_on": [
-        "TWS11S11a"
+        "TWS11S11a",
+        "TWS11S10c",
+        "TWS11S10d",
+        "TWS11S10e",
+        "TWS11S10f"
       ],
       "covers": [
         "Q45.1101",

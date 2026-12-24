@@ -1,15 +1,15 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
-Written 24 December 2026, 15:05 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 10); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+Written 24 December 2026, 19:35 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 11); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
-- Done, reviewed, pushed (12 of 23): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c. Last review commit 6e748cf7b.
-- Issued: S06 (build, attempt 1), a builder is on it. Its work is NOT on the branch until its gate has passed. If it is lost, build it again from its brief.
-- Last full `pnpm verify`: S05c, exit 0 in 2,304 s, before its review (which changed the reading order in `crawl.ts` and tests; the gate's checks ran on those). S06's covers it.
+- Done, reviewed, pushed (13 of 27): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06. Last review commit 5bdc82cea.
+- Issued: S07b (build, attempt 1), a builder is on it. Its work is NOT on the branch until its gate has passed. If it is lost, build it again from its brief.
+- Last full `pnpm verify`: S06, exit 0 in 2,252 s, before its review (which changed `brand-pictures.ts`, the staff export and tests; the gate's checks ran on those). S07b's covers it.
 
 ## What comes next, in order
-1. S06: gate, independent review, gate.
-2. S07b, S07, S10a, S08; then **merge main** (below); S09, S09b, S09c, S10b; S11a, S11b; closing (CHAIN.md step 6).
+1. S07b: gate, independent review, gate.
+2. S07, S10a, S08; then **merge main** (below); S09, S09b, S09c, S10b; the screens S10c to S10f once TUI18 is in main; S11a, S11b; closing (CHAIN.md step 6).
 - Nothing stops the run by itself. To change the plan or a brief: `pause` BEFORE the gate that closes a review, then edit, `replan`, `resume`, `next`.
 - S10a: an agent that built or reviewed none of S01 to S05c. S11a: one that saw none of the work, starting with a holdout.
 - S11b (acceptance) needs TWS5 S12 to S16 and TWS18 S14 to S16 in main. At 06:40 UTC: TWS5 had S15, S16 and the review of S14a open; TWS18 had S07, S11, S13b, S14, S14b, S15, S16 open; chain A pauses until 29 December. S11a may start and name the gap.
@@ -18,7 +18,7 @@ Written 24 December 2026, 15:05 UTC. Branch `claude/final-build-tws11`; everythi
 - Finding TWS11-S05a-2 is a must for part 45: "a file event whose audience is narrower than before narrows EVERY fact that came from that file, in the same transaction, whatever version made it; a missing `audience` … never widens". Our side is built (S05d); the rest is TWS16's, (a) to (e) of the finding, and stays a must.
 - For TWS16 (told to the chain session): in the same change that makes a file internal, narrow its facts (`narrowFileFacts` of `narrow.ts`) and give ALL its page rows another, non-null `content_hash`; always send `audience`; `contentHash` depends on the audience.
 - Every review runs the step's tests, tries to break them, follows each change to all callers, lists what it ran and read. One that ran nothing on who may read which fact is done again.
-- Screens (rulings of 14:54 and 14:56 UTC, they replace the older one): "a screen is built WITH its feature". Four steps of THIS track, on TUI18's knowledge page, after TUI18 is in main and main is merged here, no second page; copy nothing from its branch: S10c (tick box "own website"), S10d (public pages), S10e (questions), S10f (profile, origins, pictures; it also adds `knowledge.images.list`). Briefs beside this file; NOT in the plan yet: at the next pause copy them to `autobuild/steps/`, add them after S10b, change the screen lines of `TWS11-common.md` and S11b. Their names are "check again at the merge".
+- Screens (rulings of 14:54 and 14:56 UTC, they replace the older one): "a screen is built WITH its feature". Four steps of THIS track, on TUI18's knowledge page, after TUI18 is in main and main is merged here, no second page; copy nothing from its branch: S10c (tick box "own website"), S10d (public pages), S10e (questions), S10f (profile, origins, pictures; it also adds `knowledge.images.list`). Briefs in `autobuild/steps/`, in the plan since S06 closed (note 11). Before S10c is issued: read them against the names main has then; TUI18 not in main: `pause`, no builder.
 - Do not wait idle for TUI18: go on with every other step. If all but the screens is closed first, tell the chain session: the server part may go into the lane as an early part (as TUI05 part A; keys off, Deploy line with its migrations); the track is "ready" only with the screens. TWS11's last part stands behind TUI18 in the lane.
 - Commit and push after every closed step; this file is written again each time. No new scope.
 
@@ -31,9 +31,10 @@ Written 24 December 2026, 15:05 UTC. Branch `claude/final-build-tws11`; everythi
 - Tests that call audit or schedule procedures need `calendarBusy`; a fake that is closed gives the shared one back; `sender_proven` and `leadIsTheirs()` decide for a lead, never an e-mail address; sign-in mail goes through `afterAnswer()`.
 - The lint rule for floating promises holds everywhere: repair, never silence. `pnpm check` fails when a test named in `docs/security/findings.json` is gone.
 - Red on main, not ours: `tools/checks/report.mjs`, line `kpi:k1:selftest`. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session. `pnpm kpi:k1` only with `--gate`.
+- Main moved the tenant export to `packages/server-admin/src/lifecycle/export.ts`: carry over what S06's review added to the old `procedures/export.ts` (the bytes of `tenant.knowledge_images` as `knowledge_images/<id>`, hidden ones too, counted as files) with its case in `export-delete.test.ts`.
 
 ## Owed
-- Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a, S05b, S05d, S05c); add each later step's commits.
+- Fable: the TWS11 row in `autobuild/FABLE_OWED.md` (S05a to S06); add each later step's commits.
 - For TWS5, told to the chain session: TWS11-S05d-1 (`restore.ts` reads audit rows by the start of their transaction; before the first internal file).
 - Told to others already: TWS5 places `public` facts after `website` (TWS11-S05a-1; TWS5 S14a does it); the `555` test (S05a-6, keeper); the half character pair in main's `crawl-job.ts` (board order 294, our commit 4ca1d7f2d).
 

@@ -2,7 +2,7 @@
 
 Ruling of the chain session, 24 December 2026 (board order 79): a screen is built with its feature. S05c built the refusal; without this box a workspace with `knowledge.profile` cannot add a website by the screen. This step is the exception to "this track builds no screen" in `TWS11-common.md`.
 
-**Needs** TUI18 (S11, S12, S21) in `main` and `main` merged into this branch: the knowledge page is `apps/client/src/views/settings/inbox-setup/knowledge/knowledge-page.tsx`, the website part `WebsiteSource.tsx` and `use-source.ts` there. Not there: `STATUS: BLOCKED`; build no page of your own.
+**Needs** TUI18 (S11, S12, S21) in `main` and `main` merged into this branch: (names of 24 December 2026: **check again at the merge**) the knowledge page is `apps/client/src/views/settings/inbox-setup/knowledge/knowledge-page.tsx`, the website part `WebsiteSource.tsx` and `use-source.ts` there. Not there: `STATUS: BLOCKED`; build no page of your own.
 
 ## Outcome
 
@@ -28,6 +28,7 @@ Ruling of the chain session, 24 December 2026 (board order 79): a screen is buil
 ## Done when
 
 - the `Verify:` line of the common file stands in the report, alone at the start of its line
+- the report has the line `Browser seconds: <n>`: what the browser cases of this step add, scan included; **at most 10**
 - the form questions, each as a test: opened and saved untouched the box is off and the server refuses with nothing written; a tick is sent once, also on a double press; a member without the grant sees no box; feature off: no box, no `own` in any call
 - the browser case: without the tick the refusal's text is read at the box; with it the website is added and the reading starts; also with right-to-left text. It reads the local test server, never the internet. Every Playwright statement is awaited. It passes three times in a row and its seconds stand in the report
 - the page's accessibility scan passes with the box

@@ -4,7 +4,7 @@
 
 The track meets "A track is finished when" of `autobuild/CHAIN.md` on this branch with the current `main` in it; the readings and the documents are written. Run each long command once, in the background, one at a time: the full verify about 2,400 s, `test:e2e` up to 2,116 of its 2,400 s, so nothing runs beside them. Your `Verify:` line must be the one with `exit 0`: `CHAIN.md` asks for it.
 
-1. Cheap ones first: `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `node tools/checks/findings.mjs --schema`; `git diff --stat origin/main...HEAD -- e2e` is empty; `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` prints nothing; a review report that is not empty for every step with a review.
+1. Cheap ones first: `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `node tools/checks/findings.mjs --schema`; `git diff --stat origin/main...HEAD -- e2e` names only the spec files S10c to S10f added cases to; `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` prints nothing; a review report that is not empty for every step with a review.
 2. `KWS_STEP=TWS11S11b node tools/kpi/knowledge.mjs --only KWS14,KWS15,KWS19 --gate`, then `… --only KWS16` without `--gate`: a miss is reported as a miss. In your report and `BUILD_REPORT.md` the verdict on KWS16 is S11a's first reading of the holdout; the tuned reading and S10a's first one stand beside it.
 3. While no test runs: `vacuumdb --full --analyze -d erp_test` (as the superuser the local commands use; why: `autobuild/FINDINGS.md`, TS7A-F4). Then `pnpm kpi:k1 --gate` by itself: 0 leaks with the new table, procedures and jobs. Not through `accept:run`, whose suite stops at 240 s and has taken 146 to 254 s; the limit stays, the time goes into the report.
 4. `K4_STEP=TWS11S11b pnpm accept:run --only check:selftest,kpi:k2,kpi:k4 --strict` (K2 100 %; K4 0 failed requests with 4545 to 4549 held back and applied under load), then `pnpm accept:run --only test:e2e --strict`. **You run these once.** The gate does not repeat them: it reads `docs/acceptance/suites.json` for results younger than S11a's commit. Keep the logs' paths in the report for the reviewer.
@@ -16,7 +16,7 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` on this branc
    - `docs/BUILD_REPORT.md`: the track's section with the readings, the three readings of KWS16.
    - `docs/HUMAN_TODO.md`: the search provider, if S07 did not write it; `SITES_DOMAIN` (TWS1 asks for it; until then nothing is missed).
    - `autobuild/FABLE_OWED.md`: the row the session began when S05a closed is made complete: `| TWS11 | TWS11S05a to TWS11S09c, TWS11S11a (reviews) | second look at the new permissions (knowledge.publicPages.*, knowledge.questions.*) and tenant tables, done on Opus at high | <all commits> |`. No row there: write it.
-7. **`Screens owed:`** in the report, for the chain session: every screen the reports of S05a to S11a name (own website, public pages with "Is this you?", questions, where each value came from, pictures), each with what the person does there and its procedures. No row in `autobuild/UI_DEFERRED.md`.
+7. **`Screens built:`** in the report: each screen of S10c to S10f with its procedures and the test that proves it; then `Screens owed:` with what a report of S05a to S11a names and none of the four built. A line that is not `none` there is a gap for the chain session: the track is not ready. No row in `autobuild/UI_DEFERRED.md`.
 8. Under `For the chain session:` in the report: `Deploy:` what the merge **will** do to the hosted deployment. GitHub's `migrate` and `deploy` jobs deploy nothing: claim nothing from them, and say that nothing of this track has been migrated or deployed. It holds: tenant migrations 4545 to 4549 (4546 and 4547 build an index concurrently, outside a transaction); no variable needed to start (`SITES_DOMAIN` optional); the feature `knowledge.profile` off; two new jobs, one hourly schedule. The line `Fable review owed before the merge: TWS11S05a to S09c, S11a`. Lines for TWS1 (`isOwnSite`), TWS4 (`askTenant`, own sites), TWS16 (`FactSource`, a reader of its own for internal files), TWS5 (public facts after website facts in `read.ts` and `rank.ts`, S05a item 5, if still open), TSI1 (what must stay in `extract.ts`: origin and audience, revived facts, `personalFact`).
 
 ## Read
@@ -35,7 +35,7 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` on this branc
 
 - `Verify: exit 0` (common file) is in the report
 - the commands of items 1 to 4 exit 0 (KWS16 has a reading of this step that is not null); `docs/acceptance/suites.json` has `pass` of this run for `check:selftest`, `kpi:k2`, `kpi:k4`, `test:e2e`
-- the report has the 14 lines of item 5, `Screens owed:` and the `Deploy:` line, which starts its line
+- the report has the 14 lines of item 5, `Screens built:`, `Screens owed:` and the `Deploy:` line, which starts its line
 - `node tools/verify.mjs --only check` exits 0 (documents are checked too)
 
 ## For the reviewer

@@ -35,6 +35,7 @@ On the knowledge page, a part "Pages about you elsewhere" over `knowledge.public
 ## Done when
 
 - the `Verify:` line of the common file stands in the report, alone at the start of its line
+- the report has the line `Browser seconds: <n>`: what the browser cases of this step add, scan included; **at most 10**
 - component tests: each state, each refusal, "No" removes and is not offered again, a page changed meanwhile (`CONFLICT`), 0 and 5 pages, no call before the yes
 - one browser case in the spec file that covers the page (no new file: the time of `test:e2e` is nearly full), data made through the API and removed again, no request to the internet, every Playwright statement awaited; three passes in a row, its seconds in the report; the page's accessibility scan with the new part open
 

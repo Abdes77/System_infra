@@ -8,7 +8,8 @@
 1. **A procedure for the pictures** (none gives them today): `knowledge.images.list`, effect `read`, feature `knowledge.profile`, scope `tenant`, grant `customize`: the workspace's pictures that are not hidden, at most 60: id, role, alternative text, width, height, the page it was found on, and a short-lived address signed by the object store as other files of a tenant get theirs. Never the object's key. In the contract, handler, isolation inputs and the billing-stage matrix; another tenant's picture is in no answer. No store configured: the pictures without an address, and the screen says why.
 2. **The profile** on the knowledge page over `knowledge.profile.get|update`: each field with its value in words and **where it came from**: "from your website" or "from a public page" with the page's address, "your answer", "entered by you", and when. A field without a value says so.
 3. **Changing** a field sends only that field, with `expectedVersion`; "Clear" sends null after a confirmation that says that no reading fills it again. The screen says before saving that a value entered here is not replaced by later readings. Untouched fields are never sent, so none becomes "entered by you" by saving another.
-4. **Pictures**: a grid with their alternative text; the logo marked; "Use as logo" sets `logoId`. Colours as swatches with their code.
+4. The profile may still name the logo of a website that was removed (`logoId` of a hidden picture, finding TWS11-S06-4): a logo is shown and marked only when `knowledge.images.list` holds its id.
+5. **Pictures**: a grid with their alternative text; the logo marked; "Use as logo" sets `logoId`. Colours as swatches with their code.
 
 ## For every screen of this step
 
@@ -33,8 +34,9 @@
 ## Done when
 
 - the `Verify:` line of the common file stands in the report, alone at the start of its line
+- the report has the line `Browser seconds: <n>`: what the browser cases of this step add, scan included; **at most 10**
 - `pnpm test packages/server/test/procedures packages/server/test/isolation packages/api-contract/test` and `pnpm check:contract` pass
-- component tests: each field in each origin; one field changed: exactly that one in the call; clear; a refused value; `CONFLICT`; no pictures, no store, a picture whose address has run out
+- component tests: each field in each origin; one field changed: exactly that one in the call; clear; a refused value; `CONFLICT`; no pictures, a logo whose picture is hidden, no store, a picture whose address has run out
 - one browser case in the spec file that covers the page (no new file: the time of `test:e2e` is nearly full), data made through the API and removed again, no request to the internet, every Playwright statement awaited; three passes in a row, its seconds in the report; the page's accessibility scan with the new part open
 
 ## For the reviewer
