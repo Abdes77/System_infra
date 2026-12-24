@@ -23,6 +23,14 @@ export const recordKey = (tenantId: string, typeId: string, id: string) =>
 export const recordPrefix = (tenantId: string, typeId: string) =>
   [...typeKey(tenantId, typeId), 'record'] as const;
 
+/**
+ * The history of one record (`records.history`, an infinite query). Under the type's key, so a
+ * save, the change feed or a re-read of the type refreshes it; its sixth member keeps it out of
+ * the device copy, which stores keys of five only (`shapeOf` of `device/persist.ts`).
+ */
+export const historyKey = (tenantId: string, typeId: string, id: string) =>
+  [...typeKey(tenantId, typeId), 'history', id, 'pages'] as const;
+
 export const totalsKey = (tenantId: string, q: TotalsQuery) =>
   [
     ...typeKey(tenantId, q.typeId),

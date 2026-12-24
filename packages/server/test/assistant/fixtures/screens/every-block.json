@@ -584,7 +584,10 @@
             }
           ],
           "pageSize": 10,
-          "userFilter": false
+          "userFilter": false,
+          "createLabel": {
+            "en": "New job"
+          }
         }
       }
     },

@@ -3,7 +3,8 @@
 // TanStack Query, and the record changes of `useAction` (`createRecord`, `updateRecord`,
 // `removeRecord`) with an optimistic cache update; with `people.list` in its client also the
 // people lookup (`usePeople`, `useNames`); with `comments` in its client and the feature
-// `records.comments` also a record's timeline (`timeline.ts`); with `print.*` the printing of
+// `records.comments` also a record's timeline (`timeline.ts`); with `records.history` in its client
+// and that feature the history of a record (`history.ts`); with `print.*` the printing of
 // `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
 // `formulas.ts`. A read that names a view (`viewId`) is expanded by `views.ts` to the view's
 // ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
@@ -22,6 +23,7 @@ import {
   type BlockRuntime,
   BlockRuntimeContext,
   type CsvTransfer,
+  type HistoryState,
   type LabelsState,
   type MoneyRates,
   type MoneyState,
@@ -97,6 +99,7 @@ import {
 } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
+import { historyOptions, historyState } from './history.ts';
 import {
   labelsKey,
   listKey,
@@ -148,10 +151,15 @@ type RecordsClient = ContractRouterClient<TenantContract>['records'];
  * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
  */
 type JobImport = 'importStart' | 'importStatus' | 'importCancel';
+/**
+ * The procedures a client may leave out: the import job, and `history` (feature
+ * `records.history`), without which the runtime offers no history of a record.
+ */
+type OptionalRecords = JobImport | 'history';
 
 /** The part of the tenant API the data layer calls. */
 export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
-  records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
+  records: Omit<RecordsClient, OptionalRecords> & Partial<Pick<RecordsClient, OptionalRecords>>;
   /**
    * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
    * user's stored conversations (feature `ai.history`; offered only when the client has all four)
@@ -862,6 +870,17 @@ function useTimelineImpl(
   );
 }
 
+function useRecordHistoryImpl(typeId: string, id: string | null): HistoryState {
+  const { api, tenantId } = useData();
+  const q = useInfiniteQuery({
+    ...historyOptions(api.records, tenantId, typeId, id ?? ''),
+    enabled: id !== null,
+  });
+  const { data } = q;
+  const entries = useMemo(() => data?.pages.flatMap((p) => p.entries) ?? [], [data]);
+  return historyState(q, entries, id !== null);
+}
+
 // ---------- changes ----------
 
 interface MutationContext {
@@ -1424,6 +1443,9 @@ function MeGate({
         : undefined,
     [hasTimeline, comments, client, tenantId, userId, userName],
   );
+  // A record's history exists for a tenant with `records.history` whose client can call it.
+  const hasRecordHistory =
+    (features?.includes('records.history') ?? false) && api.records.history !== undefined;
   // Plans and computed values exist when the client can call `formulas.plans` and
   // `records.computed`; `formulas.plans` is feature `core`, so the feature `records.formulas` is
   // not asked. The memo hangs on `api` (an oRPC client answers each property read with a new proxy).
@@ -1468,6 +1490,7 @@ function MeGate({
             ...(csv ? { csv } : {}),
             ...(hasPeopleList ? { people: peopleLookup } : {}),
             ...(timeline ? { timeline } : {}),
+            ...(hasRecordHistory ? { useRecordHistory: useRecordHistoryImpl } : {}),
             ...(printer ? { print: printer } : {}),
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
@@ -1517,6 +1540,7 @@ function MeGate({
       asker,
       hasPeopleList,
       timeline,
+      hasRecordHistory,
       printer,
       formulasAccess,
       reporter,
