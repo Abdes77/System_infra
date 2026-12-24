@@ -218,10 +218,38 @@ describe('the proofs a finding names', () => {
     ['its number is part of another', "it('TINB attack 21 (F-01): x', f);\n", 'TINB attack 2'],
     ['only a comment is left', "it('F-01: x', f);\n  // TINB attack 2 was here\n", 'TINB attack 2'],
     ['it is skipped', "it('F-01: x', f);\nit.skip('TINB attack 2: x', f);\n", 'TINB attack 2'],
+    [
+      'its group is skipped',
+      "it('F-01: x', f);\ndescribe.skip('g', () => {\n  it('TINB attack 2: x', () => { f(')'); });\n});\n",
+      'TINB attack 2',
+    ],
+    ['it is x-ed out', "it('F-01: x', f);\nxit('TINB attack 2: x', f);\n", 'TINB attack 2'],
+    [
+      'it is skipped with a table',
+      "it('F-01: x', f);\nit.skip.each([1])('TINB attack 2: x', f);\n",
+      'TINB attack 2',
+    ],
+    [
+      'it is in a comment after code',
+      "it('F-01: x', f); // it('TINB attack 2: x', f);\n",
+      'TINB attack 2',
+    ],
+    [
+      'it is in a block of comment without stars',
+      "it('F-01: x', f);\n/*\nit('TINB attack 2: x', f);\n*/\n",
+      'TINB attack 2',
+    ],
     ['one of two cases is gone', "it('K1 case 7 (F-01): x', f);\n", 'K1 cases 7 and 8'],
     ['a quoted title has changed', "it('F-01: another title', f);\n", 'case "a hidden lead"'],
   ])('fail when a named case is gone: %s', (_what, source, name) => {
     bad(proved(source, `${PROOF} (${name})`), 'is in none of its test files');
+  });
+
+  it('pass when a string before the case looks like a comment, or a skipped case stands before it', () => {
+    const source =
+      "const glob = 'a/*/b';\nconst url = 'http://x'; it.skip('other', f);\n" +
+      "it('TINB attack 2 (F-01): on https://x/*', f);\nconst more = 'c/*/d';\n";
+    expect(both(proved(source, `${PROOF} (TINB attack 2)`))).toEqual([[], []]);
   });
 
   it('fail when the id is left in a comment alone and no case is named', () => {
