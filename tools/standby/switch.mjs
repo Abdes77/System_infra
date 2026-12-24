@@ -72,7 +72,8 @@
 // a stage begins only when the one before has ended for every pair, so nothing opens while a fence is
 // under way. In `open` and `registry` the platform's pair of a run over the registry goes first, alone.
 // Once a pair has failed no other is started; those under way end, and what they did is in the state file
-// (`partial`), so that `--resume` does the rest of the stage. A lost side costs a run its full wait
+// (`partial`), so that `--resume` does the rest of the stage; the fence, the final beat and the swap look at
+// every pair again (`keptOf`). A lost side costs a run its full wait
 // in the fence only, where it decides whether the side can still write: the preflight of a
 // disaster gives it 5 s, and a stage after the fence asks it again for ASK_AGAIN_SECONDS.
 //
@@ -1839,19 +1840,24 @@ function fencedPairs(state) {
   return new Set(state.names.filter((name) => result[name]?.result === 'fenced'));
 }
 
+/** The stages that change a standby: a pair that a stopped run took through one is not taken through it again. */
+const DONE_ONCE = new Set(['detach', 'sequences', 'open']);
+
 /**
- * What a resumed run keeps of the stage `id`, stopped among its pairs: `{ result, ms, startedAt }`. An old
- * primary that was not fenced is asked again, because it may be back. Of `registry` nothing is taken over:
- * whether a pair was swapped is read from the databases, never from the file, and one that was stays as it
- * is (`unchanged`).
+ * What a resumed run keeps of the stage `id`, stopped among its pairs: `{ result, ms, startedAt }`. Only the
+ * results of DONE_ONCE. The others are asked of the databases again, for every pair: since the run stopped
+ * an old primary may be back, or may have been opened by hand so that people could work, and has to be
+ * fenced and to beat again; and whether a pair was swapped is read there, never from the file (one that
+ * was stays as it is, `unchanged`).
  */
 function keptOf(state, id) {
   const { partial } = state;
   if (partial?.id !== id) return { result: {}, ms: 0 };
-  const kept = Object.entries(partial.result).filter(
-    ([, r]) => id !== 'registry' && (id !== 'fence' || r?.result === 'fenced'),
-  );
-  return { ...partial, ms: Number(partial.ms) || 0, result: Object.fromEntries(kept) };
+  return {
+    ...partial,
+    ms: Number(partial.ms) || 0,
+    result: DONE_ONCE.has(id) ? partial.result : {},
+  };
 }
 
 /**

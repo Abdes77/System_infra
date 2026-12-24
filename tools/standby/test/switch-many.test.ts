@@ -651,10 +651,12 @@ describe('one pair fails in the middle', () => {
         expect(r.code, r.text).toBe(0);
         expect(r.state).not.toHaveProperty('partial');
         for (const stage of stages) {
-          // The swap alone is asked of the databases again; it is not done again (`expectAllDone`).
-          const asked = stage === 'registry' && id === stage ? inOrder : [];
+          // What only closes or asks is asked of the databases again; nothing is opened, detached or
+          // swapped again (`expectAllDone`).
+          const again = ['fence', 'final-beat', 'registry'].includes(stage) && id === stage;
+          const asked = again ? inOrder : [];
           expect(watch.names(stage).sort(), stage).toEqual([...world.names, ...asked].sort());
-          for (const name of asked.filter((n) => world.ids.includes(n))) {
+          for (const name of asked.filter((n) => stage === 'registry' && world.ids.includes(n))) {
             expect(stageOf(r, stage)?.result[name], name).toMatchObject({ result: 'unchanged' });
           }
           expect(Object.keys(stageOf(r, stage)?.result ?? {}), stage).toEqual(world.names);
@@ -664,6 +666,30 @@ describe('one pair fails in the middle', () => {
         expectAllDone(world);
       });
     }
+  }
+
+  for (const mode of ['planned', 'disaster'] as const) {
+    it(`${mode}: an old side opened by hand after a stop in the fence is fenced again before anything opens`, async () => {
+      const world = new World(5, false);
+      const cwd = folder();
+      const watch = new Watch();
+      watch.failing.add('fence:c05');
+      const first = await run(world, mode, { cwd, watch });
+      expect(first.code).toBe(1);
+      expect(first.state?.partial?.result.c01).toMatchObject({ result: 'fenced' });
+      expect(world.at(1, 'c01').open).toBe(false);
+      // So that people can work until the cause is mended (docs/RUNBOOK.md, "Giving a switch up").
+      world.at(1, 'c01').open = true;
+      const stillOpen: string[] = [];
+      watch.look = (id) => {
+        if (id !== 'fence') stillOpen.push(...world.names.filter((n) => world.at(1, n).open));
+      };
+      const r = await run(world, mode, { cwd, watch, argv: ['--resume'] });
+      expect(r.code, r.text).toBe(0);
+      expect(stillOpen).toEqual([]);
+      expect(stageOf(r, 'fence')?.result.c01).toMatchObject({ result: 'fenced' });
+      expectAllDone(world);
+    });
   }
 
   it('a planned preflight that fails leaves no state file, and nothing was fenced', async () => {
@@ -712,7 +738,7 @@ describe('one pair fails in the middle', () => {
     const watch = new Watch();
     const r = await run(world, 'disaster', { cwd, watch, argv: ['--resume'] });
     expect(r.code, r.text).toBe(0);
-    expect(watch.names('fence', 'begin')).toEqual(world.names.filter((n) => n !== 'c04'));
+    expect(watch.names('fence', 'begin')).toEqual(world.names);
     expect(stageOf(r, 'fence')?.result.c01).toMatchObject({ result: 'fenced' });
     expect(world.at(1, 'c01').open).toBe(false);
   });

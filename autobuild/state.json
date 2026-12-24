@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:50:22Z",
   "runner": "016VpDmm1KqkSweCScQZq6uH",
   "lean": true,
-  "current": {
-    "id": "TS7CS09d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4023f2671ed1271ea84bac5aa04414c8f87aae6a",
-    "issued": false,
-    "issued_at": "2026-12-23T22:08:27Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS7CS01": {
       "status": "done",
@@ -128,8 +119,12 @@
       "attempts": 0
     },
     "TS7CS09d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:08:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -155,5 +150,6 @@
     "TS7CS14"
   ],
   "watchdog": "trig_01EEfQaaRtaRF6wYHF98x92V",
-  "runner_started_at": "2026-12-22T23:50:24Z"
+  "runner_started_at": "2026-12-22T23:50:24Z",
+  "reason": "parked: waiting for TS6B"
 }
