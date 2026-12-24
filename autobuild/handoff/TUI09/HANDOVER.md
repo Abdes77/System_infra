@@ -1,0 +1,47 @@
+# TUI09: hand-over
+
+Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people). Branch `claude/final-build-tui09`, from main 507155d4. Written again at every closed step. Read first: `autobuild/specs/TUI09/ORDERS.md` (the full orders and every later ruling), then `autobuild/CHAIN.md` "A track session, step by step".
+
+## Where it stands (24 December 2026)
+
+- Closed, reviewed, pushed: S01 form look, S02 detail look, S03 `copyFrom`/`createLabel`, S04 detail delete and tab feature (2588982a0, given to TUI02, TUI05, TUI06), S05 calendar look (654461f2c), S05a calendar on a phone (ab69fe82d).
+- Issued now: S05b, the builder.
+- `node autobuild/ab.mjs status` and `autobuild/plan.json` say the rest; briefs in `autobuild/steps/TUI09S*.md`, reports in `autobuild/reports/`.
+
+## What comes next, in order
+
+1. S05b: money in the form's save (orders 286, 290). In main the input never asks `money.context`, so EVERY new amount typed into an empty money field is stored in USD. When closed: send the chain session the step id and the reviewed commit at once.
+2. S06 to S11 timeline (hook, reading, composer, reply/edit/delete, related records, gallery page), S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
+3. Close: archive to `autobuild/archive/TUI09/`, delete `autobuild/specs/TUI09/`, merge main, checks, pull request "Final build, TUI09: ...", "ready" to the chain session, wait for "at the head, merge main".
+
+## Rulings not built yet
+
+- Order 284: cherry-pick TUI01's reviewed Dialog repair 65177944218422b56aa13be2183b597cff0c46c0 unchanged between two steps, before S16. Never change its four files; at the merge of main keep it once. DONE: taken after S05a.
+- S12: take TUI10's commits 390a0ad54 and e6914b700 for the `print` block; build none.
+- S17: `packages/print/src/walk.ts` still prints a tab whose `feature` is off (our own gap from S04); repair it there.
+- S11, S16: browser tests of this track take at most 60 s together (timeline 15, calendar-phone 5, CRM 40).
+- Orders 132/139: a whole local `test:e2e` may not be possible; look at what main says before S17; else the proof is GitHub's `e2e` plus our own specs, reported as "not run whole locally".
+- At closing, only if TUI01's part A is in main: buttons of form and detail move to MainAction/PageAction.
+- Node ids of this track: pages 003019-003039, menu 00400c-004039, nodes 501900-503999 (prefix 0190f200-0000-7000-8000-000000). Reserved by others: TUI17 pages 003040-49, menu 004040-49, nodes 504000-999; TUI01 page 003050, menu 004050, nodes 505000-99.
+
+## Owed to other tracks
+
+- The reviewed commit of S05b, to the chain session (TUI05 and TUI06 build on `blocks/form/Component.tsx`).
+- Calendar findings of order 274 (a source nobody may read; a phone that scrolls sideways): S05a repaired the phone. The hidden source is confirmed and OPEN, and not ours to build (ruling of 24 Dec: do not touch `packages/config/src/resolve.ts` or `solo-settings.ts`): it is one row, `calendar: { needed: 'sources', tied: [] }`, in TUI10's `packages/config/src/setting-ties.ts` (step TUI10S03, branch `claude/final-build-tui10`, not in main); the same for list `columns`, detail `sections`, form `sections`. To test once it is in main: a member for whom the calendar's only source is hidden gets no block and no box "settings could not be upgraded"; as the page's root, page and menu item go and the home page passes it over; an admin still sees it.
+
+## Not verified
+
+- `test:e2e` and `test:a11y` were never run whole on this branch.
+- On a phone the calendar's month and week open at the first weekday, today can be out of view (S05 review; for S15).
+- At 768 px the calendar page scrolls sideways by 162 to 256 px (S05a review). Likely `packages/ui/src/layout/app-shell.tsx:568` (`min-w-0` only without a sidebar), TUI01's file; told the chain session, not proven.
+
+## Traps
+
+- Red by chance, pass alone: `packages/db/test/isolation-probe.test.ts` (known race); once `theme-public` and `schedule_slot_unavailable`, cause unknown. The full verify takes about 1,900 s; rebuild `erp_test` first (gate note of every brief).
+- Briefs and plan are guarded while a step is issued. To change them: after the REVIEW agent finished: `pause`, `gate`, edit, `replan`, `resume`, `next`.
+- A second attempt of a Sonnet step starts on Opus high, whatever `ab.mjs` prints.
+- Merge of main is owed at closing, or earlier at a step boundary (orders 198, 207, 250, 255, 270 in ORDERS.md). Merge, never rebase. After "ready": no merge and no push until the chain session writes "at the head". The track never merges its own pull request.
+
+## Commands
+
+`pg_ctlcluster 16 main start`; `node autobuild/ab.mjs takeover`; `node autobuild/ab.mjs next`; start the agent it prints; `node autobuild/ab.mjs gate --wait 540` (tool timeout 600 s); repeat.
