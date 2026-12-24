@@ -439,12 +439,12 @@ freeWorkTimes, bookWork;                                                   // pa
 
 | Id | Of | Assumed | Until then |
 | --- | --- | --- | --- |
-| A56-52-1 | TSAL1 | `holdUnit`, `changeHold`, `releaseUnit` in the caller's change, also from a job, with the purposes `online_order` and `auction`, the end as `expiresAt`, and `replaces`; `availabilityOf` | agreed (part 52, 4.1, 5.3) |
+| A56-52-1 | TSAL1 | `holdUnit`, `changeHold`, `releaseUnit` in the caller's change, also from a job, with the purposes `online_order`, `auction` and, for an accepted fixed-price offer of the market, `offer`; the end as `expiresAt`, and `replaces`; `availabilityOf` | agreed (part 52, 4.1, 5.3) |
 | A56-52-2 | TSAL1 | event `unit.hold.changed { unitId, purpose, source, how }` | agreed |
 | A56-52-3 | TSAL2, TSAL17 | `offerForCustomer`, `answerOffer` with version and hash; one link, theirs | agreed (part 52, 5.4) |
 | A56-52-4 | TSAL2, TSAL10 | `openSaleInChange`, `cancelSaleInChange` with an origin, one sale per origin, `holdOf`; the draft invoice comes from a follower | agreed |
-| A56-52-7 | TSAL10 | held money (`security`) whose source is the sale is used on the final bill after it is posted, not on the draft (part 53, 10.2) | asked; until then TSHO5 does it with a job of its own (Q56.526) |
-| A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` | agreed; the company may still tick "checked by hand" |
+| A56-52-7 | TSAL10 | held money (`security`) whose source is the sale is used on the final bill when it is posted | agreed (part 52, 6.5) |
+| A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` (for jobs of the platform only) | agreed; the company may still tick "checked by hand" |
 | A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |
 | A56-49-1 | TBUY1 | `openCase` with `unitsJobChange`-like context, sources `website` and `partner` | TSHO3's first step adds it |
 | A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34) | TSHO15 adds them, reviewed as money |
