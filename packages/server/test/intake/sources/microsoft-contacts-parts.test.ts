@@ -420,6 +420,10 @@ describe('folder walk', () => {
     expect(known.home).toBe('h');
     expect(learnHome(known, [{ parentFolderId: 'other' }]).home).toBe('h');
     expect(learnHome(place(), undefined).home).toBeNull();
+    const same = [{ parentFolderId: 'h' }, { parentFolderId: 7 }, { parentFolderId: 'h' }];
+    expect(learnHome(place(), same).home).toBe('h');
+    // Rows that name more than one folder do not say which is the default one.
+    expect(learnHome(place(), [...same, { parentFolderId: 'k' }]).home).toBeNull();
   });
 
   it('walks without the default folder, and asks a root that names it', () => {
@@ -499,6 +503,7 @@ describe('cursor and mark', () => {
     place({ s: 'sub', n: -1, w: 3, folders: full, up: ['r'] }),
     place({ s: 'rest', n: 1, folders: full, q: ['p1'], me: true, token: 'd', lost: true }),
     place({ s: 'end', q: [], token: 'd', home: 'h' }),
+    place({ s: 'end', token: 'd', home: 'h', ahead: true }),
   ];
 
   it('writes and reads each stage', () => {
@@ -528,6 +533,8 @@ describe('cursor and mark', () => {
     { ...good, s: 'other' },
     { ...good, home: 5 },
     { ...good, home: 'a/b' },
+    { ...good, home: 'Delta' },
+    { ...good, ahead: false },
     { ...good, token: 'a b' },
     { ...good, folders: {} },
     { ...good, folders: [['a']] },
@@ -715,6 +722,7 @@ describe('limits', () => {
       folders: at.folders.map(([id]) => [id, false]),
       q,
       lost: true,
+      ahead: true,
     };
     const { text } = writePlace(largest);
     expect(text.length).toBeGreaterThan(58_000);

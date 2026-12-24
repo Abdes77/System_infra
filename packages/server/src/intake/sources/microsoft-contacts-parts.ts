@@ -242,11 +242,15 @@ const MAX_QUEUE_CHARS = 10_000;
 const MAX_TEXT_CHARS = 60_000;
 const MAX_READ_CHARS = 65_536;
 
-const ID_PATTERN = /^[A-Za-z0-9_=-]{1,500}$/;
+/**
+ * As the connector takes it, but never `delta`, in any case: `/me/contacts/delta` is no person but a
+ * list, and so it is for a folder and a group.
+ */
+const ID_PATTERN = /^(?!delta$)[a-z0-9_=-]{1,500}$/i;
 /** As the connector takes it: `!` to `~` without `"`, `<`, `>`, `\`, `^`, backquote and braces. */
 const TOKEN_PATTERN = /^[!#-;=?-[\]_a-z|~]{1,8192}$/;
 
-/** Whether the connector takes the value as an id, and a place can hold it. */
+/** Whether the value can be asked for as an id, and a place can hold it. */
 export const isId = (value: unknown): value is string =>
   typeof value === 'string' && ID_PATTERN.test(value);
 
@@ -282,6 +286,8 @@ const contactsPlace = z
       .refine((q) => JSON.stringify(q).length <= MAX_QUEUE_CHARS)
       .optional(),
     lost: z.literal(true).optional(),
+    /** A lookup handed on a person of a folder that is still to be read and that no mark holds. */
+    ahead: z.literal(true).optional(),
   })
   .refine(({ s, n, home, folders, up, w }) => {
     if (w !== undefined && (s !== 'sub' || up === undefined || w > folders.length)) return false;
@@ -370,13 +376,15 @@ export function addFolders(place: Place, rows: unknown): { place: Place; cut: nu
   };
 }
 
-/** While the default folder is unknown: the folder the first usable row of it names. */
+/**
+ * While the default folder is unknown: the folder the usable rows of it name. Rows that name more
+ * than one tell nothing: the wrong one would be passed over as read, and its people lost unsaid.
+ */
 export function learnHome(place: Place, rows: unknown): Place {
   if (place.home !== null) return place;
-  const home = itemsOf(rows)
-    .map((row) => member(row, 'parentFolderId'))
-    .find(isId);
-  return home === undefined ? place : { ...place, home };
+  const named = itemsOf(rows).map((row) => member(row, 'parentFolderId'));
+  const [home, ...others] = new Set(named.filter(isId));
+  return home === undefined || others.length > 0 ? place : { ...place, home };
 }
 
 /** Whether the folder is still to be read: known to Microsoft, and not the default one. */

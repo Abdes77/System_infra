@@ -467,6 +467,8 @@ export interface MicrosoftWorld extends FakeWorld {
   binPerson(id: string): void;
   removeFolder(id: string, options?: { listed?: boolean }): void;
   renameFolder(id: string, name: string): void;
+  /** Put below another folder, with all that is in it; its id, name and people stay. */
+  moveFolder(id: string, parent: string): void;
   emptyDefault(): void;
   /** `n` new folders under `under` (the top), or with `chain` one below the other; their ids. */
   addFolders(n: number, under?: string, options?: { chain?: boolean }): string[];
@@ -885,6 +887,10 @@ export function microsoftWorld(options: MicrosoftWorldOptions = {}): MicrosoftWo
     renameFolder(id, name) {
       const f = folders.find((folder) => folder.id === id);
       if (f !== undefined) f.name = name;
+    },
+    moveFolder(id, parent) {
+      const f = folders.find((folder) => folder.id === id);
+      if (f !== undefined) f.parent = parent;
     },
     emptyDefault() {
       for (const [id, p] of [...people]) if (p.folder === HOME_ID) drop(id);

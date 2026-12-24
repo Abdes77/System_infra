@@ -45,6 +45,7 @@ import {
 } from './define.ts';
 import {
   addFolders,
+  folderName,
   GROUP_FIELDS,
   type GroupPlace,
   groupCells,
@@ -280,9 +281,11 @@ function withToken(place: Place, n: number, token: string | null | false): Place
 
 /**
  * Microsoft no longer knows folder `n`: the read goes on without the rows of this page. Not for a
- * folder of the mark, whose people would be lost without a word.
+ * folder of the mark, whose people would be lost without a word, nor when people of it may have been
+ * handed on, by an earlier page or a lookup: no token of it is kept, so nobody would say they went.
  */
 function folderGone(q: ReadQuery, since: Since, place: Place, n: number): Result<SourcePage> {
+  if (place.p !== undefined || place.ahead === true) return failed('cursor_expired');
   if (inMark(since, place.folders[n - 1]?.[0] ?? '')) return failed('cursor_expired');
   const to = next(withToken(place, n, false), since !== null, false);
   return contactsPage(q, since, place, to, [], [notice('folder_gone')]);
@@ -368,15 +371,18 @@ interface PeopleMade {
 
 /** The rows of one folder, `name` as Microsoft gives it; an id twice keeps the last. */
 function peopleMade(rows: readonly JsonObject[], name: unknown): Result<PeopleMade> {
+  // Once for all rows: a name may be as long as an answer.
+  const folder = folderName(name);
   const byId = new Map<string, JsonObject>();
   for (const row of rows) {
     const id = own(row, 'id');
-    if (typeof id !== 'string') return failed('bad_answer');
+    // Nobody can be asked for by the name of a list, so a removal could never be looked up.
+    if (typeof id !== 'string' || id.toLowerCase() === 'delta') return failed('bad_answer');
     byId.set(id, row);
   }
   const internal = [...byId.values()].filter(hasInternalAddress).length;
   return good({
-    rows: [...byId].map(([id, row]) => made(row, id, personCells(row, name))),
+    rows: [...byId].map(([id, row]) => made(row, id, personCells(row, folder))),
     notices:
       internal === 0
         ? []
@@ -530,6 +536,8 @@ async function lookedUp(
   if (home !== null && parent === home) return good({ row: person, folder: null });
   const listed = folders.find(([known]) => known === parent);
   if (listed !== undefined) return good({ row: person, folder: listed[0] });
+  // Whoever answers without a folder is there, and nobody knows where: that is no deletion.
+  if (home !== null && !isId(parent)) return failed('bad_answer');
   // Any other folder is outside the address book: one in Deleted Items may still answer. While the
   // default folder is unknown it may be that one.
   return good(home === null ? { row: person, folder: null } : null);
@@ -582,7 +590,9 @@ async function lookUp(
   const people = peopleMade(rows, name);
   if (!people.ok) return people;
   const { q: _q, ...without } = place;
-  const to: Place = left.length > 0 ? { ...without, q: left } : without;
+  const to: Place = { ...without, ...(left.length > 0 && { q: left }) };
+  const token = place.folders.find(([id]) => id === one?.folder)?.[1];
+  if (rows.length > 0 && token === null && !inMark(since, one?.folder ?? '')) to.ahead = true;
   notices.push(...people.value.notices);
   return contactsPage(q, since, place, to, people.value.rows, notices, deleted);
 }

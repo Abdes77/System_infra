@@ -640,6 +640,10 @@ describe('world', () => {
     ).toBe('Söder');
     world.removeFolder(KUNDER_ID);
     expect(ids(topFolders(world))).toEqual([HOME_ID, LEVERANTORER_ID]);
+    world.moveFolder(PRIVAT_ID, LEVERANTORER_ID);
+    expect(ids(childFolders(world, HOME_ID))).toEqual([]);
+    expect(ids(childFolders(world, LEVERANTORER_ID))).toEqual([PRIVAT_ID]);
+    expect(round(world, PRIVAT_ID).rows).toHaveLength(18);
     for (const id of [KUNDER_ID, NORR_ID, ALDRE_ID]) {
       expect(ask(world, folder(id), '$select=id,displayName,parentFolderId').status).toBe(404);
       expect(childFolders(world, id).status).toBe(404);
