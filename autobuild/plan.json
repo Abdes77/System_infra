@@ -3762,45 +3762,30 @@
    "skip_verify": true
   },
   {
-   "id": "TUI05S11",
-   "title": "Browser and accessibility suites of formulas: builder, list and board",
-   "milestone": "M1",
-   "kind": "integrate",
-   "model": "opus",
-   "effort": "high",
-   "why": "A failure here can lead into blocks, runtime, records or builder, so opus at high.",
+   "id": "TUI05S14",
+   "title": "Editing an old block stores its new version, in both editors",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "One pure function and two callers in one package; an opus review tests both editors, because a miss shows an unfiltered list to old clients.",
    "depends_on": [
-    "TUI05S00",
-    "TUI05S07b",
-    "TUI05S09",
-    "TUI05S10"
+    "TUI05S12"
    ],
    "covers": [
-    "QU05.35",
-    "QU05.37",
-    "QU05.38",
-    "QU05.39"
+    "QU05.49"
    ],
    "checks": [
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/background/records-formula-flow.test.ts",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/builder/test/page-editor packages/builder/test/puck",
      "timeout_s": 900
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/a11y/formulas.spec.ts e2e/a11y/role-apps.spec.ts e2e/builder-schema.spec.ts e2e/blocks-board.spec.ts",
-     "timeout_s": 1800
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/extras/puck.spec.ts e2e/builder-page.spec.ts",
+     "timeout_s": 1200
     },
-    "node autobuild/steps/tui05-checks.mjs titles e2e/a11y/formulas.spec.ts 35 37 38",
-    "node autobuild/steps/tui05-checks.mjs titles packages/server/test/background/records-formula-flow.test.ts 37",
-    "node autobuild/steps/tui05-checks.mjs lines TUI05S11 'Editors load when opened:' 'Scanned once:' 'K6:' 'Server test:'",
-    "node autobuild/steps/tui05-checks.mjs budget TUI05S11",
-    "node autobuild/steps/tui05-checks.mjs shell",
-    "node autobuild/steps/tui05-checks.mjs pictures TUI05S11",
-    "! ls e2e | grep -q pictures",
-    {
-     "cmd": "pnpm bundle:report",
-     "timeout_s": 600
-    },
+    "node autobuild/steps/tui05-checks.mjs titles packages/builder/test/page-editor/raise.test.tsx 49",
+    "node autobuild/steps/tui05-checks.mjs titles packages/builder/test/puck/raise.test.ts 49",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
@@ -3814,7 +3799,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node autobuild/steps/tui05-checks.mjs verified TUI05S11",
+     "cmd": "node autobuild/steps/tui05-checks.mjs verified TUI05S14",
      "timeout_s": 1500
     }
    ],
@@ -3845,6 +3830,7 @@
     "autobuild/steps",
     "autobuild/UI_DEFERRED.md",
     "autobuild/FABLE_OWED.md",
+    "autobuild/kpi.json",
     "tools/checks",
     "tools/kpi",
     "tools/verify.mjs",
@@ -3870,6 +3856,7 @@
     "e2e/a11y/scan.ts",
     "e2e/helpers.ts",
     "e2e/plan.ts",
+    "e2e/db.ts",
     "e2e/ui.ts",
     "e2e/admin/helpers.ts",
     "e2e/fixtures",
@@ -3883,6 +3870,22 @@
     "packages/api-contract-admin/src",
     "packages/api-contract/src",
     "packages/blocks-staff/src",
+    "packages/blocks/src",
+    "packages/builder/src/Builder.tsx",
+    "packages/builder/src/access.ts",
+    "packages/builder/src/context.tsx",
+    "packages/builder/src/forms",
+    "packages/builder/src/index.tsx",
+    "packages/builder/src/nav-editor",
+    "packages/builder/src/preview",
+    "packages/builder/src/roles-editor",
+    "packages/builder/src/schema-editor",
+    "packages/builder/src/sections.ts",
+    "packages/builder/src/source.ts",
+    "packages/builder/src/store.ts",
+    "packages/builder/src/theme-editor",
+    "packages/builder/src/versions",
+    "packages/builder/src/workflow-editor",
     "packages/config/src",
     "packages/country-packs/src",
     "packages/db/src",
@@ -3899,18 +3902,9 @@
     "packages/permissions/src",
     "packages/print/src",
     "packages/purchasing/src",
-    "packages/records/src/contract.ts",
-    "packages/records/src/entities.ts",
-    "packages/records/src/expr",
-    "packages/records/src/index-fill.ts",
-    "packages/records/src/index.ts",
-    "packages/records/src/model",
-    "packages/records/src/rollup",
-    "packages/records/src/sql",
-    "packages/records/src/store",
-    "packages/records/src/system.ts",
-    "packages/records/src/testing.ts",
+    "packages/records/src",
     "packages/regions/src",
+    "packages/runtime/src",
     "packages/scheduling/src",
     "packages/script-sandbox/src",
     "packages/script-sdk/src",
@@ -3919,14 +3913,7 @@
     "packages/settings-registry/src",
     "packages/stock/src",
     "packages/tax/src",
-    "packages/ui/src/components",
-    "packages/ui/src/fonts",
-    "packages/ui/src/hooks",
-    "packages/ui/src/index.ts",
-    "packages/ui/src/layout",
-    "packages/ui/src/lib",
-    "packages/ui/src/styles.css",
-    "packages/ui/src/theme",
+    "packages/ui/src",
     "packages/workflow/src",
     "e2e/a11y/admin.spec.ts",
     "e2e/a11y/calendar.spec.ts",
@@ -3998,15 +3985,7 @@
     "e2e/signup.spec.ts",
     "e2e/skeleton.spec.ts",
     "e2e/smoke.spec.ts",
-    "e2e/support.spec.ts",
-    "packages/blocks/src/blocks/form/settings.ts",
-    "packages/blocks/src/blocks/form/model.ts",
-    "packages/blocks/src/blocks/form/definition.ts",
-    "packages/blocks/src/blocks/detail/settings.ts",
-    "packages/blocks/src/blocks/detail/definition.ts",
-    "packages/blocks/src/blocks/tabs",
-    "packages/blocks/src/blocks/form/Component.tsx",
-    "packages/blocks/src/blocks/detail/Component.tsx"
+    "e2e/support.spec.ts"
    ],
    "review": {
     "model": "opus",
@@ -4317,30 +4296,45 @@
    "skip_verify": true
   },
   {
-   "id": "TUI05S14",
-   "title": "Editing an old block stores its new version, in both editors",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "sonnet",
-   "effort": "medium",
-   "why": "One pure function and two callers in one package; an opus review tests both editors, because a miss shows an unfiltered list to old clients.",
+   "id": "TUI05S11",
+   "title": "Browser and accessibility suites of formulas: builder, list and board",
+   "milestone": "M1",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "A failure here can lead into blocks, runtime, records or builder, so opus at high.",
    "depends_on": [
-    "TUI05S12"
+    "TUI05S00",
+    "TUI05S07b",
+    "TUI05S09",
+    "TUI05S10"
    ],
    "covers": [
-    "QU05.49"
+    "QU05.35",
+    "QU05.37",
+    "QU05.38",
+    "QU05.39"
    ],
    "checks": [
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/builder/test/page-editor packages/builder/test/puck",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/background/records-formula-flow.test.ts",
      "timeout_s": 900
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/extras/puck.spec.ts e2e/builder-page.spec.ts",
-     "timeout_s": 1200
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/a11y/formulas.spec.ts e2e/a11y/role-apps.spec.ts e2e/builder-schema.spec.ts e2e/blocks-board.spec.ts",
+     "timeout_s": 1800
     },
-    "node autobuild/steps/tui05-checks.mjs titles packages/builder/test/page-editor/raise.test.tsx 49",
-    "node autobuild/steps/tui05-checks.mjs titles packages/builder/test/puck/raise.test.ts 49",
+    "node autobuild/steps/tui05-checks.mjs titles e2e/a11y/formulas.spec.ts 35 37 38",
+    "node autobuild/steps/tui05-checks.mjs titles packages/server/test/background/records-formula-flow.test.ts 37",
+    "node autobuild/steps/tui05-checks.mjs lines TUI05S11 'Editors load when opened:' 'Scanned once:' 'K6:' 'Server test:'",
+    "node autobuild/steps/tui05-checks.mjs budget TUI05S11",
+    "node autobuild/steps/tui05-checks.mjs shell",
+    "node autobuild/steps/tui05-checks.mjs pictures TUI05S11",
+    "! ls e2e | grep -q pictures",
+    {
+     "cmd": "pnpm bundle:report",
+     "timeout_s": 600
+    },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
@@ -4354,7 +4348,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node autobuild/steps/tui05-checks.mjs verified TUI05S14",
+     "cmd": "node autobuild/steps/tui05-checks.mjs verified TUI05S11",
      "timeout_s": 1500
     }
    ],
@@ -4385,7 +4379,6 @@
     "autobuild/steps",
     "autobuild/UI_DEFERRED.md",
     "autobuild/FABLE_OWED.md",
-    "autobuild/kpi.json",
     "tools/checks",
     "tools/kpi",
     "tools/verify.mjs",
@@ -4411,7 +4404,6 @@
     "e2e/a11y/scan.ts",
     "e2e/helpers.ts",
     "e2e/plan.ts",
-    "e2e/db.ts",
     "e2e/ui.ts",
     "e2e/admin/helpers.ts",
     "e2e/fixtures",
@@ -4425,22 +4417,6 @@
     "packages/api-contract-admin/src",
     "packages/api-contract/src",
     "packages/blocks-staff/src",
-    "packages/blocks/src",
-    "packages/builder/src/Builder.tsx",
-    "packages/builder/src/access.ts",
-    "packages/builder/src/context.tsx",
-    "packages/builder/src/forms",
-    "packages/builder/src/index.tsx",
-    "packages/builder/src/nav-editor",
-    "packages/builder/src/preview",
-    "packages/builder/src/roles-editor",
-    "packages/builder/src/schema-editor",
-    "packages/builder/src/sections.ts",
-    "packages/builder/src/source.ts",
-    "packages/builder/src/store.ts",
-    "packages/builder/src/theme-editor",
-    "packages/builder/src/versions",
-    "packages/builder/src/workflow-editor",
     "packages/config/src",
     "packages/country-packs/src",
     "packages/db/src",
@@ -4457,9 +4433,18 @@
     "packages/permissions/src",
     "packages/print/src",
     "packages/purchasing/src",
-    "packages/records/src",
+    "packages/records/src/contract.ts",
+    "packages/records/src/entities.ts",
+    "packages/records/src/expr",
+    "packages/records/src/index-fill.ts",
+    "packages/records/src/index.ts",
+    "packages/records/src/model",
+    "packages/records/src/rollup",
+    "packages/records/src/sql",
+    "packages/records/src/store",
+    "packages/records/src/system.ts",
+    "packages/records/src/testing.ts",
     "packages/regions/src",
-    "packages/runtime/src",
     "packages/scheduling/src",
     "packages/script-sandbox/src",
     "packages/script-sdk/src",
@@ -4468,7 +4453,14 @@
     "packages/settings-registry/src",
     "packages/stock/src",
     "packages/tax/src",
-    "packages/ui/src",
+    "packages/ui/src/components",
+    "packages/ui/src/fonts",
+    "packages/ui/src/hooks",
+    "packages/ui/src/index.ts",
+    "packages/ui/src/layout",
+    "packages/ui/src/lib",
+    "packages/ui/src/styles.css",
+    "packages/ui/src/theme",
     "packages/workflow/src",
     "e2e/a11y/admin.spec.ts",
     "e2e/a11y/calendar.spec.ts",
@@ -4540,7 +4532,15 @@
     "e2e/signup.spec.ts",
     "e2e/skeleton.spec.ts",
     "e2e/smoke.spec.ts",
-    "e2e/support.spec.ts"
+    "e2e/support.spec.ts",
+    "packages/blocks/src/blocks/form/settings.ts",
+    "packages/blocks/src/blocks/form/model.ts",
+    "packages/blocks/src/blocks/form/definition.ts",
+    "packages/blocks/src/blocks/detail/settings.ts",
+    "packages/blocks/src/blocks/detail/definition.ts",
+    "packages/blocks/src/blocks/tabs",
+    "packages/blocks/src/blocks/form/Component.tsx",
+    "packages/blocks/src/blocks/detail/Component.tsx"
    ],
    "review": {
     "model": "opus",
