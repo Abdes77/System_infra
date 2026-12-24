@@ -5,7 +5,7 @@ Branch `claude/final-build-tui01`. The state is `autobuild/state.json`, the plan
 
 ## Where it stands
 - 4 of 9 steps of part A are done, reviewed and pushed: S01 server answer `me.shell`, S02 locks and `shell.module`, S03 frame, S04 client.
-- Nothing is unreviewed and no agent is issued. The next step is S05 (main button and Ask; opus, high), not begun. `ab.mjs` is paused.
+- All four steps are reviewed; the merge of main is NOT (see "Second stop" below). No agent is issued. The next step is S05 (main button and Ask; opus, high), not begun. `ab.mjs` is paused.
 - S04: `pnpm verify` exit 0 (72,585 passed), shell 335.28 kB. In its review gate `apps/admin/test/page-data.test.tsx` failed 8 tests in the first run and
   passed in the second (another agent was using the machine at the time; the step does not touch that test).
 - The right-to-left dialog repair as one commit for other tracks (orders 246, 252, 256): `65177944218422b56aa13be2183b597cff0c46c0`, independently reviewed,
