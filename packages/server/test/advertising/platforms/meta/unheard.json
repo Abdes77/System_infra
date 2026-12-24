@@ -1,0 +1,4 @@
+{
+  "getObject": ["parentId"],
+  "findByMarker": ["marker"]
+}
