@@ -1,0 +1,15 @@
+{
+ "step": "TADMS13b",
+ "at": "2026-12-24T08:13:07.438Z",
+ "exit": 0,
+ "seconds": 1612,
+ "files": 1575,
+ "tests": 60172,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "cdce2705722d988e750e427abc50739ff661aaaee2587965339d6736348e6c9d",
+ "code": {
+  "packages/server/src/advertising/managed/choose-rules.ts": "3fccbf692dfe75748bc7b97f793d41e383a973b28f257be4f1600addde5405fc",
+  "packages/server/test/advertising/managed/choose-rules.test.ts": "62547dfe51fed6e0f3c00b63cf701ac90880f778179e403cda004df1eaca071c"
+ }
+}
