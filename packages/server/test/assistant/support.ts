@@ -1,5 +1,7 @@
 // Helpers of the assistant's tests: a real `TenantContext` of a signed-in member, taken from a
-// request, and the answer of the request path in the form of `runAction`.
+// request, the answer of the request path in the form of `runAction`, and handlers that only tell
+// that they were reached.
+import { contract, procedurePaths } from '@erp/api-contract';
 import type { RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import type { ActionResult } from '../../src/assistant/index.ts';
@@ -43,6 +45,38 @@ export async function contextOf(
   );
   if (!seen) throw new Error(`contextOf: the request answered ${res.status}`);
   return seen;
+}
+
+/** What every handler of `stubRouter` answers. */
+export const REACHED = 'CONFLICT';
+
+/**
+ * A handler for every procedure of the contract that calls `act` and answers `REACHED`: the input
+ * was checked by then, and nothing is read or written.
+ */
+export function stubRouter(
+  act: (path: string, context: RequestContext) => void = () => {},
+): AnyRouter {
+  type Node = { [key: string]: Node } & {
+    handler(run: (o: { context: RequestContext }) => never): unknown;
+  };
+  const router: Record<string, unknown> = {};
+  for (const path of procedurePaths(contract)) {
+    const groups = path.split('.');
+    const name = groups.pop() as string;
+    let of = impl as unknown as Node;
+    let into = router;
+    for (const group of groups) {
+      of = of[group] as Node;
+      into[group] ??= {};
+      into = into[group] as Record<string, unknown>;
+    }
+    into[name] = (of[name] as Node).handler(({ context }) => {
+      act(path, context);
+      throw new ORPCError(REACHED);
+    });
+  }
+  return router as unknown as AnyRouter;
 }
 
 /** The same call over HTTP, as `runAction` would say it (without the grounds). */

@@ -1,4 +1,4 @@
-// `pnpm kpi:assistant [--gate] [--only KTAS8F,KAS2]`: the readings of the assistant (docs/design/part-46.md).
+// `pnpm kpi:assistant [--gate] [--only KTAS8F,KAS1]`: the readings of the assistant (docs/design/part-46.md).
 // Each KPI is one row of `KPIS`: its test file, the line `<line> {json}` that file prints, its
 // target and how the line is judged. The test files of the asked KPIs run once, one after the
 // other in one run of Vitest with `KAS_FULL=1` (a test may then measure in full), so nothing else
@@ -17,6 +17,7 @@ const finite = (...numbers) => numbers.every((n) => typeof n === 'number' && Num
 export const KTAS8F_MAX_MS = 5;
 export const KTAS8F_MIN_QUERIES = 50;
 export const KAS2_MIN_CASES = 10_000;
+export const KAS1_CELLS = 16;
 
 /** `read` gives `{ value, pass, detail }` of the line's JSON, or null when it is not complete. */
 export const KPIS = {
@@ -46,6 +47,24 @@ export const KPIS = {
         value: r.wrong,
         pass: r.wrong === 0,
         detail: `${r.wrong} of ${r.cases} generated decisions differ`,
+      };
+    },
+  },
+  KAS1: {
+    file: 'packages/server/test/assistant/parity.test.ts',
+    line: 'KAS1_RESULT',
+    target: '100 % of all procedures give the same answer through both doors',
+    read(r) {
+      const { procedures, cells, compared, same } = r ?? {};
+      if (![procedures, cells, compared, same].every(Number.isInteger)) return null;
+      // Every procedure at least once in every cell; the short run of the suite is no reading.
+      if (procedures < 1 || cells !== KAS1_CELLS || compared < procedures * cells) return null;
+      if (same < 0 || same > compared) return null;
+      return {
+        // Rounded down, so that one difference never reads as 100.
+        value: Math.floor((same / compared) * 10_000) / 100,
+        pass: same === compared,
+        detail: `${same} of ${compared} answers the same: ${procedures} procedures in ${cells} cells`,
       };
     },
   },

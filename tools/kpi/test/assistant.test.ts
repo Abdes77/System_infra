@@ -44,6 +44,9 @@ describe('the table', () => {
     }
     expect(KPIS.KTAS8F.target).toBe('findActions at most 5 ms at p95 over all procedures');
     expect(KPIS.KAS2.target).toBe('0 of at least 10,000 generated decisions differ');
+    expect(KPIS.KAS1.target).toBe(
+      '100 % of all procedures give the same answer through both doors',
+    );
   });
 });
 
@@ -143,12 +146,49 @@ describe('KAS2', () => {
   it('is measured with the others in one run without --only', () => {
     const result = {
       status: 0,
-      stdout: printed(1).stdout + decided({ cases: 12_000, wrong: 0 }).stdout,
+      stdout: printed(1).stdout + decided({ cases: 12_000, wrong: 0 }).stdout + compared({}).stdout,
     };
     const { code, files } = command(['--gate'], result, KPIS);
-    expect(files).toEqual([[KPIS.KTAS8F.file, KPIS.KAS2.file]]);
+    expect(files).toEqual([[KPIS.KTAS8F.file, KPIS.KAS2.file, KPIS.KAS1.file]]);
     expect(code).toBe(0);
-    expect(readKpi(root)).toMatchObject({ KTAS8F: { pass: true }, KAS2: { pass: true } });
+    expect(readKpi(root)).toMatchObject({
+      KTAS8F: { pass: true },
+      KAS2: { pass: true },
+      KAS1: { pass: true },
+    });
+  });
+});
+
+/** The line of KAS1, by default of a full run without a difference. */
+const compared = (more: Record<string, unknown>) => ({
+  status: 0,
+  stdout: `KAS1_RESULT ${JSON.stringify({ procedures: 200, cells: 16, compared: 6000, same: 6000, ...more })}\n`,
+});
+
+describe('KAS1', () => {
+  const only = ['--gate', '--only', 'KAS1'];
+
+  it('passes with every answer the same; one difference is a miss and never reads as 100', () => {
+    expect(command(only, compared({}), KPIS)).toEqual({ code: 0, files: [[KPIS.KAS1.file]] });
+    expect(readKpi(root).KAS1).toEqual({
+      value: 100,
+      target: KPIS.KAS1.target,
+      pass: true,
+      detail: '6000 of 6000 answers the same: 200 procedures in 16 cells',
+    });
+    expect(command(only, compared({ compared: 60_000, same: 59_999 }), KPIS).code).toBe(1);
+    expect(readKpi(root).KAS1).toMatchObject({ value: 99.99, pass: false });
+  });
+
+  it.each([
+    ['the four cells of the normal suite', { cells: 4 }],
+    ['no count of cells', { cells: undefined }],
+    ['no procedure', { procedures: 0 }],
+    ['fewer answers than procedures in all cells', { compared: 3199, same: 3199 }],
+    ['more the same than compared', { same: 6001 }],
+    ['a text for a number', { same: '6000' }],
+  ])('%s is no reading', (_name, more) => {
+    expect(readingOf(KPIS.KAS1, compared(more))).toMatchObject({ value: null, pass: false });
   });
 });
 

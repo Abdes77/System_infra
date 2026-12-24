@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2526 cases, 0 failed; tenant tables covered 97 of 97; tenant procedures covered 227 of 227; tenant jobs covered 49 of 49"
+    "detail": "2531 cases, 0 failed; tenant tables covered 97 of 97; tenant procedures covered 227 of 227; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
@@ -195,15 +195,21 @@
     "detail": "12 of 12 builder cases pass; at least 12 required"
   },
   "KTAS8F": {
-    "value": 1.737,
+    "value": 1.066,
     "target": "findActions at most 5 ms at p95 over all procedures",
     "pass": true,
-    "detail": "findActions p95 1.737 ms over 50 queries"
+    "detail": "findActions p95 1.066 ms over 50 queries"
   },
   "KAS2": {
     "value": 0,
     "target": "0 of at least 10,000 generated decisions differ",
     "pass": true,
     "detail": "0 of 12000 generated decisions differ"
+  },
+  "KAS1": {
+    "value": 100,
+    "target": "100 % of all procedures give the same answer through both doors",
+    "pass": true,
+    "detail": "6416 of 6416 answers the same: 225 procedures in 16 cells"
   }
 }
