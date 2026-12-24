@@ -141,5 +141,9 @@
   "SELECT, INSERT, UPDATE on tenant.legal_entities",
   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
   "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
+  "SELECT, INSERT, UPDATE on tenant.country_pack_entities",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.tax_entity_settings",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.tax_registrations",
+  "SELECT, INSERT on tenant.tax_vat_checks",
   "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings"
 ]

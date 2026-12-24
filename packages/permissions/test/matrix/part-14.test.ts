@@ -8,7 +8,10 @@
 // it is new), and their own cases below. Case 2 (T14ES10, its own describe at the end, with a
 // workspace of its own): `records.totals` with `convert` over a money field hidden for a role, a
 // row rule and the currencies `conversion.rates` names; the `not_available` row of case 1 is in
-// case 1's describe. Two workspaces on the CRM template: `granted`, with every
+// case 1's describe. The rows of `money.packs.*` (design P11, step T14KS04) are in the same tables:
+// `apply` is an admin row, `list`, `status` and `defaults` are member rows; `granted`'s entity is
+// in `SE`, so that the admin's `apply` is answered by the shipped pack; their own cases ("K2
+// packs") are in the last describe, with a workspace where `money.packs` alone is on. Two workspaces on the CRM template: `granted`, with every
 // key of `PART_14_KEYS` on through an override, and `bare`, with none of them (they are in no
 // plan). Each has a default legal entity. The server's test helpers are imported by relative path.
 import type { ConfigObject } from '@erp/config';
@@ -16,6 +19,7 @@ import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { ensureDefaultEntity } from '@erp/records/entities';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { createEntity, updateEntity } from '../../../server/src/money/entities.ts';
 import { testApp } from '../../../server/src/testing.ts';
 import {
   AMOUNT,
@@ -31,7 +35,7 @@ import {
 } from '../../../server/test/procedures/support.ts';
 
 /** The feature keys of part 14 (all start off). */
-const PART_14_KEYS = ['money.entities', 'money.currencies'] as const;
+const PART_14_KEYS = ['money.entities', 'money.currencies', 'money.packs'] as const;
 
 /** A workspace of this file and the ids a valid call needs. */
 interface K2Workspace extends Workspace {
@@ -93,6 +97,11 @@ const ADMIN_ROWS: Row[] = [
     // The rate is set again before each call (`inputOf`), so the admin's control call finds it.
     input: () => ({ base: 'EUR', quote: 'NOK', day: '2026-01-05' }),
   },
+  {
+    path: 'money.packs.apply',
+    feature: 'money.packs',
+    input: (ws) => ({ legalEntityId: ws.entityId }),
+  },
 ];
 
 /** The procedures every member may call (design 4.3, "member"). */
@@ -100,6 +109,9 @@ const MEMBER_ROWS: Row[] = [
   { path: 'money.context', feature: 'core' },
   { path: 'money.currencies.list', feature: 'money.currencies' },
   { path: 'money.rates.table', feature: 'money.currencies' },
+  { path: 'money.packs.list', feature: 'money.packs' },
+  { path: 'money.packs.status', feature: 'money.packs' },
+  { path: 'money.packs.defaults', feature: 'money.packs', input: () => ({ country: 'SE' }) },
 ];
 
 const app = testApp();
@@ -107,11 +119,14 @@ let granted: K2Workspace;
 let bare: K2Workspace;
 const seedActor = { userId: null, staffId: null, requestId: 'k2-part-14-seed' };
 
-/** Turns every key of `PART_14_KEYS` on for a tenant, before its first call. */
-async function grantAll(tenantId: string): Promise<void> {
-  const on = JSON.stringify(Object.fromEntries(PART_14_KEYS.map((k) => [k, true])));
+/** Turns the keys on for a tenant, before its first call (without `keys`: all of part 14's). */
+async function grantAll(
+  tenantId: string,
+  keys: readonly (typeof PART_14_KEYS)[number][] = PART_14_KEYS,
+): Promise<void> {
+  const on = JSON.stringify(Object.fromEntries(keys.map((k) => [k, true])));
   await withConn('migrator', 'platform', async (c) => {
-    for (const key of PART_14_KEYS) {
+    for (const key of keys) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,
       ]);
@@ -133,8 +148,22 @@ async function workspace(on: boolean, extra: ConfigObject[] = []): Promise<K2Wor
   return { ...ws, entityId: entity.id };
 }
 
+/** What the entity functions need of a caller, for set-up past the API. */
+const entityContext = (ws: Workspace) => ({
+  db: ws.db,
+  actor: seedActor,
+  tenant: { id: ws.tenantId, name: 'K2 company' },
+  limits: { 'money.entities': 50 },
+});
+
 beforeAll(async () => {
   [granted, bare] = await Promise.all([workspace(true), workspace(false)]);
+  // The shipped registry has a pack for `SE`: without it the admin's `apply` is refused.
+  await updateEntity(entityContext(granted), {
+    id: granted.entityId,
+    expectedVersion: await versionOf(granted),
+    patch: { country: 'SE' },
+  });
 }, 180_000);
 
 /** The input of a row for a workspace, with the entity's current version where one is asked. */
@@ -466,5 +495,131 @@ describe('part 14 K2 case 2: converted totals under hidden fields and row rules'
         }
       }
     }
+  });
+});
+
+/** A role of the `K2 packs` cases: the grant `customize` and nothing else. */
+const CUSTOMIZE_ONLY_ROLE = '0190f300-0000-7000-8000-000000014004';
+const customizeOnly: ConfigObject = {
+  id: CUSTOMIZE_ONLY_ROLE,
+  kind: 'role',
+  key: 'x_k2_customize_only',
+  rev: 1,
+  body: { name: { en: 'Customize only' }, grants: { customize: true }, rules: {} },
+} as ConfigObject;
+
+describe('part 14 K2 packs: who may reach the country packs of a workspace', () => {
+  /** `money.packs` on, every other key of part 14 off. */
+  let ws: K2Workspace;
+
+  beforeAll(async () => {
+    ws = await workspace(false, [customizeOnly]);
+    await grantAll(ws.tenantId, ['money.packs']);
+  }, 180_000);
+
+  /** A new entity of `SE` in `ws` with no pack applied; answers its id. */
+  const swedish = async () =>
+    (
+      await createEntity(entityContext(ws), {
+        code: freshCode(),
+        name: 'K2 packs',
+        baseCurrency: 'SEK',
+        country: 'SE',
+      })
+    ).id;
+
+  /** Everything an apply writes in `ws`, read as the migrator in its tenant. */
+  const written = () =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const [row] = await c.query(
+        `select (select coalesce(json_agg(p order by legal_entity_id), '[]')
+                   from tenant.country_pack_entities p) as rows,
+                (select count(*) from tenant.audit_log)::int as audit,
+                (select count(*) from tenant.outbox)::int as events`,
+      );
+      await c.query('commit');
+      return row as { rows: Record<string, unknown>[]; audit: number; events: number };
+    });
+  /** The topics of the `n` newest events of the workspace, by name. */
+  const newestTopics = (n: number) =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const rows = await c.query<{ topic: string }>(
+        'select topic from tenant.outbox order by id desc limit $1',
+        [n],
+      );
+      await c.query('commit');
+      return rows.map((row) => row.topic).sort();
+    });
+  const rowOf = async (id: string) => (await written()).rows.find((r) => r.legal_entity_id === id);
+
+  const send = (who: Member, path: string, input?: unknown) =>
+    answer<{ code?: string }>(app.as(who.session, ws.host).call(path, input));
+  /** The four procedures with a call of each that the admin of `ws` may make for `id`. */
+  const four = (id: string): [string, unknown][] => [
+    ['money.packs.list', undefined],
+    ['money.packs.status', { legalEntityId: id }],
+    ['money.packs.defaults', { country: 'SE' }],
+    ['money.packs.apply', { legalEntityId: id }],
+  ];
+
+  it('part 14 K2 packs: a member refused on apply leaves no row, no audit row and no event', async () => {
+    const id = await swedish();
+    const before = await written();
+    for (const m of plainMembers(ws)) {
+      const res = await send(m, 'money.packs.apply', { legalEntityId: id });
+      expect(res.status, `${m.role} ${JSON.stringify(res.data)}`).toBe(403);
+      expect(res.data.code, m.role).toBe('FORBIDDEN');
+    }
+    expect(await rowOf(id)).toBeUndefined();
+    expect(await written()).toEqual(before);
+    // The control: the same call by the admin writes one row, one audit row and two events (the
+    // apply's own and that of the tax applier, T15K), so the reading sees them.
+    const own = await send(ws.members.admin, 'money.packs.apply', { legalEntityId: id });
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    const after = await written();
+    expect(after.rows).toHaveLength(before.rows.length + 1);
+    expect([after.audit, after.events]).toEqual([before.audit + 1, before.events + 2]);
+    expect(await newestTopics(2)).toEqual(['finance.tax.changed', 'money.pack.applied']);
+  });
+
+  it('part 14 K2 packs: a member whose role holds customize and nothing else may apply', async () => {
+    const id = await swedish();
+    await setUserRoles(ws.db, seedActor, ws.mover.userId, [CUSTOMIZE_ONLY_ROLE]);
+    const res = await send(ws.mover, 'money.packs.apply', { legalEntityId: id });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await rowOf(id)).toMatchObject({ pack_id: 'se', applied_by: ws.mover.userId });
+  });
+
+  it('part 14 K2 packs: with money.packs on and money.entities off the four procedures answer', async () => {
+    const id = await swedish();
+    const off = await send(ws.members.admin, 'money.entities.list');
+    expect(off.status, JSON.stringify(off.data)).toBe(404);
+    for (const [path, input] of four(id)) {
+      const res = await send(ws.members.admin, path, input);
+      expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
+    }
+    expect(await rowOf(id)).toMatchObject({ pack_id: 'se' });
+  });
+
+  it("part 14 K2 packs: another workspace's admin on this host reaches none of the four", async () => {
+    const id = await swedish();
+    // An admin who may make all four calls in the workspace of their own.
+    const outsider = granted.members.admin;
+    const own = await answer(
+      app.as(outsider.session, granted.host).call('money.packs.status', undefined),
+    );
+    expect(own.status, JSON.stringify(own.data)).toBe(200);
+    const before = await written();
+    for (const [path, input] of four(id)) {
+      const res = await send(outsider, path, input);
+      expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(401);
+      expect(res.data.code, path).toBe('UNAUTHENTICATED');
+      expect(JSON.stringify(res.data), path).not.toContain(id);
+    }
+    expect(await written()).toEqual(before);
   });
 });

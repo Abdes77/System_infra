@@ -308,6 +308,14 @@ export const FEATURES = [
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'money.packs',
+    description: 'Country packs of the legal entities; off unless granted',
+  },
+  {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
+  {
     key: 'invoicing.core',
     description:
       'Invoices: drafts, posting with VAT and a gap-free number, credit notes and payments; off unless granted',

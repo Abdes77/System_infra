@@ -2241,3 +2241,29 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## Country packs of a workspace (track T14K)
+
+A country pack is applied per company (legal entity). Packs ship for Sweden (`SE`) and the United States (`US`). Migration `1420_money_country_packs` adds the table; it runs with the other migrations and there is nothing else to run. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API.
+
+**To make a workspace ready**, in this order:
+
+1. Switch `money.entities` on: in the staff application open the tenant, then Overrides.
+2. A workspace admin sets the company's country with `money.entities.update`. A provisioned company has none. Check it: it cannot be changed after step 4.
+3. Switch `money.packs` on.
+4. The admin calls `money.packs.apply` with the company's `legalEntityId`.
+5. Switch on `finance.tax` (part 15), and the finance keys of parts 17 and 18 when they exist.
+
+**Refusals**, and what to tell the customer:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `no_country_pack` | there is no pack for the company's country | a pack has to be added first (`docs/HOWTO.md`, "Add a country pack") |
+| `entity_country_missing` | the company has no country | set it (step 2) |
+| `pack_not_applied` | the pack was not applied, or a release added a part that the work needs | call `money.packs.apply` |
+| `not_in_pack` | the pack lacks what the work needs, or does not allow the fiscal year's start month | choose an allowed month (`money.packs.defaults` lists them), or add to the pack |
+| `locked` (on `country`) | a pack is applied, so the country is fixed | see below |
+
+**After a pack update**, `money.packs.status` says `outdated` for a company. Call `money.packs.apply` for it. An applier error leaves nothing behind, so fix the cause and call it again. If it still says `outdated` after an apply, a part skipped itself because something it needs, such as a record type, is not published.
+
+**A wrong country after apply.** The country is `locked` and the pack is never taken back. Create a new company with the right country and archive the old one with `money.entities.setArchived`. The default company cannot be archived: make the new one the default first (`money.entities.setDefault`).
