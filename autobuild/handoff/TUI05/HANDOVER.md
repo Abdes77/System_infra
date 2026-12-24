@@ -3,9 +3,9 @@
 Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file. Plan: autobuild/plan.json (35 steps, order as listed), briefs autobuild/steps/, spec autobuild/SPEC.md. Chain session D: `session_01Mqro95Ett8VU4D2ZEMwCTN`.
 
 ## Where it stands (08:50 UTC)
-- Closed (gated, reviewed, pushed): S00, S01, S04, S06, S03. The run is PAUSED (`ab.mjs resume` goes on with S23). Main cc4631227 is merged in.
-- Built and reviewed, full verify still owed: S01b (needs no review), S20, S05, S07, S08, S07b, S10.
-- In review when this was written: S23 (third review; permission step), S09, S12 (its review must run and plant faults, see the conditions below).
+- Closed (gated, reviewed, pushed): S00, S01, S04, S06, S03. The run is PAUSED (`ab.mjs resume` goes on with S23). Main 42dad6d6b is merged in.
+- Built and reviewed, full verify still owed: S01b (needs no review), S20, S05, S07, S08, S07b, S10, S12.
+- In review when this was written: S23 (third review; permission step; main changed resolve.ts again: fit it), S09.
 - Not begun: S11, S12b, S14, S15, S21, S22, S22b, S24, S25, S30, S31, S13, S16-S19, S26-S29.
 - Next: put the few new texts of S08, S09, S10 and S12 into S01b (tui05-keys.json, en.json, `pnpm i18n:test-language`, its count), so that those steps change no en.json. Then shared verifies: S23 S01b S20 S05 S08 S10; then S07 S09; then S07b S12.
 
@@ -31,7 +31,7 @@ Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Bra
 - Chain session: S12's reviewed commit and list of files; findings under "FINDINGS" in todo-between-steps.md (draft_rev after rollback, refused offline create cannot be corrected, flush after refusal, and more), to be written into autobuild/FINDINGS.md at closing.
 
 ## Traps
-- Merge main only between two steps, with a merge commit, never rebase. After it, before any run: `git diff origin/main HEAD -- <conflicted files>` for lines removed from main (order 250); `fingerprint` in packages/server/test/isolation/world.ts is main's, whole (255); tools/contract-frozen.json and CONTRACT lines keep both sides. Main is now 640ee88df, not merged yet.
-- The shared dialog right to left is repaired in 6517794421 (claude/final-build-tui01, pull request 199): take it unchanged or wait for main; never repair it here.
+- Merge main only between two steps, with a merge commit, never rebase. After it, before any run: `git diff origin/main HEAD -- <conflicted files>` for lines removed from main (order 250); `fingerprint` in packages/server/test/isolation/world.ts is main's, whole (255); tools/contract-frozen.json and CONTRACT lines keep both sides.
+- The shared dialog right to left is repaired in main; never repair it here.
 - `pnpm kpi:k1` only with `--gate`; `node tools/checks/report.mjs` red on `kpi:k1:selftest` was main's own. Rebuild erp_test in the main checkout before a full verify.
 - Closing: CHAIN.md step 6: archive, remove autobuild/ahead and autobuild/handoff/TUI05, merge main, full verify, KPIs, pictures, pull request "Final build, TUI05: ...", message "ready"; then nothing until "at the head, merge main". Never merge your own pull request.

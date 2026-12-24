@@ -3109,3 +3109,168 @@ index 45f043c7d..22ac55d57 100644
 -- 
 2.43.0
 
+From eb392800f6c431da40abd1b20ffca18ddf91cef3 Mon Sep 17 00:00:00 2001
+From: tui05 <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 10:50:14 +0000
+Subject: [PATCH] local only: S12 review
+
+---
+ autobuild/reports/TUI05S12.review.md    | 64 +++++++++++++++++++++++++
+ docs/ARCHITECTURE.md                    |  2 +-
+ packages/blocks/test/view/list.test.tsx | 42 +++++++++++++++-
+ 3 files changed, 105 insertions(+), 3 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S12.review.md
+
+diff --git a/autobuild/reports/TUI05S12.review.md b/autobuild/reports/TUI05S12.review.md
+new file mode 100644
+index 000000000..792e33ea4
+--- /dev/null
++++ b/autobuild/reports/TUI05S12.review.md
+@@ -0,0 +1,64 @@
++# TUI05S12 review: a saved view in the list, and screens with older versions
++
++Verdict: ships. No fault in the product code; one hole in the tests closed, one sentence of a document corrected.
++
++Verify: shared run, not run yet
++
++## What I changed
++
++1. **Low, test missing: a view that is changed while the list is open.** Only a view taken away was tested. With `view` left out of the `useMemo` dependencies in `list/Component.tsx` (the list then goes on asking with the old filter when a new configuration keeps the block's node and the record type), all 89 narrow tests stayed green. New test in `packages/blocks/test/view/list.test.tsx`: `QU05.44: follows a view that is changed while the list is open, with the choices of the reader` (the same view with another filter and other columns, the block pointed at another view, a view that becomes one of another record type). It is red with that fault and green without. The product code was right.
++2. **Low, document:** `docs/ARCHITECTURE.md` ("What goes in a cut") said that a block of any other version than the catalogue's goes. It now names `SCREEN_OLDER_VERSIONS`, and says that such a block keeps its `v` and is migrated by the client.
++
++Frozen contract files changed by the step or by me: none. No file was copied from elsewhere; `THIRD_PARTY.md` needs no row.
++
++## The list with a saved view
++
++- **Something the person may not see:** no. The server gives a view only when every field it names is visible (configuration.md 5.11), the list turns it into ordinary `records.list` and `records.totals` queries, and the store judges those. My own throw-away test (400 random cases with the real `resolveConfig`, the real runtime and a drawn page; views with random filter, sort, columns, measures, grouping and roles; random hidden fields; own settings of every kind) found: no call at all without the view, no hidden field id in any query or on the page, the view's filter in every query, and no further call when the view was taken away while the list was open, the text in its place.
++- **View of another type, removed, not given, filters too large:** a text and no call, in the list, the totals, the export and the prefetch. Each guard taken out turns tests red (below).
++- **A field only the policy hides (F-38):** `config.resolved` still gives such a view to that member. The client then sends a query the store refuses or answers without the value; read in the code, not run by me with a view in a page. This is as it was for a block's own settings.
++- **Joining:** view, then the block's own filter, then the reader's, all by `and`; the view's sort and columns win, gaps come from the block. This is what SPEC B3.1 and configuration.md 2.11 and 5.11 say.
++- **Version 1 in a page:** same queries, same columns (`QU05.40`, unchanged `blocks-list.spec.ts`). The one intended difference: a reader's filter that is too large with the list's is said in words, where before it was sent and refused.
++- **Prefetch:** the 400 cases gave the same query keys ahead and drawn.
++- **Too large:** `joinFilters` gives the whole filter or `too_complex`, never a part.
++
++## packages/server/src/assistant
++
++- **Small and additive, no refusal changed, nothing renamed or moved:** holds. One new file (39 lines), and in three files: an import and one changed line in `screen-tools.ts`, an import, one changed and one added line in `screens.ts`, an entry with its comment in `screen-refs.ts`. A finer path only: `viewId` in a list was refused at `settings` as an unknown member and is now refused at `settings.viewId`, with the same code. Test: `screen-versions.test.ts`, "is judged, cut and answered as before, for every role, over 1,500 screens".
++- **A stored list of version 1 is read as before with the same rights:** holds. The same test runs the server with the catalogue entry of before beside today's: same issues, same cut, same `removed`, with and without `dropText`. Also "whole, with its version, however often it is checked", and over HTTP `screens-procedure.test.ts`, "keeps a stored list of version 1 whole, alone and inside tabs, and cuts it as any other".
++- **Version 2 with `viewId` in a screen is refused:** holds, for every role, a real and an invented view, alone and in tabs. Tests: `screen-versions.test.ts`, "refused for every role, of either version, as before"; `screens.test.ts`, "takes no saved view".
++- **Unknown, future, zero, negative, non-integer, non-number and huge versions are refused:** holds. Tests: "a future or unknown one is refused, of every block", "zero, negative, broken, huge and no number at all is no screen", "lets a block be of the version of the catalogue or of the table, and of no other".
++- **A view never gives a screen a column, filter or sort the rights would not give:** holds. The cases of `TAS10S08.review.md` against versions 1 and 2: `screens-review.test.ts`, "a saved view gives a list of a screen nothing" (hidden by the policy alone, by the role, by nothing; every view is answered as an invented one, the whole list goes, no query is tried; the same column, total, sort and filter written into the list itself are `not_available`, as an unknown field is). The generated 5,000 screens, with both versions and planted `viewId`, pass too.
++
++## Open
++
++- `screen-refs.ts` still says of the kind `view` "No block has such a setting yet". The list has one now, and it is refused. I left the comment: the file is the other chain's.
++- Rare: a reader's filter that became too large, and then fits again because the view changed, applies while the filter editor opens empty (the button shows its dot). Not repaired.
++- The builder's open points stand (S12b, S15, calculated fields in the prefetch, `test:a11y` not run).
++
++## What I ran
++
++All through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh R12`.
++
++| Command | Result |
++| --- | --- |
++| The brief's `pnpm test` command (blocks view, list, contract, standard; runtime views, nav; builder-help) | exit 0, 16 files, 242 tests |
++| `pnpm test` on server `assistant` and `isolation`, `screen-settings`, runtime `render` and `print`, `screen.test.ts`, `list-view-link.test.tsx`, all of `builder/test`, `views-resolve.test.ts` | exit 0, 134 files, 4,749 tests |
++| My throw-away test of 400 random cases (not kept) | exit 0; its first runs were red by faults of the test itself (shared objects, no navigation item, the page title compared too) |
++| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
++| `tui05-checks.mjs asserts TUI05S12` | exit 0; no `fc.assert` in the step's tests |
++| `pnpm test:e2e e2e/blocks-list.spec.ts` | exit 0, 1 passed |
++
++21 faults planted one at a time; with none planted 89 and 346 tests pass. Red tests per fault:
++
++- Client: no "unavailable" guard 4; too large sent 1; `useMemo` without the view 0, now 1; reader's filter dropped 4; export without the filter 1; no type check 8; view's filter lost 23; own filter lost 23; measures of a grouping as totals 1; needs fall back to the own settings 5; prefetch without views 2; version 1 18.
++- Server: `viewId` plain 15, as `view` 10, not listed 14; table empty 9; any version 26; any older version 2; other versions of the board 6; no column rule 4; `get_blocks` rule 2.
++
++Not run: the full `pnpm verify` (shared run), `pnpm test:a11y`, `pnpm ai:catalogue` and `pnpm bundle:report` again (the check phase compares the catalogue).
++
++## What I read
++
++- The whole diff but the two generated catalogue fixtures; `RULES.md` (reviewers), the brief, the builder's report, SPEC sections 1 to 3 and part B.
++- `packages/blocks/src/blocks/list/{Component.tsx,query.ts,settings.ts,definition.ts}`, `blocks/view.ts`, `registry.ts`; `packages/runtime/src/{nav/prefetch.ts,data/views.ts,data/RuntimeDataProvider.tsx,print/tree.ts,print/printPage.ts,render/reach.ts}` (in part where long).
++- `packages/server/src/assistant/{screens.ts,screen-refs.ts,screen-versions.ts}`, `screen-tools.ts` (the diff); `packages/config/src/resolve.ts` (views, pages), `packages/records/src/expr/schema.ts`.
++- `docs/contracts/configuration.md` 2.11 and 5.11, `docs/ARCHITECTURE.md` (screens), `docs/HOWTO.md` (a view in a block), `autobuild/archive/TAS10/reports/TAS10S08.review.md`.
++- Callers followed: `BlockDefinition.data` (prefetch, print: the list has no `print`), `joinFilters` (`expandView`, list, `view.ts`), `listWithView`, `readsVersion`, `lacksColumns`, `askColumns`.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index b3a48d12c..0100f6acd 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -9827,7 +9827,7 @@ A screen is what the assistant may answer with: a title and one tree of blocks t
+ 
+ - A hidden column alone goes (a list column, a card field, a field of a detail section, a calendar entry's end, title or colour field) and counts one. A section left without fields goes and counts one in all.
+ - Anything else that is hidden or unreadable (the type, a sort key, a group, a measure, a filter, a record) takes the block, which counts one. A calendar loses the one source at fault, not the block, until the last source goes.
+-- A block the person is not offered, of another version than the catalogue's or otherwise refused by the check goes. A `figure` or `text` block that goes hands its children to an empty `text` container, so they are judged on their own. A tab whose blocks all went goes; a tabs block without tabs goes.
++- A block the person is not offered, of a version that is neither the catalogue's nor named for it in `SCREEN_OLDER_VERSIONS` (`assistant/screen-versions.ts`), or otherwise refused by the check goes. One of a named older version is judged by today's rules and keeps its `v`; the client migrates it when it draws it. A `figure` or `text` block that goes hands its children to an empty `text` container, so they are judged on their own. A tab whose blocks all went goes; a tabs block without tabs goes.
+ - With nothing left the answer is `screen: null`. `removed` says how much went, never whether it was hidden, deleted or unknown.
+ 
+ **Made ids.** The server makes them: `newId()` for each node, `tab1`, `tab2`, ... for tabs (their slots renamed) and the tabs variable from the node's id. What `checkScreen` or `trimScreen` gives back therefore has new ids every time.
+diff --git a/packages/blocks/test/view/list.test.tsx b/packages/blocks/test/view/list.test.tsx
+index 225825b6b..8df151642 100644
+--- a/packages/blocks/test/view/list.test.tsx
++++ b/packages/blocks/test/view/list.test.tsx
+@@ -17,6 +17,7 @@ import { FILTER_DELAY_MS } from '../../src/blocks/list/FilterEditor.tsx';
+ import { type Mounted, mount } from '../contract/helpers.tsx';
+ import {
+   click,
++  itemType,
+   type ListRuntime,
+   listRuntime,
+   PRICE,
+@@ -90,8 +91,9 @@ afterEach(() => {
+   vi.restoreAllMocks();
+ });
+ 
+-async function draw(runtime: ListRuntime, s: Record<string, unknown>, v = 2) {
+-  const node = { id: NODE_ID, type: 'list', v, settings: s } as BlockNode;
++const nodeOf = (s: Record<string, unknown>, v = 2) =>
++  ({ id: NODE_ID, type: 'list', v, settings: s }) as BlockNode;
++async function draw(runtime: ListRuntime, s: Record<string, unknown>, v = 2, node = nodeOf(s, v)) {
+   await host.render(
+     <BlockRuntimeContext.Provider value={runtime.runtime}>
+       <BlockBoundary registry={registry} node={node} emit={() => {}} />
+@@ -194,6 +196,42 @@ describe('a list with a saved view', () => {
+     expectNothingAsked(NOT_GIVEN);
+   });
+ 
++  it('QU05.44: follows a view that is changed while the list is open, with the choices of the reader', async () => {
++    const DONE = eq(STATUS, 'done');
++    const more: ExprNode = { op: 'gt', left: { field: QTY }, right: { value: 25 } };
++    const changed = { filter: { v: 1 as const, root: DONE }, columns: [PRICE, TITLE] };
++    // Only the view is new, as when a new configuration keeps what did not change.
++    const type = itemType();
++    const node = nodeOf(settings);
++    // The same block with its view changed, then the block pointed at another view.
++    for (const [views, next] of [
++      [[viewOf(changed)], node],
++      [[viewOf(), viewOf({ ...changed, id: OTHER })], nodeOf({ ...settings, viewId: OTHER })],
++    ] as const) {
++      rt = listRuntime({ type, views: [viewOf()] });
++      await draw(rt, settings, 2, node);
++      expect(heads()).toEqual(['Title', 'Quantity']);
++      await click(button('Title'));
++      await filterBy('25');
++      rt = listRuntime({ type, views });
++      await draw(rt, settings, 2, next);
++      expect(heads()).toEqual(['Price', 'Title↑']);
++      expect(rt.records.length).toBeGreaterThan(0);
++      for (const asked of rt.records) {
++        expect(asked).toEqual({
++          typeId: TYPE,
++          filter: and(DONE, FEW, more),
++          sort: [{ field: TITLE, dir: 'asc' }],
++          limit: 10,
++        });
++      }
++      // The view changed into one of another record type: nothing more is asked.
++      rt = listRuntime({ type, views: views.map((v) => ({ ...v, typeId: OTHER })) });
++      await draw(rt, settings, 2, next);
++      expectNothingAsked(NO_LIST);
++    }
++  });
++
+   it('QU05.43: a view of another record type is the list that is not available, without a query', async () => {
+     await show([viewOf({ typeId: OTHER })]);
+     expectNothingAsked(NO_LIST);
+-- 
+2.43.0
+

@@ -52,6 +52,17 @@ index 689a7385a..32c44d4de 100644
  - Rule 14: nothing searched or added; product code and parts of `@erp/ui`.
  
  ## Skipped
+diff --git a/autobuild/reports/TUI05S09.review.md b/autobuild/reports/TUI05S09.review.md
+new file mode 100644
+index 000000000..06241b365
+--- /dev/null
++++ b/autobuild/reports/TUI05S09.review.md
+@@ -0,0 +1,5 @@
++# TUI05S09: review
++
++Verify: shared run, not run yet
++
++(Being completed: the last run of the commands after two added tests is still to come.)
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index 54bcbfd7a..ad8b52fa8 100644
 --- a/docs/DECISIONS.md
@@ -581,7 +592,7 @@ index 96a70fdb3..80461a32e 100644
    });
  });
 diff --git a/packages/builder/test/schema-editor/field-status.test.tsx b/packages/builder/test/schema-editor/field-status.test.tsx
-index 98aebb95d..f2dd0caab 100644
+index 98aebb95d..179211c00 100644
 --- a/packages/builder/test/schema-editor/field-status.test.tsx
 +++ b/packages/builder/test/schema-editor/field-status.test.tsx
 @@ -25,7 +25,13 @@ const SEED: DraftOp[] = [
@@ -599,7 +610,45 @@ index 98aebb95d..f2dd0caab 100644
      },
    },
    {
-@@ -225,6 +231,35 @@ describe('the status of a stored calculation', () => {
+@@ -85,6 +91,8 @@ async function open(given: Given = {}) {
+     statusError: undefined as Error | undefined,
+     retryError: undefined as Error | undefined,
+     baseVersion: 1,
++    /** What a status question waits for before it is answered. */
++    slow: undefined as Promise<void> | undefined,
+   };
+   source.load = async () => ({
+     ...structuredClone(source.state()),
+@@ -111,6 +119,7 @@ async function open(given: Given = {}) {
+       if (name === 'formulas.status') {
+         const { typeId } = input as { typeId: string };
+         asked.push(typeId);
++        await server.slow;
+         if (server.statusError) throw server.statusError;
+         return { fields: typeId === COMPANY && server.status ? [row(server.status)] : [] };
+       }
+@@ -199,6 +208,20 @@ describe('the status of a stored calculation', () => {
+     expect(o.asked).toHaveLength(2);
+   });
+ 
++  it('QU05.31 asks no more when the editor is closed while an answer is awaited', async () => {
++    const o = await open({ status: { state: 'filling' } });
++    let answer = () => {};
++    o.server.slow = new Promise((resolve) => {
++      answer = resolve;
++    });
++    await wait(5000);
++    expect(o.asked).toHaveLength(2);
++    await o.press(o.button('Navigation'));
++    answer();
++    await wait(60_000);
++    expect(o.asked).toHaveLength(2);
++  });
++
+   it('QU05.31 asks for the type that is open, and no longer for the one before', async () => {
+     const o = await open({ status: { state: 'filling' } });
+     await o.choose('x_other');
+@@ -225,6 +248,35 @@ describe('the status of a stored calculation', () => {
      expect(o.line()?.textContent).toBe('Being calculated: 1 of 2');
    });
  
@@ -635,6 +684,20 @@ index 98aebb95d..f2dd0caab 100644
    it('QU05.31 shows a failure with its code, and Retry starts it again', async () => {
      const o = await open({ status: { state: 'failed', error: 'division_by_zero' } });
      expect(o.line()?.textContent).toBe('The calculation failed (division_by_zero).');
+@@ -264,6 +316,13 @@ describe('the status of a stored calculation', () => {
+       'the service is down',
+     );
+     expect(o.asked).toHaveLength(1);
++    // A later try takes the old refusal away, also when the calculation is still a failed one.
++    o.server.retryError = Object.assign(new Error('Input validation failed'), {
++      data: { issues: [{ path: 'fieldId', code: 'not_failed' }] },
++    });
++    await o.press(o.button('Calculate total again'));
++    expect(o.line()?.getAttribute('data-state')).toBe('failed');
++    expect(o.host.querySelector('[data-slot="field-row"] [role="alert"]')).toBeNull();
+     o.server.retryError = undefined;
+     await o.press(o.button('Calculate total again'));
+     expect(o.host.querySelector('[data-slot="field-row"] [role="alert"]')).toBeNull();
 diff --git a/packages/builder/test/schema-editor/formula-section.test.tsx b/packages/builder/test/schema-editor/formula-section.test.tsx
 index 2be6b9b78..43023e6f5 100644
 --- a/packages/builder/test/schema-editor/formula-section.test.tsx

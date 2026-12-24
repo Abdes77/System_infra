@@ -1,3 +1,30 @@
+diff --git a/autobuild/reports/TUI05S23.review.md b/autobuild/reports/TUI05S23.review.md
+index 25d088f06..5c7a31bd1 100644
+--- a/autobuild/reports/TUI05S23.review.md
++++ b/autobuild/reports/TUI05S23.review.md
+@@ -120,3 +120,7 @@ Not run: the full `pnpm verify`, and any browser test. Nothing calls `resolvePro
+ 
+ - No other reviewer has seen the repairs above. Two of them can also give something, both as the server does: a changed data source comes as proposed, and a page may name the id of a field the server's answer lists although the draft removed it. Apart from these and the corrected call, they only take things away. The Fable look is owed.
+ - The full verify is owed.
++
++## Third review, on main cc4631227
++
++**In progress.** Nothing wrong found so far in the repairs of the second review or against the member's own access policy; three tests added, the random comparison still runs.
+diff --git a/packages/config/src/resolve.ts b/packages/config/src/resolve.ts
+index eb9ce1101..74df493ac 100644
+--- a/packages/config/src/resolve.ts
++++ b/packages/config/src/resolve.ts
+@@ -910,7 +910,9 @@ export function resolvePreview(
+ export interface ProposedInput {
+   /**
+    * What `config.resolved` answered for the person's own preview of the draft: their rights, by the
+-   * server. Never the answer of a preview as roles, whose grants do not tell which stack was drawn.
++   * server, cut to their own access policy (`withinMember`), which the browser cannot work out: a
++   * role that opens nothing for them is still held. Never the answer of a preview as roles, whose
++   * grants do not tell which stack was drawn.
+    */
+   drawn: ResolvedConfig;
+   layers: readonly ConfigLayer[];
 diff --git a/packages/config/test/resolve-proposed.test.ts b/packages/config/test/resolve-proposed.test.ts
 index 75e7733a0..097cf02e9 100644
 --- a/packages/config/test/resolve-proposed.test.ts
@@ -130,11 +157,12 @@ index 75e7733a0..097cf02e9 100644
 +});
 diff --git a/packages/config/test/tmp-p23.test.ts b/packages/config/test/tmp-p23.test.ts
 new file mode 100644
-index 000000000..a3d91e360
+index 000000000..182c92292
 --- /dev/null
 +++ b/packages/config/test/tmp-p23.test.ts
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,211 @@
 +import { buildAccessPolicy, ORG_ATTRIBUTES_CAP, type PolicyUser } from '@erp/permissions';
++import { writeFileSync } from 'node:fs';
 +import { expect, it } from 'vitest';
 +import {
 +  applyOps, type ConfigDoc, type ConfigObject, type DraftOp, effectiveConfig, previewDoc,
@@ -152,7 +180,7 @@ index 000000000..a3d91e360
 +const features = ['views.core', 'datasources.core'];
 +const T = id(9);
 +const many = range(100000, ORG_ATTRIBUTES_CAP + 1);
-+const refusedAll = { id: id(99), units: 5 as never };
++const refusedAll = { id: id(99), colleagues: 5 as never };
 +const MEMBERS: PolicyUser[] = [
 +  ...(process.env.P23_BIG ? [{ id: id(99), colleagues: many }, { id: id(99), groups: many, colleagues: many.slice(0, 3) }] : []),
 +  refusedAll, refusedAll, refusedAll,
@@ -312,20 +340,22 @@ index 000000000..a3d91e360
 +    // nothing the member's own policy hides: by id, anywhere but in a text of another kind of object
 +    const shownIds = new Set(probe.recordTypes.flatMap((t) => t.fields.map((f) => f.id)));
 +    for (const t of got.recordTypes) for (const f of t.fields) if (live.objects.some((o) => o.id === f.id && o.kind === 'field') && !shownIds.has(f.id)) bad.push(`${i} HIDDEN FIELD LISTED ${f.id}`);
++    const entries = new Set([...low, ...doc.objects].filter((o) => o.kind === 'field').map((o) => o.id));
++    // hidden, published, and no field entry of it left in what the browser holds: the two known gaps
++    const hiddenLive = live.objects.filter((o) => o.kind === 'field' && !shownIds.has(o.id));
++    const gone = hiddenLive.filter((o) => !entries.has(o.id));
++    bump(gone.length ? 'cases with a gone hidden field' : 'cases without one');
 +    if (more.length) {
-+      const entries = new Set([...low, ...doc.objects].filter((o) => o.kind === 'field').map((o) => o.id));
-+      // hidden, published, and no field entry of it left in what the browser holds: the two known gaps
-+      const gone = live.objects.filter((o) => o.kind === 'field' && !drawn.recordTypes.some((t) => t.fields.some((f) => f.id === o.id)) && !entries.has(o.id));
-+      const goneIds = gone.map((o) => o.id), goneKeys = new Set(gone.map((o) => o.key));
-+      const newOnes = proposed.objects.filter((o) => o.kind === 'field' && goneKeys.has(o.key)).map((o) => o.id);
-+      const word = (x: string) => [...goneKeys].some((k) => new RegExp(`\\b${k}\\b`).test(x)) || [...goneIds, ...newOnes].some((g) => x.toLowerCase().includes(g));
-+      const unit = (x: string) => { const h = JSON.parse(x)[0] as string; return h.startsWith('page ') ? h.split('.')[0] as string : x; };
-+      const explained = new Set(more.filter(word).map(unit));
-+      // a page or a stack kept only for such a node
-+      const pageOk = new Set([...explained].map((u) => u.split('/')[0]));
-+      const odd = more.filter((x) => !explained.has(unit(x)) && !(pageOk.has(unit(x).split('/')[0]) && !/FIELD|formula|column|"x_k/.test(x)));
++      const goneIds = gone.map((o) => o.id), goneKeys = [...new Set(gone.map((o) => o.key))];
++      const newOnes = proposed.objects.filter((o) => o.kind === 'field' && goneKeys.includes(o.key)).map((o) => o.id);
++      const word = (x: string) => goneKeys.some((k) => new RegExp(`\\b${k}\\b`).test(x)) || [...goneIds, ...newOnes].some((g) => x.toLowerCase().includes(g));
++      const okPages = new Set(effectiveConfig({ layers, doc: proposed }).objects.filter((o) => o.kind === 'page' && word(JSON.stringify(o))).map((o) => o.id));
++      const pageId = (x: string) => { const v = JSON.parse(x); return v[0] === 'nav' ? (v[2].pageId ?? 'group') : v[0].startsWith('page ') ? v[0].slice(5, 41) : ''; };
++      const odd = more.filter((x) => !word(x) && !okPages.has(pageId(x)) && !(pageId(x) === 'group' && okPages.size));
 +      bump(odd.length ? 'UNEXPLAINED' : `gap${narrowed ? ' narrowed' : ''}`);
-+      if (odd.length) bad.push(`${i} ${full ? 'full' : 'pages'} ${narrowed} ${odd.slice(0, 3).join(' | ').slice(0, 500)}`);
++      if (odd.length || gone.length === 0) bad.push(`${i} ${full ? 'full' : 'pages'} ${narrowed} gone ${gone.length} ${(odd.length ? odd : more).slice(0, 3).join(' | ').slice(0, 500)}`);
++      const known = hiddenLive.filter((o) => entries.has(o.id));
++      for (const x of more) for (const h of known) if (x.startsWith('["page') && !/\.id",/.test(x) && x.toLowerCase().includes(h.id)) bad.push(`${i} KNOWN HIDDEN ID ${x}`);
 +    }
 +    // what the person would really get once it is published, as they stand
 +    if (full) {
@@ -338,6 +368,7 @@ index 000000000..a3d91e360
 +      }
 +    }
 +  } catch (e) { bump(`THROWN ${String((e as Error).stack).slice(0, 300)}`); }
++  writeFileSync(`.tmp/stat${SEED}.json`, JSON.stringify({ N, stat, bad }, null, 1));
 +  console.log(JSON.stringify(stat, null, 1), done, JSON.stringify(refused), JSON.stringify(invalid, null, 1), `\nbad ${bad.length}\n`, bad.slice(0, 12).join('\n'));
 +  expect(bad).toEqual([]);
 +}, 3_000_000);
