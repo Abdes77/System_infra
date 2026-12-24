@@ -169,9 +169,38 @@ describe('header scale: what says a scale', () => {
     for (const header of [
       ...['Sales 000s', "Sales '000", "£'000", 'SEK ’000', "Sales '000s", "in 000's", '£000'],
       ...['EUR 000', 'Sales (000 EUR)'],
+      ...['Sales ($´000)', 'SEK ´000', 'Budget £′000'], // the accent and the prime, as people type them
     ]) {
       expectQuestion(header);
     }
+  });
+
+  it('header scale: a mark before the letters of a dollar', () => {
+    const headers = ['kA$', 'MA$', 'k A$', 'kCA$', 'M C$', 'kUS$', 'k US $', 'MNZ$', 'kMX$'];
+    for (const usual of ['AUD', 'CAD', 'NZD', 'MXN', 'USD']) {
+      for (const header of headers) expectQuestion(header, { usual });
+    }
+    expectPlain('Price A$', 'AUD', 'AUD');
+    expectPlain('Price MX$', 'MXN', 'MXN');
+    expectPlain('Price CA $', 'CAD', 'CAD');
+  });
+
+  it('header scale: milj, the Swedish short form, beside a code, a sign or kr', () => {
+    for (const header of [
+      'Belopp milj kr',
+      'Belopp (milj. kr)',
+      'Milj SEK',
+      'SEK milj.',
+      'milj €',
+    ]) {
+      expectQuestion(header);
+    }
+    for (const header of ['Milj avgift', 'Milj.avgift SEK', 'Miljö SEK'])
+      expectPlain(header, 'SEK');
+  });
+
+  it('header scale: a k after a slash and before a code, for no unit is called so', () => {
+    for (const header of ['Revenue/k EUR', 'Belopp / k SEK']) expectQuestion(header);
   });
 });
 

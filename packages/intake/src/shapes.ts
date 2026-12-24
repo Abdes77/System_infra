@@ -302,7 +302,9 @@ function lettersOf(text: string, index: number, sign: string): string {
 
 /** What says thousands or millions, joined to a code or `kr` (`kEUR`, `mnkr`) or beside a code or sign. */
 const MARKED = /^(?:K|T|MN|MM?)(KR|[A-Z]{3})$/;
-const MARKS: ReadonlySet<string> = new Set('K T M MM MN 000'.split(' '));
+const MARKS: ReadonlySet<string> = new Set('K T M MM MN MILJ 000'.split(' '));
+/** Letters that say whose dollar it is; a mark before them is a mark before the sign: `kA$`, `M US $`. */
+const DOLLAR_LETTERS = /(?:(?:US|CA|AU|NZ|HK|SG|MX|NT) ?|[ACS])(?=\$)/g;
 /** The words that say it wherever they stand; `MN` in capitals is Minnesota too. */
 const SCALE_WORDS: ReadonlySet<string> = new Set(
   'THOUSAND THOUSANDS MILLION MILLIONS TUSEN TUSENTAL MILJON MILJONER MN MLN MIO 000S'.split(' '),
@@ -336,8 +338,9 @@ function isMarkedCode(word: string, isCapitals: boolean): boolean {
 function saysScale(header: string): boolean {
   const raw = header
     .trim()
+    .replace(/[´′]/g, "'") // typed for an apostrophe: `´000`
     .normalize('NFKC')
-    .replace(/US(?=\$)/g, '');
+    .replace(DOLLAR_LETTERS, '');
   for (const { 1: code = '' } of raw.matchAll(CODE_THEN_MARK)) if (isCurrency(code)) return true;
   const text = raw.replace(HUMPS, ' ');
   const isCapitals = !/[^\P{L}\p{Lu}]/u.test(raw);
@@ -363,7 +366,8 @@ function saysScale(header: string): boolean {
       if (lead.length === 1 && /\p{N}$/u.test(previous)) return false; // `1 000`, `1'000`
       if (/['’‘`]$/.test(lead)) return true;
     }
-    if (/\/\s*$/.test(lead)) return false;
+    // `Pris/m SEK` is by the metre; no unit is called `k`, so `Revenue/k EUR` says thousands.
+    if (word !== 'K' && /\/\s*$/.test(lead)) return false;
     const isNear = GAP.test(lead);
     const isNextNear = GAP.test(tail);
     // `t.o.m.` and `m m` are short forms of Swedish.

@@ -950,7 +950,7 @@ currency), the column is `column_unmatched` and no amount is read on a guess.
 A header that says thousands or millions (`kEUR`, `M$`, `Tkr`, `SEK m`, `Belopp i miljoner`) makes a
 money column `column_unmatched`, whatever the cells, a currency column or the workspace say, and the
 merge refuses the model's money field there with `bad_currency` (TIMPAS08D). Nothing is multiplied,
-what follows `per` or a `/` is a unit and no scale (`Pris/m SEK`), and a number or text field reads
+what follows `per`, and a `t` or `m` after a `/`, is a unit and no scale (`Pris/m SEK`), and a number or text field reads
 such a column as before, its label still saying the scale.
 
 A header of over 10,000 signs as it is written, blanks included, is no name: no field, id, currency

@@ -93,6 +93,17 @@ describe('header scale: an answer of the model', () => {
     }
   });
 
+  it('header scale: a money field is refused under a dollar with letters and a mark', () => {
+    for (const [header, currency] of [
+      ['kA$', 'AUD'],
+      ['k US $', 'USD'],
+      ['Revenue ($´000)', 'USD'],
+      ['Belopp (milj. kr)', 'SEK'],
+    ] as const) {
+      expectRefused(header, { currency }, { hints: { defaultCurrency: currency } });
+    }
+  });
+
   it('header scale: a money field is refused beside a currency column', () => {
     const codes = ['EUR', 'EUR', 'EUR'];
     for (const header of SCALED) {
@@ -181,6 +192,8 @@ describe('header scale: both readers', () => {
     ...['Price EUR/t', 'Cost per thousand', 'Price 1 000 SEK', "1'000 EUR", 'm.m. SEK', 'Mars'],
     ...['Summa kr t.o.m. april', 'Summa kr t o m', 'MARS', 'Tall price', 'Sales MN', 'EURprice'],
     ...['Price SEKm2', 'EUR2 price', 'Price US$', 'Price ($)', 'Price all', 'Pris kr', 'K'],
+    ...['kA$', 'k US $', 'MCA$', 'Price A$', '$´000', 'Budget £′000', 'Belopp milj. kr'],
+    ...['Milj avgift', 'Milj.avgift SEK', 'Revenue/k EUR', 'EUR/k', 'Cost/thousand'],
   ];
 
   /** Whether the package leaves a money field under this header open. */
