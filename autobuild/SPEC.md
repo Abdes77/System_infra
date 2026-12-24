@@ -24,7 +24,8 @@ Before writing a piece that is not special to this product, look for an installe
 - **Q46.100 Table and key.** Tenant `4640`; `assistant.share`, off; group `screens` gains `share`, `sharedGet`, `sharedList`, `sharedRevoke` (design 4.6).
 - **Q46.101 Sharing.** `screens.share` checks the screen for the sender (`checkScreen`), so nothing the sender may not see is stored; only ids of the tenant's published configuration pass, so personal fields fall out. `title` is what the sender types in the share form (at most 120 characters, default the catalog text "Shared screen"); the screen's own title is not taken over, and the assistant leaves `title` empty. A repeated `commandId` answers the first share. At most 50 a user a day (`share_day`), 5 addresses each.
 - **Q46.102 The live link.** `sharedGet({ id })`: any member of the workspace signed in, by whatever way of signing in, a person and never an API key (tenancy.md 6.8, 6.9); not expired, not revoked, the owner still a member; else `NOT_FOUND`. For anybody but the owner the answer is `trimScreen(…, { dropText: true })` (no text of the screen, no block sorted or filtered by something hidden, no typed filter value), the number of parts missing, the typed title and the owner's name. No value of a record, ever. Nothing left: `removed` and an empty screen.
-- **Q46.103 The path** `/shared/<id>` in the client app: signed in as everywhere, draws `AnswerScreen`, says how many parts this person may not see. Not signed in: the normal sign-in, then the page. Outside the workspace nothing is shown.
+- **Q46.103 The screens.** The path `/shared/<id>` in the client app: signed in as everywhere, draws `AnswerScreen`, says how many parts this person may not see. Not signed in: the normal sign-in, then the page. Outside the workspace nothing is shown (TAS5S18).
+  The share form, a component of `@erp/runtime` that any place with a screen mounts; one's own shares with their state and take back at `/settings/shared` (TAS5S19). One browser test with two people of different roles, with the accessibility scans (TAS5S20).
 - **Q46.104 The fixed copy.** `mayExport(ctx)` (tenant has `records.csv` or `reports.export`) and `mayExportTypes` (the sender may export records of at least one type on the screen), else `share_no_export`. The copy holds only what the sender may export at the moment of sending, built with `exportAccess` as report files are; it says so when that is less than they may read, and records left out are not counted as missing parts. Job `screens.share.send`: access of the sender as of now; `permissionsVersion` differs from the one at the request: nothing sent, state `rights_changed`, the sender is notified. The screen becomes a report page in memory (`figure` and `chart` and `list` to their report blocks, `board`, `calendar` and `detail` to a list, `text` as text; a block without a counterpart is named in the copy); the PDF is attached; no copy is kept.
 - **Q46.105 The mail.** Catalog texts in the sender's language: who shares, the title, the note as plain text, the link or the PDF. A member's address goes as `member`, any other as `external`. A link to an outside address says that only users of the workspace can open it.
 - **Q46.106 Once each.** One send per address with `idempotencyKey` `screen-share:<id>:<n>`; the job killed at any point and run twice sends each once; state per address in the row. Addresses in the row are emptied 30 days after sending by `screens.share.expire` (daily), which also removes expired shares.
@@ -45,7 +46,7 @@ Before writing a piece that is not special to this product, look for an installe
 
 ## What changes for people using the app
 
-With `assistant.share` on: a shared link opens in the app and shows what the viewer may see; a fixed copy arrives as a PDF by e-mail.
+With `assistant.share` on: a shared link opens in the app and shows what the viewer may see, after the sign-in when that is needed; a fixed copy arrives as a PDF by e-mail; the sender sees what they shared and takes it back. Without it nothing changes.
 
 ## Independent review
 
@@ -91,21 +92,29 @@ Links that open without the app; sharing by chat or telephone; sharing the assis
 
 - A live link carries no text of the screen, captions and typed filter values included: they may repeat what only the sender may see (design D15). A list filtered by an amount or a typed text is therefore missing for others; the fixed copy has it.
 - 90 days, can be taken back at once; a link stops when its owner leaves the workspace.
-- A copy cannot be called back once sent; the card says so.
+- A copy cannot be called back once sent; the card and the share form say so.
+- The sign-in page never takes an address from its search string: it knows one member, `shared`, a UUID, and leads to `/shared/<that id>` or to the first page. Company sign-on, a second factor and passkeys have no screen in the app yet; whoever builds one carries the way back along (`next` of `/api/sso/start`).
+- "Share" stands on `/shared/<id>` for the owner only: a colleague's new share would go on after the owner took the first one back.
+- One text for every shared screen that cannot be opened: it does not say whether it was taken back, has expired or never existed.
+- Own shares are at `/settings/shared`, for every member with the feature; the menu entry is TUI01's (the board, orders 80 and 97).
 
 ## Screens for later
 
-Written under the rule of 9 December 2026 (no new screen before the owner's mock-ups). **That rule ended on 23 December 2026** (`docs/REQUIREMENTS.md` section 23, order 79 on the board: every track builds its own screens with its feature, no
-new row in `autobuild/UI_DEFERRED.md`). No step of this plan builds a screen, and no track of part 59 names these three. **Open for the track session:** plan them as steps of their own before TAS5S16r (they need `apps/client`, `e2e` and a
-browser test, which all steps here protect), or write on the board which track builds them. Until one of the two is done TAS5S17r lists them in `docs/HUMAN_TODO.md` under `TAS5-3`, and `assistant.share` is switched on for nobody.
+Planned on 24 December 2026, after the rule of 9 December (no new screen before the mock-ups) had ended (`docs/REQUIREMENTS.md` section 23, order 79): three steps between TAS5S13r and the independent review TAS5S14r, which covers them too. No other track names these screens.
 
-| What the screen must do | Procedures |
-| --- | --- |
-| "Share": copy or live link, addresses, a note; what a copy means | `screens.share` |
-| Own shares, take back | `screens.sharedList`, `screens.sharedRevoke` |
-| The shared page's look | `screens.sharedGet` |
+| Screen | Procedures | Step |
+| --- | --- | --- |
+| The shared page `/shared/<id>`, and the way back to it after sign-in | `screens.sharedGet` | TAS5S18 |
+| "Share": copy or live link, addresses, a note; what a copy means | `screens.share` | TAS5S19 |
+| Own shares, take back: `/settings/shared` | `screens.sharedList`, `screens.sharedRevoke` | TAS5S19 |
+| One browser test and the scans of all three | all four | TAS5S20 |
+
+**What other tracks add.** No page of the app shows a screen the assistant made before TAS7 (Q46.143), which waits for TAS1 and TAS3. So the form is mounted on `/shared/<id>` for the owner today, and TAS7 adds `<ShareScreen screen={screen} />` beside `AnswerScreen`: until then
+a first share can only be made through the API, and there is no use in switching `assistant.share` on for a customer. TUI01 gives `/settings/shared` its menu entry and keeps the search member `shared` of `/login` when it rebuilds the sign-in page. The track session writes both on the board when TAS5S19 is done.
+
+**The browser suite's limit** (`autobuild/CHAIN.md`): one test, in `e2e/a11y/`, run by both suites, at most 120 s; last reading 2,090 of 2,400 s and 377 of 600 s. No limit is raised and no suite is added.
 
 ## Steps
 
 `autobuild/plan.json` is the plan; the first outline of this spec is replaced by it (`autobuild/PLAN_REVIEW.md` says which step became which). TAS5S01 to S09 need no file of TAS10, TAS5S10r to S14 do. The path
-`/shared/<id>` (Q46.103) is built on the server only; for the page see "Screens for later".
+`/shared/<id>` (Q46.103) is built on the server by TAS5S11r and in the app by TAS5S18; TAS5S18 to TAS5S20 stand before TAS5S14r in the plan, whatever their numbers say ("Screens for later").

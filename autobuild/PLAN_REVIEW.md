@@ -72,3 +72,44 @@ Step ids: the review step the spec's outline and design 5.4 speak of (S07 there)
   - **The rule on screens changed** (order 79): rule 16 asks for the screens with the feature and forbids new rows in `autobuild/UI_DEFERRED.md`. The briefs say plainly that no step here builds one, and TAS5S17r writes its three rows into `docs/HUMAN_TODO.md`; the check moved with them and asks for the same. Who builds the screens is open: `autobuild/SPEC.md`, "Screens for later".
   - From the reports of TAS5S07r to S09r: `share-worker.ts` keeps defining the job itself with its lease; the kill test takes 90 s. From TAS5S06: TAS5S14r repairs "1 parts" and titles and notes of zero-width characters; it owns the files (none is protected there).
   - Checks: numbers raised only (`screens.share` 23 to 26, `screens.sharedGet` 14 to 17, `the share mail` 14 to 19 with the 16 of today, after TAS5S14r `screens.share` 27), one check added (the two texts). No limit, model, effort or `protect` list changed. The pattern for this track's commits in TAS5S14r missed the ids with an `r`: corrected.
+- The screens (24 December 2026): the rule of 9 December that kept them out had ended (order 79), so three steps were added before the independent review: TAS5S18 (the page `/shared/<id>` and the way back to it after sign-in), TAS5S19 (the share form in `@erp/runtime`, own shares at `/settings/shared`), TAS5S20 (one browser test with the scans). No other track plans them.
+  - TAS5S14r depends on them, reads them and answers one question more (Q11, the browser and the sign-in); `apps`, `e2e` and `packages/runtime` are no longer protected there as a whole, only what is not this track's. Its other checks stand; three were added (the component tests, the browser test, no other browser test touched). TAS5S16r asks for their reviews.
+  - TAS5S17r no longer lists screens that wait. Its check for three rows of missing screens became one that refuses such rows and asks that the documents name the files. `TAS5-3` is now a try on real telephones.
+  - The briefs of TAS5S10r to S12r say `UI deferred:` and "Screens for later"; both are still true for those steps, so they were left alone.
+  - No limit, model or count was lowered or raised; the browser suite grows by one test of at most 120 s inside its 2,400 s.
+  - TAS5S12r: one test more (12 instead of 11, in the brief and every check that counts them): a sender whose rights depend on an attribute. Asked for by the review of TAS5S10r.
+
+# Review of the screen steps (24 December 2026)
+Verdict: fit to apply, after the corrections below. Read against the code of the branch at 0ff40dd36 plus the open work of TAS5S10r. No test, server or database command was run.
+
+### Must-fix, corrected
+
+1. **S18, `/login` search.** "Dropped" would not have been dropped: the router (1.172, `matchRoutes`) lays the result of `validateSearch` over the raw search string, so a `{}` leaves a bad `shared` in `useSearch` and `beforeLoad`. The brief now asks for `{ shared: undefined }`, keeps `error` (set by the server after a refused company sign-on), and tests both.
+2. **S18, a share taken back stays on screen.** TanStack Query keeps the last answer beside a new error: opened, left, taken back, opened again could show the old title and screen. An error now goes first, with a test.
+3. **S18, other ways to sign in.** The app's sign-in page knows the mailed code only; company sign-on, second factor and passkeys have server routes and no screen. The brief did not say so. It now says nothing is wired for them, must not be claimed, and what their builder has to carry (`next` of `/api/sso/start`).
+4. **S18, sign-out.** A request answered 401 during a sign-out makes the listener go to `/login?shared=...`; now named and tested.
+5. **S19, mailed links.** "Copy address" and "Open" stood only for state `open`. A mailed link that works is `sending`, `sent`, `partly_sent` or `not_sent` (`shareWord` in `share/store.ts`). Now every link but `taken_back` and `expired`.
+6. **S19, untrue sentences.** The link's text said only lists filtered by an amount or typed text are left out; `literalStays` drops any part filtered by a number too, and the viewer does see the typed title and the sender's name. A copy does hold the screen's texts. Taking back a copy spoke of a link. All corrected.
+7. **S19, `screen: null` for the owner.** `ShareScreen` needs a `ScreenDoc`; it is no longer mounted then. Also: the features come from `useBlockRuntime().features`, the runtime's own context has none.
+8. **S20 contradicted itself.** Over 2,280 s it told the builder to speed up other browser tests, which it forbids and protects. Now: make this test faster, hand on the ten slowest, `BLOCKED` when the suite passes its limit.
+9. **S20 could not run as written:** Playwright's 30 s limit ends before `withPlan` has the features on; `test.setTimeout(240_000)` added. A text on the block holding both parts would make it "2 parts"; said.
+10. **S14r protection was loose:** all of `apps/client/src` but the shell, and all client tests, were open. Now only `router.tsx`, `login.tsx`, `root.tsx`, `shared-link.ts`, `shared-screen.tsx`, `settings/shared.tsx` and `shared-*.test.tsx` are; `index.html`, `tailwind.ts` and the two `tsconfig.json` are protected in S14r and S18 to S20.
+11. **New e2e files were not stopped** by path lists. S20 and S14r got a check that nothing under `e2e` but `shared-screens.spec.ts` is new or changed.
+
+Test floors raised with the new cases: the shared page 12 to 13 (S18) and 14 to 16 (S19, S14r); back after sign-in 9 to 10. The bundle check also asks that `shared-screen` is a lazy file. The orders 80 and 97 are cited from the board, not from `COORDINATION.md`.
+
+### Checked and right
+
+- `/login` can lead only to `/shared/<uuid>` or `/`; it asks nothing about the share, so it does not tell whether one exists. Data of the page goes at sign-out and at the next sign-in (`forgetSession`, `queryClient.clear`).
+- Every field shown is in `sharedGet`, `sharedList` or `share` as they stand (`sharedGet` as TAS5S11r's brief defines it: not built yet). Eight share states and four address states match the contract.
+- Hosting and service worker serve `/shared/<id>` already; no protected file has to change.
+- 191 browser tests stand in the tree and the floor is 191, so one more passes S20's "higher than before". The floor check was tried on a copy: red unchanged, green raised, red with a raised limit. The new e2e check: green clean and with the own file, red with another.
+- S16r and S17r: nothing weakened. S17r's check for three rows of missing screens is turned round on purpose.
+- `apply.py` on a fresh copy: S10r, S11r and S12r unchanged in plan and briefs; `validate` valid, 20 steps, one old warning (the last step's kind); a second run stops and writes nothing; every check parses in bash; every protected path exists.
+
+### Open points
+
+- **S19 is large** (a form and a list page, over 30 tests). Left whole: a split costs a second full verify and review. If its first attempt fails for size, split off `/settings/shared`.
+- **Time of the browser suite.** 2,090 s is the reading of 23 December, before the last merge of main; about 2,210 s is expected with this test. If main has grown, S20 blocks rather than trims.
+- The acceptance (S16r) runs with `apps` in the diff for the first time; TUI01 changes `login.tsx`, `router.tsx` and the shell on its branch, so the closing merge will conflict there.
+- `apply.py` only between two steps: TAS5S10r is open now. If TAS5S11r's `sharedGet` comes out different from its brief, S18's table has to follow.
