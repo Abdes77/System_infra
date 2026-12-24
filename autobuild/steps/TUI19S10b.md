@@ -87,3 +87,22 @@ All eight staff screens work against the real server at desktop and phone width,
 ## Before the full verify (chain D, 24 December 2026)
 
 The local test database `erp_test` grows with every run and makes cases hit their time limits (`autobuild/FINDINGS.md` line 194). Directly before every full `pnpm verify`, builder and reviewer alike, with no test run and no server of this container still running, under `flock /tmp/erp-test.lock`: drop the database `erp_test` (only this one: it holds nothing but leftovers of test runs), then `pnpm db:setup` and `pnpm db:migrate`. Do it also before a red time limit is called "load". Nothing else runs beside a verify. The report gives the seconds of the verify.
+
+## What the review of this step does (chain D, 24 December 2026)
+
+This replaces any sentence above that lets the reviewer run nothing. The reviewer runs the tests of this step and tries to break them (takes the guard out, sees the test go red, puts it back), follows each new or changed function, procedure or operation to ALL its callers, and lists in the review what was run, with results, and which files were read. A second full `pnpm verify` is needed only when the review changed code. A review of sign-in, permissions, money or isolation that ran nothing is done again.
+
+## "Close with a note" on the billing alerts (chain D's ruling, 24 December 2026, 04:33 UTC)
+
+TUI08 builds `alerts.resolve({ id, note })` as its step S12d: grant `alerts.manage`; only for kinds whose rule says "closed by a person" (`billing_duplicate` in state `cancelled`, `billing_unattached`, `billing_unprovisioned` with reason `address_taken`), every other alert answers `not_allowed`; note 3 to 500 characters, kept in the staff audit row; `already_resolved` on a resolved alert. The exact shape is added below this line when it is known. Without it here or in the tree, build no button and no server code, and say so under "For the chain session".
+
+With it: a button "Close with a note" beside "Acknowledge" on these alerts only, through `ConfirmCare` with the customer's name where there is one and the note as its reason. Component tests: note too short; not allowed for this kind; already resolved by a colleague (the page says so and reads the list again); no grant (no button); the request really sent (real client, `fetch` faked). No browser seconds for it.
+
+Addition (04:35 UTC): each alert of the list answer says whether a person can close it. The page shows the button by that answer alone, keeps no list of kinds of its own, and takes a missing field for "no" (a test for each).
+
+### Shape of `alerts.resolve` (TUI08S12d, as of 24 Dec 04:37; write "shape as of 24 Dec 04:37" in the report)
+
+- Call `alerts.resolve({ id: string, note: string })`, answers the alert, closed (`resolvedAt` set). Grant `alerts.manage`, feature `admin.core`. Exported `ALERT_NOTE_MIN = 3`, `ALERT_NOTE_MAX = 500`, counted after trimming; the server trims.
+- Every alert of `list`, `acknowledge` and `resolve` has `resolvable?: boolean`; false or absent: no button. Closed by hand, the alert carries `params.resolvedBy = 'staff'`; absent when the system closed it. Who and the note stand only in the staff audit row (action `alerts.resolve`, target `alert:<id>`, `detail.note`): the page says "closed by staff" and points to the audit log, and never shows a note.
+- Refusals leave the alert as it was. 422 `VALIDATION`, issues `[{ path, code }]`: id `invalid_id`; note `required`, `too_short`, `too_long` (issues of both come together). 404 `NOT_FOUND`. 409 `CONFLICT` reason `already_resolved` (asked first) or `not_allowed` (also when its state changed meanwhile): the page reads the list again and says in words what happened. 403 `FORBIDDEN`, 401 `UNAUTHENTICATED`.
+- The contract is not in this branch unless the orchestrator merged TUI08's commit before this step: look for `resolve` under `alerts` in `packages/api-contract-admin/src/contract.ts`. If it is not there, do not copy it and do not cast types around it: leave the button out and say so; everything else of this step is built.

@@ -92,3 +92,7 @@ The local test database `erp_test` grows with every run and makes cases hit thei
 ## The call must really be sent (board order 160)
 
 `@orpc/client` 1.17.3 sends no request for a procedure whose last name is `bind`, `valueOf`, `toString` or `toJSON`, and the page takes that for success; a test that fakes the whole client does not see it. Name no procedure so. For every action of this step after which the page shows success, at least one component test runs the REAL client of `apps/admin/src/api.ts` with `fetch` faked under its link, and asserts the request that was sent (path and input) as well as the message shown.
+
+## What the review of this step does (chain D, 24 December 2026)
+
+This replaces any sentence above that lets the reviewer run nothing. The reviewer runs the tests of this step and tries to break them (takes the guard out, sees the test go red, puts it back), follows each new or changed function, procedure or operation to ALL its callers, and lists in the review what was run, with results, and which files were read. A second full `pnpm verify` is needed only when the review changed code. A review of sign-in, permissions, money or isolation that ran nothing is done again.

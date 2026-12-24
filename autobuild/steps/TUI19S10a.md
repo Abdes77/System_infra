@@ -95,3 +95,19 @@ TUI08 adds a kind of row to `platform.alerts`, shown by the existing `alerts.lis
 - Component tests: each state, `none`, an unknown state, copying. No browser seconds for it.
 
 TUI08 brings three kinds, not one (chain D, 03:28 UTC); the rules above hold for each, with their own sentence of what to do: `billing_duplicate` (as above), `billing_unattached` (critical: a customer pays and has nothing for it; the platform does not cancel it) and `billing_unprovisioned` (a paid signup whose workspace could not be made; closed once it exists). Take their exact fields from TUI08's branch or from the lines the orchestrator adds here.
+
+## What the review of this step does (chain D, 24 December 2026)
+
+This replaces any sentence above that lets the reviewer run nothing. The reviewer runs the tests of this step and tries to break them (takes the guard out, sees the test go red, puts it back), follows each new or changed function, procedure or operation to ALL its callers, and lists in the review what was run, with results, and which files were read. A second full `pnpm verify` is needed only when the review changed code. A review of sign-in, permissions, money or isolation that ran nothing is done again.
+
+### Exact fields (TUI08S12a and S12c, as of 24 Dec 04:28; they replace the names above; write "fields as of 24 Dec 04:28" in the report)
+
+Platform alerts, none is mailed; a missing id is the text `none`.
+
+1. `billing_duplicate`: rule `billing_duplicate`; code `billing_duplicate` or `billing_duplicate_late`; key `billing_duplicate:<duplicateSubscriptionId>`; subject `tenant/<tenantId>`. Params `tenantId`, `keptSubscriptionId`, `duplicateSubscriptionId`, `invoiceId`, `kind` (`second_checkout` | `late_payment`), `state`: `not_cancelled_yet` (critical), `cancelled` (warning, stays open: a refund is a person's decision), `kept` (resolved).
+2. `billing_unattached`: rule and code the same; key `billing_unattached:<subscriptionId>`; subject `tenant/<tenantId>`; critical. Params `tenantId`, `subscriptionId`, `invoiceId`, `reason` (`workspace_closed` | `other_customer` | `customer_of_another_workspace`).
+3. `billing_unprovisioned`: rule and code the same; key `billing_unprovisioned:<signupId>`; subject `platform/<signupId>`; critical. Params `signupId`, `subscriptionId`, `invoiceId`, `reason` (`address_taken` | `failed`). Resolved once the workspace exists.
+
+Each kind has its own plain sentence of what happened and what staff do next: a second payment was cancelled, decide on the refund; somebody paid and has nothing, find the payer; a paid signup has no workspace, make it or refund. The ids are copyable text, with a link to the customer where there is one (`billing_unprovisioned` has none). No refund button.
+
+Closing with a note comes in S10b (`alerts.resolve`, built by TUI08). In this step: the server has no procedure for it (`alerts.acknowledge` takes only the id and leaves the alert open). Build no server code. The page offers "Acknowledge" and says plainly that the alert stays open.
