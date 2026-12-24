@@ -1,0 +1,513 @@
+diff --git a/autobuild/reports/TUI05S14.review.md b/autobuild/reports/TUI05S14.review.md
+new file mode 100644
+index 000000000..17fcf50f5
+--- /dev/null
++++ b/autobuild/reports/TUI05S14.review.md
+@@ -0,0 +1,3 @@
++# Review of TUI05S14 (R14): in progress
++
++Verify: shared run, not run yet
+diff --git a/packages/builder/src/puck/save.ts b/packages/builder/src/puck/save.ts
+index 32b0a5306..8348324f2 100644
+--- a/packages/builder/src/puck/save.ts
++++ b/packages/builder/src/puck/save.ts
+@@ -3,7 +3,12 @@
+ // The store turns the edit into `DraftOp`s. Settings a block's schema refuses are marked invalid
+ // first (`setInvalid`, naming the page), so the store holds the page back, whole, until they are
+ // valid again or the block is gone: the draft never receives them.
+-import { type BlockRegistry, settingsJsonSchema } from '@erp/blocks';
++import {
++  type AnyBlockDefinition,
++  type BlockRegistry,
++  migrateNode,
++  settingsJsonSchema,
++} from '@erp/blocks';
+ import {
+   type BlockNode,
+   type ConfigLimits,
+@@ -30,21 +35,48 @@ function nodesOf(root: BlockNode): Map<string, BlockNode> {
+   return map;
+ }
+ 
++/** What a block says, whatever its id: two blocks with the same print mean the same. */
++const printOf = (n: BlockNode): string => canonical([n.type, n.v, n.settings]);
++
+ /**
+- * `node` with every block raised that is not in `before` as it is now: its settings or version
+- * differ, or it is new (a copy of a block edited just before). Puck still holds an edited block's
+- * old `v`, so the same data compares equal to the raised page and is not saved a second time.
++ * The prints of the blocks of an older version that the page had in one editor session, by the
++ * session's map of ids (convert.ts): a block new to the page with one of them is a copy of a block
++ * nobody edited, or that block brought back by an undo.
++ */
++const olderOf = new WeakMap<object, Set<string>>();
++
++function rememberOlder(
++  before: ReadonlyMap<string, BlockNode>,
++  registry: BlockRegistry,
++  session: object,
++): ReadonlySet<string> {
++  const older = olderOf.get(session) ?? new Set<string>();
++  olderOf.set(session, older);
++  for (const node of before.values()) {
++    if (node.v < (registry.get(node.type)?.version ?? 0)) older.add(printOf(node));
++  }
++  return older;
++}
++
++/**
++ * `node` with every edited block raised: one whose settings or version differ from the same block
++ * in `before`, or a new one that is no copy of an unedited block (`older`): a copy of a block
++ * edited just before still has the old `v`, because Puck keeps it. For the same reason the same
++ * data compares equal to the raised page and is not saved a second time.
+  */
+ function raiseEdited(
+   node: BlockNode,
+   before: ReadonlyMap<string, BlockNode>,
++  older: ReadonlySet<string>,
+   registry: BlockRegistry,
+ ): BlockNode {
+   const old = before.get(node.id);
+   const def = registry.get(node.type);
+-  const edited = !old || old.v !== node.v || canonical(old.settings) !== canonical(node.settings);
++  const edited = old
++    ? old.v !== node.v || canonical(old.settings) !== canonical(node.settings)
++    : !older.has(printOf(node));
+   const out = { ...(edited && def ? raiseNode(def, node) : node) };
+-  const each = (list: BlockNode[]) => list.map((c) => raiseEdited(c, before, registry));
++  const each = (list: BlockNode[]) => list.map((c) => raiseEdited(c, before, older, registry));
+   if (out.children) out.children = each(out.children);
+   if (out.slots) {
+     out.slots = Object.fromEntries(Object.entries(out.slots).map(([k, l]) => [k, each(l)]));
+@@ -52,6 +84,21 @@ function raiseEdited(
+   return out;
+ }
+ 
++/**
++ * Whether the settings hold the page back. A block of an older version is judged as it will be
++ * read, migrated. A copy of one of a version newer than this client knows cannot be judged here
++ * and holds nothing back.
++ */
++function refused(def: AnyBlockDefinition, node: BlockNode, isNew: boolean): boolean {
++  if (node.v > def.version) return !isNew && !def.settings.safeParse(node.settings).success;
++  try {
++    migrateNode(def, node);
++    return false;
++  } catch {
++    return true;
++  }
++}
++
+ /** The order and nesting of the blocks, without their settings. */
+ function shapeOf(root: BlockNode): string {
+   const part = (n: BlockNode): unknown => [
+@@ -92,7 +139,8 @@ export function saveVisual(
+   const { registry, settingsDelayMs = 300, limits = DEFAULT_CONFIG_LIMITS, ...convert } = options;
+   const read = fromPuck(data, base, convert);
+   const before = nodesOf(base.root);
+-  const next = { ...read, root: raiseEdited(read.root, before, registry) };
++  const older = rememberOlder(before, registry, convert.ids ?? {});
++  const next = { ...read, root: raiseEdited(read.root, before, older, registry) };
+   if (canonical(next) === canonical(base)) return { status: 'same', body: base };
+   if (countNodes(next.root) > limits.pageNodes || depthOf(next.root) > PAGE_DEPTH_MAX) {
+     return { status: 'refused', body: base };
+@@ -104,7 +152,7 @@ export function saveVisual(
+     if (old && old.v === node.v && canonical(old.settings) === canonical(node.settings)) continue;
+     const def = registry.get(node.type);
+     if (!def) continue;
+-    store.setInvalid(settingsCause(id), !def.settings.safeParse(node.settings).success, pageId);
++    store.setInvalid(settingsCause(id), refused(def, node, !old), pageId);
+   }
+   const structural = shapeOf(base.root) !== shapeOf(next.root);
+   store.editPage(pageId, () => next, {
+diff --git a/packages/builder/test/page-editor/raise.test.tsx b/packages/builder/test/page-editor/raise.test.tsx
+index df5bfefa6..4bfda55b7 100644
+--- a/packages/builder/test/page-editor/raise.test.tsx
++++ b/packages/builder/test/page-editor/raise.test.tsx
+@@ -69,6 +69,13 @@ async function visual(host: HTMLElement) {
+   expect(host.querySelectorAll('[data-slot="visual-block"]')).toHaveLength(3);
+ }
+ 
++/** Selects a block on Puck's canvas and waits for its settings to stand in the field panel. */
++async function choose(host: HTMLElement, n: number) {
++  await click(host.querySelector(`[data-block-id="${id(n)}"]`));
++  for (let i = 0; i < 200 && !byLabel(host, 'Rows per page'); i++) await settle(25);
++  expect(byLabel(host, 'Rows per page')).not.toBeNull();
++}
++
+ describe('the tree editor', () => {
+   it('QU05.49: opening a list of version 1 and its settings writes nothing', async () => {
+     const { host, source } = await open();
+@@ -125,12 +132,65 @@ describe('the tree editor', () => {
+   });
+ });
+ 
++describe('the tree editor, more than one change', () => {
++  it('QU05.49: a copy keeps the version of its original; two lists edited are both raised', async () => {
++    const { host, source } = await open();
++    const copy = async (n: number) => {
++      await select(host, n);
++      const buttons = [...host.querySelectorAll('[data-slot="block-actions"] button')];
++      await click(buttons.find((b) => b.textContent === 'Duplicate'));
++    };
++    await copy(2);
++    await settle();
++    expect(nodes(source).map((c) => c.v)).toEqual([1, 1, 1]);
++    expect(nodes(source)[1]?.settings).toEqual(settings);
++    // Both edits before the first is sent.
++    await select(host, 2);
++    await setValue(byLabel(host, 'Rows per page'), '10');
++    await select(host, 3);
++    await setValue(byLabel(host, 'Rows per page'), '11');
++    await settle();
++    expect(nodes(source).map((c) => [c.v, c.settings.pageSize])).toEqual([
++      [2, 10],
++      [1, undefined],
++      [2, 11],
++    ]);
++    // A copy of an edited one is of version 2; the old value typed again leaves it there.
++    await copy(2);
++    await select(host, 2);
++    await setValue(byLabel(host, 'Rows per page'), '25');
++    await settle();
++    expect(nodes(source).map((c) => [c.v, c.settings.pageSize])).toEqual([
++      [2, 25],
++      [2, 10],
++      [1, undefined],
++      [2, 11],
++    ]);
++  });
++
++  it('QU05.49: a block of a version newer than this client knows is not touched', async () => {
++    const newer = { id: id(2), type: 'list', v: 3, settings: { ...settings, later: { a: 1 } } };
++    const body = {
++      ...page,
++      root: { ...page.root, children: [newer, page.root.children?.[1] as BlockNode] },
++    };
++    const { host, source } = await open(body);
++    await select(host, 2);
++    await settle();
++    expect(source.calls).toHaveLength(0);
++    await select(host, 3);
++    await setValue(byLabel(host, 'Rows per page'), '10');
++    await settle();
++    expect(nodes(source)[0]).toEqual(newer);
++    expect(nodes(source)[1]?.v).toBe(2);
++  });
++});
++
+ describe('the visual editor', { timeout: 60_000 }, () => {
+   it('QU05.49: a page only opened and saved there is not written', async () => {
+     const { host, source } = await open();
+     await visual(host);
+-    await click(host.querySelector(`[data-block-id="${id(2)}"]`));
+-    await settle(50);
++    await choose(host, 2);
+     await click(host.querySelector('[data-slot="visual-save"]'));
+     await settle();
+     expect(source.calls).toHaveLength(0);
+@@ -139,8 +199,7 @@ describe('the visual editor', { timeout: 60_000 }, () => {
+   it('QU05.49: an edit in the block settings of Puck stores version 2 in one save', async () => {
+     const { host, source } = await open();
+     await visual(host);
+-    await click(host.querySelector(`[data-block-id="${id(2)}"]`));
+-    await settle(50);
++    await choose(host, 2);
+     await setValue(byLabel(host, 'Rows per page'), '10');
+     await settle();
+     await click(host.querySelector('[data-slot="visual-save"]'));
+@@ -149,4 +208,40 @@ describe('the visual editor', { timeout: 60_000 }, () => {
+     expect(nodes(source)[0]).toMatchObject({ v: 2, settings: { ...settings, pageSize: 10 } });
+     expect(nodes(source)[1]).toEqual(page.root.children?.[1]);
+   });
++
++  it('QU05.49: a list copied in Puck keeps its version, a copy of an edited one is raised', async () => {
++    const { host, source } = await open();
++    await visual(host);
++    /** The button of Puck with this title, of the `nth` block of its outline (0: the top one). */
++    const press = async (title: string, nth = 0) => {
++      const find = () =>
++        [...host.querySelectorAll<HTMLElement>(`button[title="${title}" i]`)].filter(
++          (b) => !b.closest('[data-puck-overlay]'),
++        )[nth];
++      for (let i = 0; i < 100 && !find(); i++) await settle(25);
++      await click(find());
++      await settle();
++    };
++    await choose(host, 2);
++    await press('duplicate', 1);
++    expect(nodes(source).map((c) => c.v)).toEqual([1, 1, 1]);
++    expect(nodes(source)[1]?.settings).toEqual(settings);
++    await choose(host, 3);
++    await setValue(byLabel(host, 'Rows per page'), '10');
++    await settle();
++    await choose(host, 3);
++    await press('duplicate', 3);
++    expect(nodes(source).map((c) => [c.v, c.settings.pageSize])).toEqual([
++      [1, undefined],
++      [1, undefined],
++      [2, 10],
++      [2, 10],
++    ]);
++    // Puck's undo takes the copy away, its redo brings it back as it was.
++    const all = nodes(source);
++    await press('undo');
++    expect(nodes(source)).toEqual(all.slice(0, 3));
++    await press('redo');
++    expect(nodes(source)).toEqual(all);
++  });
+ });
+diff --git a/packages/builder/test/puck/raise.test.ts b/packages/builder/test/puck/raise.test.ts
+index 466506234..3be199a7c 100644
+--- a/packages/builder/test/puck/raise.test.ts
++++ b/packages/builder/test/puck/raise.test.ts
+@@ -1,12 +1,19 @@
+ // Raising a block's version when its settings are edited: `raiseNode`, and what the visual editor
+ // stores (`saveVisual` into the real draft store). Only the list (version 2) and the text block
+ // (version 1) of the registry are used, so the versions of other blocks do not matter here.
+-import { type AnyBlockDefinition, migrateNode } from '@erp/blocks';
++import {
++  type AnyBlockDefinition,
++  createRegistry,
++  migrateNode,
++  settingsJsonSchema,
++} from '@erp/blocks';
+ import type { BlockNode, JsonObject, PageBody, ResolvedView } from '@erp/config';
+ import { afterEach, describe, expect, it } from 'vitest';
++import { emptySettings } from '../../src/forms/index.ts';
+ import { raiseNode } from '../../src/page-editor/raise.ts';
+ import type { PuckData, PuckItem } from '../../src/puck/convert.ts';
+ import { designRuntime } from '../../src/puck/env.tsx';
++import { allPages } from './pages.ts';
+ import { openSession, PAGE_ID, registry, type Session } from './session.tsx';
+ 
+ const listDef = registry.get('list') as AnyBlockDefinition;
+@@ -182,4 +189,195 @@ describe('the visual editor', () => {
+     expect(designRuntime([], PAGE_ID, [view]).views).toEqual([view]);
+     expect('views' in designRuntime([], PAGE_ID)).toBe(false);
+   });
++
++  const copyOf = (d: PuckData, n: number, name: string) => {
++    const copy = structuredClone(item(d, n));
++    copy.props.id = name;
++    items(d).push(copy);
++  };
++
++  it('QU05.49: a copy of a block nobody edited keeps its version, as in the tree editor', async () => {
++    const s = await open();
++    await s.edit((d) => copyOf(d, 2, 'list-copy'));
++    expect(stored(s)).toHaveLength(4);
++    expect(stored(s)[3]).toMatchObject({ v: 1 });
++    expect(stored(s)[3]?.settings).toEqual(listSettings);
++    // The copy is a block like any other: its own edit raises it, and only it.
++    await s.edit((d) => {
++      const copy = items(d)[3] as PuckItem;
++      copy.props.settings = { ...listSettings, pageSize: 10 };
++    });
++    expect(stored(s)[3]).toMatchObject({ v: 2, settings: { pageSize: 10 } });
++    expect(node(s, 2)).toEqual(list(2));
++  });
++
++  it('QU05.49: a block removed and brought back by an undo is the stored block again', async () => {
++    const s = await open();
++    await s.edit((d) => {
++      items(d).shift();
++    });
++    expect(stored(s)).toHaveLength(2);
++    await s.undo();
++    expect(JSON.stringify(s.source.stored())).toBe(JSON.stringify(page));
++    // An edited one comes back in version 2, with the edit.
++    await s.edit((d) => patch(d, 2, { viewId: VIEW }));
++    const edited = node(s, 2);
++    await s.edit((d) => {
++      items(d).shift();
++    });
++    await s.undo();
++    expect(edited.v).toBe(2);
++    expect(node(s, 2)).toEqual(edited);
++  });
++
++  it('QU05.49: two blocks edited one after the other are both raised, a change of events raises none', async () => {
++    const s = await open();
++    await s.edit((d) => {
++      item(d, 3).props.on = { rowClick: { do: 'openPage', pageId: PAGE_ID } };
++    });
++    expect(node(s, 3)).toMatchObject({ v: 1, settings: listSettings });
++    await s.edit((d) => patch(d, 2, { pageSize: 10 }));
++    await s.edit((d) => patch(d, 3, { pageSize: 11 }));
++    expect([node(s, 2), node(s, 3)]).toMatchObject([
++      { v: 2, settings: { pageSize: 10 } },
++      { v: 2, settings: { pageSize: 11 }, on: { rowClick: { do: 'openPage' } } },
++    ]);
++  });
++
++  it('QU05.49: a list in a tab: moved between tabs it stays, edited it is raised there', async () => {
++    const tab = (key: string) => ({ id: key, label: { en: key } });
++    const tabs: BlockNode = {
++      id: id(20),
++      type: 'tabs',
++      v: 1,
++      settings: { tabs: [tab('one'), tab('two')] },
++      slots: { one: [list(21), list(22)], two: [] },
++    };
++    session = await openSession({ ...page, root: { ...page.root, children: [tabs] } });
++    const s = session;
++    const slot = (d: PuckData, name: string) => item(d, 20).props[`s_${name}`] as PuckItem[];
++    await s.edit((d) => {
++      slot(d, 'two').push(slot(d, 'one').shift() as PuckItem);
++    });
++    expect(node(s, 20)).toEqual({ ...tabs, slots: { one: [list(22)], two: [list(21)] } });
++    await s.edit((d) => {
++      (slot(d, 'two')[0] as PuckItem).props.settings = { ...listSettings, pageSize: 10 };
++    });
++    expect(node(s, 20).slots?.two?.[0]).toMatchObject({ v: 2, settings: { pageSize: 10 } });
++    expect(node(s, 20).slots?.one).toEqual([list(22)]);
++    expect(node(s, 20).v).toBe(1);
++  });
++
++  it('QU05.49: a page somebody else changed meanwhile is not overwritten and not raised', async () => {
++    const s = await open();
++    const theirs = { ...page, title: { en: 'Theirs' } };
++    const now = await s.source.load();
++    await s.source.apply(now, [{ op: 'update', id: PAGE_ID, body: theirs }]);
++    await s.edit((d) => patch(d, 2, { viewId: VIEW }));
++    expect(s.source.stored()).toEqual(theirs);
++    expect(s.store().pages.find((p) => p.id === PAGE_ID)?.body).toEqual(theirs);
++    expect(s.store().error).toMatch(/stale/);
++  });
++});
++
++it('QU05.49: a copy of an older block is judged as it is read, migrated, and holds nothing back', async () => {
++  const renamed = createRegistry();
++  renamed.register({
++    ...textDef,
++    version: 2,
++    migrate: (old) => textDef.settings.parse({ text: (old as { label?: unknown }).label }),
++  });
++  const block: BlockNode = { id: id(2), type: 'text', v: 1, settings: { label: { en: 'Old' } } };
++  const root = { ...page.root, settings: { label: { en: 'Top' } }, children: [block] };
++  session = await openSession({ ...page, root }, renamed);
++  const s = session;
++  await s.edit((d) => {
++    const copy = structuredClone(item(d, 2));
++    copy.props.id = 'text-copy';
++    items(d).push(copy);
++  });
++  expect(s.store().held.size).toBe(0);
++  expect(stored(s)[1]).toMatchObject({ v: 1, settings: { label: { en: 'Old' } } });
++});
++
++/** Every standard block, one version further than today: its older versions are the known ones. */
++const further = createRegistry();
++for (const def of registry.list()) further.register({ ...def, version: def.version + 1 });
++
++/** One block of every type in every version from 1 to one that is newer than `reg` knows. */
++function everyBlock(reg: typeof registry): PageBody {
++  let n = 100;
++  const children = reg.list().flatMap((def) =>
++    Array.from(
++      { length: def.version + 1 },
++      (_, i): BlockNode => ({
++        id: id(n++),
++        type: def.type,
++        v: i + 1,
++        settings: {
++          ...(emptySettings(settingsJsonSchema(def)) as JsonObject),
++          // A newer version may hold what this one does not know.
++          ...(i + 1 > def.version ? { later: { a: 1 } } : {}),
++        },
++      }),
++    ),
++  );
++  return { ...page, root: { ...page.root, children } };
++}
++
++describe.each([
++  ['the blocks of today', registry],
++  ['every block one version further', further],
++])('a block of every type and version, %s', (_name, reg) => {
++  it('QU05.49: opened, moved, copied, removed and brought back it is stored as it was', async () => {
++    const all = everyBlock(reg);
++    const before = all.root.children as BlockNode[];
++    session = await openSession(all, reg);
++    const s = session;
++    expect((await s.edit(() => {})).status).toBe('same');
++    expect(ops(s)).toBe(0);
++    await s.edit((d) => items(d).reverse());
++    expect(stored(s)).toEqual([...before].reverse());
++    await s.undo();
++    expect(JSON.stringify(s.source.stored())).toBe(JSON.stringify(all));
++    // The blocks of a version this client does not know hold nothing back when they are copied.
++    const newer = before.filter((b) => b.v > (reg.get(b.type)?.version ?? 0));
++    expect(newer).toHaveLength(reg.list().length);
++    await s.edit((d) => {
++      for (const b of newer) {
++        const copy = structuredClone(items(d).find((i) => i.props.id === b.id) as PuckItem);
++        copy.props.id = `${b.type}-copy`;
++        items(d).push(copy);
++      }
++    });
++    expect(s.store().held.size).toBe(0);
++    const bare = ({ id: _, ...rest }: BlockNode) => rest;
++    expect(stored(s).slice(before.length).map(bare)).toEqual(newer.map(bare));
++  });
++
++  it('QU05.49: every older block of the templates means the same once it is raised', () => {
++    const seen = new Set<string>();
++    const visit = (n: BlockNode): void => {
++      const def = reg.get(n.type);
++      if (def && n.v < def.version) {
++        const raised = raiseNode(def, n);
++        // A fixture whose settings the block refuses draws the placeholder: it stays as it is.
++        if (!def.settings.safeParse(n.settings).success) return expect(raised).toBe(n);
++        seen.add(n.type);
++        expect(raised.v).toBe(def.version);
++        // What the block draws from, and what it asks the server for.
++        const [a, b] = [migrateNode(def, n).settings, migrateNode(def, raised).settings];
++        expect(b).toEqual(a);
++        const scope = { user: { id: null }, now: '2026-12-24T00:00:00.000Z', page: {}, vars: {} };
++        expect(def.data?.(b, scope)).toEqual(def.data?.(a, scope));
++        // Nothing the person wrote is lost.
++        expect(raised.settings).toMatchObject(n.settings);
++        // Raising twice changes nothing more.
++        expect(raiseNode(def, { ...raised, v: 1 }).settings).toEqual(raised.settings);
++      }
++      for (const c of [...(n.children ?? []), ...Object.values(n.slots ?? {}).flat()]) visit(c);
++    };
++    for (const p of allPages()) visit(p.body.root);
++    expect(seen.has('list')).toBe(true);
++  });
+ });
+diff --git a/packages/builder/test/puck/session.tsx b/packages/builder/test/puck/session.tsx
+index e530d10f3..cf1b16db4 100644
+--- a/packages/builder/test/puck/session.tsx
++++ b/packages/builder/test/puck/session.tsx
+@@ -1,7 +1,7 @@
+ // A scripted visual-editing session without a browser: Puck's data is changed the way Puck would
+ // change it, and each change goes through `saveVisual` into the real draft store, which sends
+ // `DraftOp`s to a memory source that applies them with the real `applyOps`.
+-import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import { type BlockRegistry, createRegistry, registerStandardBlocks } from '@erp/blocks';
+ import {
+   applyOps,
+   type ConfigDoc,
+@@ -27,6 +27,7 @@ const TEMPLATE = '0190f200-0000-7000-8000-0000000000a9';
+ 
+ export const registry = createRegistry();
+ registerStandardBlocks(registry);
++const standard = registry;
+ 
+ export function memorySource(page: PageBody) {
+   const layer: ConfigLayer = {
+@@ -100,7 +101,10 @@ export interface Session {
+   close(): void;
+ }
+ 
+-export async function openSession(page: PageBody): Promise<Session> {
++export async function openSession(
++  page: PageBody,
++  registry: BlockRegistry = standard,
++): Promise<Session> {
+   const source = memorySource(page);
+   const out: { store?: DraftStore } = {};
+   const view: Mounted = mount();
