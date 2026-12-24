@@ -2302,3 +2302,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | TS9BS17 | K5 | signup 7.04 s; provisioning 1.23 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-24 | TS9BS17 | K6 | navigation p95 64.9 ms; shell 319.8 kB gzip | target met; visited p95 64.9 ms, hovered p95 47.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | TS9BS18 | K4 | 0 failed of 5117; old session worked; jobs 1536 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 41 ms, p95 1702 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-24 | TS9Bclose | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1772 ms, p95 5404 ms; queue empty after 60 s | target met; pnpm rehearse:upgrade |
