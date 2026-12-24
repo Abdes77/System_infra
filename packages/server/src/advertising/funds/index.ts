@@ -23,5 +23,18 @@ export {
 export { openRefunds, type RefundCause, type RefundRow } from './refund-rows.ts';
 export { type BudgetInput, type SetBudgetResult, setBudget } from './set-budget.ts';
 export { isSpendOpen, type LastDay, lastDays, type SpendFacts, spendOpen } from './spend.ts';
+export {
+  adjustFunds,
+  checkInvoiced,
+  compareSpend,
+  type FundsOverview,
+  fundsOverview,
+  fundsRows,
+  type InvoicedMonth,
+  type LedgerRowOut,
+  ledgerSpendOf,
+  type SpendDifference,
+  staffRefund,
+} from './staff.ts';
 export { stopFunds } from './stop.ts';
 export { type LedgerEntry, LedgerError } from './types.ts';

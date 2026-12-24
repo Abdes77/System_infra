@@ -58,7 +58,11 @@ export type FundsErrorCode =
 
 /** A call this track refuses because of what was asked or by whom. */
 export class FundsError extends Error {
-  constructor(readonly code: FundsErrorCode) {
+  /** `path`: with `bad_input`, the member of the input that is wrong. */
+  constructor(
+    readonly code: FundsErrorCode,
+    readonly path?: string,
+  ) {
     super(`advertising funds: ${code}`);
     this.name = 'FundsError';
   }

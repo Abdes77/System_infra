@@ -1,12 +1,20 @@
 import type { stripeClient } from './billing/index.ts';
 
 export {
+  adjustFunds,
+  checkInvoiced,
+  compareSpend,
   type FeeSource,
   FUNDS_INVOICE_KIND,
+  FundsError,
   feeOf,
   feeOfTenant,
+  fundsOverview,
+  fundsRows,
+  ledgerSpendOf,
   resolveFee,
   setFeeOverride,
+  staffRefund,
   startFundsPort,
 } from './advertising/funds/index.ts';
 export { type FundsPort, fundsPort, registerFundsPort } from './advertising/funds-port.ts';

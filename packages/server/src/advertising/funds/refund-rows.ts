@@ -72,10 +72,15 @@ export async function refundsOf(db: Reader, chargeId: string): Promise<RefundRow
   return rows.map((row) => readRow(COLUMNS, row));
 }
 
-/** The refunds that have neither arrived nor failed, oldest first. */
-export async function openRefunds(db: Reader): Promise<RefundRow[]> {
-  const rows = await db.query(`${REFUNDS} and state in ('sending', 'waiting') order by id`, [
+/** The refunds that have neither arrived nor failed, oldest first; `withFailed`: those too. */
+export async function openRefunds(
+  db: Reader,
+  { withFailed = false }: { withFailed?: boolean } = {},
+): Promise<RefundRow[]> {
+  const states: RefundState[] = ['sending', 'waiting', ...(withFailed ? ['failed' as const] : [])];
+  const rows = await db.query(`${REFUNDS} and state = any($2::text[]) order by id`, [
     db.tenantId,
+    states,
   ]);
   return rows.map((row) => readRow(COLUMNS, row));
 }

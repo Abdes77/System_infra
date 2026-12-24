@@ -55,6 +55,9 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'isolation.checks',
   'design.platformGet',
   'advertisingFunds.fees.list',
+  'advertisingFunds.funds.get',
+  'advertisingFunds.funds.list',
+  'advertisingFunds.funds.compare',
   'rollouts.list',
   'rollouts.get',
   'rollouts.targets',
@@ -166,6 +169,8 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
+  // Why money was put in or taken out stands in the tenant's ledger, not beside its amount here.
+  'advertisingFunds.funds.adjust': ['reason'],
 };
 
 /**
