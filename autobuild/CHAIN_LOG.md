@@ -481,3 +481,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 07:04 UTC: 188 LANDED (repairs 5): main cc4631227. K4 on it 0 failed of 5,347.
 - 2026-12-24 07:05 UTC: TAB3 15 of 23 (acf5f1635), its watch decides by TAB2's stored figures; merges S11b until 07:55, starts no new step before the pause.
 - 2026-12-24 07:06 UTC: TS9B 19 of 19, archived, main cc4631227 merged (d09c927f6), Fable reviews 'may merge'; opens its pull request now, GitHub's run counts as its closing verify and browser suite.
+- 2026-12-24 07:10 UTC: the queue's lag counts due pointers only (e5a936c3e, repairs-8-a); the signal of a dispatcher that never sends is being kept, then a review. TS9B: pull request 191 open, GitHub runs.
