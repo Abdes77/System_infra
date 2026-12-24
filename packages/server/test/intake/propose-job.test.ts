@@ -6,7 +6,7 @@
 //
 // Slices are cut by `sliceMs: 0` (a table a run) or a clock of the test's own; nothing here waits.
 import type { ConfigObject } from '@erp/config';
-import { commitChange, type JsonObject } from '@erp/db';
+import { commitChange, type JsonObject, type Row } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type * as Intake from '@erp/intake';
@@ -31,6 +31,7 @@ import {
   rankWork,
   rowsToRead,
   typeAlone,
+  typedWork,
   usableTypes,
 } from '../../src/intake/propose.ts';
 import {
@@ -444,11 +445,10 @@ describe('intake.propose', () => {
     const projectId = await project({ deals, ...TABLES }, who);
     // In slices: `deals` is typed, and there is room for the others, whose types they may not import.
     const others = Object.entries(TABLES).map(([name, cells]) => profiled(name, cells));
-    options.maxWork = rankWork(
-      sizesOf(others),
-      {},
-      headerWork((await get(projectId, who)).targets),
-    );
+    const { targets: mine } = await get(projectId, who);
+    options.maxWork =
+      rankWork(sizesOf(others), {}, headerWork(mine)) +
+      typedWork([profiled('deals', deals)], { deals: 'deal' }, mine);
     await start(projectId, 0, who);
     expect(await runAll()).toEqual([...Array(5).fill('again'), 'done']);
     const answer = await get(projectId, who);
@@ -583,7 +583,20 @@ describe('a run that does not end `done` leaves the earlier plan', () => {
     expect(run.counts.tooWide).toEqual({ tables: 4, headers: 16, targetFields });
     expect(await planOf(projectId)).toEqual(earlier);
 
-    // With room for exactly that table it is proposed.
+    // Room for exactly that table is too little still: the others are held against their own types.
+    options.maxWork++;
+    const types = { people: 'contact', firms: 'company', 'people 2': 'contact' };
+    const typed = typedWork(input, types, targets);
+    expect(typed).toBeGreaterThan(0);
+    options.maxWork += typed - 1;
+    rules.mockClear();
+    const almost = await start(projectId, 1);
+    await runAll();
+    expect(rules.mock.calls.map(([{ tables }]) => tables.length)).toEqual([1, 1, 1, 1]);
+    expect(await runOf(almost)).toMatchObject({ state: 'failed', code: 'too_wide' });
+    expect(await planOf(projectId)).toEqual(earlier);
+
+    // With room for that too it is proposed.
     options.maxWork++;
     await start(projectId, 1);
     expect((await runAll()).at(-1)).toBe('done');
@@ -618,6 +631,38 @@ describe('a run that does not end `done` leaves the earlier plan', () => {
     await expect(runIntakePropose(ctx, {})).rejects.toThrow('broken');
     expect(await runOf(fails)).toMatchObject({ state: 'failed', code: 'internal' });
     expect(await planOf(other.projectId)).toEqual(other.earlier);
+  });
+
+  it('tables that go out of date while the last slice reads them', async () => {
+    const { projectId, earlier } = await withPlan();
+    const runId = await start(projectId, 1);
+    // As the erasure of a person does (`markStagingStale`), here after the first table was read.
+    let reads = 0;
+    const { read } = ws.db;
+    const spy = vi.spyOn(ws.db, 'read').mockImplementation((work) =>
+      read((tx) =>
+        work({
+          ...tx,
+          query: async <R extends Row>(text: string, params?: unknown[]) => {
+            if (text.includes('select object_key as key, columns, profiles') && ++reads === 2) {
+              await sql(
+                ws,
+                `update tenant.intake_objects set state = 'stale' where tenant_id = $1::uuid`,
+              );
+            }
+            return tx.query<R>(text, params);
+          },
+        }),
+      ),
+    );
+    const slice = await runIntakePropose(contextOf(runId), {}).finally(() => spy.mockRestore());
+    expect(reads).toBe(2);
+    expect(slice).toEqual({ again: { afterSeconds: 0 } });
+    expect(rules).not.toHaveBeenCalled();
+    expect(await planOf(projectId)).toEqual(earlier);
+    await runAll();
+    expect(await runOf(runId)).toMatchObject({ state: 'failed', code: 'nothing_staged' });
+    expect(await planOf(projectId)).toEqual(earlier);
   });
 
   it('a member who leaves midway: `no_access` at the next slice', async () => {
@@ -784,8 +829,36 @@ describe('how much a call may hold', () => {
       withLabels(ends.map((end, i) => `${end.repeat(76)}${' x'.repeat(Math.floor(i / 26))}`)),
     );
     expect(headerWork([])).toBe(0);
+    // A few such labels among thousands of others count too: a file may be made of just those.
+    const others = Array.from({ length: 6000 }, (_, i) => `x${i.toString(26)}`);
+    const some = Array.from(
+      { length: 20 },
+      (_, i) => `${start} ${String.fromCharCode(97 + i)}year`,
+    );
+    const longer = 'z'.repeat(120);
+    expect(headerWork(withLabels([longer, ...others, ...some]))).toBeGreaterThan(
+      12_000 + 20 * 80 * 80 * 0.2,
+    );
     expect(alike).toBeGreaterThan(300 * 80 * 80 * 0.1);
     expect(apart).toBeLessThan(alike / 20);
+  });
+
+  it('counts of a table with a type the headers its own type does not name', () => {
+    const [type] = withLabels(['Full name', 'Shoe size']);
+    const made = [type as TargetType, { ...(type as TargetType), key: 'other' }];
+    const of = (name: string, columns: string[]): ProfiledTable => ({
+      table: { name, columns, rows: [] },
+      profiles: [],
+    });
+    const tables = [
+      // Two that are named, one misspelt, one too long to be compared.
+      of('a', ['full_name', 'F1', 'Shoe sise', 'y'.repeat(201)]),
+      of('b', ['Colour', 'Weight']),
+      of('open', ['Colour']),
+    ];
+    const each = headerWork([type as TargetType]);
+    expect(typedWork(tables, { a: 'made_up', b: 'made_up' }, made)).toBe(3 * each);
+    expect(typedWork(tables, {}, made)).toBe(0);
   });
 
   it('reads all rows where they fit, else shares the bytes', () => {

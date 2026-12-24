@@ -26,10 +26,12 @@ import {
   rowsToRead,
   rulesOf,
   typeAlone,
+  typedWork,
   usableTypes,
 } from '../intake/propose.ts';
 import {
   IntakeConflictError,
+  type IntakeRun,
   moveRun,
   PROPOSE_JOB,
   type ReadyTable,
@@ -96,6 +98,23 @@ async function typeTables(
   return { again: { afterSeconds: 0 } };
 }
 
+/** Ends the run: its tables are more than one call may hold. */
+const refuseWide = (
+  ctx: JobContext,
+  run: IntakeRun,
+  tables: readonly ReadyTable[],
+  { targets }: ProposeRules,
+): Promise<void> =>
+  endRun(ctx, run, {
+    state: 'failed',
+    code: 'too_wide',
+    tooWide: {
+      tables: tables.length,
+      headers: tables.reduce((sum, { headers }) => sum + headers, 0),
+      targetFields: targets.reduce((sum, { fields }) => sum + fields.length, 0),
+    },
+  });
+
 /** The one call for all tables, and the end of the run with its plan. */
 async function propose(
   ctx: JobContext,
@@ -103,13 +122,19 @@ async function propose(
   tables: readonly ReadyTable[],
   rules: ProposeRules,
   types: FoundTypes,
-): Promise<void> {
+  maxWork: number,
+): Promise<JobResult> {
   const rows = rowsToRead(tables);
   const read: ProfiledTable[] = [];
   for (const [i, { objectNo }] of tables.entries()) {
     const table = await readTable(ctx.db, project.id, objectNo, rows[i] ?? 0);
-    if (table) read.push(table);
+    // Out of date since the slice began, as the erasure of a person makes every table: the next slice
+    // looks at what is left. A plan without it must not take the place of the earlier one.
+    if (!table) return { again: { afterSeconds: 0 } };
+    read.push(table);
   }
+  const work = rankWork(tables, types, rules.perHeader) + typedWork(read, types, rules.targets);
+  if (work > maxWork) return refuseWide(ctx, run, tables, rules);
   const { plan, open } = proposeAll(read, rules, types);
   const { issues } = checkPlan({
     plan,
@@ -160,20 +185,12 @@ async function slice(
     if (from < tables.length && !isPlanFull(types)) {
       return typeTables(ctx, { ...at, run }, tables, rules, { from, types }, options);
     }
-    // Only now is it known how many tables have no type, and those alone cost time.
+    // Only now is it known how many tables have no type, and those cost most of the time.
     if (rankWork(tables, types, rules.perHeader) > maxWork) {
-      return endRun(ctx, run, {
-        state: 'failed',
-        code: 'too_wide',
-        tooWide: {
-          tables: tables.length,
-          headers: tables.reduce((sum, { headers }) => sum + headers, 0),
-          targetFields: targets.reduce((sum, { fields }) => sum + fields.length, 0),
-        },
-      });
+      return refuseWide(ctx, run, tables, rules);
     }
   }
-  return propose(ctx, { ...at, run }, tables, rules, types);
+  return propose(ctx, { ...at, run }, tables, rules, types, maxWork);
 }
 
 /** The handler of `intake.propose { runId }` (see the top of this file). */

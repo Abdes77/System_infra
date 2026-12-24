@@ -2,10 +2,10 @@ STATUS: DONE
 
 # TIMPS1S08a · The rules propose a plan, in a job
 
-Verify: exit 0 in 2948.5 s
-Added to verify: 12.3 s
+Verify: exit 0 in 2729.9 s
+Added to verify: 13.9 s
 
-`Test Files 2169 passed | 33 skipped (2202)`, `Tests 85471 passed | 62 skipped (85533)`. It was the second whole run. The first one was red, and the cause was mine: see "The first whole run".
+`Test Files 2169 passed | 33 skipped (2202)`, `Tests 85473 passed | 62 skipped (85535)`: the reviewer's whole run, after the changes of the review (`TIMPS1S08a.review.md`). The builder's second whole run took 2948.5 s (85,471 passed). The builder's first one was red, and the cause was mine: see "The first whole run".
 
 `intake.plan.propose` starts a run of the new kind `propose` and answers its id. The job `intake.propose` types a wide input table by table in slices, then calls `proposePlan` once for all tables. Plan, open questions, `plan_to_ask` and the end of the run are one commit; any other end leaves the earlier plan.
 
@@ -26,12 +26,13 @@ Added to verify: 12.3 s
 
 TIMPP: the one place where a matching profile goes before the rules is marked in `packages/server/src/intake/propose.ts`, `proposeAll`.
 
-Slices: the last run of the slow test, 4 CPUs, limit 20 s, seconds of each slice, the last call last.
-- 200 tables of 500 headers, 50 types of 200 fields with 5 labels, unknown headers: 4.4 4.9 4.3 4.2 3.8 4.8 4.8 5.0 4.6 4.6 4.6 4.4 4.4 4.5 4.6 2.1, then refused as `too_wide` (0.3).
-- The same with misspelt labels: 5.1 5.0 5.1 4.9 5.0 5.1 5.3 4.8 5.4 5.5 5.5 5.5 5.6 5.5 5.7 2.5, then refused as `too_wide` (0.4).
-- Just below the bound, 13 open tables of 500 headers and 50 typed ones, 32 MB of rows read: 5.9 5.7 6.1 6.2 1.1, last call 4.4, plan of 50 tables saved.
-- Labels of 97 characters that are nearly the same (survey questions, 3,000 of them): 183 headers in one call 8.4, done; 8 tables of 100 headers at most 5.1 a slice, then `too_wide`.
-- The longest slice of all was 8.4 s. A machine more than twice as slow as this one would come near the limit.
+Slices: measured again after the review, which made the bound stricter; 4 CPUs, limit 20 s, seconds of each slice, the last call last.
+- 200 tables of 500 headers, 50 types of 200 fields with 5 labels, unknown headers: 23 slices of 1.9 to 4.6, then refused as `too_wide` (1.4).
+- The same with misspelt labels: 23 slices of 2.6 to 5.5, then refused as `too_wide` (1.4).
+- Just below the bound, 8 open tables of 500 headers and 50 typed ones, 32 MB of rows read: 5.3 5.1 5.3 4.9 5.1 3.4, last call 4.9, plan of 50 tables saved.
+- Labels of 97 characters that are nearly the same (survey questions, 3,000 of them), misspelt at the beginning: 59 headers in one call 6.1, done; 8 tables of 100 headers refused, 0.3 a slice.
+- Typed tables of such questions, 100 headers each that their type (200 questions) does not name: 8 tables, typing at most 4.3, last call 5.7, done; 50 tables refused after slices of at most 5.6.
+- The longest slice of this run was 6.1 s; at the bound the dearest call may take about 10 s.
 
 For the chain session:
 - `intake.plan.propose { projectId, expectedVersion }` answers `{ runId: string }`, nothing else. S08 adds `useAi` and `goOn`, and may make the answer a union.

@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:40:31Z",
   "runner": "01Mqro97y8AxoRG6GdPWfC89",
   "lean": true,
-  "current": {
-    "id": "TIMPS1S08a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c84f544e423d69b1ad1767d950a9275ac6298fab",
-    "issued": true,
-    "issued_at": "2026-12-24T12:08:37Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "ae85f17d8936051117c695b9a67fb94789b44650"
-  },
+  "current": null,
   "steps": {
     "TIMPS1S01": {
       "status": "done",
@@ -145,8 +135,12 @@
       "attempts": 0
     },
     "TIMPS1S08a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T13:54:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPS1S06e": {
       "status": "done",
@@ -178,5 +172,6 @@
     "TIMPS1S12"
   ],
   "watchdog": "trig_01FDd6vctnDorgHJKymVwEb6",
-  "runner_started_at": "2026-12-22T02:40:34Z"
+  "runner_started_at": "2026-12-22T02:40:34Z",
+  "reason": "merge main; brief of S08"
 }

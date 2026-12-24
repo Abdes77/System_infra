@@ -12,7 +12,7 @@ import { purgeTenant, withConn } from '@erp/db/testing';
 import type { ColumnProfile, TargetType } from '@erp/intake';
 import { RUN_LIMIT_MS } from '@erp/jobs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { CALL_BYTES_MAX, CALL_WORK_MAX, headerWork } from '../../src/intake/propose.ts';
+import { CALL_BYTES_MAX, CALL_WORK_MAX, headerWork, typedWork } from '../../src/intake/propose.ts';
 import { createProject, PROPOSE_JOB, startPropose } from '../../src/intake/store.ts';
 import type * as Targets from '../../src/intake/targets.ts';
 import { runIntakePropose } from '../../src/jobs/intake-propose.ts';
@@ -161,6 +161,14 @@ function report(name: string, { run, seconds }: Outcome): void {
   expect(Math.max(...seconds) * 1000).toBeLessThan(RUN_LIMIT_MS);
 }
 
+/** What the last call counts for tables with these headers, the first of the first type and so on. */
+const workOfTyped = (tables: string[][], types: TargetType[]): number =>
+  typedWork(
+    tables.map((columns, i) => ({ table: { name: `${i}`, columns, rows: [] }, profiles: [] })),
+    Object.fromEntries(types.map(({ key }, i) => [`${i}`, key])),
+    types,
+  );
+
 describe('200 tables of 500 headers, 50 types of 200 fields', () => {
   it.each(['unknown', 'misspelt'] as const)(
     '%s headers: every slice is short, and the last call is refused',
@@ -180,12 +188,13 @@ describe('200 tables of 500 headers, 50 types of 200 fields', () => {
   it(
     'a last call just below the bound, with a full plan and all the rows it may read, is short too',
     async () => {
-      const open = Math.floor(CALL_WORK_MAX / (COLUMNS * headerWork(targets)));
       // A label for each field of the type, and as many headers nobody knows: new fields.
       const typed = targets.map(({ fields }) => [
         ...fields.map(({ labels }) => labels[0] as string),
         ...fields.map((_, f) => `${HEADERS.unknown()} ${f}`),
       ]);
+      const left = CALL_WORK_MAX - workOfTyped(typed, targets);
+      const open = Math.floor(left / (COLUMNS * headerWork(targets)));
       const tables = [
         ...Array.from({ length: open }, () => columnsOf(HEADERS.misspelt)),
         ...typed,
@@ -210,7 +219,9 @@ describe('labels that are long and nearly the same, the dearest to compare', () 
       labels: [`${start} ${word(3)} ${word(3)}`],
     })),
   }));
-  const header = () => misspelt(pick(pick(survey).fields).labels[0] as string);
+  // Misspelt where all of them are the same, so that no comparison ends early.
+  const wrong = start.replace('how', 'hxw');
+  const header = () => (pick(pick(survey).fields).labels[0] as string).replace(start, wrong);
   beforeAll(() => {
     wide.targets = survey;
   });
@@ -228,6 +239,38 @@ describe('labels that are long and nearly the same, the dearest to compare', () 
         'some text',
       );
       report('survey, 8 tables of 100 headers', above);
+      expect(above.run).toMatchObject({ state: 'failed', code: 'too_wide' });
+    },
+    TEST_MS,
+  );
+
+  it(
+    'tables with a type count too, for the headers their own type does not name',
+    async () => {
+      // Few types: a table alone is soon typed, and what costs time is its own type.
+      const two: TargetType[] = targets.slice(0, 2).map((type) => ({
+        ...type,
+        fields: type.fields.map((field) => ({
+          ...field,
+          labels: [`${start} ${word(3)} ${word(3)}`],
+        })),
+      }));
+      wide.targets = two;
+      const tables = (count: number) =>
+        Array.from({ length: count }, (_, i) => [
+          ...(two[i % 2] as TargetType).fields
+            .slice(0, 100)
+            .map(({ labels }) => labels[0] as string),
+          // Nobody knows the last words, so each is compared with every label.
+          ...Array.from({ length: 100 }, () => `${wrong} ${word(3)} ${word(3)}`),
+        ]);
+      const [first] = tables(1);
+      const fits = Math.floor(CALL_WORK_MAX / workOfTyped([first as string[]], two));
+      const below = await propose(tables(fits), 5, 'some text');
+      report(`survey, ${fits} typed tables`, below);
+      expect(below.run).toMatchObject({ state: 'done', objects: fits });
+      const above = await propose(tables(TYPES), 5, 'some text');
+      report(`survey, ${TYPES} typed tables`, above);
       expect(above.run).toMatchObject({ state: 'failed', code: 'too_wide' });
     },
     TEST_MS,

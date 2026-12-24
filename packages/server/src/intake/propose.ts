@@ -25,17 +25,17 @@ import {
 import type { ProjectOptions, ReadyTable } from './store.ts';
 
 /**
- * The most work (`rankWork`) of one call. Measured on 24 December 2026 on 4 CPUs with headers that
- * are misspelt labels, for 1 to 50 types and labels of one word to those of a survey: a unit takes
- * 6 to 18 ns, so this many take at most 9 s.
+ * The most work (`rankWork` and `typedWork`) of one call. Measured on 24 December 2026 on 4 CPUs with
+ * headers that are misspelt labels, for 1 to 50 types and labels of one word to those of a survey: a
+ * unit takes at most 25 ns, so this many take at most 10 s.
  */
-export const CALL_WORK_MAX = 500_000_000;
+export const CALL_WORK_MAX = 400_000_000;
 /** What a header costs with each type besides its names, in names. */
 const TYPE_WORK = 80;
 /** How many pairs of letters are compared in the time of one name passed over. */
-const PAIRS_A_NAME = 10;
-/** How many of the names stand for the headers of a file in `headerWork`. */
-const SAMPLE = 100;
+const PAIRS_A_NAME = 4;
+/** The most pairs of names `headerWork` looks at for the names of one length and number of words. */
+const LOOKS_MAX = 1_000_000;
 /** The most bytes of staged rows one call reads: of the tables above their share the first rows. */
 export const CALL_BYTES_MAX = 32 * 1024 * 1024;
 
@@ -117,27 +117,38 @@ export function usableTypes(
 export const isPlanFull = (types: FoundTypes): boolean =>
   Object.keys(types).length >= INTAKE_PLAN_OBJECTS_MAX;
 
-/** One key or label, with how often each of 32 kinds of letter is in it. */
+/** One key or label, with which of 32 kinds of letter are in it, a bit each, and how often. */
 interface Name {
   length: number;
-  words: number;
+  present: number;
   letters: Uint16Array;
 }
-function nameOf(text: string): Name {
-  const normalized = normalizeHeader(text);
+function nameOf(normalized: string): Name {
   const letters = new Uint16Array(32);
+  let present = 0;
   for (let i = 0; i < normalized.length; i++) {
     const place = normalized.charCodeAt(i) % 32;
+    present |= 1 << place;
     letters[place] = (letters[place] ?? 0) + 1;
   }
-  return { length: normalized.length, words: normalized.split(' ').length, letters };
+  return { length: normalized.length, present, letters };
 }
-/** Whether two names are so alike that the rules compare them letter by letter. */
-function areAlike(a: Name, b: Name): boolean {
-  const limit = (Math.max(a.length, b.length) * 3) / 20;
-  if (a.words !== b.words || Math.abs(a.length - b.length) > limit) return false;
+/** The most letters two names of these lengths may differ by, to be compared letter by letter. */
+const limitOf = (a: number, b: number): number => Math.floor((Math.max(a, b) * 3) / 20);
+
+/** Whether two names of as many words are so alike that the rules compare them letter by letter. */
+function areAlike(a: Name, b: Name, limit: number): boolean {
   let more = 0;
   let fewer = 0;
+  // Most pairs are settled by the letters only one of them has.
+  for (let bits = a.present & ~b.present; bits !== 0; bits &= bits - 1) {
+    if (++more > limit) return false;
+  }
+  for (let bits = b.present & ~a.present; bits !== 0; bits &= bits - 1) {
+    if (++fewer > limit) return false;
+  }
+  more = 0;
+  fewer = 0;
   for (let i = 0; i < 32; i++) {
     const difference = (a.letters[i] as number) - (b.letters[i] as number);
     if (difference > 0) more += difference;
@@ -146,25 +157,74 @@ function areAlike(a: Name, b: Name): boolean {
   return more <= limit && fewer <= limit;
 }
 
+/** The names of one number of words and one length, and those near enough to be alike. */
+interface Group {
+  length: number;
+  names: Name[];
+  near: Group[];
+  /** The pairs of letters if a header were alike every name of `near`. */
+  most: number;
+}
+function groupsOf(texts: readonly string[]): Group[] {
+  const byWords = new Map<number, Map<number, Group>>();
+  for (const text of texts) {
+    const words = text.split(' ').length;
+    const lengths = byWords.get(words) ?? new Map<number, Group>();
+    byWords.set(words, lengths);
+    const { length } = text;
+    const group = lengths.get(length) ?? { length, names: [], near: [], most: 0 };
+    lengths.set(length, group);
+    group.names.push(nameOf(text));
+  }
+  const all: Group[] = [];
+  for (const lengths of byWords.values()) {
+    for (const group of lengths.values()) {
+      const { length } = group;
+      group.near = [...lengths.values()].filter(
+        (other) => Math.abs(other.length - length) <= limitOf(other.length, length),
+      );
+      group.most = group.near.reduce((sum, o) => sum + length * o.length * o.names.length, 0);
+      all.push(group);
+    }
+  }
+  return all.sort((a, b) => b.most - a.most);
+}
+/** The pairs of letters by which the dearest header like a name of `group` is compared. */
+function dearestOf({ length, names, near }: Group): number {
+  const looks = near.reduce((sum, other) => sum + other.names.length, 0) * names.length;
+  let dearest = 0;
+  // Of very many names every second, third and so on: a few alike that this misses cost little.
+  for (let at = 0; at < names.length; at += Math.ceil(looks / LOOKS_MAX)) {
+    const header = names[at] as Name;
+    let pairs = 0;
+    for (const other of near) {
+      const limit = limitOf(length, other.length);
+      for (const name of other.names) {
+        if (areAlike(header, name, limit)) pairs += length * other.length;
+      }
+    }
+    dearest = Math.max(dearest, pairs);
+  }
+  return dearest;
+}
+
 /**
  * What it costs at most to rank one header, in names it is held against. Most names are passed over
  * at a look; those much like the header are compared letter by letter, which for thousands of long
  * labels with the same beginning takes a hundred times as long. How many there are is counted for
- * a sample of the names themselves, as if each stood misspelt in a file; the dearest one counts.
+ * the names themselves, as if each stood misspelt in a file; the dearest one counts.
  */
 export function headerWork(targets: readonly TargetType[]): number {
-  const names = targets
-    .flatMap(({ fields }) => fields.flatMap(({ key, labels }) => [key, ...labels].map(nameOf)))
-    // By length, so that the sample has names of every length, and not the keys alone.
-    .sort((a, b) => b.length - a.length);
+  const texts = targets.flatMap(({ fields }) =>
+    fields.flatMap(({ key, labels }) => [key, ...labels].map(normalizeHeader)),
+  );
   let dearest = 0;
-  for (let at = 0; at < names.length; at += Math.max(1, names.length / SAMPLE)) {
-    const header = names[Math.floor(at)] as Name;
-    let pairs = 0;
-    for (const name of names) if (areAlike(header, name)) pairs += header.length * name.length;
-    dearest = Math.max(dearest, pairs);
+  for (const group of groupsOf(texts)) {
+    // The groups behind it can cost no more.
+    if (group.most <= dearest) break;
+    dearest = Math.max(dearest, dearestOf(group));
   }
-  return targets.length * TYPE_WORK + names.length + Math.ceil(dearest / PAIRS_A_NAME);
+  return targets.length * TYPE_WORK + texts.length + Math.ceil(dearest / PAIRS_A_NAME);
 }
 
 /**
@@ -184,6 +244,37 @@ export function rankWork(
     else headers += table.headers;
   }
   return headers * perHeader;
+}
+
+/** The most characters of a header that is compared letter by letter. */
+const HEADER_MAX = 200;
+const spaceless = (text: string): string => normalizeHeader(text).replaceAll(' ', '');
+
+/**
+ * What the tables with a type cost in that call, in the unit of `rankWork`: such a table is still held
+ * against its own type, and a header that is no key and no label of it is compared with all of them.
+ */
+export function typedWork(
+  tables: readonly ProfiledTable[],
+  types: FoundTypes,
+  targets: readonly TargetType[],
+): number {
+  const known = new Map<string, { perHeader: number; names: Set<string> }>();
+  let work = 0;
+  for (const { table } of tables) {
+    const target = targets.find(({ key }) => key === types[table.name]);
+    if (!target) continue;
+    const type = known.get(target.key) ?? {
+      perHeader: headerWork([target]),
+      names: new Set(target.fields.flatMap(({ key, labels }) => [key, ...labels].map(spaceless))),
+    };
+    known.set(target.key, type);
+    const compared = table.columns.filter(
+      (header) => header.length <= HEADER_MAX && !type.names.has(spaceless(header)),
+    );
+    work += compared.length * type.perHeader;
+  }
+  return work;
 }
 
 /**
