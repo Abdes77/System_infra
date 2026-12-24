@@ -34,3 +34,64 @@ export function issuesOf(error: unknown): { path: string; code: string }[] {
       typeof (i as { code?: unknown })?.code === 'string',
   );
 }
+
+import { type Asked, askedOf } from './asked';
+
+const ASKED_KEY = 'signup.asked';
+
+/** The kept copy of this tab; empty when there is none or the storage cannot be used. */
+export function readAsked(): Asked {
+  try {
+    const kept: unknown = JSON.parse(window.sessionStorage.getItem(ASKED_KEY) ?? 'null');
+    return typeof kept === 'object' && kept !== null
+      ? askedOf(kept as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function keepAsked(asked: Asked): void {
+  try {
+    window.sessionStorage.setItem(ASKED_KEY, JSON.stringify(asked));
+  } catch {
+    // No storage: the way back from payment starts without the values of the link.
+  }
+}
+
+export function forgetAsked(): void {
+  try {
+    window.sessionStorage.removeItem(ASKED_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/** The answer of `signup.start`. */
+export type Started = {
+  signupId: string;
+  checkoutUrl?: string | undefined;
+  trial?: { days: number; cardRequired: boolean } | undefined;
+  verify?: boolean | undefined;
+};
+
+export type NextStep =
+  | { step: 'pay'; checkoutUrl: string }
+  | { step: 'offer-gone'; checkoutUrl: string }
+  | { step: 'terms-card'; days: number; checkoutUrl: string }
+  | { step: 'terms-code'; days: number; signupId: string };
+
+/** What follows an answer of `start`; null for an answer that fits no way. */
+export function nextStepOf(answer: Started, asked: boolean): NextStep | null {
+  const { checkoutUrl, trial, verify, signupId } = answer;
+  if (!trial) {
+    if (!checkoutUrl || verify) return null;
+    return { step: asked ? 'offer-gone' : 'pay', checkoutUrl };
+  }
+  if (trial.cardRequired) {
+    if (!checkoutUrl || verify) return null;
+    return { step: 'terms-card', days: trial.days, checkoutUrl };
+  }
+  if (!verify || checkoutUrl) return null;
+  return { step: 'terms-code', days: trial.days, signupId };
+}
