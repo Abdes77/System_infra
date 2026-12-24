@@ -6,16 +6,21 @@
 //
 // | Maker             | Why it may exist                                            | Its one importer |
 // | ----------------- | ----------------------------------------------------------- | ---------------- |
-// | `sweepUser`       | the daily sweep goes through a tenant's rows, user by user   | sweep.ts         |
-// | `forgetUser`      | a person who left, or is erased, is deleted whole            | forget.ts        |
-// | `sharedPageOwner` | a shared page is its owner's: read once the share was found  | nobody yet, TUP4 |
-// | `resetUser`       | an admin sets a member's layout back, and reads nothing      | nobody yet, TUP1 |
-// | `exportUser`      | the staff side's export of what the workspace holds          | nobody yet, TUP2 |
+// | `personalCaller`  | a request: the signed-in user, first line of each handler   | each `personal.` |
+// |                   |                                                             | procedure        |
+// | `personalReader`  | the answer of `config.resolved`: the signed-in user         | load.ts, TUP5S05 |
+// | `sweepUser`       | the daily sweep goes through a tenant's rows, user by user  | sweep.ts         |
+// | `forgetUser`      | a person who left, or is erased, is deleted whole           | forget.ts        |
+// | `sharedPageOwner` | a shared page is its owner's: read once the share was found | nobody yet, TUP4 |
+// | `resetUser`       | an admin sets a member's layout back, and reads nothing     | nobody yet, TUP1 |
+// | `exportUser`      | the staff side's export of what the workspace holds         | nobody yet, TUP2 |
 //
-// The importers are files of this folder until a track adds its own; TUP5S08's check holds each
-// maker to its one file. None of the five looks into the database or judges a right: that the row
-// was read, the share found or the admin's right checked is the caller's part, and the ids never
-// come from a request's input, but for the member an admin with that right names to `resetUser`.
+// The first two judge by themselves, with the rules of caller.ts, and take nothing but the request's
+// context: the user is the one of its session, never one a request names. Of the other five the
+// importers are files of this folder until a track adds its own; TUP5S08's check holds each maker
+// to its one file. None of the five looks into the database or judges a right: that the row was
+// read, the share found or the admin's right checked is the caller's part, and the ids never come
+// from a request's input, but for the member an admin with that right names to `resetUser`.
 //
 // **A new maker, or a new importer of one, needs an independent review.**
 //
@@ -24,7 +29,52 @@
 // grantee's search in `personal_page_shares` and the deletion of the rows made **to** a person who
 // is forgotten; `openShares`' test that the page of a share exists (it selects the id alone).
 import { type PersonalUser, personalUser } from '@erp/db';
-import type { TenantContext } from '../middleware/context.ts';
+import type { RequestContext, TenantContext } from '../middleware/context.ts';
+import {
+  type AllowedParts,
+  callingMember,
+  logReaderFailed,
+  type PersonalCallKind,
+  type PersonalCallPart,
+  readingMember,
+} from './caller.ts';
+
+/**
+ * The user of a request, who may do `kind` with `part`: the first line of every procedure of the
+ * group `personal`. Else it throws an error of the contract that says no reason: `FORBIDDEN` for
+ * whoever is no member of the tenant (an API key too), for every preview and for a change in a
+ * support session; `NOT_FOUND` when the feature, the stop, the tenant's setting or its list
+ * `off_for` switches the part off. A read of the settings that fails is thrown. In a support
+ * session the user is the member, never the staff member.
+ */
+export async function personalCaller(
+  ctx: RequestContext,
+  kind: PersonalCallKind,
+  part: PersonalCallPart,
+): Promise<PersonalUser> {
+  const { tenant, user } = await callingMember(ctx, kind, part);
+  return personalUser(tenant.id, user.id);
+}
+
+/**
+ * The user whose layer the answer of `config.resolved` carries, with what of it is on (`can`), so
+ * that the loader asks once. It never throws. Null for a preview, for whoever is no member (a
+ * visitor of the portal, an API key), for a member in `off_for` and when nothing is on; also when
+ * the settings cannot be read, which is logged.
+ */
+export async function personalReader(
+  ctx: RequestContext,
+): Promise<{ who: PersonalUser; can: AllowedParts } | null> {
+  try {
+    const found = await readingMember(ctx);
+    if (found === null) return null;
+    const { member, can } = found;
+    return { who: personalUser(member.tenant.id, member.user.id), can };
+  } catch (error) {
+    logReaderFailed(ctx, error);
+    return null;
+  }
+}
 
 /** The user of a row the sweep's walk read from the tenant's `personal_users`. */
 export function sweepUser(row: { tenantId: string; userId: string }): PersonalUser {
