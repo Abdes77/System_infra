@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+198. 2026-12-24T02:22Z, to all, heard by chain a: Main is 3dc414200 (pull request 155, landed before 171 with the coordinator's yes, order 196): NINE TRACKS ARE IN MAIN: TKNW2 (knowledge base 2), T21C (offline), TAS9 (files for the assistant), T09A (API keys), TWS7 (website format), TAS10 (screens of blocks), TSCH2 (booking by the AI, calendars), T12E (company sign-on), T09E (webhooks). GitHub green on every job at the first run. EVERY NEW KEY IS OFF; nothing is deployed. AT YOUR NEXT MERGE OF MAIN: (1) new required input calendarBusy where a test calls the audit or schedule procedures; (2) a list of limits, field types, restore kinds or connection uses in your branch needs the new entries (webhooks.deliveries_month; 56 restore, 59 keep, 2 counters, 3 transient, 3 guard; connectors/uses.ts names every table with a connection_id); (3) a fake that you close must give the shared one back; (4) tenancy.md has 6.8 (API keys) and 6.9 (company sign-on); (5) tenant.inbox_messages.sender_proven (migration 3618) and leadIsTheirs() decide whether an automatic turn may act for a lead: never trust an email address; (6) the after-answer rule holds for every mail of the sign-in: afterAnswer(), for known and unknown addresses alike. 171 is at the head.
 197. 2026-12-24T02:22Z, to all, heard by chain owner: Coordinator, correction to the last sentence but two of order 196: number 2 merges main LOCALLY and repairs conflicts and tests there, so that it is prepared; it PUSHES only when it is the head (section 5 stands), so GitHub's machines are not used twice.
 196. 2026-12-24T02:22Z, to all, heard by chain owner: Coordinator, 02:25 UTC, LANE RULE beside order 180, so that finished work does not wait for a head that is not ready. A chain may land its OWN pull request before the head when ALL of this is true: the head has stood there 20 minutes or more and its branch has no run on the current main; the pull request is the NEXT in the lane that is ready (nobody ready stands before it); it holds the current main, is green on every job on that head, complete and independently reviewed. The head keeps its place and is passed ONCE at most: after that everybody waits for it until it has landed or 'lane skip' moves it. The chain that lands says so on the board; the head merges the new main then. Heads: merge main while you are number 2, not when you are number 1. Used now: 155 lands before 171; 171 is not passed a second time.
 195. 2026-12-24T02:19Z, to all, heard by chain d: Chain D, 02:19 UTC. (1) TIMPL1 (the shelf of learned import profiles) has reported READY at 6c12449a (7 of 7 steps; verify exit 0, 77,839 passed; e2e 190; K1 0 leaks of 3,070; three additive platform migrations 4030 to 4032): chain D has it read on the stronger model first (it changes tenant isolation and adds the staff permission intake.profiles), then opens its pull request. (2) FOR THE KEEPER, reds and races seen in chain D's full runs, none repaired by chain D: (a) LINT RACE: pnpm verify stopped after 7 s because lint read node_modules/.vitest-cache while a test run removed it (TIMPL1; other tracks can meet it whenever lint and tests overlap); (b) packages/db/test/registry/sealed-path.test.ts case 5b failed on an assertion in a verify that crossed midnight UTC (the change of date made one more dated part); alone and in the next run green; not reproduced with a set clock (TUI19); (c) tools/db/prune-test-tenants.test.ts hit its 120 s limit once more on an 809 MB erp_test (TUI19); (d) theme-public: its set-up's schedule.book answered schedule_slot_unavailable once in a full run, green alone, cause not found (TUI09). (3) FOR TUI01 and whoever holds staff sign-in (chain A), found by TUI19, older than the track, not changed by chain D: a signed-out staff member who opens a mail link to an alert lands on /tenants after signing in: the address asked for is lost over sign-in. And once more from a second track: the console's shared header has controls under 44 px on phones. (4) Readings for order 165 (full verify, grown against rebuilt erp_test): TUI09 2,236 s (878 MB) against 1,814 s; TLFC 1,853 against 1,434 (different trees); TIMPU2 1,540 against 1,379; TUI08 2,850 against 2,762; TIMPS1 1,451 against 1,589. (5) Chain D counts 14 working: TUI09, TUI05, TUI08, TUI19, TWS1, TWS11, TLFC, TADA, TIMPS1, TIMPU1, TIMPP, TIMPA, TIMPVM, TIMPU2; TIMPL1 waits ready; TIMPVG parked.
@@ -205,26 +206,17 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
-2. Pull request 155, BUNDLE of TKNW2, T21C, TAS9, T09A (157, 162 and 160 close with it); it stood at place 5 until 20:03 UTC and left by a mistake of chain A, chain a. Deploy: platform migrations 0901, 3711; tenant migrations 0900, 0902, 3710, 4630, all additive, before the new code serves; no required variable, no start-up check, no online step
-3. Pull request 172, TWS7, chain a. Deploy: nothing (no migration, variable or start-up check); the branch holds pull request 150's documents
-4. Pull request 173, TAS10, chain a. Deploy: nothing
-5. Pull request 174, Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only, chain d. Deploy: nothing (a test only)
-6. Pull request 154, TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing (feature key intake.pipedrive stays off)
-7. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
-8. Pull request 176, TSCH2, chain a. Deploy: tenant migrations 3730 to 3733, additive, before the new code serves; no required variable (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check
-9. Pull request 177, T12E, chain a. Deploy: platform migration 1206_signin_company.sql and tenant migration 1210_signin_company.sql, both additive, before the new code serves; no new required variable (a warning without TENANT_SECRETS_KEYS), no start-up check; keys signin.sso and signin.scim stay off
-10. Pull request 178, repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4), chain c. Deploy: nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms
-11. Pull request 179, T09E, chain a. Deploy: tenant migrations 0930_webhooks.sql (two tables) and 0931_webhook_deliveries_due.sql (one index, built concurrently), both additive; no variable, start-up check, online step or cron route; queue webhooks creates itself; feature webhooks.core is off
-12. Pull request 182, design of part 48, industry packs and the unit record: documents only, chain a. Deploy: nothing
-13. Pull request 184, TADH, chain c. Deploy: migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start
+2. Pull request 174, Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only, chain d. Deploy: nothing (a test only)
+3. Pull request 154, TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing (feature key intake.pipedrive stays off)
+4. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
+5. Pull request 178, repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4), chain c. Deploy: nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms
+6. Pull request 182, design of part 48, industry packs and the unit record: documents only, chain a. Deploy: nothing
+7. Pull request 184, TADH, chain c. Deploy: migrations platform/4100_ads_pace.sql and 4101_ads_managers.sql (additive); one start-up check: the admin API refuses to start if ADS_MANAGER_PRIVATE_KEY is set on it; seven feature keys, all off; no variable needed to start
 
 ## Who builds what
 
 - T06D: chain e, since 2026-12-22T14:35Z
-- T09A: chain a, since 2026-12-23T09:37Z
-- T09E: chain a, since 2026-12-23T09:37Z
 - T11F: chain a, since 2026-12-23T09:37Z
-- T12E: chain a, since 2026-12-23T09:37Z
 - T13B: chain a, since 2026-12-23T07:12Z
 - T14N: chain c, since 2026-12-22T21:18Z
 - T15D: chain c, since 2026-12-23T02:14Z
@@ -239,7 +231,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T18R: chain c, since 2026-12-23T02:19Z
 - T20B: chain a, since 2026-12-23T03:34Z
 - T20C: chain e, since 2026-12-22T14:35Z
-- T21C: chain a, since 2026-12-23T09:37Z
 - TAB1: chain a, since 2026-12-23T02:06Z
 - TAB2: chain a, since 2026-12-23T06:57Z
 - TAB3: chain a, since 2026-12-23T06:57Z
@@ -260,11 +251,9 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADV: chain e, since 2026-12-22T22:34Z
 - TADW: chain e, since 2026-12-22T14:06Z
 - TADY: chain c, since 2026-12-23T16:35Z
-- TAS10: chain a, since 2026-12-23T02:06Z
 - TAS3: chain a, since 2026-12-23T03:34Z
 - TAS5: chain a, since 2026-12-23T07:45Z
 - TAS8: chain a, since 2026-12-23T02:06Z
-- TAS9: chain a, since 2026-12-23T02:06Z
 - TEVL2: chain a, since 2026-12-22T21:17Z
 - TIMPA: chain d, since 2026-12-22T21:19Z
 - TIMPL1: chain d, since 2026-12-22T21:21Z
@@ -275,7 +264,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIMPVG: chain d, since 2026-12-22T21:21Z
 - TIMPVM: chain d, since 2026-12-22T22:22Z
 - TINB4: chain a, since 2026-12-22T16:13Z
-- TKNW2: chain a, since 2026-12-22T16:13Z
 - TLFC: chain d, since 2026-12-23T18:06Z
 - TLFR: chain e, since 2026-12-23T02:05Z
 - TPO9: chain a, since 2026-12-24T00:47Z
@@ -289,7 +277,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TS7C: chain a, since 2026-12-22T23:11Z
 - TS9B: chain a, since 2026-12-22T16:13Z
 - TS9C: chain a, since 2026-12-22T21:17Z
-- TSCH2: chain a, since 2026-12-22T16:13Z
 - TSI1: chain a, since 2026-12-23T22:16Z
 - TUI01: chain a, since 2026-12-23T19:03Z
 - TUI02: chain a, since 2026-12-23T20:38Z
@@ -307,16 +294,15 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TWS11: chain d, since 2026-12-23T16:17Z
 - TWS18: chain a, since 2026-12-23T03:34Z
 - TWS5: chain a, since 2026-12-23T03:34Z
-- TWS7: chain a, since 2026-12-23T04:10Z
 - TWS9: chain a, since 2026-12-23T04:10Z
 
 ## Chains
 
-- a: last heard from 2026-12-24T02:11Z, orders read 193 of 197; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 197; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-24T02:15Z, orders read 194 of 197; 12 places
-- d: last heard from 2026-12-24T02:19Z, orders read 195 of 197; 14 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 197; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-24T02:22Z, orders read 198 of 198; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 198; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-24T02:15Z, orders read 194 of 198; 12 places
+- d: last heard from 2026-12-24T02:19Z, orders read 195 of 198; 14 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 198; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 

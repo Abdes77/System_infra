@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-24T02:11:37.953Z",
+   "beat": "2026-12-24T02:22:53.897Z",
    "slots": 26,
-   "read": 193
+   "read": 198
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -111,18 +111,6 @@
   "default": "a"
  },
  "claims": {
-  "T09A": {
-   "chain": "a",
-   "at": "2026-12-23T09:37:10.675Z",
-   "session": "session_016VpDmm4U6hRjtTpyW2tg3w",
-   "branch": "claude/final-build-t09a-a"
-  },
-  "T09E": {
-   "chain": "a",
-   "at": "2026-12-23T09:37:15.911Z",
-   "session": "session_016VpDmmfq6pRV3EiFMQnfkD",
-   "branch": "claude/final-build-t09e-a"
-  },
   "T11F": {
    "chain": "a",
    "at": "2026-12-23T09:37:00.187Z",
@@ -150,23 +138,11 @@
    "at": "2026-12-22T14:06:46.026Z",
    "session": "session_01LiNex3ttVXDaAgweFziXj5"
   },
-  "T21C": {
-   "chain": "a",
-   "at": "2026-12-23T09:37:21.264Z",
-   "session": "session_016VpDmjruYTUdi6EuzSvkUN",
-   "branch": "claude/final-build-t21c-a"
-  },
   "TADK": {
    "chain": "c",
    "at": "2026-12-23T16:19:03.044Z",
    "session": "session_01Mqro967D3xQYnPr4p7B3BF",
    "branch": "claude/final-build-tadk-c"
-  },
-  "T12E": {
-   "chain": "a",
-   "at": "2026-12-23T09:37:05.364Z",
-   "session": "session_016VpDmmJbtzvprig4argBac",
-   "branch": "claude/final-build-t12e-a"
   },
   "T06D": {
    "chain": "e",
@@ -188,16 +164,6 @@
    "chain": "a",
    "at": "2026-12-22T16:13:01.452Z",
    "session": "session_016VpDmmeQWy74ZJ2Swpfb34"
-  },
-  "TKNW2": {
-   "chain": "a",
-   "at": "2026-12-22T16:13:05.666Z",
-   "session": "session_016VpDmmLwnyxet4GLjQL6Qy"
-  },
-  "TSCH2": {
-   "chain": "a",
-   "at": "2026-12-22T16:13:08.975Z",
-   "session": "session_016VpDmn71B6eCykWV8NqTL5"
   },
   "TS9B": {
    "chain": "a",
@@ -390,16 +356,6 @@
    "at": "2026-12-23T02:06:16.516Z",
    "session": "session_016VpDmnMckpUXSnEiLugwuw"
   },
-  "TAS10": {
-   "chain": "a",
-   "at": "2026-12-23T02:06:19.121Z",
-   "session": "session_016VpDmoPcLXQkwXa8rtF9zw"
-  },
-  "TAS9": {
-   "chain": "a",
-   "at": "2026-12-23T02:06:21.518Z",
-   "session": "session_016VpDmk7bb4Py3uzx8aG1y7"
-  },
   "T15D": {
    "chain": "c",
    "at": "2026-12-23T02:14:01.663Z",
@@ -469,11 +425,6 @@
    "chain": "a",
    "at": "2026-12-23T04:10:49.521Z",
    "session": "session_016VpDmmBrqnrxWmiYARHWgR"
-  },
-  "TWS7": {
-   "chain": "a",
-   "at": "2026-12-23T04:10:54.088Z",
-   "session": "session_016VpDmmyk7wLWaDHcRawMnF"
   },
   "TAB2": {
    "chain": "a",
@@ -684,30 +635,6 @@
    "at": "2026-12-23T19:29:00.543Z"
   },
   {
-   "pr": 155,
-   "what": "BUNDLE of TKNW2, T21C, TAS9, T09A (157, 162 and 160 close with it); it stood at place 5 until 20:03 UTC and left by a mistake of chain A",
-   "branch": "claude/final-build-tknw2",
-   "chain": "a",
-   "deploy": "platform migrations 0901, 3711; tenant migrations 0900, 0902, 3710, 4630, all additive, before the new code serves; no required variable, no start-up check, no online step",
-   "at": "2026-12-23T20:02:34.114Z"
-  },
-  {
-   "pr": 172,
-   "track": "TWS7",
-   "branch": "claude/final-build-tws7",
-   "chain": "a",
-   "deploy": "nothing (no migration, variable or start-up check); the branch holds pull request 150's documents",
-   "at": "2026-12-23T20:36:51.412Z"
-  },
-  {
-   "pr": 173,
-   "track": "TAS10",
-   "branch": "claude/final-build-tas10",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-23T21:12:37.903Z"
-  },
-  {
    "pr": 174,
    "what": "Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only",
    "branch": "claude/final-build-sql-isolation-slices-d",
@@ -732,36 +659,12 @@
    "at": "2026-12-23T21:20:39.197Z"
   },
   {
-   "pr": 176,
-   "track": "TSCH2",
-   "branch": "claude/final-build-tsch2",
-   "chain": "a",
-   "deploy": "tenant migrations 3730 to 3733, additive, before the new code serves; no required variable (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check",
-   "at": "2026-12-23T21:35:31.807Z"
-  },
-  {
-   "pr": 177,
-   "track": "T12E",
-   "branch": "claude/final-build-t12e-a",
-   "chain": "a",
-   "deploy": "platform migration 1206_signin_company.sql and tenant migration 1210_signin_company.sql, both additive, before the new code serves; no new required variable (a warning without TENANT_SECRETS_KEYS), no start-up check; keys signin.sso and signin.scim stay off",
-   "at": "2026-12-23T21:48:06.579Z"
-  },
-  {
    "pr": 178,
    "what": "repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4)",
    "branch": "claude/repair-shutdown-c",
    "chain": "c",
    "deploy": "nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms",
    "at": "2026-12-23T21:58:01.651Z"
-  },
-  {
-   "pr": 179,
-   "track": "T09E",
-   "branch": "claude/final-build-t09e-a",
-   "chain": "a",
-   "deploy": "tenant migrations 0930_webhooks.sql (two tables) and 0931_webhook_deliveries_due.sql (one index, built concurrently), both additive; no variable, start-up check, online step or cron route; queue webhooks creates itself; feature webhooks.core is off",
-   "at": "2026-12-23T22:15:07.011Z"
   },
   {
    "pr": 182,
@@ -2357,6 +2260,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Coordinator, correction to the last sentence but two of order 196: number 2 merges main LOCALLY and repairs conflicts and tests there, so that it is prepared; it PUSHES only when it is the head (section 5 stands), so GitHub's machines are not used twice."
+  },
+  {
+   "n": 198,
+   "at": "2026-12-24T02:22:53.897Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "Main is 3dc414200 (pull request 155, landed before 171 with the coordinator's yes, order 196): NINE TRACKS ARE IN MAIN: TKNW2 (knowledge base 2), T21C (offline), TAS9 (files for the assistant), T09A (API keys), TWS7 (website format), TAS10 (screens of blocks), TSCH2 (booking by the AI, calendars), T12E (company sign-on), T09E (webhooks). GitHub green on every job at the first run. EVERY NEW KEY IS OFF; nothing is deployed. AT YOUR NEXT MERGE OF MAIN: (1) new required input calendarBusy where a test calls the audit or schedule procedures; (2) a list of limits, field types, restore kinds or connection uses in your branch needs the new entries (webhooks.deliveries_month; 56 restore, 59 keep, 2 counters, 3 transient, 3 guard; connectors/uses.ts names every table with a connection_id); (3) a fake that you close must give the shared one back; (4) tenancy.md has 6.8 (API keys) and 6.9 (company sign-on); (5) tenant.inbox_messages.sender_proven (migration 3618) and leadIsTheirs() decide whether an automatic turn may act for a lead: never trust an email address; (6) the after-answer rule holds for every mail of the sign-in: afterAnswer(), for known and unknown addresses alike. 171 is at the head."
   }
  ],
  "parts": {
