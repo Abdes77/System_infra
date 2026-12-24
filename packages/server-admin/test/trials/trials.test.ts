@@ -6,6 +6,7 @@
 import type { TrialOffer } from '@erp/api-contract-admin';
 import { TRIAL_DEFAULTS } from '@erp/config';
 import { authDb, platformApi } from '@erp/db';
+import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { removeTestRows } from '../plans/support.ts';
@@ -565,6 +566,30 @@ describe('trials.extend', () => {
     expect((await extend(tenantId, { reason: 'x'.repeat(500) })).status).toBe(200);
     expect(issuesOf(await extend('not-an-id'))).toEqual([{ path: 'tenantId', code: 'invalid_id' }]);
     expect((await extend(crypto.randomUUID())).status).toBe(404);
+  });
+
+  it('and the first save of staff for that customer at the same moment: both are made', async () => {
+    const tenantId = await newTenant();
+    await setTrialEnd(tenantId, 5);
+    await sql('delete from platform.tenant_overrides where tenant_id = $1::uuid', [tenantId]);
+    const until = future(20);
+    const answers = await withConn('migrator', 'platform', async (c) => {
+      // Holds the billing row: the extension stops half-way, and the save begins meanwhile.
+      await c.query('begin');
+      await c.query('select 1 from platform.tenant_billing where tenant_id = $1::uuid for update', [
+        tenantId,
+      ]);
+      const extended = extend(tenantId, { until });
+      await new Promise((go) => setTimeout(go, 400));
+      const saved = call('overrides.setGrace', { tenantId, graceDays: 21 });
+      await new Promise((go) => setTimeout(go, 400));
+      await c.query('commit');
+      return Promise.all([extended, saved]);
+    });
+    expect(answers.map((res) => res.status)).toEqual([200, 200]);
+    expect((await call('overrides.get', { tenantId })).data).toMatchObject({
+      billing: { trialEndsAt: until, graceDays: 21 },
+    });
   });
 
   it('support holds billing.override, so it may extend (its staff id is stored), but not save or end offers', async () => {

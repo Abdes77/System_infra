@@ -310,6 +310,18 @@ migration stores strings again, and `pnpm db:migrate` skips a file it has applie
    select id, scope, status from platform.trial_offers where jsonb_typeof(limits) <> 'object';
    ```
 
+Migration 5985 (TUI08S07b) belongs to the same release: from it on the fixed lock and shut dates staff gave a
+customer end with the debt, also with an old server: cleared when the overdue payment is settled, and when a new
+debt starts after them. It clears once the stored dates that no debt of now needs, so a customer who is read-only
+or shut only because of an old date is open again at that moment; the shut date of a trial that ended unpaid
+stays. So does an older date that staff gave while the present debt ran, as `platform.staff_audit` tells (the billing
+tab before this release took dates in the past, "shut since last week"): nobody whom staff shut on purpose for this debt is
+opened. A date somebody wrote into the table by hand has no such row: give it again on the billing tab before the
+release, or afterwards. To see beforehand which dates have passed: `select o.tenant_id, o.grace_until, o.shut_until,
+b.past_due_since from platform.tenant_overrides o left join platform.tenant_billing b on b.tenant_id =
+o.tenant_id where o.grace_until < now() or o.shut_until < now()`; with a `past_due_since`, only a date before it is
+cleared, and only when staff gave no date since.
+
 One day after the release, ask the platform database (reading only) and compare each row with Stripe:
 
 ```sql
@@ -2271,7 +2283,7 @@ The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they 
 
 **Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
 
-**Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old.
+**Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old. The two dates end with the debt: they are cleared when the overdue payment is settled (migration `5985`), while the policy and the day counts stay; given to a tenant that owes nothing they stay, and count for its next debt unless they passed before that began.
 
 **Extend a trial.** `trials.extend` with `tenantId`, a new end `until` (an ISO time) and a `reason`: only for a card-less trial that never paid and is not yet closed (`no_trial` otherwise; a tenant already past its read-only days is refused, even before the sweep has closed it).
 
