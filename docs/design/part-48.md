@@ -60,7 +60,7 @@ A composed layer is kept in memory under template, version and what it was compo
 
 ### 2.2 Packs and words
 
-**D8. A pack is one JSON document, checked by one function, published under a version together with its layer.** The layer (pack fields as `field` objects) is made from the pack by `packObjects(pack)` at publishing; nobody edits it. Format in section 3.3. The check runs in the editor, at publishing, at every load and in `pnpm check` for the files.
+**D8. A pack is one JSON document, checked by one function, published under a version together with its layer.** The layer (pack fields as `field` objects) is made from the pack by `packObjects(pack)` at publishing; nobody edits it. Format in section 4.1. The check runs in the editor, at publishing, at every load and in `pnpm check` for the files.
 
 **D9. A word is a set of forms per language.** English and Swedish are required (the app itself is English only at launch, but a message to a customer can be in another language), others optional. The forms: `one`, `many`, `a` ("a car", "an excavator", "en bil"), `the`, `theMany`; each also with a capital (`oneCap` …, made by the code). A word that is missing in a language falls back to the neutral one **of that language**, then to English. Rule for whoever writes a text: never put an adjective or a pronoun next to a word (Swedish would need its gender); the check of the catalog refuses a word that follows directly after `a`, `an` or `the`.
 In catalogs the i18next form `$t(words:unit.one)` is used, which the library resolves by itself; the server's `catalogText` and layers read the same form with 20 lines of their own. *Rejected:* one catalog per industry (10 modules times every industry).
@@ -193,6 +193,208 @@ Registered in `packages/records/src/model/typed-tables/units.ts` with `mapAll: t
 ### 3.4 Existing companies
 
 Nothing happens to them at a release. Their pins, documents and pages stay; their one layer has no words and is not composed. A module or an industry comes only when staff add it (or the company's admin, where staff allowed it). There is no online step for existing data; the numbers `4880` to `4899` stay free for parts of this design that need one later.
+
+## 4. The pack, the layers, the server
+
+### 4.1 The pack document
+
+```jsonc
+{ "format": 1,
+  "key": "vehicles",                    // ^[a-z][a-z0-9_]{0,29}$, permanent
+  "prefix": "veh",                      // 2 to 5 letters, one per pack, permanent; every key of a class and field starts with it
+  "name": { "en": "Vehicles", "sv": "Fordon" },
+  "description": { "en": "…", "sv": "…" },
+  "words": { "unit": { "en": { "one": "car", "many": "cars", "a": "a car", "the": "the car", "theMany": "the cars" },
+                       "sv": { "one": "bil", "many": "bilar", "a": "en bil", "the": "bilen", "theMany": "bilarna" } } },
+  "ai": { "about": { "en": "…" },       // at most 600 characters: what companies of this industry do
+          "avoid": { "en": ["…"] } },   // at most 20 terms the AI does not use
+  "modules": ["unit", "buying", "listings", "sales", "work"],
+  "roleSets": [ { "key": "seller", "name": { … }, "roles": ["crm.sales", "unit.unit_stock"] } ],
+  "unit": {                             // null: this industry has no units
+    "identifiers": [ { "key": "veh_chassis", "name": { … }, "pattern": "^[A-HJ-NPR-Z0-9]{17}$", "scan": true } ],
+    "classes": [ { "key": "veh_car", "name": { … }, "namePlural": { … }, "icon": "car", "measure": "distance", "measureUnit": "km",
+                   "identifiers": ["veh_chassis"], "main": "veh_chassis", "fields": ["veh_fuel", "veh_gearbox"],
+                   "required": ["veh_fuel"], "publicFields": ["maker", "model", "veh_fuel"], "storable": false } ],
+    "states": { "words": { "in_preparation": { "en": "In the workshop", "sv": "I verkstaden" } }, "hidden": ["ready"], "forbidden": [["received", "for_sale"]] },
+    "equipment": [ { "key": "veh_towbar", "name": { … }, "group": "outside", "important": true } ] },
+  "fields": [ { "id": "<uuid>", "on": "unit", "key": "veh_fuel", "type": "choice", "name": { … }, "order": 210, "group": "engine",
+                "options": [ { "id": "petrol", "label": { … } } ], "unitOf": null, "indexed": true, "retired": false } ],
+  "sections": { "suppliers": { "register": ["…"] }, "buying": { … } } }
+```
+
+**What `checkPack` refuses** (each with a path and a code): a member that is not in the schema (`unknown_member`); a word, section, module, icon, role or type nobody defined (`unknown_word`, `unknown_section`, `unknown_module` …); a missing English or Swedish form; a key without the prefix; a class, field, identifier or equipment key named and not defined; the same key or id twice; a field type outside `text`, `longText`, `number`, `money`, `date`, `boolean`, `choice`, `multiChoice`, `url` (no reference, no user: a pack knows no data); an `on` whose type is not `extensible`; a state hidden that a move needs to reach `sold` or `archived`; a pattern longer than 100 characters or one that is not of the small grammar below; more than 1 MB, 200 classes, 400 fields, 60 fields per class, 2,000 equipment lines; and against the version before (D14) `removed_field`, `removed_class`, `removed_identifier`, `type_changed`, `key_changed`.
+
+- **Patterns** are matched against the normalised value by a function of our own: character classes, literal characters and `{n}`, `{n,m}`; no groups, no `|`, no `*` or `+`. So a pattern can never make the server hang, and is never handed to `RegExp` unparsed (`CLAUDE.md`: filters are data, never code). For the vehicle identification number and the boat's hull number a check digit has a name (`"check": "iso3779"`), its code is in `@erp/units`.
+- **`packObjects`** gives one `field` object per field: `typeId` from the manifest of the module, `showWhen` made by our code from the classes that list the field (`class` is one of …), `required` never (a required field is judged by the unit's own check at the move to `ready` and `for_sale`, so that an import with gaps is possible), `indexed` as given but at most 10 per type.
+- **The size of a screen** does not follow the size of a pack: a unit shows the fields of its class.
+- The version of the pack is the version of its layer. `packs/<key>.json` are the files of the repository; `fixtures/` holds broken packs for the checks.
+
+**The three packs** (TIP1; TIP4 proves them in a workspace):
+
+| Pack | For | Has | Proves |
+| --- | --- | --- | --- |
+| `vehicles` | a dealer with a workshop | classes car, van, motorcycle, camper; distance; chassis and registration number; register and risk purposes | the whole road |
+| `boats` | a boat yard and dealer | motor boat, sailing boat, outboard engine, trailer; hours or none; hull number and engine number; storable | another measure, two identifiers of equal weight, "the boat" in Swedish, storage |
+| `services` | a cleaning or installation company | `unit: null`; visit, customer's site, team; modules `work` and `figures` | nothing about units appears anywhere |
+
+### 4.2 The layers (TIP8)
+
+- **`composeLayers(raw: RawLayer[]): ConfigLayer[]`** in `packages/config/src/compose.ts`, pure. `RawLayer = { templateId, version, kind, key, doc, manifest, pack }`. Steps in the order of D3; the third walks only members that are language maps and the strings inside page `settings`, and only when the layer was marked at publishing as holding words (`manifest.words`). A word without a form is refused at publishing, so composing cannot fail; if it does (a bug), the neutral word is used and an error is reported once. **Text put in by composing is not looked at again** (a pack's word that contains `$t(` stays text; `checkPack` refuses it too).
+- **`layersOf(pins)`** loads the raw layers in one call (`layer_versions`), composes, and keeps the result: 500 composed layers, oldest use out first. Key: template, version, and for a layer with words the active pack; with `options` all packs; with `when` the set of modules. `packages/server-admin/src/config/upgrade.ts`, `tools/records/index-fill.ts`, `backfill-links.ts`, `tools/search/backfill.ts` and `tools/rehearse/overrides.ts` call it instead of their own copy; a check (`one-layer-door`) refuses `template_version(` anywhere else.
+- **`planLayers(current, targets, choices?): LayersPlan`** in `diff.ts` (D6). The rows of configuration.md 10.2 with `c` and `t` read from the two whole stacks. `LayersPlan` is `UpgradePlan` with `targets`, `added: string[]` (layers) and `requires: { module, needs, version }[]`.
+- **Stores.** `commitVersion` takes up to 40 pins and refuses `invalid_order`, two bases, a version lower than the pinned one, and a pin that leaves (`pin_removed`) unless the source is `rollback`. The draft's rebase works on composed layers as it does today on documents. A change of the pack raises `draft_rev`, so an editor who has a page open with the old words gets `CONFLICT` and never saves the old words as his own.
+- **`installLayers(tenantId, actor, { add, pack?, roles, expectedVersion, commandId })`** in `packages/server-admin/src/config/layers.ts` (used by staff) and `packages/server/src/industry/apply.ts` (used at signup and by an admin who may): one `commitVersion`, then the roles (`setUserRoles` per person), then the overrides; each step can be run again, the row of `industry_changes` says how far it got, and the job `industry.finish` ends what a crash left.
+- **Upgrades and rollouts.** `upgrades.plan`, `upgrades.apply` and the rollouts of T11E take a list of targets with 1 to 10 entries; one target works as before. A deployment that publishes several module layers makes one rollout of them together.
+- **`templates.copy`** (D4), `templates.list` with `kind`.
+- **`pnpm seed:templates`** reads `templates/<name>` and `templates/modules/<key>` in the order of `rank`, then the packs. Publishing happens at a deployment as today.
+- **Tests' own door**: `composeStack(modules, pack?)` of `@erp/config/testing`, from the files.
+
+### 4.3 Where the words are put in
+
+| Text | How | Track |
+| --- | --- | --- |
+| Names of types, fields, options, pages, menu items, roles, texts in pages | `composeLayers` | TIP8 |
+| Built-in texts in the browser | the answer of `config.resolved` has a member `words` (the person's language and English, about 2 kB); `@erp/i18n` lays it over the namespace `words` before the first paint of the app; without it the neutral words of the catalog | TIP11 |
+| Texts of the server: e-mails, notices, PDFs, exports, refusals | `catalogText` gets `words` in its values; `serverText(ctx, key, lang, values)` fetches them once per request | TIP11 |
+| What the AI writes | `industryPrompt(ctx)`: at most 1,500 characters, made from `ai` and the words, put into the system part of every task of `AI_TASKS` that writes or talks, in one place (`packages/server/src/ai/tasks.ts`, a flag `industry: true` per task). A pack is written by staff, but its text still stands there as data under its own heading | TIP11 |
+| The portal, a company's website, the chat on it | the same two functions | TIP11 |
+| The staff app | always neutral words; the tenant's page shows which pack it has | |
+
+**`neutral-words`** (the check of rule 1 of the owner's plan; TIP1). `tools/checks/neutral-words.mjs`, run by `pnpm check`. The list is `tools/checks/neutral-words.json`: car, cars, vehicle, vehicles, automobile, boat, boats, vessel, yacht, motorcycle, moped, bike, truck, lorry, caravan, camper, trailer, tractor, excavator, tyre, tire, wheelset, chassis, hull, odometer, mileage, garage, workshop, dealership, dealer, showroom floor, number plate, license plate, licence plate, registration plate, test drive, trade-in car, fleet car, engine hours, and their Swedish forms (bil, bilar, fordon, båt, båtar, däck, verkstad, bilhandlare, registreringsnummer, provkörning).
+Where it looks: identifiers (cut at capitals and underscores), strings and file names in `packages/*/src` and `apps/*/src`; keys and texts of the catalogs; `templates/**`; names of tables, columns and constraints in `packages/db/migrations`; feature keys; block types. Whole words only, so "carrier" and "card" pass. Comments, tests, `docs/` and `autobuild/` are not read.
+What is exempt: `packages/industry-packs/packs/` and `fixtures/`; `packages/country-packs/packs/` (a chart of accounts has an account "Vehicles"). For what is there today and is no slip (examples in `packages/ai-evals`, a word list in `packages/knowledge/src/rank.ts`), `neutral-words-allow.json` with file, word and reason; the check fails for an entry that no longer matches. A new part that needs a word for its own use adds it to the *list*, not to the exceptions.
+
+### 4.4 Procedures
+
+`units.*`, `industry.*` in `packages/api-contract/src/contract/{units,industry}.ts`; staff ones in `packages/api-contract-admin`. "Class" is the class for the assistant (part 46). Named actions of the type `unit`: `move_state`, `change_holder`, `decide_check`; costs follow the tag.
+
+| Procedure | Does | Right | Class | Track |
+| --- | --- | --- | --- | --- |
+| `units.intake` | takes in one unit, or takes one back; answers `identifier_taken` with the unit when it may be read | `create` on `unit` | write | TIP2 |
+| `units.find` | by identifier, at most 10 | `read` | read | TIP2 |
+| `units.sides` | identifiers, holdings, readings, moves, states of one unit | `read` of the unit | read | TIP2 |
+| `units.identifiers.set` | add, correct, release, choose the main one | `update` of the unit | write | TIP2 |
+| `units.move` | state of 1 to 200 units; answers per unit moved or why not | `move_state` | write | TIP2 |
+| `units.moveBranch` | 1 to 200 units | `update` | write | TIP2 |
+| `units.setHolder` | a holding by hand, with a reason | `change_holder` | always | TIP2 |
+| `units.reading.add` | | `update` | write | TIP2 |
+| `units.classes` | the classes offered, with fields, measure, identifiers | `read` on the type | read | TIP2 |
+| `units.money.get` | entries, totals, prices, sale periods, margin; what is hidden is absent | `read`; costs by the tag | read | TIP3 |
+| `units.cost.add`, `.reverse` | by hand, real or expected | `update`, and the tag not hidden or read-only | write | TIP3 |
+| `units.price.set` | asked price with a reason | `update`, `asked_price` writable | write | TIP3 |
+| `units.equipment.get`, `.set`, `.parse` | list; whole list; pasted text to lines | `read`; `update` | read; write; read | TIP3 |
+| `units.equipmentSets.*` | sets per class and branch | `customize` or `config.edit.data` | always | TIP3 |
+| `units.lookup.ask`, `.get` | asks a supplier for a purpose; the answer, with source and time | `update` | always when it costs, else write | TIP7 |
+| `units.lookup.apply` | puts chosen values of an answer into the fields | `update` | write | TIP7 |
+| `units.holds.place`, `.decide` | | `move_state`; `decide_check` | write; always | TIP7 |
+| `units.suppliers.list`, `.bind` | which supplier and connection per purpose and branch | `config.edit.workflows` | read; always | TIP7 |
+| `units.papers.read` | a picture of a label or paper to proposed values | `create` or `update` | read | TIP6 |
+| `industry.get` | the active pack, offered classes, modules with state and lock, role sets | member; a limited answer without `customize` | read | TIP4 |
+| `industry.plan`, `.apply`, `.undo` | only for a company where staff allowed it (setting `industry.selfService`, off) | `customize` | read; always; always | TIP4 |
+| staff `industry.plan`, `.apply`, `.undo`, `.offer` | for any tenant | `tenants.write`, and `config.write` | | TIP4 |
+| staff `packs.list`, `.get`, `.save`, `.check`, `.preview`, `.publish`, `.copy`, `.starter` | the pack editor | `templates.write`; read `templates.read` | | TIP13 |
+| staff `signupLinks.list`, `.save`, `.stop` | | `plans.write` | | TIP5 |
+| public `signup.link` | what the page of a link shows: headline, name of the pack, plan, offer | none, rate-limited by address | never | TIP5 |
+
+The names of staff permissions are those of `STAFF_PERMISSIONS`; the first step of a track looks up the exact name and never adds a wider one.
+
+**Feature keys**, all new and off: `industry.packs` (words, pack fields, role sets; on whenever a pack is applied, by the same act), `units.core`, `units.money`, `units.suppliers`, `units.papers`. The staff procedures stand under `admin.core`. A company without `industry.packs` has the neutral words even if a pack is pinned.
+
+**Jobs** (each registered with its isolation case, note 4 of the designer's prompt): `industry.finish` (4.2), `units.cost.rates` (daily: entries without a rate), `units.lookup.run` (asks a supplier; an answer lost after asking is `unclear` and is not asked again by itself when a question costs money), `units.expected.late` (daily: a notice for units expected before today).
+
+**Files that write as the system**: `packages/server/src/units/system.ts` only.
+
+### 4.5 Scale and reliability (`autobuild/COORDINATION.md` section 15)
+
+| Question | Answer |
+| --- | --- |
+| 5,000 companies | Composed layers are shared by all companies with the same pack and modules; the memory holds 500. No job per company runs hourly; the two daily ones start with one query per database over an index |
+| A company with a million units | Every list and count uses an index of 3.2; totals are stored |
+| Killed half-way, run twice | Everything of a unit is in one transaction and has a key. `installLayers` is three repeatable steps with a row that says where it stands (KIP4) |
+| Cost to normal pages | A company without modules: nothing (same objects, no query). With them: KIP3 |
+| Off | The keys (30 s) for one company; staff take a key out of all plans, or use the general stop of TBUY6 or TWRK6 when it exists; one supplier for all by `platform.supplier_switches` |
+
+## 5. Isolation, sign-in and permissions
+
+What changes: a company can have several layers (nothing of one company reaches another through them: layers are platform data, the composed copies hold no company text); new roles are given to people when a module is added; tables beside the record store; an open page for signup links.
+
+**Cases added to K1** (the isolation suite), tenant A attacking tenant B:
+
+| # | Track | Attack | Expected |
+| --- | --- | --- | --- |
+| 1 | TIP8 | A's composed layers hold a text of B's own document, or the memory gives A a layer composed for B's pins | never; the key has no tenant because the content has none, proven by composing for 200 random pin lists and comparing with an empty memory |
+| 2 | TIP8 | `installLayers` for B with A's session; a staff member without the right | `FORBIDDEN`, nothing written |
+| 3 | TIP2 | every function of 10.2 and every `units.*` procedure in A with a unit, holder, branch, entity or source of B | `NOT_FOUND` or refused; no row in either |
+| 4 | TIP2 | `identifier_taken` for an identifier only B has | A's intake succeeds |
+| 5 | TIP2 | `identifier_taken` for a unit of A the caller may not read | refused without its id and title |
+| 6 | TIP3 | costs, margin, history, export, totals, search, events, workflows, PDFs and AI as a person to whom `unit_cost` is hidden | no amount, and no sign that there are entries |
+| 7 | TIP7 | a supplier's late answer for B delivered with A's key | dropped |
+| 8 | TIP5 | guessing codes; a stopped or used-up link; a link's id of another in `signup.create` | nothing about other links; limited to 20 tries an hour per address; the signup goes on without the link or is refused in words |
+| 9 | jobs | each job of 4.4 for A touching rows of B | none |
+
+**K2** (the matrix): the three roles of the module `unit`, the three named actions with and without conditions, the tag `unit_cost` for every procedure of 4.4, and a person with a base role and a module role (union).
+
+**What the independent reviewers must look at** (on `fable`, as `autobuild/COORDINATION.md` 13 says): *TIP8*: whether a module's layer can widen a right of a base role; who gets which role at install and that `exceeds_own_rights` is not bypassed; that the preview and the draft use the same composed text as the published app. *TIP2*: every path to the side tables asks for the unit first; system writes. *TIP3*: money: totals under concurrency, taking back, currencies, and every way a hidden cost could show. *TIP4*: the self-service of an admin. *TIP5*: the open page, and that a link cannot give more than its plan and offer. *TIP7*: that a hold cannot be gone round, and no secret in a lookup's row.
+
+**The marketplace between companies** (section 24) is not touched and cannot be reached from here: a pack has no member for it, `installLayers` refuses an override of a key that starts with `market.`, and a signup link takes no keys at all. TIP4 has a test for each.
+
+## 6. Frozen contract clauses changed
+
+| File and clause | New wording in short | Why | Track |
+| --- | --- | --- | --- |
+| configuration.md 3.1 | "A tenant has at most `PINS_MAX` = 40 pins: one base, then modules by rank and key, then packs, the active one last." The kinds of layer | D1 | TIP8 |
+| configuration.md 3.3, 3.4 | a module's and a pack's layer hold only objects of their own, as a lowest layer does; `base` occurs only in the tenant document | D1 | TIP8 |
+| configuration.md, new 3.7 | what "the document of a pin" is: the composed one; the three steps; no error; words are not looked at again | D3 | TIP8 |
+| configuration.md 7.5, 7.16 | pins change by `commitVersion` and `rollback` as today; the refusals `invalid_order`, `pin_removed`, `older_version`; "more than one pin" is no longer refused | D1, D2 | TIP8 |
+| configuration.md 9.1, 9.3, 9.4 | templates have a kind; a module and a pack are published with `manifest` or `pack` and checked on the stacks of 10.3; `templates.copy` | D4, D7 | TIP8 |
+| configuration.md 10.1, 10.2, 10.4, 10.7 | a plan and an upgrade take a list of targets, a target may be new; `not_pinned` only for a base | D6 | TIP8 |
+| permissions.md 1.1 | one sentence: a role of a module's layer has no `grants` | D5 | TIP8 |
+| permissions.md 6.1, 6.2 | the list of importers gets `packages/server/src/units/system.ts` | | TIP2 |
+| records.md 1.5, 1.8 | the table `rt_unit`; the side tables are written by its hook inside the record's write | D15, D17 | TIP2 |
+| records.md 6.8, 6.9, 6.10 | one sentence: a table's hook runs after the row and before the history row, and can refuse with a `ValidationError` | D17 | TIP2 |
+| tenancy.md 1.4 | no `DELETE` on the unit's side tables, no `UPDATE` on `unit_states`, `unit_moves`, `unit_readings`, `unit_prices` | they are history | TIP2, TIP3 |
+
+Tests under `test/contract` that change with them: `packages/config/test/contract/` the case "two pins are refused" (it becomes "two bases are refused"); nothing else is expected.
+
+## 7. What people using the app notice
+
+Nothing until staff put a module or an industry into their company. Then, at the next page they open: new menu items, their industry's words, new fields. The change is one published version: nobody is signed out, an open form is kept, and its save is refused only if the form's type changed (it did not: types are only added). A person who has the page editor open is told that the app changed and sees his draft rebased. A change of industry writes no unit and no record.
+
+## 8. Stand-ins, and lines for `docs/HUMAN_TODO.md`
+
+- `packages/server/src/units/suppliers/stand-in.ts`: a pretended register, a risk check and a trade system with 200 invented units; it answers late, twice, not at all, "nothing found", and wrongly shaped, on demand. Used in tests and in development; never in production (refused at start, as the other stand-ins).
+- The reading of papers runs on the stand-in model of part 40 in tests.
+
+Lines to add (by the track named):
+
+1. **12.TIP-1** (owner, before TIP7's features are switched on for anybody): a contract and a key per official register and data supplier wanted first; for each: what may be stored, for how long, what a question costs, whether answers may be shown to customers. Until then the purposes have the stand-in and the feature is off. (TIP7)
+2. **12.TIP-2** (owner): say which industry is wanted next after the three examples; a pack is written by staff in the admin app or by the assistant from a description, no build needed. (TIP13)
+3. **12.TIP-3** (a Swedish speaker): read the Swedish words of the three packs and of the neutral list once. (TIP1)
+4. **12.TIP-4** (Claude, after TIP10): try the code reader on one iPhone and one Android phone with a printed code. (TIP10)
+
+## 9. Tests and measurements
+
+`node tools/kpi/industry.mjs --only <KPI> --gate`; it exits 1 on a miss. One file per KPI in `tools/kpi/industry/`.
+
+| KPI | Measures | Target | Track |
+| --- | --- | --- | --- |
+| KIP1 | 200 broken packs (made by changing one thing of a good one) accepted; the three good ones refused | 0; 0 | TIP1 |
+| KIP2 | industry words outside packs (`node tools/checks/neutral-words.mjs`) | 0 | TIP1 |
+| KIP3 | `config.resolved` with 12 module layers and a pack beside the base alone, warm, p95; the first request of a company in a process; bytes and queries added for a company without modules | at most 1.25 times; at most 200 ms; 0 and 0 | TIP8 |
+| KIP4 | 1,000 generated histories (install, upgrade, change of pack, edit, publish, rollback, a kill at every step, two at once): a company's own change lost; a state that is neither before nor after when all has ended | 0; 0 | TIP8, TIP4 |
+| KIP5 | 500 times 8 intakes of one identifier at the same moment, by form, import and `receiveUnit`: units made beyond one; unclear errors | 0; 0 | TIP2 |
+| KIP6 | the list of units with state, branch and class, 1,000,000 units in one company among 5,000, p95; `units.find`, p95 | at most 300 ms; at most 100 ms | TIP2 |
+| KIP7 | 10,000 cost entries by 8 writers with taking back, two currencies, retries: totals that differ from the sum; amounts seen by a role without the tag over every path of section 5, case 6 | 0; 0 | TIP3 |
+| KIP8 | change of industry of a company with 100,000 units: time; rows of units rewritten; fields or values lost after a change and back | at most 5 s; 0; 0 | TIP4 |
+| KIP9 | 100 signups at once through a link with 50 uses: workspaces made with it; time to a ready app, p95 | exactly 50; at most 60 s | TIP5 |
+| KIP10 | 60 pictures of codes (square and bar, tilted, in shade): read; read wrongly; bytes added to the app's start | at least 95 %; 0; 0 | TIP10 |
+| KIP11 | 60 pictures of labels and papers with invented data: fields right among those proposed; saved without a person's press | at least 90 %; 0 | TIP6 |
+| KIP12 | 5,000 questions to the stand-in with lost, late and double answers: asked twice where a question costs; units past a hold | 0; 0 | TIP7 |
+| KIP13 | every screen of the module `unit` and every server text, in three packs and two languages: a placeholder shown; the neutral word where the pack has one | 0; 0 | TIP11, TIP12 |
+| KIP14 | 40 AI texts per pack: a word of `avoid`, or a word of another pack | at most 2 %; 0 | TIP11 (`pnpm ai:eval --task industry.words`) |
+
+Suites: K1 and K2 as in section 5; `pnpm accept:run --only industry,units --strict`; `pnpm test:e2e`; `pnpm test:a11y`; K3 (record store) and K6 (first load) not worse.
+**Every track that adds a module later runs one shared suite**, `packages/config/test/layers/modules.test.ts` (TIP8): all modules in all pairs, each with each pack, composed and sound.
 
 ## 10. What other parts may rely on
 
