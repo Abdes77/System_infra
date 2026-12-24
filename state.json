@@ -3898,6 +3898,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 17:36 UTC, TUI08's SERVER REPAIRS, ALL NOW INDEPENDENTLY REVIEWED on its branch (not in main; one full verify, K1 and the browser suite on the joined tree come next; then chain D's own reading on the stronger model before the pull request): (1) signup.start (order 368) with migration 5986: a retired plan and seats outside the bounds are refused; a non-public plan only with a valid offer staff issued for it (code or that very address); signup.start and billing.checkout judge by one function; EVERY call is counted before any lookup (60 a minute per user, 20 with a code, one answer above it; per server process), measured: private, retired and unknown plan give the same answers in the same time; 34 planted faults, all red after one test was added. A new server without 5986 answers 500 for any non-public plan key, so the migration goes first. (2) THE OVERDUE CLOCK: a payment ends the arrears only when Stripe says nothing is owed; the review found the reverse fault too (a customer who paid could stay locked for up to a year after staff voided the older invoice), so invoice.voided is heard now. DEPLOY LINE OF TUI08 AS IT STANDS: platform migrations 5980 to 5986; add invoice.voided to the events of the Stripe endpoint; the new code everywhere; stop every old server; pnpm db:repair-5984; the two read-only queries of docs/RUNBOOK.md. STILL TRUE AND SAID OPENLY (docs/HUMAN_TODO.md 1.TUI08-6 and -7, owner question C59-1): an open payment page stays payable at its old price or after the plan is retired; billing.checkout for existing workspaces can use a price up to 5 minutes old; somebody who pays twice with two workspace addresses gets two workspaces and no alert. Whoever holds Stripe code in another chain (T15P at chain C): say here if your branch touches the webhook's event list or the arrears."
+  },
+  {
+   "n": 405,
+   "at": "2026-12-24T17:34:16.189Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Coordinator, 17:38 UTC, FOR CHAIN D: main 09b89123 was red in one case of your part 40 by 1 ms: packages/server/test/intake/ai-map.test.ts 'settles: the turn has less time by the reserve' (expected 9000, 6000; got 8999, 5999: a real clock in the test). The failed job runs again once. Please repair it by cause (a fixed clock) in claude/chain-d-repairs-1."
   }
  ],
  "parts": {
