@@ -27,11 +27,15 @@ const KEYS = [
   'calendly',
   'whatsapp_cloud',
   'meta_messaging',
+  'google_calendar',
+  'microsoft_calendar',
   'pipedrive',
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
 const KEYS_WITH_OAUTH: readonly string[] = [
   // one key per line: a track adds its own
+  'google_calendar',
+  'microsoft_calendar',
 ];
 /** Settings a connector needs before it has a host; `{}` for a connector not named here. */
 const SAMPLE_SETTINGS: Readonly<Record<string, JsonObject>> = {
@@ -59,7 +63,7 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 });
 
 describe('registry', () => {
-  it('holds http, slack, calendly, whatsapp_cloud and meta_messaging, each with a known feature key, and the connector keys exist', () => {
+  it('holds http, slack, calendly, whatsapp_cloud, meta_messaging and the two calendars, each with a known feature key, and the connector keys exist', () => {
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
@@ -95,12 +99,13 @@ describe('registry', () => {
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
   });
 
-  it('the built-in connectors have no oauth and keep clear of the platform OAuth secret names', () => {
+  it('only the connectors of KEYS_WITH_OAUTH have oauth; the built-in connectors keep clear of the platform OAuth secret names', () => {
     for (const c of connectorTypes()) {
       for (const s of c.secrets) expect(OAUTH_SECRET_NAMES).not.toContain(s.name);
       if (KEYS_WITH_OAUTH.includes(c.key)) continue;
       expect(c.oauth).toBeUndefined();
       expect(oauthUsable(c, [c.feature])).toBe(true);
+      expect(oauthUsable(c, [c.feature, 'connectors.oauth'])).toBe(true);
       expect(oauthUsable(c, ['connectors.oauth'])).toBe(false);
     }
     expect(FEATURE_KEYS).toContain('connectors.oauth');

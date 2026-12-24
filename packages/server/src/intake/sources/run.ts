@@ -216,6 +216,8 @@ const CODES_OF_CALLS: ReadonlyMap<string, SourceErrorCode> = new Map([
   ['http_404', 'not_found'],
   ['http_429', 'rate_limited'],
   ['response_too_large', 'too_large'],
+  // What an operation refuses with a `ConnectorInputError`: `callConnector` catches it.
+  ['invalid_answer', 'bad_answer'],
 ]);
 
 const codeOfCall = ({ code, transient }: { code: string; transient: boolean }): SourceErrorCode =>

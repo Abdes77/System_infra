@@ -113,23 +113,54 @@ export async function getEntity(db: TenantDb, id: string): Promise<LegalEntity |
 
 /** The tenant's default entity, or `null` while it has none (design 3.3). */
 export function defaultEntity(db: TenantDb): Promise<LegalEntity | null> {
-  return db.read((tx) => selectOne(tx, 'is_default', []));
+  return db.read((tx) => defaultEntityIn(tx));
+}
+
+/** `defaultEntity`, read in one statement inside the caller's transaction. */
+export function defaultEntityIn(tx: SqlRunner): Promise<LegalEntity | null> {
+  return selectOne(tx, 'is_default', []);
 }
 
 /**
  * The entities of these ids, read in one statement inside the caller's transaction. Ids that
  * name no row of the tenant (another tenant's, malformed ones) are absent from the map.
  */
-export async function entitiesIn(
+export function entitiesIn(
   tx: TenantReadTx,
   ids: readonly string[],
+): Promise<Map<string, LegalEntity>> {
+  return selectMany(tx, ids, '');
+}
+
+/**
+ * `entitiesIn` with the rows locked `for key share` until `tx` ends: for a caller whose write rests
+ * on a member that must not change under it (the fiscal year start of a number). An entity change
+ * takes its row `for update` first (`money.entities.update`), so it waits for `tx`, and a caller
+ * that waited for it reads the row it committed. `for key share` conflicts with nothing weaker: the
+ * plain updates of a row (`setDefaultEntity` on the old default, `lockEntityCurrency`) neither wait
+ * for the caller nor make it wait, so two entities locked one after the other cannot deadlock with
+ * them. That holds for a caller that took no plain lock before: a transaction that updated one entity
+ * (`lockEntityCurrency`) and then locks another here can deadlock with `setDefaultEntity`, which
+ * holds the new default and waits for the old one. Such a transaction takes its numbers first.
+ */
+export function lockEntitiesIn(
+  tx: TenantWriteTx,
+  ids: readonly string[],
+): Promise<Map<string, LegalEntity>> {
+  return selectMany(tx, ids, ' order by id for key share');
+}
+
+async function selectMany(
+  tx: SqlRunner,
+  ids: readonly string[],
+  tail: '' | ' order by id for key share',
 ): Promise<Map<string, LegalEntity>> {
   const wanted = [...new Set(ids.filter(isUuid).map((id) => id.toLowerCase()))];
   const found = new Map<string, LegalEntity>();
   if (wanted.length === 0) return found;
   const rows = await tx.query<EntityRow>(
     `select ${COLUMNS} from tenant.legal_entities
-      where tenant_id = $1::uuid and id = any($2::uuid[])`,
+      where tenant_id = $1::uuid and id = any($2::uuid[])${tail}`,
     [tx.tenantId, wanted],
   );
   for (const row of rows) found.set(row.id, entityOf(row));

@@ -410,12 +410,6 @@ describe('ctx.call', () => {
       () => new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array([255])),
     ],
     [
-      'a ConnectorInputError',
-      () => {
-        throw new ConnectorInputError('invalid', 'next');
-      },
-    ],
-    [
       'an error with a code of Node',
       () => {
         throw Object.assign(new Error('no'), { code: 'ERR_INVALID_STATE' });
@@ -448,6 +442,25 @@ describe('ctx.call', () => {
       expect(logged).toHaveLength(1);
       expect(logged[0]).toMatch(/^intake source sample: a call threw [A-Za-z]+Error$|threw Error$/);
       expect(logged.join()).not.toMatch(/Quay|html/);
+    } finally {
+      await own.close();
+      await reconnected();
+    }
+  });
+
+  it('V2: an answer an operation refuses with a ConnectorInputError is bad_answer', async () => {
+    const read = () => {
+      throw new ConnectorInputError('invalid', 'next');
+    };
+    const { source, fake } = sampleWith({ operations: { import_account: () => ({ read }) } });
+    const own = await startSource(source, fake);
+    try {
+      const open = await own.open();
+      expect(await askSource(open, 'account', {})).toEqual(badAnswer);
+      expect(own.outcomes).toStrictEqual([badAnswer]);
+      expect(own.requests).toHaveLength(1);
+      // `callConnector` catches it and answers `invalid_answer`: nothing was thrown, so no line.
+      expect(logged).toEqual([]);
     } finally {
       await own.close();
       await reconnected();

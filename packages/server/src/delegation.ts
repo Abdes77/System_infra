@@ -1,11 +1,14 @@
 // The delegation rule of roles held by people: `members.*` when a role is given, taken or offered in
-// an invitation, and the sign-in instance when an invitation is accepted (./auth/instance.ts).
+// an invitation, and the sign-in instance when an invitation is accepted (./auth/instance.ts). Also
+// where an administrator decides which roles others get later: the default roles of a sign-on
+// connection, the map of the directory's groups and a token of the directory feed
+// (./procedures/signin-sso.ts).
 // Publishing a role is judged elsewhere (`roleDelegationIssues` of `@erp/config`).
 import { effectiveConfig } from '@erp/config';
 import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
-import type { ValidationIssue } from '@erp/db';
+import type { TenantDb, ValidationIssue } from '@erp/db';
 import { covers, grantsOf } from '@erp/permissions';
-import type { RoleChange } from '@erp/permissions/server';
+import { getUserRoleIds, type RoleChange } from '@erp/permissions/server';
 
 /**
  * The delegation rule where roles are handed out (design part 12, 2.13): the live roles of the
@@ -55,6 +58,16 @@ export async function delegationOf(tenantId: string): Promise<Delegation> {
         .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
     },
   };
+}
+
+/** What the member `userId` does not cover, by the roles they hold now (`Delegation.uncovered`). */
+export async function coverageOf(
+  db: TenantDb,
+  userId: string,
+): Promise<(change: { before: readonly string[]; after: readonly string[] }) => ValidationIssue[]> {
+  const delegation = await delegationOf(db.tenantId);
+  const held = await getUserRoleIds(db, userId);
+  return (change) => delegation.uncovered(held, change);
 }
 
 /** A publish came between the reads of a role write and its lock. */

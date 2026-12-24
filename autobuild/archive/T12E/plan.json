@@ -1,0 +1,2069 @@
+{
+  "version": 1,
+  "project": "erp-final-T12E",
+  "branch": "claude/final-build-t12e-a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "max_attempts": 4,
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmJbtzvprig4argBac",
+  "requirements": {
+    "Q12.48": "openid-client 6 and @node-saml/node-saml 5 in the catalog and pins.mjs, xml-crypto 6 for the stand-in, all MIT; facts S1 to S12 of design 9.1 hold in sso-library-facts.test.ts or their fallback is built and named in docs/research/company-sign-on.md",
+    "Q12.49": "tools/idp-mock gains OIDC clients per connection, a SAML identity provider at /saml/sso with unsigned, wrapped, expired, wrong-audience, wrong-recipient and replayed modes, and directory.mjs replaying a directory file over SCIM",
+    "Q12.50": "Migrations platform 1204 and tenant 1210 of design 3.1/3.2; every tenant table protected with row factories and a restore kind; the new platform functions in client-role.allow.json and tenancy with record lines; db:migrate twice and the migration check pass",
+    "Q12.51": "OIDC client secrets sealed per tenant (reusing the part-8 secret box, TENANT_SECRETS_KEYS); A's box does not open as B; without keys saving answers VALIDATION secret_key_missing and stores nothing; the client API warns once at start",
+    "Q12.52": "signin.domainAdd returns the TXT record; signin.domainCheck sets verified_at through a DNS TXT lookup; the daily schedule sso.domains.recheck unverifies after 7 days of failure and emails the admins; domain rules and at most 20 per tenant",
+    "Q12.53": "signin.ssoList, ssoSave, ssoRemove with the OIDC and SAML checks, live default roles and claim_map keys; the client secret sealed and never returned; disabling emits sso.connection.disabled whose handler ends the tenant's SSO sessions",
+    "Q12.54": "SSO routes on tenant hosts only (404 on the platform address and admin host); state, nonce and PKCE in a 10-minute host-bound cookie; the SAML request id kept for InResponseTo; every check of design 5.4; replays refused through tenant.sso_replay; next follows T05's rule",
+    "Q12.55": "Identity rules of design 2.17: verified domains only; lookup by connection and subject; linking an existing person only after a six-digit code (10 minutes, 5 tries, stored hashed); new person email_verified; no change to a global person",
+    "Q12.56": "Membership by JIT with default roles and the seat limit, ignored while SCIM tokens are active (sso_not_member); the session made by T05's session creation with methods ['sso'], the host's tenant and the policy's limits; never on the platform address, never handed over; tenancy 6.1 and new 6.8",
+    "Q12.57": "sso in SIGNIN_FIRST_FACTORS, offered by effectivePolicy with the key and an active connection; sso_required and break_glass_user_id in signin.policySet and satisfies; the dry-run count of sessions it would end, then ending them",
+    "Q12.58": "The takeover matrix sso-takeover.test.ts: every row of the spec refused with no session issued (KS5)",
+    "Q12.59": "signin.scimTokens, scimTokenCreate (48 random bytes base64url shown once, SHA-256 stored, at most two active), scimTokenRevoke; feature signin.scim; last_used_at at most once a minute",
+    "Q12.60": "/api/scim/v2 (the design's /scim/v2 under /api, where every stage is mounted) with the resources, filters, paging and patch operations of design 2.21 in SCIM's JSON shapes, ETag from version, SCIM errors (400, 409, 404, 401, 403 seat limit, 429), body at most 1 MB, application/scim+json; tested with Entra ID's and Okta's requests",
+    "Q12.61": "Provisioning: create adds the membership (linking an existing person without changing them); deactivation and delete remove membership, roles, units and groups and end the tenant's sessions within the request; reactivation restores; every change a commitChange naming the token",
+    "Q12.62": "signin.directoryGroups, directoryMapGet, directoryMapSet; roles, units and groups of directory-managed members recomputed after each directory or mapping change; members.setRoles, org.membershipSet, org.groupMembersSet refuse directory_managed for a mapped kind",
+    "Q12.63": "Isolation cases of design 5.2 for T12E; every new table, procedure, route, the handler on.sso.connection.disabled and the schedule sso.domains.recheck covered by K1",
+    "Q12.64": "Screens deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026); the data they call is built (options route lists active connections; confirm route); no new screen and no browser test",
+    "Q12.65": "Live check packages/server/test/live/sso.live.test.ts (pnpm test:live sso) against real Entra ID and Okta developer tenants, skipped without settings; the line of design 8 in docs/HUMAN_TODO.md",
+    "Q12.66": "Added lines in docs/ARCHITECTURE.md, docs/HOWTO.md (connect an identity provider, give a SCIM token), docs/RUNBOOK.md, docs/THREAT_MODEL.md, docs/HUMAN_TODO.md, .env.example; E1's SSO and SCIM half answered"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; ten more tenant tables, the new procedures, routes, the handler on.sso.connection.disabled and the schedule sso.domains.recheck covered",
+      "how": "pnpm kpi:k1 --gate (suite kpi:k1 in the acceptance run); coverage read from autobuild/kpi.json K1.detail",
+      "step": "T12ES18"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % (no case added)",
+      "how": "pnpm kpi:k2 --gate (suite kpi:k2)",
+      "step": "T12ES18"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000, with platform 1204 and tenant 1210",
+      "how": "pnpm kpi:k4 --gate (suite kpi:k4; also at T12ES03)",
+      "step": "T12ES18"
+    },
+    {
+      "id": "K6",
+      "name": "Client shell size and navigation",
+      "target": "not worse than main (no client code changed)",
+      "how": "pnpm accept:run --only kpi:k6",
+      "step": "T12ES18"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped, no test added (existing files only), floor raised",
+      "how": "pnpm test:e2e through pnpm accept:run --only test:e2e, then node tools/accept/run.mjs --floor --raise",
+      "step": "T12ES18"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings on existing screens (no new screen)",
+      "how": "pnpm test:a11y through pnpm accept:run --only test:a11y",
+      "step": "T12ES18"
+    },
+    {
+      "id": "KS5",
+      "name": "SSO takeover matrix",
+      "target": "100 % of rows; 0 sessions issued in a refusal row",
+      "how": "pnpm test packages/server/test/sso/sso-takeover.test.ts (suite sso:takeover)",
+      "step": "T12ES10"
+    },
+    {
+      "id": "KD",
+      "name": "Deprovisioning bound",
+      "target": "a deactivated or deleted person's sessions of that tenant are gone in the same request",
+      "how": "pnpm test packages/server/test/scim/deprovision.test.ts reads auth.session right after the answer (suite scim:server)",
+      "step": "T12ES12b"
+    },
+    {
+      "id": "KF",
+      "name": "Library facts",
+      "target": "12 of 12 hold, or the fallback is built and named",
+      "how": "pnpm test packages/server/test/sso/sso-library-facts.test.ts and ERP_SLOW_TESTS=1 pnpm test packages/server/test/sso/sso-library-facts.slow.test.ts (S11; suite sso:library-facts runs the first); rows of docs/research/company-sign-on.md",
+      "step": "T12ES01a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Company sign-on and directory provisioning: libraries, stand-in, data, domains, connections, OIDC, SAML, policy, takeover matrix, SCIM, isolation, live check, hardening, the end-to-end API run"
+    },
+    {
+      "id": "M2",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T12ES01a",
+      "title": "Prove the libraries: openid-client 6, @node-saml/node-saml 5, xml-crypto 6, facts S1 to S12 (re-apply)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Rescue of T12ES01 (owner rule of 18 December 2026, as chain B applied it on 21 December): its gate failed all four attempts only because pnpm verify ran past the 1,000 s limit on this 4-CPU container (the builders' own full runs exited 0 in 1,539 to 1,699 s, every test passing). Re-applies autobuild/failed/T12ES01.patch and keeps the work as built; opus at high and the opus-high review as T12ES01 had (T15J orchestrator form, docs/DECISIONS.md).",
+      "depends_on": [],
+      "covers": [
+        "Q12.48"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/sso-library-facts.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/sso/sso-library-facts.slow.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/pins.mjs && node tools/checks/licences.mjs",
+        "grep -Eq '\"?openid-client\"?: 6\\.' pnpm-workspace.yaml && grep -Eq '\"@node-saml/node-saml\": 5\\.' pnpm-workspace.yaml && grep -Eq '\"?xml-crypto\"?: 6\\.' pnpm-workspace.yaml && node -e \"const d=require('./package.json').devDependencies;for(const n of ['xml-crypto','@node-saml/node-saml'])if(d[n]!=='catalog:'){console.error('root devDependencies lack '+n);process.exit(1)}\"",
+        "for n in $(seq 1 12); do grep -Eq \"^\\| S$n \\| (holds|fails) \\|\" docs/research/company-sign-on.md || { echo \"docs/research/company-sign-on.md misses the row of S$n\"; exit 1; }; done",
+        "test \"$(cat packages/server/test/sso/sso-library-facts.test.ts packages/server/test/sso/sso-library-facts.slow.test.ts | grep -oE \"['\\\"\\`]S([1-9]|1[0-2]): \" | tr -d \"'\\\"\\`\" | sort -u | wc -l)\" -eq 12",
+        "grep -q '^## Options' docs/research/company-sign-on.md && grep -q '^## Fallbacks' docs/research/company-sign-on.md && grep -q '^## Sources' docs/research/company-sign-on.md && test -f tools/idp-mock/saml.mjs && grep -q '^- T12ES01:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES01a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/src",
+        "apps",
+        "templates"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES02",
+      "title": "The stand-in grows: OIDC issuers per connection, a SAML identity provider, HTTPS behind a public name, a directory replay",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A test tool fully specified by the brief (endpoints, faults, request shapes, the TLS option) with its own tests, so sonnet at high as the spec sets; an opus-high review checks that each fault is a real attack, because every later proof rests on the stand-in.",
+      "depends_on": [
+        "T12ES01a"
+      ],
+      "covers": [
+        "Q12.49"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/idp-mock/test/oidc.test.ts tools/idp-mock/test/saml.test.ts tools/idp-mock/test/directory.test.ts",
+          "timeout_s": 600
+        },
+        "node tools/idp-mock/directory.mjs --help",
+        "grep -q 'publicBase' tools/idp-mock/server.mjs && grep -q 'createTestEgress' tools/idp-mock/test/oidc.test.ts && test -f tools/idp-mock/fixtures/directory.sample.json && grep -q '^- T12ES02:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES02.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/src",
+        "packages/db",
+        "packages/egress",
+        "apps",
+        "templates"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES03",
+      "title": "Tables and platform functions: platform 1204, tenant 1210, restore manifest, allow-list and tenancy 1.3",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The columns, checks and each function body are written out in the brief, with tests, a body-diff check, K1 and K4 to catch slips, so sonnet at high as the spec sets; definer functions on sign-in data and a frozen allow-list change are tenant isolation, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES01a"
+      ],
+      "covers": [
+        "Q12.50"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm db:migrate --target test && pnpm db:migrate --target test",
+          "timeout_s": 900
+        },
+        "pnpm check:migrations",
+        "node -e \"const fs=require('fs');const rd=f=>fs.readFileSync(f,'utf8');const body=(t,n)=>{const i=t.indexOf('function platform_api.'+n+'(');if(i<0)return null;const j=t.indexOf('\\$fn\\$;',i);return j<0?null:t.slice(i,j).replace(/\\s+/g,' ').trim()};const a=rd('packages/db/migrations/platform/0501_signin_functions.sql'),b=rd('packages/db/migrations/platform/1204_signin_company.sql');let bad=0;for(const n of ['signin_sessions_apply_policy','signin_sessions_end_weak']){const x=body(a,n),y=body(b,n);if(!x||!y){console.error('no body of '+n);bad=1;continue}if(x.split('{passkey,totp,backup-code}').join('{passkey,totp,backup-code,sso}')!==y){console.error(n+' of 1204 differs from 0501 beyond adding sso');bad=1}}process.exit(bad)\"",
+        {
+          "cmd": "pnpm test packages/db/test/signin-company.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts packages/db/test/contract/rls-catalog.test.ts",
+          "timeout_s": 900
+        },
+        "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T12ES03.review.md' || { echo 'no CONTRACT line for docs/contracts/tenancy.md naming autobuild/reports/T12ES03.review.md'; exit 1; }; h=$(sha256sum packages/db/test/contract/client-role.allow.json | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `packages/db/test/contract/client-role.allow.json`' | grep -qF 'review: autobuild/reports/T12ES03.review.md' || { echo 'no CONTRACT line for packages/db/test/contract/client-role.allow.json naming autobuild/reports/T12ES03.review.md'; exit 1; }",
+        "for t in sso_domains sso_connections sso_identities sso_link_codes sso_replay scim_tokens directory_users directory_groups directory_group_members directory_group_map; do grep -q \"^  $t: \" packages/db/src/tenant-tables.ts || { echo \"TENANT_TABLES lacks $t\"; exit 1; }; done; grep -q 'signin_sessions_sso_required' packages/db/test/contract/client-role.allow.json && grep -q 'deleted_at' packages/db/migrations/tenant/1210_signin_company.sql && grep -q '^- T12ES03:' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        "node -e \"const d=String(require('./autobuild/kpi.json').K1.detail);const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2])process.exit(1)\"",
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES03.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "packages/server/test/contract",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES04",
+      "title": "Sealed secrets: the OIDC client secret through the existing secret box, the start-up warning",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "After the reuse of the part-8 secret box the step is a thin binding and a warning function fully specified by the brief, so sonnet at high (plan review); it handles secrets, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED) and checks that no second sealing code was written.",
+      "depends_on": [
+        "T12ES03"
+      ],
+      "covers": [
+        "Q12.51"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/secrets",
+          "timeout_s": 600
+        },
+        "node tools/checks/env-example.mjs",
+        "test ! -e packages/server/src/secrets/box.ts && ! grep -rqw TENANT_SECRET_KEY packages apps .env.example && grep -q 'warnSsoSecretsConfig' packages/server/src/sso/secrets.ts && grep -q 'warnSsoSecretsConfig' apps/client/server/index.ts && grep -q 'warnSsoSecretsConfig' apps/client/server/hosted.ts",
+        "grep -q '^- T12ES04: reuse existing secret box' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES04.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES05",
+      "title": "Verified domains: signin.domainAdd, domainCheck, domainRemove, the daily recheck, feature signin.sso",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Three procedures, a store and a schedule on documented patterns (policySet, notifications.cleanup, the dmarc TXT resolver) with every rule and code in the brief and tests, so sonnet at high as the spec sets; verified domains decide who may sign in, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES03"
+      ],
+      "covers": [
+        "Q12.52"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/domains.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/feature-keys.mjs && grep -q \"key: 'signin.sso'\" packages/config/src/features.ts && ! grep -q 'signin.sso' tools/seed/platform.mjs",
+        "grep -q \"'sso.domains.recheck'\" packages/server/src/jobs/sso-domains-recheck.ts && grep -q 'requireAnyFeature' packages/server/src/sso/features.ts && test -f packages/server/test/isolation-jobs/sso.ts && grep -q '^- T12ES05:' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES05.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES06a",
+      "title": "Connections: signin.ssoList, ssoSave, ssoRemove, the disable handler, identity-defining changes",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Validation, sealing, discovery through the egress gate, the shared role check and what an identity-defining change must undo need judgment, so opus at high (plan review split of T12ES06); it is sign-in, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES02",
+        "T12ES04",
+        "T12ES05"
+      ],
+      "covers": [
+        "Q12.53"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/connections.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/egress-only.mjs",
+        "grep -q \"'sso.connection.disabled'\" packages/server/src/cron.ts && grep -q 'sso.connection.activated' packages/server/src/sso/connections.ts && grep -q 'scim/v2' packages/server/src/procedures/signin-company.ts packages/server/src/sso/connections.ts && grep -q '^- T12ES06a:' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES06a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/src/auth"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES06b",
+      "title": "sso as a first factor: SIGNIN_FIRST_FACTORS, acceptableFirstFactors, effectivePolicy (legacy path too), policyOf",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A change to the effective policy every request reads, with a legacy path and a statement count to keep, needs judgment, so opus at high (plan review split of T12ES06); it is sign-in, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES06a"
+      ],
+      "covers": [
+        "Q12.57"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/auth/signin-policy-sso.test.ts",
+          "timeout_s": 600
+        },
+        "grep -q \"'sso'\" packages/api-contract/src/signin-methods.ts && grep -q '^- T12ES06b:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES06b.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/auth/signin-session.test.ts",
+        "packages/server/src/auth/signin-hooks.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES07a",
+      "title": "The shared core: identity rules, findOrCreatePerson, link codes, membership, the SSO session, tenancy 6.1 and 6.8",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The identity, membership and session rules every way in shares, the hook's second-factor rule and a frozen clause need judgment, proven by unit tests, so opus at high (plan review split of T12ES07); it is sign-in and isolation, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES06b"
+      ],
+      "covers": [
+        "Q12.55",
+        "Q12.56"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/identity.test.ts packages/server/test/sso/session.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract packages/db/test/contract",
+          "timeout_s": 1200
+        },
+        "h=$(sha256sum docs/contracts/tenancy.md | cut -d' ' -f1); grep -F \"sha256: $h\" docs/DECISIONS.md | grep -F 'file: `docs/contracts/tenancy.md`' | grep -qF 'review: autobuild/reports/T12ES07a.review.md' || { echo 'no CONTRACT line for docs/contracts/tenancy.md naming autobuild/reports/T12ES07a.review.md'; exit 1; }",
+        "grep -qF -- '- **6.8**' docs/contracts/tenancy.md && grep -q 'export async function findOrCreatePerson' packages/server/src/sso/identity.ts && grep -rq 'createSsoSession' packages/server/src/auth && grep -q '^- T12ES07a:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES07a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/auth/signin-session.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES07b",
+      "title": "The OIDC flow: protocol, state cookie, routes, route limiter, the options route",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first protocol integration through the gate with a host-bound state cookie and refusal paths needs judgment with tests against the stand-in, so opus at high (plan review split of T12ES07); it is sign-in, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES02",
+        "T12ES07a"
+      ],
+      "covers": [
+        "Q12.54",
+        "Q12.64"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/oidc-flow.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/egress-only.mjs",
+        "grep -q '/api/sso/start' packages/server/src/routes/sso.ts && grep -q '/api/sso/confirm' packages/server/src/routes/sso.ts && grep -q '^- T12ES07b:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES07b.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/identity.test.ts",
+        "packages/server/test/sso/session.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES08",
+      "title": "The SAML flow: ACS, metadata, request ids, the replay table, the ACS origin exemption",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The SAML checks (wrapping, recipient, InResponseTo across a cross-site POST, replay races) and a narrow origin-stage exemption need judgment, so opus at high as the spec sets; it is sign-in, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES07b"
+      ],
+      "covers": [
+        "Q12.54",
+        "Q12.55"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/saml-flow.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q '/api/sso/saml/acs' packages/server/src/routes/sso.ts && grep -rq 'sso_replay' packages/server/src/sso packages/server/src/routes/sso.ts && grep -q '/api/sso/saml/acs' packages/server/src/middleware/common.ts packages/server/src/app.ts && grep -q '^- T12ES08:' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES08.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/oidc-flow.test.ts",
+        "packages/server/test/sso/identity.test.ts",
+        "packages/server/test/sso/session.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES09",
+      "title": "Policy: sso_required, the break-glass member, satisfies with the email domain, the exact dry-run count, enforcement on new domains and connections",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changing who may sign in how, across the hook, the hand-off, the policy procedure and two event handlers without a statement more per request, needs judgment, so opus at high as the spec sets; it is sign-in, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES07a"
+      ],
+      "covers": [
+        "Q12.57"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/policy.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract",
+          "timeout_s": 900
+        },
+        "grep -q 'ssoRequired' packages/api-contract/src/contract/signin.ts && grep -q 'signin_sessions_sso_required' packages/server/src/auth/signin-apply.ts && grep -q \"'sso.domain.verify'\" packages/server/src/cron.ts && grep -q \"'sso.connection.activated'\" packages/server/src/cron.ts && grep -q '^- T12ES09:' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES09.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/oidc-flow.test.ts",
+        "packages/server/test/sso/saml-flow.test.ts",
+        "packages/server/test/sso/identity.test.ts",
+        "packages/server/test/sso/session.test.ts",
+        "packages/server/test/auth/signin-session.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES10",
+      "title": "The takeover matrix (KS5): nineteen refusal rows, one control, and the repairs they force",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing attacks that really attack (wrapping, byte-identical replay, a real foreign code, a missing verifier) and repairing what they find is judgment, so opus at high as the spec sets; it proves sign-in and isolation, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES08",
+        "T12ES09"
+      ],
+      "covers": [
+        "Q12.58"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/sso-takeover.test.ts",
+          "timeout_s": 900
+        },
+        "test \"$(grep -oE 'KS5 [0-9]+:' packages/server/test/sso/sso-takeover.test.ts | sort -u | wc -l)\" -ge 19 && grep -q 'KS5 control 1:' packages/server/test/sso/sso-takeover.test.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES10.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES11",
+      "title": "SCIM tokens: signin.scimTokens, scimTokenCreate, scimTokenRevoke, feature signin.scim",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Three procedures and a lookup on the pattern of T12ES05 with every rule in the brief and tests, so sonnet at high as the spec sets; a bearer credential is sign-in, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES07a"
+      ],
+      "covers": [
+        "Q12.59"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/scim/tokens.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/feature-keys.mjs && grep -q \"key: 'signin.scim'\" packages/config/src/features.ts && ! grep -q 'signin.scim' tools/seed/platform.mjs",
+        "grep -q 'touchScimToken' packages/server/src/scim/tokens.ts && grep -q '^- T12ES11:' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES11.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/sso-takeover.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES12a",
+      "title": "The SCIM server, protocol: /api/scim/v2 on directory_users, errors, filters, paging, patch, discovery, token gate, limits",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A protocol server against two vendors' request shapes with a token gate, two rate limits and tombstones needs judgment, so opus at high (plan review split of T12ES12); it is tenant isolation, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES11"
+      ],
+      "covers": [
+        "Q12.60"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/scim/protocol.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/scim/protocol.slow.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'scim/v2' packages/server/src/routes/scim.ts && grep -q 'scim' packages/server/src/app.ts && grep -q '^- T12ES12a:' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES12a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/sso-takeover.test.ts",
+        "packages/server/test/scim/tokens.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES12b",
+      "title": "Provisioning effects: membership, roles, units, groups and sessions follow the directory",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Removing people across two databases with the session bound, retries that finish the job and the member.remove record needs judgment, so opus at high (plan review split of T12ES12); it is isolation and sign-in, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES12a",
+        "T12ES07a"
+      ],
+      "covers": [
+        "Q12.61"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/scim/deprovision.test.ts",
+          "timeout_s": 900
+        },
+        "test -f packages/server/src/scim/provision.ts && grep -q \"'member.remove'\" packages/server/src/scim/provision.ts && grep -q 'findOrCreatePerson' packages/server/src/scim/*.ts && grep -q '^- T12ES12b:' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES12b.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/sso-takeover.test.ts",
+        "packages/server/test/scim/tokens.test.ts",
+        "packages/server/test/scim/protocol.test.ts",
+        "packages/permissions/src"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES13",
+      "title": "The SCIM server, groups and mapping: Groups, signin.directoryGroups, directoryMapGet, directoryMapSet, directory_managed",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Recomputing roles, units and groups for exactly the mapped kinds, role targets through the members' role check and refusing manual changes across three procedures is permission logic, so opus at high as the spec sets; the independent section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES12b"
+      ],
+      "covers": [
+        "Q12.60",
+        "Q12.62"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/scim/groups.test.ts packages/server/test/scim/mapping.test.ts packages/server/test/scim/directory-managed.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'directory_managed' packages/server/src/procedures/members.ts && grep -q 'directory_managed' packages/server/src/procedures/org.ts && test -f packages/server/src/scim/mapping.ts && grep -q '^- T12ES13:' docs/DECISIONS.md",
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES13.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/sso-takeover.test.ts",
+        "packages/permissions/src",
+        "packages/server/test/procedures/org.test.ts",
+        "packages/server/test/procedures/members.test.ts",
+        "packages/server/test/scim/protocol.test.ts",
+        "packages/server/test/scim/deprovision.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES14",
+      "title": "Isolation cases of design 5.2 for T12E (fourteen attacks)",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Fourteen attack cases listed in the brief on the existing isolation world, proven by K1 itself, so sonnet at high as the spec sets; it may repair isolation code, so the independent section-12 review runs on opus at high in place of fable (FABLE_OWED) and checks every repair.",
+      "depends_on": [
+        "T12ES08",
+        "T12ES10",
+        "T12ES13"
+      ],
+      "covers": [
+        "Q12.63"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/sso.test.ts",
+          "timeout_s": 1500
+        },
+        "test \"$(grep -oE 'T12E attack [0-9]+:' packages/server/test/isolation/sso.test.ts | sort -u | wc -l)\" -ge 14",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        "node -e \"const d=String(require('./autobuild/kpi.json').K1.detail);const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d),j=/tenant jobs covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||!j||t[1]!==t[2]||p[1]!==p[2]||j[1]!==j[2])process.exit(1)\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES14.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/sso-takeover.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES15",
+      "title": "Live check: packages/server/test/live/sso.live.test.ts (OIDC), skipped without settings; the owner's line",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A live test on the shape of signin-google.live.test.ts that skips here, plus an owner line, so sonnet at medium as the spec sets; no review of its own (plan review): its checks prove it skips and the documents are in order, and T12ES17's reviewer reads its diff.",
+      "depends_on": [
+        "T12ES08"
+      ],
+      "covers": [
+        "Q12.65"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:live sso",
+          "timeout_s": 600
+        },
+        "node tools/checks/env-example.mjs && node tools/checks/owner-docs.mjs",
+        "grep -q 'pnpm test:live sso' docs/HUMAN_TODO.md && grep -q '^SSO_LIVE_ENTRA_ISSUER=' .env.example && grep -q '^SSO_LIVE_OKTA_ISSUER=' .env.example && test -f packages/server/test/live/sso.live.test.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES15.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": null,
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/sso-takeover.test.ts",
+        "packages/server/src"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES16",
+      "title": "Harden: design 5.2 and 5.4 for T12E proven, open review points closed, threat model, the restore finding",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is still open over the whole track and repairing it in sign-in and isolation code is judgment, so opus at high as the spec sets; the independent whole-track section-12 review runs on opus at high in place of fable (FABLE_OWED).",
+      "depends_on": [
+        "T12ES10",
+        "T12ES14",
+        "T12ES15"
+      ],
+      "covers": [
+        "Q12.54",
+        "Q12.55",
+        "Q12.56",
+        "Q12.57",
+        "Q12.58",
+        "Q12.59",
+        "Q12.60",
+        "Q12.61",
+        "Q12.62",
+        "Q12.63"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/harden.test.ts packages/server/test/scim/harden.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs && test -s autobuild/reports/T12ES03.review.md && test -s autobuild/reports/T12ES07a.review.md",
+        "node tools/checks/findings.mjs --schema && grep -q '^## Company sign-on and directory provisioning (track T12E)' docs/THREAT_MODEL.md && grep -q 'saml/acs' docs/THREAT_MODEL.md && grep -q 'T12ES16' autobuild/FINDINGS.md",
+        "test \"$(cat packages/server/test/sso/harden.test.ts packages/server/test/scim/harden.test.ts | grep -oE 'T12E harden [0-9]+:' | sort -u | wc -l)\" -ge 5 && test \"$(grep -oE 'KS5 [0-9]+:' packages/server/test/sso/sso-takeover.test.ts | sort -u | wc -l)\" -ge 19 && grep -q 'KS5 control 1:' packages/server/test/sso/sso-takeover.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES16.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES17",
+      "title": "Integration: a directory replay, an SSO sign-in with the link code, a mapping change and a deactivation in one API run",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One end-to-end API scenario across the SSO and SCIM halves and seam repairs in sign-in code, with the plan check of the last two briefs and the review of T12ES15's diff, so opus at high (plan review raised it from medium); an opus-high review by an agent that did not see the work, also the section-12 review of any repair.",
+      "depends_on": [
+        "T12ES16"
+      ],
+      "covers": [
+        "Q12.48",
+        "Q12.49",
+        "Q12.50",
+        "Q12.51",
+        "Q12.52",
+        "Q12.53",
+        "Q12.54",
+        "Q12.55",
+        "Q12.56",
+        "Q12.57",
+        "Q12.58",
+        "Q12.59",
+        "Q12.60",
+        "Q12.61",
+        "Q12.62",
+        "Q12.63",
+        "Q12.64",
+        "Q12.65",
+        "Q12.66"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/sso/integration.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 3000
+        },
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
+        "grep -q '^Plan changes needed:' autobuild/reports/T12ES17.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES17.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages/blocks-staff",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "apps/admin",
+        "packages/server/test/sso/sso-library-facts.test.ts",
+        "packages/server/test/sso/sso-takeover.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T12ES18",
+      "title": "Acceptance: the track's suites, the KPI readings, the browser floor",
+      "milestone": "M2",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Adds three suite entries and runs a fixed list of commands whose results the checks read back with their time; code, tests and tools are protected so nothing can be repaired or weakened, so sonnet at medium without a review as the spec sets; skip_verify: after the T12ES01 rescue (owner rule of 18 December 2026) verify is out of the acceptance run, whose verify suite limit is also 1,000 s, and the gate reads the report line of the builder's own full untimed pnpm verify instead. Corrected on 23 December 2026: kpi:k1 runs by itself and may stand as a time-out only with the report line and a full reading of 0 leaks and complete coverage (board order 65).",
+      "depends_on": [
+        "T12ES17"
+      ],
+      "covers": [
+        "Q12.48",
+        "Q12.49",
+        "Q12.50",
+        "Q12.51",
+        "Q12.52",
+        "Q12.53",
+        "Q12.54",
+        "Q12.55",
+        "Q12.56",
+        "Q12.57",
+        "Q12.58",
+        "Q12.59",
+        "Q12.60",
+        "Q12.61",
+        "Q12.62",
+        "Q12.63",
+        "Q12.64",
+        "Q12.65",
+        "Q12.66"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node -e \"const l=require('./tools/accept/suites.json');const s=l.suites;const old=JSON.parse(require('child_process').execSync('git show HEAD:tools/accept/suites.json',{encoding:'utf8',maxBuffer:1e8})).suites;const want={'sso:takeover':['pnpm test packages/server/test/sso/sso-takeover.test.ts packages/server/test/sso/mix-up.test.ts','T12ES10'],'sso:library-facts':['pnpm test packages/server/test/sso/sso-library-facts.test.ts','T12ES01'],'scim:server':['pnpm test packages/server/test/scim','T12ES13']};let bad=0;for(const [id,[cmd,step]] of Object.entries(want)){const e=s.find(x=>x.id===id);if(!e||e.command!==cmd||e.step!==step||!(e.timeout>=30)||e.extras){console.error('suite entry wrong: '+id);bad=1}}for(const o of old){if(want[o.id])continue;const e=s.find(x=>x.id===o.id);if(!e||e.command!==o.command||e.step!==o.step||Boolean(e.extras)!==Boolean(o.extras)||!(e.timeout>0&&e.timeout<=o.timeout)||(o.minPassed!==undefined&&!(e.minPassed>=o.minPassed))){console.error('suite dropped, changed, raised or its floor lowered: '+o.id);bad=1}}const sum=x=>x.reduce((n,e)=>n+e.timeout,0);const core=sum(s.filter(x=>!x.extras)),all=sum(s);console.log('core timeouts',core,'with extras',all);if(core>12600||all>16200)bad=1;process.exit(bad)\"",
+        "node -e \"const fs=require('fs');const r=require('./docs/acceptance/suites.json');const now=Date.now();const want={'test:e2e':['pass'],'test:a11y':['pass'],'frozen:reviewed':['pass'],'e2e-gate:reviewed':['pass'],'kpi:k2':['pass'],'kpi:k4':['pass'],'sso:takeover':['pass'],'sso:library-facts':['pass'],'scim:server':['pass'],'kpi:k6':['pass','missed'],'kpi:k1':['pass']};const report=fs.readFileSync('autobuild/reports/T12ES18.md','utf8');let bad=0;for(const [id,ok] of Object.entries(want)){const e=r.find(x=>x.id===id);const onTime=id==='kpi:k1'&&e&&e.result==='fail'&&e.timedOut===true&&/^K1: failed on time, /m.test(report);if(!e||!(ok.includes(e.result)||onTime)||!(now-Date.parse(e.at)<=36*3600e3)){console.error('suite',id,e?e.result+' at '+e.at:'missing');bad=1}}const k=require('./autobuild/kpi.json').K1||{};const d=String(k.detail);const n=w=>{const m=new RegExp('tenant '+w+' covered ([0-9]+) of ([0-9]+)').exec(d);return m&&m[1]===m[2]?Number(m[1]):0};if(k.value!==0||k.pass!==true||n('tables')<115||!n('procedures')||!n('jobs')){console.error('K1 reading is not 0 leaks with complete coverage of this tree:',d);bad=1}process.exit(bad)\"",
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
+        "node tools/accept/run.mjs --floor && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
+        "for i in 03 04 05 06a 06b 07a 07b 08 09 10 11 12a 12b 13 14 16; do test -s autobuild/reports/T12ES$i.review.md && grep -q \"| T12E | T12ES$i |\" autobuild/FABLE_OWED.md || { echo \"missing review report or FABLE_OWED row of T12ES$i\"; exit 1; }; done; for r in T12ES17 T12Emergemain1 T12Emergemain2 T12Erepairs; do test -s autobuild/reports/$r.review.md || { echo \"missing review report $r\"; exit 1; }; done; grep -q '| T12E | T12ES17 |' autobuild/FABLE_OWED.md || { echo 'missing FABLE_OWED row of T12ES17'; exit 1; }",
+        "grep -q 'T12ES18' docs/KPI_LOG.md && grep -q '^Browser: no test added' autobuild/reports/T12ES18.md && for n in $(seq 48 66); do grep -q \"Q12\\.$n\" autobuild/reports/T12ES18.md || { echo \"report lacks Q12.$n\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T12ES18.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "review": null,
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages",
+        "apps",
+        "templates",
+        "tools/idp-mock",
+        "tools/build",
+        "tools/test",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        ".env.example",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BUILD_REPORT.md"
+      ]
+    },
+    {
+      "id": "T12ES19",
+      "title": "Documents: architecture, how-to, runbook, threat model, owner lines, the E1 answer, build report",
+      "milestone": "M2",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Added sections and lines in named places of shared documents, every fact from the code and every reading from recorded files; checks prove each section and name exists and that this step removed nothing but the generated security line, so sonnet, at high since the brief grew on 23 December 2026, without a review (plan review); docs only, so pnpm check replaces verify.",
+      "depends_on": [
+        "T12ES17",
+        "T12ES18"
+      ],
+      "covers": [
+        "Q12.64",
+        "Q12.66"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "gone=$(git diff -U0 HEAD -- docs/ARCHITECTURE.md docs/HOWTO.md docs/RUNBOOK.md docs/THREAT_MODEL.md docs/BUILD_REPORT.md | grep '^-' | grep -vE '^--- a/|^-- Security: '); [ -z \"$gone\" ] || { echo 'lines removed or changed:'; printf '%s\\n' \"$gone\" | head -5; exit 1; }",
+        "sec=$(awk '/^## Company sign-on and directory provisioning \\(track T12E\\)$/{f=1;next} /^## /{f=0} f' docs/ARCHITECTURE.md); [ -n \"$sec\" ] || { echo 'ARCHITECTURE lacks its section'; exit 1; }; for w in 1206_signin_company.sql signin_sessions_end_method signin_sessions_sso_required createSsoSession findOrCreatePerson ssoFetch sso.domains.recheck on.sso.connection.disabled on.sso.connection.activated on.sso.domain.verify /api/scim/v2 /api/sso/oidc/callback/ directory_managed TENANT_SECRETS_KEYS networkRefuses afterSpent TENANT_MOVING exceeds_own_rights left-roles.ts tenantFeaturesOf; do printf '%s' \"$sec\" | grep -qF -- \"$w\" || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done; ! printf '%s' \"$sec\" | grep -qF policyFeatures || { echo 'policyFeatures no longer exists'; exit 1; }",
+        "sec=$(awk '/^## (Connect a company identity provider|Give a tenant a SCIM token)$/{f=1;print;next} /^## /{f=0} f' docs/HOWTO.md); for w in '## Connect a company identity provider' '## Give a tenant a SCIM token' api/scim/v2 draft exceeds_own_rights signin.scimTokenRevoke; do printf '%s' \"$sec\" | grep -qF -- \"$w\" || { echo \"HOWTO misses $w\"; exit 1; }; done",
+        "sec=$(awk '/^## Company sign-on and SCIM \\(track T12E\\)$/{f=1;next} /^## /{f=0} f' docs/RUNBOOK.md); [ -n \"$sec\" ] || { echo 'RUNBOOK lacks its section'; exit 1; }; for w in TENANT_SECRETS_KEYS overrides.setFeature break-glass restore NETWORK_NOT_ALLOWED; do printf '%s' \"$sec\" | grep -q \"$w\" || { echo \"runbook section misses $w\"; exit 1; }; done",
+        "grep -q '^## E1' docs/research/company-sign-on.md && grep -q '^- T12ES19: E1' docs/DECISIONS.md && grep -q '^## Final build, track T12E' docs/BUILD_REPORT.md",
+        "node tools/checks/owner-docs.mjs && node tools/checks/runbook.mjs && node tools/checks/env-example.mjs",
+        "grep -qF packages/server/test/sso/integration.test.ts docs/THREAT_MODEL.md || { echo 'THREAT_MODEL lacks the proof of the directory rename'; exit 1; }",
+        "node tools/checks/findings.mjs --schema && node tools/checks/findings.mjs --report && { grep -qF '\"id\": \"F-T12E-' docs/security/findings.json || grep -q '^F3:' autobuild/reports/T12ES19.md || { echo 'finding T12E-F3 is neither recorded nor explained by the report line F3:'; exit 1; }; }",
+        "test \"$(grep -c '^| T12E |' autobuild/FABLE_OWED.md)\" -ge 18 && ! grep '^| T12E |' autobuild/FABLE_OWED.md | grep -vE 'T12E(mergemain2|repairs)\\.review\\.md' || { echo 'FABLE_OWED: a T12E row is gone or names no Fable report'; exit 1; }",
+        "rows=$(grep '^| T12E |' autobuild/UI_DEFERRED.md); test \"$(printf '%s\\n' \"$rows\" | wc -l)\" -ge 7 && for w in NETWORK_NOT_ALLOWED exceeds_own_rights 'redirect address' 'existing account'; do printf '%s' \"$rows\" | grep -qF -- \"$w\" || { echo \"UI_DEFERRED misses $w\"; exit 1; }; done",
+        "for l in 'UI_DEFERRED:' 'FABLE_OWED:' 'K1:' 'K2:' 'K4:' 'K6:' 'KS5:'; do grep -q \"$l\" autobuild/reports/T12ES19.md || { echo \"report misses $l\"; exit 1; }; done"
+      ],
+      "review": null,
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract",
+        "e2e",
+        "tools/e2e-gate-allow.json",
+        "packages/db/online",
+        "tools/checks",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "package.json",
+        "pnpm-lock.yaml",
+        "docs/acceptance",
+        "autobuild/kpi.json"
+      ]
+    }
+  ]
+}
