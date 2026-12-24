@@ -866,6 +866,65 @@
       }
     },
     {
+      "id": "TPO9S09b",
+      "title": "Slots test in smaller sets",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Sonnet medium: one test cut into smaller sets, fixed in the brief. Found by track TPO10 (a set timed out once on a busy machine).",
+      "depends_on": [
+        "TPO9S09"
+      ],
+      "covers": [
+        "Q58.907"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json",
+        "packages/posts/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "TPO9S10",
       "title": "Acceptance",
       "milestone": "M5",
@@ -878,7 +937,8 @@
         "TPO9S05",
         "TPO9S07",
         "TPO9S08b",
-        "TPO9S09"
+        "TPO9S09",
+        "TPO9S09b"
       ],
       "covers": [
         "Q58.901",
