@@ -737,6 +737,12 @@ describe('what an answer costs and says', () => {
     // What was not read is counted: only the cell that is passed over is a number.
     const words = Array.from({ length: 20_000 }, (_, n) => (n === 1 ? '1,234' : `v1.${n}.x`));
     expect(signsTaken(words, codes, 'EUR')).toEqual(MARKED);
+    // Cells that no signs read lean no way: they prove the signs only when every one was read. The
+    // `5` holds no sign and is not counted; it makes the column one that can be read.
+    for (const count of around(10_000)) {
+      const unread = ['5', ...Array.from({ length: count }, (_, n) => `v1.${n}.x`)];
+      expect(signsTaken(unread, codes, 'EUR'), `${count}`).toEqual(count > 10_000 ? MARKED : CLEAN);
+    }
   });
 
   it('limit: cells that were not read leave the signs and the order of dates open', () => {
