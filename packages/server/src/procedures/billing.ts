@@ -24,6 +24,7 @@ import {
   TenantCheckoutError,
   type TenantCheckoutRefusal,
 } from '../billing/index.ts';
+import { planName } from '../billing/plan-names.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -75,9 +76,8 @@ export const billing = {
       }
     }
     return {
-      // Plan names are kept by staff in `platform.plans`, which the client role cannot read;
-      // the key names the plan.
-      plan: { key: runtime.planKey, name: runtime.planKey },
+      // The name staff gave a public plan; the key for any other plan (../billing/plan-names.ts).
+      plan: { key: runtime.planKey, name: await planName(runtime.planKey) },
       seats: { used: await countSeats(t.tenant.id, t.auth), limit: t.limits.seats ?? null },
       pastDueSince: runtime.pastDueSince ? iso(runtime.pastDueSince) : null,
       // `lockAt` is the shut date and `locked` the shut stage (docs/design/part-01.md 4.2).

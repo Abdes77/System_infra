@@ -88,6 +88,19 @@ async function viewOf(t: TenantContext, module: string) {
 
 export const settings = {
   module: {
+    // Every registered module: a declaration names no feature key and no right of its own, so the
+    // feature and the grant checked on the request path are the whole rule here, as they are for
+    // `get`. Declarations only; no tenant row is read.
+    list: impl.settings.module.list.handler(async () => ({
+      modules: moduleSettingsRegistry()
+        .modules()
+        .map(({ module, settings }) => ({
+          module,
+          settings: settings.length,
+          editable: settings.filter((setting) => setting.tenantEditable).length,
+        })),
+    })),
+
     get: impl.settings.module.get.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);
       return guarded(errors, () => viewOf(t, input.module));

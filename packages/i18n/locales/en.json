@@ -72,6 +72,14 @@
       "saveFailed": "The change could not be saved. Try again.",
       "conflict": "Someone else changed this setting. The page shows the newest values."
     },
+    "moduleSettings": {
+      "modules": {
+        "shell": {
+          "title": "Navigation",
+          "about": "Where the menu stands on a computer and on a phone, and who has a choice of their own."
+        }
+      }
+    },
     "search": "Search",
     "refreshRequired": "A new version is available. Refresh to continue.",
     "refresh": "Refresh",
