@@ -19,16 +19,26 @@ import {
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { ScopeValue } from '@erp/records/expr';
-import type { RecordRow } from '@erp/records/model';
+import type { RecordRow, FieldValue as StoredValue } from '@erp/records/model';
 import { Button, cn } from '@erp/ui';
 import { type KeyboardEvent, useCallback, useId, useMemo, useState } from 'react';
-import type { BlockProps } from '../../contract.ts';
-import { formatMoney } from '../../fields/format.ts';
-import { FieldValue } from '../../fields/index.ts';
+import type { BlockProps, TotalsQuery } from '../../contract.ts';
+import {
+  type ComputedModes,
+  ComputedNotes,
+  ComputedValue,
+  Filling,
+  modesOf,
+  type RowComputed,
+  useFilling,
+  useReadWhenReady,
+  useRowComputed,
+} from '../../fields/index.ts';
 import {
   type BlockDataError,
   type MeasureMoney,
   useAction,
+  useFormulaPlans,
   usePageScope,
   useRecords,
   useTotals,
@@ -44,6 +54,7 @@ import {
   columnField,
   columnOf,
   dropTarget,
+  formatSum,
   NO_VALUE,
   sumField,
   totalsOf,
@@ -76,48 +87,16 @@ export default function BoardBlock(props: BlockProps<BoardSettings>) {
       </section>
     );
   }
-  return <BoardView {...props} type={type} column={column} />;
+  return <Board {...props} type={type} column={column} />;
 }
 
 type ViewProps = BlockProps<BoardSettings> & { type: ResolvedRecordType; column: ResolvedField };
 
-function BoardView(props: ViewProps) {
-  const { type, settings } = props;
-  const { scope } = usePageScope();
-  const query = totalsOf(type, settings, scope);
-  // `useTotals` is a hook: it is called in a component that exists only when the board sums.
-  return query ? <WithSums {...props} query={query} /> : <Board {...props} sums={undefined} />;
-}
-
-function WithSums(props: ViewProps & { query: NonNullable<ReturnType<typeof totalsOf>> }) {
-  const { i18n } = useTranslation();
-  const totals = useTotals(props.query);
-  const sums = useMemo(() => {
-    const out = new Map<string, string>();
-    for (const g of totals.groups) {
-      const v = g.values[0];
-      const money = Array.isArray(v) ? (v as MeasureMoney[]) : [];
-      out.set(
-        typeof g.key === 'string' ? g.key : NO_VALUE,
-        money.length === 0 ? '—' : money.map((m) => formatMoney(m, i18n.language)).join(', '),
-      );
-    }
-    return out;
-  }, [totals.groups, i18n.language]);
-  return <Board {...props} sums={totals.status === 'success' ? sums : 'pending'} />;
-}
-
-function Board({
-  id,
-  settings,
-  emit,
-  type,
-  column,
-  sums,
-}: ViewProps & { sums: ReadonlyMap<string, string> | 'pending' | undefined }) {
+function Board({ id, settings, emit, type, column }: ViewProps) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const { scope } = usePageScope();
+  const plans = useFormulaPlans(type.id);
   const { updateRecord } = useAction();
   const filter = bindScope(settings.filter, scope);
   const records = useRecords({
@@ -125,6 +104,7 @@ function Board({
     ...(filter ? { filter } : {}),
     limit: settings.pageSize,
   });
+  const filling = useFilling(records, JSON.stringify([type.id, filter]));
   const [notice, setNotice] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const dndId = useId();
@@ -132,7 +112,13 @@ function Board({
   const canMove = type.access.update.allow && !column.readonly;
   const titleField = type.fields.find((f) => f.id === settings.titleFieldId);
   const shown = useMemo(() => cardFields(type, settings), [type, settings]);
-  const money = sumField(type, settings);
+  const modes = useMemo(() => modesOf(plans), [plans]);
+  const money = sumField(type, settings, modes);
+  const sums = totalsOf(type, settings, scope, modes);
+  const rowIds = records.rows.map((r) => r.id);
+  const fieldIds = [...(titleField ? [titleField.id] : []), ...shown.map((f) => f.id)];
+  const computed = useRowComputed(type.id, rowIds, fieldIds, plans);
+  useReadWhenReady(computed, rowIds, fieldIds, records.refetch);
   const columns = useMemo(() => boardColumns(column, records.rows), [column, records.rows]);
   const rowById = useMemo(() => new Map(records.rows.map((r) => [r.id, r])), [records.rows]);
   const optionLabel = useCallback(
@@ -145,10 +131,10 @@ function Board({
   );
   const cardName = useCallback(
     (row: RecordRow) => {
-      const v = titleField ? row.values[titleField.id] : undefined;
+      const v = titleField ? shownValue(computed, row, titleField.id) : undefined;
       return typeof v === 'string' && v !== '' ? v : t('board.untitled');
     },
-    [titleField, t],
+    [titleField, computed, t],
   );
 
   const sensors = useSensors(
@@ -214,6 +200,8 @@ function Board({
       titleField={titleField}
       fields={shown}
       lang={lang}
+      computed={computed}
+      modes={modes}
       overlay={overlay}
       untitled={t('board.untitled')}
     />
@@ -239,13 +227,13 @@ function Board({
         onDragCancel={() => setActiveId(null)}
       >
         <div data-slot="board-columns" className="flex items-start gap-3 overflow-x-auto pb-2">
-          {columns.map((col) => (
+          {columns.map((col, at) => (
             <Column
               key={col.id}
               column={col}
               label={optionLabel(col.id)}
               droppable={canMove && col.id !== NO_VALUE}
-              sum={money ? (sums === 'pending' ? '…' : (sums?.get(col.id) ?? '—')) : undefined}
+              sum={sums ? <ColumnSum query={sums} columnId={col.id} first={at === 0} /> : undefined}
               sumLabel={money ? pickText(money.name ?? {}, lang) || money.id : ''}
             >
               {col.rows.map((row) => (
@@ -264,7 +252,13 @@ function Board({
         </div>
         <DragOverlay dropAnimation={null}>{activeRow ? card(activeRow, true) : null}</DragOverlay>
       </DndContext>
-      <BoardStatus status={records.status} count={records.rows.length} error={records.error} />
+      <BoardStatus
+        status={records.status}
+        count={records.rows.length}
+        error={records.error}
+        filling={filling}
+        onRetry={records.refetch}
+      />
       {records.hasMore ? (
         <div>
           <Button type="button" variant="outline" size="sm" onClick={records.loadMore}>
@@ -272,8 +266,54 @@ function Board({
           </Button>
         </div>
       ) : null}
+      <ComputedNotes
+        entries={rowIds.flatMap((rowId) => fieldIds.map((f) => computed.entry(rowId, f)))}
+      />
     </section>
   );
+}
+
+/** What the value of a card's field is: the computed one when there is an answer for it. */
+function shownValue(
+  computed: RowComputed,
+  row: RecordRow,
+  fieldId: string,
+): StoredValue | undefined {
+  const entry = computed.entry(row.id, fieldId);
+  return entry ? (entry.value ?? undefined) : row.values[fieldId];
+}
+
+/**
+ * The sum in the header of a column. Every column asks the same totals, which the runtime reads
+ * once. The hook stands here and not above the board: the plans may say only later that there is a
+ * sum, and the cards, a drag and the focus stay as they are then.
+ */
+function ColumnSum({
+  query,
+  columnId,
+  first,
+}: {
+  query: TotalsQuery;
+  columnId: string;
+  first: boolean;
+}) {
+  const { t, i18n } = useTranslation('records');
+  const totals = useTotals(query);
+  const filling = useFilling(totals, JSON.stringify(query));
+  if (filling) {
+    // One column asks again for all of them.
+    return first ? (
+      <Filling short onRetry={() => totals.refetch?.()} />
+    ) : (
+      t('computed.fillingShort')
+    );
+  }
+  if (totals.status !== 'success') return '…';
+  const group = totals.groups.find(
+    (g) => (typeof g.key === 'string' ? g.key : NO_VALUE) === columnId,
+  );
+  const money = group?.values[0];
+  return formatSum(Array.isArray(money) ? (money as MeasureMoney[]) : [], i18n.language);
 }
 
 function Column({
@@ -287,7 +327,7 @@ function Column({
   column: BoardColumn;
   label: string;
   droppable: boolean;
-  sum: string | undefined;
+  sum: React.ReactNode;
   sumLabel: string;
   children: React.ReactNode;
 }) {
@@ -384,6 +424,8 @@ function CardBody({
   titleField,
   fields,
   lang,
+  computed,
+  modes,
   overlay,
   untitled,
 }: {
@@ -391,23 +433,37 @@ function CardBody({
   titleField: ResolvedField | undefined;
   fields: readonly ResolvedField[];
   lang: string;
+  computed: RowComputed;
+  modes: ComputedModes;
   overlay: boolean;
   untitled: string;
 }) {
+  const value = (f: ResolvedField) => (
+    <ComputedValue
+      field={f}
+      value={row.values[f.id]}
+      entry={computed.entry(row.id, f.id)}
+      loading={modes[f.id] === 'read' && computed.loading}
+    />
+  );
+  // A field without a value is left off the card, unless there is something to say about it.
+  const hidden = (f: ResolvedField) => {
+    const entry = computed.entry(row.id, f.id);
+    if (entry?.error || entry?.stale || entry?.partial) return false;
+    if (!entry && modes[f.id] === 'read' && computed.loading) return false;
+    return isEmpty(shownValue(computed, row, f.id));
+  };
   const body = (
     <div className="flex flex-col gap-1">
       <div className="font-medium" data-slot="board-card-title">
-        {titleField ? (
-          <FieldValue field={titleField} value={row.values[titleField.id]} />
-        ) : (
-          untitled
-        )}
+        {titleField ? value(titleField) : untitled}
       </div>
       {fields.map((f) =>
-        isEmpty(row.values[f.id]) ? null : (
+        hidden(f) ? null : (
           <div key={f.id} data-field-id={f.id} className="flex flex-col">
             <span className="text-muted-foreground text-xs">{pickText(f.name, lang) || f.key}</span>
-            <FieldValue field={f} value={row.values[f.id]} />
+            {/* The mark stands beside the value, not below it. */}
+            <span>{value(f)}</span>
           </div>
         ),
       )}
@@ -429,12 +485,18 @@ function BoardStatus({
   status,
   count,
   error,
+  filling,
+  onRetry,
 }: {
   status: 'pending' | 'success' | 'error';
   count: number;
   error: { message: string } | null;
+  /** A field the board filters by is still being calculated. */
+  filling: boolean;
+  onRetry(): void;
 }) {
   const { t } = useTranslation('records');
+  if (filling) return <Filling onRetry={onRetry} />;
   if (status === 'pending') {
     return <p className="text-muted-foreground text-sm">{t('list.loading')}</p>;
   }

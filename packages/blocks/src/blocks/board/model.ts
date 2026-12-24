@@ -3,6 +3,9 @@
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
 import type { DataNeed, Scope, TotalsQuery } from '../../contract.ts';
+import { type ComputedModes, queryable } from '../../fields/computed.ts';
+import { formatMoney } from '../../fields/format.ts';
+import type { MeasureMoney } from '../../hooks.ts';
 import { bindScope } from '../list/query.ts';
 import type { BoardSettings } from './settings.ts';
 
@@ -27,14 +30,24 @@ export function cardFields(type: ResolvedRecordType, settings: BoardSettings): R
   });
 }
 
-/** The money field summed per column, or `undefined` when none is set or it is not a money field. */
+/**
+ * The money field summed per column, or `undefined` when none is set, it is not a money field or,
+ * with `modes`, the record store cannot total by it.
+ */
 export function sumField(
   type: ResolvedRecordType,
   settings: BoardSettings,
+  modes?: ComputedModes,
 ): ResolvedField | undefined {
   if (!settings.sumFieldId) return undefined;
   const f = type.fields.find((x) => x.id === settings.sumFieldId);
-  return f && f.type === 'money' ? f : undefined;
+  if (f?.type !== 'money') return undefined;
+  return !modes || queryable(f, modes) ? f : undefined;
+}
+
+/** A column's sum as text, one amount per currency. */
+export function formatSum(money: readonly MeasureMoney[], lang: string): string {
+  return money.length === 0 ? '—' : money.map((m) => formatMoney(m, lang)).join(', ');
 }
 
 export interface BoardColumn {
@@ -66,8 +79,9 @@ export function totalsOf(
   type: ResolvedRecordType,
   settings: BoardSettings,
   scope: Scope,
+  modes?: ComputedModes,
 ): TotalsQuery | undefined {
-  const money = sumField(type, settings);
+  const money = sumField(type, settings, modes);
   if (!money) return undefined;
   const filter = bindScope(settings.filter, scope);
   return {

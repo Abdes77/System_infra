@@ -16,6 +16,8 @@ export interface ComputedValueProps extends FieldValueProps {
   error?: string | undefined;
 }
 
+// A mark is `relative`: its text for screen readers is placed absolutely, and without a positioned
+// parent inside a scrolling area (the columns of a board) it would make the whole page scroll.
 const SIGNS = { partial: '*', stale: '…', error: '!' } as const;
 
 export function ComputedValue({ entry, loading, error, value, ...rest }: ComputedValueProps) {
@@ -24,7 +26,12 @@ export function ComputedValue({ entry, loading, error, value, ...rest }: Compute
   const failed = error ?? entry?.error;
   if (loading && !entry && (shown === null || shown === undefined)) {
     return (
-      <span data-slot="field-value" data-type={rest.field.type} data-loading="">
+      <span
+        data-slot="field-value"
+        data-type={rest.field.type}
+        data-loading=""
+        className="relative"
+      >
         <span aria-hidden="true">{SIGNS.stale}</span>
         <span className="sr-only">{t('list.loading')}</span>
       </span>
@@ -35,7 +42,7 @@ export function ComputedValue({ entry, loading, error, value, ...rest }: Compute
       data-slot="computed-mark"
       data-kind={kind}
       title={title}
-      className={`ms-1 ${kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
+      className={`relative ms-1 ${kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
     >
       <span aria-hidden="true">{SIGNS[kind]}</span>
       <span className="sr-only">{text}</span>
@@ -78,8 +85,8 @@ export function ComputedNotes({ entries }: { entries: readonly (ComputedEntry | 
 export const FILLING_RETRY_MS = 5_000;
 
 /**
- * "Being calculated", in place of an error: asks `onRetry` every five seconds while it is shown.
- * `short` for a total; `children` are the buttons that take a sort or a filter away.
+ * "Being calculated", in place of an error: asks `onRetry` every five seconds while it is shown
+ * and the page is in front. `short` for a total; `children` are the buttons that take a sort or a filter away.
  */
 export function Filling({
   onRetry,
@@ -96,7 +103,10 @@ export function Filling({
     retry.current = onRetry;
   });
   useEffect(() => {
-    const timer = setInterval(() => retry.current(), FILLING_RETRY_MS);
+    const timer = setInterval(() => {
+      // A page in the background asks nothing, as the runtime's own polling.
+      if (document.visibilityState !== 'hidden') retry.current();
+    }, FILLING_RETRY_MS);
     return () => clearInterval(timer);
   }, []);
   if (short) {
