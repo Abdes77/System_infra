@@ -339,6 +339,22 @@ describe('the region of a database is fixed (3111)', () => {
     },
   );
 
+  it.each(['migrator', 'admin'] as const)(
+    '%s: a row does not give its id away, so another region cannot take it (3114)',
+    async (role) => {
+      const id = await database();
+      const rename = (to: string) =>
+        withConn(role, 'platform', (c) =>
+          c.query('update platform.databases set id = $2 where id = $1', [id, to]),
+        );
+      await expect(rename(`${id}x`)).rejects.toThrow('DATABASE_ID_FIXED');
+      await expect(rename(id)).resolves.toBeDefined();
+      expect(
+        await db.sql('select id, region from platform.databases where id like $1', [`${id}%`]),
+      ).toEqual([{ id, region: 'na' }]);
+    },
+  );
+
   it('admin: a row is not deleted, so an id cannot come back in another region (3113)', async () => {
     const id = await database();
     const remove = withConn('admin', 'platform', (c) =>
