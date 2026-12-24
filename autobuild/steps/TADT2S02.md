@@ -23,9 +23,9 @@ and it can say of one campaign whether its budget is fixed. Nothing the wire alr
 
 ## Owns
 
-- `packages/ads-wire-tiktok/src/call-to-action.ts`; `packages/ads-wire-tiktok/src/{create-ad,objects,amount,results,index,notes}.ts`; the line of
-  `packages/ads-wire-tiktok` in `.dependency-cruiser.cjs`, its `package.json` and `pnpm-lock.yaml` (`@erp/money`, nothing else)
-- `packages/ads-wire-tiktok/test/{amount,results}.test.ts` (added cases)
+- `packages/ads-wire-tiktok/src/call-to-action.ts`; `packages/ads-wire-tiktok/src/{create-ad,objects,amount,results,index,notes}.ts`; `packages/ads-wire-tiktok/src/vendor/iso-digits.json`
+- `packages/ads-wire-tiktok/test/{amount,results}.test.ts` (added cases);
+  `packages/server/test/advertising/platforms/tiktok/currency-digits.test.ts`
 - `packages/ads-wire-tiktok/test/call-to-action.test.ts`, `packages/ads-wire-tiktok/test/{members,imports,conformance,objects}.test.ts`,
   `packages/ads-wire-tiktok/test/fixtures/tiktokAds.*/`, `packages/ads-wire-tiktok/test/fixtures/{getObject,listObjects}/`
 - `packages/server/test/advertising/platforms/tiktok/speaker-button.ts`, `packages/server/test/advertising/platforms/tiktok/speaker-button.test.ts`,
@@ -75,10 +75,12 @@ and it can say of one campaign whether its budget is fixed. Nothing the wire alr
   `AUTO_BUDGET_INCREASE`: `budget` in minor units × 61918 / 10000 (1.2^10 = 6.19173…), rounded up, or `current_budget` when that is higher; an
   unreadable `current_budget` that is there: null; `SCALE_BUDGET`: `budget` + `increase_budget`, both rounded up; a missing or negative amount: null.
   A sum that is no safe integer: null. `setBudget` stays as it is: it never confirms a budget that raises itself.
-- **A wrong pair of currency and digits is refused** (contract 5.25). `toAmount`, `fromAmount` and the value of a result ask `currencyDigits` of
-  `@erp/money`. Another number in the context: building refuses with `amount_invalid`, `currencyDigits`; reading gives an error of class `invalid`, not
-  null and never an amount, so that a budget nobody can read is not mistaken for one TikTok leaves out. Nothing is sent. First look whether `main`
-  or TADM did it already, for all wires in one way: then use theirs. The five contexts of the fixtures keep their amounts.
+- **A wrong pair of currency and digits is refused, and an unknown currency too** (contract 5.25). The pattern is `checkDigits` of
+  `packages/ads-wire-meta/src/money.ts`, but stricter: there an unknown currency passes, here it is refused. New data file `vendor/iso-digits.json`: the ISO 4217 digits of every currency in `vendor/currency.json` and
+  in `resultCurrencies`, with source and date read. `toAmount`, `fromAmount` and the value of a result ask it. Building refuses by `refuse`
+  (`amount_invalid`, `currencyDigits`: a `TypeError`, as everywhere in this wire); reading is an error of class `invalid`, not null and never an
+  amount, so that it is not mistaken for a budget TikTok leaves out. **No import of `@erp/money`**, and no change in `.dependency-cruiser.cjs` or
+  `package.json`. TADM's transfers use the same functions: they refuse too.
 - **The speaker's part**: `buttonParts`: hears and says the three of the button; `readFixedBudget` is a twin of `getObject`; keeps which portfolio
   belongs to which account; an ad with a portfolio of another account is refused with TikTok's code for a wrong parameter, and an ad under a linked
   account with the plain list too (a trait `takesPlainList`, default off).
@@ -92,7 +94,10 @@ and it can say of one campaign whether its budget is fixed. Nothing the wire alr
   30952); a currency without decimals; on the ordinary path `MANUAL` as before, `SMART_PLUS`, `NEW` and none without a budget; `readFixedBudget`:
   100.00 with `UNSET`, null for each raising strategy, for none stated, for no row
 - `amount.test.ts`: USD with 0, 1, 3 digits, JPY with 2, KWD with 2, a code in small letters: refused, by every operation of the wire that carries or
-  reads money, transfers included, and no request text exists; every currency of `vendor/currency.json` with the digits of `@erp/money` works both ways
+  reads money, transfers included, and no request text exists; an unknown currency too; every currency of `vendor/currency.json` with its ISO
+  digits works both ways
+- `currency-digits.test.ts` (server): the wire's ISO digits equal `currencyDigits` of `@erp/money` for every currency both know, and it fails for a
+  planted difference
 - `members.test.ts` expects the new exports beside TADM's; no assertion is removed or made weaker; the requests of `createAd` are the same text as at
   `origin/main`
 - `speaker-button.test.ts`: the check of TADT2S03a over the part; the real wire makes a portfolio and an ad with it; a portfolio of another account is

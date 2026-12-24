@@ -14,7 +14,7 @@ not as its last step, or with a limit read wrongly, and can money for TikTok mov
 
 - `node autobuild/steps/tadt2-checks.mjs part 1 2 4 5` (the contract file: short names, gate, rules, what the plan settled)
 - Only these: `packages/server/src/advertising/platforms/tiktok/{raising,steps,checks,start,unseen,needs}.ts`; the reading of budgets and end days in
-  `packages/ads-wire-tiktok/src/objects.ts` and `readFixedBudget` in `packages/ads-wire-tiktok/src/call-to-action.ts`;
+  `packages/ads-wire-tiktok/src/objects.ts`, `packages/ads-wire-tiktok/src/amount.ts` with `vendor/iso-digits.json` (contract 5.25), and `readFixedBudget` in `packages/ads-wire-tiktok/src/call-to-action.ts`;
   `packages/server/src/advertising/limits/guard-input.ts`, `packages/server/src/advertising/core/objects.ts` (`campaignDaily`),
   `packages/server/src/advertising/changes/outside.ts`, `packages/server/src/advertising/watch/job.ts`,
   `packages/server/src/advertising/sync/figures.ts` and the file of `completeRead` (this track's lines and what surrounds them); of TADS's
