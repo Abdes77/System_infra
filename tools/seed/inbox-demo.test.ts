@@ -1,10 +1,11 @@
 // The inbox and the meetings of the demo workspace (TUI17S17a), made in a tenant of this file as
 // `pnpm seed` makes them in acme: what is there, that no time lies far ahead, that a run cut off
-// half way is finished by the next one, and that one more makes nothing.
+// anywhere is finished by the next one, and that one more makes nothing.
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ConfigDoc } from '../../packages/config/src/index.ts';
 import { commitVersion } from '../../packages/config/src/server/index.ts';
+import { newId } from '../../packages/db/src/id.ts';
 import { getTenantDb } from '../../packages/db/src/index.ts';
 import { withConn } from '../../packages/db/src/testing.ts';
 import { setUserRoles } from '../../packages/permissions/src/server/index.ts';
@@ -19,13 +20,31 @@ import {
   listLeads,
   type MessageItem,
 } from '../../packages/server/src/inbox/leads.ts';
+import { outboundHooks } from '../../packages/server/src/inbox/outbound.ts';
 import { inboxRecords } from '../../packages/server/src/inbox/records.ts';
 import { readScheduleSettings } from '../../packages/server/src/schedule/settings.ts';
 import { seedTenant } from '../../packages/server/src/testing.ts';
-import { INBOX_DEMO_TYPES, seedInboxDemo } from './inbox-demo.mjs';
+import { atTime, INBOX_DEMO_TYPES, seedInboxDemo } from './inbox-demo.mjs';
 import { DEMO_LEADS, DEMO_MEETINGS } from './inbox-demo-data.mjs';
 import { fillRecords } from './index.mjs';
 import { readTemplate, seedTemplate, templatesDir } from './templates.mjs';
+
+// `markLeadRead` as it is, but for the first call: there the first run is cut off, after the
+// messages of a lead and before the rest of it is done.
+const cut = vi.hoisted(() => ({ atRead: true }));
+vi.mock('../../packages/server/src/inbox/leads.ts', async (original) => {
+  const real = await original<typeof import('../../packages/server/src/inbox/leads.ts')>();
+  return {
+    ...real,
+    markLeadRead: async (...args: Parameters<typeof real.markLeadRead>) => {
+      if (cut.atRead) {
+        cut.atRead = false;
+        throw new Error('cut off');
+      }
+      return real.markLeadRead(...args);
+    },
+  };
+});
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -35,7 +54,7 @@ const now = new Date();
 
 let tenantId = '';
 let members = { admin: '', sales: '' };
-let cutOff: unknown;
+const cutOffs: unknown[] = [];
 let finished = { messages: 0, bookings: 0 };
 let store: Awaited<ReturnType<typeof accessFor>>['store'];
 let schema: Awaited<ReturnType<typeof publishedSchema>>;
@@ -88,14 +107,29 @@ beforeAll(async () => {
     await setUserRoles(db, actor, members[key], [role?.id as string]);
   }
 
-  // The first run is cut off in the middle of the long conversation, the second one goes on.
+  const cutRun = async () =>
+    cutOffs.push(await seedInboxDemo({ tenantId, members, now }).catch((error: unknown) => error));
+  // The first run is cut off before a lead is marked as read (`cut`), the second one when the
+  // answer that fails waits for its send, the third one in the middle of the long conversation;
+  // the fourth one ends.
+  await cutRun();
+  let answers = 0;
+  outboundHooks.afterStep = (step) => {
+    if (step === 2) answers++;
+    if (answers === 5) throw new Error('cut off');
+  };
+  try {
+    await cutRun();
+  } finally {
+    outboundHooks.afterStep = null;
+  }
   let stored = 0;
   ingestHooks.afterStep = (step) => {
     if (step === 2) stored++;
     if (stored === 30) throw new Error('cut off');
   };
   try {
-    cutOff = await seedInboxDemo({ tenantId, members, now }).catch((error: unknown) => error);
+    await cutRun();
   } finally {
     ingestHooks.afterStep = null;
   }
@@ -119,11 +153,13 @@ beforeAll(async () => {
 
 afterAll(() => {
   ingestHooks.afterStep = null;
+  outboundHooks.afterStep = null;
 });
 
 describe('the seeded inbox', () => {
-  it('has each lead once, the one who wrote last first, also after a run that was cut off', () => {
-    expect(cutOff).toMatchObject({ message: 'cut off' });
+  it('has each lead once, the one who wrote last first, also after runs that were cut off', () => {
+    expect(cutOffs).toHaveLength(3);
+    for (const cutOff of cutOffs) expect(cutOff).toMatchObject({ message: 'cut off' });
     expect(finished.messages).toBeGreaterThan(0);
     expect(inbox.map((e) => fieldOf('lead', 'name', e.lead.row))).toEqual(
       DEMO_LEADS.map((lead) => lead.name),
@@ -152,7 +188,30 @@ describe('the seeded inbox', () => {
         (m) => !['draft', 'failed'].includes(`${m.deliveryState?.state}`),
       );
       expect(Date.parse(String(lead.lastMessageAt))).toBe(Math.max(...shown.map(at)));
+      expect(Date.parse(String(fieldOf('lead', 'last_message_at', lead.row)))).toBe(
+        Math.max(...shown.map(at)),
+      );
+      for (const m of messages.filter((one) => one.deliveryState?.state === 'sent')) {
+        expect(Date.parse(String(m.deliveryState?.sentAt))).toBe(at(m));
+      }
     }
+  });
+
+  it('holds the AI only where a member answered in the last day', async () => {
+    const held = await getTenantDb(tenantId).read((tx) =>
+      tx.query<{ name: string }>(
+        `select i.display_name as name
+           from tenant.inbox_threads t
+           join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+          where t.tenant_id = $1::uuid and t.ai_paused_until > now()`,
+        [tx.tenantId],
+      ),
+    );
+    expect(held.map((h) => h.name).sort()).toEqual([
+      'Maja Lindqvist',
+      'Nora Whitfield',
+      'Oliver Grant',
+    ]);
   });
 
   it('has read and unread leads, with and without somebody who works on them', () => {
@@ -202,6 +261,31 @@ describe('the seeded meetings', () => {
   });
 });
 
+describe('the clock of an answer', () => {
+  it('stands at the given time for the work, is put back also after an error, and makes no id of the past', async () => {
+    const at = '2020-02-03T04:05:06.000Z';
+    const before = new Date();
+    const seen = await atTime(at, async () => {
+      await Promise.resolve();
+      const made = new Date();
+      expect(before instanceof Date && made instanceof Date).toBe(true);
+      expect(new Date(before.getTime()).getTime()).toBe(before.getTime());
+      return { made, ms: Date.now(), id: newId() };
+    });
+    expect(seen.made.toISOString()).toBe(at);
+    expect(seen.made).toBeInstanceOf(Date);
+    expect(seen.ms).toBe(Date.parse(at));
+    expect(Number.parseInt(seen.id.replace('-', '').slice(0, 12), 16)).toBeGreaterThanOrEqual(
+      before.getTime(),
+    );
+    const failed = atTime(at, async () => {
+      throw new Error('no');
+    });
+    await expect(failed).rejects.toThrow('no');
+    expect(Date.now()).toBeGreaterThanOrEqual(before.getTime());
+  });
+});
+
 describe('seeding again', () => {
   it('makes nothing more, and the four types hold the demo only beside ten of every other type', async () => {
     const later = new Date(now.getTime() + HOUR);
@@ -248,11 +332,26 @@ describe('seeding again', () => {
     expect(await rowsOf('inbox_message')).toHaveLength(LINES - 1);
   });
 
-  it('refuses a database that is not on this machine', async () => {
-    const url = 'postgres://erp_client:x@db.example.com:5432/erp';
-    for (const name of ['CLIENT_PLATFORM_DATABASE_URL', 'CLIENT_TENANT_DATABASE_URL']) {
-      const env = { ...process.env, [name]: url };
-      await expect(seedInboxDemo({ tenantId, members, env })).rejects.toThrow(/this machine only/);
+  it('refuses a database that is not on this machine, or has no address, by the addresses in use', async () => {
+    const hosted = 'postgres://erp_client:hidden@db.example.com:5432/erp';
+    const only = /this machine only/;
+    try {
+      for (const [name, value, why] of [
+        ['CLIENT_PLATFORM_DATABASE_URL', hosted, only],
+        ['CLIENT_TENANT_DATABASE_URL', hosted, only],
+        ['CLIENT_TENANT_DATABASE_URL_X', hosted, only],
+        ['CLIENT_TENANT_DATABASE_URL', 'hidden, not a URL', only],
+        ['CLIENT_TENANT_DATABASE_URL', '', /TENANT_DATABASE_URL is not set/],
+      ] as const) {
+        vi.stubEnv(name, value);
+        vi.stubEnv('TENANT_DATABASE_URL', '');
+        const error = await seedInboxDemo({ tenantId, members }).catch((e: unknown) => e);
+        vi.unstubAllEnvs();
+        expect(String(error), `${name}=${value}`).toMatch(why);
+        expect(String(error)).not.toMatch(/hidden|example/);
+      }
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 });

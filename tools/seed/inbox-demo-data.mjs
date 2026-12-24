@@ -85,6 +85,8 @@ const NORA = [
 /**
  * The leads, the one who wrote last first. `last`: how many minutes ago the last line was
  * written. `read`: somebody opened the conversation without answering (an answer marks it read).
+ * `lastFirst`: the last line is made right after the first (`orderOf` of inbox-demo.mjs); only for a
+ * conversation that ends with two answers, since an answer marks all that came before it as read.
  * `key`: the sender's id on the test channel, also the start of each message's id.
  */
 export const DEMO_LEADS = [
@@ -135,6 +137,7 @@ export const DEMO_LEADS = [
     phone: '+15125550118',
     last: 5 * HOUR,
     assignee: 'sales',
+    lastFirst: true,
     lines: NORA,
   },
   {

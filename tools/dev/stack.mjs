@@ -16,15 +16,7 @@
 // after 30 seconds, so a worker can finish its running jobs.
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import {
-  dbEnv,
-  envFile,
-  LOCAL_ADMIN_AUTH_SECRET,
-  LOCAL_TENANT_SECRETS_KEYS,
-  PORTS,
-  root,
-  sleep,
-} from './lib.mjs';
+import { dbEnv, envFile, LOCAL_ADMIN_AUTH_SECRET, PORTS, root, secretsEnv, sleep } from './lib.mjs';
 
 const argv = process.argv.slice(2);
 const at = argv.indexOf('--target');
@@ -66,7 +58,7 @@ const env = {
       }
     : {}),
   ...envFile(target),
-  // The master key of the secrets of connections reaches the client API only (its `extra` below);
+  // The master key of the tenants' secrets reaches only those `secretsEnv` names (`step`, `start`);
   // a key in the calling shell is not handed to the other processes and steps.
   TENANT_SECRETS_KEYS: '',
   // Every process the stack starts (the APIs, and the job worker) renders through the stand-in.
@@ -82,7 +74,11 @@ if (target === 'dev' || target === 'e2e') {
 }
 
 function step(args) {
-  const r = spawnSync('pnpm', args, { cwd: root, env, stdio: 'inherit' });
+  const r = spawnSync('pnpm', args, {
+    cwd: root,
+    env: { ...env, ...secretsEnv(args[0]) },
+    stdio: 'inherit',
+  });
   if (r.status !== 0) {
     console.error(`dev:stack: "pnpm ${args.join(' ')}" failed`);
     process.exit(r.status ?? 1);
@@ -100,7 +96,7 @@ const children = [];
 function start(name, command, args, extra = {}) {
   const child = spawn(command, args, {
     cwd: root,
-    env: { ...env, ...extra },
+    env: { ...env, ...extra, ...secretsEnv(name) },
     stdio: ['ignore', 'inherit', 'inherit'],
   });
   children.push(child);
@@ -169,18 +165,13 @@ try {
   // The client app comes last: whoever waits for port 3000 waits for the whole stack.
   start('admin API', tsx, ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/admin/server/index.ts'], {
     PORT: String(PORTS.adminApi),
-    // The staff side cannot open a box (design 2.14): the admin API refuses to start with a key.
-    TENANT_SECRETS_KEYS: '',
   });
   await ready(PORTS.adminApi, '/api/health');
   start(
     'client API',
     tsx,
     ['--tsconfig', 'tools/dev/tsconfig.json', 'apps/client/server/index.ts'],
-    {
-      PORT: String(PORTS.clientApi),
-      TENANT_SECRETS_KEYS: process.env.TENANT_SECRETS_KEYS || LOCAL_TENANT_SECRETS_KEYS,
-    },
+    { PORT: String(PORTS.clientApi) },
   );
   // The portal API starts beside the client API; both are waited for together.
   start(

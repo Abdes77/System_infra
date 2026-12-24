@@ -30,7 +30,7 @@ import {
 } from '../../packages/db/src/env.ts';
 import { LOCAL_ADMIN_AUTH_SECRET, LOCAL_TENANT_SECRETS_KEYS } from '../dev/lib.mjs';
 import { errorText, standbyCleaner } from '../standby/secrets.mjs';
-import { isOnThisMachine } from './local.mjs';
+import { isOnThisMachine, requireLocalDatabase } from './local.mjs';
 
 const DOMAIN = 'localhost';
 // The domain the workspaces live under, from the caller's TENANT_DOMAIN (host part, no port);
@@ -252,6 +252,8 @@ export async function runSeed({ argv = [], env = process.env, log = console.erro
 
 async function main({ storage, target }) {
   if (target !== undefined) Object.assign(process.env, localDbEnv(target));
+  // Before anything is written: a hosted `TENANT_DATABASE_URL_<ID>` of the shell is still there.
+  requireLocalDatabase();
   process.env.APP_DOMAIN = `${DOMAIN}:${PORT}`;
   process.env.APP_ENV ??= 'development';
   process.env.ADMIN_AUTH_SECRET ||= LOCAL_ADMIN_AUTH_SECRET;
