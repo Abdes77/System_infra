@@ -10900,7 +10900,9 @@ back to `waiting`: a new round with a new marker and a new account id. `barred_a
 where the platform counts on). `ads_slot_take` counts under a lock per platform: the limits are the setting `slots`, else
 `PLATFORM_RULES` (`managed/rules.ts`, the same numbers as in 4121, held together by `rules.test.ts`). **A slot whose account id is
 known is never deleted**: no other tenant can get that id. When a tenant is deleted, its slots without an account go, and those with
-one lose only the tenant.
+one lose only the tenant. The deletion is an operation in phases (`packages/server-admin/src/lifecycle/delete.ts`), also an
+automatic one: the four tables of the tenant are emptied in the phase `purge`, the platform's rows change in the last transaction
+(`deleteTenant`), all or none. Between the two the slots still name the tenant, but its deposits and balances are gone.
 
 **Closed accounts.** The view `platform.ads_slots_watched` (4126) is the one place that says which accounts no tenant looks after any
 more: closed, or of a closed tenant. A tenant is closed by its status, or by a stored billing state `closed` that `billing_state`
@@ -10928,7 +10930,8 @@ calls them inside one: `ads_slot_take` comes first and for one platform only (it
 other slot functions, then the tasks in a fixed order (code, subject). Without a take, lock the tenant's row before the first call:
 `ads_slot_used`, `_free`, `_closed` and `ads_need_put` lock the slot alone, and a task after them can deadlock with `deleteTenant`. The
 functions of a whole platform (`ads_look_*`, `ads_watch_*`) are never called in one transaction with another. The races with the real
-`deleteTenant` are in `packages/server-admin/test/export-delete/`.
+`deleteTenant` are in `packages/server-admin/test/export-delete/` (`ads-*-races.test.ts`), the whole deletion in phases beside them in
+`ads-lifecycle.test.ts`.
 
 **A value of a caller is checked before it is written.** When a table's own check refuses a row, PostgreSQL's error shows that whole
 row to the caller, ids of a tenant and an account included. So each function of 4121 to 4126 that writes a caller's value tests its
