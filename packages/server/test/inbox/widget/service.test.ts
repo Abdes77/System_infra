@@ -192,7 +192,8 @@ describe('sessions', () => {
     const row = await sessionRow(a, claims?.sid as string);
     expect(row?.origin).toBe(SITE);
     expect(row?.ip_hash).toHaveLength(32);
-    expect(row?.ip_hash).not.toContain('203');
+    // The whole address: three digits stand in a hash by chance.
+    expect(row?.ip_hash).not.toContain('203.0.113.7');
     expect(row?.profile).toEqual({ name: 'Ann Lee', email: 'ann@example.com' });
     expect(row?.visitor_id).toMatch(/^v_[A-Za-z0-9_-]{22}$/);
     // Channel B has no greeting of its own: the catalog's.

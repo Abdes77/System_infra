@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { isAbsolute, join } from 'node:path';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
+import { newestSignInCode } from '../tools/e2e/sign-in-code.mjs';
 
 const root = join(import.meta.dirname, '..');
 const inboxDir = (): string => {
@@ -86,10 +87,10 @@ function inboxFor(email: string): { subject: string; text: string }[] {
     .filter((m) => m.to?.toLowerCase() === email.toLowerCase());
 }
 
+/** The newest sign-in code mailed to `email` after the first `before` messages. */
 async function codeFor(email: string, before: number): Promise<string> {
   for (let i = 0; i < 50; i++) {
-    const message = inboxFor(email).slice(before).at(-1);
-    const code = `${message?.subject ?? ''} ${message?.text ?? ''}`.match(/\b(\d{6})\b/)?.[1];
+    const code = newestSignInCode(inboxFor(email).slice(before));
     if (code) return code;
     await new Promise((r) => setTimeout(r, 100));
   }

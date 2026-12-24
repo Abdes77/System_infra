@@ -45,7 +45,8 @@ export function lockedModuleOf(me: Me, href: string): string | undefined {
 /** Reads `me` anew from the server; false when it could not be read. */
 export async function askAnew(): Promise<boolean> {
   try {
-    await queryClient.fetchQuery({ ...meQuery(), staleTime: 0 });
+    // Without a connection it fails at once instead of waiting for one, as the router's `read`.
+    await queryClient.fetchQuery({ ...meQuery(), staleTime: 0, networkMode: 'always' });
     return true;
   } catch {
     return false;

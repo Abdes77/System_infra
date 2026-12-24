@@ -333,25 +333,36 @@ describe('the oracle and the catalogue', () => {
     expect(new Set(Object.values(CATALOGUE).map((role) => role.id)).size).toBe(NAMES.length - 1);
   });
 
-  it('nearly every role is covered by some other actors and refused to some', () => {
-    const actors = [...NAMES.map((a) => [a]), ...PAIRS.map(([a, b]) => [a, b])];
-    const coveredBy = (target: string) => {
+  // One case per role: the catalogue grows, and one case over all of it came near the time limit.
+  const COVERED_BY_ALL = ['allows nothing'];
+  /** Rights that no two other roles have together, and the targets nobody may hand out. */
+  const COVERED_BY_NONE = [
+    'admin',
+    'customizer',
+    'member manager',
+    'unexpanded tag rules',
+    'unexpanded tags on the other type',
+    'reads and approves',
+    'reads both types, deletes in the other',
+  ];
+
+  it('the roles covered by all or by none are roles of the catalogue, fewer than the others', () => {
+    expect(NAMES.filter((name) => COVERED_BY_ALL.includes(name))).toEqual(COVERED_BY_ALL);
+    expect(NAMES.filter((name) => COVERED_BY_NONE.includes(name))).toEqual(COVERED_BY_NONE);
+    expect(COVERED_BY_ALL.length + COVERED_BY_NONE.length).toBeLessThan(NAMES.length / 2);
+  });
+
+  it.each(NAMES)(
+    'nearly every role is covered by some other actors and refused to some: [%s]',
+    (target) => {
+      const actors = [...NAMES.map((a) => [a]), ...PAIRS.map(([a, b]) => [a, b])];
       const others = actors.filter((actor) => !actor.includes(target));
       const covered = others.filter((actor) => oracle(actor, target).paths.length === 0);
-      return covered.length === 0 ? 'none' : covered.length === others.length ? 'all' : 'some';
-    };
-    expect(NAMES.filter((name) => coveredBy(name) === 'all')).toEqual(['allows nothing']);
-    // Rights that no two other roles have together, and the targets nobody may hand out.
-    expect(NAMES.filter((name) => coveredBy(name) === 'none')).toEqual([
-      'admin',
-      'customizer',
-      'member manager',
-      'unexpanded tag rules',
-      'unexpanded tags on the other type',
-      'reads and approves',
-      'reads both types, deletes in the other',
-    ]);
-  });
+      const by = covered.length === 0 ? 'none' : covered.length === others.length ? 'all' : 'some';
+      const none = COVERED_BY_NONE.includes(target);
+      expect(by).toBe(COVERED_BY_ALL.includes(target) ? 'all' : none ? 'none' : 'some');
+    },
+  );
 
   it('every kind of path occurs', () => {
     const kinds = new Set(NAMES.flatMap((a) => NAMES.flatMap((t) => oracle([a], t).paths)));

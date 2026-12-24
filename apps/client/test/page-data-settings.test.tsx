@@ -7,12 +7,12 @@
 // signed-out user and the app host cause no data call. The fake stands in for the API link too:
 // an answer of `UNAUTHENTICATED` raises the app's "session ended" event, as the link's
 // interceptor does. Each test loads the app's modules afresh, so the router and the query cache
-// start empty.
+// start empty; a hook before the first test has them compiled. A test that runs out of time is
+// ended before the next one starts (`test`).
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withShell } from './shell-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -256,9 +256,28 @@ function visible(element: Element | null | undefined): boolean {
   return true;
 }
 
+/** The running test: its signal, and its body, which can go on after the test ran out of time. */
+let running: { signal: AbortSignal; body: Promise<void> } | null = null;
+
+/**
+ * A test whose body ends with it: past the time limit the steps below throw, and `afterEach`
+ * waits for that, so that no step of it meets the `act` of the next test.
+ */
+function test(name: string, body: () => Promise<void>): void {
+  it(name, ({ signal }) => {
+    running = { signal, body: Promise.resolve() };
+    running.body = body();
+    return running.body;
+  });
+}
+
+/** Throws in a body whose test ran out of time. */
+const goOn = () => running?.signal.throwIfAborted();
+
 /** Some turns of the event loop inside `act`, so the router and React settle. */
 async function settle(n = 10): Promise<void> {
   for (let k = 0; k < n; k++) {
+    goOn();
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -267,6 +286,7 @@ async function settle(n = 10): Promise<void> {
 
 /** Waits `ms` of real time inside `act`. */
 async function pause(ms: number): Promise<void> {
+  goOn();
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
@@ -284,6 +304,7 @@ async function mountApp(path: string, spec: PageSpec = PAGES[0] as PageSpec) {
   const { createRoot } = await import('react-dom/client');
   const { queryClient, emitAppEvent } = await import('../src/api.ts');
   const { router } = await import('../src/router.tsx');
+  goOn();
   fake.emit = () => emitAppEvent('unauthenticated');
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
   const host = document.createElement('div');
@@ -365,6 +386,7 @@ async function unmount(): Promise<void> {
 
 /** A new app for the next case of a loop: modules afresh, state reset, `setup` applied. */
 async function restart(setup: () => void = () => {}): Promise<void> {
+  goOn();
   await unmount();
   vi.resetModules();
   vi.doMock('../src/views/settings/organisation.tsx', organisationModule);
@@ -380,6 +402,19 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   setup();
 }
 
+beforeAll(async () => {
+  // The first import of the app and of the pages that are chunks compiles them, which takes most
+  // of a test's time limit when nothing is cached. The hook has a limit of its own for it.
+  vi.stubGlobal('__BUILD_ID__', 'test');
+  vi.stubGlobal('__APP_ENV__', 'test');
+  await import('@erp/i18n');
+  await import('react-dom/client');
+  await import('../src/router.tsx');
+  await vi.importActual('../src/views/settings/organisation.tsx');
+  await import('../src/screens/settings.staff-access.tsx');
+  vi.unstubAllGlobals();
+});
+
 beforeEach(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
@@ -391,6 +426,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // How the body ended is the test's result already.
+  await running?.body.catch(() => {});
+  running = null;
   await unmount();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
@@ -400,7 +438,7 @@ afterEach(async () => {
 const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
 
 describe('the organisation, staff access, device and billing routes load their data first', () => {
-  it("keeps the previous page visible until the next page's data has loaded", async () => {
+  test("keeps the previous page visible until the next page's data has loaded", async () => {
     for (const spec of PAGES) {
       await restart();
       const app = await mountApp('/', spec);
@@ -408,8 +446,9 @@ describe('the organisation, staff access, device and billing routes load their d
       const shell = app.shell();
 
       await app.go(spec.path);
-      // Neither the data nor the chunk is there: the welcome page and the shell stay.
-      expect(fake.counts[spec.call], spec.name).toBe(1);
+      // Neither the data nor the chunk is there: the welcome page and the shell stay. The staff
+      // access page's own chunk is not held: its data is asked once the chunk has come.
+      await vi.waitFor(() => expect(fake.counts[spec.call], spec.name).toBe(1));
       expect(visible(app.welcome()), spec.name).toBe(true);
       expect(spec.page(app.host), spec.name).toBeNull();
       expect(app.resolved(), spec.name).toBe('/');
@@ -433,7 +472,7 @@ describe('the organisation, staff access, device and billing routes load their d
     }
   });
 
-  it('draws each page with its data on first paint, without a loading text', async () => {
+  test('draws each page with its data on first paint, without a loading text', async () => {
     for (const spec of PAGES) {
       await restart();
       const app = await mountApp('/', spec);
@@ -454,7 +493,7 @@ describe('the organisation, staff access, device and billing routes load their d
     }
   });
 
-  it('fetches no page data for a user the page refuses, and still shows NotFound', async () => {
+  test('fetches no page data for a user the page refuses, and still shows NotFound', async () => {
     const noGrant = (key: string) => ({ ...GRANTS, [key]: false });
     const refused = [
       { spec: PAGES[0], name: 'feature off', me: meOf({ features: ['core'] }) },
@@ -485,7 +524,7 @@ describe('the organisation, staff access, device and billing routes load their d
     }
   });
 
-  it('fetches no page data for a signed-out user, on the app host, or for a locked workspace outside /billing', async () => {
+  test('fetches no page data for a signed-out user, on the app host, or for a locked workspace outside /billing', async () => {
     for (const spec of PAGES) {
       // Signed out: sent to the sign-in page.
       await restart(() => {
@@ -523,7 +562,7 @@ describe('the organisation, staff access, device and billing routes load their d
     }
   });
 
-  it("shows the page's own error state when its data cannot be loaded", async () => {
+  test("shows the page's own error state when its data cannot be loaded", async () => {
     for (const spec of PAGES) {
       await restart(() => {
         fake.failures[spec.call] = 'INTERNAL_SERVER_ERROR';
@@ -551,7 +590,7 @@ describe('the organisation, staff access, device and billing routes load their d
     }
   });
 
-  it('asks the API once for each query of a navigation', async () => {
+  test('asks the API once for each query of a navigation', async () => {
     for (const spec of PAGES) {
       await restart();
       const app = await mountApp('/', spec);
@@ -567,7 +606,7 @@ describe('the organisation, staff access, device and billing routes load their d
     }
   });
 
-  it('waits again for the data on a second visit', async () => {
+  test('waits again for the data on a second visit', async () => {
     for (const spec of PAGES) {
       await restart();
       const app = await mountApp('/', spec);
@@ -597,7 +636,7 @@ describe('the organisation, staff access, device and billing routes load their d
   });
 
   for (const spec of PAGES) {
-    it(`shows the ${spec.name} page's loading text as pending view only after the router's pending delay`, async () => {
+    test(`shows the ${spec.name} page's loading text as pending view only after the router's pending delay`, async () => {
       await restart();
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
@@ -627,7 +666,7 @@ describe('the organisation, staff access, device and billing routes load their d
     });
   }
 
-  it("sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED", async () => {
+  test("sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED", async () => {
     for (const spec of PAGES) {
       await restart(() => {
         fake.failures[spec.call] = 'UNAUTHENTICATED';
