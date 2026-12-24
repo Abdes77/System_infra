@@ -3,6 +3,11 @@
 import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
+import {
+  advertisingManagersCheck,
+  advertisingManagersList,
+  advertisingManagersSetCredential,
+} from './advertising/managers.ts';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
@@ -39,6 +44,14 @@ import {
   experimentsSwitch,
 } from './experiments.ts';
 import { tenantsExport } from './export.ts';
+import {
+  finderCatalogueActivate,
+  finderCatalogueList,
+  finderChangesList,
+  finderChangesUndo,
+  finderRemovalsAdd,
+  finderRemovalsList,
+} from './finder.ts';
 import {
   alertsAcknowledge,
   alertsList,
@@ -289,6 +302,11 @@ export const implemented: Tree = {
     preview: changeSetsPreview,
     apply: changeSetsApply,
   },
+  finder: {
+    catalogue: { list: finderCatalogueList, activate: finderCatalogueActivate },
+    changes: { list: finderChangesList, undo: finderChangesUndo },
+    removals: { list: finderRemovalsList, add: finderRemovalsAdd },
+  },
   experiments: {
     list: experimentsList,
     get: experimentsGet,
@@ -298,6 +316,11 @@ export const implemented: Tree = {
     setShares: experimentsSetShares,
     stop: experimentsStop,
     switch: experimentsSwitch,
+  },
+  advertisingManagers: {
+    list: advertisingManagersList,
+    setCredential: advertisingManagersSetCredential,
+    check: advertisingManagersCheck,
   },
 };
 

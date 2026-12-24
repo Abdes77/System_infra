@@ -635,6 +635,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm isolation:probe [--role admin\|client\|migrator] [--target <t>] [--json]` | reads the catalog and probes every tenant database for the tenant-isolation rules; read-only; exits 1 on a defect (`docs/RUNBOOK.md`, "Check tenant isolation on a running database") |
 | `pnpm perf:fleet-seed --tenants <level>` | seeds `fleet-<n>` tenants into `erp_perf` for KF1; `pnpm kpi:fleet` removes them |
 | `pnpm kpi:fleet [--gate]` | the fleet reading KF1: p95 of the staff tenant list at 5,000 and 50,000 tenants on `erp_perf`; `--gate` exits 1 when it misses 200 ms |
+| `pnpm finder:import --release <r \| latest>`, `pnpm finder:import --clean` | imports a release of the catalogue of businesses, or removes the files of releases nobody can go back to (`docs/RUNBOOK.md`, "The catalogue of businesses") |
+| `node tools/kpi/finder-catalogue.mjs [--gate] [--only search,kill]` | KLF13 (speed of a search on an invented catalogue) and KLF13b (an import killed 20 times); writes `autobuild/kpi.json` and `docs/KPI_LOG.md` |
 | `pnpm contract:record` | rebuilds the frozen-contract manifest and prints the record lines (after a real merge, the merge lines) to append to `docs/DECISIONS.md` |
 | `node tools/checks/frozen.mjs --reviewed` | the frozen check, plus the review report of every record line and the merge commit of every merge line |
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
@@ -1251,7 +1253,7 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
 - **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
-- **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule.
+- **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
 - **Prove that no test was lost:** `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` lists every added test and fails for a baseline test that is missing, renamed, newly skipped or failed. When you moved tests between files, pass `--moves <json>` with the listed moves; prefer repairing a file to splitting it.
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
@@ -2748,3 +2750,87 @@ A profile says what the tables of one system's export become (`docs/ARCHITECTURE
 **How to correct a name** after a real export: add the header the file really has as an alias in the group of `profiles/<id>.json` (normalized as `normalizeHeader` gives it; the group's id stays its first alias, so no other place changes), change its row in the README (the alias and its source, no longer `memory`), rename the column in the maker of the fixture if the old name was wrong, write the fixtures again and run step 5. Never commit the customer's file: this repository is public.
 
 **A new record type of the template** needs its bindings in `templates/crm/intake/concepts.json`, or `targetsOf` gives it without concepts and neither the rules nor a profile's unknown columns find its fields.
+
+## Read the catalogue of businesses
+
+The reader is in `packages/server/src/finder/catalogue/index.ts` (`docs/ARCHITECTURE.md`, "The catalogue of
+businesses"), and `@erp/server/finder/catalogue` for another package.
+
+- `catalogueReader()` gives the one reader of the process: `release()`, `count(search)`,
+  `page(search, salt, cursor)`, `describePlace(place)`, and for staff `holdsPlace({ id, country, lat, lng })`. A search is `{ categories, places }`; a place is
+  `{ country, region, city, postalPrefix, radiusKm }`, and a radius (1 to 100 km) needs a city. No categories means
+  every category. At most 100 places and 400 categories.
+- **`page` can answer no place and still give a `next`.** Loop until `next` is null, not until a page is empty.
+  Keep the same search and salt (1 to 200 characters) with a cursor. A new release starts again from the front, so
+  a caller drops repeats by the place's `id`.
+- `count` is an upper limit, not a promise of that many places: it also counts places staff took out.
+- **Do not keep the places of a page.** Staff can take a business out at any time (`finder.removals.add`); only a new
+  `page` leaves it out. Whatever is stored of one is asked again with `platformApi().finder_removed(ids)`.
+- Errors: `CatalogueError` with `catalogue_missing`, `search_invalid` or `cursor_invalid`. A missing file can also
+  come as `ObjectStoreError` `store_failed`, because S3 answers 403 to a key that may not list. Handle both; neither
+  means "no places".
+- **In tests** write the invented catalogue with `writeInventedCatalogue` (`tools/finder/invented/README.md`), point
+  `FILES_DIR` at its folder, and give `createCatalogueReader` an `inUse` (release and the hash of each index) and a
+  `removed` of your own, so that no database row is needed. `packages/server/test/finder/catalogue/support.ts` has a
+  store in memory and `readerOptions`, which makes both.
+
+## Add a change that staff can undo
+
+For a value of lead finding that holds for all tenants (`packages/server-admin/src/finder/`).
+
+1. In a file of your own, export a `FinderChangeKind` (`types.ts`): the staff `permission` the change needs, and
+   `undo`, which reads the present value under a lock and puts `before` back only when the value is still `after`. It
+   answers `undone`, `changed_since` or `not_undoable`. What it needs from outside the database is read by
+   `prepare`, before the transaction. `removals.ts` is the plain example, `catalogue.ts` the one with `prepare`.
+2. The change itself runs in one transaction and calls `noteFinderChange` (from `note.ts`, not `changes.ts`) in it,
+   with `kind`, `subject` (1 to 200 characters), `before`, `after` (JSON, or null for no value), `reason` (1 to 500
+   characters) and `by`. In a procedure, also `context.audit.record(tx, ...)`.
+3. Add one line to `FINDER_CHANGE_KINDS` in `kinds.ts`. The name is 2 to 40 lower-case letters or `_`. Without the
+   line the change is listed and cannot be undone. `finder.changes.list` and `undo` then work for it with no further
+   code.
+4. A new permission follows "Add a staff permission". A new procedure also goes into the lists of
+   `packages/server-admin/test/gate/gate.test.ts` and `test/overrides/no-record-data.test.ts`, and one that only reads
+   into `READ_ONLY_PROCEDURES` (`packages/server-admin/src/audit.ts`).
+5. Tests as in `packages/server-admin/test/finder/`: the undo, `changed_since`, a second undo, a role without the
+   permission. A test that commits rows in `platform.finder_catalogues`, `finder_changes` or `finder_removals` of `erp_test`
+   holds the lock of `packages/db/test/finder-catalogue.ts`, briefly; better roll the transaction back.
+
+## Add a sign-in dialect
+
+A dialect is what an advertising vendor wants otherwise than the standard code flow. A connector without one signs in as before.
+
+1. Read the vendor's page and note address, members, answer and errors in `docs/research/advertising-sign-in.md`, with what is not confirmed.
+2. Add the entry to `OAUTH_DIALECTS` in `packages/server/src/connectors/oauth/dialects.ts` (`clientIdParam`, `codeParam`, `token`, `pkce`, `paramsFromEnv`). A new kind of difference is a new member of `OAuthDialect`, honoured in `flow.ts` and, for the callback's code, `callback.ts`.
+3. A token answer of another shape: write its fixtures first, then the branch in `flow.ts`. No vendor's message goes into an error.
+4. Give the fake vendor the behaviour from the vendor's page, not from the table (`packages/server/test/connectors/ads-fake.ts`), and add cases in `oauth-dialects.test.ts`, with attacks on state, session and repeated parameters.
+5. A new variable of `paramsFromEnv` goes into `.env.example`.
+6. Run `pnpm test packages/server/test/connectors`. `oauth-golden.test.ts` and `oauth-golden.json` must pass unchanged: other connectors sign in as before. A change to sign-in is reviewed independently.
+
+## Add a platform to the advertising door
+
+All files are under `packages/server/src/advertising/transport/` unless named.
+
+1. Add the connector `packages/server/src/connectors/types/<platform>-ads.ts` (API host first, `operations: []`, `clientAuth: 'body'`), export it in `connectors/index.ts`, its texts in the catalogs, its feature key (off) and its variables in `.env.example`.
+2. `platforms.ts`: the entry in `ADS_PLATFORMS` (connector, key, variables, hosts). `wire-types.ts` stays byte for byte as the contract file.
+3. A platform name that the check lists of `4100` and `4101` do not know needs a new additive migration (`amazon` is in them already).
+4. `secrets.ts` (which secrets it has), `request.ts` (download hosts, uploads), `accounts.ts` (every place a request can name an account, object or identity; manager calls), `pacing.ts` (`ADS_APP_RATE`), `reduces.ts` (only what a request alone proves to be a pause or removal).
+5. `reach.ts`: what an account under our manager may ask. **A new path for an account under our manager is added to `transport/reach.ts`, after a look at what its answer can hold; without that nothing leaves.** A new header or id goes into `reach.ts` or `accounts.ts` the same way.
+6. `managers.ts` and `tools/ads/manager-sign-in.mjs`: what kind of credential it is (refresh token or token without an end) and where its redirect goes.
+7. Tests: samples and swapped forms in `packages/server/test/advertising/transport/requests.ts`, one line per sample in `door.test.ts`, then `accounts`, `reach`, `send-wire`, `managed` and `leak` tests, and `packages/server/test/isolation/advertising-transport.test.ts`.
+8. Run `pnpm test packages/server/test/advertising/transport`, `pnpm kpi:k1 --gate` and `pnpm verify`. A change to this folder is reviewed independently.
+
+## Renew a manager credential
+
+**From `setCredential` until the new credential is opened and proven, no managed request of that platform is sent, pauses included.** Check the new value first, do it when nobody needs a pause, and stop the platform before if in doubt: pause the managed campaigns that could overspend, while the old credential still works or on the platform's own screen (this track has no stop switch of its own).
+
+1. Check the value first: the account you sign in with is our manager account, and you know its id. For a Meta system-user token pasted by hand, look at it in Meta's Access Token Debugger: it never expires. `--dry-run` shows the steps and the redirect address and sends nothing.
+2. On your own machine set the sign-in variables of the platform (`docs/HUMAN_TODO.md`, 41-TADH-12) and run, as staff with `advertising.money`:
+
+   `node tools/ads/manager-sign-in.mjs <google|meta|microsoft|tiktok|linkedin> --external-id <id> [--billing-id <id>] --admin https://admin.<domain> [--paste]`
+
+   It asks for your e-mail code and authenticator code, prints the platform's address, takes the answer and prints "stored". It never takes a credential as an argument and writes no file. Microsoft asks for a second factor on its page.
+3. On test hosting set `DEPLOY_MODE`, `APP_ENV`, `TENANT_DOMAIN`, `APP_DOMAIN` and `ADMIN_HOST` too (`.env.example`): with `APP_DOMAIN` alone Meta, TikTok and LinkedIn get a wrong redirect address, and the tool does not warn.
+4. Wait for the job `ads-managers` (the cron run of the client side, about a minute), then look at `advertisingManagers.list`: `state` is `ready`. `advertisingManagers.check` asks for another look. For Meta and TikTok the check is the shape only; `verifiedAt` is set by the first accepted request.
+5. `failed`: read `lastError` (`sign_in_again`, `inbox_mismatch`, `inbox_unreadable`, `bad_shape`, `secrets_unavailable`) and run step 2 again; a temporary failure is retried after 15 minutes.
+
+The key pair is made once with `node tools/ads/manager-key.mjs` (public key in the admin project, private key in the client project and the worker, never the other way round). With a new pair, set again any credential still in state `received`; one already `ready` is sealed with the master key and stays.

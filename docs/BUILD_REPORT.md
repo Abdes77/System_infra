@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 51 findings, 42 closed by a test, 6 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 52 findings, 42 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -400,6 +400,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-3731 | low | TSCH2: the calendar connectors asked for wider OAuth scopes than their operations need (Google `calendar.readonly`, Microsoft `User.Read`) | closed by TSCH2S08b (`packages/server/test/connectors/registry.test.ts`) |
 | F-3732 | low | TSCH2: a chosen calendar whose first read kept failing in a way that may pass (a timeout, 503, 429) blocked no time for as long as that lasted | closed by TSCH2S08b (`packages/server/test/schedule/calendars.test.ts`) |
 | F-T12E-1 | medium | A directory token outlives its maker's roles and membership | open: medium: it needs somebody who was an admin with the right to make the token and kept it, and a tenant that holds signin.scim, which no plan does; signin.scim enters no plan before the repair (docs/HUMAN_TODO.md item 11.6) |
+| F-TADH-1 | low | An answer to a tenant's own advertising connection is not cleaned of a refresh token that an earlier refresh replaced | accepted: low: a refresh token goes to the platform's token endpoint only, never to the API whose answer would have to hold it; the answer stays in our own code that reads it, in the tenant's own context, and names no other tenant's credential. |
 
 ## Skipped live checks
 
@@ -6738,3 +6739,156 @@ Closing, 24 December 2026:
 The one red test is `main`'s: `packages/server-admin/test/plans/billing-policies.test.ts`, "edits default with the values it has". It compares the list of all plans before and after a save, and a test file running beside it made a plan in between. Alone it passed three times of three; `autobuild/FINDINGS.md` holds it already (TS9B-02-3). Nothing was changed for it.
 
 Not verified: no real export file of any system was read. The fixtures come from the vendor notes and from memory. From memory among others: the headers of Pipedrive's activities and notes and the columns its people and organizations are recognised by; HubSpot's lead status, last contacted, currency and most task, ticket and association headers; many of the private and bookkeeping columns of HubSpot, Pipedrive, Salesforce, Zoho CRM and Google (every column of Jobber, Outlook and the vCard is in a note, though a note may itself mark it as unseen); the Swedish `Sant` and `Falskt` of Outlook. `templates/crm/intake/README.md` marks each. A Swedish HubSpot export is recognised for contacts alone. No server applies a plan from a profile, no person has judged the mapping on a screen, and a plan from a profile has not been handed to the mapping with a model.
+
+## Final build, track TLFC
+
+The shared catalogue of businesses for lead finding was built: the import of a release of Overture Maps with its
+monthly workflow, the files and their reader, which release is in use, the platform's record of changes with undo,
+four staff procedures and a reader of Norway's register (`docs/ARCHITECTURE.md`, "The catalogue of businesses").
+Nothing changes for people using the app: nothing tenant-facing reads it yet and no screen was built. The import and
+the reader were tried only against stand-ins. A merge runs migrations `3900` and `3901`; no hosted app needs a new
+variable, and the workflow does nothing until its secrets are set. The combined review of isolation and permissions
+passed (`autobuild/reviews/TLFC-isolation-permissions.md`, open: none).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TLFCS01 | Measure the release, and the report | done |
+| TLFCS02 | The list of categories and its mapping | done |
+| TLFCS03a | The file format of the catalogue | done |
+| TLFCS03b | Squares and their bytes | done |
+| TLFCS03c | The index of a country | done |
+| TLFCS04 | The rule for one place, and the invented catalogue | done |
+| TLFCS05 | Migration 3900: which catalogue is in use | done |
+| TLFCS06 | Migration 3901: the platform's record of changes, and undo | done |
+| TLFCS07 | Shared reading in the file store | done |
+| TLFCS08 | Reading the catalogue: the index, places by name, counting | done |
+| TLFCS09 | Pages of places | done |
+| TLFCS10 | Reading a release with DuckDB | done |
+| TLFCS11 | The import's store | done |
+| TLFCS12 | The import, with crashes | done |
+| TLFCS13 | The command: import, only when new, and clean | done |
+| TLFCS14 | Norway's register | done |
+| TLFCS15 | Staff procedures: catalogue and changes | done |
+| TLFCS16 | The monthly workflow, the notices, and the owner's lines | done |
+| TLFCS17 | Measure and accept | done |
+| TLFCS18 | Documents | this section |
+| TLFCS21 | Repair: the import's own database role, index files checked, removals (migration 3902) | done, review passed |
+| TLFCS22 | Repair: the import's address and key, removals, the marker, pinned actions and `httpfs` | done, review passed |
+| TLFCS23 | Second repair: the "should" points of the reading of TLFCS21 and 22 | done, review passed |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TLFCS17, proven by its own log) | exit 0, 1474 s: 1,605 test files and 63,080 tests passed, 26 files and 48 tests skipped |
+| `node tools/kpi/finder-catalogue.mjs --gate` | exit 0 |
+| KLF13: count and first page, p95, target at most 2,000 ms | 398 ms (`autobuild/kpi.json`, the gate's run); the earlier run of TLFCS17's report: 381 ms; target met |
+| KLF13, no target: index of the size of the US, p95 | 451 ms; earlier 365 ms |
+| KLF13, no target: 8 files before the first square, p95 of first and of later pages | 881 and 822 ms; earlier 766 and 772 ms |
+| KLF13b: files that differ after 20 kills | 0 of 69, never in use or `ready` too early (looked at after each kill and at the end); target met |
+| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, `findings.mjs --report` (in `tools/checks/`) | exit 0 each |
+| K1, the gate of TLFCS17 | 0 leaks in 2,527 cases |
+| K2, the same gate | 100 %: 13,003 of 13,003 cases |
+| K4, the same gate | 0 failed of 5,115 requests; 0 jobs lost or run twice |
+| `pnpm test:e2e`, the same gate | pass: 190 passed, 0 failed, 0 flaky, 0 skipped (`docs/acceptance/suites.json`) |
+| K3, K5, K6, K7 | not measured: the track changes nothing they read |
+
+The search readings are on an **invented** catalogue with an **assumed** 40 ms per read of the store. The index of
+the size of the US holds 393,453 places in small squares, where the real US has 16.7 million in the release: it shows
+the cost of the index and its parts, not of reading full squares. 8 of the 20 kills fall before any file is written,
+while DuckDB reads the release.
+
+| Country | With a website | With a telephone | What it is |
+| --- | ---: | ---: | --- |
+| SE | 58.1% | 68.3% | release |
+| FI | 71.2% | 80.9% | release |
+| NO | 70.0% | 81.0% | release |
+| FR | 61.2% | 90.9% | release |
+| IE | 63.3% | 85.5% | release |
+| GB | 66.0% | 91.5% | release |
+| US | 71.9% | 87.0% | release |
+| CA | 66.9% | 88.8% | release |
+
+Shares of the places kept by the import's three rules, release 2026-12-16.0 (`docs/research/finder-places.md`).
+
+Not verified: a real bucket (speed, checksums, ranges, lists, deletes); a hosted database and the migrations there; a
+real release imported whole; a kill during an upload to S3 or within one lot of removals; a read over https that
+hangs; Norway's register, which was never called; the workflow on a GitHub runner, its memory and disk there; the
+memory the reader uses, which nobody measured. Paging in a search of a whole country was timed only by the review of
+TLFCS17, once and for its first 40 pages, on the index of the size of the US with 40 ms a read: up to about 330 ms a
+page.
+
+TLFCS21 and TLFCS22 repair what a second reading of isolation and permissions found (24 December 2026), after the figures
+above were measured; their reviews are `autobuild/archive/TLFC/reports/TLFCS21.review.md` and `TLFCS22.review.md`.
+After them, on a fresh test database: `pnpm verify` exit 0 in 1466 s (1,613 test files and 63,274 tests passed, 26 files
+and 48 tests skipped); KLF13 378 ms; KLF13b 0 of 70 files differ after 20 kills; both targets met.
+TLFCS23 (review `TLFCS23.review.md`): `pnpm verify` exit 0 in 1413 s on a fresh test database (1,616 files and 63,336
+tests passed, 26 files and 48 tests skipped); KLF13 412 ms; KLF13b 0 of 70 files differ. K1, K2, K4 and the browser
+suites have not run since TLFCS17; they run after the merge of `main`.
+Before the first import on the hosted database the role `erp_finder_import` is made (`docs/HUMAN_TODO.md`,
+39.TLFC-1). Nobody lists a removal while an instance of the app from before migration 3902 still runs: it does not
+know the list. Not verified besides: the role on the hosted database, what S3 answers to the four questions about
+the key, and `httpfs` on another platform than linux_amd64.
+
+Left to the chain session: the merge into `main` and its gate; the line for
+`autobuild/UI_DEFERRED.md` (the staff page of the catalogue and of the changes). Owner lines are in
+`docs/HUMAN_TODO.md` (39.TLFC-1 to 39.TLFC-4). For TLFM and TLFP: a search by region alone does not find places
+without a region, and of two cities of one name the second can be hidden (`docs/DECISIONS.md`, TLFCS08). Only a
+GitHub environment limited to `main` keeps the repository's secrets from somebody who can write to it.
+
+## Final build, track TADH
+
+Track TADH built the one door to the advertising platforms (`packages/server/src/advertising/transport/`): sign-in for five platforms, our manager credentials, the request, account and secret checks, pacing and stops, a fake, and staff procedures. Every `advertising.*` key is off and no screen was built, so nothing changes for people using the app. No call was made to any advertising platform; no platform application exists. See `docs/ARCHITECTURE.md`, "The door to the advertising platforms (track TADH)".
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADHS01 | Vendor facts, reuse and the shared files | done |
+| TADHS02 | Golden tests of every sign-in and of the body limit | done |
+| TADHS03 | Sign-in dialects | done |
+| TADHS04 | TikTok's token exchange | done |
+| TADHS05 | Five connectors, seven keys, the variables | done |
+| TADHS06 | Pacing, stop and alarm tables (migration 4100) | done |
+| TADHS07 | Manager table, functions, staff permissions (migration 4101) | done |
+| TADHS08 | Staff procedures for a manager credential | done |
+| TADHS09 | Manager credentials on the client side | done |
+| TADHS10 | The manager sign-in tool | done |
+| TADHS11 | A larger request body in the gate, for the transport only | done |
+| TADHS12, TADHS12a | Whose account, which request, which secrets; samples | done |
+| TADHS13 | Pacing, stops and the alarm rule | done |
+| TADHS14a, TADHS14b | `sendWire` for connections; discovery and the fake | done |
+| TADHS15 | The managed door, `sendManager`, Page tokens | done |
+| TADHS16, TADHS16b | Attack on the whole door; second look | done |
+| TADHS16c | What the bindings need: pace key of Google's results, the reserve for pauses | done |
+| TADHS16d | What an account under our manager may ask besides | done |
+| TADHS16e | A pause leaves at every billing stage (`reduces.ts`) | done |
+| TADHS17 | Licences and acceptance | done |
+| TADHS18 | Documents | this section |
+
+| Command (TADHS17 unless said) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0: 1,608 test files passed and 26 skipped, 64,304 tests passed and 48 skipped, 1500.2 s |
+| `pnpm db:migrate` twice | exit 0 both, 0 files applied |
+| `pnpm check:licences` (TADHS07 to 09) | 808 packages ok |
+| `pnpm rehearse:upgrade` (gate, K4, 23 December 2026) | 0 failed of 5104, 0 jobs lost or run twice |
+| `e2e/perf/navigation.spec.ts` (gate, K6) | target met |
+
+Suite without a row until now, from `docs/acceptance/suites.json` (reading of 22 December 2026, not run by this track):
+
+| Suite | Result |
+| --- | --- |
+| `kpi:ai` | pass |
+
+| Measure | Target | Before (main, `869ea4c4d`) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 2510 cases, procedures 225 of 225 | 0 leaks, 2673 cases, tables 96 of 96, procedures 225 of 225, jobs 49 of 49 | met |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 13003 of 13003 | 100 %, 13003 of 13003 | met |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5111, p50 1964 ms, p95 5800 ms | 0 failed of 5104, p50 35 ms, p95 1183 ms, migrations 4100 and 4101 applied under load | met |
+| K6 navigation and shell | p95 <= 150 ms, shell <= 350 kB gzip | 80.3 ms, 319.71 kB | 65.8 ms, 319.89 kB | target met; the shell is 0.18 kB larger, so "not worse" is not claimed for it |
+
+No file was copied and no package added; `jose` became a runtime dependency of `packages/server` and `packages/server-admin`.
+
+**Not solved.** A connected account whose token has run out cannot be paused once the plan has no advertising, because the refresh in `connectors/` asks for the features (TADH-F8, the most important open point). A Google keyword and a Microsoft insertion order keep the feature check. Lower ones: F-TADH-1 (accepted), a few spellings and members the door does not compare (see the reports of TADHS16b and 16d), a "check" asked during a re-seal is lost, the sign-in tool gives a wrong redirect address on test hosting with `APP_DOMAIN` alone.
+
+**Not verified.** No live call: the facts in `docs/HUMAN_TODO.md`, 41-TADH-1 to 9 and 15, are open. The wire fixtures of Google, TikTok, Microsoft and LinkedIn are not on this branch (some were copied in for one run by TADHS16 and 16e). The browser suites and the GitHub checks of the track's pull request (the track session runs them). The independent reviews owed to Fable ran on Opus at high (`autobuild/FABLE_OWED.md`).
+
+**After the merge of `main` (21abb65dc), 23 December 2026, each command alone on the container:** `pnpm verify` exit 0 (1,883 test files and 78,114 tests passed, 27 files and 50 tests skipped, 1,809 s); `pnpm test:e2e` exit 0, 190 passed; `pnpm check:licences` exit 0; K1 0 leaks in 3,174 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54); K2 100 %, 19,052 of 19,052; K4 0 failed of 5,110 (p50 40 ms, p95 2,052 ms), 0 jobs lost or run twice; K6 navigation p95 60.8 ms, shell 321.44 kB gzip, target met, the shell 1.71 kB larger than `main`'s last recorded reading (319.73 kB).
+
+**After the second merge of `main` (0f71ee659) and the repair of the first hop of a sign-in, 24 December 2026, each command alone on the container:** `pnpm verify` exit 0 (1,928 test files and 79,653 tests passed, 28 files and 51 tests skipped, 1,894 s); K1 0 leaks in 3,181 cases (tables 106 of 106, procedures 250 of 250, jobs 54 of 54); K2 100 %, 19,063 of 19,063. K4, K6 and `pnpm test:e2e` were not repeated after this merge: their readings are those above.
