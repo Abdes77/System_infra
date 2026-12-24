@@ -91,6 +91,17 @@ export const inboxReplyKey = (tenantId: string) => [...inboxPrefix(tenantId), 'r
 
 export const meetingsPrefix = (tenantId: string) => ['meetings', tenantId] as const;
 
+/** The coming meetings. */
+export const meetingsUpcomingKey = (tenantId: string) =>
+  [...meetingsPrefix(tenantId), 'upcoming'] as const;
+
+/** The spans of free times that are loaded. */
+export const meetingsFreeKey = (tenantId: string) => [...meetingsPrefix(tenantId), 'free'] as const;
+
+/** Every booking read by itself; the booking's id follows. */
+export const meetingsBookingKey = (tenantId: string) =>
+  [...meetingsPrefix(tenantId), 'booking'] as const;
+
 // Printing (`print.*`): `['print', tenantId, ...]`, so a tenant switch never reads the previous
 // tenant's templates, previews or files.
 export const printKey = (tenantId: string) => ['print', tenantId] as const;

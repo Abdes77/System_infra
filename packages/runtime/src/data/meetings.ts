@@ -1,6 +1,9 @@
 // The meetings in the data layer (TUI17): the member `meetings` of the runtime, over `schedule.*`.
+// This file is in the shell of the app and says which members there are; what they do is
+// `meetings/access.ts`, loaded when a block first uses one.
 import type { MeetingsAccess } from '@erp/blocks';
 import type { QueryClient } from '@tanstack/react-query';
+import { later } from './live/later.ts';
 import { browserTimeZone } from './print.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
@@ -18,9 +21,22 @@ export interface MeetingsAccessInput {
   mayCustomize: boolean;
 }
 
+const layer = later(() => import('./meetings/access.ts'));
+
 /** The meetings; undefined without the feature `schedule.core` or the client's `schedule`. */
 export function createMeetingsAccess(input: MeetingsAccessInput): MeetingsAccess | undefined {
   const { api, features, mayCustomize } = input;
-  if (!features.includes('schedule.core') || api.schedule === undefined) return undefined;
-  return { timeZoneOfMember: browserTimeZone() ?? 'UTC', mayCustomize };
+  const schedule = api.schedule;
+  if (!features.includes('schedule.core') || schedule === undefined) return undefined;
+  const { hook, call } = layer((module) => module.createMeetingsMembers({ ...input, schedule }));
+  return {
+    timeZoneOfMember: browserTimeZone() ?? 'UTC',
+    mayCustomize,
+    useUpcoming: hook('useUpcoming'),
+    useBooking: hook('useBooking'),
+    useFreeTimes: hook('useFreeTimes'),
+    useForm: hook('useForm'),
+    book: call('book'),
+    cancel: call('cancel'),
+  };
 }

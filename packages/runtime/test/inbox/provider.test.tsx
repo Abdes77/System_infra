@@ -61,7 +61,17 @@ describe('the members `inbox` and `meetings` of the runtime', () => {
   it('are there with their feature and the client’s namespace', async () => {
     await mount(apiOf(CLIENT, ALL, { customize: true }));
     expect(inbox).toMatchObject({ ai: true, files: true, mayCustomize: true });
-    expect(meetings).toEqual({ timeZoneOfMember: ZONE, mayCustomize: true });
+    expect(meetings).toMatchObject({ timeZoneOfMember: ZONE, mayCustomize: true });
+    expect(Object.keys(meetings ?? {}).sort()).toEqual([
+      'book',
+      'cancel',
+      'mayCustomize',
+      'timeZoneOfMember',
+      'useBooking',
+      'useForm',
+      'useFreeTimes',
+      'useUpcoming',
+    ]);
   });
 
   it('are absent without their feature, each on its own', async () => {
