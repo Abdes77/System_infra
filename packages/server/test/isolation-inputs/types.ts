@@ -254,6 +254,13 @@ export interface TenantIds {
    * name in each tenant without removing the one the other procedures use.
    */
   aiSpareConversationId: string;
+  /**
+   * A change the assistant proposed to the owner in `aiConversationId` (T13BS03B): a new record of
+   * the shared type, for `ai.actionConfirm`.
+   */
+  aiProposalId: string;
+  /** A second one of the same answer, for `ai.actionDismiss`. */
+  aiSpareProposalId: string;
   /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
   apiKeyId: string;
   /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
@@ -308,6 +315,7 @@ export interface PlatformArg {
     | 'text'
     | 'text[]'
     | 'int'
+    | 'bigint'
     | 'jsonb'
     | 'timestamptz'
     | 'boolean'

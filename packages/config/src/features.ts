@@ -375,6 +375,11 @@ export const FEATURES = [
     description: 'Country packs of the legal entities; off unless granted',
   },
   {
+    key: 'experiments.core',
+    description:
+      "Things of this workspace may be tested, and it takes part in tests of the platform's texts; off unless granted",
+  },
+  {
     key: 'knowledge.playbooks',
     description:
       'The industry playbook of the workspace: the published one of its trade, with its own sections, in the AI replies; off unless granted',
@@ -403,6 +408,51 @@ export const FEATURES = [
     key: 'intake.pipedrive',
     description:
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'ai.actions',
+    description:
+      'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
+  },
+  {
+    key: 'intake.ai',
+    description:
+      'Let AI propose what the rules leave open when a file is mapped; off unless granted',
+  },
+  {
+    key: 'advertising.core',
+    description:
+      "Advertising: the automation behind a workspace's advertisements; needs connectors.core and connectors.oauth; off unless granted",
+  },
+  {
+    key: 'advertising.google',
+    description:
+      'Advertising on Google Ads, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.meta',
+    description:
+      'Advertising on Meta (Facebook, Instagram), with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.microsoft',
+    description:
+      'Advertising on Microsoft Advertising, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.tiktok',
+    description:
+      'Advertising on TikTok, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.linkedin',
+    description:
+      'Advertising on LinkedIn, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.managed',
+    description:
+      "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
   },
   {
     key: 'intake.google_sheets',

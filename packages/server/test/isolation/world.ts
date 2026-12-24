@@ -62,6 +62,7 @@ import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { storeFile } from '../../src/adapters/files.ts';
+import { type MockFixture, setMockFixtures } from '../../src/adapters/model.ts';
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { addOrganizationMember, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
@@ -104,10 +105,11 @@ import {
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
-import { catalogTables, type Fingerprint, whole } from './whole.ts';
+import { catalogPlatformTables, catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -796,6 +798,28 @@ interface TenantPlan {
   manualRate: { day: string; rate: string };
 }
 
+/** The question of the tenant's stored chat conversation. */
+const aiQuestion = (sentinel: string): string =>
+  `${sentinel} question: how many records are there?`;
+
+/** What the stand-in model does with `aiQuestion`: it proposes two records of the shared type. */
+function proposalFixture(shared: World['shared'], sentinel: string): MockFixture {
+  const proposeRecord = (name: string) => ({
+    name: 'propose_create',
+    input: {
+      typeId: shared.sharedTypeId,
+      values: { [shared.nameFieldId]: `${sentinel} ${name}` },
+    },
+  });
+  return {
+    match: aiQuestion(sentinel),
+    steps: [
+      { toolCalls: [proposeRecord('proposed'), proposeRecord('spare proposed')] },
+      { text: 'Proposed.' },
+    ],
+  };
+}
+
 async function buildTenant(
   app: TestApp,
   shared: World['shared'],
@@ -1123,6 +1147,45 @@ async function buildTenant(
       `insert into platform.schedule_hook_routes (kind, external_id, tenant_id, connection_id)
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // Tests with real visitors (TAB1S04): one running platform test that both tenants share, the
+    // tenant's owner as a unit of it, the staff index row of a test with the id of the tenant's
+    // record, and the tenant's switch (testing stays on) with the sentinel as its reason.
+    await c.query(
+      `insert into platform.experiments (id, kind, subject, name, delivery, watched_by, state,
+              versions, stages, goals, min_days, max_days, origin, started_at, intake_until)
+       values ($1::uuid, 'isolation.kind', $1, 'K1', 'drawn', 'engine', 'running', $2::jsonb,
+               $3::jsonb, $4::jsonb, 1, 2, 'staff', now(), now() + interval '2 days')
+       on conflict do nothing`,
+      [
+        PLATFORM_TEST,
+        JSON.stringify(
+          ['a', 'b'].map((key) => ({
+            key,
+            ref: key,
+            content: null,
+            droppedAt: null,
+            dropCode: null,
+          })),
+        ),
+        JSON.stringify([{ no: 1, from: new Date().toISOString(), shares: { a: 5000, b: 5000 } }]),
+        JSON.stringify([{ key: 'paid', measure: 'share', role: 'winner', afterHours: 24 }]),
+      ],
+    );
+    await c.query(
+      `insert into platform.experiment_units (test_id, unit, version, stage, share, user_id, seen_at)
+       values ($1::uuid, 'user:' || $2::text, 'a', 1, 5000, $2::uuid, now())`,
+      [PLATFORM_TEST, user(ownerEmail)],
+    );
+    await c.query(
+      `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
+       values ($1::uuid, $2::uuid, 'isolation.kind', 'running', 1)`,
+      [seeded.tenantId, recordId],
+    );
+    await c.query(
+      `insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
+       values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
+      [seeded.tenantId, `${sentinel} reason`, newId()],
     );
     return String(row?.id);
   });
@@ -1476,17 +1539,26 @@ async function buildTenant(
     ],
   });
   // A stored chat conversation of the owner (T13DS03a), asked through the real `ai.converse`
-  // (the scripted stand-in model answers); its title is the question, which names the sentinel.
+  // (the scripted stand-in model answers); its title is the question, which names the sentinel. The
+  // answer proposes two records of the shared type (`proposalFixture`), for `ai.actionConfirm` and
+  // `ai.actionDismiss`.
   const aiMessageId = newId();
   const asked = await as.call('ai.converse', {
     conversationId: null,
     messageId: aiMessageId,
-    text: `${sentinel} question: how many records are there?`,
+    text: aiQuestion(sentinel),
   });
   if (asked.status !== 200) {
     throw new Error(`world: ai.converse answered ${asked.status} ${JSON.stringify(asked.data)}`);
   }
-  const aiConversationId = (asked.data as { conversationId: string }).conversationId;
+  const { conversationId: aiConversationId, message } = asked.data as {
+    conversationId: string;
+    message: { parts: { kind: string; proposalId?: string }[] };
+  };
+  const [aiProposalId, aiSpareProposalId] = message.parts.flatMap((p) => p.proposalId ?? []);
+  if (!aiProposalId || !aiSpareProposalId) {
+    throw new Error(`world: ai.converse proposed nothing: ${JSON.stringify(message.parts)}`);
+  }
   // A second one for `ai.conversationRemove` (T13DS03b): removing it leaves the first in place.
   const askedSpare = await as.call('ai.converse', {
     conversationId: null,
@@ -1612,6 +1684,8 @@ async function buildTenant(
     aiConversationId,
     aiMessageId,
     aiSpareConversationId,
+    aiProposalId,
+    aiSpareProposalId,
     scheduleCalendarConnectionId: schedule.calendarConnectionId,
     scheduleCalendarId: `calendar@${sentinel}.example.test`,
     ssoConnectionId: ssoConnection.id,
@@ -1704,6 +1778,8 @@ async function buildTenant(
       ids.aiConversationId,
       ids.aiMessageId,
       ids.aiSpareConversationId,
+      ids.aiProposalId,
+      ids.aiSpareProposalId,
       ids.scheduleCalendarConnectionId,
       ids.ssoConnectionId,
       ids.scimTokenId,
@@ -2152,22 +2228,25 @@ export async function createWorld(app: TestApp): Promise<World> {
   const crm = await crmPin();
   const dualEmail = `dual.k1${run}@example.test`;
   const dualId = await dualUser(dualEmail);
+  const sentinels = { a: `k1a${run}`, b: `k1b${run}` };
+  // The stand-in model's fixtures are one list for the process: set for both before either.
+  setMockFixtures(Object.values(sentinels).map((s) => proposalFixture(shared, s)));
   const [a, b] = await Promise.all([
     buildTenant(app, shared, {
-      sentinel: `k1a${run}`,
+      sentinel: sentinels.a,
       extraVersions: 0,
       crm,
       dualId,
       manualRate: { day: '2026-01-05', rate: '10.5' },
     }),
     buildTenant(app, shared, {
-      sentinel: `k1b${run}`,
+      sentinel: sentinels.b,
       extraVersions: 2,
       crm,
       dualId,
       manualRate: { day: '2026-01-06', rate: '99' },
     }),
-  ]);
+  ]).finally(() => setMockFixtures([]));
   const [onA, outsider] = await Promise.all([
     signInAs(dualEmail, a.ids.host),
     signInAs(`outsider.k1${run}@example.test`, b.ids.host),
@@ -2329,6 +2408,24 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
     ],
+    'platform.experiment_units': [
+      'x::text',
+      'platform.experiment_units x where x.user_id = $1::uuid',
+      'owner',
+    ],
+    'platform.ads_pace_tenants': [
+      'x::text',
+      'platform.ads_pace_tenants x where x.tenant_id = $1::uuid',
+    ],
+    'platform.ads_alarms': ['x::text', 'platform.ads_alarms x where x.tenant_id = $1::uuid'],
+    'platform.experiment_index': [
+      'x::text',
+      'platform.experiment_index x where x.tenant_id = $1::uuid',
+    ],
+    'platform.experiment_switches': [
+      'x::text',
+      'platform.experiment_switches x where x.tenant_id = $1::uuid',
+    ],
   };
   // One statement for all entries, the ids in its text.
   const entries = Object.entries(platform);
@@ -2363,6 +2460,7 @@ export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
     () => onHeld('tenant', catalogTables),
     // One entry of each schema the second statement of the reading covers.
     ['auth.organization', 'platform.tenants'],
+    () => onHeld('platform', catalogPlatformTables),
   );
 export { changed, type Fingerprint, partOf } from './whole.ts';
 

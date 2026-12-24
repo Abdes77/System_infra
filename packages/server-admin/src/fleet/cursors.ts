@@ -112,7 +112,7 @@ export async function claimSlot(
 }
 
 /** The state of a page walk: `{"start": <pass start>, "after": <last id or null>, "done": bool}`. */
-interface PageState extends Json {
+export interface PageState extends Json {
   start: string;
   after: string | null;
   done: boolean;
@@ -127,6 +127,17 @@ function pageStateOf(old: Json | null): PageState | null {
   if (!(after === null || (typeof after === 'string' && UUID.test(after)))) return null;
   if (typeof done !== 'boolean') return null;
   return { start, after, done };
+}
+
+/**
+ * Where the pass of a page walk stands whose cursor holds `old`: the pass that is under way, a new
+ * one when `everySeconds` have gone by since the start of the last, else null (nothing is due).
+ */
+export function duePass(old: Json | null, now: Date, everySeconds: number): PageState | null {
+  const state = pageStateOf(old);
+  if (state && !state.done) return state;
+  if (state && now.getTime() < Date.parse(state.start) + everySeconds * 1000) return null;
+  return { start: now.toISOString(), after: null, done: false };
 }
 
 export interface ClaimPageOptions extends CursorDbOption {
@@ -152,13 +163,8 @@ export async function claimPage(name: string, opts: ClaimPageOptions): Promise<s
   const claimed = await updateCursor<PageState>(
     name,
     async (old) => {
-      const state = pageStateOf(old);
-      let from: PageState;
-      if (state === null) from = { start: opts.now.toISOString(), after: null, done: false };
-      else if (!state.done) from = state;
-      else if (opts.now.getTime() >= Date.parse(state.start) + opts.everySeconds * 1000) {
-        from = { start: opts.now.toISOString(), after: null, done: false };
-      } else return null;
+      const from = duePass(old, opts.now, opts.everySeconds);
+      if (from === null) return null;
       // Read for each attempt; only the attempt whose write wins hands its page out.
       page = await pageFor(db, from.after, size, only);
       return page.length === 0
