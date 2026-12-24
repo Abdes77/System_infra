@@ -35,6 +35,10 @@ An operator schedules, plans, runs, watches and aborts moves from the terminal, 
     whose window is within 15 minutes; a `scheduled` or `copying` move inside the lead, earliest window first,
     for a slice that ends before the next window; minutes for a move that staff scheduled without; a cleaning
     that is due. A move that fails does not stop the others.
+  - An online pass does not yield after `sliceMs` and may take 30 minutes, and the check of one very large table
+    looks at no signal before its end (TS6DS07a). No other move's window may wait for that: the watch stops the
+    pass through `signal` when such a window comes near, and the check looks at it between its ranges. A stopped
+    pass counts as not done.
   - `Ctrl-C` ends a run between batches; in the window it finishes or gives up the window first and says so.
 - `runMove` gets `rebuildPointers` of `packages/jobs/src/rebuild.ts` here (`({ tenantId, role })`). It reads the
   process environment: the command sets it as `tools/jobs/rebuild.ts` does (`rebuildEnv`), so it needs the client and
@@ -78,7 +82,7 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
     spread
   - the command as a child process: `schedule` stores minutes; `run --now` moves a tenant whose unprocessed
     outbox events then run on the target; `abort`, `list`, a usage error for each command
-  - `run --watch`: two moves whose copies take longer than the gap between their windows both keep their
+  - `run --watch`: an online pass of one move gives way to the window of another; two moves whose copies take longer than the gap between their windows both keep their
     windows; a move left in `switching` and one left `switched` without its marks are finished first; `SIGTERM`
     during the copy and a second run; a tenant with a generated table moves and its placed type reads the same
   - every line printed in these cases, and every `error` stored, holds no `postgres://`, no password and no

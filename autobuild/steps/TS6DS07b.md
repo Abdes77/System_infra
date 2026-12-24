@@ -18,9 +18,13 @@ does not open, state stays `ready` and `error` is set, when
   for 60 s, asked every 2 s (`reporting_behind`; with `wait: false` one question a turn). Otherwise a report
   after the switch could show no rows as if that were right. Who gave a copy up takes its address out.
 
-**Window**, holding `erp:online:meta` of the platform database from before the flip to the end (try-lock; busy:
+**Window**, holding `erp:online:meta` of the platform database, shared (`keepOnlineOut`, `letOnlineIn` in
+`move.ts`: exclusive would shut out other moves), from before the flip to the end (try-lock; busy:
 later, state `ready`; busy for a run found in `read_only`: give up, the tenant must not wait for an online
-step), and touching `updated_at` at least every 30 s, so that a dead runner is seen:
+step), with four lanes a side (`openCopySide`; TS6DS07a opens one), and touching `updated_at` at least every 30 s,
+so that a dead runner is seen. TS6DS07a looks at the runner's own lock before each commit on the target; here each
+`setHosting` on the source needs the same look. The check of the client's URLs never stops a run that finds the
+tenant read-only:
 1. State `read_only` and `read_only_started_at`, only while no `abort_requested` is stored (same update;
    `tool_running`, TS6DS06d: state `ready`, later). Then `setHosting(source, 'read_only')`: it waits for every open
    write of the tenant and returns when each later one is refused; `window_lock` gives up.
@@ -69,6 +73,10 @@ switched: repeat the part. Not readable: keep trying, and touch neither hosting 
 
 Any other pair is refused with `not_hosted` and changes nothing.
 
+**A correction to TS6DS07a.** In `scheduled`, a preflight whose only refusal is `online_step_running` no longer ends
+the move as `failed`: that cause goes away by itself, and a new schedule needs a new notice. The move stays
+`scheduled` with that `error` and is tried again (`later`). Its two cases in `runner.test.ts` change with it.
+
 **Call points for hooks.** `packages/db/src/copy/hooks.ts` with the types `MoveHook` and `MoveHookContext` of
 design 10.1 and `moveHooks()`, an empty list that TS6DS09 fills; `runMove` takes `deps.hooks ?? moveHooks()`.
 One after the other: `preflight` after the engine's own checks and `beforeSwitch` as above, where a throw refuses
@@ -84,7 +92,7 @@ is logged (`db.move_hook_failed`), kept in `stats.hooks` and repeated by the nex
 ## Owns
 
 - `packages/db/src/copy/{window,switch,hooks}.ts`, `move.ts`, `index.ts`;
-  `packages/db/test/copy/{window,switch}.test.ts`, `kit.ts`
+  `packages/db/test/copy/{window,switch}.test.ts`, `kit.ts`, the cases named above in `runner.test.ts`
 
 ## Done when
 

@@ -16,7 +16,8 @@ A move can be given up before its switch, and the old copy goes away seven days 
   `aborted`. Without an `incoming` row there nothing was copied, or the abort got past this part before: nothing
   is deleted. A generated table stays, empty, with its ledger.
 - A running runner sees `abort_requested` (also set by staff, TS6DS11a) between batches and rounds and aborts
-  itself; `runMove` finishes an abort it finds and never copies on; the command waits for the runner's lock. From
+  itself; `runMove` (which does not look at it yet) finishes an abort it finds before any preflight, which would
+  refuse with `operation_open` while a deletion waits for this very move, and never copies on; the command waits for the runner's lock. From
   `switching` on it is refused with the state. The states: the table in `autobuild/steps/TS6DS07b.md`.
 - **Cleaning** in `runMove`, from `cleanup_after` on: state `cleaning`, `emptyTenant` on the source with `expect:
   'moved'`, `done`. The `moved` row stays for ever. Resumable; `failed` never: a stopped cleaning stays `cleaning`
@@ -47,6 +48,7 @@ A move can be given up before its switch, and the old copy goes away seven days 
   - `abort_requested` set while the runner copies: it stops within one batch; an abort killed after each part
     and a `runMove` after it: `aborted`, never a copy that goes on over emptied tables; a move back that is
     aborted leaves the old `moved` row and an app role is refused there
+  - an abort asked while a deletion of the tenant is queued: `aborted`, not `operation_open`
   - a client's write held open while the abort sets the source `active` and the target's row back: it is waited
     for (`setHosting`), and nothing is lost
   - cleaning before `cleanup_after` does nothing; after it, the source is empty, the `moved` row stays, a stale
