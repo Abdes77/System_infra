@@ -96,6 +96,8 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
   2. The company drawer swallows a failed `packs.defaults` (`EntityDrawer.tsx`): it says that the country's usual values could not be read (the form stays usable) and does not save while they are still loading. What the person typed is never replaced.
   3. The import dialog's help says, for "Update or create by id", that an empty cell clears the stored value.
   Not here: `packages/server/src/procedures/csv-import.ts` (an empty cell of a new record suppresses the field's default; the check without defaults). Main and another track change that file; the chain session has the finding.
+- Order 363: when main is in this branch, `packages/server/src/assistant/screen-refs.ts` gets `convertMoney: plain` for `figure`, `chart`, `list` and `board` (a switch; it converts amounts the person sees already) and `packages/server/test/assistant/screens.test.ts` passes; the reviewer judges it as a question of permissions. `createLabel`, `showDelete` and `tabs[].feature` come from TUI09's commit, never written here. While main is not in this branch the file does not exist: name it under `Open:` for the closing.
+- `Browser seconds:` counts a test's time in a run with other specs; write the time alone beside it (S11: 7.7 with others, 11.8 to 13.2 alone).
 
 ## Out of scope
 

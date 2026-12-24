@@ -90,3 +90,8 @@ by an agent that did not see them, after S09.
 Company, currencies, import, money input and `convertMoney` were saved untouched by an agent that had not seen them: no form replaces a limit or default of
 the server. Found beside it: a rate added again loses its note, a failed prefill is silent, the import's help is silent on empty cells (all in S15b); and in the
 server's CSV import an empty cell of a new record suppresses the field's default (reported to the chain session: main and TINB4 change that file).
+
+## Order 363: main's table of block settings
+
+Main's `SCREEN_REFS` must name each setting of the blocks of a screen. Ours is `convertMoney` on four blocks; it is added at the closing merge of main, with
+an independent review, and three other entries are taken from TUI09. Written into S15b.
