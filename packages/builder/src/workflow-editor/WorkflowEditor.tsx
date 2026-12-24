@@ -47,6 +47,9 @@ export interface WorkflowEditorContext {
 
 const Context = createContext<WorkflowEditorContext | null>(null);
 
+/** For a form drawn by itself (its tests). */
+export const WorkflowEditorProvider = Context.Provider;
+
 /** The workflow that is open, for the cards, the tree and their forms. */
 export function useWorkflowEditor(): WorkflowEditorContext {
   const value = useContext(Context);

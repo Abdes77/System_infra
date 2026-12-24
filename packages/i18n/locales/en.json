@@ -3170,6 +3170,21 @@
     }
   },
   "workflowEditor": {
+    "inputs": {
+      "insert": "Insert a value",
+      "insertInto": "Insert a value into the text ({{lang}})",
+      "insertWord": "Insert {{word}} into the text ({{lang}})",
+      "noValues": "No values can be used here",
+      "found": "Values in this text",
+      "wrong": "has a problem",
+      "tooMany": "A text may hold at most {{max}} values in double braces.",
+      "tooLong": "A formula in a text may have at most {{max}} characters.",
+      "names": {
+        "old": "Before the change",
+        "trigger_user": "Who started it",
+        "input": "What was sent in"
+      }
+    },
     "list": {
       "title": "Workflows",
       "help": "Changes are kept in the draft. Nothing runs before you publish.",
