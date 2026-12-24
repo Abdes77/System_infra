@@ -12,6 +12,13 @@ Needs in the tree: tracks TAB1 (as far as the chain session named a commit) and 
 - tools/kpi/experiments.mjs and tools/kpi/experiments-child.ts: the part `ask` of KTB 4 (seed in slices, free disk, sizes counted after the seed, `--units`, the record file, the deadline); the place where `--part tick` says that it belongs to TAB2
 - packages/server-admin/src/experiments/{tick,figures,measure}.ts; packages/server/src/experiments/{tenant-tick,figures,tenant-measure}.ts
 
+## From TAB1's step S12 (the code wins)
+
+- In `KPIS.KTB4` of `tools/kpi/experiments.mjs` move `tick` from `later` to `parts`; `measureKtb4` gets `part` in its options and does not read it yet. The seed to share is what it does up to `mustReach('KTB4', size, wanted)`: the child's `plant`, `seedUnits`, `countSet`. Add an op to `OPS` in `experiments-child.ts` for the ticks.
+- `record` and `writeRecord` keep one entry per KPI key: the tick's reading has the key `KTB4-tick` and never overwrites `KTB4`.
+- The seeded units are due 14 days after they were seen and were all seen in the last hour: a tick needs a later `now` or other times.
+- `packages/server/src/experiments/open.ts` belongs to TAB1, which is repairing it: never change it here. If the ticks are slow because of it, report that.
+
 ## Owns
 
 - the part `tick` in tools/kpi/experiments.mjs and tools/kpi/experiments-child.ts, its cases in tools/kpi/test/experiments.test.ts; the key `KTB4-tick` in docs/acceptance/experiments.json, autobuild/kpi.json and docs/KPI_LOG.md, written by the command (step through `KTB_STEP`)
