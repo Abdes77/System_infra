@@ -47,7 +47,7 @@ index 55cb7be7e..c54c88732 100644
      /** The defaults at `version` 0 while the entity has none saved. */
      get: procedure({ ...core, effect: 'read' })
 diff --git a/packages/api-contract/src/schemas/invoicing.ts b/packages/api-contract/src/schemas/invoicing.ts
-index 0146bcf29..7bfaedb12 100644
+index 0146bcf29..069cc1223 100644
 --- a/packages/api-contract/src/schemas/invoicing.ts
 +++ b/packages/api-contract/src/schemas/invoicing.ts
 @@ -1,5 +1,5 @@
@@ -93,8 +93,8 @@ index 0146bcf29..7bfaedb12 100644
 +      taxable: z.number().int(),
 +      tax: z.number().int(),
 +      exemptionCode: z.string().nullable(),
-+      /** Language to text; of a posted document the text as it is stored. */
-+      exemptionText: z.union([z.record(z.string(), z.string()), z.string()]).nullable(),
++      /** In one language, as the document prints it. */
++      exemptionText: z.string().nullable(),
 +    }),
 +  ),
 +  /** Null, like the others, while an issue stands against the figures. */
@@ -117,17 +117,17 @@ index 0146bcf29..7bfaedb12 100644
  export type InvoicingSettingsPatchInput = z.infer<typeof invoicingSettingsPatchSchema>;
 diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
 new file mode 100644
-index 000000000..3878619f6
+index 000000000..90d0ecee6
 --- /dev/null
 +++ b/packages/server/src/invoicing/calculate.ts
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,210 @@
 +// `invoicing.documents.calculate` (design part 15, 4.6; Q15.63): what an invoice amounts to and
 +// what stands against posting it, for one caller. Everything is read through the caller's own
 +// store, nothing is written and VIES is never asked. Server only.
 +import { ForbiddenError } from '@erp/db';
 +import type { Expr, RecordRow, RecordTypeDef } from '@erp/records';
 +import { effectivePolicy } from '@erp/records/model';
-+import { type LanguageMap, type TaxCategory, toDecimalString } from '@erp/tax';
++import { type TaxCategory, toDecimalString } from '@erp/tax';
 +import type { VatDeps } from '../finance/vat.ts';
 +import { type ComputedInvoice, computeInvoice, inOrder, MAX_LINES, taxPointOf } from './compute.ts';
 +import {
@@ -139,11 +139,12 @@ index 000000000..3878619f6
 +import { InvoicingNotFound } from './errors.ts';
 +import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
 +import type { TaxRow } from './tax-engine.ts';
++import { exemptionTextOf } from './terms.ts';
 +
 +export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | 'complete'> {
 +  breakdown: (Omit<TaxRow, 'exemptionText'> & {
-+    /** By language while a draft; of a posted document the text as it is stored. */
-+    exemptionText: LanguageMap | string | null;
++    /** The one text of `exemptionTextOf`; of a posted document the text as it is stored. */
++    exemptionText: string | null;
 +  })[];
 +}
 +
@@ -311,7 +312,7 @@ index 000000000..3878619f6
 +  if (cellsOf(types.invoice, header).text('status') !== 'draft') {
 +    return storedFigures(types, header, lines, await rowsOf(ctx, types.tax, header.id));
 +  }
-+  const { input } = await loadInvoiceContext(
++  const { input, packLanguage } = await loadInvoiceContext(
 +    ctx,
 +    { header, lines, schema: ctx.schema, types, reader: ctx, vat: 'draft' },
 +    deps,
@@ -320,14 +321,29 @@ index 000000000..3878619f6
 +  return {
 +    ...figures,
 +    // The base amounts a credit note's row may carry are no part of the answer.
-+    breakdown: breakdown.map(({ taxableBase: _taxable, taxBase: _tax, ...row }) => row),
++    breakdown: breakdown.map(({ taxableBase: _taxable, taxBase: _tax, ...row }) => ({
++      ...row,
++      exemptionText: exemptionTextOf(row.exemptionText, {
++        packLanguage,
++        sellerCountry: input.entity.country,
++        buyerCountry: input.buyer.country,
++      }),
++    })),
 +  };
 +}
 diff --git a/packages/server/src/invoicing/compute.ts b/packages/server/src/invoicing/compute.ts
-index e1f471cf1..864ee5cfd 100644
+index e1f471cf1..22bd0a57b 100644
 --- a/packages/server/src/invoicing/compute.ts
 +++ b/packages/server/src/invoicing/compute.ts
-@@ -22,7 +22,8 @@ import {
+@@ -6,6 +6,7 @@ import {
+   type CalcLine,
+   type Calculation,
+   calculateDocument,
++  type LanguageMap,
+   lineNet,
+   TaxCalcError,
+   type TaxCategory,
+@@ -22,7 +23,8 @@ import {
  } from './tax-engine.ts';
  import { supplyOf } from './terms.ts';
  
@@ -337,7 +353,35 @@ index e1f471cf1..864ee5cfd 100644
  const COUNTRY = /^[A-Z]{2}$/;
  
  export interface InvoiceLine {
-@@ -171,8 +172,8 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
+@@ -43,8 +45,12 @@ export interface InvoiceLine {
+   } | null;
+ }
+ 
++/** What a row says about its exemption: by language as computed, or the one text a row stored. */
++export type ExemptionText = LanguageMap | string | null;
++
+ /** A tax row of the posted invoice: its amounts and what it said about the tax. */
+-export type InvoiceRow = CreditedRow & Pick<TaxRow, 'taxCode' | 'exemptionCode' | 'exemptionText'>;
++export type InvoiceRow = CreditedRow &
++  Pick<TaxRow, 'taxCode' | 'exemptionCode'> & { exemptionText: ExemptionText };
+ 
+ export interface CreditedInvoice {
+   /** The posted lines, each with the code that was decided for it. */
+@@ -91,7 +97,12 @@ export interface ComputedLine {
+ }
+ 
+ /** The base amounts are set only on a row that a credit note uses up (`creditAmounts`). */
+-export type ComputedRow = TaxRow & { taxableBase?: number; taxBase?: number };
++export type ComputedRow = Omit<TaxRow, 'exemptionText'> & {
++  /** A stored text on a credit note's row: `exemptionTextOf` gives the one text of either form. */
++  exemptionText: ExemptionText;
++  taxableBase?: number;
++  taxBase?: number;
++};
+ 
+ export interface ComputedInvoice {
+   currency: string;
+@@ -171,8 +182,8 @@ function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind'
  }
  
  /** By position (none last), then id. */
@@ -348,16 +392,30 @@ index e1f471cf1..864ee5cfd 100644
    return [...lines].sort((a, b) => place(a) - place(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
  }
  
+@@ -338,7 +349,11 @@ function decideCredit(input: InvoiceInput, lines: TaxDocLine[]): Decided {
+       category: row.category as TaxCategory,
+       taxCode,
+       exemptionCode,
+-      exemptionText: exemptionText === null ? null : { ...exemptionText },
++      // A stored text is repeated word for word: spread, it would fall into its letters.
++      exemptionText:
++        exemptionText === null || typeof exemptionText === 'string'
++          ? exemptionText
++          : { ...exemptionText },
+     };
+   });
+   const netTotal = breakdown.reduce((sum, row) => sum + row.taxable, 0);
 diff --git a/packages/server/src/invoicing/context.ts b/packages/server/src/invoicing/context.ts
 new file mode 100644
-index 000000000..848793513
+index 000000000..be28568b6
 --- /dev/null
 +++ b/packages/server/src/invoicing/context.ts
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,79 @@
 +// The record types an invoice is made of, as the tenant's published schema has them (design part
 +// 15, D3 and 4.6). A type on a table is found by its table and a field on it by its column: a
 +// tenant may map a column with a field of its own, and labels and keys say nothing. `product` and
-+// the customer's type have no table; they are what the invoice's own fields point at. Server only.
++// the customer's type have no table; they are what the invoice's own fields point at. A tenant may
++// point those two at a type of its own, so nothing here relies on what they are. Server only.
 +import type { AccessPolicy, RecordStore, RecordTypeDef, SchemaView } from '@erp/records';
 +import { documentTypeOf, fieldOfColumn, typedTable } from '@erp/records/model';
 +import type { MoneyCallContext } from '../money/entities.ts';
@@ -381,25 +439,34 @@ index 000000000..848793513
 +  invoice: RecordTypeDef;
 +  line: RecordTypeDef;
 +  tax: RecordTypeDef;
-+  /** The target of the line's product. */
-+  product: RecordTypeDef;
-+  /** The target of the invoice's customer. */
-+  customer: RecordTypeDef;
++  /**
++   * The target of the line's product, whatever type that is; null when the field on that column is
++   * no reference (a tenant may map it with a field of another kind) or its target is not there. Then
++   * there is no product, and the value is no record id.
++   */
++  product: RecordTypeDef | null;
++  /** The target of the invoice's customer, in the same way. */
++  customer: RecordTypeDef | null;
 +}
 +
-+/** The invoicing types of a schema, or null when it does not have them all. */
++/** The invoicing types of a schema, or null when it lacks one of the three on a table. */
 +export function invoicingTypes(schema: SchemaView): InvoicingTypes | null {
 +  const invoice = documentTypeOf(schema, 'rt_invoice');
 +  const line = documentTypeOf(schema, 'rt_invoice_line');
 +  const tax = documentTypeOf(schema, 'rt_invoice_tax');
 +  if (invoice === null || line === null || tax === null) return null;
 +  const target = (type: RecordTypeDef, column: string) => {
-+    const id = fieldOfColumn(type, column)?.targetTypeId;
-+    return schema.types.find((t) => t.id === id);
++    const field = fieldOfColumn(type, column);
++    if (field?.type !== 'reference') return null;
++    return schema.types.find((t) => t.id === field.targetTypeId) ?? null;
 +  };
-+  const product = target(line, 'product_id');
-+  const customer = target(invoice, 'customer_id');
-+  return product && customer ? { invoice, line, tax, product, customer } : null;
++  return {
++    invoice,
++    line,
++    tax,
++    product: target(line, 'product_id'),
++    customer: target(invoice, 'customer_id'),
++  };
 +}
 +
 +/** `invoicingTypes`, or the refusal `invoicing_not_installed`. */
@@ -425,10 +492,10 @@ index 000000000..848793513
 +}
 diff --git a/packages/server/src/invoicing/load.ts b/packages/server/src/invoicing/load.ts
 new file mode 100644
-index 000000000..cc09fc9a7
+index 000000000..acb61dd53
 --- /dev/null
 +++ b/packages/server/src/invoicing/load.ts
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,273 @@
 +// The one place that fills the input of `computeInvoice` (design part 15, D11, D13 and D16;
 +// Q15.63), for the draft's figures, the job and the posting. The rows of the document itself are
 +// given: whoever calls has read them, with the rights the call needs. This file reads what stands
@@ -483,6 +550,8 @@ index 000000000..cc09fc9a7
 +export interface LoadedInvoice {
 +  input: InvoiceInput;
 +  entity: LegalEntity;
++  /** The language of the country pack, for `exemptionTextOf`. */
++  packLanguage: string | null;
 +  /**
 +   * `vat_check_unavailable`: nobody could say whether the buyer's number is valid. `computeInvoice`
 +   * would only call it `vat_number_unchecked`, so a posting refuses with this one itself.
@@ -516,6 +585,10 @@ index 000000000..cc09fc9a7
 +
 +// ---------- the customer and the products ----------
 +
++/** The fields read of a customer and a product: the template's keys, with the types it gives them. */
++const BESIDE = { country: 'text', vat_number: 'text', tax_code: 'text', kind: 'choice' } as const;
++type BesideKey = keyof typeof BESIDE;
++
 +/** A value of a record beside the document: known (null: empty), or not for this reader. */
 +interface Seen {
 +  value: string | null;
@@ -527,14 +600,17 @@ index 000000000..cc09fc9a7
 +/**
 + * Reads the records `ids` of a type as `reader` and answers their texts by field key: these types
 + * have no table, and a key never changes. A record that does not come back (hidden by a rule,
-+ * deleted) and a field the policy hides are `hidden`, whatever they hold.
++ * deleted) and a field the policy hides are `hidden`, whatever they hold. A tenant may have pointed
++ * the reference at another type: a field that type does not have, or has with another field type, is
++ * empty for everyone, not hidden.
 + */
 +async function readBeside(
 +  reader: InvoiceReader,
 +  policy: AccessPolicy,
-+  type: RecordTypeDef,
++  type: RecordTypeDef | null,
 +  ids: readonly string[],
-+): Promise<(id: string, key: string) => Seen> {
++): Promise<(id: string, key: BesideKey) => Seen> {
++  if (type === null) return () => EMPTY;
 +  const wanted = [...new Set(ids)];
 +  const pages: string[][] = [];
 +  for (let i = 0; i < wanted.length; i += GET_MANY_IDS_MAX) {
@@ -544,11 +620,10 @@ index 000000000..cc09fc9a7
 +  const rows = new Map(found.flat().map((row) => [row.id, row]));
 +  const hidden = hiddenOf(policy, type);
 +  return (id, key) => {
-+    const row = rows.get(id);
-+    if (row === undefined) return HIDDEN;
-+    const field = type.fields.find((f) => f.key === key);
++    const field = type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
 +    if (field === undefined) return EMPTY;
-+    if (hidden.has(field.id)) return HIDDEN;
++    const row = rows.get(id);
++    if (row === undefined || hidden.has(field.id)) return HIDDEN;
 +    return { value: text(row.values[field.id]), hidden: false };
 +  };
 +}
@@ -568,7 +643,7 @@ index 000000000..cc09fc9a7
 +/** The buyer's own fields of the invoice, an empty one from the customer (D16). */
 +function buyerOf(
 +  cells: ReturnType<typeof cellsOf>,
-+  customer: (key: string) => Seen,
++  customer: (key: BesideKey) => Seen,
 +): InvoiceInput['buyer'] {
 +  const typed = (column: string): Seen | null => {
 +    const value = cells.text(column);
@@ -593,7 +668,7 @@ index 000000000..cc09fc9a7
 +function lineOf(
 +  type: RecordTypeDef,
 +  row: RecordRow,
-+  product: (id: string, key: string) => Seen,
++  product: (id: string, key: BesideKey) => Seen,
 +): InvoiceLine {
 +  const cells = cellsOf(type, row);
 +  const price = cells.money('unit_price');
@@ -684,17 +759,52 @@ index 000000000..cc09fc9a7
 +    lines: lineRows.map((line) => lineOf(types.line, line, product)),
 +    ...(credited === undefined ? {} : { credited }),
 +  };
++  const loaded = { input, entity, packLanguage: pack.locale?.language ?? null };
 +  const { vatNumber } = input.buyer;
-+  if (vatNumber === null || !vatQuestion(input)) return { input, entity };
++  if (vatNumber === null || !vatQuestion(input)) return loaded;
 +  const answer = await buyerVatValid(ctx, { vatNumber, legalEntityId, ask: vat }, deps);
 +  return {
++    ...loaded,
 +    input: { ...input, vatValid: answer.valid },
-+    entity,
 +    ...(answer.issue === undefined ? {} : { vatIssue: answer.issue }),
 +  };
 +}
+diff --git a/packages/server/src/invoicing/terms.ts b/packages/server/src/invoicing/terms.ts
+index 01f2e4ec8..bc489eb0b 100644
+--- a/packages/server/src/invoicing/terms.ts
++++ b/packages/server/src/invoicing/terms.ts
+@@ -2,6 +2,7 @@
+ // quotes when paying. Pure: no clock, no time zone.
+ 
+ import { swedishOcr } from '@erp/einvoice';
++import type { LanguageMap } from '@erp/tax';
+ 
+ const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+ const MAX_TERMS_DAYS = 365;
+@@ -43,6 +44,21 @@ export function supplyOf(kind: string | null): 'goods' | 'services' | null {
+   return kind === 'service' ? 'services' : null;
+ }
+ 
++/**
++ * The one text of a tax row's exemption, as a posted document stores it: in the language of the
++ * seller's country pack for a buyer at home or without a country, else in English, else in the first
++ * language there is. A text already stored is repeated word for word.
++ */
++export function exemptionTextOf(
++  text: LanguageMap | string | null,
++  at: { packLanguage: string | null; sellerCountry: string; buyerCountry: string | null },
++): string | null {
++  if (text === null || typeof text === 'string') return text;
++  const home = !at.buyerCountry || at.buyerCountry === at.sellerCountry;
++  const own = home && at.packLanguage !== null ? text[at.packLanguage] : undefined;
++  return own ?? text.en ?? Object.values(text)[0] ?? null;
++}
++
+ /**
+  * With `ocr`, a Swedish OCR reference made from the digits of the invoice number; otherwise the
+  * number itself.
 diff --git a/packages/server/src/procedures/invoicing.ts b/packages/server/src/procedures/invoicing.ts
-index fbc5c233a..47ddb7a64 100644
+index fbc5c233a..fd9248b26 100644
 --- a/packages/server/src/procedures/invoicing.ts
 +++ b/packages/server/src/procedures/invoicing.ts
 @@ -1,9 +1,11 @@
@@ -729,7 +839,7 @@ index fbc5c233a..47ddb7a64 100644
  
  /** What the invoicing functions need, from the procedure context. */
  function callContext(context: RequestContext): MoneyCallContext {
-@@ -31,26 +36,43 @@ function callContext(context: RequestContext): MoneyCallContext {
+@@ -31,26 +36,44 @@ function callContext(context: RequestContext): MoneyCallContext {
    };
  }
  
@@ -750,7 +860,8 @@ index fbc5c233a..47ddb7a64 100644
 -    return await run();
 +    return await mappedStore(raise, run);
    } catch (error) {
-+    if (error instanceof InvoicingNotFound && error.reason !== undefined) {
++    // The one reason a caller is told; any other stays in the server.
++    if (error instanceof InvoicingNotFound && error.reason === 'invoicing_not_installed') {
 +      throw raise.NOT_FOUND?.({ data: { reason: error.reason } });
 +    }
      if (error instanceof InvoicingNotFound || error instanceof MoneyEntityNotFound) {
@@ -793,10 +904,10 @@ index 349fea580..6e8db9792 100644
      const spends = [
 diff --git a/packages/server/test/invoicing/calculate.test.ts b/packages/server/test/invoicing/calculate.test.ts
 new file mode 100644
-index 000000000..53a7e76b3
+index 000000000..a47da57ce
 --- /dev/null
 +++ b/packages/server/test/invoicing/calculate.test.ts
-@@ -0,0 +1,912 @@
+@@ -0,0 +1,1042 @@
 +// The figures of an invoice through the caller's rights (step T15IS04, Q15.63; design part 15, D11,
 +// D13 and D16): `calculateInvoice` and `invoicing.documents.calculate` on real records of a CRM
 +// workspace, with the shipped Swedish pack applied. What VIES said is stored by `checkVatNumber`
@@ -830,6 +941,7 @@ index 000000000..53a7e76b3
 +import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 +import { useXa } from '../packs/support.ts';
 +import { overrideFeatures } from '../permissions/support.ts';
++import { objectOf } from '../procedures/support.ts';
 +import { unique } from '../request-path/support.ts';
 +import {
 +  adminWithout,
@@ -938,13 +1050,12 @@ index 000000000..53a7e76b3
 +const refused = async (id: string, ctx: InvoicingContext = admin): Promise<unknown> =>
 +  refusal(await errorOf(() => calculateInvoice(ctx, id, { adapter: null })));
 +/** `<code> <category> <rate> <reason>` of each line, and the issues. */
-+async function decided(id: string, ctx: InvoicingContext = admin) {
-+  const { lines, issues } = await calculated(id, ctx);
-+  return {
-+    lines: lines.map((l) => l.issue ?? `${l.taxCode} ${l.category} ${l.rate} ${l.reason}`),
-+    issues: issues.map((issue) => `${issue.path.replace(/^lines\..*/, 'line')} ${issue.code}`),
-+  };
-+}
++const shown = ({ lines, issues }: CalculatedInvoice) => ({
++  lines: lines.map((l) => l.issue ?? `${l.taxCode} ${l.category} ${l.rate} ${l.reason}`),
++  issues: issues.map((issue) => `${issue.path.replace(/^lines\..*/, 'line')} ${issue.code}`),
++});
++const decided = async (id: string, ctx: InvoicingContext = admin) =>
++  shown(await calculated(id, ctx));
 +const ok = (...lines: string[]) => ({ lines, issues: [] });
 +const lineIssue = (code: string) => ({ lines: [code], issues: [`line ${code}`] });
 +
@@ -977,7 +1088,7 @@ index 000000000..53a7e76b3
 +
 +  it('are missing as a whole when one is: invoicing_not_installed', async () => {
 +    const { id } = await draft();
-+    for (const gone of [TYPES.invoice, TYPES.line, TYPES.tax, TYPES.product, TYPES.company]) {
++    for (const gone of [TYPES.invoice, TYPES.line, TYPES.tax]) {
 +      const schema = { types: admin.schema.types.filter((type) => type.id !== gone) };
 +      expect(invoicingTypes(schema), gone).toBeNull();
 +      expect(await refused(id, { ...admin, schema }), gone).toEqual({
@@ -1013,7 +1124,7 @@ index 000000000..53a7e76b3
 +          taxable: 10_000,
 +          tax: 0,
 +          exemptionCode: 'VATEX-EU-132',
-+          exemptionText: expect.objectContaining({ en: expect.stringContaining('Exempt') }),
++          exemptionText: 'Undantagen från skatteplikt enligt mervärdesskattelagen (2023:200)',
 +        }),
 +      ]),
 +      netTotal: 28_999,
@@ -1040,6 +1151,12 @@ index 000000000..53a7e76b3
 +    const customer = await company({ country: 'DE', vat_number: 'de 111.111-118' });
 +    const { id } = await draft({ customer }, [{ supply: 'goods' }, { supply: 'services' }]);
 +    expect(await decided(id)).toEqual(ok('K K 0 intra_eu_goods', 'AE AE 0 reverse_charge'));
++    // Abroad the exemption is said in English.
++    const texts = (await calculated(id)).breakdown.map((row) => row.exemptionText);
++    expect(texts.sort()).toEqual([
++      'Intra-Community supply of goods, Article 138 of the VAT Directive',
++      'Reverse charge',
++    ]);
 +  });
 +
 +  it('says that a number was not checked, or is invalid', async () => {
@@ -1429,8 +1546,6 @@ index 000000000..53a7e76b3
 +    const of = async (values: ValuesPatch) => (await draft({ customer: await company(values) })).id;
 +    const full = await of(abroad);
 +    const noNumber = await of({ country: 'DE' });
-+    const home = await of({ country: 'SE' });
-+    const nothing = await of({});
 +    expect((await calculated(full)).lines[0]?.taxCode).toBe('AE');
 +
 +    const noVat = await as(adminWithout({ company: ['vat_number'] }));
@@ -1440,16 +1555,22 @@ index 000000000..53a7e76b3
 +    };
 +    expect(await decided(full, noVat)).toEqual(required);
 +    expect(await decided(noNumber, noVat)).toEqual(required);
++  });
 +
++  it('a hidden country or customer gives one answer, whether it holds a value or not', async () => {
++    const invoices: string[] = [];
++    for (const values of [{ country: 'DE', vat_number: 'DE888888888' }, { country: 'SE' }, {}]) {
++      invoices.push((await draft({ customer: await company(values) })).id);
++    }
 +    const country = { lines: ['null null null null'], issues: ['buyer_country required'] };
 +    for (const ctx of [
 +      await as(adminWithout({ company: ['country'] })),
 +      await as(adminWithout({ company: ['country', 'vat_number'] })),
 +      await as(adminWithout({}, { company: null })),
 +    ]) {
-+      for (const id of [full, noNumber, home, nothing]) {
++      for (const id of invoices) {
 +        const answer = await calculated(id, ctx);
-+        expect(await decided(id, ctx)).toEqual(country);
++        expect(shown(answer)).toEqual(country);
 +        expect([answer.netTotal, answer.taxTotal, answer.total, answer.breakdown]).toEqual([
 +          null,
 +          null,
@@ -1481,6 +1602,126 @@ index 000000000..53a7e76b3
 +    expect(await decided(chosen.id)).toEqual(lineIssue('supply_mismatch'));
 +    const noKind = await as(adminWithout({ product: ['kind'] }));
 +    expect(await decided(chosen.id, noKind)).toEqual(ok('S6 S 6 domestic'));
++  });
++});
++
++// ---------- a tenant's own targets ----------
++
++describe('a product and a customer of the tenant`s own types', () => {
++  const THING = newId();
++  const nameId = newId();
++  const thing = [
++    {
++      id: THING,
++      kind: 'record_type',
++      key: 'x_thing',
++      rev: 1,
++      body: { name: { en: 'Thing' }, pluralName: { en: 'Things' }, storage: 'json' },
++    },
++    {
++      id: nameId,
++      kind: 'field',
++      key: 'x_name',
++      rev: 1,
++      body: { typeId: THING, type: 'text', name: { en: 'Name' }, order: 10 },
++    },
++  ] as ConfigObject[];
++  /** The template's field with its target changed, as a tenant may change it. */
++  const pointed = (type: 'invoice' | 'line', key: string): ConfigObject => {
++    const field = objectOf('field', key, TYPES[type]);
++    const base = { layer: w.ws.pin.templateId, rev: field.rev };
++    return { ...field, base, body: { ...field.body, targetTypeId: THING } } as ConfigObject;
++  };
++  let own: InvoicingWorkspace;
++  let entity = '';
++
++  beforeAll(async () => {
++    own = await invoicingWorkspace([
++      ...thing,
++      pointed('line', 'product'),
++      pointed('invoice', 'customer'),
++    ]);
++    entity = (await own.addEntity({ vatNumber: SELLER })).id;
++    await applyPack(own.ctx, { legalEntityId: entity });
++  }, 120_000);
++
++  it('count as ones without a code, a kind, a country and a VAT number', async () => {
++    const role = adminWithout({});
++    role.rules[THING] = { read: { allow: true }, create: { allow: true } };
++    const all = await memberOf(own, role);
++    const types = requireInvoicingTypes(all.schema);
++    expect([types.product?.id, types.customer?.id]).toEqual([THING, THING]);
++    const add = async (typeId: string, values: ValuesPatch) =>
++      (await all.store.create(typeId, { values })).id;
++    const one = await add(THING, { [nameId]: 'It' });
++    const id = await add(
++      TYPES.invoice,
++      valuesOf('invoice', { legal_entity: entity, issue_date: DAY, customer: one }),
++    );
++    await add(
++      TYPES.line,
++      valuesOf('line', {
++        invoice: id,
++        position: 1,
++        description: 'It',
++        quantity: 1,
++        unit_price: SEK(10_000),
++        product: one,
++      }),
++    );
++    // Nothing of the two is hidden from anybody, so who may not read them gets the same answer.
++    const blind = await memberOf(own, templateRole('admin'));
++    expect(await decided(id, all)).toEqual(ok('S25 S 25 domestic'));
++    expect(await decided(id, blind)).toEqual(ok('S25 S 25 domestic'));
++    // The same document under other schemas: `change` alters a copy of the published one.
++    const under = (change: (schema: InvoicingContext['schema']) => void) => {
++      const schema = structuredClone(all.schema);
++      change(schema);
++      return decided(id, { ...all, schema });
++    };
++    const fieldIn = (schema: InvoicingContext['schema'], field: string) => {
++      const found = schema.types.flatMap((type) => type.fields).find((f) => f.id === field);
++      if (!found) throw new Error('no such field');
++      return found;
++    };
++    const references = [fieldId('line', 'product'), fieldId('invoice', 'customer')];
++    // The target is not there, there is none, or the field is no reference: no id is looked up.
++    // An empty code leaves the default; a hidden one would be `tax_code_required`.
++    const empty = ok('S25 S 25 domestic');
++    expect(
++      await under((schema) => {
++        schema.types = schema.types.filter((type) => type.id !== THING);
++      }),
++    ).toEqual(empty);
++    expect(
++      await under((schema) => {
++        for (const field of references) delete fieldIn(schema, field).targetTypeId;
++      }),
++    ).toEqual(empty);
++    expect(
++      await under((schema) => {
++        for (const field of references) fieldIn(schema, field).type = 'user';
++        // It would be found, were the value taken for a record id.
++        fieldIn(schema, nameId).key = 'tax_code';
++      }),
++    ).toEqual(empty);
++    // A field with the template's key counts only with the template's field type.
++    expect(
++      await under((schema) => {
++        fieldIn(schema, nameId).key = 'tax_code';
++      }),
++    ).toEqual(lineIssue('unknown_tax_code'));
++    for (const [key, type] of [
++      ['tax_code', 'longText'],
++      ['kind', 'choice'],
++      ['kind', 'text'],
++      ['country', 'longText'],
++    ] as const) {
++      const seen = await under((schema) => {
++        Object.assign(fieldIn(schema, nameId), { key, type });
++      });
++      expect(seen, `${key} ${type}`).toEqual(empty);
++    }
 +  });
 +});
 +
@@ -1709,6 +1950,22 @@ index 000000000..53a7e76b3
 +    });
 +  });
 +});
+diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
+index 8c45c76d3..4694464ab 100644
+--- a/packages/server/test/invoicing/compute.test.ts
++++ b/packages/server/test/invoicing/compute.test.ts
+@@ -382,6 +382,11 @@ describe('computeInvoice of a credit note', () => {
+       exemptionText: credited.rows[0]?.exemptionText,
+     });
+     expect(row?.exemptionText).not.toBeNull();
++    // As a tax row stores it: one text, repeated word for word.
++    const text = 'Omvänd betalningsskyldighet';
++    const read = { ...credited, rows: credited.rows.map((r) => ({ ...r, exemptionText: text })) };
++    const again = await credit([line('c', { supply: 'services', taxCode: 'AE' })], read);
++    expect(again.breakdown.map((r) => r.exemptionText)).toEqual([text]);
+   });
+ 
+   it('keeps the rate of the invoice after a rate change', async () => {
 diff --git a/packages/server/test/invoicing/support.ts b/packages/server/test/invoicing/support.ts
 index e610b45ca..0a625850a 100644
 --- a/packages/server/test/invoicing/support.ts
@@ -1832,6 +2089,51 @@ index e610b45ca..0a625850a 100644
    if (e instanceof InvoicingNotFound || e instanceof MoneyEntityNotFound) return 'NOT_FOUND';
    return e;
  };
+diff --git a/packages/server/test/invoicing/terms.test.ts b/packages/server/test/invoicing/terms.test.ts
+index dbe4d8349..18f57b28a 100644
+--- a/packages/server/test/invoicing/terms.test.ts
++++ b/packages/server/test/invoicing/terms.test.ts
+@@ -1,7 +1,39 @@
+ // Due date and payment reference (step T15IS06a). Pure functions: no database.
+ import { ocrOk, swedishOcr } from '@erp/einvoice';
+ import { describe, expect, it } from 'vitest';
+-import { dueDate, paymentReference, supplyOf, TermsError } from '../../src/invoicing/terms.ts';
++import {
++  dueDate,
++  exemptionTextOf,
++  paymentReference,
++  supplyOf,
++  TermsError,
++} from '../../src/invoicing/terms.ts';
++
++describe('exemptionTextOf', () => {
++  const text = { fi: 'Suomeksi', sv: 'På svenska', en: 'In English' };
++  const at = { packLanguage: 'sv', sellerCountry: 'SE', buyerCountry: 'SE' };
++
++  it('is in the language of the pack at home, and for a buyer without a country', () => {
++    expect(exemptionTextOf(text, at)).toBe('På svenska');
++    expect(exemptionTextOf(text, { ...at, buyerCountry: null })).toBe('På svenska');
++    expect(exemptionTextOf(text, { ...at, buyerCountry: '' })).toBe('På svenska');
++  });
++
++  it('is in English abroad or without that language, else in the first there is', () => {
++    expect(exemptionTextOf(text, { ...at, buyerCountry: 'FI' })).toBe('In English');
++    expect(exemptionTextOf(text, { ...at, packLanguage: null })).toBe('In English');
++    expect(exemptionTextOf(text, { ...at, packLanguage: 'de' })).toBe('In English');
++    expect(exemptionTextOf({ fi: 'Suomeksi', sv: 'x' }, { ...at, buyerCountry: 'DE' })).toBe(
++      'Suomeksi',
++    );
++    expect(exemptionTextOf({}, at)).toBeNull();
++  });
++
++  it('repeats a stored text word for word', () => {
++    expect(exemptionTextOf('as printed', { ...at, buyerCountry: 'DE' })).toBe('as printed');
++    expect(exemptionTextOf(null, at)).toBeNull();
++  });
++});
+ 
+ describe('dueDate', () => {
+   it('adds calendar days', () => {
 diff --git a/packages/server/test/isolation-inputs/finance.ts b/packages/server/test/isolation-inputs/finance.ts
 index c21ab5e0c..239f19d83 100644
 --- a/packages/server/test/isolation-inputs/finance.ts
@@ -1889,6 +2191,36 @@ index 6b43ed1e3..a4fe4da03 100644
    /**
     * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
     * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
+diff --git a/packages/server/test/isolation-jobs/records.ts b/packages/server/test/isolation-jobs/records.ts
+index 9a90f41e5..b095df01c 100644
+--- a/packages/server/test/isolation-jobs/records.ts
++++ b/packages/server/test/isolation-jobs/records.ts
+@@ -189,17 +189,23 @@ export const jobs: JobInputs = {
+            from tenant.record_index_fields order by type_id, field_id`,
+       );
+       const { records, index } = await recordTablesOf(getTenantDb(a.tenantId));
++      const schema = await defaultSchemaOf(a.tenantId);
++      // The index keeps the fields of types on a table of their own too (record-index entries are
++      // the same for both storage settings), so a record is one of `records` or of such a table.
++      const tables = schema.types.flatMap((t) => (t.storage === 'table' && t.table ? t.table : []));
++      const live = [records, ...new Set(tables.map((table) => `tenant.${table}`))]
++        .map((table) => `select tenant_id, type_id, id from ${table}`)
++        .join(' union all ');
+       const entries = await asMigrator(
+         a.tenantId,
+         `select i.tenant_id::text as tenant_id, i.type_id::text as type_id,
+                 i.field_id::text as field_id, count(*)::text as n,
+                 count(*) filter (where not exists (
+-                  select 1 from ${records} r
++                  select 1 from (${live}) r
+                    where r.tenant_id = i.tenant_id and r.type_id = i.type_id
+                      and r.id = i.record_id))::text as orphans
+            from ${index} i group by 1, 2, 3 order by 2, 3`,
+       );
+-      const schema = await defaultSchemaOf(a.tenantId);
+       const ownTypes = new Set(schema.types.map((t) => t.id));
+       if (!fields.some((f) => f.type_id === a.typeId && f.field_id === a.fieldId)) {
+         throw new Error("A's own flagged field has no state row: no run for A ensured A's schema");
 diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
 index bfe09c5d5..2a21095f1 100644
 --- a/packages/server/test/isolation/world.ts
