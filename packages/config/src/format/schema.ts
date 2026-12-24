@@ -168,6 +168,7 @@ export const fieldBodySchema = z.strictObject({
       pattern: z.string().max(NUMBER_PATTERN_MAX).optional(),
       dateFieldId: idSchema.optional(),
       perFieldId: idSchema.optional(),
+      at: z.enum(['create', 'post']).optional(),
     })
     .optional(),
   computed: z.strictObject({ formula: formulaSchema, stored: z.boolean().optional() }).optional(),

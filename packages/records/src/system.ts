@@ -1,19 +1,16 @@
-// @erp/records/system: the policy that allows everything (docs/contracts/records.md §3.5), and
-// what server code asks inside a change of its own. Only the files listed in
-// docs/contracts/permissions.md may import it.
-import type { AccessPolicy, TypePolicy } from './contract.ts';
-
+// @erp/records/system: the policy that allows everything (docs/contracts/records.md §3.5), what
+// server code asks inside a change of its own, and the writes of the system on documents, which ask
+// no policy (docs/design/part-15.md D7). Only the files listed in docs/contracts/permissions.md may
+// import it.
 export { allowsInChange } from './store/actions.ts';
-
-/** `{ types: {}, all }`: `all` allows the four actions without condition, hides and locks nothing. */
-export function systemPolicy(): AccessPolicy {
-  const all: TypePolicy = {
-    read: { allow: true },
-    create: { allow: true },
-    update: { allow: true },
-    delete: { allow: true },
-    hidden: [],
-    readonly: [],
-  };
-  return { types: {}, all };
-}
+export {
+  insertSystemRows,
+  lockDocument,
+  readChildren,
+  replaceSystemRows,
+  type SystemCtx,
+  takePostingNumber,
+  writeSystemColumns,
+} from './store/documents.ts';
+export { forCaller } from './store/system-fields.ts';
+export { systemPolicy } from './system.mts';

@@ -87,6 +87,29 @@ function patternSound(type: RecordTypeDef, field: FieldDef): boolean {
 }
 
 /**
+ * Whether `autoNumber.at` of `field` fits (docs/design/part-15.md D8). The number of a document, the
+ * system field on the column `number` of a document table, is taken at posting, and nothing else is:
+ * `at: 'post'` anywhere else is refused, and so is `autoNumber` without it on any system field of
+ * such a table, which no create may write. A posting counts by the company and the date of the
+ * document only, both fixed once it is posted; a pattern with a period names the date.
+ */
+function postingSound(type: RecordTypeDef, field: FieldDef): boolean {
+  const { autoNumber } = field;
+  if (typeof autoNumber !== 'object' || autoNumber === null) return true;
+  const { at, pattern, perFieldId, dateFieldId } = autoNumber;
+  if (at !== undefined && at !== 'create' && at !== 'post') return false;
+  const document = typedTableOf(type)?.document;
+  const system = document !== undefined && isSystemField(type, field);
+  if (at !== 'post') return !system;
+  if (!system || field.column !== 'number') return false;
+  const names = (id: string | undefined, column: string) =>
+    id !== undefined && type.fields.some((f) => f.id === id && f.column === column);
+  if (perFieldId !== undefined && !names(perFieldId, document.entityColumn)) return false;
+  if (dateFieldId !== undefined) return names(dateFieldId, document.dateColumn);
+  return (parsePattern(pattern)?.period ?? 'none') === 'none';
+}
+
+/**
  * Whether a field with a column fits the registry (docs/design/part-15.md D3): the table declares
  * the column with the kind of the field's type; the system writes a system column, so a formula
  * has no say in it; and the parent field of a line table is a reference to the type on the parent
@@ -209,7 +232,9 @@ export function schemaIssues(schema: SchemaView): ValidationIssue[] {
         add(at, 'invalid_target');
       }
       if (!settingsSound(field)) add(at, 'invalid_setting');
-      if (!patternSound(type, field)) add(`${at}.autoNumber`, 'invalid_setting');
+      if (!patternSound(type, field) || !postingSound(type, field)) {
+        add(`${at}.autoNumber`, 'invalid_setting');
+      }
     }
   }
   // Formulas, computed fields and rules (docs/design/part-07.md 4.6), at the member's path.

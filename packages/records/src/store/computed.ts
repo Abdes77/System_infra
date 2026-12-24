@@ -59,7 +59,7 @@ import {
 import { rowContext } from '../formula/row.ts';
 import { currencyDigits, fromFValue } from '../formula/values.ts';
 import { typedTableOf, writtenOnce } from '../model/typed-tables.ts';
-import { systemPolicy } from '../system.ts';
+import { systemPolicy } from '../system.mts';
 import { canBeFixed, lockDrafts, lockWithParents } from './document-locks.ts';
 import {
   getMany,
