@@ -11,6 +11,8 @@ TWS11S01a to S04z are done: the readers under `packages/knowledge/src/profile/`.
 
 **The builder runs one full verify, after the last change to code and documents** (`<id>` is your step). It takes about 2,400 s on this machine; nothing else of yours runs beside it.
 
+Right before each full verify, with no test or server running, rebuild the local test database: `bash .tmp/session/fresh-db.sh` (only this container's `erp_test`; it refuses while tests run; when the script is gone, go on without it and say so). Start no full verify after 23:15 UTC: across midnight UTC `sealed-path.test.ts` goes red.
+
 1. `mkdir -p .tmp && rm -f .tmp/<id>-verify.log && setsid nohup bash -c 's=$(date +%s); pnpm verify > .tmp/<id>-verify.log 2>&1; c=$?; echo "exit $c in $(( $(date +%s) - s )) s" >> .tmp/<id>-verify.log' >/dev/null 2>&1 &`
 2. Repeat this call until it prints `exit <code> in <n> s` (each call ends within 9 minutes; about five are needed):
    `for i in $(seq 1 17); do tail -n 1 .tmp/<id>-verify.log | grep -qE '^exit [0-9]+ in [0-9]+ s$' && break; sleep 30; done; tail -n 1 .tmp/<id>-verify.log`
@@ -23,10 +25,11 @@ TWS11S01a to S04z are done: the readers under `packages/knowledge/src/profile/`.
 
 **Unsteady under load, not ours when they are the only red:** `inbox/send/window.test.ts` KINB5 "through the job"; `ads-wire-tiktok` "answers createAdGroup"; `harden/files.test.ts`; `packages/runtime/test/feed.test.ts` "the poller: timing"; `packages/permissions/test/matrix/scopes.test.ts`; KINB9; the time of K1; the browser case `builder-many-roles`; `packages/db/test/contract/sql-isolation.test.ts`; `csv-reporting.test.ts`; `apps/client/test/page-data-settings.test.tsx`; `request-path.test.ts` "a locked tenant answers 402"; `tools/kpi/test/kpi.test.ts` 'runSuite'. A failure of an isolation or permission file counts as unsteady only when it was a time limit, never a wrong row or a wrong answer.
 
+**A review runs things.** Run the step's tests and try to break them: change the code in a few places that matter, see a test go red, take the change out; where none goes red, add the case. Follow each new or changed function or procedure to all its callers. List in the report what you ran, with results, and which files you read; never "no change: no rerun".
 **A reviewer never runs the full verify.** Who changes code in a review runs the step's tests and the three `--only` commands again.
 No limit is raised, no test or check loosened, skipped or retried. While you work, run only your own new and changed test files: the full verify is your proof for the wide `pnpm test` line of "Done when", and the gate runs that line itself. A run that only took too long (such as `pnpm kpi:k1 --gate`, near its 240 s) is noted, not repaired. No process you started still runs when you finish.
 
-**Time tests** run beside other work on 4 processors: take the best of three runs, prefer processor time (`process.cpuUsage()`) to the clock, compare a doubled input only when the smaller one took more than 20 ms, and warm the function up once before.
+**Time tests** run beside other work on 4 processors: take the best of three runs, prefer processor time (`process.cpuUsage()`) to the clock, compare a doubled input only when the smaller one took more than 20 ms, and warm the function up once before. Build the input before the clock starts, as one flat string.
 
 **`fast-check`**: with version 5 `fc.assert` gives a promise. Every call is awaited or returned, else the test cannot fail. The reviewer looks for a floating one: `git grep -nE '^\s*fc\.assert\(' -- packages/knowledge packages/server/test/knowledge` prints nothing.
 

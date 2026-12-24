@@ -12,7 +12,7 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro99hSRPHaixRZornZFd",
   "notes": [
-    "1. NOW (after the merge of 23 December 2026, f1731637e): TWS11S01a to S04z are done and committed, the pause and the merge of TWS5 (20d722d4: S01 to S11) and TWS18 (130f4eb5: up to S13) lie behind us. The briefs from S05a on were compared with the merged code. Next: node autobuild/ab.mjs replan while still paused, then resume, then next, which issues TWS11S05a. The arrangement of the early worktrees in PLAN_REVIEW.md is history.",
+    "1. NOW (24 December 2026): TWS11S01a to S05b are done. TWS11S05d was added after S05b for finding TWS11-S05a-2, a must for part 45 by the chain session: a file made internal makes all its facts internal. After it S05c and the rest in the order of the list. The arrangement of the early worktrees in PLAN_REVIEW.md is history.",
     "2. AFTER TWS11S05b: it is of kind integrate, so its gate prints milestone_closed and issues nothing; then only run next. No other step stops the run.",
     "3. STILL TO COME FROM OTHERS. Every step up to TWS11S10b has what it needs. TWS11S11a and S11b need TWS5 S12 to S16 and TWS18 S14 to S16 in main, and main merged into this branch. Merge main before S09 too (SPEC, Owns: TSI1 and TKNW2 work in the same folder): a commit of its own, then pnpm install --frozen-lockfile, then look whether 4549 is still free if S08 is not built yet. On 23 December 2026 nobody had taken 4545 to 4549 (main, TWS5, TWS7, TWS9, TWS18; 4544 is TWS5's).",
     "4. MODELS. No fable in models, so no retry, third review or rescue climbs to it. A Sonnet step that failed once is started again on opus at high, whatever next prints (COORDINATION.md section 13: 'one that failed once'); ab.mjs stays unchanged, the change is noted in the run's log. The only Sonnet step left is S11b.",
@@ -779,7 +779,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/knowledge packages/server/test/knowledge packages/server/test/isolation",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/isolation",
           "timeout_s": 3000
         }
       ],
@@ -826,6 +826,88 @@
         "packages/server/test/knowledge/kws15.test.ts",
         "tools/kpi/knowledge/kws14.mjs",
         "tools/kpi/knowledge/kws15.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S05d",
+      "title": "A file made internal makes all its facts internal",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides who may know a fact, by a job that may be cut off, run twice or race another: permissions and database, opus at high on both sides.",
+      "depends_on": [
+        "TWS11S05b"
+      ],
+      "covers": [
+        "Q45.1112"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0 in [0-9]+ s' autobuild/reports/TWS11S05d.md || { echo 'the report has no line that starts with Verify: as TWS11-common.md says'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/isolation",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/sources.ts",
+        "packages/db/migrations",
+        "packages/server/src/knowledge/restore.ts",
+        "packages/server/test/knowledge/old-names-readers.test.ts",
+        "packages/server/test/knowledge/kws14.test.ts",
+        "packages/server/test/knowledge/kws15.test.ts",
+        "tools/kpi/knowledge/kws14.mjs",
+        "tools/kpi/knowledge/kws15.mjs",
+        "packages/server/src/knowledge/items.ts",
+        "packages/server/src/knowledge/brand.ts",
+        "packages/server/src/knowledge/crawl-job.ts",
+        "packages/db/src"
       ],
       "skip_verify": true
     },
