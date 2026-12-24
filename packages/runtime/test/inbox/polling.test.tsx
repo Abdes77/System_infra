@@ -320,6 +320,37 @@ describe('what is read beside the messages', () => {
     });
   });
 
+  it('what a refusal took away does not come back when the next read only fails', async () => {
+    const { s, lead, conversation } = withLead(WITH_FEED);
+    const m = await page(s, lead, conversation);
+    const names = {
+      types: [changed(LEAD_TYPE, lead), changed(CONVERSATION_TYPE, conversation)],
+    };
+    s.hideLead(lead);
+    await act(async () => s.feed(m.client, names));
+    await flush();
+    expect(m.now()).toMatchObject({
+      timeline: { status: 'error', messages: [], error: { code: 'NOT_FOUND' } },
+      reply: { status: 'error', options: null, error: { code: 'NOT_FOUND' } },
+    });
+    s.refuseNext('inbox.conversations.replyOptions', 'INTERNAL_SERVER_ERROR');
+    s.refuseNext('inbox.leads.timeline', 'INTERNAL_SERVER_ERROR');
+    await act(async () => {
+      m.now().timeline.refetch();
+      m.now().reply.refetch();
+    });
+    await flush();
+    expect(m.now()).toMatchObject({
+      timeline: {
+        status: 'error',
+        messages: [],
+        newestInbound: null,
+        error: { code: 'INTERNAL_SERVER_ERROR' },
+      },
+      reply: { status: 'error', options: null, error: { code: 'INTERNAL_SERVER_ERROR' } },
+    });
+  });
+
   it('nothing is read for no conversation, and a hidden type is absent, not an error', async () => {
     const { s, lead } = withLead(ALL_FEATURES);
     const m = keep(

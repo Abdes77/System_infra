@@ -1,8 +1,16 @@
 // A layer in a chunk of its own: its hooks suspend until the chunk is there, its calls wait for it,
 // and a chunk that could not be loaded is asked for again later.
+import {
+  BlockBoundary,
+  type BlockRuntime,
+  BlockRuntimeContext,
+  createRegistry,
+  defineBlock,
+} from '@erp/blocks';
 import { act, Component, type ReactNode, Suspense, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { later } from '../../src/data/live/later.ts';
 import { deferred, tick } from '../data/helpers.tsx';
 
@@ -61,8 +69,14 @@ const draw = (useCount: Layer['useCount']) => {
   return { show, press: () => act(async () => press()) };
 };
 
+function Count({ use }: { use: Layer['useCount'] }) {
+  return <p>{use(2)[0]}</p>;
+}
+
 describe('later', () => {
   it('loads once, when a hook is first drawn, and never suspends again', async () => {
+    // React says so once per module when a component that suspended with `use()` ends without it.
+    const complaints = vi.spyOn(console, 'error');
     const chunk = deferred<{ offset: number }>();
     const load = vi.fn(() => chunk.promise);
     const layer = later(load);
@@ -82,6 +96,17 @@ describe('later', () => {
     await again.show();
     expect(host.textContent).toBe('10');
     expect(load).toHaveBeenCalledTimes(1);
+    expect(complaints).not.toHaveBeenCalled();
+  });
+
+  it('loaded by a call first, a hook drawn after it does not suspend', async () => {
+    const { hook, call } = later(async () => ({ offset: 5 }))(make);
+    await expect(call('add')(1, 1)).resolves.toBe(7);
+    // Drawn at once, not in a later turn: a suspended block would show its loading state.
+    act(() =>
+      root.render(<Suspense fallback="loading">{<Count use={hook('useCount')} />}</Suspense>),
+    );
+    expect(host.textContent).toBe('5');
   });
 
   it('a failed load fails the block and the call, and is tried again after a while', async () => {
@@ -98,6 +123,45 @@ describe('later', () => {
     expect(load).toHaveBeenCalledTimes(1);
     await tick(6_000);
     await probe.show();
+    expect(host.textContent).toBe('1');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('a block whose layer could not be loaded says so, and is drawn when it is opened again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const load = vi
+      .fn<() => Promise<{ offset: number }>>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ offset: 1 });
+    const useCount = later(load)(make).hook('useCount');
+    const registry = createRegistry();
+    registry.register(
+      defineBlock({
+        type: 'probe',
+        version: 1,
+        feature: 'core',
+        settings: z.object({}),
+        migrate: (settings: unknown) => settings,
+        component: async () => ({ default: () => <Count use={useCount} /> }),
+      } as unknown as Parameters<typeof defineBlock>[0]),
+    );
+    const open = (id: string) =>
+      act(async () => {
+        root.render(
+          <BlockRuntimeContext.Provider value={{ features: ['core'] } as unknown as BlockRuntime}>
+            <BlockBoundary
+              key={id}
+              registry={registry}
+              node={{ id, type: 'probe', v: 1, settings: {} }}
+            />
+          </BlockRuntimeContext.Provider>,
+        );
+      });
+    await open('a');
+    // The text of a part that could not be loaded (it tells to reload), not of a block that broke.
+    expect(host.querySelector('[data-reason]')?.getAttribute('data-reason')).toBe('chunk');
+    await tick(6_000);
+    await open('b');
     expect(host.textContent).toBe('1');
     expect(load).toHaveBeenCalledTimes(2);
   });

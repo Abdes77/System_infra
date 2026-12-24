@@ -36,6 +36,8 @@ export const ALL_FEATURES = [
 
 const HOUR = 3_600_000;
 const TEXT_MAX = 20_000;
+/** The largest page of the list of leads. */
+const LEADS_MAX = 50;
 /** Channels with a messaging window, and its length. */
 const WINDOW: Partial<Record<InboxChannelKind, number>> = {
   whatsapp: 24 * HOUR,
@@ -130,6 +132,8 @@ export interface StandInOptions {
   grants?: Record<string, boolean>;
   /** Rows of a page of `conversations.list`, below what is asked; for a lead with many. */
   conversationsPage?: number;
+  /** How many unread leads the server looks through for one page (its `UNREAD_SCAN_MAX`). */
+  unreadScan?: number;
 }
 
 export function createStandIn(options: StandInOptions = {}) {
@@ -291,10 +295,12 @@ export function createStandIn(options: StandInOptions = {}) {
         [f.lead('channels')]: [...new Set([...channels, kind])],
       });
     }
-    conversation.row = changeRow(conversation.row, {
-      [f.conversation('last_message_at')]: iso(at),
-      [f.conversation('last_message_preview')]: m.body.slice(0, 100),
-    });
+    if (iso(at) >= String(conversation.row.values[f.conversation('last_message_at')] ?? '')) {
+      conversation.row = changeRow(conversation.row, {
+        [f.conversation('last_message_at')]: iso(at),
+        [f.conversation('last_message_preview')]: m.body.slice(0, 100),
+      });
+    }
     if (m.direction === 'in') {
       lead.unread += 1;
       lead.inboundAt = iso(at);
@@ -335,17 +341,21 @@ export function createStandIn(options: StandInOptions = {}) {
 
   // ---------- reads ----------
 
-  /** A page of rows in the server's order, after the row the cursor names. */
+  /**
+   * A page of rows in the server's order, after the row the cursor names; `down`: equal times by
+   * the larger id first.
+   */
   function page<T>(
     rows: readonly T[],
     keyOf: (row: T) => { at: string; id: string },
     of: string,
     input: { cursor?: string | undefined; limit?: number | undefined },
     max: number,
+    down = false,
   ): { items: T[]; nextCursor: string | null } {
     const sorted = [...rows].sort((a, b) => {
       const [x, y] = [keyOf(a), keyOf(b)];
-      return x.at === y.at ? (x.id < y.id ? -1 : 1) : x.at < y.at ? 1 : -1;
+      return x.at === y.at ? (x.id < y.id !== down ? -1 : 1) : x.at < y.at ? 1 : -1;
     });
     let from = 0;
     if (input.cursor !== undefined) {
@@ -353,7 +363,8 @@ export function createStandIn(options: StandInOptions = {}) {
       if (after.of !== of) return invalid('cursor', 'invalid_cursor');
       const next = sorted.findIndex((row) => {
         const key = keyOf(row);
-        return key.at === after.at ? key.id > after.id : key.at < after.at;
+        if (key.at !== after.at) return key.at < after.at;
+        return down ? key.id < after.id : key.id > after.id;
       });
       from = next === -1 ? sorted.length : next;
     }
@@ -376,19 +387,30 @@ export function createStandIn(options: StandInOptions = {}) {
       const who = row.values[f.lead('assignee')];
       return assignee === undefined || (assignee === null ? who === undefined : who === assignee);
     };
-    // The unread page is read from the leads' state: what does not meet the filter, or may not be
-    // read, leaves the page short, or empty with a cursor.
-    const rows = [...leads.values()].filter((l) =>
-      unreadOnly ? l.unread > 0 : !l.hidden && meets(l),
-    );
-    const { items, nextCursor } = page(
-      rows,
-      (l) => ({ at: String(l.row.values[f.lead('last_message_at')] ?? ''), id: l.row.id }),
-      JSON.stringify([channel, assignee, unreadOnly]),
-      input,
-      50,
-    );
-    return { items: items.filter((l) => !l.hidden && meets(l)).map(leadItem), nextCursor };
+    const keyOf = (l: Lead) => ({
+      at: String(l.row.values[f.lead('last_message_at')] ?? ''),
+      id: l.row.id,
+    });
+    const of = JSON.stringify([channel, assignee, unreadOnly]);
+    if (!unreadOnly) {
+      const rows = [...leads.values()].filter((l) => !l.hidden && meets(l));
+      const { items, nextCursor } = page(rows, keyOf, of, input, LEADS_MAX);
+      return { items: items.map(leadItem), nextCursor };
+    }
+    // Read from the leads' state: it looks on until the page is full, no lead is left, or it has
+    // looked through so many. The cursor names only a lead the member may read.
+    const limit = Math.min(input.limit ?? LEADS_MAX, LEADS_MAX);
+    const scan = options.unreadScan ?? 1_000;
+    const unread = [...leads.values()].filter((l) => l.unread > 0);
+    const seen = page(unread, keyOf, of, { ...input, limit: scan }, scan, true);
+    const full = seen.items.filter((l) => !l.hidden && meets(l))[limit - 1];
+    const read = full ? seen.items.slice(0, seen.items.indexOf(full) + 1) : seen.items;
+    const anchor = read.findLast((l) => !l.hidden);
+    const more = read.length < seen.items.length || seen.nextCursor !== null;
+    return {
+      items: read.filter((l) => !l.hidden && meets(l)).map(leadItem),
+      nextCursor: more && anchor ? JSON.stringify({ of, ...keyOf(anchor) }) : null,
+    };
   };
   const timeline = (input: { leadId: string; cursor?: string; limit?: number }) => {
     leadOf(input.leadId);

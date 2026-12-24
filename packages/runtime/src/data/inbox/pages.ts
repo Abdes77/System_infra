@@ -3,7 +3,14 @@
 // into which each newest page is merged by id; `older`, the loader of further pages. All are in the
 // query cache, so new rights drop them.
 import type { RecordRow } from '@erp/records/model';
-import { focusManager, type QueryKey, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  focusManager,
+  type QueryClient,
+  type QueryKey,
+  skipToken,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { asked, type Refusal } from '../live/attempts.ts';
 import { QUIET, useFeedChange, useNewestPage } from '../live/newest-page.ts';
 
@@ -104,41 +111,71 @@ const NONE: never[] = [];
 export const takesAway = (error: Refusal | null): boolean =>
   error?.code === 'NOT_FOUND' || error?.code === 'FORBIDDEN';
 
+/**
+ * Makes a read; a refusal that takes away what is shown empties the entries `keys` as well, so that
+ * a next read that only fails does not bring it back. Their age stays: they were read.
+ */
+export async function orForget<T>(
+  client: QueryClient,
+  keys: readonly QueryKey[],
+  signal: AbortSignal,
+  read: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!signal.aborted && takesAway(error as Refusal)) {
+      for (const queryKey of keys) {
+        client.getQueryCache().find({ queryKey })?.setState({ data: undefined });
+      }
+    }
+    throw error;
+  }
+}
+
+/** For an entry that is only filled from outside: nothing here fetches it. */
+const FILLED = { queryFn: skipToken, enabled: false, ...QUIET } as const;
+
 /** The rows of one list: the newest page polled, the others read once. */
 export function usePages<T extends Item>(input: PagesInput<T>): PagesState<T> {
   const { tenantId, key, typeIds, underWay, onNewest } = input;
   const client = useQueryClient();
+  const newestKey = [...key, 'newest'];
   const pagesKey = [...key, 'pages'];
+  const olderKey = [...key, 'older'];
   const loaded = (): Pages<T> | undefined => client.getQueryData<Pages<T>>(pagesKey);
   const put = (pages: Pages<T>): void => void client.setQueryData<Pages<T>>(pagesKey, pages);
   const read = (cursor?: string): Promise<Page<T>> => asked(() => input.read(cursor));
+  const checked = <R>(signal: AbortSignal, run: () => Promise<R>): Promise<R> =>
+    orForget(client, [newestKey, pagesKey], signal, run);
 
   const newest = useNewestPage<Page<T>>({
     tenantId,
-    queryKey: [...key, 'newest'],
+    queryKey: newestKey,
     typeIds,
     underWay: (page) =>
       underWay ? page.items.flatMap((i) => (underWay(i) ? [i.row.id] : [])) : NONE,
-    async read(signal) {
-      let page = await read();
-      for (let n = 1; n < EMPTY_PAGES_MAX && !signal.aborted; n += 1) {
-        if (loaded() || page.items.length > 0 || page.nextCursor === null) break;
-        page = await read(page.nextCursor);
-      }
-      // An aborted read may be of the rights before: nothing of it is kept.
-      if (!signal.aborted) {
-        const before = loaded();
-        put(mergeNewest(before, page, input));
-        if (before) onNewest?.(page, before);
-      }
-      return page;
-    },
+    read: (signal) => checked(signal, () => readNewest(signal)),
   });
+  const readNewest = async (signal: AbortSignal): Promise<Page<T>> => {
+    let page = await read();
+    for (let n = 1; n < EMPTY_PAGES_MAX && !signal.aborted; n += 1) {
+      if (loaded() || page.items.length > 0 || page.nextCursor === null) break;
+      page = await read(page.nextCursor);
+    }
+    // An aborted read may be of the rights before: nothing of it is kept.
+    if (!signal.aborted) {
+      const before = loaded();
+      put(mergeNewest(before, page, input));
+      if (before) onNewest?.(page, before);
+    }
+    return page;
+  };
   // Read here, so that the component is drawn again when new rights drop the page: its rows leave
   // the cache with it, and an entry nobody fetches tells nobody.
   const { data: top, error: topError } = newest;
-  const pages = useQuery<Pages<T>>({ queryKey: pagesKey, enabled: false, ...QUIET }).data;
-  const older = useQuery({ queryKey: [...key, 'older'], enabled: false, ...QUIET });
+  const pages = useQuery<Pages<T>>({ queryKey: pagesKey, ...FILLED }).data;
+  const older = useQuery<null>({ queryKey: olderKey, ...FILLED });
 
   /** Reads every page again from the top, down to `rows` rows; until then all stays as it is. */
   const readAgain = async (signal: AbortSignal, rows: number): Promise<void> => {
@@ -171,9 +208,9 @@ export function usePages<T extends Item>(input: PagesInput<T>): PagesState<T> {
   const load = (run: (signal: AbortSignal) => Promise<void>): void => {
     client
       .fetchQuery({
-        queryKey: [...key, 'older'],
+        queryKey: olderKey,
         queryFn: async ({ signal }) => {
-          await run(signal);
+          await checked(signal, () => run(signal));
           return null;
         },
       })
@@ -186,20 +223,23 @@ export function usePages<T extends Item>(input: PagesInput<T>): PagesState<T> {
     (answer) => answer.all || answer.reset,
     () => {
       const rows = loaded()?.items.length ?? 0;
-      if (rows > (top?.items.length ?? 0)) load((signal) => readAgain(signal, rows));
+      if (rows <= (top?.items.length ?? 0)) return;
+      // An older page on its way belongs to the rows of before: it is asked for with the others.
+      const more = client.isFetching({ queryKey: olderKey });
+      void client
+        .cancelQueries({ queryKey: olderKey })
+        .then(() => load((signal) => readAgain(signal, rows + more)));
     },
   );
 
   const error = (topError ?? older.error) as Refusal | null;
-  const gone = takesAway(topError as Refusal | null);
-  const shown = gone ? undefined : pages;
-  const hasMore = shown !== undefined && shown.cursor !== null;
+  const hasMore = pages !== undefined && pages.cursor !== null;
   const loadingMore = older.isFetching;
   return {
-    status: shown ? 'success' : topError ? 'error' : 'pending',
-    items: shown?.items ?? NONE,
+    status: pages ? 'success' : error ? 'error' : 'pending',
+    items: pages?.items ?? NONE,
     error,
-    count: shown?.count ?? 0,
+    count: pages?.count ?? 0,
     hasMore,
     loadingMore,
     loadMore: () => {

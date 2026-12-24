@@ -9,7 +9,7 @@ import { mergeNewest, type Order, type Page, type Pages } from '../../src/data/i
 import { clearRuntimeCache } from '../../src/index.ts';
 import { flush, tick } from '../data/helpers.tsx';
 import { type MountedInbox, mountInbox, setVisible } from './mount-inbox.tsx';
-import { ALL_FEATURES, createStandIn, MEMBER, type StandIn } from './stand-in.ts';
+import { ALL_FEATURES, COLLEAGUE, createStandIn, MEMBER, type StandIn } from './stand-in.ts';
 
 let mounted: { unmount(): Promise<void> } | undefined;
 beforeEach(() => {
@@ -179,6 +179,50 @@ describe('the messages of a lead', () => {
     expect(other.s.count()).toBe(1);
   });
 
+  it('the feed’s `all` during the load of an older page reads all of them again after it', async () => {
+    const { s, lead } = withMessages(170, [...ALL_FEATURES, 'changes.feed']);
+    const { m, shown } = await open(s, lead);
+    await run(() => m.now().loadOlder());
+    const release = s.holdNext('inbox.leads.timeline');
+    await run(() => m.now().loadOlder());
+    // `m75` of the second page goes while the third is on its way.
+    s.colleagueDiscards(m.now().messages[5]?.row.id as string);
+    await run(() => s.feed(m.client, { all: true }));
+    await run(release);
+    expect(shown()).not.toContain('m75');
+    // The press is not lost either.
+    expect(m.now().loadingOlder).toBe(false);
+    expect(shown().length).toBeGreaterThan(100);
+    expect(shown()).toEqual(
+      bodies(0, 170)
+        .filter((b) => b !== 'm75')
+        .slice(-shown().length),
+    );
+  });
+
+  it('are gone at once when an older page is refused as not the member’s any more', async () => {
+    const { s, lead } = withMessages(120);
+    const { m, shown } = await open(s, lead);
+    s.hideLead(lead);
+    await run(() => m.now().loadOlder());
+    expect(m.now()).toMatchObject({
+      status: 'error',
+      hasOlder: false,
+      error: { code: 'NOT_FOUND' },
+    });
+    expect(shown()).toEqual([]);
+  });
+
+  it('cause no complaint of React or React Query', async () => {
+    const complaints = vi.spyOn(console, 'error');
+    const { s, lead } = withMessages(120);
+    const { m } = await open(s, lead);
+    await run(() => m.now().loadOlder());
+    await poll();
+    expect(complaints).not.toHaveBeenCalled();
+    complaints.mockRestore();
+  });
+
   it('an older page that fails says so and keeps what is shown; another press reads it', async () => {
     const { s, lead } = withMessages(120);
     const { m, shown } = await open(s, lead);
@@ -341,27 +385,67 @@ describe('the list of leads', () => {
     }
   });
 
-  /**
-   * Unread leads the member may not read: a page of the unread list that holds only those is empty,
-   * with a cursor. `n` of them stand above the readable ones.
-   */
-  function withUnreadable(n: number, readable: number) {
+  it('the unread list keeps every one of the leads written to at the same time', async () => {
+    // Its order among equal times is not that of the other lists.
     const s = createStandIn();
-    const add = (name: string, k: number, hidden: boolean) => {
-      const lead = s.addLead(name, { hidden });
+    const at = Date.now() - 60_000;
+    const ids = Array.from({ length: 40 }, (_, k) => {
+      const lead = s.addLead(`l${k}`);
+      s.addMessage(s.addConversation(lead, 'email'), { at });
+      return lead;
+    });
+    const { m, shown } = await open(s);
+    expect(shown()).toEqual(ids.slice(0, 25));
+    await run(() => m.now().loadMore());
+    await poll();
+    expect(shown()).toEqual(ids);
+    await run(() => m.now().setFilter({ unreadOnly: true }));
+    const down = [...ids].reverse();
+    expect(shown()).toEqual(down.slice(0, 25));
+    await run(() => m.now().loadMore());
+    await poll();
+    expect(shown()).toEqual(down);
+  });
+
+  it('unread leads the member may not read leave no gap and no cursor', async () => {
+    const s = createStandIn();
+    const add = (k: number, hidden: boolean) => {
+      const lead = s.addLead(`l${k}`, { hidden });
       s.addMessage(s.addConversation(lead, 'email'), { at: Date.now() - (k + 1) * 60_000 });
       return lead;
     };
-    for (let k = 0; k < n; k += 1) add(`hidden${k}`, k, true);
-    const ids = Array.from({ length: readable }, (_, k) => add(`l${k}`, n + k, false));
+    const ids = Array.from({ length: 60 }, (_, k) => ({ id: add(k, k % 2 === 0), k }));
+    const readable = ids.filter(({ k }) => k % 2 === 1).map(({ id }) => id);
+    const { m, shown } = await open(s);
+    await run(() => m.now().setFilter({ unreadOnly: true }));
+    expect(shown()).toEqual(readable.slice(0, 25));
+    await run(() => m.now().loadMore());
+    expect(shown()).toEqual(readable);
+    expect(m.now().hasMore).toBe(false);
+  });
+
+  const MINE: InboxLeadFilter = { assignee: MEMBER, unreadOnly: true };
+  /**
+   * Unread leads of others above those of the member: the server looks through so many unread
+   * leads for a page (25 here) and answers it empty, with a cursor, when none met the filter.
+   */
+  function withOthers(n: number, mine: number) {
+    const s = createStandIn({ unreadScan: 25 });
+    const add = (name: string, k: number, assignee: string) => {
+      const lead = s.addLead(name, { assignee });
+      s.addMessage(s.addConversation(lead, 'email'), { at: Date.now() - (k + 1) * 60_000 });
+      return lead;
+    };
+    for (let k = 0; k < n; k += 1) add(`other${k}`, k, COLLEAGUE);
+    const ids = Array.from({ length: mine }, (_, k) => add(`l${k}`, n + k, MEMBER));
     return { s, ids };
   }
 
   it('an empty page with a cursor goes on by itself until there is a row', async () => {
-    const { s, ids } = withUnreadable(60, 10);
+    const { s, ids } = withOthers(60, 10);
     const { m, shown } = await open(s);
     s.forget();
-    await run(() => m.now().setFilter({ unreadOnly: true }));
+    await run(() => m.now().setFilter(MINE));
     // Two empty pages, and a short one with 10 rows.
     expect(s.count()).toBe(3);
     expect(m.now()).toMatchObject({ status: 'success', hasMore: false });
@@ -374,10 +458,10 @@ describe('the list of leads', () => {
   });
 
   it('it stops after three empty pages; a press reads on', async () => {
-    const { s, ids } = withUnreadable(160, 3);
+    const { s, ids } = withOthers(160, 3);
     const { m, shown } = await open(s);
     s.forget();
-    await run(() => m.now().setFilter({ unreadOnly: true }));
+    await run(() => m.now().setFilter(MINE));
     expect(s.count()).toBe(3);
     expect(m.now()).toMatchObject({ status: 'success', items: [], hasMore: true });
     s.forget();
@@ -390,11 +474,11 @@ describe('the list of leads', () => {
   });
 
   it('is pending, not empty, while it looks for a row', async () => {
-    const { s } = withUnreadable(60, 10);
+    const { s } = withOthers(60, 10);
     const { m } = await open(s);
     s.holdNext('inbox.leads.list')();
     const release = s.holdNext('inbox.leads.list');
-    await run(() => m.now().setFilter({ unreadOnly: true }));
+    await run(() => m.now().setFilter(MINE));
     expect(m.now()).toMatchObject({ status: 'pending', items: [] });
     await run(release);
     expect(m.now()).toMatchObject({ status: 'success' });

@@ -29,7 +29,7 @@ import {
 import { asked, type Refusal, toRefusal } from '../live/attempts.ts';
 import { memoryOf, useMemory } from '../live/memory.ts';
 import { feedNames, QUIET, useFeedChange } from '../live/newest-page.ts';
-import { type Page, type Pages, takesAway, usePages } from './pages.ts';
+import { orForget, type Page, type Pages, usePages } from './pages.ts';
 
 /** Every member that does something; `createInboxAccess` offers those the tenant has. */
 type InboxMembers = Required<Omit<InboxAccess, 'ai' | 'files' | 'mayCustomize'>>;
@@ -94,13 +94,14 @@ export function createInboxMembers(input: InboxAccessInput & { inbox: InboxApi }
   ) {
     const query = useQuery<T>({
       queryKey,
-      queryFn: () => asked(read as () => Promise<T>),
+      queryFn: ({ signal }) =>
+        orForget(client, [queryKey], signal, () => asked(read as () => Promise<T>)),
       enabled: read !== null,
       ...QUIET,
     });
     const { status, refetch } = query;
     const error = query.error as Refusal | null;
-    const data = read === null || takesAway(error) ? undefined : query.data;
+    const data = read === null ? undefined : query.data;
     useFeedChange(
       tenantId,
       (answer) => read !== null && names(answer, data),

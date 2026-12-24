@@ -2,6 +2,7 @@
 // members there are, the code comes in a chunk of its own. A hook of the layer suspends until the
 // chunk is there (`BlockBoundary` shows the block as loading), so a component always runs all of
 // its hooks or none; a call waits for it.
+import { BlockChunkError } from '@erp/blocks';
 import { use } from 'react';
 
 /** How long a failed load is kept: React draws a failed component again at once. */
@@ -23,13 +24,16 @@ export function later<M>(load: () => Promise<M>) {
     loading ??= load().then(
       (module) => {
         loaded = module;
+        // As `use()` marks a promise that has ended: read from now on, it suspends nobody.
+        Object.assign(loading as Promise<M>, { status: 'fulfilled', value: module });
         return module;
       },
       (error: unknown) => {
         setTimeout(() => {
           loading = undefined;
         }, FAILED_MS);
-        throw error;
+        // The placeholder of a block then says that a part could not be loaded.
+        throw new BlockChunkError('data layer', error);
       },
     );
     return loading;
@@ -41,10 +45,20 @@ export function later<M>(load: () => Promise<M>) {
       return made;
     };
     return {
+      // Always through `use()`, also once loaded: a component that suspended with it and ends
+      // without it is an error to React.
       hook: <K extends keyof T>(name: K): T[K] =>
-        ((...args) => from(loaded ?? use(start()))[name](...args)) as T[K],
+        ((...args) => from(use(start()))[name](...args)) as T[K],
       call: <K extends keyof T>(name: K): T[K] =>
-        (async (...args) => from(loaded ?? (await start()))[name](...args)) as T[K],
+        (async (...args) => {
+          // Once loaded without a wait: what a call does first stands before the press has ended.
+          const module =
+            loaded ??
+            (await start().catch((error: BlockChunkError) => {
+              throw error.cause;
+            }));
+          return from(module)[name](...args);
+        }) as T[K],
     };
   };
 }
