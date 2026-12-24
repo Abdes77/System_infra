@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T20:58:07Z",
   "runner": "01Mqro97SAawujznrhY568RP",
   "lean": true,
-  "current": {
-    "id": "TUI08S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2f7f729c433a5ebca4157e493130e59125e36ade",
-    "issued": false,
-    "issued_at": "2026-12-24T03:46:59Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI08S01": {
       "status": "done",
@@ -43,11 +34,15 @@
       "review": "applied"
     },
     "TUI08S04": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S04-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S04-browser.json pnpm test:e2e e2e/admin/plans-billing.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S04-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 12)');if(!n||s>12)process.exit(1)\""
-      ]
+      ],
+      "done_at": "2026-12-24T04:45:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI08S05": {
       "status": "todo",
@@ -152,5 +147,6 @@
     "TUI08S18"
   ],
   "watchdog": "trig_016bCzExRg5NnwdC7NeyZj1W",
-  "runner_started_at": "2026-12-23T20:58:24Z"
+  "runner_started_at": "2026-12-23T20:58:24Z",
+  "reason": "plan: add S12c, S12d and S13a"
 }
