@@ -273,6 +273,9 @@ describe('the report of one upgrade in waves', () => {
       'CONFIG_FORMAT',
       'TENANT_NOT_FOUND',
       'ERROR',
+      // What the planning writes at a customer whose draft no longer fits, or that it could not read.
+      'stale_base',
+      'error',
     ];
     await visit({
       'rollouts.targets': listOf([
@@ -296,7 +299,8 @@ describe('the report of one upgrade in waves', () => {
     });
     expect(row('t-0')).toContain('Already has this version or a newer one');
     expect(row('t-1')).toContain('The workspace is not active');
-    expect(row('t-20')).toContain('brand_new_code');
+    // As it is: `toContain` would also pass for the key of the catalog that has no words.
+    expect(row('t-20').endsWith(`${tx('wave.targets.why')}brand_new_code`)).toBe(true);
     const items = [...document.querySelectorAll('[data-target="t-21"] li')].map(
       (li) => li.textContent,
     );
@@ -381,6 +385,45 @@ describe('the report of one upgrade in waves', () => {
     expect(document.querySelectorAll('[data-target]')).toHaveLength(3);
     expect(staff.inputs('rollouts.targets').at(-1)).toMatchObject({ cursor: 'c2' });
     expect(buttonsIn(document.body, tx('waves.more'))).toHaveLength(0);
+  });
+
+  it('says that more customers could not be loaded, keeps those shown and asks again', async () => {
+    const { staff } = await visit({
+      'rollouts.targets': ({ cursor }: { cursor?: string }) =>
+        cursor ? refusal('INTERNAL') : listOf([targetOf(1)], 'c2'),
+    });
+    await shown('t-1');
+    await click(button(document.body, tx('waves.more')));
+    await until(() => expect(text()).toContain(tx('wave.targets.moreFailed')));
+    expect(row('t-1')).not.toBe('');
+    // The list itself was read: only the button says that something is missing.
+    expect(document.querySelector('[data-slot="stale"]')).toBeNull();
+    staff.answers['rollouts.targets'] = listOf([targetOf(2)]);
+    await click(button(document.body, tx('waves.more')));
+    await shown('t-2');
+    expect(row('t-1')).not.toBe('');
+    expect(text()).not.toContain(tx('wave.targets.moreFailed'));
+  });
+
+  it('asks for no state or wave the server refuses, and keeps a wave that the upgrade lacks', async () => {
+    const { staff } = await visit({}, OWNER, '/upgrades/waves/r1?state=lost&wave=-1');
+    await shown('t-1');
+    expect(staff.inputs('rollouts.targets')).toEqual([{ rolloutId: 'r1', limit: 50 }]);
+    await page?.unmount();
+    await visit({ 'rollouts.targets': listOf([]) }, OWNER, '/upgrades/waves/r1?wave=7');
+    await until(() => expect(text()).toContain(tx('wave.targets.noneFiltered')));
+    const byWave = select('wave.targets.byWave');
+    expect(byWave.value).toBe('7');
+    expect([...byWave.options].map((option) => option.value)).toEqual(['', '0', '1', '7']);
+  });
+
+  it('says while planning that nobody has been looked at yet', async () => {
+    await visit({
+      'rollouts.get': detailOf({ state: 'planning', counts: NO_COUNTS, waves: [] }),
+      'rollouts.targets': listOf([]),
+    });
+    await until(() => expect(text()).toContain(tx('wave.targets.nonePlanning')));
+    expect(one('[data-slot="planning"]')).toBe(tx('wave.planning', { count: 0 }));
   });
 
   it('says that a later read failed while the old answer stays', async () => {

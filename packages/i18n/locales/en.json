@@ -2798,7 +2798,9 @@
         "CONFLICT": "The configuration was changed at the same time",
         "CONFIG_FORMAT": "The configuration could not be read",
         "TENANT_NOT_FOUND": "The workspace no longer exists",
-        "ERROR": "Something went wrong"
+        "ERROR": "Something went wrong",
+        "stale_base": "The configuration was changed at the same time",
+        "error": "Something went wrong"
       },
       "issue": {
         "invalid_shape": "This part has the wrong form.",
