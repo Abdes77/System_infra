@@ -246,3 +246,7 @@ Where the code shows the list was not right:
 ## Chain C, 24 December 2026: after TADSS22a
 
 - Contract section 10: what TADH reported (ready, not in `main` yet). Notes: 00 (three small repairs, cost of statements), 01 (the merge of `main`), 20a, 22b. No check, need or review changed.
+
+## Chain C, 24 December 2026: after TADSS25b
+
+- Notes in 25c, 26a, 26b (unknown is null, days not kept, currencies). No check, need or review changed.

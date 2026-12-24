@@ -36,6 +36,10 @@ Staff can list, save, preview, launch and end a tenant's plans, and list, decide
   and nowhere else. Lead values never appear.
 - Plans in an audit row are summarised (id, version, hash), not stored. Reads go into `READ_ONLY_PROCEDURES`.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- The answers of the staff procedures in packages/api-contract-admin/src/advertising/schemas.ts were made from the design, not from a table (TADSS25b): correct them where this step needs it.
+
 ## Done when
 
 - the matrix rows first; each procedure without its permission

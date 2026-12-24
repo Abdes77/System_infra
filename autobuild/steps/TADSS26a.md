@@ -52,6 +52,10 @@ start it, each with its own permission and two audit rows, and never wait for a 
 - `tenant.setMode`, for the tenant or one account, writes `advertising.settings.changed { accountId | null, mode }` in the same
   commit, ids and the new mode only: TADA waits for it. The mode it already has: no event.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- `limits.setCeiling` has no currency in the table, but `setCeiling` needs one (TADSS25b): the input names it, or it is the account's currency; settle it with a test. The answers of the staff procedures and the inputs of `plans.*`, `changes.decide` and `.undo` in packages/api-contract-admin/src/advertising/schemas.ts were made from the design, not from a table: correct them where this step needs it.
+
 ## Done when
 
 - a change of mode of the tenant and of an account: one event each in the same commit; the same mode again: none

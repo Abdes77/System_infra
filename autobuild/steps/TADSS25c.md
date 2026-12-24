@@ -56,6 +56,11 @@ right it needs, and nothing by an API key.
   `LOCK_EXEMPT_FEATURES` would keep `advertising.core` in every read-only workspace. For a tenant without advertising both answer
   zero campaigns and write nothing. `refundNow` works as before. All other procedures name `advertising.core`.
 
+**From the finished steps (23 December 2026, chain C):**
+
+- From TADSS25b and its review: `adsReport` and `figuresOf` refuse days older than 25 months with `DAYS_NOT_KEPT`: the handler makes it an input error. A fee that is not known is answered as null (`feeMinor`, `feePercent`, `termsVersion`), never 0. `ceilingMinor` has no currency while no budget is set: name the currency it is in, or answer null. The converted total is a function of its own, `convertedTotal(db, dayRows)`; `key` and `currency` together name a row.
+- A provider of customers that is not believed because it named a foreign id shows `customers` 0 today, and unknown is not 0: give the answer of `results` a way to say it (a nullable value or a member beside it), with a test.
+
 ## Done when
 
 - `stop` and `disconnect` at each stage, with `readonly_features`, and in a plan without the keys; a tenant that never advertised:
