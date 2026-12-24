@@ -2480,7 +2480,7 @@ export const scriptInvocations = tenantSchema.table(
 );
 
 /**
- * The intake core (docs/design/part-40-core.md section 3, migrations 4000 to 4003): projects,
+ * The intake core (docs/design/part-40-core.md section 3, migrations 4000 to 4006): projects,
  * runs, what a source holds, the staged rows, and what became of them. No foreign keys: the
  * server keeps the rows together under the project's lock.
  */
@@ -2506,6 +2506,8 @@ export const intakeProjects = tenantSchema.table(
     touchedAt: at('touched_at').notNull().defaultNow(),
     /** The columns of the plan a person should look at: `{ table, column, code }` each. */
     planChecks: jsonb('plan_checks').notNull().default(sql`'[]'`),
+    /** What a person settled of the plan: `{ table, column, by, at }` each, `column` null: the table. */
+    planSettled: jsonb('plan_settled').notNull().default(sql`'[]'`),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),

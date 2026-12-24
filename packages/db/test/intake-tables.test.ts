@@ -1,5 +1,5 @@
 // The nine tables of the intake core (TIMPS1S02, docs/design/part-40-core.md section 3 with
-// autobuild/CORRECTIONS.md, migrations 4000 to 4005). From the catalog: every column with type,
+// autobuild/CORRECTIONS.md, migrations 4000 to 4006). From the catalog: every column with type,
 // null and default, the key, each index and each check, exactly as the design names them. As
 // erp_client: every allowed value of each check and one refused, the bounds, the unique indexes,
 // and one tenant's rows unreachable from another. Every transaction is rolled back.
@@ -51,6 +51,7 @@ const TABLES: Record<string, Expected> = {
       `created_at ${NOW}`,
       `touched_at ${NOW}`,
       `plan_checks ${LIST}`,
+      `plan_settled ${LIST}`,
     ],
     key: 'tenant_id, id',
     indexes: { intake_projects_owner_idx: '(tenant_id, owner_user_id, touched_at)' },
@@ -62,6 +63,7 @@ const TABLES: Record<string, Expected> = {
       'plan',
       'plan_checks',
       'plan_open',
+      'plan_settled',
       'plan_to_ask',
       'source_config',
     ],

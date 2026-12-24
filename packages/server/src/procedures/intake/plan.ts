@@ -8,10 +8,11 @@ import type { MapSamples } from '../../intake/ai-map-request.ts';
 import {
   checkPlan,
   checksOf,
+  keepSettled,
   needsOf,
-  openAfterTurn,
   samplesOf,
   TURN_BYTES_MAX,
+  type TurnDropped,
   targetsOfTables,
   turnInput,
   turnRowsOf,
@@ -58,9 +59,14 @@ async function planOut(t: TenantContext, projectId: string) {
 
 // ---------- one turn of the model ----------
 
-type Turn = Pick<ProposeResult, 'source' | 'stillToAsk' | 'taken' | 'dropped'>;
-type Dropped = Turn['dropped'];
-const NOTHING: Turn = { source: 'rules', stillToAsk: [], taken: [], dropped: [] };
+type Dropped = ProposeResult['dropped'];
+type Turn = Pick<ProposeResult, 'source' | 'stillToAsk' | 'taken'> & { dropped: TurnDropped[] };
+const NOTHING: Omit<Turn, 'dropped'> & { dropped: Dropped } = {
+  source: 'rules',
+  stillToAsk: [],
+  taken: [],
+  dropped: [],
+};
 
 /** Each table once as a whole, with why nothing came of it. */
 const allDropped = (tables: Iterable<string>, code: 'not_asked' | 'not_finished'): Dropped =>
@@ -113,7 +119,7 @@ async function ask(
   }
 }
 
-/** Saves what a turn brought, and answers what of it stands. */
+/** Saves what a turn brought, but nothing a person settled, and answers what of it stands. */
 async function keep(
   t: TenantContext,
   state: PlanState & { plan: IntakePlan },
@@ -141,15 +147,28 @@ async function keep(
     );
     return { source: 'rules', stillToAsk, taken: [], dropped: [...dropped, ...lost] };
   }
+  const kept = keepSettled({
+    before: state.plan,
+    after: judged.plan,
+    settled: now.settled,
+    open: state.open,
+    result,
+    tables: now.ready,
+    targets: targetsFor(t),
+  });
+  if (kept.taken.length === 0) {
+    await onlyAsked();
+    return { source: 'rules', stillToAsk, taken: [], dropped: kept.dropped };
+  }
   await savePlan(t.db, t.actor, {
     projectId,
     expectedVersion,
-    plan: judged.plan,
-    open: openAfterTurn(state.open, result),
+    plan: kept.plan,
+    open: kept.open,
     toAsk,
-    turn: { asked: state.toAsk, checks: checksOf(taken) },
+    turn: { asked: state.toAsk, checks: checksOf(kept.taken) },
   });
-  return { source, stillToAsk, taken, dropped };
+  return { source, stillToAsk, taken: kept.taken, dropped: kept.dropped };
 }
 
 /**

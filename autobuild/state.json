@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T02:40:31Z",
   "runner": "01Mqro97y8AxoRG6GdPWfC89",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPS1S08b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "56507df21caa998f3d94732698b921701004d8dc",
+    "issued": false,
+    "issued_at": "2026-12-24T20:49:24Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPS1S01": {
       "status": "done",
@@ -153,6 +162,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TIMPS1S08b": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -177,5 +190,5 @@
   ],
   "watchdog": "trig_01FDd6vctnDorgHJKymVwEb6",
   "runner_started_at": "2026-12-22T02:40:34Z",
-  "reason": "Between S08 and S10c: hand-over, merge of main"
+  "reason": "A point for the reviewer of S08b"
 }

@@ -24,3 +24,5 @@ before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows
 - S08's review repaired one fault: the 8 MB limit of a turn was an estimate, 38.5 MB were read in a skewed case. Left: a later turn may turn round a day/month order a person agreed to; it is then in `taken` and a screen should show it.
 - S08's attempts 1 and 2 failed on our own wrong `fences` check, not on the code.
 - Verify on merge 72e8e203a (main 41cc376f6): exit 0 in 3,085.3 s, 94,050 passed, 63 skipped.
+- Order 448 (two faults of the shared record store: a list paged by createdAt/updatedAt loses or repeats rows of one instant; a filtered list is slow on a table without statistics): no source file of this track pages through records by a time.
+- Next merge of main (60cd040ec or later, PR 184): every new table of ours that names a tenant needs its line in the stricter K1 (`readFingerprint`, or a reason in `NOT_COMPARED`); say it for `plan_settled` in its table's line.

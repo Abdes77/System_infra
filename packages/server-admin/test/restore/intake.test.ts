@@ -152,6 +152,8 @@ async function before(tenant: RestoreTestTenant, i: Ids): Promise<void> {
     id: i.collecting,
     preview_run_id: i.preview,
     plan_to_ask: ['contacts'],
+    // What a person settled goes back with its plan: the hook leaves it as it was.
+    plan_settled: [{ table: 'contacts', column: 'Id', by: tenant.ownerId, at: started }],
   });
   await add(tenant, 'intake_projects', { id: i.loading, preview_run_id: newId() });
   await add(tenant, 'intake_projects', { id: i.queued, plan_to_ask: ['deals'] });

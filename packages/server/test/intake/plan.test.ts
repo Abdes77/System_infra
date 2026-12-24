@@ -643,7 +643,8 @@ describe('intake.plan.save and intake.plan.get', () => {
           log: 'audit',
           name: 'intake.plan.save',
           object: `intake_project ${projectId}`,
-          detail: { projectId, planVersion: 1 },
+          // Of the tables `deals` and `pets` everything is new: two types and the use of four columns.
+          detail: { projectId, planVersion: 1, settled: 6 },
         },
         { log: 'event', name: 'intake.project.changed', object: null, detail: { projectId } },
       ]),

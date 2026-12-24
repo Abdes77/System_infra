@@ -77,6 +77,27 @@ async function plantObject(tenantId: string, bytes: Buffer): Promise<string> {
   return id;
 }
 
+/** What an import holds of its plan beside it: both lists name tables and columns of the source. */
+const PLAN_LISTS = {
+  plan_checks: [{ table: 'people', column: 'Weight', code: 'signs' }],
+  plan_settled: [{ table: 'people', column: null, by: newId(), at: '2026-12-22T08:00:00.000Z' }],
+};
+const plantProject = (tenantId: string, lists: { [K in keyof typeof PLAN_LISTS]: object[] }) =>
+  inTenant(tenantId, (q) =>
+    q(
+      `insert into tenant.intake_projects
+         (tenant_id, id, name, owner_user_id, source_kind, plan_checks, plan_settled)
+       values ($1, $2, 'Old system', $3, 'files', $4::jsonb, $5::jsonb)`,
+      [
+        tenantId,
+        newId(),
+        newId(),
+        JSON.stringify(lists.plan_checks),
+        JSON.stringify(lists.plan_settled),
+      ],
+    ),
+  );
+
 const runner = (options: Parameters<typeof createExportRunner>[0] = {}) =>
   createExportRunner({ pageRows: PAGE_ROWS, entryRows: ENTRY_ROWS, ...options });
 
@@ -89,6 +110,8 @@ beforeAll(async () => {
   );
   [a, b] = await Promise.all([newTenant('exa', 'active'), newTenant('exb', 'active')]);
   fileIds.push(...(await plantFiles(a.tenantId, 7, 'bytes of A')));
+  await plantProject(a.tenantId, PLAN_LISTS);
+  await plantProject(b.tenantId, { plan_checks: [], plan_settled: [{ table: markerOfB }] });
   objectId = await plantObject(a.tenantId, Buffer.from('object of A'));
   await plantFiles(b.tenantId, 2, markerOfB);
   await plantObject(b.tenantId, Buffer.from(markerOfB));
@@ -136,6 +159,12 @@ describe('the export operation (T11FS07)', () => {
       .filter((n) => n.startsWith('tenant/files/'))
       .flatMap((n) => lines(archive.entries.get(n)));
     expect(fileLines.every((f) => !('bytes' in f))).toBe(true);
+    // An import with its plan: the export knows no column of it by name and leaves none out.
+    const [project, ...others] = archive.names
+      .filter((n) => n.startsWith('tenant/intake_projects/'))
+      .flatMap((n) => lines(archive.entries.get(n)));
+    expect(others).toEqual([]);
+    expect(project).toMatchObject(PLAN_LISTS);
     expect(archive.manifest.counts).toMatchObject({
       'platform.tenants': 1,
       'auth.organization': 1,

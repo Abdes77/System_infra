@@ -107,7 +107,10 @@ export const intakePlanTurnOutputSchema = intakePlanOutputSchema.extend({
   stillToAsk: z.array(z.unknown()),
   /** `rules+ai`: the model settled something of the plan, as far as this call knows. */
   source: z.enum(['rules', 'rules+ai']),
-  /** What the model settled in this call; `column` null: the type of the table. */
+  /**
+   * What the model settled in this call; `column` null: the type of the table. Never something a person
+   * settled.
+   */
   taken: z.array(
     z.object({
       table: z.string(),
@@ -118,7 +121,11 @@ export const intakePlanTurnOutputSchema = intakePlanOutputSchema.extend({
   /**
    * What came to nothing in this call, with a code: `not_finished` for a table whose turn failed, which
    * counts as asked; `not_asked` for one that nobody could be asked about; every other code is the
-   * reason why one item of the answer was not taken. It stays open for a person.
+   * reason why one item of the answer was not taken. It stays open for a person. Two of them say that
+   * the answer gave way to what a person settled (see `save`), which opens no question again:
+   * - `settled_by_person`: the column is as the person left it, or it could not stand beside one that
+   *   is; `column` null: the whole table is as it was;
+   * - `table_kept`: the model had settled this column too, and it went back with its table.
    */
   dropped: z.array(
     z.object({ table: z.string().nullable(), column: z.string().nullable(), code: z.string() }),
@@ -144,7 +151,9 @@ export const plan = {
    * left open, for a few tables, and the plan is answered. The caller repeats with the `planVersion` of
    * the answer until `stillToAsk` is empty; a person who stops half-way keeps a complete plan. What of
    * the file may leave is the setting `ai.sends` of the workspace; `useAi: false` only makes it less:
-   * nothing. When the model fails the plan stays, and that is no refusal. `CONFLICT` as above, but
+   * nothing. When the model fails the plan stays, and that is no refusal. What a person settled with
+   * `save` stays as they left it, whatever the model says: `dropped` tells it once a turn. A new run of
+   * the rules, once it is `done`, starts anew and nothing is settled any more. `CONFLICT` as above, but
    * `run_active` for every active run, `version` also when a plan was saved or a file read while the
    * model was asked, and `no_plan` before the rules proposed one for the tables as they are now.
    */
@@ -172,6 +181,10 @@ export const plan = {
    *
    * `checked` names the columns the person looked at: each leaves `checks`, and the guessed order of its
    * day and month (`date_order` in `open`) is agreed to. A name that stands nowhere is passed over.
+   *
+   * What the save changes of a column or table, and every column in `checked`, is settled by the person:
+   * no later turn of the model changes it. Also what is not in the plan any more: a column left out, a
+   * table taken out. A plan saved as it was settles nothing. A person may change it again at any time.
    */
   save: procedure({ ...member, effect: 'change' })
     .input(

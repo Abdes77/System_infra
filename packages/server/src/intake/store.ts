@@ -37,6 +37,7 @@ import type {
   IntakePlan,
   OpenItem,
   PlanField,
+  PlanObject,
   SourceTable,
 } from '@erp/intake';
 import { jobEvent } from '@erp/jobs';
@@ -1177,7 +1178,7 @@ class ProposalActive extends Error {
  * and answers its id. While one is active every call answers that one and writes nothing.
  * `nothing_staged` when the project has no table that can be imported. The plan and what is open
  * stay as they are until the run ends; only what was still to ask and to check about the old plan
- * goes now.
+ * goes now. What a person settled stays with the plan, until the run puts another one in its place.
  */
 export async function startPropose(
   db: TenantDb,
@@ -1474,6 +1475,11 @@ export async function listProjects(
  */
 export type PlanCheck = { table: string; column: string; code: 'signs' | 'unread' };
 
+/** A table of the plan (`column` null) or one of its columns. */
+export type PlanPart = { table: string; column: string | null };
+/** A part of the plan a person settled: the id of the user, and when, in UTC. It holds no cell. */
+export type PlanSettled = PlanPart & { by: string; at: string };
+
 /** The plan of a project with what it is held against. */
 export interface PlanState {
   project: IntakeProject;
@@ -1485,6 +1491,8 @@ export interface PlanState {
   toAsk: Json[];
   /** The columns whose field the model made and no cell proves, until a person has looked. */
   checks: PlanCheck[];
+  /** What a person settled: no turn of the model changes it. */
+  settled: PlanSettled[];
   hasActiveRun: boolean;
   /** The tables that can be imported, in the order they were found. */
   ready: { key: string; columns: string[] }[];
@@ -1495,8 +1503,10 @@ type PlanRow = {
   open: OpenItem[];
   to_ask: Json[];
   checks: PlanCheck[];
+  settled: PlanSettled[];
 };
-const PLAN_COLUMNS = 'plan, plan_open as open, plan_to_ask as to_ask, plan_checks as checks';
+const PLAN_COLUMNS = `plan, plan_open as open, plan_to_ask as to_ask, plan_checks as checks,
+  plan_settled as settled`;
 
 /** The formats by which `plan` reads the column as a date. */
 const dateFormats = (plan: IntakePlan | null, table: string, column: string): string[] =>
@@ -1556,11 +1566,11 @@ export interface ColumnAt {
   table: string;
   column: string;
 }
-/** Whether a column is one of `columns`: both may be thousands. */
-function amongOf(columns: readonly ColumnAt[]): (one: ColumnAt) => boolean {
-  const id = ({ table, column }: ColumnAt) => JSON.stringify([table, column]);
-  const ids = new Set(columns.map(id));
-  return (one) => ids.has(id(one));
+const partId = ({ table, column }: PlanPart) => JSON.stringify([table, column]);
+/** Whether a part is one of `parts`: both may be thousands. */
+export function amongOf(parts: readonly PlanPart[]): (one: PlanPart) => boolean {
+  const ids = new Set(parts.map(partId));
+  return (one) => ids.has(partId(one));
 }
 
 /** What `plan` makes of a column: the type of its table and every field that reads it. */
@@ -1594,6 +1604,91 @@ export function stillToCheck(
   });
   return [...stay, ...added.filter((check) => useOf(plan, check) !== null)];
 }
+
+// ---------- what a person settled ----------
+
+/** The type a table becomes; the label of a new one is no matter of its columns. */
+export const typeOf = ({ target }: PlanObject) =>
+  'newType' in target ? { newType: target.newType.key } : target;
+
+/** The column a field takes the currency of each row from. */
+export const currencyColumn = ({ transform }: PlanField): string | undefined =>
+  transform.kind === 'money' && 'column' in transform.currency
+    ? transform.currency.column
+    : undefined;
+
+/**
+ * Says what `plan` makes of a part of it, in a form to be compared; null: nothing. Every member of
+ * `planSchema` is in the answer for one part at least, so no change of a plan goes unseen.
+ *
+ * - Of a column: the type of its table, every field that reads it, whole, whether it is the source's
+ *   own id and whether it gives a currency. With a field that refers to a table goes the type of that
+ *   table and, where it is found by it, its own id: with others the field leads elsewhere.
+ * - Of a table: its type, by what records are matched, and the fields that read no column.
+ *
+ * A column that a field of another table finds records by is a matter of that field alone: what
+ * becomes of the column itself stays the same.
+ */
+function readerOf(plan: IntakePlan | null): (part: PlanPart) => unknown {
+  // As it is stored: a member that is there and undefined is none.
+  const { objects } = JSON.parse(JSON.stringify(plan ?? { objects: [] })) as IntakePlan;
+  const bySource = new Map(objects.map((object) => [object.source, object]));
+  const withLead = (field: PlanField) => {
+    if (field.transform.kind !== 'reference') return { field };
+    const to = bySource.get(field.transform.object);
+    const byId = field.transform.by === 'sourceId';
+    return { field, to: to && { type: typeOf(to), ...(byId && { id: to.sourceId }) } };
+  };
+  return ({ table, column }) => {
+    const object = bySource.get(table);
+    if (object === undefined) return null;
+    const { fields, sourceId, target, match } = object;
+    // Sets: the order of the fields means nothing.
+    if (column === null) {
+      const constants = fields.filter(({ from }) => 'constant' in from);
+      return { target, match, constants: new Set(constants.map(withLead)) };
+    }
+    const own = fields.filter(({ from }) => readsColumn(from, column));
+    const isId = sourceId === column;
+    const isCurrency = fields.some((field) => currencyColumn(field) === column);
+    if (own.length === 0 && !isId && !isCurrency) return null;
+    return { type: typeOf(object), isId, isCurrency, fields: new Set(own.map(withLead)) };
+  };
+}
+
+/** Those of `parts` of which `plan` makes something else than `before` does. */
+export function changedParts<P extends PlanPart>(
+  parts: readonly P[],
+  plan: IntakePlan | null,
+  before: IntakePlan | null,
+): P[] {
+  const now = readerOf(plan);
+  const was = readerOf(before);
+  return parts.filter((part) => !isDeepStrictEqual(now(part), was(part)));
+}
+
+/**
+ * What a person settles with a save of `plan` in the place of `before`: what changed, and the columns
+ * they looked at. Only of `tables`, the ones that can be imported now.
+ */
+function settledNow(
+  plan: IntakePlan,
+  before: IntakePlan | null,
+  checked: readonly ColumnAt[],
+  tables: PlanState['ready'],
+): { now: PlanPart[]; isKnown: (one: PlanPart) => boolean } {
+  const parts = tables.flatMap(({ key: table, columns }): PlanPart[] => [
+    { table, column: null },
+    ...columns.map((column) => ({ table, column })),
+  ]);
+  const isKnown = amongOf(parts);
+  const settled = [...changedParts(parts, plan, before), ...checked.filter(isKnown)];
+  // Once each: a header may be repeated, and a changed column may be in `checked` too.
+  const now = [...new Map(settled.map((part) => [partId(part), part])).values()];
+  return { now, isKnown };
+}
+
+// ---------- the tables ----------
 
 /** A table that can be imported, by its size only. */
 export interface ReadyTable {
@@ -1738,7 +1833,7 @@ const planRowOf = async (tx: TenantReadTx | TenantWriteTx, projectId: string): P
 export async function ownPlan(db: TenantDb, userId: string, projectId: string): Promise<PlanState> {
   return db.read(async (tx) => {
     const project = await projectOfOwner(tx, userId, projectId, '');
-    const { plan, open, to_ask, checks } = await planRowOf(tx, project.id);
+    const { plan, open, to_ask, checks, settled } = await planRowOf(tx, project.id);
     const ready = await readyTables(tx, project.id);
     return {
       project,
@@ -1746,6 +1841,7 @@ export async function ownPlan(db: TenantDb, userId: string, projectId: string): 
       open: stillOpen(open, plan, plan, ready),
       toAsk: to_ask,
       checks,
+      settled,
       hasActiveRun: (await activeRunOf(tx, project.id)) !== null,
       ready,
     };
@@ -1839,6 +1935,11 @@ export async function saveToAsk(
  * month is agreed to. `turn` is of a turn of the model: the list it went by, which must still be the
  * project's, and the columns of its answer to look at.
  *
+ * What a person settled (`plan_settled`): without `turn` and `ends` the save is the person's, and what
+ * it changes and `checked` are settled from now on. A turn may change nothing of it: the caller puts it
+ * back before (`keepSettled` in `plan.ts`), and one that did not is an error of our code. With `ends`
+ * nothing is settled any more, for the person asked for a new start.
+ *
  * `ends` is the run of a job that proposed the plan: the one run that may be active, and `done` in the
  * same commit. When it is not active any more (`run_ended`) or somebody asked it to end
  * (`run_cancelled`), nothing is written.
@@ -1861,7 +1962,7 @@ export async function savePlan(
   const userId = actor.userId ?? (await projectOwner(db, input.projectId));
   const seen = await ownProject(db, userId, input.projectId);
   const commit = ends?.commit ?? (<T>(plain: Change<T>) => commitChange(db, plain));
-  return commit({
+  const { planVersion } = await commit({
     ...change(actor, 'plan.save', 'project', seen.id),
     authorize: async () => {},
     apply: async (tx) => {
@@ -1875,8 +1976,24 @@ export async function savePlan(
       }
       const was = await planRowOf(tx, project.id);
       if (turn) refuseOtherList(was.to_ask, turn.asked);
-      const left =
-        input.open ?? stillOpen(was.open, plan, was.plan, await readyTables(tx, project.id));
+      if (turn && changedParts(was.settled, plan, was.plan).length > 0) {
+        throw new Error('savePlan: a turn of the model changes what a person settled');
+      }
+      const tables = await readyTables(tx, project.id);
+      let settled = ends ? [] : was.settled;
+      let settles: number | undefined;
+      if (!turn && !ends && actor.userId !== null) {
+        const { now, isKnown } = settledNow(plan, was.plan, checked, tables);
+        const isNow = amongOf(now);
+        const by = { by: actor.userId, at: new Date().toISOString() };
+        // An entry of a table that is gone goes too, so the list never outgrows the tables.
+        settled = [
+          ...was.settled.filter((one) => isKnown(one) && !isNow(one)),
+          ...now.map((part) => ({ ...part, ...by })),
+        ];
+        settles = now.length;
+      }
+      const left = input.open ?? stillOpen(was.open, plan, was.plan, tables);
       const isChecked = amongOf(checked);
       const open = left.filter((item) => item.kind !== 'date_order' || !isChecked(item));
       const checks = stillToCheck(was.checks, plan, was.plan, {
@@ -1887,8 +2004,8 @@ export async function savePlan(
       await tx.query(
         `update tenant.intake_projects
             set plan = $3::jsonb, plan_open = $4::jsonb, plan_to_ask = $5::jsonb,
-                plan_checks = $6::jsonb, plan_version = plan_version + 1, preview_run_id = null,
-                touched_at = now()
+                plan_checks = $6::jsonb, plan_settled = $7::jsonb,
+                plan_version = plan_version + 1, preview_run_id = null, touched_at = now()
           where tenant_id = $1::uuid and id = $2::uuid`,
         [
           tx.tenantId,
@@ -1897,14 +2014,17 @@ export async function savePlan(
           JSON.stringify(open),
           JSON.stringify(toAsk),
           JSON.stringify(checks),
+          JSON.stringify(settled),
         ],
       );
-      return project.planVersion + 1;
+      return { planVersion: project.planVersion + 1, settles };
     },
-    // Numbers only: a plan holds texts of the customer's file.
-    audit: (planVersion) => ({
+    // Numbers only: a plan holds texts of the customer's file. `settled`: of a person's save, how many
+    // tables and columns; who and when are the entry's own.
+    audit: ({ planVersion, settles }) => ({
       projectId: seen.id,
       planVersion,
+      ...(settles !== undefined && { settled: settles }),
       ...(ends && { runId: ends.runId }),
     }),
     events: () => [
@@ -1912,4 +2032,5 @@ export async function savePlan(
       ...(ends ? [runChanged(seen.id, ends.runId, 'done')] : []),
     ],
   });
+  return planVersion;
 }

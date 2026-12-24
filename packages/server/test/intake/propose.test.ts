@@ -28,7 +28,6 @@ import {
 } from '../../src/adapters/model.ts';
 import type * as AiMap from '../../src/intake/ai-map.ts';
 import { intakeAiHooks, type ProposeResult, proposeWithModel } from '../../src/intake/ai-map.ts';
-import type { MapAnswer } from '../../src/intake/ai-map-answer.ts';
 import {
   checkPlan,
   openAfterTurn,
@@ -47,8 +46,11 @@ import { contextOf } from '../files/jobs-support.ts';
 import { AMOUNT, crmWorkspace, DEAL, PROBABILITY, type Workspace } from '../procedures/support.ts';
 import { actorOf } from '../settings-module/fixtures.ts';
 import {
+  about,
   addRun,
+  answer,
   call,
+  item,
   logOf,
   profiled,
   type Reply,
@@ -126,30 +128,6 @@ const setSends = async (value: AiSends): Promise<void> => {
 };
 
 // ---------- the model ----------
-
-type AnswerTable = MapAnswer['tables'][number];
-type AnswerField = AnswerTable['fields'][number];
-const item = (column: string, fieldKey: string, over: Partial<AnswerField> = {}): AnswerField => ({
-  columns: [column],
-  join: null,
-  to: 'field',
-  fieldKey,
-  newFieldType: null,
-  values: [],
-  format: null,
-  decimal: null,
-  thousands: null,
-  currency: null,
-  currencyColumn: null,
-  part: null,
-  separator: null,
-  reference: null,
-  transform: 'text',
-  ...over,
-});
-const about = (source: string, fields: AnswerField[] = [], typeKey: string | null = null) =>
-  ({ source, typeKey, newType: null, fields }) satisfies AnswerTable;
-const answer = (...tables: AnswerTable[]): MockStep => ({ object: { tables, unsure: [] } });
 
 const defaults = { ...intakeAiHooks };
 /** What was sent, in order. */
@@ -1052,10 +1030,15 @@ describe('the columns to look at', () => {
     const settled = OPEN.filter(({ kind }) => kind !== 'date_order');
     expect(await save(2, [{ table: 'people', column: 'Joined' }])).toEqual(settled);
 
-    turns = [answer(about('people', [item('Weight', 'job_title')]))];
+    // `Weight` they agreed to leave without a place: the model gives it none, and it stays open.
+    turns = [answer(about('people', [item('Weight', 'job_title')]), about('odd', [], 'deal'))];
     const answered = ok(await goOn(projectId, 3));
-    expect(answered.open).toEqual(
-      settled.filter((one) => !('column' in one) || one.column !== 'Weight'),
+    expect(answered.taken).toEqual([{ table: 'odd', column: null }]);
+    expect(answered.dropped).toEqual([
+      { table: 'people', column: 'Weight', code: 'settled_by_person' },
+    ]);
+    expect(answered.open.filter(({ table }: OpenItem) => table === 'people')).toEqual(
+      settled.filter(({ table }) => table === 'people'),
     );
   });
 

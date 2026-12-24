@@ -12,6 +12,8 @@ import {
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
 import { type ColumnProfile, detectColumns, type SourceTable } from '@erp/intake';
+import type { MockStep } from '../../src/adapters/model.ts';
+import type { MapAnswer } from '../../src/intake/ai-map-answer.ts';
 import {
   type CollectAnswer,
   type Collector,
@@ -169,6 +171,41 @@ export const pagesCollector =
     }
     return { state: 'done' };
   };
+
+// ---------- an answer of the model ----------
+
+type AnswerTable = MapAnswer['tables'][number];
+type AnswerField = AnswerTable['fields'][number];
+/** One field of an answer of the model. */
+export const item = (
+  column: string,
+  fieldKey: string,
+  over: Partial<AnswerField> = {},
+): AnswerField => ({
+  columns: [column],
+  join: null,
+  to: 'field',
+  fieldKey,
+  newFieldType: null,
+  values: [],
+  format: null,
+  decimal: null,
+  thousands: null,
+  currency: null,
+  currencyColumn: null,
+  part: null,
+  separator: null,
+  reference: null,
+  transform: 'text',
+  ...over,
+});
+/** What the answer says of a table. */
+export const about = (source: string, fields: AnswerField[] = [], typeKey: string | null = null) =>
+  ({ source, typeKey, newType: null, fields }) satisfies AnswerTable;
+/** The whole answer, as the stand-in for the model gives it. */
+export const answer = (...tables: AnswerTable[]): MockStep => ({ object: { tables, unsure: [] } });
+
+// ---------- tables ----------
 
 /** Tables by their names: the columns with their cells. */
 export type Tables = Record<string, Record<string, string[]>>;

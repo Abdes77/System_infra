@@ -9,6 +9,7 @@
 //
 // It also holds what `intake.plan.propose` decides around the model's side (`ai-map.ts`; SPEC Q40.108 and
 // Q40.109): what may leave, what is handed over, and what its answer means for the project.
+import { isDeepStrictEqual } from 'node:util';
 import type { IntakePlanIssue } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
 import {
@@ -25,10 +26,20 @@ import {
 import { labelKey } from '../intake-setup/index.ts';
 import type { ProposeInput, ProposeResult } from './ai-map.ts';
 import type { MapSamples } from './ai-map-request.ts';
+import { columnsOf, entryOf } from './ai-map-util.ts';
 import { hintsOf, languagesOf, rowsToRead } from './propose.ts';
 import { type AiSends, mayLeave } from './settings.ts';
 import { cleanText } from './stage.ts';
-import type { PlanCheck, PlanState } from './store.ts';
+import {
+  amongOf,
+  changedParts,
+  currencyColumn,
+  type PlanCheck,
+  type PlanPart,
+  type PlanSettled,
+  type PlanState,
+  typeOf,
+} from './store.ts';
 
 /** A table as a plan names it: by its key in the project. */
 export interface PlanTable {
@@ -337,3 +348,244 @@ export const checksOf = (taken: ProposeResult['taken']): PlanCheck[] =>
   taken.flatMap(({ table, column, check }) =>
     check === undefined || column === null ? [] : [{ table, column, code: check }],
   );
+
+// ---------- what a person settled, against the answer of the model ----------
+
+/** What a turn did not bring, for its own reasons or because a person had settled it. */
+export type TurnDropped =
+  | ProposeResult['dropped'][number]
+  | (PlanPart & { code: 'settled_by_person' | 'table_kept' });
+
+const isError = ({ level }: IntakePlanIssue) => level === 'error';
+
+/** The key of a field among the values of a record: no two fields of a table share one. */
+const valueKey = ({ to }: PlanField): string => {
+  if ('fieldKey' in to) return to.fieldKey;
+  return 'newField' in to ? to.newField.key : 'ownerId';
+};
+
+/**
+ * The table as the model left it (`made`) with `columns` as they were (`old`). To `columns` it adds
+ * those that go with them: joined with one, the amount one gives the currency of, the other own id.
+ */
+function withColumns(old: PlanObject | undefined, made: PlanObject, columns: Set<string>) {
+  const before = old?.fields ?? [];
+  const givesCurrency = (fields: readonly PlanField[], column: string) =>
+    fields.some((field) => currencyColumn(field) === column);
+  const goes = (field: PlanField): boolean => {
+    if (columnsOf(field.from).some((column) => columns.has(column))) return true;
+    const currency = currencyColumn(field);
+    // A column that became the one of a currency, or stopped being it, takes that field with it.
+    return (
+      currency !== undefined &&
+      columns.has(currency) &&
+      givesCurrency(before, currency) !== givesCurrency(made.fields, currency)
+    );
+  };
+  const ids = [old?.sourceId, made.sourceId];
+  const idGoes = () =>
+    ids[0] !== ids[1] && ids.some((column) => column !== undefined && columns.has(column));
+  for (let size = -1; size !== columns.size; ) {
+    size = columns.size;
+    const moved = [...before, ...made.fields].filter(goes);
+    for (const { from } of moved) for (const column of columnsOf(from)) columns.add(column);
+    if (idGoes()) for (const column of ids) if (column !== undefined) columns.add(column);
+  }
+  const fields = made.fields.filter((field) => !goes(field));
+  for (const [at, field] of before.entries()) if (goes(field)) fields.splice(at, 0, field);
+  const { sourceId: own, ...rest } = made;
+  const sourceId = idGoes() ? old?.sourceId : own;
+  return { ...rest, ...(sourceId !== undefined && { sourceId }), fields };
+}
+
+/** What goes back to what it was: whole tables, and columns of the others. */
+interface GoesBack {
+  tables: Set<string>;
+  columns: Map<string, Set<string>>;
+}
+
+/** The plan of the model (`after`) with everything in `back` as it was in `before`. */
+function putBack(before: IntakePlan, after: IntakePlan, back: GoesBack): IntakePlan {
+  const was = new Map(before.objects.map((object) => [object.source, object]));
+  const made = new Set(after.objects.map(({ source }) => source));
+  const objects = after.objects.flatMap((object): PlanObject[] => {
+    const { source } = object;
+    const old = was.get(source);
+    if (back.tables.has(source)) return old ? [old] : [];
+    const columns = back.columns.get(source);
+    return [columns ? withColumns(old, object, columns) : object];
+  });
+  for (const [at, object] of before.objects.entries()) {
+    const isLost = back.tables.has(object.source) && !made.has(object.source);
+    if (isLost) objects.splice(at, 0, object);
+  }
+  return { version: 1, objects };
+}
+
+/**
+ * The plan of the model with every part a person settled as they left it, and no error in it: what
+ * went back for that is in `back`. As little as possible goes back: a column with what depends on it,
+ * the whole table when that does not do, and everything when nothing else gives a plan.
+ */
+function withSettled(
+  before: IntakePlan,
+  after: IntakePlan,
+  settled: readonly PlanPart[],
+  issuesOf: (plan: IntakePlan) => IntakePlanIssue[],
+): { plan: IntakePlan; back: GoesBack } {
+  const was = new Map(before.objects.map((object) => [object.source, object]));
+  const made = new Map(after.objects.map((object) => [object.source, object]));
+  const back: GoesBack = { tables: new Set(), columns: new Map() };
+
+  // Each marks something to go back, and says whether anything came to it.
+  const tableBack = (table: string): boolean => {
+    if (back.tables.has(table) || isDeepStrictEqual(was.get(table), made.get(table))) return false;
+    back.tables.add(table);
+    return true;
+  };
+  const columnsBack = (table: string, columns: readonly string[]): boolean => {
+    const own = entryOf(back.columns, table, () => new Set<string>());
+    const { size } = own;
+    for (const column of columns) own.add(column);
+    return own.size > size;
+  };
+  const partBack = ({ table, column }: PlanPart): boolean => {
+    const [old, now] = [was.get(table), made.get(table)];
+    const hasItsType = now && (!old || isDeepStrictEqual(typeOf(old), typeOf(now)));
+    if (column === null || !hasItsType) return tableBack(table);
+    if (columnsBack(table, [column])) return true;
+    // Its field is as it was and leads elsewhere: the table it refers to is another one now.
+    const led = (old?.fields ?? []).filter(
+      ({ from, transform }) =>
+        transform.kind === 'reference' &&
+        columnsOf(from).includes(column) &&
+        tableBack(transform.object),
+    );
+    return led.length > 0 || tableBack(table);
+  };
+  const errorBack = (plan: IntakePlan, { path, code }: IntakePlanIssue): boolean => {
+    const [, o, f] = /^objects\.(\d+)(?:\.fields\.(\d+))?/.exec(path) ?? [];
+    const object = plan.objects[Number(o)];
+    if (object === undefined) return false;
+    const { source } = object;
+    const wrong = object.fields[Number(f)];
+    if (wrong === undefined) return tableBack(source);
+    // Two fields want one key, as when a new one took the place of a settled one, maybe in two tables
+    // of one type: the one of the model goes.
+    const type = typeOf(object);
+    const rivals = plan.objects.flatMap((one) =>
+      isDeepStrictEqual(typeOf(one), type)
+        ? one.fields
+            .filter((field) => valueKey(field) === valueKey(wrong))
+            .map((field) => ({ table: one.source, field }))
+        : [],
+    );
+    const those = code === 'duplicate_target' ? rivals : [{ table: source, field: wrong }];
+    const went = those.filter(
+      ({ table, field }) =>
+        !was.get(table)?.fields.some((old) => isDeepStrictEqual(old, field)) &&
+        columnsBack(table, columnsOf(field.from)),
+    );
+    return went.length > 0 || tableBack(source);
+  };
+
+  // Every round marks more, so this ends.
+  for (;;) {
+    const plan = putBack(before, after, back);
+    const changed = changedParts(settled, plan, before);
+    let went = changed.filter(partBack).length > 0;
+    if (changed.length === 0) {
+      if (back.tables.size === 0 && back.columns.size === 0) return { plan: after, back };
+      const errors = issuesOf(plan).filter(isError);
+      if (errors.length === 0) return { plan, back };
+      went = errors.filter((issue) => errorBack(plan, issue)).length > 0;
+    }
+    if (went) continue;
+    const others = [...new Set([...was.keys(), ...made.keys()])].filter(tableBack);
+    if (others.length === 0) return { plan: before, back };
+  }
+}
+
+/**
+ * What of a turn stands beside what a person settled. The plans themselves are compared, not `taken`:
+ * a type maps a whole table again, and a new field can take the place another one had.
+ *
+ * - A settled part the model changed is as it was, and so is what cannot stand beside it. Each is in
+ *   `dropped` as `settled_by_person`; a table that went back whole with `column` null, and the other
+ *   columns the model had settled in it as `table_kept`.
+ * - Nothing settled is in `taken`, also where the model only agreed with the person.
+ * - What went back or was settled has the questions it had before the turn, and no new one.
+ *
+ * `after` is the model's plan and has no error; `tables` are those that can be imported now.
+ */
+export function keepSettled(input: {
+  before: IntakePlan;
+  after: IntakePlan;
+  settled: readonly PlanSettled[];
+  /** What was open before the turn. */
+  open: readonly OpenItem[];
+  result: Pick<ProposeResult, 'open' | 'taken' | 'dropped'>;
+  tables: readonly PlanTable[];
+  targets: readonly TargetType[];
+}): { plan: IntakePlan; open: OpenItem[]; taken: ProposeResult['taken']; dropped: TurnDropped[] } {
+  const { before, after, settled, result, tables, targets } = input;
+  const { plan, back } = withSettled(
+    before,
+    after,
+    settled,
+    (tried) => checkPlan({ plan: tried, objects: tables, targets }).issues,
+  );
+  const isSettled = amongOf(settled);
+  const partOf = (item: OpenItem): PlanPart => ({
+    table: item.table,
+    column: 'column' in item ? item.column : null,
+  });
+  const asked: PlanPart[] = [...result.taken, ...input.open.map(partOf)];
+  const usedIn = (one: IntakePlan) => amongOf(changedParts(asked, one, null));
+  const [isUsed, wasUsed] = [usedIn(plan), usedIn(after)];
+  const wentBack = (part: PlanPart): boolean => {
+    const { table, column } = part;
+    if (back.tables.has(table)) return true;
+    if (column === null) return false;
+    // Or all it did was to give the currency of an amount, or not to, and that amount went back.
+    return back.columns.get(table)?.has(column) === true || wasUsed(part) !== isUsed(part);
+  };
+  const stays = (part: PlanPart) => wentBack(part) || isSettled(part);
+
+  const taken = result.taken.filter((one) => !stays(one));
+  const alone = [...back.columns].flatMap(([table, columns]) =>
+    back.tables.has(table) ? [] : [...columns].map((column) => ({ table, column })),
+  );
+  const lost = new Map<string, TurnDropped>();
+  for (const { table, column } of [
+    ...[...back.tables].map((table) => ({ table, column: null })),
+    ...result.taken.filter(stays),
+    ...changedParts(alone, after, before),
+  ]) {
+    const isOfTable = column !== null && back.tables.has(table) && !isSettled({ table, column });
+    const code = isOfTable ? 'table_kept' : 'settled_by_person';
+    lost.set(JSON.stringify([table, column]), { table, column, code });
+  }
+
+  const places = new Map(
+    tables.map(({ key, columns }, t) => [
+      key,
+      { t, columns: new Map(columns.map((column, c) => [column, c])) },
+    ]),
+  );
+  const placeOf = (item: OpenItem): [number, number] => {
+    const { table, column } = partOf(item);
+    const place = places.get(table);
+    return [place?.t ?? places.size, place?.columns.get(column ?? '') ?? -1];
+  };
+  const open = [
+    ...input.open.filter((item) => stays(partOf(item))),
+    ...openAfterTurn(input.open, { open: result.open, taken }).filter(
+      (item) => !stays(partOf(item)),
+    ),
+  ].sort((a, b) => {
+    const [[ta, ca], [tb, cb]] = [placeOf(a), placeOf(b)];
+    return ta - tb || ca - cb;
+  });
+  return { plan, open, taken, dropped: [...result.dropped, ...lost.values()] };
+}
