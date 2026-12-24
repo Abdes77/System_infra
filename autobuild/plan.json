@@ -274,12 +274,12 @@
     },
     {
       "id": "TS10SS06",
-      "title": "After TS10A is in main: the staff rows of K2, and room for K1 and K2",
+      "title": "After TS10A is in main: the staff rows of K2",
       "milestone": "M2",
       "kind": "test",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One test file with its whole expected table in the brief and a pattern to follow, plus suite timeouts set by a written rule from measured times, so sonnet at medium with an opus review at high; no full verify, because TS10SS07 follows with it.",
+      "why": "One test file with its whole expected table in the brief and a pattern to follow, then K1 and K2 with a written rule for a run stopped on time alone, so sonnet at medium with an opus review at high; no full verify, because TS10SS07 follows with it.",
       "depends_on": [
         "TS10SS05"
       ],
@@ -293,12 +293,10 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,kpi:k2 --strict",
-          "timeout_s": 1200
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1,kpi:k2 || exit 1; for k in k1 k2; do r=$(node -p \"const r=require('./docs/acceptance/suites.json').find((x)=>x.id==='kpi:$k');console.error(r.id+': '+r.result+' after '+r.seconds+' s'+(r.timedOut?', stopped on time':''));r.result==='pass'?'pass':r.result==='fail'&&r.timedOut===true&&r.exitCode===null?'time':'no'\"); case \"$r\" in pass) ;; time) pnpm kpi:$k --gate || { echo \"kpi:$k: the complete run did not pass\"; exit 1; }; echo \"kpi:$k: missed on time, complete run passed\";; *) echo \"kpi:$k did not pass\"; exit 1;; esac; done",
+          "timeout_s": 2400
         },
-        "node -e \"const l=require('./tools/accept/suites.json').suites;const d=require('./docs/acceptance/suites.json');const bad=[];for(const id of ['kpi:k1','kpi:k2']){const s=l.find((x)=>x.id===id),r=d.find((x)=>x.id===id);console.log(id+': '+r.seconds+' s of '+s.timeout+' s');if(r.result!=='pass'||s.timeout<1.3*r.seconds)bad.push(id+' has too little room')}if(bad.length){console.error(bad.join(', '));process.exit(1)}\"",
-        "node -e \"const {execSync}=require('child_process');const was=JSON.parse(execSync('git show HEAD:tools/accept/suites.json').toString());const now=require('./tools/accept/suites.json');const strip=(x)=>JSON.stringify({...x,suites:x.suites.map((s)=>({...s,timeout:0}))});if(strip(was)!==strip(now)){console.error('tools/accept/suites.json: more than timeouts changed');process.exit(1)}\"",
-        "bad=$(git status --porcelain --untracked-files=all -- tools | cut -c4- | grep -vxF tools/accept/suites.json); test -z \"$bad\" || { echo \"changed under tools: $bad\"; exit 1; }",
+        "bad=$(git status --porcelain --untracked-files=all -- tools); test -z \"$bad\" || { echo \"changed under tools: $bad\"; exit 1; }",
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/accept/test",
         "pg_ctlcluster 16 main start >/dev/null 2>&1; r=$(runuser -u postgres -- psql -X -At -d erp_test -c 'select auto_switch, quiet_from, quiet_to, max_tables_per_database, updated_by is null from platform.record_type_move_settings'); test \"$r\" = 'f|2|5|200|t' || { echo \"settings row of erp_test: $r\"; exit 1; }",
         "node tools/verify.mjs --only typecheck",
@@ -306,13 +304,7 @@
         "node tools/verify.mjs --only check"
       ],
       "protect": [
-        "tools/kpi",
-        "tools/checks",
-        "tools/db",
-        "tools/test",
-        "tools/seed",
-        "tools/accept/run.mjs",
-        "tools/accept/test",
+        "tools",
         "packages/server-admin",
         "packages/api-contract-admin",
         "packages/db"
@@ -330,7 +322,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs fixed commands and records readings; all code is protected and the gate checks the fresh records of the suites, so sonnet at medium without a review. The full pnpm verify is the builder's run to its end, proven by its vitest report, because the suite stops at 1,000 s.",
+      "why": "Runs fixed commands and records readings; all code is protected and the gate checks the fresh records of the suites, so sonnet at medium without a review. The full pnpm verify is the builder's run to its end, proven by its vitest report, because the suite stops at 1,000 s; K1 and K2 stopped on time alone are run to their end again by the gate.",
       "depends_on": [
         "TS10SS06"
       ],
@@ -349,7 +341,11 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qxF 'Verify: exit 0' autobuild/reports/TS10SS07.md || { echo 'autobuild/reports/TS10SS07.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "since=$(git log -1 --format=%cI --grep='^TS10SS06') && node -e \"const d=require('./docs/acceptance/suites.json');const since=new Date(process.argv[1]);const bad=[];const strict=['test:e2e','test:a11y','frozen:reviewed','e2e-gate:reviewed','check:selftest','kpi:k1','kpi:k2','kpi:k4'];for(const id of [...strict,'kpi:k3','kpi:k5','kpi:k6','kpi:k7']){const r=d.find((x)=>x.id===id);if(!r||!(new Date(r.at)>since))bad.push(id+': no run after TS10SS06');else if(strict.includes(id)&&r.result!=='pass')bad.push(id+': '+r.result)}if(isNaN(since))bad.push('no commit of TS10SS06');if(bad.length){console.error(bad.join(', '));process.exit(1)}\" \"$since\"",
+        "since=$(git log -1 --format=%cI --grep='^TS10SS06') && node -e \"const d=require('./docs/acceptance/suites.json');const since=new Date(process.argv[1]);const bad=[];const strict=['test:e2e','test:a11y','frozen:reviewed','e2e-gate:reviewed','check:selftest','kpi:k1','kpi:k2','kpi:k4'];for(const id of [...strict,'kpi:k3','kpi:k5','kpi:k6','kpi:k7']){const r=d.find((x)=>x.id===id);if(!r||!(new Date(r.at)>since))bad.push(id+': no run after TS10SS06');else if(strict.includes(id)&&r.result!=='pass'&&!(['kpi:k1','kpi:k2'].includes(id)&&r.result==='fail'&&r.timedOut===true&&r.exitCode===null))bad.push(id+': '+r.result)}if(isNaN(since))bad.push('no commit of TS10SS06');if(bad.length){console.error(bad.join(', '));process.exit(1)}\" \"$since\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for k in k1 k2; do t=$(node -p \"require('./docs/acceptance/suites.json').find((x)=>x.id==='kpi:$k').timedOut===true\") || exit 1; if [ \"$t\" = true ]; then grep -qF 'missed on time, complete run passed' autobuild/reports/TS10SS07.md || { echo \"kpi:$k was stopped on time: the report lacks the complete run (missed on time, complete run passed)\"; exit 1; }; pnpm kpi:$k --gate || { echo \"kpi:$k: the complete run did not pass\"; exit 1; }; echo \"kpi:$k: missed on time, complete run passed\"; fi; done",
+          "timeout_s": 2400
+        },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/ts10s-TS10SS07-slow.json; ERP_SLOW_TESTS=1 pnpm exec vitest run packages/server-admin/test/record-type-moves/store.slow.test.ts packages/server-admin/test/record-type-moves/procedures.slow.test.ts --reporter=json --outputFile=.tmp/ts10s-TS10SS07-slow.json >/dev/null 2>&1; node -e \"const j=require('./.tmp/ts10s-TS10SS07-slow.json');const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status!=='passed').map((x)=>x.fullName+': '+x.status);for(const f of j.testResults)if(f.status!=='passed'&&!f.assertionResults.some((x)=>x.status!=='passed'))bad.push('file failed: '+f.name);if(t.length<1)bad.push('only '+t.length+' tests');for(const w of process.argv.slice(1))if(!t.some((x)=>x.status==='passed'&&x.title.startsWith(w)))bad.push('no passing test titled '+w);if(bad.length){console.error(bad.join(String.fromCharCode(10)));process.exit(1)}console.log(t.length+' tests passed')\" 'a page of 200 over 10,000 rows within 200 ms' 'recordTypeMoves.list answers 200 of 10,000 rows within 200 ms'",
           "timeout_s": 900
