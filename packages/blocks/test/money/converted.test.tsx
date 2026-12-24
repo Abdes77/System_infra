@@ -76,6 +76,8 @@ const context = (defaultEntityId: string | null): MoneyState => ({
 interface Options {
   convertMoney?: boolean;
   feature?: boolean;
+  /** Settings beside those of `SETTINGS`. */
+  more?: Record<string, unknown>;
   money?: MoneyState;
   /** The answer to a query with and without `convert`. */
   totals?: (query: TotalsQuery) => TotalsState;
@@ -107,6 +109,7 @@ async function show(kind: Kind, options: Options = {}) {
   };
   const settings = {
     ...SETTINGS[kind],
+    ...options.more,
     ...(options.convertMoney === undefined ? {} : { convertMoney: options.convertMoney }),
   };
   const registry = createRegistry();
@@ -278,14 +281,14 @@ describe.each(KINDS)('%s with convertMoney', (kind) => {
   });
 
   it.each([
-    ['of the second call', (q: TotalsQuery) => (q.convert ? 'convert' : 'measures')],
-    ['of another path', () => 'convert.currency'],
-  ])('a refusal %s is the block error, without a loop', async (_, path) => {
+    ['of the second call', 2, (q: TotalsQuery) => (q.convert ? 'convert' : 'measures')],
+    ['of another path', 1, () => 'convert.currency'],
+  ])('a refusal %s is the block error, without a loop', async (_, calls, path) => {
     const p = await show(kind, {
       convertMoney: true,
       totals: (q) => refusal(path(q), 'out_of_range'),
     });
-    expect(p.asked().length).toBeLessThanOrEqual(2);
+    expect(p.asked()).toHaveLength(calls);
     expect(p.queries.length).toBeLessThan(12);
     if (kind === 'figure' || kind === 'chart') {
       expect(view.host.querySelector('[role="alert"]')).not.toBeNull();
@@ -293,6 +296,48 @@ describe.each(KINDS)('%s with convertMoney', (kind) => {
       expect(total(kind)).toBe('…');
     }
     expect(p.text()).not.toContain('server text');
+  });
+
+  it('a refusal counts for its own query: another filter is asked converted again', async () => {
+    const totals = (q: TotalsQuery) => {
+      if (q.convert && !q.filter) return refusal('convert', 'out_of_range');
+      return q.convert ? (answer(kind, [[sek], [sek]], conversion()) as TotalsState) : plain();
+    };
+    const first = await show(kind, { convertMoney: true, totals });
+    expect(first.one('convert-refused')).not.toBeNull();
+    // The same mounted block with a filter: what it remembers of the refusal is still there.
+    const filter = { v: 1, root: { op: 'not', arg: { op: 'empty', arg: { field: PRICE } } } };
+    const second = await show(kind, { convertMoney: true, totals, more: { filter } });
+    expect(second.asked().map((q) => 'convert' in q)).toEqual([true]);
+    expect(second.one('convert-refused')).toBeNull();
+    expect(second.one('converted-note')).not.toBeNull();
+  });
+
+  it('refused twice: the block error alone, not also that the amounts are not converted', async () => {
+    const p = await show(kind, {
+      convertMoney: true,
+      totals: (q) => refusal(q.convert ? 'convert' : 'measures', 'out_of_range'),
+    });
+    expect(p.asked().map((q) => 'convert' in q)).toEqual([true, false]);
+    expect(p.one('convert-refused')).toBeNull();
+    expect(p.one('list-totals-note')).toBeNull();
+  });
+
+  it('a failed read again says nothing of the conversion of the last answer', async () => {
+    // The runtime keeps the groups and the conversion of the last answer beside the error.
+    const p = await show(kind, {
+      convertMoney: true,
+      totals: () => ({
+        ...answer(kind, [[sek, gbp], [sek]], conversion({ missing: ['GBP'] })),
+        status: 'error',
+        error: { code: 'INTERNAL', message: 'server text' },
+      }),
+    });
+    expect(p.asked()).toHaveLength(1);
+    expect(p.one('converted-note')).toBeNull();
+    expect(p.one('chart-left-over')).toBeNull();
+    expect(p.one('list-totals-note')).toBeNull();
+    expect(p.text()).not.toContain(money(gbp));
   });
 
   it('keeps a stored setting and offers it as a switch', () => {

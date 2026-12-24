@@ -7883,3 +7883,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI06S06a: the label of the setting is "Convert amounts to the base currency" in all four blocks.
 - TUI06S06a: a `figure` whose field is not available no longer sends the totals query it sent before (its answer was never shown).
 - TUI06S06a: tests of the builder's switch and of the two calls through the real provider are in `packages/builder/test/forms` and `packages/runtime/test/money`, outside "Owns", because `blocks` may import neither package.
+- TUI06S06a (review): what is said of a conversion (converted, old rate, left over, refused) is shown only with a successful total: after a failed read, also a failed second call, the block shows its error and nothing of the last answer's conversion.

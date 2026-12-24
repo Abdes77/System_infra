@@ -19,5 +19,13 @@ export function useConvertedTotals(
   const asks = convert && refusedKey !== key;
   const totals = useTotals(asks ? { ...query, convert: {} } : query);
   if (asks && refusesConversion(totals.error)) setRefusedKey(key);
-  return { ...totals, refused: convert && !asks };
+  const { conversion, ...rest } = totals;
+  // What is said of the conversion belongs to amounts that are shown: after a failed read again the
+  // runtime still holds the last answer beside the error, and the block shows only the error.
+  const shows = totals.status === 'success';
+  return {
+    ...rest,
+    ...(shows && conversion ? { conversion } : {}),
+    refused: shows && convert && !asks,
+  };
 }
