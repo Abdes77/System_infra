@@ -65,7 +65,8 @@ export const hourOf = (t: Date): string => t.toISOString().slice(0, 13);
 /** The job cursor of one database. */
 export const partsCursor = (databaseId: string): string => `lifecycle.parts:${databaseId}`;
 
-async function platformDatabaseIds(): Promise<string[]> {
+/** The ids of `platform.databases`, read as `erp_admin` (also the archive runs', `archive.ts`). */
+export async function platformDatabaseIds(): Promise<string[]> {
   const rows = await authDb('admin').query<{ id: string }>(
     'select id from platform.databases order by id',
   );

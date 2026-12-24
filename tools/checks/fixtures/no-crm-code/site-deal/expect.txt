@@ -1,0 +1,2 @@
+no-crm-code check failed:
+  packages/site/src/parts/a.ts:3: the word "deal" in a string

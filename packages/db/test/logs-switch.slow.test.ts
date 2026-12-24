@@ -467,7 +467,7 @@ describe('the online step 1150_logs_switch', () => {
     'is the file the runner loads; on a database that was v2 before it waits for nothing, and a second run reports it done',
     async () => {
       expect(flag()).toBe('v2');
-      const step = (await loadSteps()).find((s) => s.id === STEP);
+      const step = (await loadSteps(undefined, STEP))[0];
       if (!step) throw new Error(`${STEP} is not in packages/db/online`);
       console.log = () => {};
       const started = performance.now();

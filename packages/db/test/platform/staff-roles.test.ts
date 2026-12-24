@@ -17,12 +17,16 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
  * The names added to `STAFF_PERMISSIONS` after the roles became rows that only `owner` holds: the
  * gate and `staffRoles.list` give `owner` every name by definition (docs/HOWTO.md "Add a staff
  * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
- * of track TRST1, `design.manage` of track TDSNS, both `advertising.*` of track TADH,
- * docs/DECISIONS.md).
+ * of track TRST1, `design.manage` of track TDSNS, `totals.manage` of track TS9B, the three of the
+ * tests with real visitors of track TAB1, both `advertising.*` of track TADH, docs/DECISIONS.md).
  */
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
   'design.manage',
+  'totals.manage',
+  'experiments.read',
+  'experiments.manage',
+  'experiments.limits',
   'advertising.read',
   'advertising.money',
 ];
@@ -153,6 +157,11 @@ const MIGRATION_1205 = readFileSync(
   'utf8',
 );
 const FLEET_NAMES = ['fleet.read', 'alerts.manage'];
+// Migration platform/4302 (track TAB1): `experiments.read` for `support`.
+const MIGRATION_4302 = readFileSync(
+  new URL('../../migrations/platform/4302_experiments_staff_permissions.sql', import.meta.url),
+  'utf8',
+);
 // Migration platform/4101 (track TADH): `advertising.read` for `support`. The file also makes a
 // table, so the tests run only its statement on `staff.roles`, cut out of it.
 const GRANT_4101 = (() => {
@@ -235,6 +244,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
         await c.query(MIGRATION_1201);
         await c.query(MIGRATION_1205);
         await c.query(GRANT_4101);
+        await c.query(MIGRATION_4302);
         return await c.query(
           `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
         );
@@ -243,9 +253,9 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
       }
     });
     // What 1200 wrote lacks exactly the four names of 1201, the two of 1205 and, for `support`, the
-    // one of 4101, so this case reaches every update of the three files.
+    // one of 4101 and the one of 4302, so this case reaches every update of the four files.
     expect(twelve).toHaveLength(OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length);
-    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 1);
+    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 2);
     const role = (key: string) => result.find((r) => r.key === key);
     const owner = role('owner')?.permissions as string[];
     const support = role('support')?.permissions as string[];
@@ -255,7 +265,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
     expect(sorted(support)).toEqual(sorted(STAFF_ROLES.support));
     expect(new Set(support).size).toBe(support.length);
     expect(role('owner')?.version).toBe(3);
-    expect(role('support')?.version).toBe(4);
+    expect(role('support')?.version).toBe(5);
   });
 
   // A database of `main` before the track: its seed wrote every name of that time into `owner`
@@ -435,6 +445,50 @@ describe('staff.roles and the fleet names (migration 1205)', () => {
       expect(row.permissions, row.key).toEqual(expect.arrayContaining(FLEET_NAMES));
     }
     expect(STAFF_ROLES.support).toEqual(expect.arrayContaining(FLEET_NAMES));
+  });
+});
+
+// Migration platform/4302 (TAB1S09): `experiments.read` reaches the row `support`, only added, once.
+describe('staff.roles and the tests with real visitors (migration 4302)', () => {
+  it('adds the name to support once, keeps an edit, and changes no other row', async () => {
+    const custom = `tab1-custom-${Math.random().toString(36).slice(2, 10)}`;
+    const result = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // In the order every case of this file takes the rows: `owner`, then `support`.
+        await c.query(`update staff.roles set version = 4 where key = 'owner'`);
+        await c.query(
+          `update staff.roles set permissions = '{tenants.read,usage.read}', version = 7
+            where key = 'support'`,
+        );
+        await c.query(
+          `insert into staff.roles (key, name, permissions, version) values ($1, $1, '{usage.read}', 2)`,
+          [custom],
+        );
+        const read = () =>
+          c.query<{ key: string; permissions: string[]; version: number }>(
+            `select key, permissions, version from staff.roles
+              where key = any($1::text[]) order by key`,
+            [['owner', 'support', custom]],
+          );
+        await c.query(MIGRATION_4302);
+        const once = await read();
+        await c.query(MIGRATION_4302);
+        return { once, twice: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(result.twice).toEqual(result.once);
+    const role = (key: string) => result.once.find((r) => r.key === key);
+    expect(sorted(role('support')?.permissions ?? [])).toEqual(
+      sorted(['tenants.read', 'usage.read', 'experiments.read']),
+    );
+    expect(role('support')?.version).toBe(8);
+    expect(sorted(role('owner')?.permissions ?? [])).toEqual(sorted(OWNER_ROW));
+    expect(role('owner')?.version).toBe(4);
+    expect(role(custom)).toEqual({ key: custom, permissions: ['usage.read'], version: 2 });
   });
 });
 

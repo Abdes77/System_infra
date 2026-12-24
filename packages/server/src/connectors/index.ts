@@ -90,8 +90,10 @@ export {
   updateConnection,
 } from './store.ts';
 export { connectorText } from './text.ts';
+export { dayExists, instantMs, MAX_TITLE } from './types/calendar-inputs.ts';
 export { CALENDLY_HOST, CALENDLY_WEBHOOK_EVENTS, calendly } from './types/calendly.ts';
 export { googleAds } from './types/google-ads.ts';
+export { GOOGLE_CALENDAR_HOST, googleCalendar } from './types/google-calendar.ts';
 export {
   buildUrl,
   convertOutput,
@@ -113,6 +115,11 @@ export {
   SENDER_ACTIONS,
 } from './types/meta-messaging.ts';
 export { microsoftAds } from './types/microsoft-ads.ts';
+export {
+  MICROSOFT_BOOKING_PROPERTY,
+  MICROSOFT_GRAPH_HOST,
+  microsoftCalendar,
+} from './types/microsoft-calendar.ts';
 export { isSlackWebhookPath, SLACK_HOST, slack } from './types/slack.ts';
 export { tiktokAds } from './types/tiktok-ads.ts';
 export {
@@ -123,3 +130,4 @@ export {
   WHATSAPP_MEDIA_HOST,
   whatsappCloud,
 } from './types/whatsapp-cloud.ts';
+export { configUse, connectionUses, defineConnectionUse, tableUse } from './uses.ts';

@@ -17,6 +17,7 @@ import { newId } from '@erp/db/id';
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
+  'staff.playbooks.list',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -35,6 +36,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'usage.daily',
   'limits.report',
   'recordStorage.tenant',
+  'totalsRollups.tenant',
   'emailOps.domains',
   'emailOps.paused',
   'connectorTypes.list',
@@ -54,12 +56,20 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'lifecycle.retention',
+  'lifecycle.operations',
+  'lifecycle.certificate',
+  'lifecycle.archives',
+  'lifecycle.archiveRuns',
   'rollouts.list',
   'rollouts.get',
   'rollouts.targets',
   'changeSets.list',
   'changeSets.get',
   'changeSets.preview',
+  'experiments.list',
+  'experiments.get',
+  'experiments.events',
   'advertisingManagers.list',
 ]);
 
@@ -160,13 +170,18 @@ export const REDACTED = '[redacted]';
 /**
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
  * per procedure: a preset value of module settings may hold anything a setting declares, a request
- * to the builder help anything a person writes, and a manager credential of an advertising
- * platform is a secret.
+ * to the builder help or to a playbook's research anything a person writes, a playbook document
+ * stays in its own table, and a manager credential of an advertising platform is a secret.
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
+  // The content of a version is kept with the test alone, and so are the words of a tenant's test:
+  // this log is on the platform's side. The row names the test by its id.
+  'experiments.create': ['versions', 'goals', 'name', 'subject', 'key'],
+  'staff.playbooks.generate': ['description'],
+  'staff.playbooks.edit': ['document'],
   'advertisingManagers.setCredential': ['refreshToken'],
 };
 

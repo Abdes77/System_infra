@@ -12,6 +12,7 @@ import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts
 import { PRORATION_WINDOW, prorationDateAllowed } from '../../src/billing/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
+import { withoutIds } from '../without-ids.ts';
 import {
   type BillingRig,
   billingRig,
@@ -339,7 +340,7 @@ describe('preview and change', () => {
         },
       },
     ]);
-    const text = JSON.stringify(audits);
+    const text = withoutIds(JSON.stringify(audits));
     expect(text).not.toMatch(/card|pm_|4242/);
   });
 

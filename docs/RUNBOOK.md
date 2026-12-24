@@ -50,21 +50,26 @@ in, open Tenants, choose the customer and choose Export. The browser downloads
 `manifest.json` with the number of rows of each table. Open the manifest to confirm the counts.
 The export is recorded in the staff audit log. Send the file by a safe channel and then delete
 your copy.
+Since T11FS07 the export runs in the background: the button waits until the file is ready (a
+large tenant takes some minutes, at most ten) and then downloads it. The archive has format 2: the
+lines of a table are split into `tenant/<table>/00001.jsonl`, `00002.jsonl`, … of at most 10,000
+rows each, and `manifest.json` also counts the entries of each table. The file stays in the ops
+store for 7 days and is then removed; export again after that.
 
 ## Delete one tenant
 
 Deleting is final and only works on a closed tenant. First export the tenant (above) and keep
 the archive. Then, in the staff application: open the tenant, choose Close, then Delete and type the
 subdomain to confirm. All its rows, its files and its sign-in rows are removed; people who also
-belong to other customers keep their accounts. Nothing is cancelled at Stripe: the delete answer
-and the audit entry give the Stripe customer and subscription ids; cancel them by hand in the
-Stripe dashboard. Practise on your computer with `pnpm rehearse:restore`.
+belong to other customers keep their accounts. The deletion first cancels the tenant's Stripe
+subscriptions; nothing has to be cancelled by hand. What it needs, how it goes on and what to do
+when it fails: "Delete a tenant (track T11F)" below. Practise on your computer with
+`pnpm rehearse:restore`.
 
-When to delete: a customer who closed their account is deleted 30 days after closing
-(`docs/REQUIREMENTS.md` section 9, B4). Nothing deletes
-accounts by itself yet (planned in roadmap group S5), so once a week open the closed tenants
-in Tenants (each tenant's overview shows the date it was closed), and export and delete each one
-closed more than 30 days ago. Never delete a tenant only because it has not paid: non-payment restricts and then shuts
+When to delete: a customer who closed their account is deleted by itself 30 days after closing
+(`docs/REQUIREMENTS.md` section 9, B4), after a notice by email; see "Automatic deletion of closed
+tenants, and how to hold it" below. Delete by hand only when it has to be sooner.
+Never delete a tenant only because it has not paid: non-payment restricts and then shuts
 access but keeps the data (`docs/REQUIREMENTS.md` section 9).
 
 ## Run migrations and online steps
@@ -108,6 +113,10 @@ Since track T09F `pnpm db:migrate` mends an index that a file writes with `creat
 not exists` (such as `0952_imports_schedule_idx.sql`) by itself: it drops an invalid index of that name
 and builds it again, and it fails, instead of recording the file, when it cannot
 (`packages/db/src/migrate.ts`).
+
+Migration `0931_webhook_deliveries_due.sql` of track T09E (the index `webhook_deliveries_due_idx` on
+`tenant.webhook_deliveries`) is written that way too: after a failure run `pnpm db:migrate` again. Until
+the index exists webhooks are sent as usual; only the daily job `webhooks.cleanup` is slower.
 
 ### The configuration storage steps (0400 and 0401)
 
@@ -219,6 +228,9 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 7. After a release, run `pnpm contract:export` on main and commit the three files
    (`contracts/<date>-<build id>.json`, `-admin.json`, `-public.json`). `pnpm check:contract` keeps
    public procedures for 365 days from that export.
+8. (track T11F) **A condition of the next hosted release:** `OPS_S3_BUCKET` exists before this
+   release, else staff exports stop with `no_store` (today they work) and automatic deletions wait.
+   The bucket and its variables: [docs/HUMAN_TODO.md, item 2.T11F-1](HUMAN_TODO.md).
 
 ## Extend a tenant's grace period
 
@@ -404,7 +416,7 @@ no code is shown.
 | `database-unavailable` | The database did not answer the role check or `select 1` within 5 s. | Check the database host and the `CLIENT_*DATABASE_URL` settings; see "Restore a backup or a point in time" if the data is lost. |
 | `database-role-unsafe` | The client role may do more than it should (for example it is a superuser or owns tables). | Fix the connection string so the client uses the client role; `GET /api/health` names the reason. |
 | `migrations-pending` | Migration files are not applied. | Run `pnpm db:migrate` as in "Run migrations and online steps". |
-| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
+| `queue-lag` | The oldest ready job or due pointer has waited more than 600 s, counted from the time it was due; work planned for later is no lag. | Check that the job workers run and the cron route is called; see "When the scheduled job stops" and "Run the job workers". |
 | `jobs-dead` | More than 50 jobs failed after their last attempt in the last hour. | Open the failed jobs and fix the cause; see "Failed jobs". |
 | `configuration-missing` | A setting production needs (`AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `CRON_SECRET`, the job queue) is empty. | Set it in the host's environment and redeploy. The names are in the logs (`health: configuration_missing`), never in the answer. |
 
@@ -1758,6 +1770,20 @@ A lost device: its owner, or a member with `manageMembers`, calls `offline.devic
 
 What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
 
+## Offline use: a user lost an enrolled device
+
+Do both steps, as soon as you hear of it. The screens are deferred, so call the procedures with a session of a tenant member who holds `manageMembers`.
+
+1. **Revoke the device.** `offline.devicesAll`, find the user's device by its label and last check, then `offline.deviceRevoke` with its `deviceId`. The reason is set by the server: `admin` when the caller is not the device's owner, `user` when it is. Only `admin` discards the unsent changes; after a `user` revocation the device sends them first and then empties itself. So ask another admin to revoke, not the owner of the device: a device that is already revoked keeps its first reason. Revoking works while the workspace is locked or read-only.
+2. **End the user's sessions.** `signin.sessionsEnd` with `{ userId }` (also lock-exempt).
+
+What happens when the device connects. A revocation does not reach into the device; it is heard at the device's next contact.
+
+- With a live session (step 2 not done, or done after it connected), `offline.check` answers `revoked`, `admin`: sending stops, everything of the profile is wiped, and nothing that was queued is sent.
+- With the sessions ended, the device is answered `UNAUTHENTICATED` first: copies, working sets and the wrapped device key are wiped and nothing is sent. The sealed queue and the grant stay on the device until the same user signs in there again; the check before the first send then answers `revoked` and wipes them, still sending nothing.
+- A device that stays connected can still send a change saved within the last minute before it hears of the revocation.
+- A device that never connects keeps its sealed copy, and shows it without a connection until its window ends (the tenant's `max_days`, 1 to 13).
+
 ## Alerts and fleet health (track T11D)
 
 The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
@@ -2334,7 +2360,9 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 ## Network allow-lists (track T12F)
 
 A workspace with the feature key `signin.network` and a saved list is reachable for its members only
-from the listed ranges; others get `403 NETWORK_NOT_ALLOWED`. There is no screen yet: the admin of the
+from the listed ranges; others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
+list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
+stop. There is no screen yet: the admin of the
 workspace calls `signin.networkGet` and `signin.networkSet` through the API.
 
 ### A locked-out tenant
@@ -2344,7 +2372,7 @@ workspace calls `signin.networkGet` and `signin.networkSet` through the API.
 2. In the staff application (permission `plans.write`) look up the tenant's override of
    `signin.network` (`overrides.get`) and note it, then switch the key off for the tenant:
    `overrides.setFeature` with `{ tenantId, key: "signin.network", enabled: false }` (Overrides).
-3. After at most 30 s the list is kept but not checked. The admin signs in, calls `signin.networkGet`,
+3. After at most 30 s the list is kept but not checked, for its API keys neither. The admin signs in, calls `signin.networkGet`,
    reads the `address` it shows, and corrects or empties the list with `signin.networkSet` (send the
    `version` it showed; saving needs a sign-in no older than 15 minutes). A list that does not hold
    the caller's own address is refused, also now.
@@ -2726,6 +2754,224 @@ then run `pnpm db:migrate --generated`. If the cause cannot be removed, leave th
 Other failures stay pending and are tried again by every run; `table_mismatch` means a table or a
 placement differs from what the plan renders, and a person has to compare them.
 
+## A leaked API key
+
+A key that is in a repository, a log, a mail or a screen share is leaked. Act in this order.
+
+1. **Revoke it**: `apiKeys.revoke` with its id (a member holding `manageMembers`; `apiKeys.list` shows the keys
+   with their last four characters). It stops with the next request. This works in a read-only and in a shut
+   workspace, and without the feature `api.keys`.
+2. **See what it did**: `apiKeys.usage` with its id gives the hours of up to 30 days with calls, errors and at
+   most five caller addresses per hour. It needs `api.keys` and is refused in a shut workspace; the staff application
+   can still read the audit log of steps 3 and 4.
+   A call refused for its network (`403 NETWORK_NOT_ALLOWED`) counts there too, with its address and not as an
+   error: an address outside the workspace's list has changed and read nothing.
+3. **Wait for the audit rows**: the job `api_keys.audit` runs hourly and writes `api_key.usage` rows (hour, calls,
+   errors, addresses) for finished hours. The last hour appears after its end.
+4. **Look for changes**: every change a key made has a request id starting `apikey:<key id>:` in the audit log.
+   The staff application's audit log (`audit.list`) shows `requestId` but cannot filter by it: filter by time
+   and look through the pages (it hides values such as addresses; `apiKeys.usage` or a tenant export shows
+   them).
+5. **Make a new key** for the program that needs one, with the narrowest role that does its job, and replace the
+   old one there.
+
+**Limit where keys work from.** A workspace with the feature `signin.network` and a saved list accepts its keys,
+like its members, only from the listed ranges ("Network allow-lists (track T12F)" above). A key that leaks is then
+of no use elsewhere. It does not replace revoking the key.
+
+**Switching `api.keys` off is the last resort.** Do it for the workspace (see "Turn a feature on or off for one
+customer"). Every call with a key answers `404`. Also: the hourly summary stops until the feature is on again, `apiKeys.usage`
+answers `404`, and a key that was not revoked works again when the feature returns. Revoke it anyway.
+
+**After a restore.** A restore of one tenant keeps the live keys, so a revoked key stays revoked. A point-in-time
+recovery of the whole database does not: keys revoked after the recovery moment are active again. Revoke them
+again (the audit log of the time before the recovery, if kept, names them; otherwise check every active key with
+its owner).
+
+## Scheduling: a connected calendar stops syncing
+
+Read the row of `tenant.schedule_calendars` for the tenant (`schedule.calendars.list` answers `errorCode`, `syncedAt` and `signedIn`): `error_code`, `synced_at`. The job `schedule.calendars.sync` runs every 300 seconds.
+
+1. A chosen calendar that cannot be read blocks: every time when its first read was refused, or when it is still unread 120 seconds after it was chosen (F-3732); once later reads fail, every time past `busy_until` (F-3730). Customers then see no free times.
+2. `error_code` set (for example `http_401`, `http_403`, `invalid_answer`, `response_too_large`, `schedule_calendar_too_many_events`): the job found a failure that trying again cannot change. `synced_at` old and no code: a failure that may pass (a timeout, `429`, `5xx`) is being retried, or the job is not running.
+3. Read the sign-in with `connections.oauth.status` for the connection id. To sign in again call `schedule.calendars.connect` with the same connection: the chosen calendar stays. If another account signs in, the old calendar is refused: choose one of the new account.
+4. Otherwise choose another calendar (`schedule.calendars.choose`) or `schedule.calendars.disconnect`, which frees the blocked times at once.
+
+A sign-in that ended shows as `oauth_refresh_failed` (the vendor no longer renews the access; "Connections: an OAuth refresh failed"), or `oauth_not_connected` when nobody finished the sign-in. A code in `error_code` need not be cleared by hand: the run every 300 seconds tries again, and a read that works removes it. After a renewed sign-in with the same connection nothing starts that run earlier, so the blocked times are free again within 300 seconds.
+
+**If building the index of migration `3733_schedule_holds_caller_idx` is cut off,** drop the invalid index before you run the migration again: `drop index concurrently tenant.schedule_holds_caller_idx;`, then `pnpm db:migrate`. The file says `if not exists`, so a second run would skip the invalid index and record the file as applied.
+
+## Scheduling: a booking's event was not written
+
+A booking whose event failed for good has `calendar_error_code` on its hold in `tenant.schedule_holds`, and the job does not take that hold again.
+
+| Code | Meaning |
+| --- | --- |
+| `http_<4xx>` (not `401`, `403`, `429`) | the vendor refused this event, for example the calendar is gone (`http_404`) |
+| `invalid_input` | the record has no usable time, or a value the connector refuses |
+| `schedule_calendar_event_deleted` | the event was deleted in the calendar and the vendor does not make it again |
+| `schedule_calendar_event_id` | the vendor's event id is too long to keep |
+
+A refusal of the connection (`401`, `403`) is stored on the calendar's row instead. A failure that may pass stores nothing and is tried again. One failing event does not hold back the others; three in a row end the run (TSCH2-08b-2).
+
+Repair the cause, then clear the code so that the job tries again. The table forces row security, so set the tenant first, in the tenant's database:
+
+Use the direct address, never the pooled one, and run the lines as one session that you close afterwards: the tenant set here stays set for the session.
+
+```sql
+select set_config('app.tenant_id', '<tenant id>', false);
+update tenant.schedule_holds set calendar_error_code = null
+ where tenant_id = '<tenant id>' and booking_id = '<booking id>';
+```
+
+The next run (within 300 seconds) takes the hold again, a confirmed one only while its meeting has not ended. Two cases need something else:
+
+- `schedule_calendar_event_deleted` at Google: clearing brings the same code back, because the event's id is made from the booking's and Google keeps the id of a deleted event. The booking stands and blocks its time without the event; add one by hand if the team wants to see it.
+- A code on a hold in state `cancelled`: the delete failed, so the event of the cancelled booking is still in the calendar. Clear the code, or delete the event by hand and leave the code.
+
+## Scheduling: calendar events left behind
+
+An event is left out of the busy time only while its id is on a hold of the tenant and it lies inside that hold's times. Every other event, the platform's own included, blocks its time until it is deleted in the calendar by hand. So:
+
+- after a tenant restore, the event of a booking that no longer exists stays and blocks;
+- after `schedule.calendars.choose`, `connect` of another calendar or `disconnect`, the events in the old calendar stay, and block again when that calendar is chosen again.
+
+Find the event in the calendar (it carries the title, the time and the customer's details) and delete it.
+
+Delete only the event of a booking that is cancelled, moved or gone. When a Google calendar is chosen again, the job finds the events of the bookings that still stand by their ids and takes them back; one deleted by hand would not be made again (`schedule_calendar_event_deleted`).
+
+## Scheduling: known limits of calendar events
+
+Each blocks more time, never less; the remedy is to delete the event in the calendar by hand.
+
+- A create whose answer was lost and whose booking was cancelled before the retry leaves an event no hold names.
+- A booking whose time changed keeps its event at the old time (no event is moved).
+- Events in a calendar that is no longer chosen stay, as above.
+
+## Company sign-on and SCIM (track T12E)
+
+How to set it up: `docs/HOWTO.md`, "Connect a company identity provider" and "Give a tenant a SCIM
+token".
+
+### The tenant secrets key
+
+The OpenID Connect client secrets are among the boxes sealed with `TENANT_SECRETS_KEYS`. Never
+replace the key without re-sealing: add the new key first in the list and keep the old one until every
+box is resealed ("Set and rotate the tenant secrets key" above). No command reseals these boxes; one
+is sealed with the new key when its connection is saved with the client secret entered again
+(`signin.ssoSave`). While in doubt, keep the old key listed.
+
+### A tenant locked out by its identity provider or by `sso_required`
+
+Either the break-glass member signs in their usual way (they are not bound by `sso_required`) and,
+if they hold `manageMembers`, switches the connection or the policy off, or staff switch the feature off for the tenant with the
+existing override: `overrides.setFeature` with `{ tenantId, key: "signin.sso", enabled: false }`
+(permission `plans.write`; note first what `overrides.get` shows). That stops offering and requiring
+company sign-on; after at most 30 s sessions made by it stop working, and people sign in with the
+emailed code or their other methods. Set the override back afterwards (`enabled: true`, or `null`
+if there was none).
+
+### A sign-on from outside the network allow-list
+
+It ends with `403 NETWORK_NOT_ALLOWED` and writes nothing; the same request works from inside
+("Network allow-lists (track T12F)" above). The directory feed is not bound by the list.
+
+### 503 while the database is away or the tenant moves
+
+Company sign-on and `/api/scim/v2` answer 503 (`SERVICE_UNAVAILABLE` or `TENANT_MOVING`) with
+`Retry-After`, and the directory is told to try again by itself; nothing needs to be done. A person
+whose mailed code was already used up gets a 500 instead: they sign in again through the provider and
+need no code.
+
+### A directory floods `/api/scim/v2`
+
+A tenant has 600 requests a minute per server process; above that the answer is `429` with
+`Retry-After`, and one address has 60 refused tokens a minute on a host. If the directory does not
+stop: the workspace's admin revokes the token (`signin.scimTokenRevoke`), or staff switch
+`signin.scim` off with `overrides.setFeature` (the feed then answers 404, hand changes of
+directory-managed people are accepted again and a connection with `jit` adds people again).
+
+### An admin leaves
+
+Revoke the directory tokens they made (`signin.scimTokens` shows who made each,
+`signin.scimTokenRevoke`); a token outlives its maker's roles and membership (finding T12E-F3). Make
+the new token first if the directory must keep running: while no token is active, a connection with
+`jit` adds people again at their first sign-on (except those the directory removed).
+
+### The directory took the last member who manages members
+
+Neither the directory nor a new map asks `last_admin` (finding T12E-F5). There is **no staff
+procedure that gives a member a role**. What exists, read in the code and never tried for this
+purpose:
+
+1. At the identity provider: put an administrator back into the directory group that the map gives the
+   managing role (reactivate them first if they were deactivated). This works only when the map gives
+   that role.
+2. Staff with `config.edit` publish a change of the tenant's configuration that gives `manageMembers`
+   to a role some current member already holds (`tenantConfig.draftApply`, then
+   `tenantConfig.publish`). Everybody who holds that role gets the grant, so take it away again once an
+   administrator is back. This does not help when no member holds any role.
+
+When no member holds a role and no mapped group gives the managing role, there is no way yet. A tenant
+restore is not one: it rewinds all of the tenant's data.
+
+### After a tenant restore
+
+**After a tenant restore, re-run provisioning from the identity provider**, or save the group mapping
+again (`signin.directoryMapSet` with the map as it is recomputes every managed member): the restore
+brings back roles, units and groups the directory may have taken away since.
+
+## Webhooks: a paused endpoint (track T09E)
+
+The administrators of a workspace get a mail when an endpoint is paused. It names the endpoint, its
+host and the reason:
+
+- `failing`: ten deliveries in a row failed for good (seven attempts each, about 24 hours).
+- `role_gone`: the role the endpoint acts as is no longer in the published configuration.
+
+**Look.** `webhooks.list` shows each endpoint with `status`, `pausedReason`, `consecutiveFailures` and the
+delivered and failed counts of seven days. `webhooks.deliveries { endpointId }` lists the deliveries;
+read `lastStatus` and `lastCode` of each. `http_<status>` is the receiver's answer. Codes of the
+call: `timeout`, `connect_failed`, `tls`, `dns_failed`, `address_not_public`, `host_not_allowed`, `host_blocked`,
+`response_too_large`, `self_host` (the address is a workspace or the platform). Other codes:
+`not_visible`, `quota`, `workspace_off`, `endpoint_off`, `held_too_long`, `event_gone`, `stuck`,
+`interrupted`, `body_too_large`, `secrets_unavailable` (the sealing key of this environment cannot
+open the secret; check `TENANT_SECRETS_KEYS`). These procedures are called through the API:
+there is no screen yet (`autobuild/UI_DEFERRED.md`, row T09E).
+
+**Test and resume.** Fix the receiver. `webhooks.test { id }` sends one `webhook.test` at once, also to a
+paused endpoint, and answers status or code (10 an hour). For `role_gone`, publish the role again (same
+id) or make a new endpoint: a role cannot be changed on an endpoint. Then `webhooks.resume { id }`: it
+needs `manageMembers`, all rights of the endpoint's role and a sign-in of the last 15 minutes, and is
+refused to a support session.
+
+**What is lost.** Events held for more than 24 hours expire (`held_too_long`) at `resume`; the answer
+says how many were queued and how many expired. An `expired` or `failed` delivery can be sent again with
+`webhooks.redeliver { deliveryId }` while its row exists (90 days); a `record.*` event is then built from
+the record as it is now.
+
+**Raise a limit** with `overrides.setLimit { tenantId, key, value }` (permission `plans.write`), key
+`webhooks.endpoints` (default 10) or `webhooks.deliveries_month` (default 50,000, a positive whole number;
+a delivery over it fails with `quota` only where limits are enforced). `value: null` removes the
+override. A plan can set the same keys.
+
+**A secret leaked.** Call `webhooks.rotateSecret { id }` and give the receiver the new secret. For 24 hours
+every call carries both signatures, so the receiver switches without a gap. Have the receiver drop the
+old secret **at once**: whoever holds it can forge calls for as long as the receiver accepts it. When a
+token in the address leaked, change the address with `webhooks.update`. To stop everything,
+`webhooks.update { id, expectedVersion, status: 'disabled' }` (`version` of `webhooks.list`) or
+`webhooks.remove { id }`.
+
+**Webhooks without a worker host.** Today the calls are made by the every-minute cron call, in a pass of
+their own with what is left of its time after the other jobs and the sweep. A busy minute (more than
+about 8 seconds of other work) sends none. One receiver that hangs leaves one call a minute for all
+workspaces together until its endpoint pauses. Nothing is lost: deliveries wait. Hosting `apps/worker`
+ends both limits.
+
+**After a tenant restore**, a waiting delivery whose job was made after the restore point has lost it (the
+swap sets those events aside): it ends `expired`, `stuck`, at the first daily cleanup more than 24 hours
+after it was due, and is then sent again with `webhooks.redeliver`.
+
 ## Tax provider down: US invoices wait as drafts (track T15P)
 
 The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T15P)") asks Stripe Tax for the tax of a US invoice. When it cannot answer, it answers `unavailable`, and the invoice stays a draft: nothing is posted with a guessed rate (owner decision). T15U's job retries the invoice later.
@@ -2742,3 +2988,129 @@ The tax-provider adapter (`docs/ARCHITECTURE.md`, "Tax-provider adapter (track T
 Other failures are not outages and are not retried: `invalid_address` (the customer's address is wrong), `not_registered` (the tenant has not switched Stripe Tax on or is not registered for the state) and `rejected`.
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
+
+## Stored totals: switching on, reading, repairing (track TS9B)
+
+Stored totals make `totals` of large record types faster. The feature is `totals.rollups`. It is off
+and in no plan. There is no screen yet: the staff procedures are called on the staff API.
+Design: `docs/ARCHITECTURE.md`, "Stored totals in the record store".
+
+**Before you grant it to a workspace.** The online step `0250_records_split` must be finished:
+`select id, status from meta.online_steps where id = '0250_records_split';` in the platform database
+shows `done`, and `pnpm db:storage status` prints `default split` and `copying 0` for the workspace's
+database (it prints counts per database, not names of workspaces). A workspace that gets stored
+totals before the step has adopted it can show totals that are too low (below, "Totals that are too
+low").
+
+**Switch it on for one workspace.** In the staff application open the tenant, then Overrides, and set
+`totals.rollups` to on (see "Turn a feature on or off for one customer"). A job worker must run (see
+"Run the job workers"). What happens within a day:
+
+1. `totals.plan` runs at its daily time, or at once when the workspace publishes. It plans totals
+   only for figure and chart blocks on published pages, over record types with 40,000 live records or
+   more. A workspace without them gets none.
+2. `totals.sync` starts and builds them. A rollup goes from `building` to `live`. On the build
+   machine one rollup over 2,000,000 records took about 7 minutes.
+3. To not wait for the daily plan, store a definition by hand: `totalsRollups.create` with
+   `{ tenantId, typeId, dateField, dims, measures }`.
+
+**Read the state.** `totalsRollups.tenant` with `{ tenantId }` answers `feature` and one entry per
+rollup: `id`, `typeKey`, `dateField`, `grain`, `dims`, `measures`, `source`, `state`, `reason`,
+`rowCount`, `memberCount`, `syncedAt`, `checkedAt`, `createdAt`. A healthy rollup is `live` and its
+`syncedAt` is at most about 10 minutes old. After one hour without a pass its totals are computed
+live: check the workers.
+
+| `state`, `reason` | Meaning | What to do |
+| --- | --- | --- |
+| `building` | being filled | wait |
+| `live` | used | nothing |
+| `disabled`, `no_saving` | it would hold more than 1 row per 4 records | nothing; the plan does not make it again |
+| `disabled`, `unused` | no page asked for it for 7 days | nothing |
+| `disabled`, `config`, `epoch`, `horizon`, `mismatch`, `restore`, `rebuild` | replaced or given up; a newer entry usually stands beside it | nothing |
+| `disabled`, `staff` | a staff member switched it off | `setEnabled` to switch it on again |
+| `disabled`, `feature_off` | the feature was off | the plan brings it back with the feature |
+| `failed`, `data` | the database refused a record's value | find the record (log line `totals.data_error` has the error code), correct it, then `totalsRollups.rebuild` |
+
+**The log line `totals.mismatch`** holds `tenantId`, `rollupId` and `kind` (`rows`, `members` or
+`apply`). The stored totals did not fit the records. The rollup was already replaced by a new one, and
+answers are computed live until it is `live`. Nothing needs repair by hand. Note the line: if it comes
+again for the same workspace, switch the feature off for it and report it as a defect. The line holds
+ids only, so it can be passed on.
+
+**Replace one rollup.** `totalsRollups.rebuild` with `{ tenantId, rollupId }` (permission
+`totals.manage`, role `owner`). It answers the id of the new rollup.
+
+**Switch one rollup off or on.** `totalsRollups.setEnabled` with `{ tenantId, rollupId, enabled }`.
+"Off" from staff is the last word: the plan does not make the definition again, also when you asked
+it of an older row. Switching off or on can change a rollup's id, so read `totalsRollups.tenant`
+again after it.
+
+**Switch the feature off.** Set the override back to off or "none". Stored totals are ignored at once.
+The stored copies of record values are deleted by the daily job `totals.check`, so within a day.
+
+**After a database restore or failover** run `pnpm feed:reset -- --all`, as in "Live updates: after a
+restore or failover". The raised epoch also makes every rollup rebuild; until then its totals are
+computed live.
+
+**After `pnpm standby:switch`** the new primary has no stored totals at all: they are not copied to a
+standby. Every total is computed live. The daily `totals.plan` (or the next publish) makes the
+planned ones again; store the ones made by hand again with `totalsRollups.create`, and switch off
+again what staff had switched off.
+
+**Totals that are too low.** Two operations make records visible without a change-log row: the step
+`0250_records_split` adopting a workspace that had no state row yet, and `pnpm db:storage revert
+--tenant <workspace id>` for such a workspace. Upkeep cannot see those records. The daily comparison
+reaches them only after up to (live records of the type / 2,000) days per rollup. After a revert of a
+workspace with `totals.rollups`, call `totalsRollups.rebuild` for each of its `building` and `live`
+rollups, or run `pnpm feed:reset -- --tenant <workspace id>`, which makes all of them rebuild.
+
+## Delete a tenant (track T11F)
+
+Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first) and a running deletion (`operation_open`); a queued automatic deletion is taken over and made due now. Without the storage for retained files it ends `no_store` before anything is cancelled or removed. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
+
+**What each phase does** (`progress.phase` of the operation):
+
+1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), and then the Stripe subscriptions are cancelled. Nothing has been removed yet.
+2. `retain`: the audit log is written to files in the ops store, one per month, and registered.
+3. `objects`: the tenant's uploaded files and its export files are removed.
+4. `purge`: the rows are deleted table by table, in small batches, the audit tables last (after a `-tail` file with the rows written since step 2).
+5. `platform`: the platform and sign-in rows go, and in the same transaction the certificate is written and the operation ends `done`.
+
+**A tenant reopened while it is being deleted.** Each slice of `retain` and the start of `objects` read the tenant again: when it is no longer closed, the deletion ends `cancelled` with `not_closed` and every row is still there. What the tenant has lost by then: its Stripe subscriptions, cancelled in `check` (it needs a new one), and, only when a slice stopped in the middle of `objects`, some or all of its uploaded files and its export files (the rows that name the files stay). From `purge` on the deletion goes to its end. After reopening a tenant, read `lifecycle.operations { tenantId }`: only a deletion that ended `cancelled` `not_closed` has stopped; one whose `progress.phase` reaches `purge` had passed its last look (no lock is held between that look and the first removal) and deletes the tenant although it is open again.
+
+**While a deletion runs** staff cannot open the tenant: `audit.list`, `tenantConfig.*`, `recordStorage.tenant`, the links to its files and the others that write to its log answer `CONFLICT` `deletion_running` (`upgrades.plan`, `upgrades.apply` and `rollouts.rollback` name this tenant as refused and go on with the others).
+
+**Following it.** `lifecycle.operations { tenantId }` lists the operations, newest first, with `state`, `progress` (phase, rows, tables done of tables) and `errorCode`. A slice that fails is retried from where it stopped, up to 5 times.
+
+**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours.
+
+**The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+
+## Automatic deletion of closed tenants, and how to hold it
+
+A closed tenant is deleted by itself 30 days after it was closed (`tenants.close` sets the date). The hourly part makes the deletion 7 days before and emails the person responsible for payment; the deletion is never earlier than 7 days after that email. A closed tenant without a billing user or a usable address gets no email and is still deleted (`progress.notice: no_billing_user`). Only status `closed` leads to deletion; non-payment never deletes data. Without the storage for retained files (`OPS_S3_BUCKET`) no automatic deletion is made and no email goes out; once it exists the next hour makes the deletions that are due, each with its email and a day at least 7 days later. After the release of this track, tenants that were closed long ago get their notice first and are deleted 7 days later or later.
+
+- See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days.
+- Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (at least 30 days; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled and made anew later, with a new email.
+- Stop it: `lifecycle.cancel { operationId, reason }` while it is `queued`. The hold lasts until the tenant is closed again. A deletion that is `running` cannot be cancelled.
+
+## Export a tenant (track T11F)
+
+`tenants.export { tenantId }` (the Export button on the Overview tab) starts an operation and answers `{ operationId }`. When it is `done`, `lifecycle.exportLink { operationId }` gives a download link of 15 minutes, the size and the file name; before that it answers `not_ready`, after a failure `export_failed` with the code. The file is removed 7 days after it finished (`export_expired`): export again. The archive is a `.tar.gz` of format 2; its `manifest.json` says `snapshot: branch` (read from a temporary copy of the database, one moment) or `live` (the live database in pages, so changes made meanwhile may be in part). One export per tenant at a time, and none while the tenant is being deleted. A running export can be cancelled with `lifecycle.cancel`. A download link opens record data; it is audited.
+
+## Archive runs of old audit months
+
+Audit months that ended more than 13 months ago are archived. The lifecycle tick finds them hourly and copies them into files a slice per tick (a run goes `queued`, `running`, `copied`), and the daily `pnpm db:parts` of "Dated logs: the switch after a release and the daily parts (track T11A)" drops the copied part (`done`). Without that daily run the months stay in the database. `lifecycle.archiveRuns` lists the runs. The command prints `database <id>: archive <part>: dropped <n> rows`, or `waits for a deletion`, `waits for a lock`, `waits for another run` (nothing to do: the next run tries again), or `refused <code>` and exits 1. `stays copied, not dropped: no migrator URL of this database here` names a month of a database the command has no URL of, for example one only the registry knows: run the command again with that database's `MIGRATOR_TENANT_DATABASE_URL_<ID>` too.
+
+**A refused drop `unexpected_rows`** (also the critical alert `archive_refused`) means the part does not hold exactly the rows that were copied; the detail names each tenant with `expected <n>, found <m>`. The part stays attached, whole and protected; nothing is lost. Investigate:
+
+1. Download that tenant's archived month: `lifecycle.archives { tenantId }`, then `lifecycle.archiveLink { archiveId }`.
+2. Read the tenant's rows of the month (as `erp_admin`, with `app.tenant_id` set, through `tenant.audit_log_v2` with `id` between `tenant_fn.uuid7_floor` of the month's start and end) and compare the ids with the file.
+3. Find why they differ: a row written into an old month after the copy (a late or mis-dated write, a restore, a change by hand), or rows removed.
+4. Once the cause is fixed, run `pnpm db:parts --retry-archive <database id>:<part>` with the same variables (the part is `tenant_time.<name>`, as printed). It only puts the run back to `queued`; the next ticks copy the month again over the same files and the next `pnpm db:parts` drops it.
+
+**Saves can wait while a month is dropped.** The drop holds a lock on the audit table briefly. The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: up to 882 ms was measured on the final code. Nothing is lost. How long it takes on the hosting has not been measured.
+
+## Retained data
+
+The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`) or `<YYYY-MM>-archive.jsonl.gz`: gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).

@@ -14,6 +14,10 @@ import { STAFF_ROLE_NAMES, STANDARD_PLAN, seedPlatform, seedStaffRoles } from '.
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
   'design.manage',
+  'totals.manage',
+  'experiments.read',
+  'experiments.manage',
+  'experiments.limits',
   'advertising.read',
   'advertising.money',
 ];

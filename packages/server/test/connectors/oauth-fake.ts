@@ -32,6 +32,11 @@ export interface FakeVendorOptions {
   clientId?: string;
   clientSecret?: string;
   redirectUri?: string;
+  /**
+   * Answers the paths this fake does not know (a vendor's data behind its sign-in); without it they
+   * are 404. It checks the access token itself, against `live.access`.
+   */
+  other?: (req: RecordedRequest) => TestReply | Promise<TestReply>;
   /** More hosts of the vendor that reach the same server; default none. */
   hosts?: readonly string[];
   /** Where the token endpoint answers: only on this host and path. Default `/token` on any host. */
@@ -266,7 +271,7 @@ export async function startFakeVendor(opts: FakeVendorOptions): Promise<FakeVend
     }
     if (isAt(req, opts.revokeUrl, '/revoke')) return revokeEndpoint(req);
     if (req.path === '/api/me') return meEndpoint(req);
-    return json(404, { error: 'not_found' });
+    return opts.other?.(req) ?? json(404, { error: 'not_found' });
   });
   const hosts = [opts.host, ...(opts.hosts ?? [])];
   const gate = createTestEgress({

@@ -392,7 +392,7 @@ describe.each(doors)('$name', ({ name, platform, put, send }) => {
       echo(JSON.stringify(req.headers).includes(coreOf(before.access)) ? 401 : 200, all);
     expect(await drive(`${name}, repeated`, () => send())).toBe('answered 200');
     // Our manager's replaced refresh token can live on, and may come back in an answer much later. A
-    // connection's box has no place for the replaced one (F-38).
+    // connection's box has no place for the replaced one (F-TADH-1).
     const later = [
       ...known(platform, next, name),
       ...(/manage/.test(name) ? [before.refresh] : []),

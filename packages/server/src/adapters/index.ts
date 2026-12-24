@@ -88,6 +88,8 @@ export {
   type MockFixture,
   type MockStep,
   type ModelMessage,
+  type ModelStepsInput,
+  type ModelStepsResult,
   type ModelStop,
   type ModelToolCall,
   type ModelToolResult,
@@ -95,14 +97,22 @@ export {
   type ModelTurn,
   ModelUnavailableError,
   type ModelUsage,
+  modelHooks,
+  runModelSteps,
+  type StepPrompt,
+  type StepsMessage,
   setMockFixtures,
+  stepsModelReady,
   type TextAnswer,
 } from './model.ts';
 export {
   contentDisposition,
   createLocalObjectStore,
+  createS3Client,
   createS3ObjectStore,
+  DEFAULT_REGION,
   INLINE_TYPES,
+  inProduction,
   type LocalObjectStore,
   MAX_ATTACHMENT_BYTES,
   type ObjectRef,
@@ -112,11 +122,15 @@ export {
   type ObjectStoreErrorCode,
   objectKey,
   objectStore,
+  openLinkToken,
   type ReadRangeInput,
+  type S3ClientSettings,
+  type S3Like,
   type SignDownloadInput,
   type SignedDownload,
   type SignedUpload,
   type SignUploadInput,
+  signLinkToken,
   type WriteInput,
 } from './object-store.ts';
 export {
@@ -190,3 +204,4 @@ export {
   type ViesQuery,
   viesAdapter,
 } from './vies.ts';
+export { type WebSearchOptions, webSearchTool } from './web-search.ts';

@@ -143,6 +143,11 @@ const SURFACE: Record<string, Surface> = {
   domain_list: at('CF-8'),
   usage_add: at('CF-8'),
   usage_now: at('CF-8'),
+  // CF-8 too: the hourly use of the API keys of track T09A (migration 0901; pg_temp last), added,
+  // read and pruned by the tenant id the server passes, as usage_add and usage_now.
+  api_key_usage_add: at('CF-8'),
+  api_key_usage_of: at('CF-8'),
+  api_key_usage_prune: at('CF-8'),
   funnel_track: at('CF-8'),
   job_cursor_get: at('CF-8'),
   job_cursor_set: at('CF-8'),
@@ -204,6 +209,8 @@ const SURFACE: Record<string, Surface> = {
   signin_sessions_end_weak: at('CF-10'),
   signin_sessions_end_in_tenant: at('CF-10'),
   signin_sessions_apply_policy: at('CF-10'),
+  signin_sessions_end_method: at('CF-10'),
+  signin_sessions_sso_required: at('CF-10'),
   signin_handoff_create: at('CF-10'),
   signin_handoff_proof: at('CF-10'),
   signin_invitation_open: at('CF-10'),
@@ -220,11 +227,22 @@ const SURFACE: Record<string, Surface> = {
   // platform data of no tenant read by name, and the tenant's assigned preset name by tenant id.
   module_setting_presets_of: at('CF-8'),
   module_setting_preset_name: at('CF-8'),
+  // CF-8 too: the industry playbooks of track TKNW2 (migration 3711; pg_temp last): the published
+  // version and document of a segment, platform data of no tenant.
+  knowledge_playbook_published: at('CF-8'),
   // CF-8 too: the Calendly routes of track TSCH (migration 3722; pg_temp last), claimed and
   // released by the tenant id the server passes; found by the route key alone.
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the tests with real visitors of track TAB1 (migration 4303; pg_temp last): the open
+  // tests of the platform, data of no tenant; which version a unit of one got, by the unit and user
+  // the server passes; the staff index row of a tenant's test by tenant and test id; whether testing
+  // is off, one yes or no.
+  experiments_open: at('CF-8'),
+  experiment_unit_note: at('CF-8'),
+  experiment_index_put: at('CF-8'),
+  experiment_off: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),

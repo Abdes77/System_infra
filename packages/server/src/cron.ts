@@ -1,17 +1,19 @@
 // The jobs of the scheduled route (`POST /api/internal/cron`). A job is `{ name, run }`; the
 // route calls `run(tenant, budget)` for every job and every tenant, so a later step (the daily
 // usage sweep) adds a line to `jobs` and the route stays as it is.
-import { type OutboxHandler, processOutbox } from '@erp/db';
+import { type OutboxHandler, platformApi, processOutbox } from '@erp/db';
 import { adsManagersJob } from './advertising/transport/managers-job.ts';
-import { applyPolicy } from './auth/index.ts';
+import { applyPolicy, applySsoRequired } from './auth/index.ts';
 import { billingAdvanceJob } from './billing/advance-job.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { emailDailyJob } from './email/daily.ts';
 import { feedExpireJob } from './feed/expire-job.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
+import { SSO_METHOD } from './sso/connections.ts';
 import { staffAccessStarted } from './staff-access.ts';
 import { usageSweepJob } from './usage-sweep.ts';
+import { webhookPauseAlert } from './webhooks/pause-alert.ts';
 
 /** The time one call of the route may still use. */
 export interface Budget {
@@ -40,6 +42,23 @@ export const outboxHandlers: Record<string, OutboxHandler> = {
   'signin.policy_changed': async (event) => {
     await applyPolicy(event.tenantId);
   },
+  // A single sign-on connection stopped being active, or now names another identity provider
+  // (`./sso/connections.ts`): the sessions made through single sign-on end. Only the event's
+  // tenant; what the payload names is not read.
+  'sso.connection.disabled': async (event) => {
+    await platformApi().signin_sessions_end_method(event.tenantId, SSO_METHOD);
+  },
+  // A domain became verified, or a connection became active: where the tenant's stored policy
+  // requires company sign-on, the other sessions of the people it binds by now end. Only the
+  // event's tenant; what the payload names is not read.
+  'sso.domain.verify': async (event) => {
+    await applySsoRequired(event.tenantId);
+  },
+  'sso.connection.activated': async (event) => {
+    await applySsoRequired(event.tenantId);
+  },
+  // The platform paused a webhook (`webhooks.deliver`): its administrators are told by mail.
+  'webhook.pause': webhookPauseAlert,
 };
 
 /** The rows one batch of the outbox job claims. */
