@@ -1418,7 +1418,19 @@
       "waitingForPayment": "Waiting for the payment to be confirmed…",
       "settingUp": "Your workspace is being set up. This takes a few seconds…",
       "statusFailed": "We could not check your signup. Go back and try again.",
-      "backToSignup": "Back to signup"
+      "backToSignup": "Back to signup",
+      "region": {
+        "title": "Where your data is stored",
+        "hint": "This cannot be changed here later.",
+        "closed": "New workspaces cannot be created in this region."
+      }
+    },
+    "regions": {
+      "name": {
+        "eu": "European Union",
+        "na": "North America",
+        "ca": "Canada"
+      }
     },
     "readOnly": {
       "title": "This workspace is read-only",

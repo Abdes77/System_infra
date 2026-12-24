@@ -52,6 +52,8 @@ const at = (row: ThreatRow, verdict: Verdict = 'admitted'): Surface => ({ row, v
 const SURFACE: Record<string, Surface> = {
   // CF-2: every tenant id, its plan, stage and billing user, from nothing or a public hostname.
   sweep_tenants: at('CF-2'),
+  // ... and the same ids, of the tenants one region serves (track TS7B, migration 3110).
+  sweep_region_tenants: at('CF-2'),
   resolve_host: at('CF-2'),
   tenant_runtime: at('CF-2'),
   // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
@@ -119,6 +121,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
   // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
   signup_mark_trial: at('CF-7', 'recommended'),
+  // CF-7 too: the region of an unprovisioned signup set to an open region (track TS7B, migration
+  // 3110; pg_temp last; row CF-TS7B-1).
+  signup_set_region: at('CF-7'),
   // CF-8: domains, usage, funnel, job cursors, templates, the staff name of a hand-off, the stage,
   // and the reference rates (public data of no tenant, track T14P; migration 1499 puts pg_temp last).
   billing_stage: at('CF-8'),
@@ -135,6 +140,10 @@ const SURFACE: Record<string, Surface> = {
   billing_advance: at('CF-8'),
   billing_notices_claim: at('CF-8', 'recommended'),
   billing_notice_sent: at('CF-8', 'recommended'),
+  // CF-8 too: the open region ids (no argument, no tenant) and the notices of the tenants one
+  // region serves, claimed as `billing_notices_claim` does (track TS7B, migration 3110).
+  regions_open: at('CF-8'),
+  billing_notices_claim_region: at('CF-8', 'recommended'),
   domain_request: at('CF-8'),
   domain_activate: at('CF-8'),
   domain_check_record: at('CF-8'),
@@ -276,6 +285,9 @@ const SURFACE: Record<string, Surface> = {
   ads_manager_store: at('CF-8'),
   ads_manager_release: at('CF-8'),
   ads_manager_verified: at('CF-8'),
+  // ... and the region of a database by its id, a retired one included (TS7BS17, migration 3113;
+  // pg_temp last): nothing else of the row, and no tenant.
+  database_region: at('CF-TS6A-1'),
 };
 
 /**
@@ -1300,6 +1312,13 @@ describe('the chain, as erp_client, from no id at all', () => {
         expect(Object.values(own ?? {})).toEqual([sealed.client]);
         const [none] = await rowsOf(q, 'database_endpoint', ['text'], [`${db}x`]);
         expect(Object.values(none ?? {})).toEqual([null]);
+        // The region is all that is told of a retired database; nothing of an unknown one.
+        expect(await rowsOf(q, 'database_region', ['text'], [db])).toEqual([
+          { database_region: 'eu' },
+        ]);
+        expect(await rowsOf(q, 'database_region', ['text'], [`${db}x`])).toEqual([
+          { database_region: null },
+        ]);
         expect((await q('select * from platform.database_credentials')).code).toBe('42501');
       });
     } finally {

@@ -1,7 +1,7 @@
 // `tenants.delete` (docs/ARCHITECTURE.md section 13; docs/design/part-11.md 4.6, T11FS05): ends a
 // closed tenant for good. The checks stay those of before: the tenant exists, it is `closed`, the
-// typed subdomain is its own (`VALIDATION`), it has no open restore run (`CONFLICT`
-// `restore_open`). Then the deletion is an operation of kind `delete` of the lifecycle tick
+// typed subdomain is its own (`VALIDATION`), no other region serves it (`CONFLICT` `other_region`,
+// `../lifecycle/other-region.ts`), it has no open restore run (`CONFLICT` `restore_open`). Then the deletion is an operation of kind `delete` of the lifecycle tick
 // (`../lifecycle/delete.ts`): a new one due now, requested by the staff member; when an automatic
 // deletion of the tenant is `queued`, that one is taken instead (due now, requested by the staff
 // member); a `running` one answers `CONFLICT` `operation_open`. The procedure then runs it in the
@@ -15,6 +15,7 @@
 import { authDb } from '@erp/db';
 import { hasOpenRestoreRun } from '../lifecycle/delete.ts';
 import { createOperation, LifecycleError, type Operation } from '../lifecycle/operations.ts';
+import { OTHER_REGION, servedElsewhere } from '../lifecycle/other-region.ts';
 import { runOperationInline } from '../lifecycle/tick.ts';
 import { impl } from './base.ts';
 
@@ -63,10 +64,11 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
   const tenantId = input.tenantId.toLowerCase();
-  const [tenant] = await authDb('admin').query<{ status: string; subdomain: string }>(
-    'select status, subdomain from platform.tenants where id = $1::uuid',
-    [tenantId],
-  );
+  const [tenant] = await authDb('admin').query<{
+    status: string;
+    subdomain: string;
+    region: string;
+  }>('select status, subdomain, region from platform.tenants where id = $1::uuid', [tenantId]);
   if (!tenant) throw errors.NOT_FOUND();
   if (tenant.status !== 'closed') {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'not_closed' }] } });
@@ -76,6 +78,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
       data: { issues: [{ path: 'confirmSubdomain', code: 'subdomain_mismatch' }] },
     });
   }
+  if (servedElsewhere(tenant.region)) throw errors.CONFLICT({ data: { reason: OTHER_REGION } });
   // An open restore run (part 38) is ended (`done`, `failed`, `cancelled`) before its tenant goes.
   if (await hasOpenRestoreRun(tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'restore_open' } });

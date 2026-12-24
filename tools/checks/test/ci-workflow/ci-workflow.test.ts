@@ -116,6 +116,139 @@ describe('the check', () => {
   });
 });
 
+// TS7BS14 (docs/design/part-31.md 2.20): the North American client project is deployed by the last step
+// of job deploy, and only when its secret is set; without that step no rule of a region is broken.
+// `ci-workflow` asks these rules of the live file beside its comparison with the reviewed copy, so a
+// changed file has the line of the comparison and, when a rule is broken, the line of that rule.
+describe('ci-workflow: the North American step of job deploy', () => {
+  const NAME = '      - name: Deploy the North American client app';
+  const PROJECT = 'VERCEL_CLIENT_NA_PROJECT_ID';
+  const REWRITE = '          node tools/deploy/regions.mjs --region iad1';
+  const RUN_FIRST = 'must run "node tools/deploy/regions.mjs --region iad1" before "vercel build"';
+  const own = () => readFileSync(join(repo, live, 'ci.yml'), 'utf8').split('\n');
+
+  /** The check with `lines` for the live ci.yml: the region rules it says are broken. */
+  function brokenBy(lines: string[]): string[] {
+    const { status, out } = check((root) =>
+      writeFileSync(join(root, live, 'ci.yml'), lines.join('\n')),
+    );
+    expect(status).toBe(1);
+    const errors = out.split('\n').filter((l) => l.startsWith('  '));
+    const differs = `  ${live}/ci.yml differs from tools/checks/ci-workflow/ci.yml at line`;
+    expect(errors.filter((l) => l.startsWith(differs))).toHaveLength(1);
+    return errors.filter((l) => !l.startsWith(differs));
+  }
+  // The step of the repository's workflow with `from` (once in it) replaced by `to`.
+  function withStep(from: string, to: string[]) {
+    const lines = own();
+    const at = lines.indexOf(from, lines.indexOf(NAME));
+    expect(at).toBeGreaterThan(0);
+    return brokenBy([...lines.slice(0, at), ...to, ...lines.slice(at + 1)]);
+  }
+
+  it('is the last step of the workflow, and its secret is not one the gate asks for', () => {
+    const lines = own();
+    const at = lines.indexOf(NAME);
+    expect(at).toBeGreaterThan(0);
+    expect(lines.slice(at + 1).filter((l) => l.startsWith('      - '))).toEqual([]);
+    const gate = lines.find((l) => l.includes('-z "$VERCEL_ADMIN_PROJECT_ID"'));
+    expect(gate).toBeDefined();
+    expect(gate).not.toContain(PROJECT);
+  });
+
+  it('may be missing, with or without its variable in the env of the job', () => {
+    const without = own().slice(0, own().indexOf(NAME));
+    expect(brokenBy(without)).toEqual([]);
+    expect(brokenBy(without.filter((l) => !l.includes(PROJECT)))).toEqual([]);
+  });
+
+  it.each([
+    'deploy-na-without-rewrite',
+    'deploy-na-rewrite-after-build',
+    'deploy-na-before-eu',
+    'deploy-na-without-if',
+    'deploy-na-other-region',
+    'deploy-na-without-region-check',
+    'deploy-eu-without-region-check',
+  ])('fails on the fixture %s with exactly its one expected rule', (name) => {
+    const fixture = join(repo, 'tools/checks/fixtures/ci-workflow', name);
+    const broken = brokenBy(readFileSync(join(fixture, live, 'ci.yml'), 'utf8').split('\n'));
+    const expected = readFileSync(join(fixture, 'expect.txt'), 'utf8').trim();
+    expect(broken).toEqual([expect.stringContaining(expected)]);
+  });
+
+  it.each([
+    ['a failure that is ignored', [`${REWRITE} || true`]],
+    ['a second rewrite to another region', [REWRITE, REWRITE.replace('iad1', 'fra1')]],
+    ['only an echo of the command', [REWRITE.replace('node', 'echo node')]],
+  ])('refuses %s', (_name, lines) => {
+    expect(withStep(REWRITE, lines)).toEqual([expect.stringContaining(RUN_FIRST)]);
+  });
+
+  // TS7BS17: each client project compares the variables it pulled with its region.
+  const PULL =
+    '          pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"';
+  const COMPARE = '          node tools/deploy/region-env.mjs --region na';
+  it.each([
+    ['a comparison before the pull', PULL, [COMPARE, PULL], true],
+    ['one whose failure is ignored', COMPARE, [`${COMPARE} || true`], false],
+    ['one with the region of the EU', COMPARE, [COMPARE.replace('na', 'eu')], false],
+  ])('refuses %s', (_name, from, to, moved) => {
+    const lines = own();
+    const at = lines.indexOf(from, lines.indexOf(NAME));
+    expect(at).toBeGreaterThan(0);
+    const changed = [...lines.slice(0, at), ...to, ...lines.slice(at + 1)];
+    if (moved) changed.splice(changed.lastIndexOf(COMPARE), 1);
+    expect(brokenBy(changed)).toEqual([
+      expect.stringContaining(
+        `must run "${COMPARE.trim()}" between "vercel pull" and "vercel build"`,
+      ),
+    ]);
+  });
+
+  it('refuses the step when the job does not give its condition the variable', () => {
+    const entry = `      ${PROJECT}: \${{ secrets.${PROJECT} }}`;
+    expect(own()).toContain(entry);
+    expect(brokenBy(own().filter((l) => l !== entry))).toEqual([
+      expect.stringContaining(`job deploy must have "${PROJECT}:`),
+    ]);
+  });
+
+  // The rules must not be silent about a file they cannot read: with the copy changed alike, the
+  // comparison would pass it.
+  it('refuses a ci.yml whose job deploy it cannot read', () => {
+    const lines = own();
+    const jobs = lines.indexOf('jobs:');
+    expect(jobs).toBeGreaterThan(0);
+    const indented = lines.map((l, i) => (i > jobs && l !== '' ? `  ${l}` : l));
+    expect(indented).toContain('    deploy:');
+    expect(brokenBy(indented)).toEqual([
+      expect.stringContaining(`${live}/ci.yml: no job deploy could be read`),
+    ]);
+  });
+
+  it('refuses a job deploy without a step that takes the client project of the EU', () => {
+    const taken = '          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_CLIENT_PROJECT_ID }}';
+    const lines = own().slice(0, own().indexOf(NAME));
+    expect(lines).toContain(taken);
+    expect(brokenBy(lines.filter((l) => l !== taken))).toEqual([
+      expect.stringContaining(
+        'no step of job deploy could be read that takes VERCEL_CLIENT_PROJECT_ID',
+      ),
+    ]);
+  });
+
+  it('finds the step when it takes the project from the env of the job', () => {
+    const secret = `          VERCEL_PROJECT_ID: \${{ secrets.${PROJECT} }}`;
+    const lines = own().map((l) => (l === secret ? l.replace('secrets.', 'env.') : l));
+    expect(lines).not.toEqual(own());
+    expect(brokenBy(lines)).toEqual([]);
+    expect(brokenBy(lines.filter((l) => l !== REWRITE))).toEqual([
+      expect.stringContaining(RUN_FIRST),
+    ]);
+  });
+});
+
 // ---------- reading a copy ----------
 
 type Tree = { [key: string]: Value };
@@ -232,15 +365,28 @@ const RELEASES = { group: 'release-${{ github.ref }}', 'cancel-in-progress': 'fa
 /** The first step of a job that needs the migrator secret: without it the job does nothing. */
 const migratorGate = (what: string) =>
   `|\nif [ -n "$${HOSTED}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "${HOSTED} is not set: ${what} skipped"; fi`;
-const deployApp = (app: string) =>
+/** `region`: the client project of that region, which compares the variables it pulled with it. */
+const deployApp = (app: string, region?: string) =>
   step(
     `Deploy the ${app} app`,
     `|
 pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
-pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
+${region ? `node tools/deploy/region-env.mjs --region ${region}\n` : ''}pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
 pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"`,
     { ...GATED, env: { VERCEL_PROJECT_ID: secret(`VERCEL_${app.toUpperCase()}_PROJECT_ID`) } },
   );
+
+/** Last: it rewrites the region of the checkout. Skipped while its project does not exist. */
+const NA_PROJECT = 'VERCEL_CLIENT_NA_PROJECT_ID';
+const deployNorthAmerica: Tree = {
+  name: 'Deploy the North American client app',
+  if: `${GATED.if} && env.${NA_PROJECT} != ''`,
+  env: { VERCEL_PROJECT_ID: secret(NA_PROJECT) },
+  run: String(deployApp('client', 'na').run).replace(
+    '|\n',
+    '|\nnode tools/deploy/regions.mjs --region iad1\n',
+  ),
+};
 
 const BROWSER_CACHE = {
   path: '~/.cache/ms-playwright',
@@ -383,6 +529,7 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
         VERCEL_ORG_ID: secret('VERCEL_ORG_ID'),
         VERCEL_CLIENT_PROJECT_ID: secret('VERCEL_CLIENT_PROJECT_ID'),
         VERCEL_ADMIN_PROJECT_ID: secret('VERCEL_ADMIN_PROJECT_ID'),
+        [NA_PROJECT]: secret(NA_PROJECT),
         MIGRATED: '${{ needs.migrate.outputs.ran }}',
       },
       steps: [
@@ -400,8 +547,9 @@ fi`,
           { id: 'gate' },
         ),
         ...start({ with: { ref: '${{ github.sha }}' } }, GATED),
-        deployApp('client'),
+        deployApp('client', 'eu'),
         deployApp('admin'),
+        deployNorthAmerica,
       ],
     },
   },

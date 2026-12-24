@@ -5,6 +5,8 @@
 //   archiveRuns     hourly (LIFECYCLE_HOURLY): for each id of `platform.databases` with a
 //                   configured admin connection, one `platform.archive_runs` row (`queued`) per
 //                   month part of the audit log that ended more than ARCHIVE_AFTER_MONTHS ago.
+//                   None for a database of another region: the ops store is the EU's
+//                   (`other-region.ts`), so its parts stay where they are.
 //   archiveSlice    every tick (LIFECYCLE_PER_TICK): one slice of one open run. It copies the
 //                   part's rows of every tenant of that database (any status, in id order) to
 //                   `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` through the one writer of
@@ -53,7 +55,7 @@ import {
   type LifecyclePartRun,
 } from './operations.ts';
 import { isRetainedKeyOf, type OpsStore, opsStore } from './ops-store.ts';
-import { platformDatabaseIds } from './parts-tick.ts';
+import { servedHere } from './other-region.ts';
 import {
   abortRetainedFile,
   correctExpiry,
@@ -89,7 +91,7 @@ const AUDIT_PARENT = AUDIT_TABLES[0];
 
 /** Test seams; every one defaults to the real thing. */
 export interface ArchiveSeams {
-  /** The ids of `platform.databases`. */
+  /** The ids of `platform.databases` of the regions served here. */
   databaseIds?: () => Promise<readonly string[]>;
   /** The tenant database ids with an admin connection; default `datedPartsDatabaseIds()`. */
   configuredIds?: () => readonly string[] | Promise<readonly string[]>;
@@ -138,6 +140,15 @@ export function archiveDue(upperAt: Date, now: Date): boolean {
   return due.getTime() < now.getTime();
 }
 
+/** The databases whose audit months are archived: those of the regions served here. */
+async function archivedDatabaseIds(): Promise<string[]> {
+  const rows = await authDb('admin').query<{ id: string }>(
+    'select id from platform.databases where region = any($1::text[]) order by id',
+    [servedHere()],
+  );
+  return rows.map((r) => String(r.id));
+}
+
 /**
  * The hourly part `archiveRuns`. A database that cannot be read does not stop the others; its
  * error is thrown after them, so the tick reports it. The same goes for a registry that cannot be
@@ -151,7 +162,7 @@ export function createArchiveRuns(seams: ArchiveSeams = {}): LifecyclePartRun {
     const db = authDb('admin');
     let created = 0;
     const failures: unknown[] = 'failure' in reachable ? [reachable.failure] : [];
-    for (const databaseId of await (seams.databaseIds ?? platformDatabaseIds)()) {
+    for (const databaseId of await (seams.databaseIds ?? archivedDatabaseIds)()) {
       if (!configured.has(databaseId.toLowerCase())) continue;
       if (ctx.left() < RESERVE_MS) {
         return { ran: true, units: created, detail: { stopped: 'budget' } };

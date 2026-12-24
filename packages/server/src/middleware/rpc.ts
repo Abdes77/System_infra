@@ -192,6 +192,7 @@ export async function authorizeProcedure(
     // The tenant's database refused it there (a move or restore): answered here too, so the
     // answer carries the `RateLimit-*` headers of the charges already made.
     if (hostingRefusal(error)) return refused(hostingRefusalResponse(c.get('requestId')));
+    // The rest is `onError`'s, a database of another region included (`404`, as an unknown host).
     throw error;
   }
 }

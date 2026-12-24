@@ -190,8 +190,9 @@ function assertNoValue(text: string, what: string) {
 describe('targets.json', () => {
   it('lists client and admin on the driver vercel, as design 2.8', () => {
     const targets = readTargets();
-    expect(targets.map((t: { name: string }) => t.name)).toEqual(['client', 'admin']);
-    for (const t of targets) {
+    // `client-na` (part 31, 2.20) has its own cases in regions.test.ts.
+    expect(targets.map((t: { name: string }) => t.name)).toEqual(['client', 'admin', 'client-na']);
+    for (const t of targets.slice(0, 2)) {
       expect(t.driver).toBe('vercel');
       expect(t.variables).toEqual([
         'PLATFORM_DATABASE_URL',

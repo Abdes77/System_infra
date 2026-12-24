@@ -359,6 +359,8 @@ export interface PlatformApi {
   billing_advance(limit: number): Promise<BillingAdvance[]>;
   /** Claims at most `limit` due billing notices, each once (again after an hour, 3 times at most). `INVALID_LIMIT`. */
   billing_notices_claim(limit: number): Promise<BillingNotice[]>;
+  /** As `billing_notices_claim`, only the notices of tenants the region serves. `INVALID_LIMIT`. */
+  billing_notices_claim_region(region: string, limit: number): Promise<BillingNotice[]>;
   /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
   billing_notice_sent(tenantId: string, key: string): Promise<void>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
@@ -383,6 +385,13 @@ export interface PlatformApi {
    * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
+  regions_open(): Promise<string[]>;
+  /**
+   * Sets the region a signup's workspace will live in; waits for a running `provision_tenant` of
+   * it. `SIGNUP_NOT_FOUND`, `SIGNUP_PROVISIONED`, `REGION_CLOSED` (not one of `regions_open`).
+   */
+  signup_set_region(signupId: string, region: string): Promise<void>;
   /**
    * Makes a started signup whose offer needs no card a `trial` (its address was proven): true
    * once; false, the signup unchanged, when it is not started, its offer needs a card or is no
@@ -489,6 +498,8 @@ export interface PlatformApi {
     event: FunnelEvent,
   ): Promise<boolean>;
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  /** As `sweep_tenants`, only the tenants the region serves. `INVALID_LIMIT`. */
+  sweep_region_tenants(region: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**
@@ -767,6 +778,11 @@ export interface PlatformApi {
   experiment_off(kind: string, tenantId: string | null): Promise<boolean>;
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
+  /**
+   * The region of a tenant database whatever its state, a `retired` one included; null for an id
+   * without a row (TS7BS17).
+   */
+  database_region(databaseId: string): Promise<string | null>;
   /**
    * The sealed connection URL of the calling login role for one database (the `client` row for
    * erp_client, `admin` for erp_admin); null when that role has none there.
@@ -1221,6 +1237,8 @@ export type PlatformErrorCode =
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
   | 'SIGNUP_NOT_STARTED'
+  | 'SIGNUP_PROVISIONED'
+  | 'REGION_CLOSED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
@@ -1453,6 +1471,25 @@ export class UnknownDatabaseError extends Error {
   constructor(readonly databaseId: string) {
     super(`no tenant database "${databaseId}" is configured`);
     this.name = 'UnknownDatabaseError';
+  }
+}
+
+/**
+ * The client role asked for a tenant database that another region's deployment serves
+ * (docs/design/part-31.md 2.18): refused before a URL is looked up or a connection is opened. The
+ * message names the id and its region only.
+ */
+export class WrongRegionError extends Error {
+  readonly code = 'WRONG_REGION';
+  constructor(
+    readonly databaseId: string,
+    /** The region of the database (`platform.databases.region`). */
+    readonly databaseRegion: string,
+  ) {
+    super(
+      `database "${databaseId}" of region "${databaseRegion}" is not served by this deployment`,
+    );
+    this.name = 'WrongRegionError';
   }
 }
 

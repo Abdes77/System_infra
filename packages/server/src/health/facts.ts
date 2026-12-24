@@ -7,7 +7,7 @@
 import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
 import {
   dispatchConfigured,
-  dispatchDatabaseIds,
+  localDispatchIds,
   openQueue,
   type Queue,
   type QueueName,
@@ -165,7 +165,7 @@ async function queueFacts(
   let ids: string[];
   try {
     if (!dispatchConfigured(env)) return unknown;
-    ids = dispatchDatabaseIds(env);
+    ids = await withinDeadline(localDispatchIds(env, 'client'), deadlineMs);
   } catch (error) {
     console.error('health: queue_unreadable', scrubError(error));
     return unknown;

@@ -30,7 +30,7 @@
 //   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries }`
 //             (`counts`: rows per table; `entries`: tar entries per table and of each file kind).
 //   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName }`.
-// A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
+// A deleted or unknown tenant fails `tenant_gone`, one another region serves `other_region`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
 //
@@ -54,6 +54,7 @@ import {
   type SliceContext,
 } from './operations.ts';
 import { exportKey, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
+import { OTHER_REGION, servedElsewhere } from './other-region.ts';
 import { tarEnd, tarEntry, tarEntryPieces } from './tar.ts';
 import { hashBack, type OpsWriter, openWriter, type WriterCursor } from './writer.ts';
 
@@ -281,10 +282,10 @@ function progressOf(c: ExportCursor): Record<string, unknown> {
 }
 
 /** The tenant row the export checks at every slice; null when it is gone. */
-async function tenantOf(tenantId: string): Promise<{ subdomain: string } | null> {
+async function tenantOf(tenantId: string): Promise<{ subdomain: string; region: string } | null> {
   if (!UUID.test(tenantId)) return null;
-  const [row] = await authDb('admin').query<{ subdomain: string }>(
-    'select subdomain from platform.tenants where id = $1::uuid',
+  const [row] = await authDb('admin').query<{ subdomain: string; region: string }>(
+    'select subdomain, region from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   return row ?? null;
@@ -373,6 +374,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     if (!store) return { failed: 'no_store' };
     const tenant = await tenantOf(tenantId);
     if (!tenant) return { failed: 'tenant_gone' };
+    if (servedElsewhere(tenant.region)) return { failed: OTHER_REGION };
     // A deletion waits for an export already running, but one may have started first: the
     // export does not read a tenant while it is being deleted.
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };

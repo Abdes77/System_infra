@@ -3,11 +3,19 @@
 // sign-in functions of `@erp/server/auth`, never the `auth` tables) and the pinned template
 // versions of the published configuration. `create` is a paid signup made by staff: it finds or
 // creates the owner user, makes the signup with `signup_create_staff` (`erp_admin` only, status
-// `paid` at once) and runs the same `provision` as a paid signup. `close` ends a tenant.
+// `paid` at once), stores its region and runs the same `provision` as a paid signup. `close` ends a
+// tenant.
 import { getPublished } from '@erp/config/server';
-import { authDb, getTenantDb, isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
+import {
+  authDb,
+  CONTROL_PLANE_REGION,
+  getTenantDb,
+  isReservedSubdomain,
+  PlatformApiError,
+  platformApi,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
-import { isPlatformSubdomain, ProvisionError, provision } from '@erp/server';
+import { isPlatformSubdomain, ProvisionError, provision, regionsOffered } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
@@ -304,6 +312,11 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
     issues.push({ path: 'subdomain', code: 'reserved_subdomain' });
   if (!EMAIL.test(email)) issues.push({ path: 'ownerEmail', code: 'invalid_email' });
   if (planKey === '') issues.push({ path: 'planKey', code: 'required' });
+  const region = input.region?.trim().toLowerCase() ?? CONTROL_PLANE_REGION;
+  const platform = platformApi('admin');
+  if (input.region !== undefined && !(await regionsOffered(platform)).includes(region)) {
+    issues.push({ path: 'region', code: 'region_closed' });
+  }
   if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
 
   // Checked before the owner user is made, so that a refusal leaves nothing behind.
@@ -326,7 +339,7 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
   const userId = await findOrCreateUser(email);
   let signupId: string;
   try {
-    const signup = await platformApi('admin').signup_create_staff({
+    const signup = await platform.signup_create_staff({
       id: newId(),
       email,
       userId,
@@ -345,7 +358,29 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
     }
     throw error;
   }
-  const provisioned = await provision(signupId);
+  // The signup this call made is `paid` already: left behind without a tenant it would hold the
+  // name. Nobody else knows its id, so it is never one a customer paid for.
+  const dropSignup = () =>
+    db.query(
+      `delete from platform.signups where id = $1::uuid and status = 'paid' and tenant_id is null`,
+      [signupId],
+    );
+  if (region !== CONTROL_PLANE_REGION) {
+    try {
+      await platform.signup_set_region(signupId, region);
+    } catch (error) {
+      await dropSignup();
+      if (error instanceof PlatformApiError && error.code === 'REGION_CLOSED') {
+        throw errors.VALIDATION({ data: { issues: [{ path: 'region', code: 'region_closed' }] } });
+      }
+      throw error;
+    }
+  }
+  const provisioned = await provision(signupId).catch(async (error: unknown) => {
+    // The last database of the region closed since the check above: no tenant row exists.
+    if (error instanceof PlatformApiError && error.code === 'NO_DATABASE') await dropSignup();
+    throw error;
+  });
   const [row] = await db.query<TenantRow>(
     `select id::text as id, name, subdomain, status, plan_key from platform.tenants
       where id = $1::uuid`,

@@ -152,7 +152,7 @@ describe('the client API with unfit domain settings in production', () => {
     expect(domainSettingsProblem()).toBeNull();
     const health = await app.fetch(request('app.example.com', 'GET', '/api/health'));
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true });
+    expect(await health.json()).toEqual({ ok: true, region: 'eu' });
     settings('example.com', 'example.com', ' Production ');
     expect(domainSettingsProblem()).toMatch(/equals/);
   });

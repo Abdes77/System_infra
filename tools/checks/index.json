@@ -34,6 +34,7 @@
   "log-tables",
   "json-types",
   "rollup-importers",
+  "region-sweeps",
   "deploy-build",
   "connector-call-sources",
   "ai-tasks",

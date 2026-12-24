@@ -78,6 +78,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
   'SIGNUP_NOT_STARTED',
+  'SIGNUP_PROVISIONED',
+  'REGION_CLOSED',
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
@@ -503,6 +505,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         }),
       );
     },
+    async billing_notices_claim_region(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_notices_claim_region($1::text, $2::int)',
+        [region, limit],
+      );
+      return list.map(
+        (r): BillingNotice => ({
+          tenantId: r.tenant_id as string,
+          key: r.key as string,
+          kind: r.kind as BillingNoticeKind,
+        }),
+      );
+    },
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
     },
@@ -558,6 +573,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         offerId,
       ]);
       return signupOf(r as Row);
+    },
+    async regions_open() {
+      const result = await rows('select id from platform_api.regions_open()');
+      return result.map((r) => r.id as string);
+    },
+    async signup_set_region(signupId, region) {
+      await rows('select platform_api.signup_set_region($1::uuid, $2::text)', [signupId, region]);
     },
     async signup_mark_trial(signupId, ipHash) {
       const r = await first('select platform_api.signup_mark_trial($1::uuid, $2::text) as marked', [
@@ -845,6 +867,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return result.map((r) => Object.values(r)[0] as string);
     },
+    async sweep_region_tenants(region, after, limit) {
+      const result = await rows(
+        'select * from platform_api.sweep_region_tenants($1::text, $2::uuid, $3::int)',
+        [region, after, limit],
+      );
+      return result.map((r) => Object.values(r)[0] as string);
+    },
     async job_cursor_get(name) {
       const r = await first('select platform_api.job_cursor_get($1::text) as cursor', [name]);
       return ((r as Row).cursor as string | null) ?? null;
@@ -1107,6 +1136,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         acceptsNew: r.accepts_new as boolean,
         touchedAt: r.touched_at as Date | null,
       }));
+    },
+    async database_region(databaseId) {
+      const r = await first('select platform_api.database_region($1::text) as region', [
+        databaseId,
+      ]);
+      return (r?.region as string | null | undefined) ?? null;
     },
     async database_endpoint(databaseId) {
       const r = await first('select platform_api.database_endpoint($1::text) as sealed', [

@@ -10,7 +10,8 @@ export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /**
  * client app, admin app, client API, admin API, the Stripe stand-in (tools/stripe-mock), the PDF
- * renderer stand-in (tools/print/renderer.mjs), the identity provider stand-in (tools/idp-mock)
+ * renderer stand-in (tools/print/renderer.mjs), the identity provider stand-in (tools/idp-mock), the
+ * router by region (tools/dev/region-router.mjs) and the North American client API behind it
  */
 export const PORTS = {
   clientApp: 3000,
@@ -21,6 +22,8 @@ export const PORTS = {
   stripeMock: 12111,
   pdfRenderer: 3120,
   idpMock: 12112,
+  regionRouter: 3200,
+  clientApiNa: 3110,
 };
 
 /**
@@ -42,6 +45,26 @@ export const LOCAL_TENANT_SECRETS_KEYS = 'k1:bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtMDE
  * for the client side: the admin API refuses to start with either (`adminKeysProblem`).
  */
 export const NO_CLIENT_KEYS = { TENANT_SECRETS_KEYS: '', ADS_MANAGER_PRIVATE_KEY: '' };
+
+/**
+ * The options of `tools/dev/stack.mjs`: `{ regions, seed }` with `--regions`, which stands alone or
+ * beside `--no-seed` (anything else throws), else `{ regions, seed, target, preview }`.
+ */
+export function parseStackArgs(argv) {
+  const seed = !argv.includes('--no-seed');
+  if (argv.includes('--regions')) {
+    const other = argv.filter((arg) => arg !== '--regions' && arg !== '--no-seed');
+    if (other.length > 0) throw new Error('usage: node tools/dev/stack.mjs --regions [--no-seed]');
+    return { regions: true, seed };
+  }
+  const at = argv.indexOf('--target');
+  return {
+    regions: false,
+    seed,
+    target: at >= 0 ? argv[at + 1] : 'dev',
+    preview: argv.includes('--client') && argv[argv.indexOf('--client') + 1] === 'preview',
+  };
+}
 
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {

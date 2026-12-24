@@ -90,6 +90,19 @@ describe('switch proxy', () => {
     expect(proxy.inFlight('A')).toBe(0);
   });
 
+  it('names the build in a 502 and counts the failed request as over', async () => {
+    const { proxy, port } = await proxyOn();
+    const gone = createServer();
+    const apiPort = await listen(gone);
+    await new Promise((r) => gone.close(r));
+    proxy.use({ name: 'A', dir: buildDir('A'), apiPort });
+    const answer = await hostRequest(port, `acme.localhost:${port}`, '/api/x');
+    expect(answer.status).toBe(502);
+    expect(answer.text).toContain('proxy: A failed:');
+    expect(answer.headers['x-rehearsal-build']).toBe('A');
+    expect(proxy.inFlight('A')).toBe(0);
+  });
+
   it('opens a new connection instead of using one the API is about to close', async () => {
     const { proxy, port } = await proxyOn();
     const a = await api('A');

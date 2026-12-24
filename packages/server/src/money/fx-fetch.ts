@@ -266,6 +266,7 @@ async function itemsOf(day: FxDay, platform: PlatformApi): Promise<FxRateItem[]>
 export function fxFetchJob(opts: FxFetchOptions = {}): CronJob {
   return {
     name: FX_FETCH_JOB,
+    perDeployment: true,
     // The tenant id is ignored on purpose: the rates are the same for every tenant.
     async run(_tenantId: string, budget: Budget) {
       const r: Resolved = {

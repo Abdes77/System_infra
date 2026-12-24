@@ -5,7 +5,7 @@
 // repeats work; the values are written with `set`, so a repeat could not add up either.
 import { ConfigConflictError, type EffectiveConfig, effectiveConfig } from '@erp/config';
 import { loadConfigInput, toSchemaView } from '@erp/config/server';
-import { getTenantDb, platformApi } from '@erp/db';
+import { getTenantDb, platformApi, sweepLocalTenants } from '@erp/db';
 import { createRecordStore, type SchemaView } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { countSeats } from './auth/members.ts';
@@ -133,19 +133,18 @@ export async function sweepTenantUsage(
 }
 
 /**
- * Sweeps the active tenants not yet swept today, in id order, and stops when the budget is used
- * up (after at least one tenant, so a tiny budget still progresses). The next call continues
- * with the tenants still missing. `only` limits the walk to some tenants (tests).
+ * Sweeps the active tenants of this deployment's region not yet swept today, in id order, and
+ * stops when the budget is used up (after at least one tenant, so a tiny budget still
+ * progresses). The next call continues with the tenants still missing. `only` limits the walk to some tenants (tests).
  */
 export async function sweepUsage(
   budget: Budget,
   options: UsageSweepOptions & { only?: ReadonlySet<string> } = {},
 ): Promise<UsageSweepResult> {
-  const api = platformApi();
   let after: string | null = null;
   let swept = 0;
   for (;;) {
-    const ids = await api.sweep_tenants(after, PAGE);
+    const ids = await sweepLocalTenants(after, PAGE);
     if (ids.length === 0) return { swept, done: true };
     for (const id of ids) {
       after = id;

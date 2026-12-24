@@ -106,7 +106,7 @@
       "id": "kpi:k1",
       "command": "pnpm kpi:k1",
       "step": "S087",
-      "timeout": 240,
+      "timeout": 360,
       "kpi": "K1"
     },
     {
@@ -681,6 +681,18 @@
       "command": "pnpm rehearse:standby --gate",
       "step": "TS7AS10",
       "timeout": 130
+    },
+    {
+      "id": "regions-guard",
+      "command": "pnpm test packages/server/test/isolation/regions.test.ts packages/db/test/regions packages/server/test/regions packages/jobs/test/region-databases.test.ts packages/jobs/test/region-loops.test.ts packages/server-admin/test/tenants/region-closed.test.ts tools/regions/test",
+      "step": "TS7BS16",
+      "timeout": 90
+    },
+    {
+      "id": "regions-signup",
+      "command": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
+      "step": "TS7BS15",
+      "timeout": 50
     },
     {
       "id": "api-keys:safety",

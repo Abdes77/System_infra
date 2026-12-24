@@ -4,7 +4,7 @@
 // features include the job's feature (a job without it would only be skipped when it runs). Two
 // processes never both claim one due row, and the queue's exclusive key (`<job>:<tenant id>#0`)
 // keeps a second job away while an earlier run for that tenant still waits or runs.
-import { platformApi } from '@erp/db';
+import { appRegionProblem, platformApi, sweepLocalTenants } from '@erp/db';
 import type { Queue, QueueJobData, QueueSchedule } from '@erp/db/queue';
 import { registeredSchedules, type ScheduleDef } from './registry.ts';
 
@@ -75,8 +75,8 @@ interface ScheduledTenant {
 }
 
 /**
- * The active tenants whose database is `databaseId`, walked with `sweep_tenants` in pages, with
- * their features.
+ * The active tenants of this deployment's region whose database is `databaseId`, walked with
+ * `sweepLocalTenants` in pages, with their features.
  */
 async function tenantsOf(
   databaseId: string,
@@ -86,7 +86,7 @@ async function tenantsOf(
   const out: ScheduledTenant[] = [];
   let after: string | null = null;
   for (;;) {
-    const ids = await api.sweep_tenants(after, TENANT_PAGE);
+    const ids = await sweepLocalTenants(after, TENANT_PAGE);
     if (ids.length === 0) return out;
     for (const id of ids) {
       after = id;
@@ -114,7 +114,9 @@ function wouldRun(job: ScheduleDef['job'], tenant: ScheduledTenant): boolean {
 /**
  * Claims the due schedules of this process (or `scheduleNames`, a subset of them) and sends one
  * queue job per active tenant of the queue's database that has the job's feature. A row this
- * process did not register is never claimed.
+ * process did not register is never claimed. Throws, before it claims anything, while `APP_REGION`
+ * is unfit (`appRegionProblem`): such a process serves no tenant, and a schedule it claimed would
+ * be lost for the tenants of the region.
  */
 export async function runSchedules(
   queue: Queue,
@@ -123,6 +125,8 @@ export async function runSchedules(
   const counts: ScheduleCounts = { claimed: 0, sent: 0, waiting: 0 };
   const scope = inScope(options);
   if (scope.length === 0) return counts;
+  const problem = appRegionProblem();
+  if (problem) throw new Error(problem);
   const byName = new Map(scope.map((s) => [s.name, s]));
   const claimed = await queue.claimSchedules([...byName.keys()]);
   if (claimed.length === 0) return counts;

@@ -86,6 +86,27 @@ export const databaseCredentials = platformSchema.table(
   ],
 );
 
+/**
+ * The regions (migration 3110): `serving_region` is the region whose deployment serves it. Only
+ * the migrator writes here.
+ */
+export const regions = platformSchema.table(
+  'regions',
+  {
+    id: text('id').primaryKey(),
+    servingRegion: text('serving_region')
+      .notNull()
+      .references((): AnyPgColumn => regions.id),
+    open: boolean('open').notNull().default(false),
+    hostingRegion: text('hosting_region'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('regions_id_check', sql`${t.id} ~ '^[a-z]{2,8}$'`),
+    check('regions_hosting_region_check', sql`${t.hostingRegion} ~ '^[a-z]{3}[0-9]$'`),
+  ],
+);
+
 export const features = platformSchema.table('features', {
   key: text('key').primaryKey(),
   description: text('description'),
@@ -197,6 +218,8 @@ export const signups = platformSchema.table('signups', {
     .default('started'),
   tenantId: uuid('tenant_id').references(() => tenants.id),
   createdAt: at('created_at').notNull().defaultNow(),
+  /** The region its workspace will live in, set by `signup_set_region` (migration 3110). */
+  region: text('region').notNull().default('eu'),
 });
 
 export const funnelEvents = platformSchema.table(

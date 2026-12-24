@@ -17,9 +17,10 @@ import { testApp } from '../../src/testing.ts';
 /** The tenants of this file; the walk of the route sees these and no others. */
 const owned = vi.hoisted(() => ({ ids: [] as string[] }));
 
-// `sweep_tenants` answers from `owned`: each id is read through the real function (the smallest
-// active id above the one just below it is the id itself while it is active), so the route still
-// walks in pages through the platform API, but never reads a tenant of another file.
+// `sweep_tenants` and `sweep_region_tenants` answer from `owned`: each id is read through the real
+// function (the smallest active id above the one just below it is the id itself while it is
+// active), so the route still walks in pages through the platform API, but never reads a tenant
+// of another file.
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
   /** The UUID just below `id`, in the order of `sweep_tenants`. */
@@ -32,18 +33,24 @@ vi.mock('@erp/db', async (importOriginal) => {
     ...real,
     platformApi(...args: Parameters<typeof real.platformApi>) {
       const api = real.platformApi(...args);
-      return {
-        ...api,
-        async sweep_tenants(after: string | null, limit: number): Promise<string[]> {
+      type Sweep = typeof api.sweep_tenants;
+      const narrowed =
+        (sweep: Sweep): Sweep =>
+        async (after, limit) => {
           const page: string[] = [];
           for (const id of [...owned.ids].sort()) {
             if (page.length === limit) break;
             if (after !== null && id <= after) continue;
-            const [found] = await api.sweep_tenants(below(id), 1);
+            const [found] = await sweep(below(id), 1);
             if (found === id) page.push(id);
           }
           return page;
-        },
+        };
+      return {
+        ...api,
+        sweep_tenants: narrowed(api.sweep_tenants),
+        sweep_region_tenants: (region: string, after: string | null, limit: number) =>
+          narrowed((a, n) => api.sweep_region_tenants(region, a, n))(after, limit),
       };
     },
   };

@@ -7,6 +7,13 @@
 // tools/checks/test/ci-workflow/ci-workflow.test.ts, which holds every key of the copies beside the
 // rules that say why they are right. Fixtures pass a folder holding
 // workflows as the first argument; the copies are always the repository's.
+// The step of job `deploy` that takes the North American project (docs/design/part-31.md 2.20) has
+// its rules here, so they also hold when both files are changed together. It is optional; when there
+// is one it rewrites the region first, comes after the EU's steps and runs only when the project's
+// secret is set. Then the step of each client project also compares the variables it pulled with its
+// region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never
+// runs as another region's. A job `deploy` that is not found, or that has no step for the EU's client
+// project, is an error: the rules would otherwise be silent about a form they cannot read.
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
@@ -17,6 +24,109 @@ const copies = 'tools/checks/ci-workflow';
 const names = ['ci.yml', 'generated-migrations.yml', 'finder-catalogue.yml'];
 
 const errors = [];
+
+// The lines of one job of a workflow, without comments and empty lines; undefined when the job is
+// not found in the form the reviewed copy has.
+function jobLines(text, job) {
+  const lines = text.split('\n').filter((l) => !/^\s*(#|$)/.test(l));
+  const at = lines.indexOf(`  ${job}:`);
+  if (at < 0) return undefined;
+  const end = lines.findIndex((l, i) => i > at && /^ {0,2}\S/.test(l));
+  return lines.slice(at + 1, end < 0 ? undefined : end);
+}
+
+// Job `deploy`, the North American client project (docs/design/part-31.md 2.20): its secret is unset
+// until the project exists, so the step may be missing, and must be skipped without the secret.
+function checkNorthAmerica(deploy) {
+  const found = `${live}/ci.yml`;
+  if (!deploy) {
+    errors.push(`${found}: no job deploy could be read, so its region rules cannot be checked`);
+    return;
+  }
+  const project = 'VERCEL_CLIENT_NA_PROJECT_ID';
+  const secret = (name) => new RegExp(`\\$\\{\\{\\s*(secrets|env)\\.${name}\\s*\\}\\}`);
+  // The steps of the job, each with the lines of its `env:` and of its `run:`.
+  const steps = [];
+  for (const l of deploy) {
+    if (/^ {6}- /.test(l)) steps.push([]);
+    steps.at(-1)?.push(l.replace(/^ {6}- /, '        '));
+  }
+  const blockOf = (step, key) => {
+    const at = step.findIndex((l) => l.startsWith(`        ${key}:`));
+    if (at < 0) return [];
+    const end = step.findIndex((l, i) => i > at && /^ {0,8}\S/.test(l));
+    return [
+      step[at].slice(`        ${key}:`.length),
+      ...step.slice(at + 1, end < 0 ? undefined : end),
+    ].map((l) => l.trim());
+  };
+  const takes = (step, name) => blockOf(step, 'env').some((l) => secret(name).test(l));
+  const lastEu = ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID'].map((name) =>
+    steps.findLastIndex((s) => takes(s, name)),
+  );
+  if (lastEu[0] < 0) {
+    errors.push(
+      `${found}: no step of job deploy could be read that takes VERCEL_CLIENT_PROJECT_ID, so its region rules cannot be checked`,
+    );
+  }
+  // The comparison of a step with its region: after the pull that writes the variables, before the
+  // build, and as a line of its own, so its exit code ends the step.
+  const comparesRegion = (step, region) => {
+    const command = `node tools/deploy/region-env.mjs --region ${region}`;
+    const run = blockOf(step, 'run');
+    const pull = run.findIndex((l) => /\bvercel(@\S+)?\s+pull\b/.test(l));
+    const build = run.findIndex((l) => /\bvercel(@\S+)?\s+build\b/.test(l));
+    const at = run.indexOf(command);
+    if (pull >= 0 && at > pull && (build < 0 || at < build)) return;
+    errors.push(
+      `${found}: the step of job deploy that takes ${region === 'eu' ? 'VERCEL_CLIENT_PROJECT_ID' : project} must run "${command}" between "vercel pull" and "vercel build"`,
+    );
+  };
+  const na = steps.flatMap((s, i) => (takes(s, project) ? [i] : []));
+  if (na.length === 0) return;
+  // With two client projects their settings can be mixed up, so both steps compare.
+  for (const s of steps) if (takes(s, 'VERCEL_CLIENT_PROJECT_ID')) comparesRegion(s, 'eu');
+  for (const i of na) comparesRegion(steps[i], 'na');
+
+  // The region, read from packages/db/src/regions.ts so it is written once (a fixture has no copy).
+  const regions = readFileSync(join(repoRoot, 'packages/db/src/regions.ts'), 'utf8');
+  const region = /^ {2}na: \{.*\bhostingRegion: '([a-z]{3}[0-9])'/m.exec(regions)?.[1];
+  if (!region) {
+    errors.push('packages/db/src/regions.ts: REGIONS.na.hostingRegion could not be read');
+    return;
+  }
+  const rewrite = `node tools/deploy/regions.mjs --region ${region}`;
+  const condition = `steps.gate.outputs.run == 'true' && env.${project} != ''`;
+  const where = `${found}: the step of job deploy that takes ${project}`;
+  // Without the job's own env the condition of the step is false for ever.
+  const jobEnv = deploy.slice(
+    0,
+    deploy.findIndex((l) => /^ {4}steps:/.test(l)),
+  );
+  if (!jobEnv.some((l) => l.trim() === `${project}: \${{ secrets.${project} }}`)) {
+    errors.push(
+      `${found}: job deploy must have "${project}: \${{ secrets.${project} }}" in its env, which the "if:" of the North American step reads`,
+    );
+  }
+  for (const i of na) {
+    const run = blockOf(steps[i], 'run');
+    const build = run.findIndex((l) => /\bvercel(@\S+)?\s+build\b/.test(l));
+    const before = build < 0 ? run : run.slice(0, build);
+    const rewrites = before.filter((l) => l.includes('tools/deploy/regions.mjs'));
+    if (rewrites.length === 0 || rewrites.some((l) => l !== rewrite)) {
+      errors.push(`${where} must run "${rewrite}" before "vercel build"`);
+    }
+    if (lastEu.some((eu) => eu < 0 || eu > i)) {
+      errors.push(
+        `${where} must come after the steps that deploy the EU client and admin apps (it rewrites the region of the checkout)`,
+      );
+    }
+    if (blockOf(steps[i], 'if').join(' ').trim() !== condition) {
+      errors.push(`${where} must have "if: ${condition}"`);
+    }
+  }
+}
+
 for (const folder of ['.github', live]) {
   if (existsSync(join(root, folder)) && !lstatSync(join(root, folder)).isDirectory()) {
     errors.push(`${folder} must be a plain folder, not a link`);
@@ -31,6 +141,7 @@ for (const name of names) {
     continue;
   }
   const have = readFileSync(join(root, live, name));
+  if (name === 'ci.yml') checkNorthAmerica(jobLines(have.toString('utf8'), 'deploy'));
   const want = readFileSync(join(repoRoot, copies, name));
   if (have.equals(want)) continue;
   const [a, b] = [have, want].map((x) => x.toString('latin1').split('\n'));

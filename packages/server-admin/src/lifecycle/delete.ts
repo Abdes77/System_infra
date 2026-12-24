@@ -6,7 +6,8 @@
 // The runner works in phases kept in `cursor.phase`, each resumable from its cursor after any stop
 // (a budget that ended, a process that died, a throw):
 //   check    the tenant row is gone and a certificate exists: `done`; not `closed`: `cancelled`
-//            `not_closed`; an open restore run: `failed` `restore_open`; an export of the tenant
+//            `not_closed`; one another region serves: `failed` `other_region` (`other-region.ts`,
+//            nothing removed); an open restore run: `failed` `restore_open`; an export of the tenant
 //            `running`: wait a minute (`queued` again); an automatic deletion (T11FS06) made
 //            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent (and
 //            `progress.notice` does not say why none can be) or went less than 7 days ago: wait
@@ -63,6 +64,7 @@ import {
   type SliceContext,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
+import { OTHER_REGION, servedElsewhere } from './other-region.ts';
 import {
   AUDIT_ROW_SOURCE,
   abortRetainedFile,
@@ -414,9 +416,10 @@ async function readTenant(tenantId: string) {
     subdomain: string;
     status: string;
     database_id: string;
+    region: string;
     closed_at: string | null;
   }>(
-    `select name, subdomain, status, database_id,
+    `select name, subdomain, status, database_id, region,
             to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as closed_at
        from platform.tenants where id = $1::uuid`,
     [tenantId],
@@ -591,6 +594,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             };
           }
           if (tenant.status !== 'closed') return { cancelled: 'not_closed' };
+          if (servedElsewhere(tenant.region)) return { failed: OTHER_REGION };
           if (isAutomatic(operation)) {
             const notice = await noticeState(operation, tenant.closed_at, ctx.now);
             if (notice === 'reclosed') return { cancelled: 'not_closed' };

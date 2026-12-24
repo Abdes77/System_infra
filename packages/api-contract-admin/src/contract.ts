@@ -303,6 +303,8 @@ const tenants = {
         subdomain: z.string(),
         ownerEmail: z.string(),
         planKey: z.string(),
+        /** The region of the workspace's data, one of the open ones; `eu` when absent. */
+        region: z.string().optional(),
       }),
     )
     .output(tenantSummarySchema),

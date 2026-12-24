@@ -404,6 +404,23 @@ describe('SERVICE_UNAVAILABLE when the sign-in library loses the database (TS7AS
     });
   }
 
+  it('accept-invitation that loses the tenant database; the invitation still works', async () => {
+    const inviter = await signInAs(owner, tenant.host);
+    const email = `${unique('invited')}@x.test`;
+    const headers = new Headers({ host: tenant.host, cookie: inviter.cookie });
+    const invitation = await inviteMember(headers, tenant.tenantId, email, []);
+    const { cookie } = await signInAs(email, tenant.host);
+    const accept = () =>
+      request('POST auth/organization/accept-invitation', { invitationId: invitation.id }, cookie);
+    stubDb(
+      dbUrlEnv('tenant', { url: `postgres://erp_client:x@127.0.0.1:${await closedPort()}/x` }),
+    );
+    // What an earlier membership left is cleared before the library accepts anything (T12D).
+    await expectSignInUnavailable(await testApp(quiet).fetch(accept()));
+    vi.unstubAllEnvs();
+    expect((await testApp(quiet).fetch(accept())).status).toBe(200);
+  });
+
   it('a sign-out that deleted the session stays a success', async () => {
     const session = await signInAs(owner, tenant.host);
     const before = (await sessions(session.userId)).length;

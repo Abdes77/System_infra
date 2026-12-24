@@ -1,6 +1,6 @@
 // The expiry of the change feed (docs/design/part-06.md 2.4 and 4.1 `expire-job.ts`): one entry of
-// the cron list, `feed-expire`, calls `feed.expire()` (`expireFeed`) on every tenant database
-// of the environment and the registry at most every 10 minutes, for the whole installation, never per
+// the cron list, `feed-expire`, calls `feed.expire()` (`expireFeed`) on every tenant database the
+// deployment's region serves (`localDatabaseIds`) at most every 10 minutes per region, never per
 // tenant. The cron route calls `run(tenantId, budget)` once per tenant per minute, so a run with
 // nothing to do costs nothing: `run` ignores `tenantId` (it reaches no query, log line or stored
 // value) and returns at once, without a database call, while the process memory says the cursor
@@ -13,19 +13,14 @@
 //
 // The process memory is module-level (`feedExpireMemory()` makes a fresh one); a test passes its
 // own in the options and never sees what an earlier run of the process remembered.
-import {
-  configuredDatabaseIds,
-  expireFeed,
-  type PlatformApi,
-  platformApi,
-  tenantDatabaseIds,
-} from '@erp/db';
+import { expireFeed, localDatabaseIds, type PlatformApi, platformApi, regionCursor } from '@erp/db';
 import { scrubSecrets } from '../adapters/scrub.ts';
 import type { Budget, CronJob } from '../cron.ts';
 
 export const FEED_EXPIRE_JOB = 'feed-expire';
+/** Kept per region (`regionCursor`): each region's run expires the databases it serves. */
 export const FEED_EXPIRE_CURSOR = 'feed.expire';
-/** The least time between two expiries of the installation. */
+/** The least time between two expiries of a region's databases. */
 export const FEED_EXPIRE_EVERY_MS = 10 * 60 * 1000;
 /** A run with less budget left starts nothing. */
 export const FEED_EXPIRE_MIN_BUDGET_MS = 5_000;
@@ -55,9 +50,9 @@ export interface FeedExpireOptions {
   /** Expires one tenant database; default `expireFeed` of `@erp/db`. */
   expireFeed?: (databaseId: string) => Promise<void>;
   /**
-   * The tenant databases; default those the client role reaches (`tenantDatabaseIds`: the
-   * environment's and the registry's), read at each run. When it fails, one log line and the
-   * environment's databases.
+   * The tenant databases; default those the deployment's region serves (`localDatabaseIds`: of
+   * the registry and the environment), read at each run. When a given list fails, one log line and
+   * that default.
    */
   databaseIds?: () => readonly string[] | Promise<readonly string[]>;
   /** Takes the one line of a failure; default `console.error`. */
@@ -85,20 +80,25 @@ function cursorIsRecent(cursor: string | null, now: number, memory: FeedExpireMe
 
 const consoleLog = (line: string): void => console.error(line);
 
-/** The databases of a run; when the registry cannot be read, one log line and the environment's. */
+/**
+ * The databases of a run. An unreadable registry is `localDatabaseIds`'s own case: it logs one line
+ * and answers the databases it knows to be served here.
+ */
 async function databasesOf(
   opts: FeedExpireOptions,
   log: (line: string) => void,
 ): Promise<readonly string[]> {
-  try {
-    return await (opts.databaseIds ?? (() => tenantDatabaseIds({ role: 'client' })))();
-  } catch (error) {
-    log(`feed.expire_failed registry: ${describe(error)}`);
-    return configuredDatabaseIds();
+  if (opts.databaseIds) {
+    try {
+      return await opts.databaseIds();
+    } catch (error) {
+      log(`feed.expire_failed registry: ${describe(error)}`);
+    }
   }
+  return localDatabaseIds({ role: 'client' });
 }
 
-/** Expires every tenant database once now; a failure on one is logged and the others still run. */
+/** Expires each database of the run once now; a failure on one is logged and the others still run. */
 async function expireAll(opts: FeedExpireOptions, log: (line: string) => void): Promise<void> {
   const expire = opts.expireFeed ?? expireFeed;
   const ids = await databasesOf(opts, log);
@@ -114,6 +114,7 @@ async function expireAll(opts: FeedExpireOptions, log: (line: string) => void): 
 export function feedExpireJob(opts: FeedExpireOptions = {}): CronJob {
   return {
     name: FEED_EXPIRE_JOB,
+    perDeployment: true,
     // The tenant id is ignored on purpose: the expiry is the same for every tenant of a database.
     async run(_tenantId: string, budget: Budget) {
       const memory = opts.memory ?? processMemory;
@@ -127,12 +128,13 @@ export function feedExpireJob(opts: FeedExpireOptions = {}): CronJob {
       const log = opts.log ?? consoleLog;
       try {
         const platform = opts.platform ?? platformApi();
+        const cursorName = regionCursor(FEED_EXPIRE_CURSOR);
         try {
-          if (cursorIsRecent(await platform.job_cursor_get(FEED_EXPIRE_CURSOR), now, memory)) {
+          if (cursorIsRecent(await platform.job_cursor_get(cursorName), now, memory)) {
             return;
           }
           // The cursor first: a failure below leaves the next turn to try again.
-          await platform.job_cursor_set(FEED_EXPIRE_CURSOR, new Date(now).toISOString());
+          await platform.job_cursor_set(cursorName, new Date(now).toISOString());
         } catch (error) {
           log(`feed.expire_failed cursor: ${describe(error)}`);
           return;

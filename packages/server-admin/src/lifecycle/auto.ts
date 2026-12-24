@@ -13,6 +13,7 @@
 //     unless the tenant has a `queued`, `running` or `done` deletion, one `failed` in the last 24
 //     hours, or one cancelled by staff (any code but `extended` and the system's `not_closed`)
 //     made since the current `closed_at`: staff's hold lasts until the tenant is closed again;
+//     A tenant another region serves gets none (`other-region.ts`): it stays closed;
 //   4 the notices owed (`notice.ts`).
 // Without an ops store (production without `OPS_S3_BUCKET`) 3 and 4 are left out and the report
 // says `skipped: 'no_store'`: a deletion would end `no_store` at its first retained file, so none
@@ -26,6 +27,7 @@ import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { type NoticeDeps, sendDeletionNotices } from './notice.ts';
 import type { LifecyclePartContext, LifecyclePartReport, LifecyclePartRun } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
+import { servedHere } from './other-region.ts';
 
 /** Days a closed tenant is kept when it has no retention row (owner B4). */
 export const DEFAULT_CLOSED_KEEP_DAYS = 30;
@@ -110,9 +112,10 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
          left join platform.tenant_retention r on r.tenant_id = t.id
         where ${due('$1')} and not ${blocked('$1')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
+          and t.region = any($3::text[])
         order by t.closed_at, t.id
         limit ${CREATE_BATCH}`,
-      [now, tenants],
+      [now, tenants, servedHere()],
     );
     let created = 0;
     for (const candidate of candidates) {
