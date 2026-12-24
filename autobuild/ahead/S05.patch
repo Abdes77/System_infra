@@ -1,0 +1,1512 @@
+diff --git a/autobuild/steps/tui05-checks.mjs b/autobuild/steps/tui05-checks.mjs
+index 1a07ce3bb..ee7d1c544 100644
+--- a/autobuild/steps/tui05-checks.mjs
++++ b/autobuild/steps/tui05-checks.mjs
+@@ -198,7 +198,7 @@ const commands = {
+     const out = openSync(log, 'w');
+     const t0 = Date.now();
+     postgres();
+-    const code = heavy(['pnpm', 'verify'], { stdio: ['ignore', out, out] });
++    const code = heavy(['pnpm', 'verify'], { alone: true, stdio: ['ignore', out, out] });
+     if (existsSync(abs('.tmp/verify/vitest.json'))) copyFileSync(abs('.tmp/verify/vitest.json'), json);
+     const last = `exit ${code} in ${Math.round((Date.now() - t0) / 1000)} s`;
+     appendFileSync(log, `\n${last}\n`);
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index fbf00aef9..e53f6e52c 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -7847,3 +7847,10 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
+ - TUI05S03: `packages/blocks/test/standard.test.ts` holds a second list of the modules a block may import. It now allows `@erp/formula`, `@erp/formula/eval` and `@erp/records/formula`, the imports SPEC A3.1 and A6 ask for, in `form/formula.ts` only; the list for every other block file is unchanged.
+ - TUI05S01: the new groups of texts stand at the end of their parent object in `en.json`, `views` last in the file and in `NAMESPACES`.
+ - TUI05S01: the stylesheet test calls the client's own Tailwind plugin (`apps/client/tailwind.ts`), so it fails when a source folder leaves the plugin's list; the seed sets the three features of globex in a statement of its own.
++- TUI05S05: `FormLogic.sections` carries `key`, the place of a section among all sections, and the form must key its `fieldset` by it (S30): keyed by the position after hiding, a section that goes would remount the fields of the next one and lose the focus.
++- TUI05S05: a field does not disappear because of an edit of itself alone: a required field shown only for being empty stays while the person types in it, and goes with the next edit elsewhere (SPEC A3.1, "a field hides only when another one is edited").
++- TUI05S05: in edit mode a `save` field shows the saved value until something is edited, then the live one; a `save` field nobody can know in the browser then says "Calculated after saving".
++- TUI05S05: a refused rule the browser can decide follows its own verdict from the next edit on; one it cannot decide stays until the next save. A `currency_mix` refused by the server blocks Save only until an edit.
++- TUI05S05: the computed value stands in an `<output aria-live="off">` with the control's id, so the field's label names it and a live value is not announced. `FormLogic` has one more member, `parts`, for `LiveField`, `FieldMessages` and `FormMessages`.
++- TUI05S05: `UserPicker` passes `describedBy` to its input, one line outside "Owns", so that a `user` field names its rule message like the other controls.
++- TUI05S05: `describedBy` alone made the first load 0.04 kB larger. The choice, multi-choice and reference controls of `FieldInput` now report a chosen value through one function instead of three copies, so the shell stays at 321.5 kB.
+diff --git a/packages/blocks/src/blocks/form/live.tsx b/packages/blocks/src/blocks/form/live.tsx
+new file mode 100644
+index 000000000..275a42d21
+--- /dev/null
++++ b/packages/blocks/src/blocks/form/live.tsx
+@@ -0,0 +1,546 @@
++// What a form does with the formulas of its record type (docs/design/part-07.md 4.7): live values
++// of computed fields, formula defaults, show-when fields and rules. The form block calls
++// `useFormLogic` and draws `LiveField`, `FieldMessages` and `FormMessages`. The evaluation
++// (`formula.ts`) is loaded only when the type has plans; without them the form is as before.
++import type { ResolvedRecordType } from '@erp/config';
++import { text as pickText, useTranslation } from '@erp/i18n';
++import type { RecordRow, FieldValue as StoredValue, Values, ValuesPatch } from '@erp/records/model';
++import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
++import { ComputedValue } from '../../fields/ComputedValue.tsx';
++import type { WidgetField } from '../../fields/format.ts';
++import {
++  type BlockDataError,
++  type ComputedEntry,
++  type TypePlans,
++  useComputed,
++  useFormulaPlans,
++  usePageScope,
++} from '../../hooks.ts';
++import type { LiveValue } from './formula.ts';
++import { createValues, isEmpty, missingRequired, type SectionView } from './model.ts';
++
++type Code = typeof import('./formula.ts');
++type Draft = Readonly<Record<string, StoredValue | null>>;
++interface Starting {
++  defaults: Values;
++  copied?: Values;
++}
++
++export interface FormLogicInput {
++  type: ResolvedRecordType;
++  sections: readonly SectionView[];
++  editing: boolean;
++  submitted: boolean;
++  draft: Draft;
++  /** What the page gives a new record. */
++  starting: Starting;
++  /** The record the edits stand on; null when creating. */
++  base: RecordRow | null;
++}
++
++/** A section that is shown; `key` is its place among all sections, stable when others go. */
++export type LiveSection = SectionView & { key: number };
++
++export interface FormLogic {
++  /** The plans exist and their code is still loading: the form body is not drawn. */
++  loading: boolean;
++  /** The sections without hidden fields; a section left empty is not in it. */
++  sections: readonly LiveSection[];
++  /** New record: typed, copied, `defaults`, formula default. Existing one: draft, `base`. */
++  valueFor(field: string): StoredValue | null | undefined;
++  /**
++   * For `createRecord`: the starting values with the formula defaults of the fields shown, `null`
++   * for a cleared field that has a formula default.
++   */
++  valuesToCreate(): ValuesPatch;
++  /** Checks the rules the browser can decide; false: messages show, nothing may be sent. */
++  check(): boolean;
++  /** Takes a refusal of the server (`rule_failed`, `rule_error`, `currency_mix`). */
++  refused(error: Partial<BlockDataError>): boolean;
++  /** Forget refusals: after a save, a cancel, a reload. */
++  reset(): void;
++  /** For `LiveField`, `FieldMessages` and `FormMessages` only. */
++  parts: LogicParts;
++}
++
++interface Message {
++  id: string;
++  slot: 'field-rule' | 'field-computed-error';
++  text: string;
++  alert: boolean;
++}
++
++interface ComputedState {
++  value: StoredValue | null | undefined;
++  entry?: ComputedEntry | undefined;
++  loading?: boolean;
++  error?: string | undefined;
++  /** Nothing to show before the save. */
++  pending: boolean;
++}
++
++interface LogicParts {
++  computed(field: string): ComputedState | null;
++  messages: ReadonlyMap<string, readonly Message[]>;
++  top: readonly Message[];
++  topRef: { current: HTMLUListElement | null };
++  /** Field id to the id of its control, filled by `LiveField`. */
++  controls: Map<string, string>;
++  announce: string;
++}
++
++/** The one place that joins the starting values of a new record: the first that applies. */
++function startingValue(
++  field: string,
++  draft: Draft,
++  starting: Starting,
++  formula: Values,
++): StoredValue | null | undefined {
++  if (Object.hasOwn(draft, field)) return draft[field];
++  return starting.copied?.[field] ?? starting.defaults[field] ?? formula[field];
++}
++
++/** `startingValue` of every field that has one; a cleared or emptied one is `null`. */
++function joined(
++  draft: Draft,
++  starting: Starting,
++  formula: Values,
++): Record<string, StoredValue | null> {
++  const ids = new Set(
++    [formula, starting.defaults, starting.copied ?? {}, draft].flatMap((v) => Object.keys(v)),
++  );
++  return Object.fromEntries(
++    [...ids].map((id) => {
++      const value = startingValue(id, draft, starting, formula);
++      return [id, isEmpty(value) ? null : (value as StoredValue)];
++    }),
++  );
++}
++
++let loaded: Code | undefined;
++
++/** `formula.ts`, asked for only when `wanted`; `'failed'` when it could not be loaded. */
++function useCode(wanted: boolean): Code | 'failed' | undefined {
++  const [code, setCode] = useState<Code | 'failed' | undefined>(loaded);
++  useEffect(() => {
++    if (!wanted || code !== undefined) return;
++    let live = true;
++    import('./formula.ts').then(
++      (module) => {
++        loaded = module;
++        if (live) setCode(() => module);
++      },
++      () => {
++        if (live) setCode('failed');
++      },
++    );
++    return () => {
++      live = false;
++    };
++  }, [wanted, code]);
++  return code;
++}
++
++const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
++  a.size === b.size && [...a].every((x) => b.has(x));
++
++/** The keys whose value differs between two drafts. */
++function changedKeys(a: Draft, b: Draft): string[] {
++  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
++  return [...keys].filter((k) => Object.hasOwn(a, k) !== Object.hasOwn(b, k) || a[k] !== b[k]);
++}
++
++interface Shown {
++  draft: Draft;
++  /** Fields kept drawn although their condition is not true: only they themselves were edited. */
++  kept: ReadonlySet<string>;
++  visible: ReadonlySet<string>;
++}
++const NOTHING_SHOWN: Shown = { draft: {}, kept: new Set(), visible: new Set() };
++
++interface Refusal {
++  draft: Draft;
++  rules: { id: string; code: 'rule_failed' | 'rule_error'; path: string }[];
++  mix: string[];
++}
++
++const NO_IDS: readonly string[] = [];
++
++export function useFormLogic(input: FormLogicInput): FormLogic {
++  const { type, sections, editing, submitted, draft, starting, base } = input;
++  const { t, i18n } = useTranslation('records');
++  const lang = i18n.language;
++  const { scope } = usePageScope();
++  const userId = scope.user.id;
++  const uid = useId();
++
++  const plans: TypePlans | null = useFormulaPlans(type.id);
++  const loadedCode = useCode(plans !== null);
++  const code = plans !== null && loadedCode !== 'failed' ? loadedCode : undefined;
++  const loading = plans !== null && loadedCode === undefined;
++
++  const fields = useMemo(() => sections.flatMap((s) => s.fields), [sections]);
++  const computedIds = useMemo(
++    () =>
++      new Set(
++        type.fields
++          .filter((f) => f.computed !== undefined || plans?.computed[f.id] !== undefined)
++          .map((f) => f.id),
++      ),
++    [type, plans],
++  );
++  const later = (id: string) => {
++    const mode = plans?.computed[id]?.mode;
++    return mode === 'read' || mode === 'job';
++  };
++
++  // The saved values of `read` and `job` fields: shown, and read by show-when conditions.
++  const asks =
++    editing &&
++    base !== null &&
++    plans !== null &&
++    [...fields.map((f) => f.ref), ...Object.values(plans.showWhen).flatMap((p) => p.deps)].some(
++      later,
++    );
++  const computed = useComputed(type.id, asks ? [base.id] : NO_IDS);
++  const entries = base === null ? undefined : computed.values[base.id];
++
++  // The clock of one state of the form: a value over `NOW()` moves with the edits, not by itself.
++  const clock = useMemo(() => ({ draft, base, now: new Date() }), [draft, base]);
++  const at = { now: clock.now, userId };
++
++  const formula: Values =
++    code && plans && !editing
++      ? code.defaultsFor(plans, type, createValues(joined(draft, starting, {})), at)
++      : {};
++  const valueFor = (field: string): StoredValue | null | undefined => {
++    if (!editing) return startingValue(field, draft, starting, formula);
++    return Object.hasOwn(draft, field) ? draft[field] : base?.values[field];
++  };
++
++  /** The row the formulas are worked out on; `drawn` are the fields whose defaults are sent. */
++  const rowFor = (
++    drawn: ReadonlySet<string>,
++  ): { row: RecordRow; open?: ReadonlySet<string> } | null => {
++    if (!code || !plans) return null;
++    if (!editing) return code.createRow(plans, type, joined(draft, starting, {}), drawn, at);
++    if (!base) return null;
++    const values: Record<string, StoredValue> = { ...base.values };
++    for (const [id, value] of Object.entries(draft)) {
++      if (value === null) delete values[id];
++      else values[id] = value;
++    }
++    for (const [id, entry] of Object.entries(entries ?? {})) {
++      if (entry.value === null) delete values[id];
++      else values[id] = entry.value;
++    }
++    return { row: { ...base, values } };
++  };
++
++  // ---------- which fields are drawn ----------
++
++  const [before, setBefore] = useState<Shown>(NOTHING_SHOWN);
++  const changed = changedKeys(before.draft, draft);
++  // A field hides only when another one is edited, so the person never loses the field in use.
++  const stays = (id: string) =>
++    changed.length === 0
++      ? before.kept.has(id)
++      : before.visible.has(id) && changed.every((k) => k === id);
++  const required = new Set(missingRequired(fields, valueFor));
++  const all = new Set(fields.map((f) => f.ref));
++  let visible: ReadonlySet<string> = all;
++  let kept: ReadonlySet<string> = new Set();
++  // Hiding a field leaves its default unsent, which can change a condition: a few rounds settle it.
++  for (let round = 0; code && plans && round < 3; round += 1) {
++    const made = rowFor(visible);
++    if (!made) break;
++    const hidden = code.hiddenFields(plans, type, made.row, at);
++    kept = new Set([...hidden].filter((id) => !required.has(id) && stays(id)));
++    const next = new Set(
++      [...all].filter((id) => !hidden.has(id) || required.has(id) || kept.has(id)),
++    );
++    const settled = sameSet(next, visible);
++    visible = next;
++    if (settled) break;
++  }
++  if (
++    code &&
++    (changed.length > 0 || !sameSet(kept, before.kept) || !sameSet(visible, before.visible))
++  ) {
++    setBefore({ draft, kept, visible });
++  }
++  const shownSections: LiveSection[] = sections.flatMap((section, key) => {
++    const own = section.fields.filter((f) => visible.has(f.ref));
++    return own.length > 0 ? [{ ...section, fields: own, key }] : [];
++  });
++
++  // ---------- live values and rules ----------
++
++  const made = rowFor(visible);
++  const dirty = Object.keys(draft).length > 0;
++  const live: Record<string, LiveValue> =
++    code && plans && made && (!editing || dirty)
++      ? code.liveValues(plans, type, made.row, at, made.open)
++      : {};
++  const rules =
++    code && plans && made
++      ? code.ruleIssues(plans, type, made.row, at, made.open)
++      : { failed: [], undecided: [] };
++  const mixed = Object.keys(live).filter((id) => live[id]?.error === 'currency_mix');
++
++  const [refusal, setRefusal] = useState<Refusal | null>(null);
++  const unchanged = refusal !== null && changedKeys(refusal.draft, draft).length === 0;
++
++  const messages = new Map<string, Message[]>();
++  const top: Message[] = [];
++  const add = (field: string | undefined, message: Omit<Message, 'id'>) => {
++    const drawn = field !== undefined && visible.has(field);
++    const list = drawn ? (messages.get(field) ?? []) : top;
++    const id = `${uid}-${drawn ? field : 'top'}-${list.length}`;
++    list.push({ ...message, id });
++    if (drawn) messages.set(field, list);
++  };
++  const mixText = t('formula:error.currency_mix');
++  const serverMix = unchanged ? refusal.mix.filter((id) => !mixed.includes(id)) : [];
++  for (const [id, value] of Object.entries(live)) {
++    if (value.error === undefined) continue;
++    const blocks = value.error === 'currency_mix';
++    // A field that is not drawn says nothing, unless it keeps the record from being saved.
++    if (!visible.has(id) && !(blocks && submitted)) continue;
++    add(id, {
++      slot: 'field-computed-error',
++      text: t(`formula:error.${value.error}`),
++      alert: blocks && submitted,
++    });
++  }
++  for (const id of serverMix) {
++    add(id, { slot: 'field-computed-error', text: mixText, alert: true });
++  }
++  const failing = new Map<string, { code: 'rule_failed' | 'rule_error'; path: string }>();
++  if (submitted) for (const f of rules.failed) failing.set(f.id, { code: f.code, path: '' });
++  for (const rule of refusal?.rules ?? []) {
++    // After an edit the browser's own verdict stands for every rule it can decide.
++    if (unchanged || !code || rules.undecided.includes(rule.id)) failing.set(rule.id, rule);
++  }
++  for (const [ruleId, failure] of failing) {
++    const rule = plans?.rules.find((r) => r.id === ruleId);
++    let message = t('form.ruleFailed');
++    if (rule) {
++      const own = pickText(rule.message, lang);
++      message = failure.code === 'rule_error' ? t('form.ruleError', { message: own }) : own;
++    }
++    add((rule?.fieldId ?? failure.path) || undefined, {
++      slot: 'field-rule',
++      text: message,
++      alert: true,
++    });
++  }
++
++  // ---------- focus and announcements ----------
++
++  const controls = useRef(new Map<string, string>()).current;
++  const topRef = useRef<HTMLUListElement | null>(null);
++  const [focusRequest, setFocusRequest] = useState(0);
++  const target = useRef<{ order: string[]; messages: Map<string, Message[]> }>({
++    order: [],
++    messages,
++  });
++  target.current = { order: shownSections.flatMap((s) => s.fields.map((f) => f.ref)), messages };
++  useEffect(() => {
++    if (focusRequest === 0) return;
++    const { order, messages: now } = target.current;
++    const field = order.find((id) => now.has(id));
++    if (field === undefined) {
++      topRef.current?.focus();
++      return;
++    }
++    const controlId = controls.get(field);
++    const element = controlId === undefined ? null : document.getElementById(controlId);
++    const focusable = 'input,select,textarea,button,output';
++    const control = element?.matches(focusable)
++      ? element
++      : element?.querySelector<HTMLElement>(focusable);
++    // A field without a control (read-only) takes the focus at its message.
++    (control ?? document.getElementById(now.get(field)?.[0]?.id ?? ''))?.focus();
++  }, [focusRequest, controls]);
++
++  const [announce, setAnnounce] = useState('');
++  const seen = useRef<ReadonlySet<string> | null>(null);
++  const visibleKey = [...visible].sort().join();
++  useEffect(() => {
++    if (!code) return;
++    const now = new Set(visibleKey.split(','));
++    const past = seen.current;
++    seen.current = now;
++    if (!past) return;
++    const names = (ids: ReadonlySet<string>, without: ReadonlySet<string>) =>
++      fields
++        .filter((f) => ids.has(f.ref) && !without.has(f.ref))
++        .map((f) => pickText(f.name ?? {}, lang) || f.ref)
++        .join(', ');
++    const appeared = names(now, past);
++    const gone = names(past, now);
++    if (!appeared && !gone) return;
++    setAnnounce(
++      [
++        appeared ? t('form.fieldsShown', { names: appeared }) : '',
++        gone ? t('form.fieldsHidden', { names: gone }) : '',
++      ]
++        .filter(Boolean)
++        .join(' '),
++    );
++  }, [code, visibleKey, fields, lang, t]);
++
++  // ---------- what the form calls ----------
++
++  const computedState = (field: string): ComputedState | null => {
++    if (!computedIds.has(field)) return null;
++    const stored = base?.values[field];
++    if (!editing || !base) {
++      const value = later(field) ? undefined : live[field];
++      return { value: value?.value, error: value?.error, pending: value === undefined };
++    }
++    if (later(field)) {
++      return { value: stored, entry: entries?.[field], loading: computed.loading, pending: false };
++    }
++    // Nothing edited: the saved value is what the record holds.
++    if (!dirty || !plans) return { value: stored, pending: false };
++    const value = live[field];
++    return { value: value?.value, error: value?.error, pending: value === undefined };
++  };
++
++  return {
++    loading,
++    sections: shownSections,
++    valueFor,
++    valuesToCreate() {
++      const out: ValuesPatch = createValues(joined(draft, starting, {}));
++      for (const id of computedIds) delete out[id];
++      for (const id of Object.keys(formula)) {
++        if (visible.has(id) && !Object.hasOwn(draft, id)) {
++          out[id] = startingValue(id, draft, starting, formula) as StoredValue;
++        }
++      }
++      for (const [id, value] of Object.entries(draft)) {
++        if (isEmpty(value) && plans?.defaults[id] && !computedIds.has(id)) out[id] = null;
++      }
++      return out;
++    },
++    check() {
++      // A refused mix of currencies stands until an edit: sending it again would be refused again.
++      if (unchanged && refusal.mix.length > 0) {
++        setFocusRequest((n) => n + 1);
++        return false;
++      }
++      setRefusal(null);
++      if (rules.failed.length === 0 && mixed.length === 0) return true;
++      setFocusRequest((n) => n + 1);
++      return false;
++    },
++    refused(error) {
++      const next: Refusal = { draft, rules: [], mix: [] };
++      for (const issue of error.issues ?? []) {
++        if (issue.code === 'currency_mix') next.mix.push(issue.path);
++        else if (issue.code === 'rule_failed' || issue.code === 'rule_error') {
++          next.rules.push({ id: issue.ruleId ?? '', code: issue.code, path: issue.path });
++        }
++      }
++      if (next.rules.length === 0 && next.mix.length === 0) return false;
++      setRefusal(next);
++      setFocusRequest((n) => n + 1);
++      return true;
++    },
++    reset() {
++      setRefusal(null);
++      setBefore(NOTHING_SHOWN);
++      setFocusRequest(0);
++    },
++    parts: { computed: computedState, messages, top, topRef, controls, announce },
++  };
++}
++
++/** The computed value in place of the control, or the control given as `children`. */
++export function LiveField({
++  logic,
++  field,
++  id,
++  children,
++}: {
++  logic: FormLogic;
++  field: WidgetField;
++  id: string;
++  children(describedBy?: string): ReactNode;
++}): ReactNode {
++  const { t } = useTranslation('records');
++  const { computed, controls, messages } = logic.parts;
++  controls.set(field.id, id);
++  const describedBy = messages
++    .get(field.id)
++    ?.map((m) => m.id)
++    .join(' ');
++  const state = computed(field.id);
++  if (!state) return children(describedBy);
++  const { pending, ...value } = state;
++  return (
++    // An `output` so that the field's label names it; its changes are not announced.
++    <output
++      id={id}
++      tabIndex={-1}
++      aria-live="off"
++      aria-describedby={describedBy}
++      data-computed=""
++      className="text-sm"
++    >
++      {pending ? (
++        <span data-slot="computed-pending" className="text-muted-foreground">
++          {t('computed.afterSave')}
++        </span>
++      ) : (
++        <ComputedValue field={field} {...value} />
++      )}
++    </output>
++  );
++}
++
++/** The messages under one field: a rule that does not hold, a value that cannot be calculated. */
++export function FieldMessages({ logic, field }: { logic: FormLogic; field: string }): ReactNode {
++  return logic.parts.messages.get(field)?.map((message) => (
++    <span
++      key={message.id}
++      id={message.id}
++      tabIndex={-1}
++      role={message.alert ? 'alert' : undefined}
++      data-slot={message.slot}
++      className="text-destructive text-[13px]"
++    >
++      {message.text}
++    </span>
++  ));
++}
++
++/** The messages without a field on the form, and what tells a screen reader of shown fields. */
++export function FormMessages({ logic }: { logic: FormLogic }): ReactNode {
++  const { top, topRef, announce } = logic.parts;
++  return (
++    <>
++      <span role="status" data-slot="form-changes" className="sr-only">
++        {announce}
++      </span>
++      {top.length > 0 ? (
++        <ul
++          ref={topRef}
++          role="alert"
++          tabIndex={-1}
++          data-slot="form-rules"
++          className="text-destructive text-[13px]"
++        >
++          {top.map((message) => (
++            <li key={message.id} id={message.id}>
++              {message.text}
++            </li>
++          ))}
++        </ul>
++      ) : null}
++    </>
++  );
++}
+diff --git a/packages/blocks/src/fields/ComputedValue.tsx b/packages/blocks/src/fields/ComputedValue.tsx
+new file mode 100644
+index 000000000..6f47c03c0
+--- /dev/null
++++ b/packages/blocks/src/fields/ComputedValue.tsx
+@@ -0,0 +1,56 @@
++// The value of a computed field (docs/design/part-07.md 2.21): the stored or computed value as
++// `FieldValue` draws it, with a mark when it is partial, being calculated again or in error. Every
++// prop it does not know goes on to `FieldValue`.
++import { useTranslation } from '@erp/i18n';
++import type { ComputedEntry } from '../hooks.ts';
++import { FieldValue, type FieldValueProps } from './FieldValue.tsx';
++
++export interface ComputedValueProps extends FieldValueProps {
++  /** The answer of `records.computed` for this value; it wins over `value`. */
++  entry?: ComputedEntry | undefined;
++  /** True while the computed values are being read. */
++  loading?: boolean;
++  /** The evaluation error code of a value worked out here; else that of `entry`. */
++  error?: string | undefined;
++}
++
++const SIGNS = { partial: '*', stale: '…', error: '!' } as const;
++
++export function ComputedValue({ entry, loading, error, value, ...rest }: ComputedValueProps) {
++  const { t } = useTranslation('records');
++  const shown = entry ? entry.value : value;
++  const failed = error ?? entry?.error;
++  if (loading && !entry && (shown === null || shown === undefined)) {
++    return (
++      <span data-slot="field-value" data-type={rest.field.type} data-loading="">
++        <span aria-hidden="true">{SIGNS.stale}</span>
++        <span className="sr-only">{t('list.loading')}</span>
++      </span>
++    );
++  }
++  const mark = (kind: keyof typeof SIGNS, text: string, title?: string) => (
++    <span
++      data-slot="computed-mark"
++      data-kind={kind}
++      title={title}
++      className={`ms-1 ${kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}
++    >
++      <span aria-hidden="true">{SIGNS[kind]}</span>
++      <span className="sr-only">{text}</span>
++    </span>
++  );
++  return (
++    <>
++      <FieldValue {...rest} value={shown} />
++      {entry?.partial ? mark('partial', t('computed.partialMark')) : null}
++      {entry?.stale ? mark('stale', t('computed.staleMark')) : null}
++      {failed
++        ? mark(
++            'error',
++            t('computed.error'),
++            t(`formula:error.${failed}`, { defaultValue: t('computed.error') }),
++          )
++        : null}
++    </>
++  );
++}
+diff --git a/packages/blocks/src/fields/FieldInput.tsx b/packages/blocks/src/fields/FieldInput.tsx
+index a8caf0512..e6394f5f0 100644
+--- a/packages/blocks/src/fields/FieldInput.tsx
++++ b/packages/blocks/src/fields/FieldInput.tsx
+@@ -34,6 +34,8 @@ export interface FieldInputProps {
+   disabled?: boolean;
+   /** Id of the control, for a label's `htmlFor`. */
+   id?: string;
++  /** Ids of messages about the value, for the control's `aria-describedby`. */
++  describedBy?: string;
+ }
+ 
+ export const DEFAULT_CURRENCY = 'USD';
+@@ -90,7 +92,7 @@ function DraftControl(
+     dir: props.dir,
+     className: CONTROL,
+     'aria-invalid': issue ? true : undefined,
+-    'aria-describedby': issue ? `${id}-issue` : undefined,
++    'aria-describedby': issue ? `${id}-issue ${props.describedBy ?? ''}` : props.describedBy,
+     required: field.required,
+   };
+   return (
+@@ -146,8 +148,18 @@ function MoneyControl(props: FieldInputProps) {
+   );
+ }
+ 
++/** Reports a chosen value: its stored form, or why the model refuses it. */
++function report(props: FieldInputProps, next: unknown): boolean {
++  const r = normalizeValue(props.field, next);
++  if (r.ok) {
++    props.onIssue?.(null);
++    props.onChange(r.value);
++  } else props.onIssue?.(r.code);
++  return r.ok;
++}
++
+ function ChoiceControl(props: FieldInputProps) {
+-  const { field, value, onChange, onIssue } = props;
++  const { field, value } = props;
+   const { t, i18n } = useTranslation('records');
+   const auto = useId();
+   const id = props.id ?? auto;
+@@ -161,16 +173,11 @@ function ChoiceControl(props: FieldInputProps) {
+         data-slot="field-input"
+         data-type="choice"
+         className={CONTROL}
++        aria-describedby={props.describedBy}
+         disabled={props.disabled}
+         required={field.required}
+         value={typeof value === 'string' ? value : ''}
+-        onChange={(e) => {
+-          const r = normalizeValue(field, e.target.value);
+-          if (r.ok) {
+-            onIssue?.(null);
+-            onChange(r.value);
+-          } else onIssue?.(r.code);
+-        }}
++        onChange={(e) => report(props, e.target.value)}
+       >
+         <option value="">{t('field.noChoice')}</option>
+         {options.map((o) => (
+@@ -188,6 +195,7 @@ function ChoiceControl(props: FieldInputProps) {
+       data-slot="field-input"
+       data-type="multiChoice"
+       className="flex flex-col gap-1"
++      aria-describedby={props.describedBy}
+       disabled={props.disabled}
+     >
+       {options.map((o) => (
+@@ -198,11 +206,7 @@ function ChoiceControl(props: FieldInputProps) {
+             checked={chosen.includes(o.id)}
+             onChange={(e) => {
+               const next = e.target.checked ? [...chosen, o.id] : chosen.filter((x) => x !== o.id);
+-              const r = normalizeValue(field, next);
+-              if (r.ok) {
+-                onIssue?.(null);
+-                onChange(r.value);
+-              } else onIssue?.(r.code);
++              report(props, next);
+             }}
+           />
+           {label(o)}
+@@ -215,7 +219,7 @@ function ChoiceControl(props: FieldInputProps) {
+ const PICKER_LIMIT = 20;
+ 
+ function ReferenceControl(props: FieldInputProps) {
+-  const { field, value, onChange, onIssue } = props;
++  const { field, value } = props;
+   const { t } = useTranslation('records');
+   const auto = useId();
+   const id = props.id ?? auto;
+@@ -245,13 +249,10 @@ function ReferenceControl(props: FieldInputProps) {
+   const ids = [...(selected ? [selected] : []), ...records.rows.map((r) => r.id)];
+   const { labels } = useLabels(typeId, ids);
+   const pick = (next: string | null) => {
+-    const r = normalizeValue(field, next);
+-    if (r.ok) {
+-      onIssue?.(null);
+-      onChange(r.value);
++    if (report(props, next)) {
+       setOpen(false);
+       setSearch('');
+-    } else onIssue?.(r.code);
++    }
+   };
+   return (
+     <span className="relative flex flex-col gap-1" data-slot="field-input" data-type="reference">
+@@ -262,6 +263,7 @@ function ReferenceControl(props: FieldInputProps) {
+           role="combobox"
+           aria-expanded={open}
+           aria-controls={`${id}-list`}
++          aria-describedby={props.describedBy}
+           className={CONTROL}
+           disabled={props.disabled}
+           placeholder={selected ? (labels[selected] ?? selected) : t('field.search')}
+@@ -409,6 +411,7 @@ export function FieldInput(props: FieldInputProps) {
+           type="checkbox"
+           data-slot="field-input"
+           data-type="boolean"
++          aria-describedby={props.describedBy}
+           disabled={props.disabled}
+           checked={value === true}
+           onChange={(e) => {
+diff --git a/packages/blocks/src/fields/UserPicker.tsx b/packages/blocks/src/fields/UserPicker.tsx
+index 0b276cf36..0e32138ea 100644
+--- a/packages/blocks/src/fields/UserPicker.tsx
++++ b/packages/blocks/src/fields/UserPicker.tsx
+@@ -54,6 +54,7 @@ export function UserPicker(props: FieldInputProps) {
+           aria-expanded={open}
+           aria-controls={`${id}-list`}
+           aria-autocomplete="list"
++          aria-describedby={props.describedBy}
+           aria-activedescendant={current >= 0 ? optionId(current) : undefined}
+           className={CONTROL}
+           disabled={props.disabled}
+diff --git a/packages/blocks/src/fields/index.ts b/packages/blocks/src/fields/index.ts
+index ab629c9d4..53602103b 100644
+--- a/packages/blocks/src/fields/index.ts
++++ b/packages/blocks/src/fields/index.ts
+@@ -1,4 +1,6 @@
+ // One input and one display component for each of the fourteen field types.
++
++export { ComputedValue, type ComputedValueProps } from './ComputedValue.tsx';
+ export { DEFAULT_CURRENCY, FieldInput, type FieldInputProps } from './FieldInput.tsx';
+ export { FieldValue, type FieldValueProps } from './FieldValue.tsx';
+ export { majorToMinor, minorToMajor, type WidgetField } from './format.ts';
+diff --git a/packages/blocks/test/form-formula.test.tsx b/packages/blocks/test/form-formula.test.tsx
+index 22ab49f5e..531680d95 100644
+--- a/packages/blocks/test/form-formula.test.tsx
++++ b/packages/blocks/test/form-formula.test.tsx
+@@ -1,6 +1,7 @@
+ // `form/formula.ts`: what a form works out in the browser before a save, against the record store's
+ // own functions (`applyDefaults`, `validateValues`, `computeStored`). The store's side is fed with
+-// what the form would send, never with the row the form built.
++// what the form would send, never with the row the form built. Then the parts of `form/live.tsx` on
++// a small form that calls them as the form block will.
+ import type { ResolvedField, ResolvedRecordType } from '@erp/config';
+ import {
+   type FieldDef,
+@@ -12,12 +13,22 @@ import {
+   type ValuesPatch,
+   validateValues,
+ } from '@erp/records/model';
+-import { describe, expect, it, vi } from 'vitest';
++import { act, type FormEvent, useState } from 'react';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { plansOf } from '../../records/src/formula/server.ts';
+ import { dropLocked } from '../../records/src/store/access.ts';
+ import { applyDefaults, computeStored, dropComputed } from '../../records/src/store/computed.ts';
+ import { dropNumbered, withoutNumberedRequired } from '../../records/src/store/numbering.ts';
+-import type { TypePlans } from '../src';
++import {
++  type BlockDataError,
++  BlockRuntimeContext,
++  type ComputedState,
++  ComputedValue,
++  FieldInput,
++  type TypePlans,
++  useAction,
++  useRecord,
++} from '../src';
+ import {
+   createRow,
+   defaultsFor,
+@@ -26,7 +37,15 @@ import {
+   liveValues,
+   ruleIssues,
+ } from '../src/blocks/form/formula.ts';
+-import { createValues } from '../src/blocks/form/model.ts';
++import { FieldMessages, FormMessages, LiveField, useFormLogic } from '../src/blocks/form/live.tsx';
++import {
++  changedPatch,
++  createValues,
++  missingRequired,
++  resolveSections,
++} from '../src/blocks/form/model.ts';
++import { type Mounted, mount } from './contract/helpers.tsx';
++import { click, type FormRuntime, formRuntime, RECORD, setValue, wait } from './form/helpers.tsx';
+ 
+ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+ const TYPE = id(1);
+@@ -446,13 +465,16 @@ describe('QU05.2, QU05.6: a formula the browser has no time for', () => {
+       { [`${wide(200)} < 0`]: 'slow rule', 'after < 0': 'after', 'a < 0': 'quick' },
+     );
+     const row = newRow(w.values({ a: 1 }) as Values);
+-    expect(w.keys(liveValues(w.plans, w.type, row, base)).after).toEqual({ value: 201 });
++    // Time stands still at first: this half must not depend on how busy the machine is.
+     let clock = 0;
++    let step = 0;
+     const now = vi.spyOn(performance, 'now').mockImplementation(() => {
+-      clock += 1000;
++      clock += step;
+       return clock;
+     });
+     try {
++      expect(w.keys(liveValues(w.plans, w.type, row, base)).after).toEqual({ value: 201 });
++      step = 1000;
+       expect(liveValues(w.plans, w.type, row, base)).toEqual({});
+       expect(rulesOf(w, row)).toEqual({
+         failed: [['quick', 'rule_failed']],
+@@ -659,3 +681,649 @@ describe('QU05.4: fields with a condition', () => {
+     expect(hidden({ n: 6, kind: 'other', remote: 'Acme' })).toEqual([]);
+   });
+ });
++
++// ---------- the small form ----------
++
++interface Options {
++  editing?: boolean;
++  /** The keys of the fields, section by section; all fields in one section without it. */
++  sections?: string[][];
++  defaults?: Record<string, unknown>;
++  copied?: Record<string, unknown>;
++}
++
++/** The parts in the order the form block calls them (SPEC section 3). */
++function SmallForm({ w, options }: { w: World; options: Options }) {
++  const editing = options.editing === true;
++  const record = useRecord(TYPE, editing ? RECORD : null);
++  const actions = useAction();
++  const [sections] = useState(() =>
++    resolveSections(
++      w.type,
++      (
++        options.sections ?? [
++          Object.keys(w.keys(Object.fromEntries(w.type.fields.map((f) => [f.id, 0])))),
++        ]
++      ).map((keys) => ({ fields: keys.map(w.at) })),
++      true,
++    ),
++  );
++  const [starting] = useState(() => ({
++    defaults: w.values(options.defaults ?? {}) as Values,
++    ...(options.copied ? { copied: w.values(options.copied) as Values } : {}),
++  }));
++  const [draft, setDraft] = useState<ValuesPatch>({});
++  const [submitted, setSubmitted] = useState(false);
++  const [failed, setFailed] = useState(false);
++  const logic = useFormLogic({
++    type: w.type,
++    sections,
++    editing,
++    submitted,
++    draft,
++    starting,
++    base: editing ? record.row : null,
++  });
++  const save = async (e: FormEvent) => {
++    e.preventDefault();
++    setSubmitted(true);
++    setFailed(false);
++    if (!logic.check()) return;
++    const fields = sections.flatMap((s) => s.fields);
++    if (missingRequired(fields, logic.valueFor).length > 0) return;
++    try {
++      if (editing && record.row) {
++        const patch = changedPatch(record.row.values, draft);
++        await actions.updateRecord(TYPE, record.row.id, record.row.version, patch);
++      } else await actions.createRecord(TYPE, logic.valuesToCreate());
++      setDraft({});
++      setSubmitted(false);
++      logic.reset();
++    } catch (error) {
++      if (!logic.refused(error as Partial<BlockDataError>)) setFailed(true);
++    }
++  };
++  return (
++    <form noValidate onSubmit={save}>
++      <FormMessages logic={logic} />
++      {failed ? <p data-slot="form-error">failed</p> : null}
++      {logic.loading ? (
++        <p data-slot="loading">loading</p>
++      ) : (
++        logic.sections.map((section) => (
++          <fieldset key={section.key} data-slot="body">
++            {section.fields.map(({ ref, field, name }) => (
++              <div key={ref} data-field={ref}>
++                <label htmlFor={`f-${ref}`}>{name?.en}</label>
++                <LiveField logic={logic} field={field} id={`f-${ref}`}>
++                  {(describedBy) => (
++                    <FieldInput
++                      id={`f-${ref}`}
++                      field={field}
++                      value={logic.valueFor(ref)}
++                      describedBy={describedBy}
++                      onChange={(value) => setDraft((d) => ({ ...d, [ref]: value }))}
++                    />
++                  )}
++                </LiveField>
++                <FieldMessages logic={logic} field={ref} />
++              </div>
++            ))}
++          </fieldset>
++        ))
++      )}
++      <button type="submit">Save</button>
++    </form>
++  );
++}
++
++interface Shown {
++  w: World;
++  rt: FormRuntime;
++  computed: ComputedState['values'];
++  asked: (readonly string[])[];
++  /** When set, the next saves are refused with it. */
++  refuse: Partial<BlockDataError> | null;
++  q(selector: string): HTMLElement | null;
++  input(key: string): HTMLInputElement;
++  /** What the computed field shows. */
++  output(key: string): string | undefined;
++  type(key: string, value: string): Promise<void>;
++  save(): Promise<void>;
++  /** The message slots under a field. */
++  messages(key: string, slot?: string): (string | null)[];
++  top(): (string | null)[];
++  sent(): Record<string, unknown> | undefined;
++}
++
++let view: Mounted;
++let plansNow: TypePlans | null;
++
++async function show(w: World, options: Options = {}, record?: Record<string, unknown>) {
++  plansNow ??= w.plans;
++  const rt = formRuntime({ type: w.type });
++  if (record) rt.server.row = newRow(w.values(record) as Values);
++  if (record && rt.server.row) rt.server.row.id = RECORD;
++  const actions = rt.runtime.useAction();
++  const shown = {
++    w,
++    rt,
++    computed: {} as ComputedState['values'],
++    asked: [] as (readonly string[])[],
++    refuse: null as Partial<BlockDataError> | null,
++  } as Shown;
++  const refusing = async <T,>(write: () => Promise<T>) => {
++    if (shown.refuse) throw Object.assign(new Error('refused'), shown.refuse);
++    return write();
++  };
++  const wrapped = {
++    ...actions,
++    createRecord: (...a: Parameters<typeof actions.createRecord>) =>
++      refusing(() => actions.createRecord(...a)),
++    updateRecord: (...a: Parameters<typeof actions.updateRecord>) =>
++      refusing(() => actions.updateRecord(...a)),
++  };
++  rt.runtime.useAction = () => wrapped;
++  const plans = plansNow;
++  rt.runtime.formulas = {
++    usePlans: () => plans,
++    useComputed: (_typeId: string, ids: readonly string[]) => {
++      shown.asked.push(ids);
++      return { values: shown.computed, loading: false, error: null };
++    },
++  };
++  shown.q = (selector) => view.host.querySelector<HTMLElement>(selector);
++  shown.input = (key) =>
++    shown.q(`[data-field="${w.at(key)}"] :is(input, select)`) as HTMLInputElement;
++  shown.output = (key) => shown.q(`[data-field="${w.at(key)}"] output`)?.textContent ?? undefined;
++  shown.type = (key, value) => setValue(shown.input(key), value);
++  shown.save = () => click(shown.q('button[type="submit"]') as HTMLButtonElement);
++  shown.messages = (key, slot = 'field-rule') =>
++    [...view.host.querySelectorAll(`[data-field="${w.at(key)}"] [data-slot="${slot}"]`)].map(
++      (m) => m.textContent,
++    );
++  shown.top = () =>
++    [...view.host.querySelectorAll('[data-slot="form-rules"] li')].map((m) => m.textContent);
++  shown.sent = () => {
++    const values = rt.creates.at(-1)?.values ?? rt.updates.at(-1)?.values;
++    return values && w.keys(values);
++  };
++  const render = () =>
++    view.render(
++      <BlockRuntimeContext.Provider value={rt.runtime}>
++        <SmallForm w={w} options={options} />
++      </BlockRuntimeContext.Provider>,
++    );
++  await render();
++  for (let i = 0; i < 100 && shown.q('[data-slot="loading"]'); i++) await wait(10);
++  return { ...shown, render, ref: shown } as Shown & { render(): Promise<void>; ref: Shown };
++}
++
++const money = (amount: number, currency = 'EUR') => ({ amount, currency });
++const EDIT = { editing: true };
++
++beforeEach(() => {
++  view = mount();
++  plansNow = null;
++});
++afterEach(() => {
++  view.unmount();
++});
++
++// First among the form's tests: the module of the formulas is loaded once and then kept.
++describe('QU05.9: a form whose type has no plans', () => {
++  const w = world({ a: { type: 'number' }, twice: { type: 'number', computed: formula('a * 2') } });
++  const plain = world({ a: { type: 'number' }, b: { type: 'text' } });
++
++  it('behaves as before and loads no evaluation code; a type with plans loads it', async () => {
++    const loads = vi.fn();
++    let broken = true;
++    vi.doMock('../src/blocks/form/formula.ts', async (original) => {
++      loads();
++      if (broken) throw new Error('chunk lost');
++      return original();
++    });
++    try {
++      plansNow = null;
++      const rt = await show({ ...plain, plans: null as unknown as TypePlans }, {});
++      await rt.type('a', '4');
++      await rt.save();
++      expect(rt.sent()).toEqual({ a: 4 });
++      expect(loads).not.toHaveBeenCalled();
++      view.unmount();
++
++      // The code cannot be loaded: the form works without live values, the server decides.
++      view = mount();
++      plansNow = null;
++      const lost = await show(w);
++      for (let i = 0; i < 100 && lost.q('[data-slot="loading"]'); i++) await wait(10);
++      expect(loads).toHaveBeenCalled();
++      await lost.type('a', '4');
++      expect(lost.output('twice')).toBe('Calculated after saving');
++      await lost.save();
++      expect(lost.sent()).toEqual({ a: 4 });
++      view.unmount();
++
++      broken = false;
++      vi.doUnmock('../src/blocks/form/formula.ts');
++      view = mount();
++      const loaded = await show(w);
++      await loaded.type('a', '4');
++      expect(loaded.output('twice')).toBe('8');
++    } finally {
++      vi.doUnmock('../src/blocks/form/formula.ts');
++    }
++  });
++
++  it('imports formula.ts only when asked: live.tsx has no static value import of it', async () => {
++    const { readFileSync } = await import('node:fs');
++    const source = readFileSync('packages/blocks/src/blocks/form/live.tsx', 'utf8');
++    const statics = [...source.matchAll(/^import\s+(?!type\b)[^;]*?from '\.\/formula\.ts';/gm)];
++    expect(statics).toEqual([]);
++  });
++});
++
++describe('QU05.1: live values of `save` fields in the form', () => {
++  const fields: Record<string, Field> = {
++    doubled: { type: 'money', computed: formula('ROUND(total * 2, 2)') },
++    total: { type: 'money', computed: formula('ROUND(price * quantity, 2)') },
++    code: { type: 'text', computed: formula('nr & "!"') },
++    quantity: { type: 'number', defaultValue: formula('2') },
++    price: { type: 'money' },
++    nr: { type: 'text', autoNumber: { prefix: 'I-' } },
++  };
++  const w = world(fields);
++
++  it('show read-only after every edit in a new record, and are never sent', async () => {
++    const rt = await show(w);
++    expect(rt.output('code')).toBe('Calculated after saving');
++    await rt.type('price', '10');
++    expect(rt.output('total')).toBe('$20.00');
++    expect(rt.output('doubled')).toBe('$40.00');
++    await rt.type('quantity', '3');
++    expect(rt.output('total')).toBe('$30.00');
++    expect(rt.input('total')).toBeNull();
++    await rt.save();
++    expect(rt.sent()).toEqual({ quantity: 3, price: money(1000, 'USD') });
++  });
++
++  it('show the saved value until an edit, then the live one, and are never sent', async () => {
++    const rt = await show(w, EDIT, { quantity: 1, price: money(500), total: money(500) });
++    expect(rt.output('total')).toBe('€5.00');
++    await rt.type('quantity', '4');
++    expect(rt.output('total')).toBe('€20.00');
++    expect(rt.output('doubled')).toBe('€40.00');
++    await rt.save();
++    expect(rt.sent()).toEqual({ quantity: 4 });
++  });
++
++  it('count a default of a field the form does not show', async () => {
++    const rt = await show(w, { sections: [['total', 'price']] });
++    await rt.type('price', '10');
++    expect(rt.output('total')).toBe('$20.00');
++    await rt.save();
++    expect(rt.sent()).toEqual({ price: money(1000, 'USD') });
++  });
++});
++
++describe('QU05.2: an evaluation error in the form', () => {
++  const w = world({
++    a: { type: 'number' },
++    b: { type: 'number' },
++    x: { type: 'money' },
++    y: { type: 'money' },
++    ratio: { type: 'number', computed: formula('a / b') },
++    sum: { type: 'money', computed: formula('x + y') },
++  });
++
++  it('shows the empty value with the mark and the text', async () => {
++    const rt = await show(w);
++    await rt.type('a', '1');
++    await rt.type('b', '0');
++    const output = rt.q(`[data-field="${w.at('ratio')}"] output`);
++    expect(output?.querySelector('[data-empty]')).not.toBeNull();
++    expect(output?.querySelector('[data-kind="error"]')?.getAttribute('title')).toBe(
++      'The formula divides by zero.',
++    );
++    expect(rt.messages('ratio', 'field-computed-error')).toEqual(['The formula divides by zero.']);
++    await rt.save();
++    expect(rt.sent()).toEqual({ a: 1, b: 0 });
++  });
++
++  it('blocks Save on currency_mix found in the browser, with the focus at the field', async () => {
++    const rt = await show(w, { copied: { x: money(100), y: money(100, 'USD') } });
++    await rt.save();
++    expect(rt.rt.creates).toEqual([]);
++    expect(rt.messages('sum', 'field-computed-error')).toEqual([
++      'The formula mixes two currencies; amounts must be in the same currency.',
++    ]);
++    expect(document.activeElement).toBe(rt.q(`#f-${w.at('sum')}`));
++  });
++
++  it('says it at the top when the field is not on the form', async () => {
++    const rt = await show(w, {
++      sections: [['x', 'y']],
++      copied: { x: money(100), y: money(100, 'USD') },
++    });
++    await rt.save();
++    expect(rt.rt.creates).toEqual([]);
++    expect(rt.top()).toEqual([
++      'The formula mixes two currencies; amounts must be in the same currency.',
++    ]);
++    expect(document.activeElement).toBe(rt.q('[data-slot="form-rules"]'));
++  });
++
++  it('takes it from the server at the field, and blocks Save until an edit', async () => {
++    const rt = await show(w);
++    rt.ref.refuse = { code: 'VALIDATION', issues: [{ path: w.at('sum'), code: 'currency_mix' }] };
++    await rt.type('a', '1');
++    await rt.save();
++    expect(rt.messages('sum', 'field-computed-error')).toHaveLength(1);
++    expect(rt.q('[data-slot="form-error"]')).toBeNull();
++    rt.ref.refuse = null;
++    await rt.save();
++    expect(rt.rt.creates).toEqual([]);
++    await rt.type('a', '2');
++    expect(rt.messages('sum', 'field-computed-error')).toEqual([]);
++    await rt.save();
++    expect(rt.sent()).toEqual({ a: 2 });
++  });
++});
++
++describe('QU05.3: `read` and `job` fields in the form', () => {
++  const w = world({
++    company: { type: 'reference', targetTypeId: OTHER, indexed: true },
++    note: { type: 'text' },
++    read: { type: 'text', computed: formula('company.name') },
++    job: { type: 'text', computed: { formula: 'company.name', stored: true } },
++  });
++  const sections = [['note', 'read', 'job']];
++
++  it('show the saved record’s value in edit mode, never a live one', async () => {
++    const rt = await show(w, { editing: true, sections }, { job: 'Stored', note: 'n' });
++    expect(rt.asked.at(-1)).toEqual([RECORD]);
++    expect(rt.output('job')).toBe('Stored');
++    rt.ref.computed = {
++      [RECORD]: {
++        [w.at('read')]: { value: 'Acme', partial: true },
++        [w.at('job')]: { value: 'Newer', partial: false, stale: true },
++      },
++    };
++    await rt.render();
++    await rt.type('note', 'edited');
++    expect(rt.output('read')).toContain('Acme');
++    expect(rt.output('job')).toContain('Newer');
++    expect(rt.q(`[data-field="${w.at('read')}"] [data-kind="partial"]`)).not.toBeNull();
++    expect(rt.q(`[data-field="${w.at('job')}"] [data-kind="stale"]`)).not.toBeNull();
++  });
++
++  it('say "Calculated after saving" in a new record and ask nothing', async () => {
++    const rt = await show(w, { sections });
++    expect(rt.output('read')).toBe('Calculated after saving');
++    expect(rt.output('job')).toBe('Calculated after saving');
++    expect(rt.asked.every((ids) => ids.length === 0)).toBe(true);
++  });
++});
++
++describe('QU05.4: a field whose condition is not true', () => {
++  const w = world({
++    kind: { type: 'text' },
++    detail: { type: 'text', showWhen: formula('kind = "other"') },
++  });
++
++  it('is not drawn, keeps its value, is sent, and is announced', async () => {
++    const rt = await show(w, { sections: [['detail'], ['kind']] });
++    expect(rt.input('detail')).toBeNull();
++    const status = () => rt.q('[data-slot="form-changes"]')?.textContent;
++    await rt.type('kind', 'other');
++    expect(status()).toBe('Shown: detail');
++    await rt.type('detail', 'Why');
++    const kind = rt.input('kind');
++    kind.focus();
++    await rt.type('kind', 'x');
++    expect(rt.input('detail')).toBeNull();
++    expect(status()).toBe('Hidden: detail');
++    // The section that went does not remount the one that stays.
++    expect(rt.input('kind')).toBe(kind);
++    expect(document.activeElement).toBe(kind);
++    await rt.type('kind', 'other');
++    expect(rt.input('detail').value).toBe('Why');
++    await rt.type('kind', 'x');
++    await rt.save();
++    expect(rt.sent()).toEqual({ kind: 'x', detail: 'Why' });
++  });
++
++  it('keeps a value of the record that is hidden', async () => {
++    const rt = await show(w, EDIT, { kind: 'a', detail: 'kept' });
++    expect(rt.input('detail')).toBeNull();
++    await rt.type('kind', 'other');
++    expect(rt.input('detail').value).toBe('kept');
++  });
++});
++
++describe('QU05.5: a required field without a value', () => {
++  const w = world({
++    kind: { type: 'text' },
++    reason: { type: 'text', required: true, showWhen: formula('kind = "other"') },
++  });
++
++  it('is drawn whatever its condition says, and stays while it is typed in', async () => {
++    const rt = await show(w);
++    const reason = rt.input('reason');
++    expect(reason).not.toBeNull();
++    reason.focus();
++    await rt.type('reason', 'b');
++    await rt.type('reason', 'because');
++    expect(rt.input('reason')).toBe(reason);
++    expect(document.activeElement).toBe(reason);
++    // Another edit takes it away now that it has a value.
++    await rt.type('kind', 'x');
++    expect(rt.input('reason')).toBeNull();
++    await rt.save();
++    expect(rt.sent()).toEqual({ kind: 'x', reason: 'because' });
++  });
++});
++
++describe('QU05.6: rules on Save', () => {
++  const w = world(
++    {
++      quantity: { type: 'number' },
++      title: { type: 'text' },
++      hidden: { type: 'number', defaultValue: formula('1') },
++    },
++    {
++      'quantity > 0': 'More than none.',
++      'title = "ok"': 'Title must be ok.',
++      'hidden > 0': 'never',
++      '10 / quantity > 0': 'Division.',
++    },
++  );
++  const [first] = w.plans.rules;
++  if (first) first.fieldId = w.at('quantity');
++
++  it('shows them at the field or at the top, sends nothing and follows the edits', async () => {
++    const rt = await show(w, { sections: [['title', 'quantity']] });
++    await rt.type('quantity', '0');
++    expect(rt.messages('quantity')).toEqual([]);
++    await rt.save();
++    expect(rt.rt.creates).toEqual([]);
++    expect(rt.messages('quantity')).toEqual(['More than none.']);
++    expect(rt.top()).toEqual([
++      'Title must be ok.',
++      'This rule could not be checked, so the record was not saved: Division.',
++    ]);
++    const rule = rt.q(`[data-field="${w.at('quantity')}"] [data-slot="field-rule"]`);
++    expect(rt.input('quantity').getAttribute('aria-describedby')).toBe(rule?.id);
++    expect(document.activeElement).toBe(rt.input('quantity'));
++    await rt.type('quantity', '2');
++    expect(rt.messages('quantity')).toEqual([]);
++    await rt.type('title', 'ok');
++    expect(rt.top()).toEqual([]);
++    await rt.save();
++    expect(rt.sent()).toEqual({ title: 'ok', quantity: 2 });
++  });
++
++  it('puts a rule of a field that is not drawn at the top', async () => {
++    const rt = await show(w, { sections: [['title']], copied: { quantity: 0 } });
++    await rt.type('title', 'ok');
++    await rt.save();
++    expect(rt.top()).toContain('More than none.');
++  });
++
++  it('never stops a save for a value the store still fills in', async () => {
++    const t = world(
++      { a: { type: 'text' }, nr: { type: 'text', autoNumber: { prefix: 'I-' } } },
++      { 'NOT ISBLANK(nr)': 'number' },
++    );
++    const rt = await show(t, { sections: [['a']] });
++    await rt.save();
++    expect(rt.rt.creates).toHaveLength(1);
++  });
++});
++
++describe('QU05.7: a refusal of the server', () => {
++  const w = world(
++    { a: { type: 'number' }, company: { type: 'reference', targetTypeId: OTHER, indexed: true } },
++    { 'company.name = "Acme"': 'Only Acme.' },
++  );
++  const [rule] = w.plans.rules;
++  if (rule) rule.fieldId = w.at('a');
++  const refusal = (
++    code: string,
++    ruleId: string | undefined,
++    path = '',
++  ): Partial<BlockDataError> => ({
++    code: 'VALIDATION',
++    issues: [{ path, code, ...(ruleId ? { ruleId } : {}) }],
++  });
++
++  it('shows the message of the rule named by ruleId and keeps the input', async () => {
++    const rt = await show(w, { sections: [['a']] });
++    await rt.type('a', '5');
++    rt.ref.refuse = refusal('rule_failed', rule?.id, w.at('a'));
++    await rt.save();
++    expect(rt.messages('a')).toEqual(['Only Acme.']);
++    expect(rt.input('a').value).toBe('5');
++    expect(document.activeElement).toBe(rt.input('a'));
++    expect(rt.q('[data-slot="form-error"]')).toBeNull();
++    // The browser cannot decide this rule: its message stays through an edit, until the next save.
++    await rt.type('a', '6');
++    expect(rt.messages('a')).toEqual(['Only Acme.']);
++    rt.ref.refuse = null;
++    await rt.save();
++    expect(rt.messages('a')).toEqual([]);
++    expect(rt.sent()).toEqual({ a: 6 });
++  });
++
++  it('says rule_error with the message of the rule', async () => {
++    const rt = await show(w, { sections: [['a']] });
++    rt.ref.refuse = refusal('rule_error', rule?.id);
++    await rt.save();
++    expect(rt.messages('a')).toEqual([
++      'This rule could not be checked, so the record was not saved: Only Acme.',
++    ]);
++  });
++
++  it('gives the general text for a rule the plans do not hold', async () => {
++    const rt = await show(w, { sections: [['a']] });
++    rt.ref.refuse = refusal('rule_failed', id(999));
++    await rt.save();
++    expect(rt.top()).toEqual([
++      'A rule of this record type does not hold, so the record was not saved.',
++    ]);
++  });
++
++  it('leaves another refusal to the form', async () => {
++    const rt = await show(w, { sections: [['a']] });
++    rt.ref.refuse = { code: 'VALIDATION', issues: [{ path: w.at('a'), code: 'too_long' }] };
++    await rt.save();
++    expect(rt.q('[data-slot="form-error"]')).not.toBeNull();
++  });
++});
++
++describe('QU05.8: formula defaults in a new record’s form', () => {
++  const w = world({
++    source: { type: 'text' },
++    note: { type: 'text', defaultValue: formula('"formula " & source') },
++  });
++
++  it('a person types: it wins over a copied, a starting value and the formula', async () => {
++    const rt = await show(w, { copied: { note: 'copied' }, defaults: { note: 'start' } });
++    await rt.type('note', 'typed');
++    await rt.save();
++    expect(rt.sent()).toEqual({ note: 'typed' });
++  });
++
++  it('a copied value wins over a starting value and the formula', async () => {
++    const rt = await show(w, { copied: { note: 'copied' }, defaults: { note: 'start' } });
++    expect(rt.input('note').value).toBe('copied');
++    await rt.save();
++    expect(rt.sent()).toEqual({ note: 'copied' });
++  });
++
++  it('a starting value wins over the formula', async () => {
++    const rt = await show(w, { defaults: { note: 'start' } });
++    expect(rt.input('note').value).toBe('start');
++    await rt.save();
++    expect(rt.sent()).toEqual({ note: 'start' });
++  });
++
++  it('the formula default stands alone, follows its inputs and is sent', async () => {
++    const rt = await show(w);
++    expect(rt.input('note').value).toBe('formula ');
++    await rt.type('source', 'web');
++    expect(rt.input('note').value).toBe('formula web');
++    await rt.save();
++    expect(rt.sent()).toEqual({ source: 'web', note: 'formula web' });
++  });
++
++  it('a cleared default stays cleared and is sent as null', async () => {
++    const rt = await show(w);
++    await rt.type('note', '');
++    await rt.type('source', 'web');
++    expect(rt.input('note').value).toBe('');
++    await rt.save();
++    expect(rt.sent()).toEqual({ source: 'web', note: null });
++  });
++
++  it('a default of a field that is not on the form is left to the store', async () => {
++    const rt = await show(w, { sections: [['source']] });
++    await rt.type('source', 'web');
++    await rt.save();
++    expect(rt.sent()).toEqual({ source: 'web' });
++  });
++});
++
++describe('a field type this form does not know', () => {
++  it('breaks neither the form nor the computed value', async () => {
++    const w = world({
++      a: { type: 'number' },
++      twice: { type: 'number', computed: formula('a * 2') },
++    });
++    const odd = {
++      id: id(901),
++      key: 'odd',
++      typeId: TYPE,
++      type: 'somethingNew',
++      name: { en: 'odd' },
++    };
++    w.type = { ...w.type, fields: [...w.type.fields, odd as unknown as ResolvedField] };
++    const rt = await show(w, { sections: [['a', 'twice']] });
++    await rt.type('a', '2');
++    expect(rt.output('twice')).toBe('4');
++    await act(async () => {
++      view.unmount();
++    });
++    view = mount();
++    await view.render(
++      <BlockRuntimeContext.Provider value={rt.rt.runtime}>
++        <ComputedValue
++          field={odd as unknown as ResolvedField}
++          value="x"
++          entry={{ value: 'y', partial: true }}
++        />
++      </BlockRuntimeContext.Provider>,
++    );
++    expect(view.host.querySelector('[data-kind="partial"]')).not.toBeNull();
++  });
++});

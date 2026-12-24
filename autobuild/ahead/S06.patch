@@ -1,0 +1,1352 @@
+diff --git a/apps/client/editor-scan.html b/apps/client/editor-scan.html
+new file mode 100644
+index 000000000..40da109b4
+--- /dev/null
++++ b/apps/client/editor-scan.html
+@@ -0,0 +1,12 @@
++<!doctype html>
++<html lang="en">
++  <head>
++    <meta charset="UTF-8" />
++    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
++    <title>editor scan</title>
++  </head>
++  <body>
++    <div id="root"></div>
++    <script type="module" src="/editor-scan.tsx"></script>
++  </body>
++</html>
+diff --git a/apps/client/editor-scan.tsx b/apps/client/editor-scan.tsx
+new file mode 100644
+index 000000000..d3c5552d0
+--- /dev/null
++++ b/apps/client/editor-scan.tsx
+@@ -0,0 +1,63 @@
++import '@erp/ui/styles.css';
++import { dirOf, I18nextProvider, initI18n } from '@erp/i18n';
++import { StrictMode, useState } from 'react';
++import { createRoot } from 'react-dom/client';
++import {
++  type FormulaCheckResult,
++  type FormulaName,
++  LazyFormulaEditor,
++} from '../../packages/builder/src/formulas/LazyFormulaEditor.tsx';
++
++const lang = new URLSearchParams(location.search).get('lang') ?? 'en';
++document.documentElement.lang = lang;
++document.documentElement.dir = dirOf(lang);
++
++const customer: FormulaName[] = [{ name: 'name', label: 'Name of the customer', kind: 'field' }];
++const names: FormulaName[] = [
++  ...['amount', 'average_discount_of_the_whole_year_in_percent', 'area', 'arrival', 'agent', 'age'].map(
++    (name): FormulaName => ({ name, label: `Label of ${name}`, kind: 'field' }),
++  ),
++  { name: 'account', label: 'Account', kind: 'relation', children: () => customer },
++  { name: 'activity', label: 'Activities', kind: 'reverse', children: () => customer },
++  { name: 'approved_by', label: 'Approved by', kind: 'system' },
++];
++const functions = [
++  { name: 'ABS', params: ['number'], returns: 'number', volatile: false },
++  { name: 'ROUND', params: ['number', 'places'], returns: 'number', volatile: false },
++  { name: 'SUM', params: ['a', 'b'], returns: 'number', volatile: false },
++];
++
++async function check(formula: string): Promise<FormulaCheckResult> {
++  if (formula.includes('offline')) throw new Error('offline');
++  const from = formula.indexOf('nothing');
++  return from < 0
++    ? { ok: true, issues: [], resultType: 'number' }
++    : { ok: false, issues: [{ code: 'unknown_name', from, to: from + 7, name: 'nothing' }] };
++}
++
++function Page() {
++  const [value, setValue] = useState('');
++  return (
++    <main className="bg-background p-4 text-foreground">
++      <h1 className="text-xl font-semibold">Editor</h1>
++      <LazyFormulaEditor
++        label="Formula"
++        value={value}
++        onChange={setValue}
++        names={names}
++        functions={functions}
++        check={check}
++      />
++    </main>
++  );
++}
++
++const root = document.getElementById('root');
++if (!root) throw new Error('missing #root');
++createRoot(root).render(
++  <StrictMode>
++    <I18nextProvider i18n={await initI18n({ lang })}>
++      <Page />
++    </I18nextProvider>
++  </StrictMode>,
++);
+diff --git a/autobuild/steps/tui05-checks.mjs b/autobuild/steps/tui05-checks.mjs
+index f95f30909..29dea3282 100644
+--- a/autobuild/steps/tui05-checks.mjs
++++ b/autobuild/steps/tui05-checks.mjs
+@@ -198,7 +198,7 @@ const commands = {
+     const out = openSync(log, 'w');
+     const t0 = Date.now();
+     postgres();
+-    const code = heavy(['pnpm', 'verify'], { stdio: ['ignore', out, out] });
++    const code = heavy(['pnpm', 'verify'], { alone: true, stdio: ['ignore', out, out] });
+     if (existsSync(abs('.tmp/verify/vitest.json'))) copyFileSync(abs('.tmp/verify/vitest.json'), json);
+     const last = `exit ${code} in ${Math.round((Date.now() - t0) / 1000)} s`;
+     appendFileSync(log, `\n${last}\n`);
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 69ae82a00..f37591305 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -7846,3 +7846,7 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
+ - TUI05S04: a dot is added after a relation only while another reference may be walked (two at most; one field after a reverse relation or the last variable of a path, and a variable may hold variables, as `trigger.record.amount`), so a suggestion does not lead to `relation_too_deep`.
+ - TUI05S04: a text of white space only counts as empty and is not checked; when both `check` and `issues` are given, `check` wins.
+ - TUI05S04: the place of an error counts characters (an emoji is one), while `setSelectionRange` uses the UTF-16 offsets of the issue.
++- TUI05S06: `formulaNames` offers a reference as a plain field, not as a way to its record, when `cross` is false: the check refuses `customer.name` in a default and a show-when condition (`not_allowed_here`), so the editor does not lead there.
++- TUI05S06: `formulaNames` takes one option more than planned, `systemLabel` (optional): the labels of the six system names come from the catalog (`records:list.system.*`) through the caller, since the function is pure; without it the name itself is shown.
++- TUI05S06: a field is a formula name when its type is in `FIELD_TYPES` and is not `attachment`, so a type added there later is offered without a change here, and a type this build does not know is left out; `names.test.ts` compares both with `formulaEnv` over every type of the table.
++- TUI05S06: the function list is asked for by the first control that uses the tools and kept as long as the builder is open; when the call fails the tools work without it and the next control asks again.
+diff --git a/e2e/editor-scan.spec.ts b/e2e/editor-scan.spec.ts
+new file mode 100644
+index 000000000..d6702d3f5
+--- /dev/null
++++ b/e2e/editor-scan.spec.ts
+@@ -0,0 +1,75 @@
++import AxeBuilder from '@axe-core/playwright';
++import { expect, type Page, test } from '@playwright/test';
++import { findings } from './a11y/scan';
++import { tenantHost } from './helpers';
++
++const COMBOS = [
++  { lang: 'en', width: 1280, height: 800 },
++  { lang: 'ar-XB', width: 390, height: 844 },
++];
++const LONG = 'ROUND(amount * average_discount_of_the_whole_year_in_percent, 2)\n+ SUM(nothing, area)';
++const STATES: [string, (page: Page) => Promise<void>][] = [
++  ['empty', async () => undefined],
++  [
++    'suggestions',
++    async (page) => {
++      await page.locator('textarea').pressSequentially('ROUND(a');
++      await expect(page.locator('[role="option"]')).toHaveCount(8);
++      await page.keyboard.press('ArrowDown');
++    },
++  ],
++  [
++    'error',
++    async (page) => {
++      await page.locator('textarea').fill(LONG);
++      await expect(page.locator('mark')).toHaveText('nothing');
++    },
++  ],
++  [
++    'correct',
++    async (page) => {
++      await page.locator('textarea').fill('amount * 2');
++      await expect(page.locator('[aria-live="polite"] p')).toContainText(/Number|Nũ|./);
++      await expect(page.locator('textarea')).toHaveAttribute('aria-invalid', 'false');
++    },
++  ],
++  [
++    'check-failed',
++    async (page) => {
++      await page.locator('textarea').fill('offline');
++      await expect(page.locator('[data-slot="formula-editor"] button')).toHaveCount(1);
++    },
++  ],
++];
++
++for (const { lang, width, height } of COMBOS) {
++  for (const [name, reach] of STATES) {
++    test(`${name} ${lang} ${width}`, async ({ page }) => {
++      await page.setViewportSize({ width, height });
++      await page.goto(`http://${tenantHost('acme')}/editor-scan.html?lang=${lang}`);
++      await expect(page.locator('textarea')).toBeVisible();
++      await reach(page);
++      if (name === 'correct') {
++        await expect(page.locator('[aria-live="polite"]')).toHaveCount(1);
++      }
++      await page.waitForFunction(() =>
++        document
++          .getAnimations()
++          .every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity),
++      );
++      await page.screenshot({ path: `.tmp/scan-${name}-${lang}.png` });
++      const wide = await page.evaluate(() => [
++        document.documentElement.scrollWidth,
++        document.documentElement.clientWidth,
++      ]);
++      console.log(`SCAN ${name} ${lang} width ${wide.join(' <= ')}`);
++      const { violations } = await new AxeBuilder({ page }).analyze();
++      console.log(`SCAN ${name} ${lang} all impacts: ${violations.map((v) => `${v.impact} ${v.id} ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`).join(' | ') || 'none'}`);
++      const text = await page.locator('[aria-live="polite"]').textContent();
++      console.log(`SCAN ${name} ${lang} state line: ${text}`);
++      const found = await findings(page);
++      expect.soft(found, found.join('\n')).toEqual([]);
++      expect.soft(wide[0]).toBeLessThanOrEqual(wide[1] as number);
++    });
++  }
++}
+diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
+index db68e6638..2aa2bac4f 100644
+--- a/packages/builder/src/Builder.tsx
++++ b/packages/builder/src/Builder.tsx
+@@ -8,6 +8,7 @@ import { Button } from '@erp/ui';
+ import { useEffect, useMemo, useState } from 'react';
+ import { holdsAny, canPublish as mayPublish } from './access.ts';
+ import { BuilderProvider } from './context.tsx';
++import { FormulaToolsProvider } from './formulas/tools.tsx';
+ import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
+ import { rolesOf } from './roles-editor/model.ts';
+ import { type BuilderSection, defaultSections } from './sections.ts';
+@@ -114,104 +115,106 @@ export function Builder({
+         keyPrefix: own.keyPrefix,
+       }}
+     >
+-      <div data-slot="builder" className="flex flex-col gap-4">
+-        <header className="flex flex-wrap items-center gap-3">
+-          <h1 className="m-0 me-auto text-xl font-semibold">{t('title')}</h1>
+-          <span data-slot="draft-state" className="text-sm text-muted-foreground">
+-            {store.saving
+-              ? t('saving')
+-              : state.open || store.dirty
+-                ? t('stateOpen')
+-                : t('stateClean')}
+-          </span>
+-          {previewApi ? (
+-            <Button
+-              type="button"
+-              variant={previewing ? 'secondary' : 'outline'}
+-              aria-pressed={previewing}
+-              onClick={async () => {
+-                if (!previewing) await store.flush();
+-                setPreviewing(!previewing);
+-              }}
+-            >
+-              {previewing ? t('backToEditor') : t('preview')}
+-            </Button>
+-          ) : null}
+-          {publishes ? (
+-            <>
++      <FormulaToolsProvider>
++        <div data-slot="builder" className="flex flex-col gap-4">
++          <header className="flex flex-wrap items-center gap-3">
++            <h1 className="m-0 me-auto text-xl font-semibold">{t('title')}</h1>
++            <span data-slot="draft-state" className="text-sm text-muted-foreground">
++              {store.saving
++                ? t('saving')
++                : state.open || store.dirty
++                  ? t('stateOpen')
++                  : t('stateClean')}
++            </span>
++            {previewApi ? (
+               <Button
+                 type="button"
+-                variant="outline"
+-                disabled={!state.open || store.saving}
++                variant={previewing ? 'secondary' : 'outline'}
++                aria-pressed={previewing}
+                 onClick={async () => {
+-                  if (await store.discard()) setPreviewing(false);
++                  if (!previewing) await store.flush();
++                  setPreviewing(!previewing);
+                 }}
+               >
+-                {t('discard')}
+-              </Button>
+-              <Button type="button" disabled={!canPublish} onClick={() => void store.publish()}>
+-                {t('publish')}
+-              </Button>
+-            </>
+-          ) : null}
+-        </header>
+-
+-        {section && shown.length > 1 ? (
+-          <nav aria-label={t('sections.label')} className="flex gap-1">
+-            {shown.map((s) => (
+-              <Button
+-                key={s.key}
+-                type="button"
+-                size="sm"
+-                variant={s.key === section.key ? 'secondary' : 'ghost'}
+-                aria-current={s.key === section.key ? 'page' : undefined}
+-                onClick={() => setSectionKey(s.key)}
+-              >
+-                {t(`sections.${s.key}`, { defaultValue: s.key })}
++                {previewing ? t('backToEditor') : t('preview')}
+               </Button>
+-            ))}
+-          </nav>
+-        ) : null}
++            ) : null}
++            {publishes ? (
++              <>
++                <Button
++                  type="button"
++                  variant="outline"
++                  disabled={!state.open || store.saving}
++                  onClick={async () => {
++                    if (await store.discard()) setPreviewing(false);
++                  }}
++                >
++                  {t('discard')}
++                </Button>
++                <Button type="button" disabled={!canPublish} onClick={() => void store.publish()}>
++                  {t('publish')}
++                </Button>
++              </>
++            ) : null}
++          </header>
+ 
+-        {store.error ? (
+-          <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
+-            {store.error}
+-          </p>
+-        ) : null}
+-        {blocked ? (
+-          <p role="status" className="text-sm text-muted-foreground">
+-            {t('invalidSettings')}
+-          </p>
+-        ) : null}
+-        {state.issues.length > 0 ? (
+-          <div role="alert" data-slot="draft-issues" className="text-sm text-destructive">
+-            <p className="m-0 font-medium">{t('issuesTitle')}</p>
+-            <ul className="m-0 ps-5">
+-              {state.issues.map((i) => (
+-                <li key={`${i.path}:${i.code}`}>
+-                  {i.path}: {i.code}
+-                </li>
++          {section && shown.length > 1 ? (
++            <nav aria-label={t('sections.label')} className="flex gap-1">
++              {shown.map((s) => (
++                <Button
++                  key={s.key}
++                  type="button"
++                  size="sm"
++                  variant={s.key === section.key ? 'secondary' : 'ghost'}
++                  aria-current={s.key === section.key ? 'page' : undefined}
++                  onClick={() => setSectionKey(s.key)}
++                >
++                  {t(`sections.${s.key}`, { defaultValue: s.key })}
++                </Button>
+               ))}
+-            </ul>
+-          </div>
+-        ) : null}
++            </nav>
++          ) : null}
+ 
+-        {previewing && previewApi ? (
+-          <Preview
+-            api={previewApi}
+-            apiFor={previewApiFor}
+-            canGoLive={publishes}
+-            registry={registry}
+-            pageId={pageId}
+-            rev={state.rev}
+-            features={features}
+-            roles={draftRoles}
+-            colors={themeColors}
+-          />
+-        ) : section ? (
+-          <section.Component />
+-        ) : null}
+-      </div>
++          {store.error ? (
++            <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
++              {store.error}
++            </p>
++          ) : null}
++          {blocked ? (
++            <p role="status" className="text-sm text-muted-foreground">
++              {t('invalidSettings')}
++            </p>
++          ) : null}
++          {state.issues.length > 0 ? (
++            <div role="alert" data-slot="draft-issues" className="text-sm text-destructive">
++              <p className="m-0 font-medium">{t('issuesTitle')}</p>
++              <ul className="m-0 ps-5">
++                {state.issues.map((i) => (
++                  <li key={`${i.path}:${i.code}`}>
++                    {i.path}: {i.code}
++                  </li>
++                ))}
++              </ul>
++            </div>
++          ) : null}
++
++          {previewing && previewApi ? (
++            <Preview
++              api={previewApi}
++              apiFor={previewApiFor}
++              canGoLive={publishes}
++              registry={registry}
++              pageId={pageId}
++              rev={state.rev}
++              features={features}
++              roles={draftRoles}
++              colors={themeColors}
++            />
++          ) : section ? (
++            <section.Component />
++          ) : null}
++        </div>
++      </FormulaToolsProvider>
+     </BuilderProvider>
+   );
+ }
+diff --git a/packages/builder/src/formulas/LazyFormulaEditor.tsx b/packages/builder/src/formulas/LazyFormulaEditor.tsx
+new file mode 100644
+index 000000000..6c7dd1018
+--- /dev/null
++++ b/packages/builder/src/formulas/LazyFormulaEditor.tsx
+@@ -0,0 +1,27 @@
++// The formula editor of `@erp/ui`, loaded when it is first drawn. This file is the only one of the
++// builder that names `@erp/ui/formula-editor`, so none of its code comes with the builder; its
++// types are handed on from here.
++import { useTranslation } from '@erp/i18n';
++import type { FormulaEditorProps } from '@erp/ui/formula-editor';
++import { lazy, Suspense } from 'react';
++
++export type {
++  FormulaCheckResult,
++  FormulaEditorProps,
++  FormulaFunction,
++  FormulaIssueView,
++  FormulaName,
++} from '@erp/ui/formula-editor';
++
++const FormulaEditor = lazy(async () => ({
++  default: (await import('@erp/ui/formula-editor')).FormulaEditor,
++}));
++
++export function LazyFormulaEditor(props: FormulaEditorProps) {
++  const { t } = useTranslation('builder');
++  return (
++    <Suspense fallback={<p className="text-sm text-muted-foreground">{t('loading')}</p>}>
++      <FormulaEditor {...props} />
++    </Suspense>
++  );
++}
+diff --git a/packages/builder/src/formulas/names.ts b/packages/builder/src/formulas/names.ts
+new file mode 100644
+index 000000000..6c0527247
+--- /dev/null
++++ b/packages/builder/src/formulas/names.ts
+@@ -0,0 +1,109 @@
++// The names a formula on a record type may use, as the formula editor offers them: the names
++// `formulaEnv` of `@erp/records/formula` resolves (docs/FORMULAS.md "Names"), with their labels.
++import { type LocalizedText, text } from '@erp/i18n';
++import { FIELD_TYPES, type SystemFieldName } from '@erp/records/model';
++import type { TypeView } from '../schema-editor/model.ts';
++import type { FormulaName } from './LazyFormulaEditor.tsx';
++
++type Field = TypeView['fields'][number];
++
++/** A system name of a formula and the system field it stands for. */
++const SYSTEM_NAMES: readonly (readonly [string, SystemFieldName])[] = [
++  ['id', 'id'],
++  ['owner', 'ownerId'],
++  ['created_at', 'createdAt'],
++  ['created_by', 'createdBy'],
++  ['updated_at', 'updatedAt'],
++  ['updated_by', 'updatedBy'],
++];
++
++export interface FormulaNamesOptions {
++  /**
++   * Whether the formula may read other records: true for a computed field and a rule, false for a
++   * default and a show-when condition. Without it a reference is a value, not a way to its record.
++   */
++  cross: boolean;
++  /** The language of the labels. */
++  lang: string;
++  /** The label of a system field, from the catalog; without it the name itself. */
++  systemLabel?(field: SystemFieldName): string;
++}
++
++/** Whether the language has a type for the field; one this build does not know has none. */
++const usable = ({ body }: Field): boolean =>
++  Object.hasOwn(FIELD_TYPES, body.type) &&
++  body.type !== 'attachment' &&
++  ((body.type !== 'reference' && body.type !== 'multiReference') ||
++    body.targetTypeId !== undefined);
++
++/**
++ * The names a formula on record type `typeId` may use: its fields by key, the system names, and with
++ * `cross` its relations and the records that point to it. Where two names are the same the field
++ * wins over the system name, and both over a reverse name. An unknown type has none.
++ */
++export function formulaNames(
++  types: readonly TypeView[],
++  typeId: string,
++  options: FormulaNamesOptions,
++): FormulaName[] {
++  const label = (map: LocalizedText, key: string) => text(map, options.lang) || key;
++
++  const fieldName = ({ key, body }: Field): FormulaName => {
++    const name = { name: key, label: label(body.name, key) };
++    const target =
++      options.cross && body.type === 'reference'
++        ? types.find((t) => t.id === body.targetTypeId)
++        : undefined;
++    if (target) return { ...name, kind: 'relation', children: () => ownNames(target) };
++    const choices = body.type === 'choice' || body.type === 'multiChoice' ? body.options : [];
++    if (!choices?.length) return { ...name, kind: 'field' };
++    return {
++      ...name,
++      kind: 'field',
++      options: choices.map((o) => ({ id: o.id, label: label(o.label, o.id) })),
++    };
++  };
++
++  function ownNames(type: TypeView): FormulaName[] {
++    const keys = new Set(type.fields.map((f) => f.key));
++    return [
++      ...type.fields.filter(usable).map(fieldName),
++      ...SYSTEM_NAMES.filter(([name]) => !keys.has(name)).map(
++        ([name, field]): FormulaName => ({
++          name,
++          label: options.systemLabel?.(field) ?? name,
++          kind: 'system',
++        }),
++      ),
++    ];
++  }
++
++  function reverseNames(type: TypeView): FormulaName[] {
++    // Every key counts as taken, that of a field without a formula type too.
++    const taken = new Set([...type.fields.map((f) => f.key), ...SYSTEM_NAMES.map(([n]) => n)]);
++    const out: FormulaName[] = [];
++    for (const other of types) {
++      const refs = other.fields.filter(
++        (f) => f.body.type === 'reference' && f.body.targetTypeId === type.id,
++      );
++      for (const ref of refs) {
++        const single = refs.length === 1;
++        const name = single ? other.key : `${other.key}_by_${ref.key}`;
++        if (taken.has(name)) continue;
++        taken.add(name);
++        const plural = label(other.body.pluralName, other.key);
++        out.push({
++          name,
++          label: single ? plural : `${plural} (${label(ref.body.name, ref.key)})`,
++          kind: 'reverse',
++          children: () => ownNames(other),
++        });
++      }
++    }
++    return out;
++  }
++
++  const type = types.find((t) => t.id === typeId);
++  if (!type) return [];
++  return options.cross ? [...ownNames(type), ...reverseNames(type)] : ownNames(type);
++}
+diff --git a/packages/builder/src/formulas/tools.tsx b/packages/builder/src/formulas/tools.tsx
+new file mode 100644
+index 000000000..57c9248af
+--- /dev/null
++++ b/packages/builder/src/formulas/tools.tsx
+@@ -0,0 +1,101 @@
++// What a formula control of the builder works with: the check, the function list and the state of
++// stored calculations, all from the API's `formulas` procedures. A control asks `useFormulaTools()`
++// and draws nothing when it answers null.
++import {
++  createContext,
++  type ReactNode,
++  useCallback,
++  useContext,
++  useEffect,
++  useMemo,
++  useRef,
++  useState,
++} from 'react';
++import { holdsAny } from '../access.ts';
++import { useBuilder } from '../context.tsx';
++import type { BuilderApi } from '../source.ts';
++import type { FormulaFunction } from './LazyFormulaEditor.tsx';
++
++type FormulasApi = NonNullable<BuilderApi['formulas']>;
++
++/** The formula, its record type and what it is for. */
++export type FormulaCheckInput = Parameters<FormulasApi['check']>[0];
++export type FormulaCheckOutput = Awaited<ReturnType<FormulasApi['check']>>;
++/** How far the calculation of a stored computed field is. */
++export type FieldStatus = Awaited<ReturnType<FormulasApi['status']>>['fields'][number];
++
++export interface FormulaTools {
++  /** Checks a formula against the draft. */
++  check(input: FormulaCheckInput): Promise<FormulaCheckOutput>;
++  /** The functions of the language; empty until they are loaded, and when they cannot be. */
++  functions: readonly FormulaFunction[];
++  /** The stored computed fields of a record type. */
++  status(typeId: string): Promise<FieldStatus[]>;
++  /** Starts the failed calculation of a field again. */
++  retry(fieldId: string): Promise<void>;
++}
++
++interface Held {
++  tools: FormulaTools | null;
++  /** Loads the function list, once. */
++  load(): void;
++}
++
++const Context = createContext<Held | null>(null);
++
++/** Holds the tools for everything inside `Builder`; it asks the API for nothing by itself. */
++export function FormulaToolsProvider({ children }: { children: ReactNode }) {
++  const { api, features, store } = useBuilder();
++  const grants = store.state?.grants;
++  const allowed =
++    features.includes('records.formulas') &&
++    grants !== undefined &&
++    holdsAny(grants, 'config.edit.data');
++  const formulas = useMemo(() => (allowed ? api.formulas : undefined), [allowed, api]);
++  const [functions, setFunctions] = useState<readonly FormulaFunction[]>([]);
++  const asked = useRef<FormulasApi | undefined>(undefined);
++
++  const load = useCallback(() => {
++    if (!formulas || asked.current === formulas) return;
++    asked.current = formulas;
++    formulas
++      .functions()
++      .then((answer) => {
++        if (asked.current === formulas) setFunctions(answer.functions);
++      })
++      .catch(() => {
++        // The editor works without the list; the next control that opens asks again.
++        if (asked.current === formulas) asked.current = undefined;
++      });
++  }, [formulas]);
++
++  const held = useMemo<Held>(
++    () => ({
++      load,
++      tools: formulas
++        ? {
++            check: (input) => formulas.check(input),
++            functions,
++            status: async (typeId) => (await formulas.status({ typeId })).fields,
++            retry: async (fieldId) => {
++              await formulas.retry({ fieldId });
++            },
++          }
++        : null,
++    }),
++    [formulas, functions, load],
++  );
++  return <Context.Provider value={held}>{children}</Context.Provider>;
++}
++
++/**
++ * The tools, or null: without the feature `records.formulas`, without `api.formulas` (the staff
++ * app), without the grant `config.edit.data` (the server refuses the check to such a person), and
++ * outside `Builder`. The first caller that gets them has the function list loaded.
++ */
++export function useFormulaTools(): FormulaTools | null {
++  const held = useContext(Context);
++  const load = held?.load;
++  useEffect(() => load?.(), [load]);
++  return held?.tools ?? null;
++}
+diff --git a/packages/builder/src/source.ts b/packages/builder/src/source.ts
+index 3e1de83c1..eaa91bd59 100644
+--- a/packages/builder/src/source.ts
++++ b/packages/builder/src/source.ts
+@@ -18,7 +18,7 @@ type TenantApi = ContractRouterClient<TenantContract>;
+ 
+ /** The part of the tenant API the builder calls. */
+ export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> &
+-  Partial<Pick<TenantApi, 'members' | 'aiBuilder'>>;
++  Partial<Pick<TenantApi, 'members' | 'aiBuilder' | 'formulas'>>;
+ 
+ type ProposeOutput = Awaited<ReturnType<TenantApi['aiBuilder']['propose']>>;
+ 
+diff --git a/packages/builder/test/formulas/names.test.ts b/packages/builder/test/formulas/names.test.ts
+new file mode 100644
+index 000000000..a375d93a2
+--- /dev/null
++++ b/packages/builder/test/formulas/names.test.ts
+@@ -0,0 +1,227 @@
++// `formulaNames` offers exactly the names the formula language resolves (`formulaEnv` of
++// `@erp/records/formula`, which the server's check uses), on a schema with every field type.
++import {
++  type ConfigDoc,
++  effectiveConfig,
++  type FieldBody,
++  type FieldOption,
++  toSchemaView,
++} from '@erp/config';
++import { FORMULA_SYSTEM_NAMES, formulaEnv } from '@erp/records/formula';
++import { type FormulaPurpose, planFormula } from '@erp/records/formula/server';
++import { FIELD_TYPE_KEYS } from '@erp/records/model';
++import { describe, expect, it } from 'vitest';
++import type { FormulaName } from '../../src/formulas/LazyFormulaEditor.tsx';
++import { formulaNames } from '../../src/formulas/names.ts';
++import { type TypeView, typesOf } from '../../src/schema-editor/model.ts';
++
++const id = (n: number) => `0190f300-0000-7000-8000-${String(n).padStart(12, '0')}`;
++const [DEAL, COMPANY, TASK, HANDOVER, OWNER, NOTES] = [1, 2, 3, 4, 5, 6].map(id) as [
++  string,
++  string,
++  string,
++  string,
++  string,
++  string,
++];
++
++const type = (typeId: string, key: string, name: string, pluralName: string) => ({
++  id: typeId,
++  kind: 'record_type' as const,
++  key,
++  rev: 1,
++  body: { name: { en: name }, pluralName: { en: pluralName }, storage: 'json' as const },
++});
++let last = 100;
++const field = (typeId: string, key: string, more: Partial<FieldBody> = {}) => {
++  last += 1;
++  return {
++    id: id(last),
++    kind: 'field' as const,
++    key,
++    rev: 1,
++    body: { typeId, type: 'text' as const, name: { en: `The ${key}` }, order: last, ...more },
++  };
++};
++
++const OPTIONS: FieldOption[] = [
++  { id: 'open', label: { en: 'Open', de: 'Offen' } },
++  { id: 'won', label: { en: 'Won' } },
++];
++const extra = (t: string): Partial<FieldBody> =>
++  t === 'choice' || t === 'multiChoice'
++    ? { options: OPTIONS }
++    : t === 'reference' || t === 'multiReference'
++      ? { targetTypeId: COMPANY }
++      : {};
++
++const doc = {
++  schemaVersion: 1,
++  objects: [
++    type(DEAL, 'deal', 'Deal', 'Deals'),
++    type(COMPANY, 'company', 'Company', 'Companies'),
++    type(TASK, 'task', 'Task', 'Tasks'),
++    type(HANDOVER, 'handover', 'Handover', 'Handovers'),
++    type(OWNER, 'owner', 'Owner record', 'Owner records'),
++    type(NOTES, 'x_text', 'Note', 'Notes'),
++    // One field of every type there is.
++    ...FIELD_TYPE_KEYS.map((t) =>
++      field(DEAL, `x_${t.toLowerCase()}`, { type: t, name: { en: t, de: `${t} DE` }, ...extra(t) }),
++    ),
++    // A field named like a system name wins over it, an unusable one too.
++    field(DEAL, 'updated_by', { type: 'attachment' }),
++    field(DEAL, 'created_at'),
++    field(COMPANY, 'name'),
++    field(COMPANY, 'parent', { type: 'reference', targetTypeId: COMPANY }),
++    field(TASK, 'deal', { type: 'reference', targetTypeId: DEAL }),
++    field(TASK, 'hours', { type: 'number' }),
++    // Two references to one type: a name for each.
++    field(HANDOVER, 'from_deal', { type: 'reference', targetTypeId: DEAL }),
++    field(HANDOVER, 'to_deal', { type: 'reference', targetTypeId: DEAL }),
++    // Reverse names that a system name and a field take.
++    field(OWNER, 'deal', { type: 'reference', targetTypeId: DEAL }),
++    field(NOTES, 'deal', { type: 'reference', targetTypeId: DEAL }),
++  ],
++} as unknown as ConfigDoc;
++
++const effective = effectiveConfig({ layers: [], doc });
++const types = typesOf(effective.objects, new Set());
++const schema = toSchemaView(effective);
++
++/** Every text that could be a name in this schema. */
++const candidates = [
++  ...FORMULA_SYSTEM_NAMES.keys(),
++  'version',
++  'ownerId',
++  'nothing',
++  ...types.flatMap((t) => [t.key, ...t.fields.map((f) => f.key)]),
++  ...types.flatMap((t) => t.fields.map((f) => `${t.key}_by_${f.key}`)),
++];
++/** The names the language resolves on a type, with what each is. */
++function resolved(typeId: string, cross: boolean): Record<string, 'value' | 'reverse'> {
++  const env = formulaEnv(schema, typeId);
++  const out: Record<string, 'value' | 'reverse'> = {};
++  for (const name of candidates) {
++    const info = env.field(name);
++    if (info) {
++      if (!info.unusable) out[name] = 'value';
++    } else if (cross && env.reverse(name)) out[name] = 'reverse';
++  }
++  return out;
++}
++const asResolved = (names: readonly FormulaName[]) =>
++  Object.fromEntries(names.map((n) => [n.name, n.kind === 'reverse' ? 'reverse' : 'value']));
++const offered = (typeId: string, cross = true) =>
++  formulaNames(types, typeId, { cross, lang: 'en' });
++const find = (names: readonly FormulaName[], name: string) => {
++  const found = names.find((n) => n.name === name);
++  if (!found) throw new Error(`${name} is not offered`);
++  return found;
++};
++
++describe('formulaNames', () => {
++  it.each(types.map((t) => [t.key, t.id]))(
++    'offers on %s every name the language resolves, and no other',
++    (_key, typeId) => {
++      for (const cross of [true, false]) {
++        const names = offered(typeId, cross);
++        expect(asResolved(names)).toEqual(resolved(typeId, cross));
++        expect(new Set(names.map((n) => n.name)).size).toBe(names.length);
++      }
++    },
++  );
++
++  it('offers behind a relation what the language resolves on the related type', () => {
++    const deal = offered(DEAL);
++    const company = find(deal, 'x_reference');
++    expect(company.kind).toBe('relation');
++    const behind = company.children?.() ?? [];
++    expect(asResolved(behind)).toEqual(resolved(COMPANY, false));
++    // A type that points to itself: as deep as it is asked, never by itself.
++    const parent = find(find(behind, 'parent').children?.() ?? [], 'parent');
++    expect(asResolved(parent.children?.() ?? [])).toEqual(resolved(COMPANY, false));
++
++    const task = find(deal, 'task');
++    expect(task).toMatchObject({ kind: 'reverse', label: 'Tasks' });
++    expect(asResolved(task.children?.() ?? [])).toEqual(resolved(TASK, false));
++    expect(find(deal, 'handover_by_to_deal').label).toBe('Handovers (The to_deal)');
++  });
++
++  it('gives each kind and its label in the language asked for', () => {
++    const names = formulaNames(types, DEAL, {
++      cross: true,
++      lang: 'de',
++      systemLabel: (f) => `[${f}]`,
++    });
++    expect(find(names, 'x_number')).toEqual({
++      name: 'x_number',
++      label: 'number DE',
++      kind: 'field',
++    });
++    expect(find(names, 'owner')).toEqual({ name: 'owner', label: '[ownerId]', kind: 'system' });
++    for (const key of ['x_choice', 'x_multichoice']) {
++      expect(find(names, key).options).toEqual([
++        { id: 'open', label: 'Offen' },
++        { id: 'won', label: 'Won' },
++      ]);
++    }
++    // Without a label from the caller a system name shows as it is written.
++    expect(find(offered(DEAL), 'owner').label).toBe('owner');
++  });
++
++  it('knows the system names of the language, each for its system field', () => {
++    const names = formulaNames(types, COMPANY, { cross: false, lang: 'en', systemLabel: (f) => f });
++    expect(names.filter((n) => n.kind === 'system').map((n) => [n.name, n.label])).toEqual([
++      ...FORMULA_SYSTEM_NAMES,
++    ]);
++  });
++
++  it('leads only to names the check takes, for each purpose', () => {
++    const codes = (purpose: FormulaPurpose, src: string) => {
++      const r = planFormula(schema, DEAL, src, purpose);
++      return r.ok ? [] : r.issues.map((i) => i.code);
++    };
++    for (const [purpose, cross] of [
++      ['showWhen', false],
++      ['rule', true],
++    ] as const) {
++      const paths = offered(DEAL, cross).flatMap((n) =>
++        n.kind === 'reverse'
++          ? (n.children?.() ?? []).map((c) => `COUNT(${n.name}.${c.name}) > 0`)
++          : [n.name, ...(n.children?.() ?? []).map((c) => `${n.name}.${c.name}`)].map(
++              (path) => `ISBLANK(${path})`,
++            ),
++      );
++      expect(paths.length).toBeGreaterThan(15);
++      for (const src of paths) expect([src, ...codes(purpose, src)]).toEqual([src]);
++    }
++    // The way over a relation, which `cross: false` leaves out, is refused there.
++    expect(codes('showWhen', 'ISBLANK(x_reference.name)')).toEqual(['not_allowed_here']);
++  });
++
++  it('draws a type it does not know, and one with odd fields, without breaking', () => {
++    const odd = (key: string, body: Record<string, unknown>) => ({
++      id: id(900),
++      key,
++      body: { typeId: DEAL, name: {}, order: 1, ...body } as unknown as FieldBody,
++    });
++    const strange: TypeView = {
++      ...(types.find((t) => t.id === DEAL) as TypeView),
++      fields: [
++        odd('later', { type: 'aTypeOfTomorrow' }),
++        odd('proto', { type: 'constructor' }),
++        odd('no_target', { type: 'reference' }),
++        odd('gone', { type: 'reference', targetTypeId: id(999) }),
++        odd('empty', { type: 'choice' }),
++        odd('plain', { type: 'number' }),
++      ],
++    };
++    const names = formulaNames([strange], DEAL, { cross: true, lang: 'en' });
++    expect(names.filter((n) => n.kind !== 'system')).toEqual([
++      { name: 'gone', label: 'gone', kind: 'field' },
++      { name: 'empty', label: 'empty', kind: 'field' },
++      { name: 'plain', label: 'plain', kind: 'field' },
++    ]);
++    expect(formulaNames(types, id(998), { cross: true, lang: 'en' })).toEqual([]);
++  });
++});
+diff --git a/packages/builder/test/formulas/tools.test.tsx b/packages/builder/test/formulas/tools.test.tsx
+new file mode 100644
+index 000000000..09b716c28
+--- /dev/null
++++ b/packages/builder/test/formulas/tools.test.tsx
+@@ -0,0 +1,293 @@
++// The formula tools of the builder: who gets them, what they ask of the API and when, and that the
++// editor's code is behind one dynamic import.
++import { readdirSync, readFileSync } from 'node:fs';
++import { createRequire } from 'node:module';
++import { join } from 'node:path';
++import { pathToFileURL } from 'node:url';
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import type { GrantKey, Grants } from '@erp/config';
++import { act, useState } from 'react';
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { type FormulaName, LazyFormulaEditor } from '../../src/formulas/LazyFormulaEditor.tsx';
++import { type FormulaTools, useFormulaTools } from '../../src/formulas/tools.tsx';
++import {
++  Builder,
++  type BuilderApi,
++  type BuilderSection,
++  defaultSections,
++  noGrants,
++} from '../../src/index.tsx';
++import { type Mounted, mount, setValue } from '../forms/helpers.tsx';
++import { COMPANY, id, memorySource, settle } from '../schema-editor/helpers.tsx';
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++
++let view: Mounted | undefined;
++afterEach(() => {
++  view?.unmount();
++  view = undefined;
++});
++
++const FUNCTIONS = [{ name: 'SUM', params: ['a', 'b'], returns: 'number', volatile: false }];
++const STATUS = {
++  fieldId: id(50),
++  typeId: COMPANY,
++  state: 'failed' as const,
++  done: 1,
++  total: 3,
++  error: 'x',
++};
++const formulasApi = () => ({
++  check: vi.fn(async () => ({ ok: true, resultType: 'number', mode: 'save' as const, issues: [] })),
++  functions: vi.fn(async () => ({ functions: FUNCTIONS })),
++  status: vi.fn(async () => ({ fields: [STATUS] })),
++  retry: vi.fn(async () => ({ ok: true as const })),
++  plans: vi.fn(async () => ({ types: {} })),
++});
++type Formulas = ReturnType<typeof formulasApi>;
++const calls = (formulas: Formulas) =>
++  Object.values(formulas).reduce((n, f) => n + f.mock.calls.length, 0);
++
++const only = (...keys: GrantKey[]): Grants => ({
++  ...noGrants(),
++  ...Object.fromEntries(keys.map((k) => [k, true])),
++});
++
++/** What each drawn probe was given last. */
++let seen: (FormulaTools | null)[] = [];
++function Probe({ at = 0 }: { at?: number }) {
++  seen[at] = useFormulaTools();
++  return null;
++}
++const probe = (Component: BuilderSection['Component'] = () => <Probe />): BuilderSection[] => [
++  { key: 'pages', Component, grant: ['config.edit.pages', 'config.edit.data'] },
++];
++
++const ON = ['core', 'builder', 'records.formulas'];
++async function open(
++  given: {
++    features?: string[];
++    grants?: Grants;
++    formulas?: Formulas;
++    sections?: readonly BuilderSection[];
++  } = {},
++) {
++  seen = [];
++  view = mount();
++  const api = {
++    me: { get: vi.fn(async () => ({ features: given.features ?? ON })) },
++    builder: {},
++    ...(given.formulas ? { formulas: given.formulas } : {}),
++  };
++  await view.render(
++    <Builder
++      api={api as unknown as BuilderApi}
++      registry={registry}
++      source={memorySource(given.grants ?? only('config.edit.data'))}
++      sections={given.sections ?? probe()}
++    />,
++  );
++  await settle();
++  return view.host;
++}
++
++describe('QU05.28 useFormulaTools', () => {
++  it('QU05.28 gives the tools with the feature, the API and the right to change data', async () => {
++    const formulas = formulasApi();
++    await open({ formulas });
++    const tools = seen[0] as FormulaTools;
++    expect(tools.functions).toEqual(FUNCTIONS);
++
++    const input = { typeId: COMPANY, formula: '1 + 1', purpose: 'computed', stored: true } as const;
++    expect(await tools.check(input)).toMatchObject({ ok: true, mode: 'save' });
++    expect(formulas.check).toHaveBeenCalledWith(input);
++    expect(await tools.status(COMPANY)).toEqual([STATUS]);
++    expect(formulas.status).toHaveBeenCalledWith({ typeId: COMPANY });
++    expect(await tools.retry(STATUS.fieldId)).toBeUndefined();
++    expect(formulas.retry).toHaveBeenCalledWith({ fieldId: STATUS.fieldId });
++  });
++
++  it('works through the client the app really has, with only its link faked', async () => {
++    // The app's own oRPC client: `api.formulas` and its procedures are proxies, not plain functions.
++    const app = createRequire(join(import.meta.dirname, '../../../../apps/client/package.json'));
++    const { createORPCClient } = (await import(
++      /* @vite-ignore */ pathToFileURL(app.resolve('@orpc/client')).href
++    )) as {
++      createORPCClient(link: { call(path: readonly string[], input: unknown): unknown }): unknown;
++    };
++    const sent: [string, unknown][] = [];
++    let refuse = false;
++    const link = {
++      call: async (path: readonly string[], input: unknown) => {
++        const name = path.join('.');
++        sent.push([name, input]);
++        if (refuse) throw Object.assign(new Error('not_failed'), { code: 'VALIDATION' });
++        const [group, procedure] = path;
++        if (name === 'me.get') return { features: ON };
++        if (group !== 'formulas') throw new Error(`unexpected call ${name}`);
++        return formulasApi()[procedure as keyof Formulas]();
++      },
++    };
++    seen = [];
++    view = mount();
++    await view.render(
++      <Builder
++        api={createORPCClient(link) as BuilderApi}
++        registry={registry}
++        source={memorySource(only('config.edit.data'))}
++        sections={probe()}
++      />,
++    );
++    await settle();
++    const tools = seen[0] as FormulaTools;
++    expect(tools.functions).toEqual(FUNCTIONS);
++    const input = { typeId: COMPANY, formula: '1 + 1', purpose: 'rule' } as const;
++    expect(await tools.check(input)).toMatchObject({ ok: true });
++    expect(await tools.status(COMPANY)).toEqual([STATUS]);
++    await expect(tools.retry(STATUS.fieldId)).resolves.toBeUndefined();
++    // A refusal reaches the caller; it is never taken for a success.
++    refuse = true;
++    await expect(tools.retry(STATUS.fieldId)).rejects.toThrow('not_failed');
++    expect(sent).toEqual([
++      ['me.get', undefined],
++      ['formulas.functions', undefined],
++      ['formulas.check', input],
++      ['formulas.status', { typeId: COMPANY }],
++      ['formulas.retry', { fieldId: STATUS.fieldId }],
++      ['formulas.retry', { fieldId: STATUS.fieldId }],
++    ]);
++  });
++
++  it.each([
++    ['without the feature records.formulas', { features: ['core', 'builder'] }],
++    ['without config.edit.data', { grants: only('config.edit.pages', 'config.publish') }],
++  ])('QU05.28 is null %s, and asks nothing', async (_name, given) => {
++    const formulas = formulasApi();
++    await open({ formulas, ...given });
++    expect(seen).toEqual([null]);
++    expect(calls(formulas)).toBe(0);
++  });
++
++  it('QU05.28 is null without the formulas API (staff), and outside the builder', async () => {
++    await open();
++    expect(seen).toEqual([null]);
++    view?.unmount();
++    seen = [];
++    view = mount();
++    await view.render(<Probe />);
++    expect(seen).toEqual([null]);
++  });
++
++  it('asks for the function list once, however many controls use the tools', async () => {
++    const formulas = formulasApi();
++    let more: () => void = () => undefined;
++    function Several() {
++      const [n, setN] = useState(2);
++      more = () => setN(3);
++      return Array.from({ length: n }, (_, at) => <Probe key={String(at)} at={at} />);
++    }
++    await open({ formulas, sections: probe(Several) });
++    await act(async () => more());
++    await settle();
++    expect(seen.map((t) => t?.functions)).toEqual([FUNCTIONS, FUNCTIONS, FUNCTIONS]);
++    expect(formulas.functions).toHaveBeenCalledTimes(1);
++  });
++
++  it('works without the function list, and the next control asks for it again', async () => {
++    const formulas = formulasApi();
++    formulas.functions.mockRejectedValueOnce(new Error('offline'));
++    let more: () => void = () => undefined;
++    function Several() {
++      const [n, setN] = useState(1);
++      more = () => setN(2);
++      return Array.from({ length: n }, (_, at) => <Probe key={String(at)} at={at} />);
++    }
++    await open({ formulas, sections: probe(Several) });
++    expect(seen[0]).toMatchObject({ functions: [] });
++    expect(await seen[0]?.check({ typeId: COMPANY, formula: '1', purpose: 'rule' })).toMatchObject({
++      ok: true,
++    });
++    await act(async () => more());
++    await settle();
++    expect(seen.map((t) => t?.functions)).toEqual([FUNCTIONS, FUNCTIONS]);
++    expect(formulas.functions).toHaveBeenCalledTimes(2);
++  });
++});
++
++describe('the builder with nothing using the tools', () => {
++  it('QU05.28 sends no formulas call in any section, and looks as without the feature', async () => {
++    const grants = only('customize', 'config.edit.pages', 'config.edit.data', 'config.edit.roles');
++    const walk = async (features: string[], formulas: Formulas) => {
++      const host = await open({ features, formulas, grants, sections: defaultSections });
++      const shown: string[] = [];
++      const tabs = () => [
++        ...host.querySelectorAll<HTMLElement>('nav[aria-label="Sections"] button'),
++      ];
++      for (let i = 0; i < tabs().length; i++) {
++        await act(async () => tabs()[i]?.click());
++        await settle();
++        // The ids React makes up differ from one mount to the next.
++        shown.push(host.innerHTML.replace(/_r_[0-9a-z]+_|:r[0-9a-z]+:|radix-[^"\s]+/g, 'ID'));
++      }
++      view?.unmount();
++      view = undefined;
++      return shown;
++    };
++    const formulas = formulasApi();
++    const on = await walk(ON, formulas);
++    expect(on.length).toBeGreaterThanOrEqual(4);
++    expect(on).toEqual(await walk(['core', 'builder'], formulas));
++    expect(calls(formulas)).toBe(0);
++  });
++});
++
++describe('LazyFormulaEditor', () => {
++  const NAMES: FormulaName[] = [{ name: 'amount', label: 'Amount', kind: 'field' }];
++  function Held({ check }: { check: (formula: string) => Promise<{ ok: true; issues: [] }> }) {
++    const [value, setHeld] = useState('');
++    return (
++      <LazyFormulaEditor
++        label="Formula"
++        value={value}
++        onChange={setHeld}
++        names={NAMES}
++        functions={FUNCTIONS}
++        check={check}
++        debounceMs={0}
++      />
++    );
++  }
++
++  it('says that it is loading, then draws the editor with the props it was given', async () => {
++    const check = vi.fn(async () => ({ ok: true as const, issues: [] as [] }));
++    view = mount();
++    const { host } = view;
++    const drawn: (string | null)[] = [];
++    const watch = new MutationObserver((changes) => {
++      for (const c of changes) for (const n of c.addedNodes) drawn.push(n.textContent);
++    });
++    watch.observe(host, { childList: true });
++    await view.render(<Held check={check} />);
++    await vi.waitFor(() => expect(host.querySelector('textarea')).not.toBeNull());
++    watch.disconnect();
++    expect(drawn[0]).toBe('Loading the draft…');
++    await setValue(host.querySelector('textarea'), 'amount');
++    await settle();
++    expect(host.querySelector('textarea')?.value).toBe('amount');
++    expect(check).toHaveBeenCalledWith('amount');
++  });
++
++  it('is the only file of the builder that names the editor, and loads it on demand', () => {
++    const src = join(import.meta.dirname, '../../src');
++    const naming = readdirSync(src, { recursive: true, encoding: 'utf8' })
++      .filter((f) => /\.tsx?$/.test(f))
++      .filter((f) => /ui\/(src\/)?formula-editor/.test(readFileSync(join(src, f), 'utf8')));
++    expect(naming).toEqual([join('formulas', 'LazyFormulaEditor.tsx')]);
++    const text = readFileSync(join(src, 'formulas/LazyFormulaEditor.tsx'), 'utf8');
++    // Its other imports are types, which leave nothing in the build.
++    const loads = text.match(/^(import|export) (?!type )[^;]*formula-editor';/gm);
++    expect(loads).toBeNull();
++    expect(text).toContain("await import('@erp/ui/formula-editor')");
++  });
++});
+diff --git a/packages/records/src/formula/modes.ts b/packages/records/src/formula/modes.ts
+new file mode 100644
+index 000000000..2750d43a1
+--- /dev/null
++++ b/packages/records/src/formula/modes.ts
+@@ -0,0 +1,19 @@
++// `computedModes`: the mode of every computed field of a schema (docs/design/part-07.md 2.21), for
++// a screen that must know which fields a list can sort, filter and total by. The mode is derived
++// from the formula, never stored in the field. Safe for the browser; it loads the parser, as
++// `plansOf` does.
++import type { SchemaView } from '../contract.ts';
++import { plansOf } from './plans.ts';
++
++/**
++ * By field id: `save` (stored when its record is saved), `read` (calculated when shown: it does not
++ * exist for sorting, filtering, grouping and totals) or `job` (stored, calculated by a job). A field
++ * that is not computed, or whose formula is not correct, has none. Cached like `plansOf`.
++ */
++export function computedModes(schema: SchemaView): ReadonlyMap<string, 'save' | 'read' | 'job'> {
++  const modes = new Map<string, 'save' | 'read' | 'job'>();
++  for (const { computed } of plansOf(schema).types.values()) {
++    for (const [fieldId, { mode }] of computed) modes.set(fieldId, mode);
++  }
++  return modes;
++}
+diff --git a/packages/records/src/model/index.ts b/packages/records/src/model/index.ts
+index 99e0a2a14..a0b225ab8 100644
+--- a/packages/records/src/model/index.ts
++++ b/packages/records/src/model/index.ts
+@@ -44,6 +44,8 @@ export {
+   formulaReadsHidden,
+   withComputedTags,
+ } from '../formula/classify.ts';
++export { computedModes } from '../formula/modes.ts';
++export { formatPattern, parsePattern } from './pattern.ts';
+ export { schemaChangeIssues, schemaIssues } from './schema.ts';
+ export { normalizeValue, validateValues } from './values.ts';
+ 
+diff --git a/packages/records/test/formula/modes.test.ts b/packages/records/test/formula/modes.test.ts
+new file mode 100644
+index 000000000..71a1fce8f
+--- /dev/null
++++ b/packages/records/test/formula/modes.test.ts
+@@ -0,0 +1,107 @@
++// `computedModes` (docs/design/part-07.md 2.21): the mode of each computed field of a schema, the
++// same that `plansOf` gives, and none for a field without one.
++import { describe, expect, it } from 'vitest';
++import type { FieldDef, SchemaView } from '../../src/contract.ts';
++import { plansOf } from '../../src/formula/server.ts';
++import { computedModes, formatPattern, parsePattern } from '../../src/model/index.ts';
++
++const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
++const f = (n: number, key: string, type: string, more: Partial<FieldDef> = {}): FieldDef =>
++  ({ id: id(n), key, type, ...more }) as FieldDef;
++const computed = (formula: string, stored?: boolean): Partial<FieldDef> => ({
++  computed: stored === undefined ? { formula } : { formula, stored },
++});
++
++const COMPANY = id(1);
++const INVOICE = id(2);
++const LINE = id(3);
++
++const schema: SchemaView = {
++  types: [
++    {
++      id: COMPANY,
++      key: 'company',
++      storage: 'json',
++      fields: [
++        f(20, 'name', 'text'),
++        f(21, 'shout', 'text', computed('name & "!"')),
++        f(22, 'billed', 'money', computed('SUM(invoice.total)', true)),
++      ],
++    },
++    {
++      id: INVOICE,
++      key: 'invoice',
++      storage: 'json',
++      fields: [
++        f(10, 'customer', 'reference', { targetTypeId: COMPANY, indexed: true }),
++        f(11, 'quantity', 'number'),
++        f(40, 'double', 'number', computed('quantity * 2')),
++        f(41, 'due', 'date', computed('TODAY()')),
++        f(42, 'cname', 'text', computed('customer.name')),
++        f(43, 'cname_kept', 'text', computed('customer.name', true)),
++        f(44, 'total', 'money', computed('SUM(invoice_line.amount)', true)),
++        f(45, 'reads_read', 'text', computed('cname & "x"')),
++        f(46, 'reads_save', 'number', computed('double + 1')),
++        f(47, 'reads_job', 'money', computed('total')),
++        f(48, 'own_stored', 'number', computed('quantity', true)),
++        f(49, 'broken', 'number', computed('quantity +')),
++        f(50, 'round_a', 'number', computed('round_b + 1')),
++        f(51, 'round_b', 'number', computed('round_a + 1')),
++        f(52, 'later', 'aTypeOfTomorrow', computed('quantity')),
++      ],
++    },
++    {
++      id: LINE,
++      key: 'invoice_line',
++      storage: 'json',
++      fields: [
++        f(30, 'invoice', 'reference', { targetTypeId: INVOICE, indexed: true }),
++        f(31, 'amount', 'money'),
++      ],
++    },
++  ],
++};
++
++describe('computedModes', () => {
++  const modes = computedModes(schema);
++
++  it.each([
++    ['save: its own record', 40, 'save'],
++    ['save: over a save field', 46, 'save'],
++    ['save: over a job field', 47, 'save'],
++    ['save: of another type', 21, 'save'],
++    ['read: the current day', 41, 'read'],
++    ['read: another record', 42, 'read'],
++    ['read: over a read field', 45, 'read'],
++    ['job: another record, stored', 43, 'job'],
++    ['job: a total, stored', 44, 'job'],
++    ['job: a total over job fields of another type', 22, 'job'],
++    ['none: not computed', 11, undefined],
++    ['none: may not be stored', 48, undefined],
++    ['none: a broken formula', 49, undefined],
++    ['none: calculated from itself', 50, undefined],
++    ['none: a field type this build does not know', 52, undefined],
++  ] as const)('%s', (_name, field, mode) => {
++    expect(modes.get(id(field))).toBe(mode);
++  });
++
++  it('holds exactly the computed fields and modes of plansOf, over every type', () => {
++    const planned = [...plansOf(schema).types.values()].flatMap((t) =>
++      [...t.computed].map(([fieldId, c]) => [fieldId, c.mode] as const),
++    );
++    expect(planned).toHaveLength(10);
++    expect(new Map(modes)).toEqual(new Map(planned));
++  });
++
++  it('is empty for a schema without formulas', () => {
++    expect(computedModes({ types: [] }).size).toBe(0);
++    const plain = { ...(schema.types[2] as SchemaView['types'][number]) };
++    expect(computedModes({ types: [plain] }).size).toBe(0);
++  });
++});
++
++it('the model entry gives the number patterns to the browser', () => {
++  const pattern = parsePattern('INV-{YYYY}-{seq:5}');
++  expect(pattern && formatPattern(pattern, '2026-12-23', 7)).toBe('INV-2026-00007');
++  expect(parsePattern('no counter')).toBeNull();
++});
