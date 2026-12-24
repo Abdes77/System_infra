@@ -7863,3 +7863,8 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI18S04: `channel-list.test.tsx` now empties `FORMS` before each test: it assumed that no kind has a form, and email has one now.
 - TUI18S04 (review): the row and the drawer show one check of a mailbox, read from the mutation cache by the channel's key (`['inbox', 'verify', id]`): at work in one it is at work in both, and both show the last answer; the answers are dropped once the mailbox is proven.
 - TUI18S04 (review): the add form stays open when the inbox turns out not to be connected (`AddChannel` takes `bound`), so `inbox_not_bound` is read and what was typed is kept; "Edit" is off while another action of the channel is on its way, like its neighbours.
+- TUI18S05: a new test channel's secret is shown in the drawer that added it, whose one button is then "Done" (`FormDrawer` takes `withoutCancel`); "New secret" sends at once, apart from "Save", and the form then names the version it got back.
+- TUI18S05: the console is a drawer of the Channels page, open to a read-only workspace with sending off; the 60 seconds are wall time, hidden or not, and a hidden page only holds the reads back.
+- TUI18S05: a role without rights is read from the caller's configuration (read access of the three bound types) only while the binding fits; such a member may still send, and nothing is read for them.
+- TUI18S05: drafts are left out of the console's list (no draft is shown there); a message of author `system` or an unknown one has a word of its own.
+- TUI18S05: the general text of `inbox_not_bound` no longer says "then add the channel", because the console gets the same refusal.

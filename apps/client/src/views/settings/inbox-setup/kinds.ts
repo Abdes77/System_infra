@@ -6,6 +6,7 @@ import type { ComponentType, RefObject } from 'react';
 import type { api } from '../../../api';
 import type { PageMe } from '../../../page-chunk';
 import { MailboxForm } from './mailbox/MailboxForm';
+import { TestChannelForm } from './test-channel/TestChannelForm';
 
 export type Channel = Awaited<ReturnType<typeof api.inbox.channels.list>>['items'][number];
 export type ChannelKind = Channel['kind'];
@@ -35,6 +36,7 @@ export interface ChannelFormProps {
 
 export const FORMS: Partial<Record<ChannelKind, ComponentType<ChannelFormProps>>> = {
   email: MailboxForm,
+  test: TestChannelForm,
 };
 
 export const form = (kind: ChannelKind): ComponentType<ChannelFormProps> | undefined => FORMS[kind];

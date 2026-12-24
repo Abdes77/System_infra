@@ -3204,10 +3204,13 @@
       "secrets_unavailable": "Passwords cannot be stored or read at the moment. Try again later.",
       "unknown_secret": "This channel takes no such password.",
       "inbox_route_taken": "Another workspace or channel already uses this account.",
-      "inbox_not_bound": "The inbox is not connected. Connect it first, then add the channel.",
+      "inbox_not_bound": "The inbox is not connected. Connect it first, then try again.",
       "feature_off": "Your plan does not include this kind of channel.",
       "rate_limited": "Too many tries. Try again later.",
-      "send_failed": "The verification message could not be sent. Send it again."
+      "send_failed": "The verification message could not be sent. Send it again.",
+      "inbox_binding_stale": "The inbox no longer fits your conversations, messages or leads. Connect it again, then try again.",
+      "not_test_channel": "This is not a test channel.",
+      "channel_inactive": "This channel is paused or switched off, so it takes no messages."
     },
     "conflict": {
       "reading": "Someone else changed this in the meantime. Reading the current version…",
@@ -3365,7 +3368,8 @@
         "resume": "Resume",
         "off": "Switch off",
         "test": "Test",
-        "remove": "Remove"
+        "remove": "Remove",
+        "console": "Open the console"
       },
       "working": {
         "pause": "Pausing…",
@@ -3465,6 +3469,20 @@
       "secrets_smtpPassword": {
         "secret_required": "Enter this password.",
         "secret_invalid": "This password is empty or too long."
+      },
+      "secrets_secret": {
+        "secret_required": "The channel needs a new signing secret. Try again.",
+        "secret_invalid": "The signing secret was not accepted. Try again to send a new one."
+      },
+      "test_externalId": {
+        "invalid_external_id": "Enter a label of at most 200 characters, on one line.",
+        "inbox_route_taken": "This label is already in use. Choose another."
+      },
+      "from": {
+        "invalid_from": "Say who the message is from, in at most 200 characters."
+      },
+      "text": {
+        "invalid_text": "Enter a message of at most 20,000 characters."
       }
     },
     "mailbox": {
@@ -3506,6 +3524,53 @@
         "pending": "The message is not in the mailbox yet. Check again in a few minutes.",
         "taken": "The message arrived, but another workspace already holds this address.",
         "suppressed": "No message was sent: this address refused our mail before."
+      }
+    },
+    "test": {
+      "form": {
+        "addTitle": "Add a test channel",
+        "editTitle": "Edit test channel",
+        "description": "Write to your company as a customer would, without a mail or messaging account.",
+        "add": "Add",
+        "save": "Save",
+        "done": "Done",
+        "name": "Name",
+        "label": "Label",
+        "labelHelp": "A free account name for this channel, such as demo. No two test channels share one.",
+        "labelFixed": "The label cannot be changed: another label is another channel.",
+        "secret": "Signing secret",
+        "copySecret": "Copy the signing secret",
+        "secretOnce": "Copy it now. It cannot be shown again: it is gone when you close this.",
+        "renew": "New secret",
+        "renewing": "Making a new secret…",
+        "renewHelp": "The old secret stops working at once."
+      },
+      "console": {
+        "title": "Console: {{name}}",
+        "leads": "These messages are real ones: they create real leads in this workspace.",
+        "formName": "Write as a customer",
+        "from": "From",
+        "fromHelp": "Any name or address the customer might use.",
+        "text": "Message",
+        "send": "Send",
+        "sending": "Sending…",
+        "resume": "Resume the channel",
+        "sent": "Your message was taken.",
+        "resumed": "The channel is active again. Send your message.",
+        "waiting": "Your message was taken. Waiting for it to arrive…",
+        "late": "Your message was taken, but it is not here yet. It may still be on its way, or your role may not read it.",
+        "lookAgain": "Look again",
+        "noRights": "Your role may not read leads or messages, so the conversation cannot be shown here.",
+        "notConnected": "The inbox is not connected, so no conversation can be shown.",
+        "conversation": "Conversation",
+        "empty": "No messages yet. What you send appears here.",
+        "who": {
+          "customer": "Customer",
+          "team": "Team",
+          "assistant": "Assistant",
+          "system": "System",
+          "other": "Unknown"
+        }
       }
     }
   }

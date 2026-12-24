@@ -226,12 +226,15 @@ export function ChannelActions({
   actions,
   readOnlyId,
   onEdit,
+  onConsole,
 }: {
   channel: Channel;
   actions: ChannelActionsState;
   readOnlyId: string | undefined;
   /** Opens the channel's form; absent for a kind that has none. */
   onEdit?: (() => void) | undefined;
+  /** Opens the console of a test channel; absent for every other kind. */
+  onConsole?: (() => void) | undefined;
 }) {
   const { t } = useTranslation('channels');
   const busy = actions.busy[channel.id];
@@ -256,6 +259,17 @@ export function ChannelActions({
   return (
     <div data-slot="channel-actions" className="flex min-w-0 flex-col gap-1">
       <div className="flex flex-wrap gap-2">
+        {onConsole ? (
+          <ActionButton
+            variant="outline"
+            size="sm"
+            data-action="console"
+            aria-label={named(t('list.actions.console'))}
+            onClick={onConsole}
+          >
+            {t('list.actions.console')}
+          </ActionButton>
+        ) : null}
         {onEdit ? (
           <ActionButton
             variant="outline"

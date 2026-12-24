@@ -30,6 +30,7 @@ export function FormDrawer({
   returnFocus,
   onSubmit,
   onClose,
+  withoutCancel = false,
   children,
 }: {
   title: string;
@@ -48,6 +49,8 @@ export function FormDrawer({
   returnFocus?: RefObject<HTMLElement | null>;
   onSubmit: () => void;
   onClose: () => void;
+  /** Nothing is left to give up: only the one button stands. */
+  withoutCancel?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation('channels');
@@ -105,14 +108,16 @@ export function FormDrawer({
             )}
           </div>
           <SheetFooter className="flex-row justify-end border-t px-6 py-4">
-            <Button
-              type="button"
-              variant="outline"
-              className="font-semibold max-md:h-11"
-              onClick={onClose}
-            >
-              {t('common:cancel')}
-            </Button>
+            {withoutCancel ? null : (
+              <Button
+                type="button"
+                variant="outline"
+                className="font-semibold max-md:h-11"
+                onClick={onClose}
+              >
+                {t('common:cancel')}
+              </Button>
+            )}
             <ActionButton
               type="submit"
               working={working}

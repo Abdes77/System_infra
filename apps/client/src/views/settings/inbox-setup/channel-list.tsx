@@ -31,6 +31,7 @@ import { VerifyState } from './mailbox/VerifyState';
 import { AS_LOADED, inboxSettingsQuery } from './parts/queries';
 import { QueryState } from './parts/query-state';
 import { isReadOnly, ReadOnlyNote } from './parts/read-only';
+import { TestConsole } from './test-channel/TestConsole';
 
 const BADGE = {
   active: 'secondary',
@@ -70,9 +71,10 @@ interface RowProps {
   actions: ChannelActionsState;
   readOnlyId: string | undefined;
   onEdit: (channel: Channel) => void;
+  onConsole: (channel: Channel) => void;
 }
 
-function useRow({ channel, me, readOnlyId, onEdit }: RowProps) {
+function useRow({ channel, me, readOnlyId, onEdit, onConsole }: RowProps) {
   const { t, i18n } = useTranslation('channels');
   const lastErrorText = useLastErrorText();
   const Icon = CHANNEL_KINDS[channel.kind].icon;
@@ -101,6 +103,7 @@ function useRow({ channel, me, readOnlyId, onEdit }: RowProps) {
     ),
     lastOk: channel.lastOkAt ? formatWhen(channel.lastOkAt, i18n.language) : t('list.never'),
     edit: form(channel.kind) ? () => onEdit(channel) : undefined,
+    console: channel.kind === 'test' ? () => onConsole(channel) : undefined,
     lastError:
       channel.lastErrorCode === null ? null : (
         <p
@@ -160,6 +163,7 @@ function ChannelRow(props: RowProps) {
             actions={actions}
             readOnlyId={readOnlyId}
             onEdit={row.edit}
+            onConsole={row.console}
           />
         ) : (
           <NotInPlan />
@@ -205,6 +209,7 @@ function ChannelCard(props: RowProps) {
           actions={actions}
           readOnlyId={readOnlyId}
           onEdit={row.edit}
+          onConsole={row.console}
         />
       ) : (
         <NotInPlan />
@@ -233,6 +238,13 @@ export function ChannelList({ me }: { me: PageMe }) {
     setEditing(channel);
   };
   const EditForm = editing === null ? undefined : form(editing.kind);
+  // The test channel whose console is open, kept like the form's.
+  const [testing, setTesting] = useState<Channel | null>(null);
+  const consoleOpener = useRef<HTMLElement | null>(null);
+  const openConsole = (channel: Channel) => {
+    consoleOpener.current = document.activeElement as HTMLElement | null;
+    setTesting(channel);
+  };
 
   const list = (items: Channel[]) => {
     const rows = items.map((channel) => {
@@ -245,6 +257,7 @@ export function ChannelList({ me }: { me: PageMe }) {
           actions={actions}
           readOnlyId={readOnlyId}
           onEdit={edit}
+          onConsole={openConsole}
         />
       );
     });
@@ -320,6 +333,14 @@ export function ChannelList({ me }: { me: PageMe }) {
           me={me}
           returnFocus={editOpener}
           onClose={() => setEditing(null)}
+        />
+      ) : null}
+      {testing !== null ? (
+        <TestConsole
+          channel={testing}
+          me={me}
+          returnFocus={consoleOpener}
+          onClose={() => setTesting(null)}
         />
       ) : null}
     </section>
