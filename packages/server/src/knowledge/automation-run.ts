@@ -95,6 +95,8 @@ export async function askLimits(
 // ---------- what became of the facts ----------
 
 const FIGURE = 'kept_facts';
+/** The id of a source as a unit begins with it (`unitOfPage`). */
+const SOURCE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEPT_AFTER_HOURS = KNOWLEDGE_EXTRACT.figures.find((f) => f.key === FIGURE)?.after ?? 0;
 
 /** Times are microseconds since 1970, as exact as the database holds them. */
@@ -171,12 +173,15 @@ function ownFacts(run: RunRow | undefined, facts: readonly FactRow[]): number | 
  */
 async function keptFacts(db: TenantDb, units: readonly UnitRow[]): Promise<UnitResult[]> {
   const bySource = new Map<string, UnitRow[]>();
+  const results: UnitResult[] = [];
   for (const unit of units) {
     if (!unit.due.includes(FIGURE)) continue;
-    const sourceId = unit.unit.slice(0, unit.unit.indexOf(':'));
-    bySource.set(sourceId, [...(bySource.get(sourceId) ?? []), unit]);
+    const sourceId = unit.unit.slice(0, Math.max(0, unit.unit.indexOf(':')));
+    // A unit that names no source is finished without a value, and the others are answered: its
+    // name would fail the read of every unit handed in with it, in an error that repeats it.
+    if (!SOURCE_ID.test(sourceId)) results.push({ unit, figure: FIGURE, value: null });
+    else bySource.set(sourceId, [...(bySource.get(sourceId) ?? []), unit]);
   }
-  const results: UnitResult[] = [];
   for (const [sourceId, own] of bySource) {
     const source = await readSource(db, sourceId, own);
     const byUnit = new Map<string, FactRow[]>();
