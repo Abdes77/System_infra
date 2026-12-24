@@ -59,10 +59,10 @@ const PAY = 'https://pay.example/c';
 const paid = { signupId: 's1', checkoutUrl: PAY };
 const withCard = { ...paid, trial: { days: 14, cardRequired: true }, verify: false };
 const withCode = { signupId: 's1', trial: { days: 14, cardRequired: false }, verify: true };
-const refused = (path: string, code: string) =>
+const refused = (path: string, code: string, message?: string) =>
   Object.assign(new Error('VALIDATION'), {
     code: 'VALIDATION',
-    data: { issues: [{ path, code }] },
+    data: { issues: [{ path, code, ...(message === undefined ? {} : { message }) }] },
   });
 
 let host: HTMLElement;
@@ -388,6 +388,24 @@ describe('the code of a trial without a card', () => {
     expect(verified).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['planKey', 'unknown', 'planGone'],
+    ['seats', 'too_few', 'seatsGone'],
+  ])(
+    '%s/%s: the plan changed since the code was sent: said, with the way back to the entries',
+    async (path, code, key) => {
+      await toCode();
+      stub.verify.mockRejectedValue(refused(path, code, '3'));
+      await type('trial-code', '123456');
+      await click(tx('startTrial'));
+      expect(alerts()).toEqual([tx(key)]);
+      expect(stub.status).not.toHaveBeenCalled();
+      expect(verified).not.toHaveBeenCalled();
+      await click(tx('changeEntries'));
+      expect(input('offer').value).toBe('spring');
+    },
+  );
+
   it('cannot be left while an answer is awaited', async () => {
     await toCode();
     let answer: (value: { ok: boolean }) => void = () => {};
@@ -481,14 +499,17 @@ describe('the code of a trial without a card', () => {
     expect(stub.verify).toHaveBeenCalledWith({ signupId: 's2', code: '123456' });
   });
 
-  it('says in words that too many codes were sent', async () => {
+  it.each([
+    ['email', 'too_many_codes', 'tooManyCodes'],
+    ['signup', 'too_many_tries', 'tooManyTries'],
+  ])('a new code refused with %s/%s is said in words', async (path, code, key) => {
     let now = 1_000_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     await toCode();
-    stub.start.mockRejectedValue(refused('email', 'too_many_codes'));
+    stub.start.mockRejectedValue(refused(path, code));
     now += 31_000;
     await byKeyboard(button(tx('sendNewCode')));
-    expect(alerts()).toEqual([tx('tooManyCodes')]);
+    expect(alerts()).toEqual([tx(key)]);
     expect(document.activeElement).toBe(input('trial-code'));
   });
 
@@ -525,11 +546,14 @@ describe('refusals of start', () => {
     });
   }
 
-  it('email/too_many_codes is said in words', async () => {
-    stub.start.mockRejectedValue(refused('email', 'too_many_codes'));
+  it.each([
+    ['email', 'too_many_codes', 'tooManyCodes'],
+    ['signup', 'too_many_tries', 'tooManyTries'],
+  ])('%s/%s is said in words', async (path, code, key) => {
+    stub.start.mockRejectedValue(refused(path, code));
     await open({ offer: 'spring' });
     await send();
-    expect(alerts()).toEqual([tx('tooManyCodes')]);
+    expect(alerts()).toEqual([tx(key)]);
   });
 
   it('a refused plan of the link is said, and the standard plan can be taken', async () => {
@@ -540,6 +564,69 @@ describe('refusals of start', () => {
     await click(tx('useStandardPlan'));
     await click(tx('continueToPayment'));
     expect(stub.start.mock.calls[1]?.[0]).not.toHaveProperty('planKey');
+    expect(assign).toHaveBeenCalledWith(PAY);
+  });
+
+  it.each([
+    ['too_few', 'seatsTooFew', '3', 'The smallest number is 3.'],
+    ['too_many', 'seatsTooMany', '9', 'The largest number is 9.'],
+  ])(
+    'seats/%s names the bound of the plan at the field, and another number goes on',
+    async (code, key, bound, said) => {
+      stub.start.mockRejectedValueOnce(refused('seats', code, bound)).mockResolvedValue(paid);
+      await open({ plan: 'pro', seats: 5 });
+      await send();
+      expect(refusalAt('seats')).toBe(tx(key, { limit: bound }));
+      expect(refusalAt('seats')).toContain(said);
+      expect(alerts()).toHaveLength(1);
+      expect(document.activeElement).toBe(input('seats'));
+      expect(accessProblems(host)).toEqual([]);
+      await type('seats', bound);
+      await click(tx('continueToPayment'));
+      expect(stub.start.mock.calls[1]?.[0]).toMatchObject({ planKey: 'pro', seats: Number(bound) });
+      expect(assign).toHaveBeenCalledWith(PAY);
+    },
+  );
+
+  it('a bound that is no number is never shown', async () => {
+    stub.start.mockRejectedValue(refused('seats', 'too_few', '<b>3</b>'));
+    await open();
+    await send();
+    expect(alerts()).toEqual([tx('generic')]);
+  });
+
+  it('a refused plan with an offer code: the code can be corrected, or the standard plan taken', async () => {
+    stub.start
+      .mockRejectedValueOnce(refused('planKey', 'unknown'))
+      .mockRejectedValueOnce(refused('planKey', 'unknown'))
+      .mockResolvedValue(withCard);
+    await open({ plan: 'own', offer: 'sprung' });
+    await send();
+    expect(alerts()).toEqual([tx('planRefusedOffer')]);
+    expect(accessProblems(host)).toEqual([]);
+    await type('offer', 'spring');
+    await click(tx('continueToPayment'));
+    expect(stub.start.mock.calls[1]?.[0]).toMatchObject({ planKey: 'own', offer: 'spring' });
+    await byKeyboard(button(tx('useStandardPlan')));
+    expect(alerts()).toEqual([]);
+    expect(document.activeElement).toBe(button(tx('continueToPayment')));
+    await click(tx('continueToPayment'));
+    expect(stub.start.mock.calls[2]?.[0]).not.toHaveProperty('planKey');
+    expect(text()).toContain(tx('termsCard'));
+  });
+
+  it('the standard plan itself is not to be had: said as that, and the form can be sent again', async () => {
+    stub.start
+      .mockRejectedValueOnce(refused('planKey', 'unknown'))
+      .mockRejectedValueOnce(refused('planKey', 'standard_unavailable'))
+      .mockResolvedValue(paid);
+    await open({ plan: 'gone' });
+    await send();
+    await click(tx('useStandardPlan'));
+    await click(tx('continueToPayment'));
+    expect(alerts()).toEqual([tx('standardUnavailable')]);
+    expect(text()).not.toContain(tx('useStandardPlan'));
+    await click(tx('continueToPayment'));
     expect(assign).toHaveBeenCalledWith(PAY);
   });
 
@@ -760,6 +847,22 @@ describe('/signup/done', () => {
       expect(text()).not.toContain(tx('backToSignup'));
     }
   });
+
+  it.each([
+    ['unknown', 'planKey', 'planGone'],
+    ['too_many', 'seats', 'seatsGone'],
+  ])(
+    '%s: a plan that changed is said, with the way back to the signup',
+    async (code, path, key) => {
+      stub.status.mockRejectedValue(refused(path, code, '3'));
+      await render(<SignupDonePage signupId="s1" />);
+      await act(async () => new Promise((r) => setTimeout(r, 1100)));
+      await settle();
+      expect(alerts()).toEqual([tx(key)]);
+      expect(host.querySelector('a')?.textContent).toBe(tx('backToSignup'));
+      expect(accessProblems(host)).toEqual([]);
+    },
+  );
 
   it('a refusal with its reason is said and not asked for again by itself', async () => {
     stub.status.mockRejectedValue(refused('planKey', 'no_price'));

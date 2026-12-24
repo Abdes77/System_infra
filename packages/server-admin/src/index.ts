@@ -44,6 +44,7 @@ export {
   type RulesPartDeps,
   ruleSlot,
   rulesPart,
+  SIGNUP_PLAN_RULE,
   TENANT_BAD_RULE,
   WORKER_DOWN_RULE,
 } from './fleet/alert-rules.ts';

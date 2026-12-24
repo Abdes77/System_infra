@@ -219,15 +219,20 @@ export async function openCheckoutOnce(
   return openOnce(owner, params, stripe, deps);
 }
 
-/** As `openCheckoutOnce`, for signup `signupId`, which `params` name (`client_reference_id`). */
+/**
+ * As `openCheckoutOnce`, for signup `signupId`, which `params` name (`client_reference_id`). `mayMake`
+ * runs right before a session is made, so never for a signup that was paid or keeps its open session;
+ * what it throws ends the call.
+ */
 export async function openSignupCheckoutOnce(
   signupId: string,
   params: Stripe.Checkout.SessionCreateParams,
   deps: BillingDeps = {},
+  mayMake?: () => Promise<void>,
 ): Promise<OpenCheckout> {
   const stripe = deps.stripe ?? stripeClient();
   const owner = signupOwner(signupId, deps.platform ?? platformApi(), { ...deps, stripe });
-  return openOnce(owner, params, stripe, deps);
+  return openOnce(owner, params, stripe, deps, mayMake);
 }
 
 /**
@@ -275,6 +280,7 @@ async function openOnce(
   params: Stripe.Checkout.SessionCreateParams,
   stripe: Stripe,
   deps: BillingDeps,
+  mayMake?: () => Promise<void>,
 ): Promise<OpenCheckout> {
   const terms = createHash('sha256').update(JSON.stringify(params)).digest('hex');
   for (let round = 0; round < ROUNDS; round += 1) {
@@ -285,6 +291,7 @@ async function openOnce(
       const answer = await afterStored(owner, stripe, deps, known, terms);
       if (answer) return answer;
     }
+    await mayMake?.();
     let made: Stripe.Checkout.Session;
     try {
       made = await stripe.checkout.sessions.create(params, {

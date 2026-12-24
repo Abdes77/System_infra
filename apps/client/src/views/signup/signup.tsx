@@ -12,6 +12,7 @@ import type { Asked } from './asked';
 import { OfferTerms } from './offer-terms';
 import { useIdleWhenRestored } from './restored';
 import {
+  boundOf,
   forgetAsked,
   issuesOf,
   keepAsked,
@@ -36,9 +37,14 @@ type Problem =
   | 'subdomainReserved'
   | 'subdomainTaken'
   | 'seatsInvalid'
+  | 'seatsTooFew'
+  | 'seatsTooMany'
   | 'tooManyCodes'
+  | 'tooManyTries'
   | 'selfSignupOff'
   | 'planRefused'
+  | 'planRefusedOffer'
+  | 'standardUnavailable'
   | 'planUnpayable'
   | null;
 
@@ -49,7 +55,11 @@ const ISSUE_PROBLEMS: Record<string, Problem> = {
   'subdomain:reserved': 'subdomainReserved',
   'subdomain:taken': 'subdomainTaken',
   'seats:out_of_range': 'seatsInvalid',
+  'seats:too_few': 'seatsTooFew',
+  'seats:too_many': 'seatsTooMany',
+  'planKey:standard_unavailable': 'standardUnavailable',
   'email:too_many_codes': 'tooManyCodes',
+  'signup:too_many_tries': 'tooManyTries',
   'signup:self_signup_off': 'selfSignupOff',
 };
 
@@ -60,12 +70,26 @@ const FIELD_OF: Partial<Record<NonNullable<Problem>, FieldName>> = {
   subdomainReserved: 'subdomain',
   subdomainTaken: 'subdomain',
   seatsInvalid: 'seats',
+  seatsTooFew: 'seats',
+  seatsTooMany: 'seats',
 };
 
-function problemOfStart(error: unknown, planAsked: boolean): NonNullable<Problem> {
+/** What `start` refused, and for seats the bound of the plan, which the text names. */
+type Refusal = { found: NonNullable<Problem>; limit?: string };
+
+function refusalOfStart(error: unknown, planAsked: boolean, offerAsked: boolean): Refusal {
   const issue = issuesOf(error)[0];
-  if (issue?.path === 'planKey') return planAsked ? 'planRefused' : 'planUnpayable';
-  return (issue && ISSUE_PROBLEMS[`${issue.path}:${issue.code}`]) || 'generic';
+  if (!issue) return { found: 'generic' };
+  const found = ISSUE_PROBLEMS[`${issue.path}:${issue.code}`];
+  if (found === 'seatsTooFew' || found === 'seatsTooMany') {
+    const limit = boundOf(issue);
+    return limit === null ? { found: 'generic' } : { found, limit };
+  }
+  if (found) return { found };
+  if (issue.path !== 'planKey') return { found: 'generic' };
+  if (!planAsked) return { found: 'planUnpayable' };
+  // The answer does not say that the code is wrong: the visitor may look at it again.
+  return { found: offerAsked && issue.code === 'unknown' ? 'planRefusedOffer' : 'planRefused' };
 }
 
 /**
@@ -115,6 +139,7 @@ export function SignupPage({
   const [plan, setPlan] = useState(link.plan);
   const [after, setAfter] = useState<After>(null);
   const [problem, setProblem] = useState<Problem>(null);
+  const [limit, setLimit] = useState<string>();
   const [busy, setBusy] = useState(false);
   useIdleWhenRestored(setBusy);
   const fields = {
@@ -186,11 +211,15 @@ export function SignupPage({
     }
   }
 
-  function refuse(found: NonNullable<Problem>) {
+  function refuse(found: NonNullable<Problem>, bound?: string) {
     setProblem(found);
+    setLimit(bound);
     const field = FIELD_OF[found];
     if (field) fields[field].current?.focus();
   }
+
+  const refusalOf = (error: unknown) =>
+    refusalOfStart(error, plan !== undefined, offer.trim() !== '');
 
   /** Calls `start` with the entries of the form; throws what the server refuses. */
   async function start() {
@@ -227,7 +256,8 @@ export function SignupPage({
       if (next.step === 'pay') return window.location.assign(next.checkoutUrl);
       setAfter(next);
     } catch (error) {
-      refuse(problemOfStart(error, plan !== undefined));
+      const refusal = refusalOf(error);
+      refuse(refusal.found, refusal.limit);
     }
     setBusy(false);
   }
@@ -242,14 +272,15 @@ export function SignupPage({
       setAfter(next);
       return next.step === 'terms-code' ? 'sent' : 'left';
     } catch (error) {
-      const found = problemOfStart(error, plan !== undefined);
-      if (found === 'tooManyCodes' || found === 'selfSignupOff') return found;
-      if (found === 'generic') return found;
+      const { found, limit: bound } = refusalOf(error);
+      if (found === 'tooManyCodes' || found === 'tooManyTries') return found;
+      if (found === 'selfSignupOff' || found === 'generic') return found;
       // A refusal of an entry is shown where the entry can be changed.
       const field = FIELD_OF[found];
       if (field) returnTo.current = fields[field];
       setAfter(null);
       setProblem(found);
+      setLimit(bound);
       return 'left';
     }
   }
@@ -263,7 +294,7 @@ export function SignupPage({
   const fieldMessage = (field: FieldName) =>
     problem && FIELD_OF[problem] === field ? (
       <p id={`${field}-error`} role="alert" className="text-sm text-destructive">
-        {t(`billing:signup.${problem}`)}
+        {t(`billing:signup.${problem}`, { limit })}
       </p>
     ) : null;
   const invalid = (field: FieldName) => problem !== null && FIELD_OF[problem] === field;
@@ -431,7 +462,7 @@ export function SignupPage({
           ) : null}
         </fieldset>
         {message}
-        {problem === 'planRefused' ? (
+        {problem === 'planRefused' || problem === 'planRefusedOffer' ? (
           <Button
             type="button"
             variant="outline"

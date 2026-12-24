@@ -13,6 +13,7 @@ import { StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { priceObjectOf } from './checkout.ts';
 import { keepSubscription, tokenOf } from './events.ts';
 import { noteBillingChange } from './grace.ts';
+import { judgeSale } from './sale.ts';
 import { customerOfTenant, findSubscription, SEATED_STATUSES, subscriptionSeats } from './store.ts';
 import {
   type ChangePreview,
@@ -124,12 +125,13 @@ export async function checkPlanChange(
     return refuse({ kind: 'validation', path: 'subscription', code: 'no_subscription' });
   }
   const api: PlatformApi = deps.platform ?? platformApi();
-  const plan = (await api.plans_public()).find((p) => p.key === request.planKey);
-  if (!plan) return refuse({ kind: 'validation', path: 'planKey', code: 'plan_not_available' });
-  const { seats } = request;
-  if (seats < plan.seatMin || (plan.seatMax !== null && seats > plan.seatMax)) {
-    return refuse({ kind: 'validation', path: 'seats', code: 'seats_out_of_range' });
+  const { planKey, seats } = request;
+  const judged = await judgeSale(api, { planKey, seats });
+  if ('refused' in judged) {
+    const { path, code } = judged.refused;
+    return refuse({ kind: 'validation', path, code });
   }
+  const { plan } = judged;
   const used = await request.seatsInUse();
   if (seats < used) return refuse({ kind: 'seat_limit', used, limit: seats });
   const price = await priceObjectOf(deps.stripe ?? stripeClient(), plan.key);

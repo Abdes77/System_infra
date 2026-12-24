@@ -22,10 +22,12 @@ import {
   ISOLATION_DEFECT_RULE,
   JOBS_FAILING_RULE,
   rulesPart,
+  SIGNUP_PLAN_RULE,
+  signupPlanRule,
   TENANT_BAD_RULE,
   WORKER_DOWN_RULE,
 } from '../../src/fleet/alert-rules.ts';
-import { type AlertRule, defineAlertRule } from '../../src/fleet/alerts.ts';
+import { type AlertRule, defineAlertRule, evaluateRules } from '../../src/fleet/alerts.ts';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
 import { runFleetTick } from '../../src/fleet/tick.ts';
 import { asMigrator, creditsLock, SLOW } from '../credits/support.ts';
@@ -158,6 +160,14 @@ const RULE_CODES = FLEET_RULES.map((r) => r.code);
 const COUNT_CODE = `t11d_${SUFFIX}_count`;
 
 beforeAll(async () => {
+  // `standard` as `pnpm seed:platform` makes it, so its own rule finds nothing here.
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.plans as p (key, name, public) values ('standard', 'Standard', true)
+       on conflict (key) do update set public = true, status = 'active'
+        where not p.public or p.status <> 'active'`,
+    ),
+  );
   for (const status of ['active', 'active', 'closed'] as const) {
     tenants.push((await createTestTenant({ status })).tenantId);
   }
@@ -237,6 +247,13 @@ describe('the rules', () => {
         { databaseId: 'databaseId', defects: 'count', checkId: 'uuid' },
       ],
       ['credits_pending', 'info', 'platform', 3600, { month: 'month' }],
+      [
+        'signup_plan_unavailable',
+        'critical',
+        'platform',
+        300,
+        { state: ['missing', 'retired', 'not_public'] },
+      ],
     ]);
   });
 
@@ -366,6 +383,67 @@ describe('credits_pending', () => {
   });
 });
 
+describe('signup_plan_unavailable', () => {
+  // Plans of this file: the rule is that of `standard`, asked about another key.
+  const KEY = `t11d_${SUFFIX}_plan`;
+  const CODE = `t11d_${SUFFIX}_sale`;
+  const sql = (text: string, params: unknown[]) =>
+    withConn('migrator', 'platform', (c) => c.query(text, params));
+  const set = (status: string, isPublic: boolean) =>
+    sql(
+      `insert into platform.plans (key, name, status, public) values ($1, 'Sale', $2, $3)
+       on conflict (key) do update set status = excluded.status, public = excluded.public`,
+      [KEY, status, isPublic],
+    );
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await sql('delete from platform.alerts where rule = $1', [CODE]);
+    await sql('delete from platform.plans where key = $1', [KEY]);
+  });
+
+  it('one open alert per state, however often it is looked at; it closes by itself', async () => {
+    const real = signupPlanRule(KEY);
+    // The same rule under a code of this file, so no alert of another run is touched.
+    const rule = defineAlertRule({
+      ...real,
+      code: CODE,
+      evaluate: async (ctx) =>
+        (await real.evaluate(ctx)).map((c) => ({ ...c, key: c.key.replace(real.code, CODE) })),
+    });
+    const look = async (seconds: number) => {
+      await evaluateRules({ rules: [rule], now: at(seconds), deps: { env: {} } });
+      const rows = await sql(
+        `select key, resolved_at is null as open from platform.alerts where rule = $1
+          order by first_seen_at, key`,
+        [CODE],
+      );
+      return rows.map(
+        (r) => `${String(r.key).slice(CODE.length + 1)} ${r.open ? 'open' : 'closed'}`,
+      );
+    };
+    expect(await look(0)).toEqual(['missing open']);
+    expect(await look(300)).toEqual(['missing open']);
+    await set('active', false);
+    expect(await look(600)).toEqual(['missing closed', 'not_public open']);
+    await set('retired', true);
+    const three = ['missing closed', 'not_public closed', 'retired open'];
+    expect(await look(900)).toEqual(three);
+    expect(await look(1200)).toEqual(three);
+    await set('active', true);
+    expect(await look(1500)).toEqual(['missing closed', 'not_public closed', 'retired closed']);
+  });
+
+  it('is quiet where self-signup is off, and the product asks about the standard plan', async () => {
+    await set('retired', false);
+    expect(await signupPlanRule(KEY).evaluate({ now: NOW })).toHaveLength(1);
+    vi.stubEnv('DEPLOY_MODE', 'test');
+    expect(await signupPlanRule(KEY).evaluate({ now: NOW })).toEqual([]);
+    vi.unstubAllEnvs();
+    expect(FLEET_RULES).toContain(SIGNUP_PLAN_RULE);
+    expect(await SIGNUP_PLAN_RULE.evaluate({ now: NOW })).toEqual([]);
+  });
+});
+
 describe('rulesPart', () => {
   withMonths();
 
@@ -386,7 +464,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 5 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 6 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

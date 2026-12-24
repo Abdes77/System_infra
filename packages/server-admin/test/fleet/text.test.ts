@@ -9,13 +9,14 @@ import { alertEmailText, alertText, reasonText } from '../../src/fleet/text.ts';
 const TENANT = '0190f5c2-7d1e-7a00-8000-00000000abcd';
 const CHECK = '0190f5c2-7d1e-7a00-8000-00000000c0de';
 
-/** The five rules of T11DS03b with the params contract section 6 declares. */
+/** The rules of `FLEET_RULES` with the params contract section 6 declares. */
 const RULES: Record<string, Record<string, string | number>> = {
   tenant_bad: { tenantId: TENANT, reason: 'errors_high', refreshedAt: '2026-12-17T10:00:00.000Z' },
   worker_down: { databaseId: 'main', kind: 'staff' },
   jobs_failing: { open: 27 },
   isolation_defect: { databaseId: 'main', defects: 3, checkId: CHECK },
   credits_pending: { month: '2026-11' },
+  signup_plan_unavailable: { state: 'not_public' },
   // No rule evaluates it: the billing webhook writes it (TUI08S12a, migration 5980).
   billing_duplicate: {
     tenantId: TENANT,
@@ -77,6 +78,12 @@ describe('alertText', () => {
     expect(textOf('billing_duplicate_late')).not.toContain('refund the invoice');
     expect(textOf('billing_duplicate')).not.toContain('owed');
     expect(textOf('billing_duplicate')).toContain('refund the invoice by hand');
+  });
+
+  it('tells staff what to do when nobody can sign up', () => {
+    const { body } = alertText('signup_plan_unavailable', { state: 'retired' });
+    expect(body).toContain('open the plan standard and make it active and public');
+    expect(body).toContain('pnpm seed:platform');
   });
 
   it('fills {{name}} from the params and leaves a missing one as written', () => {

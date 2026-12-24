@@ -50,9 +50,10 @@ beforeAll(async () => {
   vi.stubEnv('STRIPE_SECRET_KEY', '');
   vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
   await withConn('migrator', 'platform', async (c) => {
-    await c.query(`insert into platform.plans (key, name) values ($1, 'Card-less trial test')`, [
-      PLAN,
-    ]);
+    await c.query(
+      `insert into platform.plans (key, name, public) values ($1, 'Card-less trial test', true)`,
+      [PLAN],
+    );
     await c.query(
       `insert into platform.plan_features (plan_key, feature_key)
        select $1, f.feature_key from platform.plan_features f where f.plan_key = 'standard'`,

@@ -246,6 +246,15 @@ export interface BillingNotice {
   key: string;
   kind: BillingNoticeKind;
 }
+/** The seats a plan is sold with: at least `seatMin`, at most `seatMax` (null: no upper bound). */
+export interface SeatBounds {
+  seatMin: number;
+  seatMax: number | null;
+}
+/** An active plan an offer opens to one signup (`platform_api.plan_by_offer`, migration 5986). */
+export interface OfferedPlan extends SeatBounds {
+  key: string;
+}
 /** An active public plan (`platform_api.plans_public`). */
 export interface PublicPlan {
   key: string;
@@ -438,6 +447,14 @@ export interface PlatformApi {
     code: string | null,
     email: string,
   ): Promise<TrialOfferMatch | null>;
+  /**
+   * The active plan `planKey` when an active offer for it, in time and with uses left, is bound to
+   * `code` or to `email` (migration 5986). Null for anything else, whatever the reason; an offer for
+   * the whole plan opens nothing.
+   */
+  plan_by_offer(planKey: string, code: string | null, email: string): Promise<OfferedPlan | null>;
+  /** The active plan of a signup whose stored offer opened it and is still valid; else null. */
+  signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
   /**
    * Stores the offer on a started signup after checking it again (active, in time, uses left,
    * the signup's plan and, for a prospect offer, its address). `SIGNUP_NOT_FOUND`,

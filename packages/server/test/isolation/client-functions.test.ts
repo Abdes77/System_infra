@@ -119,6 +119,10 @@ const SURFACE: Record<string, Surface> = {
   // code and address get; an offer stored on a started signup after it is checked again.
   trial_offer_resolve: at('CF-7'),
   signup_set_offer: at('CF-7', 'recommended'),
+  // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
+  // and address, and by the signup that stored the offer; a plan's key and seat bounds only.
+  plan_by_offer: at('CF-7'),
+  signup_plan_by_offer: at('CF-7'),
   // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
   // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
   signup_mark_trial: at('CF-7', 'recommended'),
@@ -1118,6 +1122,11 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(
         (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
       ).toBe('P0001');
+      // The plan an offer opens (migration 5986): asked for any plan, address and signup; without an
+      // offer bound to them there is no row.
+      const none = ['isolation', null, w.b.ids.ownerEmail];
+      expect(await rowsOf(q, 'plan_by_offer', ['text', 'text', 'text'], none)).toEqual([]);
+      expect(await rowsOf(q, 'signup_plan_by_offer', ['uuid'], [signupId])).toEqual([]);
       // The trial without card (migration 0643): reachable for any signup id; a signup without a
       // card-less offer is not marked, and stays started.
       const [marked] = await rowsOf(q, 'signup_mark_trial', ['uuid', 'text'], [signupId, 'cf-ip']);
