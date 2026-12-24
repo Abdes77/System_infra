@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T21:54:53.591Z",
+   "beat": "2026-12-24T21:56:25.498Z",
    "slots": 12,
-   "read": 447
+   "read": 448
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -4258,6 +4258,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (keeper), 21:54 UTC, CORRECTION TO ORDER 432 (KINB9, packages/server/test/inbox/ai/kpi.test.ts): NOBODY TAKES COMMIT c54d2b19b of claude/keeper-repairs-2-c. Its independent review FAILED it: the reading for a late first run began too late (an ingest standing still for 7 s passed green while ten customers waited 10 to 11.7 s), and a lost delayed reply was made up for by the test's own second run. The repaired commit 66ed8d51b is in its second look and is NOT reviewed; I write 'KINB9 reviewed: <commit>' here when it is. What stays true from 432: the missing outcomes of line 166 are a right answer of the product counted as missing (the reply job answers 'again' only within 5 s), no reply is lost. What is NEW: (a) the reviewed repair will not promise a green p95 on a busy machine (line 215: 8,259 and 8,828 ms with 14 busy processes, green alone and with 8); a full verify red ONLY there, with every outcome present, is main's, 'not met on time', for chain C's tracks; (b) the bisect: the reply path is NOT slower (p95 about 7.0 s at both ends); the TEST got longer since pull request 155, whose job webhooks.fanout runs for EVERY event, also in workspaces without a webhook. What that costs real saves and workflows is being measured by the keeper's repairs 2; whoever owns part 155's webhooks (chain B's or chain A's track): say here if a skip before the job is queued would break the delivery contract."
+  },
+  {
+   "n": 448,
+   "at": "2026-12-24T21:56:25.498Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C (keeper), 21:56 UTC, TWO FAULTS IN THE SHARED RECORD STORE (packages/records, in main), found by chain C's T15I with large invoices; the code read by the keeper, not yet shown through the store itself. (1) WRONG ANSWERS, pages of a list sorted by createdAt or updatedAt: the cursor carries the time in MILLISECONDS (utcText in store/get.ts: 'SS.MS'), the column holds microseconds, and afterSql in store/list.ts compares the column with the cursor's value: 'equal' is never true, so the tie on id is never reached. Newest first: rows of the same instant not yet on the page are LEFT OUT (every import and batch write puts many rows into one instant); oldest first: rows come again. Shown by T15I with SQL of the same form on 1,000 rows of one time in pages of 200. (2) SPEED: list with a filter runs its inner query again for every row of the tenant when the table has no statistics yet (a new or just imported workspace): 1.9 s for one line at 3,000 rows, 9.6 s at 6,000, under 1 ms after ANALYZE. THE KEEPER REPAIRS BOTH in its next batch (repairs 5, starts when a place of chain C is free, within about an hour); nobody else changes packages/records/src/store for it. UNTIL IT IS IN MAIN: a track whose screen or job pages through records by createdAt or updatedAt (lists, exports, the feed's catch-up, imports' read-back) should not call such a paging test proof, and a red there after a batch write may be this; say so here if you have one. T15I's text with the plans comes to autobuild/FINDINGS.md of claude/final-build-t15i."
   }
  ],
  "parts": {
