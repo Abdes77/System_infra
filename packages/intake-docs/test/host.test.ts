@@ -4,7 +4,7 @@
 // network is closed in JavaScript only, and what is open is stated as open: these tests pass
 // because the gap is there and is known, and fail when it grows or closes.
 import { createSocket, type Socket as DatagramSocket } from 'node:dgram';
-import { mkdtempSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
 import { connect, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -199,9 +199,13 @@ async function endOf(task: string, limits: Partial<DocLimits>, signal?: AbortSig
 let closed: Tried;
 let leftOpen: Tried;
 let inside: string[];
+/** Files that the process tries to write by ways that Node's permission model does not see. */
+const FILES = mkdtempSync(join(tmpdir(), 'intake-docs-files-'));
+const BY_CANVAS = join(FILES, 'canvas.png');
+const BY_V8 = join(FILES, 'v8.txt');
 let seen: Record<keyof typeof INPUTS, Seen>;
 let formats: { results: DocResult[]; drawn: boolean[]; watched: Watched[] };
-let ends: Record<'loop' | 'memory' | 'signal', Ended>;
+let ends: Record<'loop' | 'memory' | 'signal' | 'flags', Ended>;
 
 async function everyFormat(): Promise<typeof formats> {
   const runner = watchedRunner();
@@ -229,15 +233,16 @@ beforeAll(async () => {
   vi.stubEnv('HTTPS_PROXY', 'http://127.0.0.1:9');
   // The longest first: it waits for the shipped clock of 5,000 ms, and the others run beside it.
   const loop = endOf('loop', {});
-  const [probes, plain, evil, memory, signal] = await Promise.all([
-    readMany([{ bytes: utf8('probes') }, { bytes: utf8('environment') }], {
-      runner: nodeRunner({ entry: TASKS }),
-      limits: PATIENT,
-    }),
+  const [probes, plain, evil, memory, signal, flags] = await Promise.all([
+    readMany(
+      ['probes', `canvas ${BY_CANVAS}`, 'environment'].map((task) => ({ bytes: utf8(task) })),
+      { runner: nodeRunner({ entry: TASKS }), limits: PATIENT },
+    ),
     look(INPUTS.plain),
     look(INPUTS.evil),
     endOf('typed arrays', PATIENT),
     endOf('loop', PATIENT, AbortSignal.timeout(1_000)),
+    endOf(`v8 ${BY_V8}`, PATIENT),
     tryDoors([]).then((tried) => {
       closed = tried;
     }),
@@ -250,11 +255,12 @@ beforeAll(async () => {
   ]);
   inside = probes.flatMap(texts);
   seen = { plain, evil };
-  ends = { loop: await loop, memory, signal };
+  ends = { loop: await loop, memory, signal, flags };
 }, SPAWN_TIMEOUT);
 
 afterAll(() => {
   vi.unstubAllEnvs();
+  rmSync(FILES, { recursive: true, force: true });
 });
 
 // ---------- what it starts ----------
@@ -312,6 +318,8 @@ describe('the runner of the package', () => {
       '--disallow-code-generation-from-strings',
       '--max-old-space-size=384',
       '--no-warnings',
+      '--no-experimental-sqlite',
+      '--freeze-flags-after-init',
     ]);
     // Of its own folder what it runs, and no other folder that holds no packages.
     const paths = reading.map((one) => one.slice('--allow-fs-read='.length));
@@ -347,6 +355,21 @@ describe('inside the process', () => {
     ]);
     // The environment, from inside.
     expect(inside.at(-2)).toBe('{}');
+  });
+
+  it('nor does SQLite or a flag of V8 write a file, which the permission model does not see', () => {
+    expect(inside).toContain('write a database: ERR_UNKNOWN_BUILTIN_MODULE');
+    // Setting a flag ends the process.
+    expect([ends.flags.code, ends.flags.left]).toEqual(['corrupt', []]);
+    expect(existsSync(BY_V8)).toBe(false);
+  });
+
+  it('the canvas, native code, writes and reads files anywhere, and node:vm runs text: OPEN', () => {
+    // The known gap: the canvas needs `--allow-addons`. No file of `src` names these functions
+    // (imports.test.ts), and a picture is given to it as bytes only.
+    expect(inside).toContain('wrote and read 7 by 3');
+    expect(existsSync(BY_CANVAS)).toBe(true);
+    expect(inside).toContain('code from a string by node:vm: done');
   });
 
   it('the entry has closed what signals the caller, in JavaScript only', () => {

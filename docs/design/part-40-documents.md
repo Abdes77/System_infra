@@ -189,9 +189,9 @@ What holds the reader's process (`packages/intake-docs/src/process/host.ts`; Nod
 
 | | What | By |
 | --- | --- | --- |
-| Refused by the runtime | writing to files; reading other files than the package's own and its dependencies'; starting a process or a worker; `process.binding`; code from a string | `--permission` and `--disallow-code-generation-from-strings`. Node says that its permission model gives no guarantee against malicious code |
+| Refused by the runtime | writing to files; reading other files than the package's own and its dependencies'; starting a process or a worker; `process.binding`; `node:sqlite` and new flags for V8, which write files that the permission model does not see; `eval` and `new Function`. All this for JavaScript, not for native code | `--permission`, `--no-experimental-sqlite`, `--freeze-flags-after-init` (a new flag ends the process) and `--disallow-code-generation-from-strings`. Node says that its permission model gives no guarantee against malicious code |
 | Closed in JavaScript only | connecting by `net`, `tls`, `http`, `https`, `http2`, a raw or a unix socket, `fetch`, `WebSocket`, `EventSource`; signals to the caller, and opening its debugger | functions that throw, set by `entry.ts` before a parser loads |
-| Open | UDP (`dgram`), DNS questions (`dns`), listening (on a path it leaves an empty file there), the raw handles under the sockets (TCP and unix), the priority of the caller; native code (`--allow-addons`, for the canvas) | closing the first three needs a second allowed file, `src/process/doors.ts`, which the owner has not allowed |
+| Open | UDP (`dgram`), DNS questions (`dns`), listening (on a path it leaves an empty file there), the raw handles under the sockets (TCP and unix), the priority of the caller; code from a string by `node:vm`; native code (`--allow-addons`, for the canvas): the canvas's own functions write a picture to any path (`savePng`) and read pictures and fonts from any path | closing the first three needs a second allowed file, `src/process/doors.ts`, which the owner has not allowed. No file of `src` names a function of the canvas that opens a file (`test/imports.test.ts`) |
 
 - The smallest example of the gap, for code that already runs in the process:
   `(await import('node:dgram')).createSocket('udp4').send('x', 9, '127.0.0.1')`. No reader does this

@@ -7,8 +7,11 @@
 //
 // What holds the child, and what does not (docs/design/part-40-documents.md, D14):
 // - Node's permission model refuses it writing to files, reading others, processes, workers and
-//   `process.binding`. Node says of it that it gives no guarantee against malicious code; native
-//   code is allowed, because the canvas is native.
+//   `process.binding`. Node says of it that it gives no guarantee against malicious code, and it
+//   does not see what opens files by itself. Of that, SQLite and the flags of V8 (which can name a
+//   log file) are closed by flags of their own. Native code is allowed, because the canvas is
+//   native: its functions that take a path write a picture, and read pictures and fonts, anywhere.
+// - `eval` and `new Function` are refused; Node's own module for running text as code is not.
 // - The entry closes the ways to connect and to signal another process, in JavaScript only.
 //   Datagrams, questions for the address of a host, listening and the raw handles stay open.
 // - Memory is looked at every 25 ms, so a child can pass `maxMemory` for a moment.
@@ -106,6 +109,8 @@ export function childRunner(options: { flags?: string[]; entry?: URL } = {}): Ch
           '--disallow-code-generation-from-strings',
           `--max-old-space-size=${heap}`,
           '--no-warnings',
+          '--no-experimental-sqlite',
+          '--freeze-flags-after-init',
           ...(options.flags ?? []),
           realpathSync(fileURLToPath(options.entry ?? ENTRY)),
         ],

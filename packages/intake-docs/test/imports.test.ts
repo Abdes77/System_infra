@@ -22,6 +22,8 @@ const NEVER_NAMED = ['child_process', 'worker_threads', 'node:cluster', 'getBuil
 
 /** The one file that may take `spawn`, and nothing else, from the module that starts processes. */
 const HOST = 'src/process/host.ts';
+/** The one file that may import it: `childRunner` starts any entry with any flags. */
+const RUNNER = 'src/process/runner.ts';
 const SPAWN = /^import \{ (?:type ChildProcess, )?spawn \} from 'node:child_process';$/m;
 /** Named anywhere in that file, a comment included, these are refused: the check `egress-only` does
  * not read it. The first are the other ways to start something, the second those to the network. */
@@ -31,6 +33,10 @@ const NEVER_IN_HOST = [
   /\b(?:node:)?(?:net|tls|https?|http2|dgram|dns|inspector|module|vm|undici)(?:\/\w+)?['"`]/,
   /\bfetch\b|\bWebSocket\b|\bEventSource\b|\bcreateRequire\b/,
 ];
+
+/** Functions of the canvas that open a file by its path. It is native code, so nothing refuses them. */
+const CANVAS_FILES =
+  /\b(?:savePng|loadImage|registerFromPath|loadFontsFromDir|loadSystemFonts|loadFromFile)\b/;
 
 /** What an import, export-from, dynamic import, require or `import.meta.resolve` names. */
 function specifiers(source: string): string[] {
@@ -69,6 +75,8 @@ function importViolations(files: Record<string, string>): string[] {
     for (const word of NEVER_NAMED) {
       if (source.includes(word)) errors.push(`${file} names ${word}`);
     }
+    const opens = CANVAS_FILES.exec(source);
+    if (opens) errors.push(`${file} names ${opens[0]}, which opens files`);
     for (const spec of specifiers(source)) {
       const bare = spec.replace(/^node:/, '').split('/')[0] as string;
       if (STARTERS.includes(bare)) {
@@ -77,6 +85,9 @@ function importViolations(files: Record<string, string>): string[] {
         const joined = posix.normalize(posix.join(posix.dirname(file), spec));
         if (!joined.startsWith('src/')) errors.push(`${file} imports ${spec}, which leaves src`);
         else if (!spec.endsWith('.ts')) errors.push(`${file} imports ${spec}, not ending in .ts`);
+        else if (joined === HOST && file !== RUNNER) {
+          errors.push(`${file} imports ${spec}: only ${RUNNER} may`);
+        }
       } else if (
         !NODE_MODULES.includes(spec) &&
         !DEPENDENCIES.some((name) => spec === name || spec.startsWith(`${name}/`))
@@ -190,6 +201,15 @@ describe('imports of packages/intake-docs/src', () => {
     ]) {
       expect(refused(ALLOWED, neighbour), neighbour).toHaveLength(2);
     }
+  });
+
+  it('lets src/process/runner.ts alone import host.ts, and nothing open files by the canvas', () => {
+    expect(refused("import { childRunner } from './host.ts';", RUNNER)).toEqual([]);
+    expect(refused("import { childRunner } from './process/host.ts';")).toHaveLength(1);
+    expect(refused("export * from './host.ts';", 'src/process/parent.ts')).toHaveLength(1);
+    expect(refused("const { childRunner } = await import('./process/host.ts');")).toHaveLength(1);
+    expect(refused('await canvas.savePng(path);')).toHaveLength(1);
+    expect(refused('GlobalFonts.registerFromPath(path);')).toHaveLength(1);
   });
 
   it('refuses another starter in host.ts, and the module in any other way', () => {

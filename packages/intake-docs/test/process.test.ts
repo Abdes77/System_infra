@@ -86,6 +86,7 @@ describe('inside the reading process', { timeout: SPAWN_TIMEOUT }, () => {
       'read the workspace: ERR_ACCESS_DENIED',
       'read a document of the package: ERR_ACCESS_DENIED',
       'read another file of the package: ERR_ACCESS_DENIED',
+      'write a database: ERR_UNKNOWN_BUILTIN_MODULE',
       'start a process: ERR_ACCESS_DENIED',
       'start a worker: ERR_ACCESS_DENIED',
       'a binding of Node: ERR_ACCESS_DENIED',
@@ -103,10 +104,12 @@ describe('inside the reading process', { timeout: SPAWN_TIMEOUT }, () => {
       'open a debugger: closed',
       // Known gaps, as the ways to the network in host.test.ts (design D14).
       'listen on a path of /tmp: done',
+      'code from a string by node:vm: done',
       'set the priority of the caller: done',
     ]);
     expect(existsSync(new URL('./written-by-a-reader.txt', import.meta.url))).toBe(false);
     expect(existsSync('/tmp/written-by-a-reader.txt')).toBe(false);
+    expect(existsSync('/tmp/written-by-a-reader.db')).toBe(false);
     // What it was refused is there to be read.
     expect(existsSync(new URL('../../../.env.test', import.meta.url))).toBe(true);
     expect(texts(environment)).toEqual(['{}', 'true']);

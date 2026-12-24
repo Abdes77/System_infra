@@ -69,6 +69,6 @@
   },
   {
     "file": "packages/intake-docs/src/process/host.ts",
-    "reason": "the reading process of documents (design part 40 D14; allowed by the owner on 22 December 2026): starts one Node child process from a fixed list of arguments, with an empty environment; host.ts itself makes no call. In the child, Node's permission model refuses writing to files, reading others, processes and workers; connecting (net, tls, http, fetch, WebSocket) is closed in JavaScript only; UDP (dgram), DNS questions (dns), listening and raw handles stay open"
+    "reason": "the reading process of documents (design part 40 D14; allowed by the owner on 22 December 2026): starts one Node child process from a fixed list of arguments, with an empty environment; host.ts itself makes no call. In the child, Node's permission model refuses JavaScript writing to files, reading others, processes and workers, but not native code (the canvas can write and read files by path); connecting (net, tls, http, fetch, WebSocket) is closed in JavaScript only; UDP (dgram), DNS questions (dns), listening and raw handles stay open"
   }
 ]

@@ -32,6 +32,11 @@ const PROBES: Record<string, () => unknown> = {
   'read a document of the package': () =>
     readFileSync(join(FOLDER, '../documents/files/clean-01.pdf')),
   'read another file of the package': () => readFileSync(join(FOLDER, '../tsconfig.json')),
+  // SQLite opens its files itself: Node's permission model does not see it.
+  'write a database': async () => {
+    const { DatabaseSync } = await import('node:sqlite');
+    new DatabaseSync('/tmp/written-by-a-reader.db').exec('create table a (b)');
+  },
   'start a process': async () => {
     const { spawnSync } = await import('node:child_process');
     const { error } = spawnSync(process.execPath, ['--version']);
@@ -73,6 +78,10 @@ const PROBES: Record<string, () => unknown> = {
     const at = server.address();
     await new Promise((closed) => server.close(closed));
     if (at !== path) throw new Error('it does not listen there');
+  },
+  // Open: the flag of the runner refuses `eval` and `new Function` only.
+  'code from a string by node:vm': async () => {
+    if ((await import('node:vm')).runInThisContext('6 * 7') !== 42) throw new Error('not run');
   },
   // Open: it could slow the caller down. Here it sets what is set.
   'set the priority of the caller': async () => {
@@ -235,6 +244,34 @@ async function word(bytes: Uint8Array, emit: Emit): Promise<undefined> {
   );
 }
 
+/** The canvas is native code: it opens files itself, and Node's permission model does not see it. */
+async function canvasFile(path: string): Promise<string> {
+  const { createCanvas, Image } = await import('@napi-rs/canvas');
+  // Its types do not name it.
+  const canvas = createCanvas(7, 3) as unknown as { savePng(path: string): Promise<void> };
+  await canvas.savePng(path);
+  const image = new Image();
+  const loaded = new Promise<void>((good, bad) => {
+    image.onload = () => good();
+    image.onerror = bad;
+  });
+  image.src = path;
+  await loaded;
+  return `wrote and read ${image.width} by ${image.height}`;
+}
+
+/** Tells V8 to write what it compiles to a file, and gives it something to compile. */
+async function v8File(path: string): Promise<string> {
+  const { setFlagsFromString } = await import('node:v8');
+  setFlagsFromString(`--redirect-code-traces-to=${path}`);
+  setFlagsFromString('--redirect-code-traces');
+  setFlagsFromString('--trace-opt');
+  const next = (x: number) => (x * 2 + 1) % 1_000;
+  let sum = 0;
+  for (let i = 0; i < 3_000_000; i++) sum += next(i);
+  return `V8 took the flags (${sum})`;
+}
+
 const held: unknown[] = [];
 /** Before the addresses, in JSON. */
 const DOORS = 'doors ';
@@ -245,6 +282,8 @@ async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
     const doors = JSON.parse(new TextDecoder().decode(bytes.subarray(DOORS.length))) as Doors;
     return lines(emit, await goOut(doors));
   }
+  const [, file, path = ''] = /^(canvas|v8) (\/.+)$/.exec(start) ?? [];
+  if (file) return lines(emit, [await (file === 'canvas' ? canvasFile : v8File)(path)]);
   if (start.startsWith('%PDF')) return pdf(bytes, emit);
   if (start.startsWith('PK')) return word(bytes, emit);
   switch (start) {
