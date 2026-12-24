@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro99H7SBeK21dTdaVkFZ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T18LS06",
+    "phase": "build",
+    "attempt": 1,
+    "base": "c07fe8c92a8a51e87124d02a38db0475b6ae5a1a",
+    "issued": true,
+    "issued_at": "2026-12-24T02:38:24Z"
+  },
   "steps": {
     "T18LS01": {
       "status": "done",
@@ -88,7 +95,7 @@
     },
     "T18LS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T18LS17": {
       "status": "todo",
@@ -194,6 +201,5 @@
     "T18LS26"
   ],
   "watchdog": "trig_01FSZpaTYVT8u2FtZeSdp4rj",
-  "runner_started_at": "2026-12-23T07:24:11Z",
-  "reason": "free T18LS06; notes into briefs"
+  "runner_started_at": "2026-12-23T07:24:11Z"
 }

@@ -590,7 +590,7 @@ const reviewed = (track, id) =>
 const PARTS = {
   T14K: [closed('T14K'), has(`${MIGRATED}/1420_money_country_packs.sql`, 'country_pack_entities'), has('packages/server/src/packs/index.ts', 'requirePack'), has('packages/server/src/packs/apply.ts', 'definePackApplier')],
   T12D: [closed('T12D'), named('packages/records/src', 'NAMED_ACTION_PATTERN'), named('packages/records/src/contract.ts', 'allows(')],
-  T14F: [reviewed('T14F', 'T14FS05'), named('packages/config/src', 'legalEntity'), named('packages/records/src', 'legalEntity')],
+  T14F: [reviewed('T14F', 'T14FS05'), named('packages/records/src/contract.ts', 'legalEntity:'), named('packages/records/src', 'legalEntity')],
   T14N: [named('packages/records/src', '{FY}'), named('packages/server/src/money', 'raiseCounter')],
   'documents.guards': [named(MIGRATED, 'tenant_fn.document_guard'), named(MIGRATED, 'tenant_fn.document_line_guard'), named(MIGRATED, 'tenant.period_locks')],
   'finance.periods': [named('packages/server/src/finance', 'assertPeriodOpen'), named('packages/config/src/features.ts', 'finance.periods')],
