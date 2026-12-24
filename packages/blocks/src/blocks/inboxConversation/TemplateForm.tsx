@@ -3,7 +3,7 @@
 // nothing is sent with it.
 import { useTranslation } from '@erp/i18n';
 import { Button, Label, Textarea } from '@erp/ui';
-import { type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import type { InboxTemplate } from '../../inbox.ts';
 import { useFocusLost } from './reply-context.ts';
 import {
@@ -25,12 +25,14 @@ export interface TemplateFormProps {
   wanted: RefObject<boolean>;
   /** Grows with each choice, also of the same template again. */
   choices: number;
+  /** Called with a key on "Send"; stops one that belongs to the press before it. */
+  onKey(event: KeyboardEvent): void;
   /** Where the focus goes when the form is taken away under the member's hands. */
   search: RefObject<HTMLInputElement | null>;
 }
 
 export function TemplateForm(props: TemplateFormProps) {
-  const { template, values, onChange, onSend, wanted, choices, search } = props;
+  const { template, values, onChange, onSend, wanted, choices, onKey, search } = props;
   const { t } = useTranslation('inbox');
   const keys = paramKeys(template);
   // An empty field is named once "Send" asked for it; what cannot be sent at all, at once.
@@ -83,7 +85,9 @@ export function TemplateForm(props: TemplateFormProps) {
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
                 event.preventDefault();
-                if ((event.ctrlKey || event.metaKey) && !event.repeat) send();
+                // Safari ends an input method's word before the key that ended it, with code 229.
+                const isWord = event.keyCode === 229;
+                if ((event.ctrlKey || event.metaKey) && !event.repeat && !isWord) send();
               }}
             />
             {problem ? (
@@ -105,7 +109,12 @@ export function TemplateForm(props: TemplateFormProps) {
         </p>
       </div>
       <div className="flex justify-end">
-        <Button type="button" className="font-semibold max-md:h-11" onClick={send}>
+        <Button
+          type="button"
+          className="font-semibold max-md:h-11"
+          onKeyDown={onKey}
+          onClick={send}
+        >
           {t('templates.send')}
         </Button>
       </div>

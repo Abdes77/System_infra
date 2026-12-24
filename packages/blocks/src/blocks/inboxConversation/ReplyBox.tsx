@@ -161,11 +161,13 @@ function Answer({ newestInbound, conversations, fields, emit }: ReplyBoxProps) {
   // While only the customer can open the window, "Send again" would fail as well. The window is
   // known for the chosen conversation alone; with another choice it may open unseen.
   const isUseless = closed && customerWritesFirst(kind);
+  // And on WhatsApp it leads to the approved messages instead.
+  const needsTemplate = closed && kind === 'whatsapp';
   useEffect(() => {
     if (chosen === null || maySend === undefined) return;
-    learn(chosen, maySend && !isUseless);
+    learn(chosen, maySend && !isUseless, needsTemplate);
     return () => learn(chosen, maySend);
-  }, [chosen, maySend, isUseless, learn]);
+  }, [chosen, maySend, isUseless, needsTemplate, learn]);
 
   // The box, or the approved messages, went away under the member's hands: on to what stands in
   // its place, else to where another conversation is chosen.

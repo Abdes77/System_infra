@@ -256,6 +256,16 @@ describe('where the text box stands', () => {
     expect(fields().map((f) => f.value)).toEqual(['Ada', 'A-7']);
     await choose('hello');
     expect(fields().map((f) => f.value)).toEqual(['']);
+    // A slip in the list takes nothing away.
+    await fill('Bo');
+    await choose('order_late');
+    expect(fields().map((f) => f.value)).toEqual(['Ada', 'A-7']);
+    // What was sent is not filled in again.
+    await send();
+    await choose('hello');
+    expect(fields().map((f) => f.value)).toEqual(['Bo']);
+    await choose('order_late');
+    expect(fields().map((f) => f.value)).toEqual(['', '']);
   });
 
   it('is nothing of the kind for one who may not answer', async () => {
@@ -275,6 +285,12 @@ describe('where the text box stands', () => {
 });
 
 describe('the list', () => {
+  it('has a search a finger can hit', async () => {
+    const { s, lead } = withLead();
+    await show(s, lead);
+    expect(search().className).toContain('max-md:h-11');
+  });
+
   it('is searched by name and says when nothing matches', async () => {
     const { s, lead } = withLead();
     await show(s, lead);
@@ -330,6 +346,11 @@ describe('sending', () => {
     await choose('order_late');
     expect(labels()).toEqual(['Value for 1', 'Value for 2']);
     expect(preview()).toBe('Order {{2}} is late.\nWe are sorry, {{1}}.');
+    // The text has its own direction, whatever the page's.
+    expect(picker()?.querySelector('[data-slot="inbox-template-preview"]')).toHaveProperty(
+      'dir',
+      'auto',
+    );
     await fill('Ada');
     expect(preview()).toBe('Order {{2}} is late.\nWe are sorry, Ada.');
     await fill(' Ada ', 'A-7');
@@ -396,6 +417,44 @@ describe('sending', () => {
     await fill('Ada', 'x'.repeat(1024));
     await send();
     expect(s.count(SEND)).toBe(1);
+  });
+
+  it('goes to the conversation that is shown, with the messages of its own number', async () => {
+    const { s, lead, chat } = withLead();
+    const newer = s.addConversation(lead, 'whatsapp', { templates: [PHOTO] });
+    s.addMessage(newer, { body: 'on another number', at: NOW - 24.5 * HOUR });
+    const failed = ended(s, chat, 'inbox_window_closed');
+    await show(s, lead);
+    expect(offered().map(nameOf)).toEqual(['photo']);
+    await press(button('Send again', itemOf(failed)));
+    expect(offered().map(nameOf)).toEqual(['order_late', 'hello', 'photo']);
+    await choose('hello');
+    await fill('Ada');
+    await send();
+    expect(sent(s)).toMatchObject([{ conversationId: chat, template: { name: 'hello' } }]);
+  });
+
+  it('refused after the member went to another lead gives the values back to its own', async () => {
+    const { s, lead } = withLead();
+    const other = s.addLead('Bo');
+    const theirs = s.addConversation(other, 'whatsapp', { templates: [LATE, HELLO] });
+    s.addMessage(theirs, { at: NOW - 25 * HOUR });
+    await show(s, lead);
+    await choose('order_late');
+    await fill('Ada', 'A-7');
+    // No answer at first: the refusal comes with the repeat.
+    s.refuseNext(SEND, 'TENANT_BUSY');
+    s.invalidNext(SEND, 'template', 'inbox_template_params');
+    await send();
+    await goTo(other);
+    await tick(REPEATS_MS);
+    await flush();
+    expect(offered()).toHaveLength(2);
+    expect([alertOf(), fields()]).toEqual(['', []]);
+    await goTo(lead);
+    expect(fields().map((f) => f.value)).toEqual(['Ada', 'A-7']);
+    expect(alertOf()).toBe('Some values are missing or do not fit. Check them and send again.');
+    expect(sent(s).map((c) => c.leadId)).toEqual([lead, lead]);
   });
 
   it('sends once for a double press', async () => {
@@ -553,6 +612,57 @@ describe('the keyboard', () => {
     await hit(search(), 'Enter');
     expect(document.activeElement).toBe(button('Send'));
   });
+
+  it.each([
+    ['held down', { repeat: true }, 1000],
+    ['pressed twice', {}, 100],
+  ])('chooses and sends once when Enter is %s', async (_, init, ms) => {
+    const { s, lead } = withLead([PHOTO]);
+    await show(s, lead);
+    // As a browser: Enter on a button presses it, also each time a held key repeats.
+    const enter = async (over: KeyboardEventInit = {}) => {
+      const at = document.activeElement as HTMLElement;
+      await act(async () => {
+        if (key(at, 'Enter', over) && at.tagName === 'BUTTON') at.click();
+      });
+      await tick(1);
+      await flush();
+    };
+    await act(async () => search().focus());
+    await enter();
+    await tick(ms);
+    await enter(init);
+    expect(document.activeElement).toBe(button('Send'));
+    expect(s.count(SEND)).toBe(0);
+    await tick(1000);
+    await enter();
+    expect(s.count(SEND)).toBe(1);
+    expect(document.activeElement).toBe(search());
+    for (let n = 0; n < 4; n += 1) {
+      await tick(ms);
+      await enter(init);
+    }
+    expect(s.count(SEND)).toBe(1);
+    expect(picker()?.querySelector('[aria-current]')).toBe(null);
+    // A press of its own chooses again.
+    await tick(1000);
+    await enter();
+    expect(document.activeElement).toBe(button('Send'));
+  });
+
+  it('leaves the end of a word to the input method', async () => {
+    const { s, lead } = withLead();
+    await show(s, lead);
+    await choose('hello');
+    await fill('Ada');
+    const field = fields()[0] as HTMLElement;
+    await hit(field, 'Enter', { metaKey: true, isComposing: true });
+    // Safari: the word has ended, and the key that ended it follows.
+    await hit(field, 'Enter', { metaKey: true, keyCode: 229 });
+    expect(s.count(SEND)).toBe(0);
+    await hit(field, 'Enter', { metaKey: true });
+    expect(s.count(SEND)).toBe(1);
+  });
 });
 
 describe('"Send again"', () => {
@@ -593,6 +703,8 @@ describe('"Send again"', () => {
   it('leads there too once a retry was refused for the window', async () => {
     const { s, lead, chat } = withLead();
     const failed = ended(s, chat, 'send_failed');
+    // With another conversation chosen, nothing tells before that the window is closed.
+    s.addMessage(s.addConversation(lead, 'email'), { body: 'on email', at: NOW - HOUR });
     await show(s, lead);
     s.invalidNext(RETRY, 'messageId', 'inbox_window_closed');
     await press(button('Send again', itemOf(failed)));
@@ -600,6 +712,21 @@ describe('"Send again"', () => {
     await press(button('Send again', itemOf(failed)));
     expect(s.count(RETRY)).toBe(1);
     expect(document.activeElement).toBe(search());
+  });
+
+  it('leads there at once where the window is known to be closed, but for an approved message', async () => {
+    const { s, lead, chat } = withLead();
+    const failed = ended(s, chat, 'send_failed');
+    const approved = s.addMessage(chat, {
+      ...{ direction: 'out', author: 'member', at: NOW, template: HELLO },
+    });
+    s.setDelivery(approved, 'failed', 'send_failed');
+    await show(s, lead);
+    await press(button('Send again', itemOf(failed)));
+    expect(s.count(RETRY)).toBe(0);
+    expect(document.activeElement).toBe(search());
+    await press(button('Send again', itemOf(approved)));
+    expect(s.count(RETRY)).toBe(1);
   });
 });
 

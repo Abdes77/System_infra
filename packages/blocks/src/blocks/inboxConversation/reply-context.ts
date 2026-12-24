@@ -30,8 +30,10 @@ export interface Reply {
   mayAnswer: boolean;
   /** The same for one conversation: by its options when these were read, else by the right. */
   maySend(conversationId: string): boolean;
+  /** Whether nothing but an approved message can go out there, as far as it is known. */
+  isShut(conversationId: string): boolean;
   /** Keeps what the options of a conversation said. */
-  learn(conversationId: string, maySend: boolean): void;
+  learn(conversationId: string, maySend: boolean, isShut?: boolean): void;
   /** `nth` differs for each, so that the same sentence is read out again. */
   problem: (ReplyProblem & { nth: number }) | null;
   setProblem(problem: ReplyProblem | null): void;
@@ -65,13 +67,24 @@ export function useReply(): Reply {
   return reply;
 }
 
+/** What the options of a conversation said. */
+interface Known {
+  maySend: boolean;
+  isShut: boolean;
+}
+
 /** The value for `ReplyProvider`. */
 export function useReplyState(inbox: InboxAccess, leadId: string, mayAnswer: boolean): Reply {
   const problem = useSyncExternalStore(onProblem, () => problems.get(inbox)?.get(leadId) ?? null);
-  const [known, setKnown] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [known, setKnown] = useState<ReadonlyMap<string, Known>>(() => new Map());
   const learn = useCallback<Reply['learn']>(
-    (id, maySend) =>
-      setKnown((all) => (all.get(id) === maySend ? all : new Map(all).set(id, maySend))),
+    (id, maySend, isShut = false) =>
+      setKnown((all) => {
+        const before = all.get(id);
+        return before?.maySend === maySend && before.isShut === isShut
+          ? all
+          : new Map(all).set(id, { maySend, isShut });
+      }),
     [],
   );
   const box = useRef<HTMLTextAreaElement>(null);
@@ -80,7 +93,8 @@ export function useReplyState(inbox: InboxAccess, leadId: string, mayAnswer: boo
   return useMemo(
     () => ({
       ...{ inbox, leadId, mayAnswer, learn, problem, box, search, pick },
-      maySend: (id) => mayAnswer && (known.get(id) ?? true),
+      maySend: (id) => mayAnswer && (known.get(id)?.maySend ?? true),
+      isShut: (id) => known.get(id)?.isShut ?? false,
       setProblem(next) {
         const kept = problems.get(inbox) ?? new Map();
         problems.set(inbox, kept);

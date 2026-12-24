@@ -23,7 +23,7 @@ export function conversationFields(
   recordTypes: readonly ResolvedRecordType[],
 ): ConversationFields | null {
   const message = keyedType(recordTypes, 'inbox_message', REQUIRED_FIELD_KEYS.inbox_message, [
-    ...['author', 'author_user', 'email_subject', 'attachments'],
+    ...['author', 'author_user', 'email_subject', 'attachments', 'template_name'],
   ]);
   const conversation = keyedType(
     recordTypes,
@@ -51,6 +51,8 @@ export interface MessageView {
   body: string;
   /** The files it carries, as far as the member may see the field. */
   fileIds: readonly string[];
+  /** It is known to be no approved message of WhatsApp. */
+  isText: boolean;
   /** Where an outgoing message is on its way; null for an incoming one or when unknown. */
   delivery: string | null;
   errorCode: string | null;
@@ -101,6 +103,7 @@ export function messageView(
     subject: text('email_subject'),
     body: text('body'),
     fileIds: Array.isArray(files) ? files.filter((id) => typeof id === 'string') : [],
+    isText: message.field('template_name') !== undefined && text('template_name') === '',
     delivery: side === 'out' ? (state?.state ?? null) : null,
     errorCode: state?.errorCode ?? null,
     wasSent: Boolean(state?.sentAt),

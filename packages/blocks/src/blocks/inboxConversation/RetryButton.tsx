@@ -12,23 +12,30 @@ export function RetryButton({
   item,
   channel,
   isTooLate,
+  isText,
 }: {
   item: InboxMessageItem;
   channel: string | null;
   /** It failed because the window had closed. */
   isTooLate: boolean;
+  /** It is known to be no approved message: a closed window would stop it again. */
+  isText: boolean;
 }) {
   const { t } = useTranslation('inbox');
-  const { inbox, leadId, maySend, pick } = useReply();
+  const { inbox, leadId, maySend, isShut, pick } = useReply();
   const [isBusy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   // It goes when the message is on its way again.
   const button = useRef<HTMLButtonElement>(null);
   useFocusLost(button, focusLog);
   if (!maySend(item.conversationId)) return null;
-  // Also after a retry that was refused for this: the next one would be refused as well.
+  // Also where the next one would fail for this: the window is known to be closed, or a retry was
+  // refused for it.
   const toTemplates =
-    channel === 'whatsapp' && (isTooLate || refused === refusalKey('inbox_window_closed'));
+    channel === 'whatsapp' &&
+    (isTooLate ||
+      (isText && isShut(item.conversationId)) ||
+      refused === refusalKey('inbox_window_closed'));
 
   const retry = async () => {
     // A second press meanwhile is the same call.

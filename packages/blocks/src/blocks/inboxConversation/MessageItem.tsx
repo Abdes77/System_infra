@@ -187,7 +187,7 @@ function Delivery({
           {t(isUndelivered ? 'notSent.undelivered' : reason)}
         </p>
         {delivery === 'failed' && (!isTooLate || channel === 'whatsapp') ? (
-          <RetryButton item={item} channel={channel} isTooLate={isTooLate} />
+          <RetryButton item={item} channel={channel} isTooLate={isTooLate} isText={view.isText} />
         ) : null}
       </>
     );

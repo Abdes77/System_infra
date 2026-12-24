@@ -52,12 +52,15 @@ export const valueFor = (values: TemplateValues, key: string): string =>
 
 export type ValueProblem = 'valueRequired' | 'valueTooLong' | 'valueLines';
 
+/** A value as the server takes it: every blank a space, and one at a time. */
+const clean = (value: string): string => value.replace(/\s+/gu, ' ').trim();
+
 /** Why a value cannot be sent, as a key of `inbox:templates`; null: it can. */
 export function valueProblem(value: string): ValueProblem | null {
   const text = value.trim();
   if (text === '') return 'valueRequired';
   if (LINES.test(text)) return 'valueLines';
-  return text.length > VALUE_MAX ? 'valueTooLong' : null;
+  return clean(text).length > VALUE_MAX ? 'valueTooLong' : null;
 }
 
 /** The place holders' names; positions in number order, whatever the order in the text. */
@@ -68,10 +71,7 @@ export function paramKeys({ params, positional }: TemplateOption): string[] {
 
 /** The text as it goes out; a value that is empty stays visible as its place holder. */
 export function fillTemplate(body: string, values: TemplateValues): string {
-  return body.replace(
-    VARIABLE,
-    (whole, key: string) => valueFor(values, key).replace(/\s+/gu, ' ').trim() || whole,
-  );
+  return body.replace(VARIABLE, (whole, key: string) => clean(valueFor(values, key)) || whole);
 }
 
 /** What "Send" sends; null while a value cannot be sent. */
@@ -90,3 +90,17 @@ export function templateToSend(
     preview: body === null ? null : fillTemplate(body, values).trim() || name,
   };
 }
+
+/** Two presses of a key closer together than this are one. */
+const ONE_PRESS_MS = 500;
+
+/**
+ * Whether Enter belongs to the press before it, at `before` (milliseconds): it is held down, or was
+ * pressed twice. The focus goes from "Send" to the list and from the list to "Send", so each
+ * further Enter would choose and send once more.
+ */
+export const isSamePress = (
+  { key, repeat }: { key: string; repeat: boolean },
+  before: number,
+  now: number,
+): boolean => key === 'Enter' && (repeat || Math.abs(now - before) < ONE_PRESS_MS);

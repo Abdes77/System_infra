@@ -68,6 +68,8 @@ describe('a value', () => {
     expect(valueProblem('a\n')).toBe(null);
     expect(valueProblem('x'.repeat(VALUE_MAX))).toBe(null);
     expect(valueProblem(` ${'x'.repeat(VALUE_MAX)} `)).toBe(null);
+    // The server makes one space of several and counts then.
+    expect(valueProblem(`a  ${'x'.repeat(VALUE_MAX - 2)}`)).toBe(null);
     expect(valueProblem('x'.repeat(VALUE_MAX + 1))).toBe('valueTooLong');
   });
 
