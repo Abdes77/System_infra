@@ -1,6 +1,6 @@
-From 975975843adb088fd94b3208c8391669144b21f7 Mon Sep 17 00:00:00 2001
+From 7205df1511a4d5628671eb963dc9c9ad34034beb Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 06:42:11 +0000
+Date: Thu, 24 Dec 2026 10:58:50 +0000
 Subject: [PATCH] local only: S20
 
 ---
@@ -122,13 +122,13 @@ index 000000000..f1d32cef5
 +- `tui05-checks.mjs titles … 73 86 88 91`: 4 requirements in titles; `asserts TUI05S20`: ok
 +- In the thrown-away copy, the guard on the state's identity removed: 5 tests fail
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 35d4ac98b..21c2537b0 100644
+index 4099da2bd..b69a55067 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -9678,3 +9678,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - 2026-12-24, chain A, permissions (finding of TAS10): the resolved configuration of a member is made within the policy the record store applies to them. `resolveConfig` works from the roles alone, so its result can be shared; a condition refused for one member (more ids of units, groups or colleagues than it may hold) takes a role out of their policy, and the configuration still named what only that role shows. `loadAccess` now cuts it to the shape of the member's policy (`packages/config/src/member-policy.ts`), in previews too, and keeps it in the cache under that shape. Every reader of `ctx.config` gets it from there; the builder reads the draft under its grants and is unchanged. Rejected: a second filter in each procedure. Not covered: a type whose read condition the store itself cannot compile (over 20,000 values) is still named, and answers nothing.
- - 2026-12-24, chain A, sign-in (SM-1): the refusals "too many attempts" (403) and "expired" of an emailed code become the refusal of a wrong code on `/email-otp/reset-password`, and on the staff `/sign-in/email-otp`, which had the same cause: both mail a code to a known address only, so the other refusals told that the address exists. The client `/sign-in/email-otp` mails every address and is unchanged. It is done on the answer, because an after hook of the library changes the body of a refusal but not its status.
- - 2026-12-24, chain A, first load (order 185): two chunk groups in `apps/client/vite.config.ts`, `vendor` (first-load modules of `node_modules`) and `ui` (`@erp/ui`). Measured with `pnpm bundle:report`, gzip: first load 318.5 kB in 36 files before, 311.0 in 23 after. A browser loads again per release: with nothing but the build id changed 118.6 kB of the first load before, 21.3 after (whole client 144.6 and 47.0); with a changed `@erp/ui` part 206.5 and 63.2 (451.0 and 306.8); a changed `@erp/runtime` module 177.6 and 42.6 (239.9 and 104.4). Rejected: one group for the whole first load (302.9 kB, 4 files, but 287.8 again in every release and 1,238 of the whole client, because every lazy chunk names the file that holds the build id); `vendor` and one group of all packages (306.0 kB, 8 files), which replaces 456.7 kB of the client for any changed package. On main 3dc414200, whose own group `runtime` stays beside them: 328.6 kB in 48 files before, 318.8 in 29 after; per release 133.1 and 22.0 kB of the first load.
+@@ -10046,3 +10046,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TIMPV1 (repair of TIMPVM-F1, 24 December 2026): a page that holds deleted ids only no longer counts among the 6,000 empty pages in a row (`emptyPages`); it sets that count back to 0, as a page with rows does. Before, a vendor that lists many deletions, a few on each page, was stopped with `bad_answer`, the same way on every retry. The 500,000 pages without rows in all (`emptyInAll`) still include such pages: deleted ids are held against no other limit, so that count is the only end for a vendor whose cursors take turns while it repeats deletions. For TIMPVW: "nobody was removed" holds only once the read is `done`, and a lookup's `not_found` only from a source that has proved the account alive; Q40.340 (a row wins over a deletion in one run) stays as written.
+ - TIMPV1 (fourth and fifth merge of main, 24 December 2026, main 70fff32fe and 6eb2b25d1): only `docs/DECISIONS.md` and `autobuild/FINDINGS.md` were in conflict; both sides are kept and no line of main is missing in them. `fingerprint` of `packages/server/test/isolation/world.ts` is main's.
+ - TIMPV1 (sixth and seventh merge of main, 24 December 2026, main 640ee88df and f1fd90d20): `docs/DECISIONS.md` keeps both sides; in `docs/HOWTO.md` main's new text of the `findings.mjs --report` row stands beside this track's `intake-pipedrive` row. No code was in conflict.
 +- TUI05S20: `applyProposal` answers `stale` to the second of two presses at once (the first has moved the draft on); it does not share the first one's answer.
 +- TUI05S20: a load after a refused apply that brings back exactly the draft already held keeps the state object, so the same proposal can be tried again after a passing failure instead of being called out of date.
 +- TUI05S20: when `propose` or `applyProposal` finds the draft changed while an edit of this window is unsent, it does not load: under the new revision the edit's whole page would overwrite the other person's change. The edit's own save is refused, which drops it, says so and loads the draft, as for every edit today.

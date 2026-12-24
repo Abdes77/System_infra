@@ -1,22 +1,22 @@
-From 9f002b8ff8260309a0d15ff19ad3365d249f15c9 Mon Sep 17 00:00:00 2001
+From c59788977ef5f8d06c9ae4d49c9ceaf135ca3db7 Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 08:19:33 +0000
-Subject: [PATCH] local only: S09 built ahead
+Date: Thu, 24 Dec 2026 11:03:34 +0000
+Subject: [PATCH] local only: S09
 
 ---
- autobuild/reports/TUI05S09.md                 |  62 +++
- docs/DECISIONS.md                             |   3 +
- .../src/formulas/LazyFormulaEditor.tsx        |  37 +-
- .../builder/src/formulas/useFormulaStatus.ts  |  77 ++++
- .../builder/src/schema-editor/RulesEditor.tsx | 330 ++++++++++++++
- .../src/schema-editor/SchemaEditor.tsx        | 249 +++++++----
- .../builder/test/formulas/lazy-load.test.tsx  |  70 +++
- .../test/schema-editor/field-status.test.tsx  | 331 ++++++++++++++
- .../test/schema-editor/rules-editor.test.tsx  | 419 ++++++++++++++++++
- packages/i18n/locales/ar-XB.json              |   2 +
- packages/i18n/locales/en.json                 |   2 +
- 11 files changed, 1492 insertions(+), 90 deletions(-)
+ autobuild/reports/TUI05S09.md                 |  60 ++
+ autobuild/reports/TUI05S09.review.md          |  62 +++
+ docs/DECISIONS.md                             |   6 +
+ .../src/formulas/LazyFormulaEditor.tsx        |  73 ++-
+ .../builder/src/formulas/useFormulaStatus.ts  |  90 +++
+ .../builder/src/schema-editor/RulesEditor.tsx | 351 ++++++++++++
+ .../src/schema-editor/SchemaEditor.tsx        | 252 ++++++---
+ .../builder/test/formulas/lazy-load.test.tsx  |  98 ++++
+ .../test/schema-editor/field-status.test.tsx  | 390 +++++++++++++
+ .../test/schema-editor/rules-editor.test.tsx  | 527 ++++++++++++++++++
+ 10 files changed, 1817 insertions(+), 92 deletions(-)
  create mode 100644 autobuild/reports/TUI05S09.md
+ create mode 100644 autobuild/reports/TUI05S09.review.md
  create mode 100644 packages/builder/src/formulas/useFormulaStatus.ts
  create mode 100644 packages/builder/src/schema-editor/RulesEditor.tsx
  create mode 100644 packages/builder/test/formulas/lazy-load.test.tsx
@@ -25,18 +25,18 @@ Subject: [PATCH] local only: S09 built ahead
 
 diff --git a/autobuild/reports/TUI05S09.md b/autobuild/reports/TUI05S09.md
 new file mode 100644
-index 000000000..689a7385a
+index 000000000..32c44d4de
 --- /dev/null
 +++ b/autobuild/reports/TUI05S09.md
-@@ -0,0 +1,62 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,60 @@
++STATUS: DONE
 +
 +# TUI05S09: Rules of a record type, status of calculated fields, formula problems in words
 +
 +Verify: shared run, not run yet
 +
-+The step is built. It is BLOCKED only because one of its own narrow commands is red, on a test outside "Owns"
-+that is red without this step too (see "Open").
++The step is built. (Review: the one red test the builder met belonged to S08 and is mended in the commit before this
++step; line 1 was `BLOCKED` for it alone. What the review changed is in `TUI05S09.review.md`.)
 +
 +## What was built
 +
@@ -59,7 +59,7 @@ index 000000000..689a7385a
 +- `tui05-checks.mjs titles`: rules-editor 30, 38 exit 0; field-status 31, 34 exit 0. `asserts TUI05S09`: exit 0.
 +- Through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh S09`:
 +  - `pnpm test packages/builder/test/schema-editor packages/builder/test/formulas packages/i18n`: exit 1,
-+    175 passed, 1 failed (see "Open").
++    175 passed, 1 failed, before the test of S08 was mended (see "Open"); exit 0 since, in the review.
 +  - `node tools/verify.mjs --only typecheck`: exit 0. `--only lint`: exit 0. `--only check`: exit 0.
 +  - `pnpm test:e2e e2e/builder-schema.spec.ts e2e/builder-flow.spec.ts`: exit 0, 3 passed.
 +  - `pnpm bundle:report`: exit 0, shell 320.46 kB.
@@ -70,11 +70,9 @@ index 000000000..689a7385a
 +
 +## Open
 +
-+- `packages/builder/test/schema-editor/formula-section.test.tsx:511`, "QU05.23 a field type this build does not
-+  know keeps its body and offers only show when", is red: it uses `legalEntity` as the unknown type, and this
-+  tree knows that type, so `fieldBody` rightly drops the `targetTypeId` of a field that is no reference. It
-+  fails the same way with the two changed source files put back to HEAD (run in the throw-away copy). The file
-+  is not under "Owns" and was not changed; the mend is a type name no build knows.
++- Closed: `formula-section.test.tsx`, "QU05.23 a field type this build does not know keeps its body and offers only show
++  when", was red in the builder's run because it used `legalEntity`, which this tree knows, as the unknown type. The
++  commit before this step gives it a type no build knows.
 +- At 390 px the builder page scrolls sideways, 460 px wide in `en` and 547 px in `ar-XB`: the same 70 and 157 px
 +  the S08 review found in the section row of `Builder.tsx` (protected). The same before and with the dialog
 +  open. QU05.38 asks for none, so S11's scans will meet it.
@@ -84,26 +82,97 @@ index 000000000..689a7385a
 +- The status line's button reads "Calculate {name} again" (the only text of A3.5 for it), not a bare "Retry".
 +- The rule message offers the languages the field names offer (`en`, plus any the rule already has): the
 +  builder has no list of a tenant's languages.
-+- A real browser may keep a failed `import()` for the life of the page; "Try again" then says the same again, and
-+  the form still stays. Only the unit test's import succeeds the second time.
++- "Try again" can fail again (the build changed under the page, or a browser that keeps a failed import); the form
++  stays, and the text then says to copy what was typed and load the page again (review).
 +- Rule 14: nothing searched or added; product code and parts of `@erp/ui`.
 +
 +## Skipped
 +
 +None.
+diff --git a/autobuild/reports/TUI05S09.review.md b/autobuild/reports/TUI05S09.review.md
+new file mode 100644
+index 000000000..221b83658
+--- /dev/null
++++ b/autobuild/reports/TUI05S09.review.md
+@@ -0,0 +1,62 @@
++# TUI05S09: review
++
++Verify: shared run, not run yet
++
++Verdict: good to go with the changes below, all in the working tree. No frozen contract file changed, nothing copied, no new dependency.
++
++## Problems found and changed (S09)
++
++1. **Serious: after a publish the line "Being calculated" could never appear.** A publish only queues the job `formula.reconcile`, which marks the fields; the builder asked once, at once, got the old state and stopped. Seen on the real server: the first answer after a publish was `{"fields":[]}`, the row stood there 5 seconds later. Now up to three more questions follow a publish, 5 seconds apart, until something is filling, and only for a type with calculated fields.
++2. **Medium: a rule could be lost.** While a rule was being saved, a field could be added or removed. Both may write the record type's whole body (its label field) as it was before the rule. Saving and removing a field now wait until the draft is saved (`busy` of `FieldForm`, `SchemaEditor`).
++3. **Medium, keyboard and phone: the form of a rule opened out of sight**, under a list of up to 50 rules, with the focus left behind. It now has a heading ("Change rule 3") that takes the focus and comes into view. If the rule was removed by somebody else meanwhile, Cancel gives the focus to Add.
++4. **Medium: the editor that cannot be loaded.** After "Try again" the focus was lost, and a second failure said the same as the first. The focus now goes to the editor or the button, and a second failure says to copy what was typed and load the page again (new text `formula:editor.loadFailedAgain`). See "The import that fails" below.
++5. **Small:** Save was disabled without a word for a message over 200 characters; it now says so (existing text). Save is disabled when a rule somebody else removed would be the 51st; before, the button did nothing.
++6. **Missing tests, added:** a save that meets somebody else's change (their rule and the typed text both stay), a rule moved or removed by somebody else while its form is open, a second failed load, an editor closed while a status answer is awaited, a refusal that goes away with the next try.
++
++The builder's report: line 1 is `STATUS: DONE`, and the part on the red test (it belonged to S08 and is mended in the commit before) and on the failed import say what is true now.
++
++## Belongs to S08 (newest main, `legalEntity`)
++
++1. **Serious: typing `{ENTITY}`, `{FY}` or `{FYY}` in a number pattern threw while drawing**, which would take the builder and the open form away: `formatPattern` needs a company for these tokens and got none. Read in the code; the case is in a test, and the test is red without the mend. The example now uses a sample company (`ABC`, this year).
++2. **Medium: the counter "Count separately for each" did not offer `legalEntity` fields**, which records.md 3.1 and 3.2 allow. Now it does.
++3. **Medium: a pattern with these tokens could be saved without a required `legalEntity` field**, which the server refuses in the draft (`invalid_setting`). The form now says what is needed (new text `builder:data.formula.pattern.entity`) and does not save it.
++4. **Medium: no section "Default value" for a `legalEntity` field**, though the contract and the store have such defaults. It is offered now. Under its own type name `formulas.check` takes a result of any type, so the check is asked with `user`, the type the language gives the field.
++5. Right as it was: no "Computed value" (the server refuses it), "Show when" is offered. "Index this field" stays with references, as QU05.29 says; an `indexed` already set on a `legalEntity` field is kept.
++
++## Judged and found right
++
++- **How rules are stored:** `id` from `newId()` and kept on a change, new rules at the end, a change stays in its place, `message` a language map, `fieldId` only when chosen, no `rules` member when none is left, every other member of the body kept.
++- **Refused save and conflict:** the form and its text stay, the list shows the newest draft, a second Save adds to it.
++- **Rights:** status and retry are asked only with `records.formulas`, `config.edit.data` and the API, the same the server checks. Questions stop when nothing is filling, on an error, on another type and when the editor is closed.
++- **Formula problems:** all six codes of configuration.md 4.2 at `objects.<id>`, at the field or the type; a rule's problem comes at its type, as the contract says. Problems of a type that is not open are seen only in the raw list of `Builder.tsx`.
++- **The import that fails:** in the installed Chromium (159) a second import works after a 503, a 404, a failed inner file and no network, and "Try again" worked in the running app. It cannot help when the build changed under the page. I found no simple sound way around that: importing under another address means reading the chunk's name out of an error message.
++
++## Open, not changed
++
++- The app shows its bar "A new version is available. Refresh to continue." when a chunk of a real build fails to load (`apps/client/src/api.ts`, protected). Its button reloads the page, and the open form with it. Read, not tried.
++- Pressing "Change" on another rule, or choosing another record type, closes the open form without a question, as every form of this tab does.
++- An `orgUnit` field has no "Default value" either; the reasoning for `legalEntity` would hold for it. `formulas.check` (server) should know both types.
++- At 390 px the page scrolls sideways (460 px in `en`, 547 px in `ar-XB`), as before the step: the section row of `Builder.tsx`, protected. The rule form is 358 px wide at x=16 in both.
++
++## What was run
++
++Through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh R09`, all on the final product code; after the browser specs and the bundle report only `field-status.test.tsx` changed.
++
++- `pnpm test packages/builder/test/schema-editor packages/builder/test/formulas packages/i18n`: exit 0, 13 files, 188 tests.
++- `node tools/verify.mjs --only typecheck`: exit 0. `--only lint`: exit 0. `--only check`: exit 0.
++- `pnpm test:e2e e2e/builder-schema.spec.ts e2e/builder-flow.spec.ts`: exit 0, 3 passed.
++- `pnpm bundle:report`: exit 0, shell 320.46 kB, "The formula parser is not in the shell."
++- `tui05-checks.mjs titles`: rules-editor 30 38, field-status 31 34, formula-section 23-29 38, each exit 0. `asserts TUI05S09`: exit 0; no `fc.assert` in the builder tests.
++- A throw-away browser spec on globex against the real server (`en` at 1280 and 390 px, `ar-XB` at 390 px): exit 0, 3 passed. It broke the editor's import once and tried again, saved six rules, made a number pattern per company, saw a text refused as a company's default, and at 1280 px published a stored formula and read the status answers. Its first two runs failed on the spec's own selectors.
++- A script on failed imports in Chromium: exit 0.
++- 41 guards taken out one at a time: 38 red at once. Two stayed green (an answer after closing, an old refusal) and are red after the added tests. The third (`if (!on) return`) changes nothing, because without the tools there is nothing to ask.
++- Not run: the full verify, `pnpm test:a11y`.
++
++## What was read
++
++- The brief, the builder's report, `autobuild/RULES.md`, `ahead-rules.md`, the review of S08, `autobuild/SPEC.md` A2, A3.4, A3.5, A4.
++- `docs/contracts/configuration.md` 2.2, 2.3, 4.2; `docs/contracts/records.md` 2.1, 2.4, 3.1, 3.2, 6.8; the lines on `legalEntity` in `docs/DECISIONS.md`.
++- `packages/builder/src`: `schema-editor/*`, `formulas/*`, `store.ts`, `Builder.tsx`, `access.ts`, `forms/{parts,LocalizedTextEditor}.tsx`; `packages/ui/src/formula-editor/FormulaEditor.tsx`.
++- `packages/records/src`: `model/{pattern,schema}.ts`, `formula/{plans,env,values}.ts`, `store/computed.ts` (reconcile); `packages/config/src/format/schema.ts`; `packages/server/src/procedures/formulas.ts`, `jobs/formula-reconcile.ts`; `packages/api-contract/src/contract/formulas.ts`.
++- `apps/client/src`: `api.ts`, `pwa/{chunk-errors.ts,refresh-prompt.tsx}`.
++- Callers: `patternReady`, `formulasReady` and `DEFAULT_TYPES` are used only in `FieldForm.tsx`, `FormulaSection.tsx` and `model.ts`; `useFormulaStatus` only in `SchemaEditor.tsx`; `LazyFormulaEditor` in `RulesEditor.tsx` and `FormulaSection.tsx`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index f64c4f9ab..54bcbfd7a 100644
+index be726a68d..53ea6b9b2 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -9708,3 +9708,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S08 (review): a closed section whose formula or pattern is not accepted says so (`builder:invalidSettings`), because it keeps Save disabled.
- - TUI05S08 (review): two texts added to `builder:data.formula`: `stored.ownRecord` (the third reason of the contract for refusing `stored`, which `stored.refused` does not name) and `pattern.unique` (`unique` and `autoNumber` exclude each other, records.md 3.2).
- - TUI05S08 (review): a computed field whose mode is `read` does not become the label of a new record type; the next line-sized field does.
+@@ -10081,3 +10081,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S07: a field of a type the list does not know is shown but not sorted or totalled by, and the filter offers only "is empty" and "is not empty" for it.
+ - TUI05S07 review: when a `job` field stops being calculated the list reads its rows again once (`useReadWhenReady`): the cell then shows the row's own value, and the rows in memory still hold the one from before the calculation (up to 30 seconds without the change feed).
+ - TUI05S07 review: `FieldValue` (one branch outside "Owns") shows a value of a field type it does not know as text, as `printValue` does; before, the cell was blank. `multiReference` and `attachment` stay blank as they were.
 +- TUI05S09: when a status question fails, the line keeps the last answer and no more is asked until the type is opened again, a publish or a retry; a retry refused for another reason than `not_failed` shows the refusal at the field.
 +- TUI05S09: the rules section is also drawn, without the formula tools, when a record type has a formula problem and no rule, so that the problem is told at its type; after the 50th rule is saved the focus goes to the heading, because the Add button is disabled.
 +- TUI05S09: two texts added, `formula:editor.loadFailed` and `formula:editor.loadAgain`, for the editor whose chunk cannot be loaded: no existing text says it without asking to reload the page, which would lose the form.
++- TUI05S09 (review): after a publish the status of a record type with calculated fields is asked up to three more times, 5 seconds apart, until something is filling: a publish only queues `formula.reconcile`, so the first answer can still be the old state and the line would never appear. Every other question follows A3.5.
++- TUI05S09 (review): the form of a rule has a heading that takes the focus when it opens (it stands under a list of up to 50 rules), and while the draft is being saved no field can be saved or removed: such a change may write the record type's body as it was before a rule.
++- TUI05S09 (review): when "Try again" fails too, the formula editor says to copy what was typed and load the page again (`formula:editor.loadFailedAgain`). Rejected: importing the chunk under another address, which a build with hashed names does not offer without reading it out of an error message.
 diff --git a/packages/builder/src/formulas/LazyFormulaEditor.tsx b/packages/builder/src/formulas/LazyFormulaEditor.tsx
-index 249f58fcd..1a6bff3c5 100644
+index 249f58fcd..4ce6ded1c 100644
 --- a/packages/builder/src/formulas/LazyFormulaEditor.tsx
 +++ b/packages/builder/src/formulas/LazyFormulaEditor.tsx
 @@ -2,8 +2,9 @@
@@ -113,26 +182,32 @@ index 249f58fcd..1a6bff3c5 100644
 +import { Button } from '@erp/ui';
  import type { FormulaEditorProps } from '@erp/ui/formula-editor';
 -import { lazy, Suspense } from 'react';
-+import { type ComponentType, lazy, Suspense, useState } from 'react';
++import { type ComponentType, lazy, Suspense, useEffect, useRef, useState } from 'react';
  
  export type {
    FormulaCheckResult,
-@@ -13,15 +14,41 @@ export type {
+@@ -13,15 +14,73 @@ export type {
    FormulaName,
  } from '@erp/ui/formula-editor';
  
 -const FormulaEditor = lazy(async () => ({
 -  default: (await import('@erp/ui/formula-editor')).FormulaEditor,
 -}));
-+type EditorProps = FormulaEditorProps & { again(): void };
++type EditorProps = FormulaEditorProps & {
++  /** Whether loading was tried again already. */
++  tried: boolean;
++  again(): void;
++};
 +
 +/** What is drawn when the editor's chunk cannot be loaded: the form around it stays. */
-+function NotLoaded({ again }: EditorProps) {
++function NotLoaded({ tried, again }: EditorProps) {
 +  const { t } = useTranslation('formula');
 +  return (
 +    <div data-slot="formula-not-loaded" className="flex flex-col items-start gap-1.5">
 +      <p role="alert" className="m-0 text-sm text-destructive">
-+        {t('editor.loadFailed')}
++        {/* Trying again cannot help when the build changed under the page, or in a browser that
++            keeps a failed import: only loading the page anew does, and that empties the form. */}
++        {t(tried ? 'editor.loadFailedAgain' : 'editor.loadFailed')}
 +      </p>
 +      <Button type="button" size="sm" variant="outline" onClick={again}>
 +        {t('editor.loadAgain')}
@@ -144,7 +219,8 @@ index 249f58fcd..1a6bff3c5 100644
 +const load = () =>
 +  lazy(async (): Promise<{ default: ComponentType<EditorProps> }> => {
 +    try {
-+      return { default: (await import('@erp/ui/formula-editor')).FormulaEditor };
++      const { FormulaEditor: Loaded } = await import('@erp/ui/formula-editor');
++      return { default: ({ tried: _tried, again: _again, ...props }) => <Loaded {...props} /> };
 +    } catch {
 +      // `lazy` keeps what it was answered: the next editor asks anew with another one.
 +      FormulaEditor = load();
@@ -152,31 +228,61 @@ index 249f58fcd..1a6bff3c5 100644
 +    }
 +  });
 +let FormulaEditor = load();
++
++/** Calls `onArrived` when what stands beside it inside the same `Suspense` is drawn. */
++function Arrived({ onArrived }: { onArrived(): void }) {
++  const call = useRef(onArrived);
++  useEffect(() => call.current(), []);
++  return null;
++}
  
  export function LazyFormulaEditor(props: FormulaEditorProps) {
    const { t } = useTranslation('common');
-+  const [Editor, setEditor] = useState(() => FormulaEditor);
++  const [{ Editor, tries }, setState] = useState(() => ({ Editor: FormulaEditor, tries: 0 }));
++  const box = useRef<HTMLDivElement>(null);
    return (
-     <Suspense fallback={<p className="text-sm text-muted-foreground">{t('loading')}</p>}>
+-    <Suspense fallback={<p className="text-sm text-muted-foreground">{t('loading')}</p>}>
 -      <FormulaEditor {...props} />
-+      <Editor {...props} again={() => setEditor(FormulaEditor)} />
-     </Suspense>
+-    </Suspense>
++    <div ref={box} className="contents">
++      <Suspense fallback={<p className="text-sm text-muted-foreground">{t('loading')}</p>}>
++        <Editor
++          {...props}
++          tried={tries > 0}
++          again={() => setState((s) => ({ Editor: FormulaEditor, tries: s.tries + 1 }))}
++        />
++        {tries > 0 ? (
++          <Arrived
++            key={tries}
++            onArrived={() => {
++              // The pressed button is gone: the focus goes to what came in its place, unless the
++              // person has gone on elsewhere meanwhile.
++              if (document.activeElement && document.activeElement !== document.body) return;
++              box.current?.querySelector<HTMLElement>('textarea, button')?.focus();
++            }}
++          />
++        ) : null}
++      </Suspense>
++    </div>
    );
  }
 diff --git a/packages/builder/src/formulas/useFormulaStatus.ts b/packages/builder/src/formulas/useFormulaStatus.ts
 new file mode 100644
-index 000000000..0c37af64d
+index 000000000..c68fb6f14
 --- /dev/null
 +++ b/packages/builder/src/formulas/useFormulaStatus.ts
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,90 @@
 +// How far the stored computed fields of a record type are (QU05.31): read when the type is opened
-+// and after each publish, then every five seconds for as long as something is filling.
++// and after each publish, then every five seconds for as long as something is filling. A publish
++// only queues the job that marks what must be calculated, so a few more questions follow it.
 +import { useEffect, useRef, useState } from 'react';
 +import { useBuilder } from '../context.tsx';
 +import { describeError } from '../store.ts';
 +import { type FieldStatus, useFormulaTools } from './tools.tsx';
 +
 +export const STATUS_EVERY_MS = 5000;
++/** Questions after the first one behind a publish, while nothing is filling yet. */
++export const ASKED_AFTER_PUBLISH = 3;
 +
 +export interface FormulaStatus {
 +  /** By field id; empty without the formula tools. */
@@ -202,6 +308,11 @@ index 000000000..0c37af64d
 +  // The tools are a new object when the function list arrives; that is no reason to ask again.
 +  const latest = useRef(tools);
 +  latest.current = tools;
++  const calculates = useRef(false);
++  calculates.current = store.objects.some(
++    (o) => o.kind === 'field' && o.body.typeId === typeId && o.body.computed !== undefined,
++  );
++  const lastVersion = useRef(version);
 +  const on = tools !== null;
 +  const [held, setHeld] = useState<{ typeId: string; fields: ReadonlyMap<string, FieldStatus> }>();
 +  const [again, setAgain] = useState(0);
@@ -210,6 +321,9 @@ index 000000000..0c37af64d
 +  // `version` and `again` only start a new reading: after a publish and after a retry.
 +  useEffect(() => {
 +    if (!on) return;
++    const published = lastVersion.current !== version;
++    lastVersion.current = version;
++    let more = published && calculates.current ? ASKED_AFTER_PUBLISH : 0;
 +    let stopped = false;
 +    let timer: ReturnType<typeof setTimeout> | undefined;
 +    const ask = async () => {
@@ -217,7 +331,9 @@ index 000000000..0c37af64d
 +        const fields = await latest.current?.status(typeId);
 +        if (stopped || !fields) return;
 +        setHeld({ typeId, fields: new Map(fields.map((f) => [f.fieldId, f])) });
-+        if (fields.some((f) => f.state === 'filling')) timer = setTimeout(ask, STATUS_EVERY_MS);
++        const filling = fields.some((f) => f.state === 'filling');
++        if (filling || more > 0) timer = setTimeout(ask, STATUS_EVERY_MS);
++        more = filling ? 0 : more - 1;
 +      } catch {
 +        // No more questions: the type is opened again, or published, to ask anew.
 +      }
@@ -248,10 +364,10 @@ index 000000000..0c37af64d
 +}
 diff --git a/packages/builder/src/schema-editor/RulesEditor.tsx b/packages/builder/src/schema-editor/RulesEditor.tsx
 new file mode 100644
-index 000000000..7db33dede
+index 000000000..a93dc58ff
 --- /dev/null
 +++ b/packages/builder/src/schema-editor/RulesEditor.tsx
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,351 @@
 +// The rules of a record type (QU05.30): a record is saved only when the formula of every rule is
 +// true. Who has no formula tools sees the rules and cannot change them.
 +
@@ -274,7 +390,7 @@ index 000000000..7db33dede
 +import { LazyFormulaEditor } from '../formulas/LazyFormulaEditor.tsx';
 +import { formulaNames } from '../formulas/names.ts';
 +import { type FormulaTools, useFormulaTools } from '../formulas/tools.tsx';
-+import { type TypeView, textValid, typesOf } from './model.ts';
++import { TEXT_MAX, type TypeView, textValid, typesOf } from './model.ts';
 +
 +export const RULES_MAX = 50;
 +
@@ -435,10 +551,14 @@ index 000000000..7db33dede
 +              type={type}
 +              tools={tools}
 +              initial={rules.find((r) => r.id === form)}
-+              locked={locked}
++              n={rules.findIndex((r) => r.id === form) + 1}
++              // A rule somebody else removed meanwhile is added again, if there is room.
++              locked={locked || (full && !rules.some((r) => r.id === form))}
 +              onCancel={() => {
 +                setForm(null);
-+                opener.current?.focus();
++                // The rule, and its button with it, may have been removed by somebody else.
++                if (opener.current?.isConnected) opener.current.focus();
++                else setToAdd(true);
 +              }}
 +              onSave={async (rule) => {
 +                const next = rules.some((r) => r.id === rule.id)
@@ -499,6 +619,7 @@ index 000000000..7db33dede
 +  type,
 +  tools,
 +  initial,
++  n,
 +  locked,
 +  onSave,
 +  onCancel,
@@ -506,6 +627,8 @@ index 000000000..7db33dede
 +  type: TypeView;
 +  tools: FormulaTools;
 +  initial: Rule | undefined;
++  /** The place of the rule in the list, from 1; 0 for a new one. */
++  n: number;
 +  locked: boolean;
 +  onSave(rule: Rule): void;
 +  onCancel(): void;
@@ -518,6 +641,12 @@ index 000000000..7db33dede
 +  const [fieldId, setFieldId] = useState(initial?.fieldId ?? '');
 +  /** Whether the present text of the formula was checked and found correct. */
 +  const [ok, setOk] = useState(false);
++  // The form stands under the list, which can be long: it takes the focus, and so comes into view.
++  const heading = useRef<HTMLHeadingElement>(null);
++  useEffect(() => heading.current?.focus(), []);
++  const messageErrors = Object.values(message).some((v) => v.length > TEXT_MAX)
++    ? [t('theme.tooLong', { max: TEXT_MAX })]
++    : [];
 +  const names = useMemo(
 +    () =>
 +      formulaNames(typesOf(store.objects, new Set()), type.id, {
@@ -529,6 +658,9 @@ index 000000000..7db33dede
 +  );
 +  return (
 +    <div data-slot="rule-form" className="flex min-w-0 flex-col gap-3 rounded-md border p-3">
++      <h4 ref={heading} tabIndex={-1} className="m-0 text-sm font-medium">
++        {n > 0 ? t('data.rules.edit', { n }) : t('data.rules.add')}
++      </h4>
 +      <LazyFormulaEditor
 +        label={t('data.rules.formula')}
 +        value={check}
@@ -538,7 +670,12 @@ index 000000000..7db33dede
 +        check={(formula) => tools.check({ typeId: type.id, formula, purpose: 'rule' })}
 +        onResult={(result) => setOk(result?.ok === true)}
 +      />
-+      <LocalizedTextEditor label={t('data.rules.message')} value={message} onChange={setMessage} />
++      <LocalizedTextEditor
++        label={t('data.rules.message')}
++        value={message}
++        onChange={setMessage}
++        errors={messageErrors}
++      />
 +      <div className="flex min-w-0 flex-col gap-1.5">
 +        <Label htmlFor={`${id}-field`}>{t('data.rules.field')}</Label>
 +        <select
@@ -583,7 +720,7 @@ index 000000000..7db33dede
 +  );
 +}
 diff --git a/packages/builder/src/schema-editor/SchemaEditor.tsx b/packages/builder/src/schema-editor/SchemaEditor.tsx
-index 4b3957a23..910ffe88f 100644
+index 4b3957a23..d8f5fa003 100644
 --- a/packages/builder/src/schema-editor/SchemaEditor.tsx
 +++ b/packages/builder/src/schema-editor/SchemaEditor.tsx
 @@ -4,10 +4,12 @@
@@ -616,7 +753,7 @@ index 4b3957a23..910ffe88f 100644
  
    // What the tenant's own document holds without a `base` is its own (not a template's).
    const ownIds = useMemo(
-@@ -143,90 +147,97 @@ export function SchemaEditor() {
+@@ -143,90 +147,99 @@ export function SchemaEditor() {
                {t('data.typeKey')}: <code data-slot="type-key">{type.key}</code>
              </p>
  
@@ -757,6 +894,7 @@ index 4b3957a23..910ffe88f 100644
 +                                    size="sm"
 +                                    variant="outline"
 +                                    aria-label={t('data.field.remove', { name })}
++                                    disabled={store.saving}
 +                                    onClick={() => {
 +                                      if (window.confirm(t('data.field.confirmRemove', { name }))) {
 +                                        void store.applyOps(removeFieldOps(type, f.id));
@@ -777,6 +915,7 @@ index 4b3957a23..910ffe88f 100644
 +                                    initial={draftOf(f.key, f.body)}
 +                                    taken={new Set()}
 +                                    targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
++                                    busy={store.saving}
 +                                    onCancel={() => setEditing(null)}
 +                                    onSubmit={async (draft) => {
 +                                      if (await store.applyOps(updateFieldOps(type, f, draft))) {
@@ -798,7 +937,15 @@ index 4b3957a23..910ffe88f 100644
              {type.fields.length === 0 ? (
                <p className="m-0 text-sm text-muted-foreground">{t('data.noFields')}</p>
              ) : null}
-@@ -271,6 +282,7 @@ export function SchemaEditor() {
+@@ -237,6 +250,7 @@ export function SchemaEditor() {
+                 typeId={type.id}
+                 taken={new Set(type.fields.map((f) => f.key))}
+                 targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
++                busy={store.saving}
+                 onCancel={() => setAdding(false)}
+                 onSubmit={async (draft) => {
+                   if (await store.applyOps(addFieldOps(type, newId(), draft, prefix)))
+@@ -271,6 +285,7 @@ export function SchemaEditor() {
              {editsPages ? (
                <p className="m-0 text-xs text-muted-foreground">{t('data.createPagesHint')}</p>
              ) : null}
@@ -806,7 +953,7 @@ index 4b3957a23..910ffe88f 100644
            </section>
          )}
        </div>
-@@ -278,6 +290,73 @@ export function SchemaEditor() {
+@@ -278,6 +293,73 @@ export function SchemaEditor() {
    );
  }
  
@@ -882,15 +1029,14 @@ index 4b3957a23..910ffe88f 100644
    onSubmit,
 diff --git a/packages/builder/test/formulas/lazy-load.test.tsx b/packages/builder/test/formulas/lazy-load.test.tsx
 new file mode 100644
-index 000000000..96a70fdb3
+index 000000000..80461a32e
 --- /dev/null
 +++ b/packages/builder/test/formulas/lazy-load.test.tsx
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,98 @@
 +// The formula editor's chunk cannot be loaded (the network): the form around it stays with what was
 +// typed, the reason is said in words, and a button tries again. Here the first import fails.
 +import { act, useState } from 'react';
-+import { afterEach, describe, expect, it, vi } from 'vitest';
-+import { LazyFormulaEditor } from '../../src/formulas/LazyFormulaEditor.tsx';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 +import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 +
 +const chunk = vi.hoisted(() => ({ asked: 0, failures: 1 }));
@@ -905,7 +1051,15 @@ index 000000000..96a70fdb3
 +  },
 +}));
 +
++type Lazy = typeof import('../../src/formulas/LazyFormulaEditor.tsx');
++let LazyFormulaEditor: Lazy['LazyFormulaEditor'];
 +let view: Mounted | undefined;
++beforeEach(async () => {
++  // The module keeps an editor once it is loaded: each test starts with none.
++  vi.resetModules();
++  chunk.asked = 0;
++  ({ LazyFormulaEditor } = await import('../../src/formulas/LazyFormulaEditor.tsx'));
++});
 +afterEach(() => {
 +  view?.unmount();
 +  view = undefined;
@@ -954,14 +1108,35 @@ index 000000000..96a70fdb3
 +    expect(host.querySelector('[role="alert"]')).toBeNull();
 +    expect(host.querySelector('input')?.value).toBe('typed by the person');
 +    expect(chunk.asked).toBe(2);
++    // The pressed button is gone; the focus is in what came in its place.
++    expect(document.activeElement).toBe(host.querySelector('textarea'));
++  });
++
++  it('QU05.30 says what to do when trying again does not help', async () => {
++    chunk.failures = 3;
++    view = mount();
++    const { host } = view;
++    await view.render(<Form />);
++    await setValue(host.querySelector('input'), 'typed by the person');
++    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
++    for (let n = 0; n < 2; n++) {
++      await click(host.querySelector('button'));
++      await wait();
++      expect(host.querySelector('[role="alert"]')?.textContent).toBe(
++        'The formula editor still could not be loaded. Copy what you typed in this form, then load the page again.',
++      );
++      expect(host.querySelector('input')?.value).toBe('typed by the person');
++      expect(document.activeElement).toBe(host.querySelector('button'));
++    }
++    expect(chunk.asked).toBe(3);
 +  });
 +});
 diff --git a/packages/builder/test/schema-editor/field-status.test.tsx b/packages/builder/test/schema-editor/field-status.test.tsx
 new file mode 100644
-index 000000000..98aebb95d
+index 000000000..179211c00
 --- /dev/null
 +++ b/packages/builder/test/schema-editor/field-status.test.tsx
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,390 @@
 +// How far a stored calculation is, under its field (QU05.31), and the formula problems of the draft
 +// in words at their field or record type (QU05.34). The API is the app's own oRPC client with only
 +// its link faked.
@@ -989,7 +1164,13 @@ index 000000000..98aebb95d
 +      id: TOTAL,
 +      kind: 'field',
 +      key: 'x_total',
-+      body: { typeId: COMPANY, type: 'number', name: { en: 'total' }, order: 20 },
++      body: {
++        typeId: COMPANY,
++        type: 'number',
++        name: { en: 'total' },
++        order: 20,
++        computed: { formula: '1 + 1' },
++      },
 +    },
 +  },
 +  {
@@ -1049,6 +1230,8 @@ index 000000000..98aebb95d
 +    statusError: undefined as Error | undefined,
 +    retryError: undefined as Error | undefined,
 +    baseVersion: 1,
++    /** What a status question waits for before it is answered. */
++    slow: undefined as Promise<void> | undefined,
 +  };
 +  source.load = async () => ({
 +    ...structuredClone(source.state()),
@@ -1075,6 +1258,7 @@ index 000000000..98aebb95d
 +      if (name === 'formulas.status') {
 +        const { typeId } = input as { typeId: string };
 +        asked.push(typeId);
++        await server.slow;
 +        if (server.statusError) throw server.statusError;
 +        return { fields: typeId === COMPANY && server.status ? [row(server.status)] : [] };
 +      }
@@ -1163,6 +1347,20 @@ index 000000000..98aebb95d
 +    expect(o.asked).toHaveLength(2);
 +  });
 +
++  it('QU05.31 asks no more when the editor is closed while an answer is awaited', async () => {
++    const o = await open({ status: { state: 'filling' } });
++    let answer = () => {};
++    o.server.slow = new Promise((resolve) => {
++      answer = resolve;
++    });
++    await wait(5000);
++    expect(o.asked).toHaveLength(2);
++    await o.press(o.button('Navigation'));
++    answer();
++    await wait(60_000);
++    expect(o.asked).toHaveLength(2);
++  });
++
 +  it('QU05.31 asks for the type that is open, and no longer for the one before', async () => {
 +    const o = await open({ status: { state: 'filling' } });
 +    await o.choose('x_other');
@@ -1187,6 +1385,35 @@ index 000000000..98aebb95d
 +    await o.press(o.button('Publish'));
 +    expect(o.asked).toHaveLength(2);
 +    expect(o.line()?.textContent).toBe('Being calculated: 1 of 2');
++  });
++
++  it('QU05.31 finds a calculation that a publish starts a little later', async () => {
++    // Publishing only queues the job that marks the fields, so the first answer is the old state.
++    const o = await open({ status: { state: 'ready' } });
++    await o.press(o.button('Publish'));
++    expect(o.asked).toHaveLength(2);
++    expect(o.line()).toBeNull();
++    o.server.status = { state: 'filling', done: 1, total: 2 };
++    await wait(5000);
++    expect(o.line()?.textContent).toBe('Being calculated: 1 of 2');
++    o.server.status = { state: 'ready' };
++    await wait(5000);
++    expect(o.asked).toHaveLength(4);
++    await wait(60_000);
++    expect(o.asked).toHaveLength(4);
++  });
++
++  it('QU05.31 stops soon after a publish that starts no calculation', async () => {
++    const o = await open({ status: { state: 'ready' } });
++    await o.press(o.button('Publish'));
++    await wait(60_000);
++    // At opening, at the publish, and three times after it.
++    expect(o.asked).toHaveLength(5);
++    await o.choose('x_other');
++    await o.press(o.button('Publish'));
++    await wait(60_000);
++    // A type that calculates nothing is asked about once each time.
++    expect(o.asked.slice(5)).toEqual([OTHER, OTHER]);
 +  });
 +
 +  it('QU05.31 shows a failure with its code, and Retry starts it again', async () => {
@@ -1228,6 +1455,13 @@ index 000000000..98aebb95d
 +      'the service is down',
 +    );
 +    expect(o.asked).toHaveLength(1);
++    // A later try takes the old refusal away, also when the calculation is still a failed one.
++    o.server.retryError = Object.assign(new Error('Input validation failed'), {
++      data: { issues: [{ path: 'fieldId', code: 'not_failed' }] },
++    });
++    await o.press(o.button('Calculate total again'));
++    expect(o.line()?.getAttribute('data-state')).toBe('failed');
++    expect(o.host.querySelector('[data-slot="field-row"] [role="alert"]')).toBeNull();
 +    o.server.retryError = undefined;
 +    await o.press(o.button('Calculate total again'));
 +    expect(o.host.querySelector('[data-slot="field-row"] [role="alert"]')).toBeNull();
@@ -1295,10 +1529,10 @@ index 000000000..98aebb95d
 +});
 diff --git a/packages/builder/test/schema-editor/rules-editor.test.tsx b/packages/builder/test/schema-editor/rules-editor.test.tsx
 new file mode 100644
-index 000000000..0c69f5781
+index 000000000..3b41ae1e9
 --- /dev/null
 +++ b/packages/builder/test/schema-editor/rules-editor.test.tsx
-@@ -0,0 +1,419 @@
+@@ -0,0 +1,527 @@
 +// The rules of a record type (QU05.30) and the roles and names of their controls (QU05.38). The API
 +// is the app's own oRPC client with only its link faked, and the draft is the memory source that
 +// applies the operations as the server does.
@@ -1613,6 +1847,114 @@ index 000000000..0c69f5781
 +    expect(o.host.querySelector('[data-slot="builder-error"]')?.textContent).toBe('refused');
 +  });
 +
++  it("QU05.30 a save that meets somebody else's change loses neither the text nor their rule", async () => {
++    const o = await open({ rules: [rule(1)] });
++    await press(addButton(o));
++    await message(o, 'Mine');
++    await write(o, 'x_amount > 9');
++    // Somebody else adds a rule to the draft in the meantime: this draft is an old one now.
++    await o.source.apply(o.source.state(), [
++      { op: 'update', id: COMPANY, body: { ...o.body(), rules: [rule(1), rule(2)] } },
++    ]);
++    await press(save(o));
++    expect(o.host.querySelector('[data-slot="builder-error"]')?.textContent).toBe('stale rev');
++    expect(ruleForm(o)?.querySelector('input')?.value).toBe('Mine');
++    expect(o.body().rules).toEqual([rule(1), rule(2)]);
++    expect(editor(o).textContent).toContain('Too small 2');
++    await press(save(o));
++    expect(sentBody(o).rules).toEqual([
++      rule(1),
++      rule(2),
++      { id: expect.any(String), check: 'x_amount > 9', message: { en: 'Mine' } },
++    ]);
++  });
++
++  it('QU05.30 keeps the form of a rule somebody else removed or moved', async () => {
++    const o = await open({ rules: [rule(1), rule(2)] });
++    await press(get(editor(o), 'button', o.t('data.rules.edit', { n: 1 })));
++    await area(o);
++    await message(o, 'Typed');
++    const others = async (rules: Rule[]) => {
++      await o.source.apply(o.source.state(), [
++        { op: 'update', id: COMPANY, body: { ...o.body(), rules } },
++      ]);
++      await press(save(o));
++      expect(ruleForm(o)?.querySelector('input')?.value).toBe('Typed');
++    };
++    await settle(400);
++    await others([rule(2), rule(1)]);
++    expect(ruleForm(o)?.querySelector('h4')?.textContent).toBe(o.t('data.rules.edit', { n: 2 }));
++    await others([rule(2)]);
++    expect(ruleForm(o)?.querySelector('h4')?.textContent).toBe(o.t('data.rules.add'));
++    await press(save(o));
++    expect(sentBody(o).rules).toEqual([
++      rule(2),
++      { id: expect.any(String), check: 'x_amount > 1', message: { en: 'Typed' } },
++    ]);
++  });
++
++  it('QU05.38 gives the focus to Add when the rule that was opened is gone', async () => {
++    const o = await open({ rules: [rule(1)] });
++    await press(get(editor(o), 'button', o.t('data.rules.edit', { n: 1 })));
++    await area(o);
++    await settle(400);
++    const { rules: _gone, ...body } = o.body();
++    await o.source.apply(o.source.state(), [{ op: 'update', id: COMPANY, body }]);
++    await press(save(o));
++    await press(get(ruleForm(o) as HTMLElement, 'button', o.t('data.cancel')));
++    expect(document.activeElement).toBe(addButton(o));
++  });
++
++  it('QU05.30 lets no change of a field go out while a rule is saved: it would undo the rule', async () => {
++    const o = await open();
++    const removeField = () =>
++      get(o.host, 'button', o.t('data.field.remove', { name: 'amount' })) as HTMLButtonElement;
++    await press(get(o.host, 'button', o.t('data.field.edit', { name: 'amount' })));
++    const saveField = () => get(o.host, 'button', o.t('data.field.save')) as HTMLButtonElement;
++    await press(addButton(o));
++    await message(o, 'Mine');
++    await write(o, 'x_amount > 9');
++    expect([removeField().disabled, saveField().disabled]).toEqual([false, false]);
++    const apply = o.source.apply;
++    let go = () => {};
++    o.source.apply = async (...args) => {
++      await new Promise<void>((resolve) => {
++        go = resolve;
++      });
++      return apply(...args);
++    };
++    await press(save(o));
++    expect([removeField().disabled, saveField().disabled]).toEqual([true, true]);
++    go();
++    await settle();
++    expect(o.body().rules).toHaveLength(1);
++    expect([removeField().disabled, saveField().disabled]).toEqual([false, false]);
++  });
++
++  it('QU05.30 says when a message is too long', async () => {
++    const o = await open();
++    await press(addButton(o));
++    await write(o, 'x_amount > 0');
++    await message(o, 'm'.repeat(200));
++    expect(save(o).disabled).toBe(false);
++    expect(ruleForm(o)?.querySelector('[data-slot="field-errors"]')).toBeNull();
++    await message(o, 'm'.repeat(201));
++    expect(save(o).disabled).toBe(true);
++    expect(ruleForm(o)?.querySelector('[data-slot="field-errors"]')?.textContent).toBe(
++      o.t('theme.tooLong', { max: 200 }),
++    );
++  });
++
++  it('QU05.38 moves the focus to the form, which stands under a long list', async () => {
++    const o = await open({ rules: [rule(1), rule(2)] });
++    await press(get(editor(o), 'button', o.t('data.rules.edit', { n: 1 })));
++    expect(document.activeElement).toBe(ruleForm(o)?.querySelector('h4'));
++    expect(document.activeElement?.textContent).toBe(o.t('data.rules.edit', { n: 1 }));
++    await press(addButton(o));
++    expect(document.activeElement).toBe(ruleForm(o)?.querySelector('h4'));
++    expect(document.activeElement?.textContent).toBe(o.t('data.rules.add'));
++  });
++
 +  it('QU05.30 removes a rule after asking; the last one takes `rules` with it', async () => {
 +    const o = await open({ rules: [rule(1), rule(2)] });
 +    const remove = () => get(editor(o), 'button', o.t('data.rules.remove', { n: 1 }));
@@ -1718,32 +2060,6 @@ index 000000000..0c69f5781
 +    expect(line?.textContent).toBe(o.t('data.status.fillingOpen'));
 +  });
 +});
-diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 6b049a946..9ecf83b86 100644
---- a/packages/i18n/locales/ar-XB.json
-+++ b/packages/i18n/locales/ar-XB.json
-@@ -3047,6 +3047,8 @@
-       "goTo": "⟦Ĝö ţö ţĥé éŕŕöŕ⟧",
-       "checkFailed": "⟦Ţĥé ƒöŕɱüļá çöüļð ñöţ ƀé çĥéçķéð.⟧",
-       "retry": "⟦Çĥéçķ áĝáíñ⟧",
-+      "loadFailed": "⟦Ţĥé ƒöŕɱüļá éðíţöŕ çöüļð ñöţ ƀé ļöáðéð.⟧",
-+      "loadAgain": "⟦Ţŕý áĝáíñ⟧",
-       "otherIssue": "⟦Ţĥé ƒöŕɱüļá íš ñöţ áççéþţéð ĥéŕé.⟧",
-       "type": {
-         "text": "⟦Ţéẋţ⟧",
-diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index caddc322a..e60e76e9d 100644
---- a/packages/i18n/locales/en.json
-+++ b/packages/i18n/locales/en.json
-@@ -3047,6 +3047,8 @@
-       "goTo": "Go to the error",
-       "checkFailed": "The formula could not be checked.",
-       "retry": "Check again",
-+      "loadFailed": "The formula editor could not be loaded.",
-+      "loadAgain": "Try again",
-       "otherIssue": "The formula is not accepted here.",
-       "type": {
-         "text": "Text",
 -- 
 2.43.0
 

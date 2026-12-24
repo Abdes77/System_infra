@@ -4,10 +4,11 @@ Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Bra
 
 ## Where it stands (08:50 UTC)
 - Closed (gated, reviewed, pushed): S00, S01, S04, S06, S03. The run is PAUSED (`ab.mjs resume` goes on with S23). Main 42dad6d6b is merged in.
-- Built and reviewed, full verify still owed: S01b (needs no review), S20, S05, S07, S08, S07b, S10, S12.
-- In review when this was written: S23 (third review; permission step; main changed resolve.ts again: fit it), S09.
+- Built and reviewed, all on main 42dad6d6b: S01b (needs no review; holds the texts of all steps, 275 keys), S20, S05, S08, S10. Their shared full verify (V4) was started at 11:02 UTC on 24 December.
+- Built and reviewed, verify owed: S07, S09 (on top of the five), S07b, S12 (these two still on main 6eb2b25d1; leave their en.json changes out, S01b has them).
+- In review: S23 (third review; permission step). Main changed resolve.ts again (customer portal, 5.13): fit it and have that part reviewed.
 - Not begun: S11, S12b, S14, S15, S21, S22, S22b, S24, S25, S30, S31, S13, S16-S19, S26-S29.
-- Next: put the few new texts of S08, S09, S10 and S12 into S01b (tui05-keys.json, en.json, `pnpm i18n:test-language`, its count), so that those steps change no en.json. Then shared verifies: S23 S01b S20 S05 S08 S10; then S07 S09; then S07b S12.
+- Next shared verifies: S07 S09 S23; then S07b S12.
 
 ## Where the unfinished work lies: autobuild/ahead/
 `<step>.patch` = its local commits (built, each review) for `git am -3`; made on main 6eb2b25d1 and later; `<step>.open.patch` = uncommitted work of a running agent. Reports lie in the patches. `tools.tar.gz` = scripts and all notes (`todo-between-steps.md`: read it), newest briefs (`plan-draft`). Order to apply: S23, S01b, S20, S05, S07, S08, S07b, S09, S10, S12. S01b must stand before S05 and S07.

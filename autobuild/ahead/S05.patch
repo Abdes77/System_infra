@@ -1,19 +1,19 @@
-From 7544a6fcd0ba23d69d6ed40aae67a2c5af21897d Mon Sep 17 00:00:00 2001
+From 0775062ceacfd27429380fd3c5a4c8941eab86aa Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 06:42:11 +0000
+Date: Thu, 24 Dec 2026 10:58:51 +0000
 Subject: [PATCH] local only: S05
 
 ---
  autobuild/reports/TUI05S05.md                |  44 ++
  autobuild/reports/TUI05S05.review.md         |  40 +
- docs/DECISIONS.md                            |  10 +
+ docs/DECISIONS.md                            |   8 +
  packages/blocks/src/blocks/form/live.tsx     | 549 +++++++++++++
  packages/blocks/src/fields/ComputedValue.tsx |  56 ++
  packages/blocks/src/fields/FieldInput.tsx    |  46 +-
  packages/blocks/src/fields/UserPicker.tsx    |   1 +
  packages/blocks/src/fields/index.ts          |   2 +
  packages/blocks/test/form-formula.test.tsx   | 768 ++++++++++++++++++-
- 9 files changed, 1487 insertions(+), 29 deletions(-)
+ 9 files changed, 1485 insertions(+), 29 deletions(-)
  create mode 100644 autobuild/reports/TUI05S05.md
  create mode 100644 autobuild/reports/TUI05S05.review.md
  create mode 100644 packages/blocks/src/blocks/form/live.tsx
@@ -116,15 +116,13 @@ index 000000000..5dcc6e61e
 +- `FieldInput` draws no control for a field type it does not know, as before this step. Nothing breaks, but there is no general fallback; whoever brings `legalEntity` into this branch must give it its control.
 +- No browser test: no screen uses the parts until S30 (S31 proves them there).
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 21c2537b0..0b239d926 100644
+index b69a55067..668e73bb3 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -9684,3 +9684,13 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+@@ -10052,3 +10052,11 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
  - TUI05S20: when the draft refuses the waiting edits that `propose` sends first, the question is still asked, on the draft that was loaded then, as `applyOps` does; the refusal stays in `error`.
  - TUI05S20: `applyProposal` also answers `stale` while a cause of invalid input is set without an edit of a page (`invalid`), since the question is not asked then either (QU05.73).
  - TUI05S20 review: a load counts as unchanged only when its template layers are the same versions too, since `apply` hands on the layers it was given. And the line above about an unsent edit holds for a tenant's draft; a template draft has no revision, so there that edit's save is written, as every template edit is today (SPEC C7).
-+- TUI05S01: the new groups of texts stand at the end of their parent object in `en.json`, `views` last in the file and in `NAMESPACES`.
-+- TUI05S01: the stylesheet test calls the client's own Tailwind plugin (`apps/client/tailwind.ts`), so it fails when a source folder leaves the plugin's list; the seed sets the three features of globex in a statement of its own.
 +- TUI05S05: `FormLogic.sections` carries `key`, the place of a section among all sections, and the form must key its `fieldset` by it (S30): keyed by the position after hiding, a section that goes would remount the fields of the next one and lose the focus.
 +- TUI05S05: a field does not disappear because of an edit of itself alone: a required field shown only for being empty stays while the person types in it, and goes with the next edit elsewhere (SPEC A3.1, "a field hides only when another one is edited").
 +- TUI05S05: in edit mode a `save` field shows the saved value until something is edited, then the live one; a `save` field nobody can know in the browser then says "Calculated after saving".

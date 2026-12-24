@@ -1,18 +1,20 @@
-From 47b477e7d1a09e69dddc3a46d35c690942892395 Mon Sep 17 00:00:00 2001
+From e5b3f3b20d82f6564ee3ef141d143a61bb27d9f4 Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 06:41:28 +0000
-Subject: [PATCH] local only: S08 built ahead
+Date: Thu, 24 Dec 2026 10:58:51 +0000
+Subject: [PATCH] local only: S08
 
 ---
- autobuild/reports/TUI05S08.md                 |  67 ++
- docs/DECISIONS.md                             |   5 +
- .../builder/src/schema-editor/FieldForm.tsx   |  93 +-
- .../src/schema-editor/FormulaSection.tsx      | 466 ++++++++++
- .../src/schema-editor/SchemaEditor.tsx        | 162 ++--
- packages/builder/src/schema-editor/model.ts   |  83 +-
- .../schema-editor/formula-section.test.tsx    | 810 ++++++++++++++++++
- 7 files changed, 1588 insertions(+), 98 deletions(-)
+ autobuild/reports/TUI05S08.md                 |   67 ++
+ autobuild/reports/TUI05S08.review.md          |   56 +
+ docs/DECISIONS.md                             |   10 +
+ .../builder/src/schema-editor/FieldForm.tsx   |  103 +-
+ .../src/schema-editor/FormulaSection.tsx      |  558 +++++++++
+ .../src/schema-editor/SchemaEditor.tsx        |  162 +--
+ packages/builder/src/schema-editor/model.ts   |  108 +-
+ .../schema-editor/formula-section.test.tsx    | 1072 +++++++++++++++++
+ 8 files changed, 2035 insertions(+), 101 deletions(-)
  create mode 100644 autobuild/reports/TUI05S08.md
+ create mode 100644 autobuild/reports/TUI05S08.review.md
  create mode 100644 packages/builder/src/schema-editor/FormulaSection.tsx
  create mode 100644 packages/builder/test/schema-editor/formula-section.test.tsx
 
@@ -89,30 +91,98 @@ index 000000000..3ed7fc0a3
 +## Skipped
 +
 +None.
+diff --git a/autobuild/reports/TUI05S08.review.md b/autobuild/reports/TUI05S08.review.md
+new file mode 100644
+index 000000000..ce5d71729
+--- /dev/null
++++ b/autobuild/reports/TUI05S08.review.md
+@@ -0,0 +1,56 @@
++# TUI05S08: review
++
++Verify: shared run, not run yet
++
++Verdict: good to go with the changes below, all in the working tree. No frozen contract file changed, nothing copied, no new dependency.
++
++## Problems found and changed
++
++1. **Serious, right-to-left: the dialog "Store the result" stood off the screen at 390 px in `ar-XB`** (seen in Chromium; its buttons could not be pressed). `DialogContent` of `@erp/ui` is centred for left to right only, and the thumb of `Switch` left its track. `packages/ui/src` is protected, so both are put right by a class in `FormulaSection.tsx`; now the dialog is at x=16, width 358 (at 1280 px centred).
++2. **Serious: a chosen date field was lost while retyping a pattern.** Passing over a pattern without a date (`{YYYY}` replaced by `{YY}`) dropped `dateFieldId`, and saved numbers would be dated differently. It is now dropped only when the field is saved (`fieldBody`), and an untouched numbering goes back as it was.
++3. **Serious: clearing a saved pattern could be saved** and wrote `autoNumber: {}`: a plain five-digit numbering, without a word. A field that had a pattern now needs one, or the switch off.
++4. **Medium: `unique` with a number pattern** exclude each other (records.md 3.2), but the form saved both. The switch is now disabled for a unique field, with a reason.
++5. **Medium: text lost.** A new field's formula was gone after passing over a type that cannot have it, and a formula or pattern after its switch was turned off and on. Both are kept until the field is saved; the body still holds only what the type can have.
++6. **Medium: a field could never be saved** when it had a formula the form shows no section for (a default on a reference, or on an unknown type). The form no longer waits for it.
++7. **Medium: Save disabled without a reason** when the formula or pattern of a closed section is not accepted. The closed section now says so (existing text `invalidSettings`).
++8. **Medium: a wrong reason.** A stored formula over its own record only is refused too, but the text named only the two other reasons. A sentence is added, and the mode of the earlier text is no longer shown beside a refusal.
++9. **Small:** a removed date or counter field still named by a numbering looked like "none" and could not be cleared: it is now shown as "(not found)". A text field calculated only when shown no longer becomes the label of a new record type (its label would be empty). On a table scrolled sideways the form stays in view (`sticky start-0`).
++10. **Weak tests:** the three `QU05.28` cases also passed when Save was disabled; they now prove the save and a rename. `unique` leaving the body of a computed field had no test.
++
++New texts: `builder:data.formula.stored.ownRecord` and `.pattern.unique` (`ar-XB.json` by its generator). Four lines in `docs/DECISIONS.md`. 10 new tests in `formula-section.test.tsx`.
++
++## Asked by the coordinator
++
++- **70 px sideways at 390 px:** older than the step. With the three source files of the commit before it, the same 70 px in `en` (157 px in `ar-XB`) before and after the form is opened. The cause is the row of section buttons in `Builder.tsx` (button "Versions", 380 to 460), which is protected. The step adds nothing, before or with the form open.
++- **`SchemaEditor.tsx`:** needed (A3.4 asks for `typeId`, the form's own row and the scrolling table) and as small as it can be; most of its diff is indentation. The old form was 193 px wide at 390 px, now 358.
++- **Editor loaded only when opened:** yes. No editor is drawn while the sections are closed; it is a chunk of its own, and shell and parser are as the bundle report says below.
++
++## Open, not changed
++
++- `DialogContent` and `Switch` of `@erp/ui` are wrong from right to left for every other user of them (settings, members, admin). It needs a fix in `packages/ui/src`; the classes here do no harm after it.
++- The section row of `Builder.tsx` scrolls the page sideways at 390 px. QU05.38 asks for none, so the scans of S11 will meet it.
++- What the server refuses on save or finds in the draft is shown by `Builder.tsx` and `store.ts` as message, path and code, not in words; S09 (QU05.34) puts the formula problems into words. The form and its text stay open after a refused save (read in the code, not tested).
++- If the editor's chunk cannot be loaded (network), the error is not caught in `LazyFormulaEditor.tsx` (S06), and the open form would be lost (read, not tried).
++
++## What was run
++
++All through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh R08`, on the final product code. After the last typecheck and lint nothing changed; `check`, the browser specs and the bundle report ran before the last two edits, which were to the test file only (`check`: before the last one).
++
++- `pnpm test packages/builder/test/schema-editor packages/builder/test/formulas packages/i18n`: exit 0, 9 files, 118 tests.
++- `node tools/verify.mjs --only typecheck`: exit 0, 43 of 43. `--only lint`: exit 0. `--only check`: exit 0.
++- `pnpm test:e2e e2e/builder-schema.spec.ts e2e/builder-flow.spec.ts`: exit 0, 3 passed.
++- `pnpm bundle:report`: exit 0, shell 322.87 kB, "The formula parser is not in the shell."
++- `tui05-checks.mjs titles … 23-29 38`: exit 0, 8 requirements. `asserts TUI05S08`: exit 0; no `fc.assert` in the builder tests.
++- A throw-away browser spec on globex against the real server: `en` and `ar-XB` at 390 and 1280 px, exit 0, 4 passed; its first run failed in `ar-XB` at 390 px on problem 1. A computed value and a condition were saved in the draft with no issues. The same spec on the code before the step: exit 0, 3 passed.
++- 25 guards taken out one at a time: 22 red at once. "No formula tools" and "computed removes `unique`" stayed green and are red after the test changes. One stays green because it is doubled: turning "Store the result" on resets the check, and the editor does that by itself too.
++- Not run: the full verify, `pnpm test:a11y`.
++
++## What was read
++
++- The brief, the builder's report, `autobuild/RULES.md`, `ahead-rules.md`, `autobuild/SPEC.md` A2, A3.3, A3.4, A4 to A7.
++- `docs/contracts/configuration.md` 2.3; `docs/contracts/records.md` 2.4, 3.1, 3.2.
++- `packages/builder/src`: `schema-editor/{FormulaSection,FieldForm,SchemaEditor}.tsx`, `schema-editor/model.ts`, `formulas/*`, `store.ts`, `Builder.tsx`.
++- `packages/ui/src`: `formula-editor/FormulaEditor.tsx`, `components/ui/{dialog,switch,collapsible}.tsx`.
++- `packages/records/src`: `model/{schema,pattern}.ts`, `formula/plans.ts`, `store/labels.ts`; `packages/config/src/{contract.ts,format/schema.ts}`; `packages/server/src/procedures/formulas.ts`.
++- Tests: `formula-section.test.tsx`, `helpers.tsx`, `field-settings.test.ts`, `e2e/builder-schema.spec.ts`.
++- Callers: `FieldForm`, `draftOf`, `updateFieldOps` and `addFieldOps` are used in `src` by `SchemaEditor.tsx` only.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 43a347222..df098cee0 100644
+index 668e73bb3..fa77375ac 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -9699,3 +9699,8 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S07: a field of a type the list does not know is shown but not sorted or totalled by, and the filter offers only "is empty" and "is not empty" for it.
- - TUI05S07 review: when a `job` field stops being calculated the list reads its rows again once (`useReadWhenReady`): the cell then shows the row's own value, and the rows in memory still hold the one from before the calculation (up to 30 seconds without the change feed).
- - TUI05S07 review: `FieldValue` (one branch outside "Owns") shows a value of a field type it does not know as text, as `printValue` does; before, the cell was blank. `multiReference` and `attachment` stay blank as they were.
+@@ -10060,3 +10060,13 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S05: `UserPicker` passes `describedBy` to its input, one line outside "Owns", so that a `user` field names its rule message like the other controls.
+ - TUI05S05: `describedBy` alone made the first load 0.04 kB larger. The choice, multi-choice and reference controls of `FieldInput` now report a chosen value through one function instead of three copies, so the shell stays at 321.5 kB.
+ - TUI05S05: found in review: after a refused save the focus goes to the first field with a message that stops the save, else to the messages at the top; a value that cannot be calculated does not take it (SPEC A3.1 says "the first field with a message"). An empty answer of `records.computed` counts as a known empty value in a show-when condition; one with an error leaves the field drawn.
 +- TUI05S08: the edit form's own table row and `typeId` are wired in `SchemaEditor.tsx` (the spec asks for both; the file is not in the brief's "Owns"), and the field table scrolls in a box of its own.
 +- TUI05S08: a section is an `@erp/ui` `Collapsible`, which drops its content when closed; a formula changed and closed within the check's pause keeps Save disabled until the section is opened again.
 +- TUI05S08: a type that cannot have a setting loses it when the type of a new field changes; a field type the editor does not know keeps its `options` and `targetTypeId` and offers only "Show when".
 +- TUI05S08: "Index this field" is hidden, like the sections, without the formula tools; the required box of a computed field is shown unchecked and disabled.
 +- TUI05S08: the component test of QU05.38 finds controls by role and name with a small helper of its own (`@testing-library` is not installed, and no dependency was added for one test).
++- TUI05S08 (review): a new field's draft keeps a formula its present type cannot have until the field is saved, and a switch turned off and on again gives back what it took away: no typed formula is lost on the way.
++- TUI05S08 (review): a closed section whose formula or pattern is not accepted says so (`builder:invalidSettings`), because it keeps Save disabled.
++- TUI05S08 (review): two texts added to `builder:data.formula`: `stored.ownRecord` (the third reason of the contract for refusing `stored`, which `stored.refused` does not name) and `pattern.unique` (`unique` and `autoNumber` exclude each other, records.md 3.2).
++- TUI05S08 (review): a computed field whose mode is `read` does not become the label of a new record type; the next line-sized field does.
++- TUI05S08 (review on newest main): a `legalEntity` field has the sections Default value and Show when; its default is checked with `fieldType: 'user'`, the type the language gives it, because `formulas.check` accepts any result under its own name. A number pattern can count per `legalEntity` field, and `{ENTITY}`, `{FY}` and `{FYY}` need a required one (records.md 3.1); one text says so (`builder:data.formula.pattern.entity`). "Index this field" stays with references (QU05.29); an `indexed` that is set on another type is kept.
 diff --git a/packages/builder/src/schema-editor/FieldForm.tsx b/packages/builder/src/schema-editor/FieldForm.tsx
-index 818f73f90..0c34910d3 100644
+index 818f73f90..98750b999 100644
 --- a/packages/builder/src/schema-editor/FieldForm.tsx
 +++ b/packages/builder/src/schema-editor/FieldForm.tsx
-@@ -4,11 +4,23 @@
+@@ -4,18 +4,32 @@
  import { useTranslation } from '@erp/i18n';
  import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
  import { Button, Input, Label } from '@erp/ui';
 -import { useId, useMemo, useState } from 'react';
+-import { useKeyPrefix } from '../context.tsx';
 +import { useCallback, useId, useMemo, useState } from 'react';
- import { useKeyPrefix } from '../context.tsx';
++import { useBuilder, useKeyPrefix } from '../context.tsx';
  import { LocalizedTextEditor } from '../forms/index.ts';
  import { ErrorList, selectClass } from '../forms/parts.tsx';
 +import { useFormulaTools } from '../formulas/tools.tsx';
@@ -131,7 +201,16 @@ index 818f73f90..0c34910d3 100644
    emptyDraft,
    type FieldDraft,
    fieldIssues,
-@@ -29,6 +41,8 @@ const OFFERED_TYPES: readonly FieldTypeKey[] = FIELD_TYPE_KEYS.filter(
++  forType,
+   fullKey,
+   OPTION_TYPES,
+   slug,
+   textValid,
++  typesOf,
+ } from './model.ts';
+ 
+ /**
+@@ -29,23 +43,49 @@ const OFFERED_TYPES: readonly FieldTypeKey[] = FIELD_TYPE_KEYS.filter(
  
  export interface FieldFormProps {
    mode: 'add' | 'edit';
@@ -140,7 +219,11 @@ index 818f73f90..0c34910d3 100644
    initial?: FieldDraft;
    /** The keys the type's fields already have. */
    taken: ReadonlySet<string>;
-@@ -38,14 +52,33 @@ export interface FieldFormProps {
+   /** The record types a reference may point to. */
+   targets: readonly { id: string; name: string }[];
++  /** A change of the draft is being saved: nothing can be sent now. */
++  busy?: boolean;
+   onSubmit(draft: FieldDraft): void;
    onCancel(): void;
  }
  
@@ -151,13 +234,17 @@ index 818f73f90..0c34910d3 100644
 +  initial,
 +  taken,
 +  targets,
++  busy = false,
 +  onSubmit,
 +  onCancel,
 +}: FieldFormProps) {
    const { t } = useTranslation('builder');
    const prefix = useKeyPrefix();
++  const { store } = useBuilder();
    const base = useId();
-   const [draft, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
+-  const [draft, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
++  const [typed, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
++  const draft = useMemo(() => (mode === 'add' ? forType(typed) : typed), [mode, typed]);
    // The key follows the label until the person types in the key itself.
    const [keyTouched, setKeyTouched] = useState(false);
 -  const set = (patch: Partial<FieldDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -176,46 +263,45 @@ index 818f73f90..0c34910d3 100644
    const issues = useMemo(
      () => fieldIssues(draft, mode, taken, prefix),
      [draft, mode, taken, prefix],
-@@ -53,6 +86,9 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
+@@ -53,6 +93,13 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
    const known = new Set(issues);
    const hasOptions = OPTION_TYPES.includes(draft.type);
    const existing = new Set((initial?.options ?? []).map((o) => o.id));
 +  const computed = draft.computed !== undefined;
-+  const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial));
-+  const section = { draft, set, typeId, tools, onOk };
++  const fields = useMemo(
++    () => typesOf(store.objects, new Set()).find((x) => x.id === typeId)?.fields ?? [],
++    [store.objects, typeId],
++  );
++  const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial, fields));
++  const section = { draft, set, typeId, tools, checked, onOk };
    const errorsOf = (...names: (typeof issues)[number][]) =>
      names.filter((n) => known.has(n)).map((n) => t(`data.issue.${n}`));
  
-@@ -60,7 +96,7 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
+@@ -60,7 +107,7 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
      <section
        data-slot="field-form"
        data-mode={mode}
 -      className="flex flex-col gap-3 rounded-md border p-3"
-+      className="flex min-w-0 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-md border p-3"
++      className="sticky start-0 flex min-w-0 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-md border p-3"
      >
        <LocalizedTextEditor
          label={t('data.field.label')}
-@@ -103,7 +139,18 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
+@@ -103,7 +150,13 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
                value={draft.type}
                onChange={(e) => {
                  const type = e.target.value as FieldTypeKey;
 -                set({ type, options: OPTION_TYPES.includes(type) ? draft.options : [] });
 +                // What was checked against the old type counts no longer.
 +                setChecked(({ showWhen }) => (showWhen === undefined ? {} : { showWhen }));
-+                // A setting the new type cannot have goes with the old type.
 +                set({
 +                  type,
 +                  options: OPTION_TYPES.includes(type) ? draft.options : [],
 +                  computedMode: undefined,
-+                  ...(COMPUTED_TYPES.includes(type) ? {} : { computed: undefined }),
-+                  ...(DEFAULT_TYPES.includes(type) ? {} : { defaultValue: undefined }),
-+                  ...(type === 'text' ? {} : { autoNumber: undefined }),
-+                  ...(type === 'reference' ? {} : { indexed: undefined }),
 +                });
                }}
              >
                {OFFERED_TYPES.map((k) => (
-@@ -213,17 +260,49 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
+@@ -213,17 +266,49 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
        <label className="flex items-center gap-2 text-sm">
          <input
            type="checkbox"
@@ -228,7 +314,7 @@ index 818f73f90..0c34910d3 100644
          {t('data.field.required')}
        </label>
 +      {computed ? (
-+        tools ? (
++        tools && COMPUTED_TYPES.includes(draft.type) ? (
 +          <p id={`${base}-computed`} className="m-0 text-xs text-muted-foreground">
 +            {t('data.formula.computed.excludes')}
 +          </p>
@@ -263,16 +349,16 @@ index 818f73f90..0c34910d3 100644
            type="button"
            size="sm"
 -          disabled={issues.length > 0}
-+          disabled={issues.length > 0 || !ready}
++          disabled={issues.length > 0 || !ready || busy}
            onClick={() => onSubmit(draft)}
          >
            {mode === 'add' ? t('data.field.addSubmit') : t('data.field.save')}
 diff --git a/packages/builder/src/schema-editor/FormulaSection.tsx b/packages/builder/src/schema-editor/FormulaSection.tsx
 new file mode 100644
-index 000000000..690269d0c
+index 000000000..297dcf451
 --- /dev/null
 +++ b/packages/builder/src/schema-editor/FormulaSection.tsx
-@@ -0,0 +1,466 @@
+@@ -0,0 +1,558 @@
 +// The formula settings of a field: computed value, default, show when and number pattern. They are
 +// drawn only for who has the formula tools; the form keeps them from being saved while a formula
 +// is unchecked or refused.
@@ -304,39 +390,62 @@ index 000000000..690269d0c
 +} from '../formulas/LazyFormulaEditor.tsx';
 +import { formulaNames } from '../formulas/names.ts';
 +import type { FormulaCheckInput, FormulaTools } from '../formulas/tools.tsx';
-+import { type FieldDraft, typesOf } from './model.ts';
++import { COMPUTED_TYPES, DEFAULT_TYPES, type FieldDraft, type TypeView, typesOf } from './model.ts';
 +
 +/** The members of a draft that hold one formula. */
 +export type FormulaKind = 'computed' | 'defaultValue' | 'showWhen';
++type Checked = Partial<Record<FormulaKind, boolean>>;
 +
 +export interface SectionProps {
 +  draft: FieldDraft;
 +  set(patch: Partial<FieldDraft>): void;
 +  typeId: string;
 +  tools: FormulaTools | null;
++  /** Which formulas have a correct check for their present text. */
++  checked: Checked;
 +  /** Says whether the present text of a formula was checked and found correct. */
 +  onOk(kind: FormulaKind, ok: boolean): void;
 +}
 +
-+/** Whether every formula the field would be saved with is checked and correct. */
-+export function formulasReady(
-+  draft: FieldDraft,
-+  checked: Partial<Record<FormulaKind, boolean>>,
-+): boolean {
-+  if (draft.computed && !checked.computed) return false;
-+  if (draft.defaultValue && !draft.computed && !checked.defaultValue) return false;
-+  return !draft.showWhen || checked.showWhen === true;
++/**
++ * Whether every formula of the form is checked and correct. A formula the form has no section for
++ * (a default of a reference) is sent back as it was, so nothing waits for it.
++ */
++export function formulasReady(draft: FieldDraft, checked: Checked): boolean {
++  const { type, computed, defaultValue, showWhen } = draft;
++  if (computed && COMPUTED_TYPES.includes(type) && !checked.computed) return false;
++  if (defaultValue && !computed && DEFAULT_TYPES.includes(type) && !checked.defaultValue) {
++    return false;
++  }
++  return !showWhen || checked.showWhen === true;
++}
++
++/** The tokens that print the code or the fiscal year of a company. */
++const ENTITY_TOKEN = /\{(ENTITY|FYY?)\}/;
++
++/** Whether a pattern prints something of a company and is not counted per a required company field. */
++function lacksEntity(draft: FieldDraft, fields: TypeView['fields']): boolean {
++  const { pattern, perFieldId } = draft.autoNumber ?? {};
++  if (!ENTITY_TOKEN.test(pattern ?? '')) return false;
++  const per = fields.find((f) => f.id === perFieldId)?.body;
++  return per?.type !== 'legalEntity' || per.required !== true;
 +}
 +
 +/**
-+ * Whether the numbering can be saved: a pattern must be one, and a numbering added here needs one
-+ * (a field numbered by prefix and digits keeps them).
++ * Whether the numbering can be saved: a pattern must be one, and a numbering added here, or
++ * one that had a pattern, needs one (a field numbered by prefix and digits keeps them).
 + */
-+export function patternReady(draft: FieldDraft, initial: FieldDraft | undefined): boolean {
++export function patternReady(
++  draft: FieldDraft,
++  initial: FieldDraft | undefined,
++  fields: TypeView['fields'],
++): boolean {
 +  const { autoNumber, computed } = draft;
 +  if (!autoNumber || computed) return true;
-+  if (autoNumber.pattern !== undefined) return parsePattern(autoNumber.pattern) !== null;
-+  return initial?.autoNumber !== undefined;
++  if (autoNumber.pattern !== undefined) {
++    return parsePattern(autoNumber.pattern) !== null && !lacksEntity(draft, fields);
++  }
++  return initial?.autoNumber !== undefined && initial.autoNumber.pattern === undefined;
 +}
 +
 +/** A computed field as it is shown to who cannot change its formula. */
@@ -356,18 +465,21 @@ index 000000000..690269d0c
 +  );
 +}
 +
-+/** One section, closed unless its setting is there. */
++/** One section, closed unless its setting is there. A closed one says when it holds back the save. */
 +function Section({
 +  name,
 +  title,
 +  isSet,
++  ready,
 +  children,
 +}: {
 +  name: string;
 +  title: string;
 +  isSet: boolean;
++  ready: boolean;
 +  children: ReactNode;
 +}) {
++  const { t } = useTranslation('builder');
 +  const id = useId();
 +  const [open, setOpen] = useState(isSet);
 +  return (
@@ -393,9 +505,18 @@ index 000000000..690269d0c
 +          {children}
 +        </CollapsibleContent>
 +      </Collapsible>
++      {open || ready ? null : (
++        <p role="status" className="m-0 px-3 pb-3 text-sm text-destructive">
++          {t('invalidSettings')}
++        </p>
++      )}
 +    </section>
 +  );
 +}
++
++/** The thumb of `Switch` moves to the right only; from right to left it must move the other way. */
++const switchClass =
++  'rtl:[&>[data-slot=switch-thumb][data-state=checked]]:-translate-x-[calc(100%-2px)]';
 +
 +function OnSwitch({
 +  label,
@@ -415,6 +536,7 @@ index 000000000..690269d0c
 +    <div className="flex items-center gap-2">
 +      <Switch
 +        id={id}
++        className={switchClass}
 +        checked={checked}
 +        disabled={disabled}
 +        aria-describedby={describedBy}
@@ -466,13 +588,15 @@ index 000000000..690269d0c
 +  );
 +}
 +
-+export function ComputedSection({ draft, set, typeId, tools, onOk }: SectionProps) {
++export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: SectionProps) {
 +  const { t } = useTranslation('builder');
 +  const [result, setResult] = useState<FormulaCheckResult | null>(null);
 +  const [asking, setAsking] = useState(false);
 +  const storedRef = useRef<HTMLButtonElement>(null);
 +  const storedId = useId();
 +  const { computed, computedMode: mode } = draft;
++  /** What the switch took away: turned on again, it is there again. */
++  const last = useRef(computed);
 +  if (!tools) return null;
 +  const stored = computed?.stored === true;
 +  const refused = stored && result?.issues.some((i) => i.code === 'invalid_setting');
@@ -489,6 +613,7 @@ index 000000000..690269d0c
 +      name="computed"
 +      title={t('data.formula.computed.title')}
 +      isSet={computed !== undefined}
++      ready={computed === undefined || checked.computed === true}
 +    >
 +      <OnSwitch
 +        label={t('data.formula.computed.on')}
@@ -496,7 +621,11 @@ index 000000000..690269d0c
 +        onChange={(on) => {
 +          onOk('computed', false);
 +          setResult(null);
-+          set({ computed: on ? { formula: '' } : undefined, computedMode: undefined });
++          if (!on) last.current = computed;
++          set({
++            computed: on ? (last.current ?? { formula: '' }) : undefined,
++            computedMode: undefined,
++          });
 +        }}
 +      />
 +      {computed ? (
@@ -515,7 +644,7 @@ index 000000000..690269d0c
 +              if (next?.mode) set({ computedMode: next.mode });
 +            }}
 +          />
-+          {mode ? (
++          {mode && result?.ok !== false ? (
 +            <p data-slot="formula-mode" className="m-0 text-sm">
 +              {t(`data.formula.mode.${mode}`)}
 +            </p>
@@ -526,6 +655,7 @@ index 000000000..690269d0c
 +                <Switch
 +                  ref={storedRef}
 +                  id={storedId}
++                  className={switchClass}
 +                  checked={stored}
 +                  aria-describedby={`${storedId}-hint`}
 +                  onCheckedChange={(on) => (on ? setAsking(true) : store(false))}
@@ -537,7 +667,7 @@ index 000000000..690269d0c
 +          ) : null}
 +          {refused ? (
 +            <p role="alert" className="m-0 text-sm text-destructive">
-+              {t('data.formula.stored.refused')}
++              {t('data.formula.stored.refused')} {t('data.formula.stored.ownRecord')}
 +            </p>
 +          ) : null}
 +        </>
@@ -546,6 +676,8 @@ index 000000000..690269d0c
 +        <DialogContent
 +          showCloseButton={false}
 +          data-slot="formula-store"
++          // `DialogContent` is centred for left to right only.
++          className="rtl:translate-x-[50%]"
 +          onCloseAutoFocus={(e) => {
 +            // No trigger element: the focus goes back to the switch that asked.
 +            e.preventDefault();
@@ -583,14 +715,17 @@ index 000000000..690269d0c
 +  set,
 +  typeId,
 +  tools,
++  checked,
 +  onOk,
 +}: SectionProps & { kind: 'defaultValue' | 'showWhen' }) {
 +  const { t } = useTranslation('builder');
 +  const excluded = useId();
++  const value = draft[kind];
++  /** What the switch took away: turned on again, it is there again. */
++  const last = useRef(value);
 +  if (!tools) return null;
 +  const isDefault = kind === 'defaultValue';
 +  const text = isDefault ? 'default' : 'showWhen';
-+  const value = draft[kind];
 +  // A computed field has no default; the one it had stays in the draft until it is saved.
 +  const off = isDefault && draft.computed !== undefined;
 +  return (
@@ -598,6 +733,7 @@ index 000000000..690269d0c
 +      name={text}
 +      title={t(`data.formula.${text}.title`)}
 +      isSet={value !== undefined && !off}
++      ready={value === undefined || off || checked[kind] === true}
 +    >
 +      <OnSwitch
 +        label={t(`data.formula.${text}.on`)}
@@ -606,7 +742,8 @@ index 000000000..690269d0c
 +        describedBy={off ? excluded : undefined}
 +        onChange={(on) => {
 +          onOk(kind, false);
-+          set({ [kind]: on ? { formula: '' } : undefined });
++          if (!on) last.current = value;
++          set({ [kind]: on ? (last.current ?? { formula: '' }) : undefined });
 +        }}
 +      />
 +      {off ? hint(t('data.formula.computed.excludes'), excluded) : null}
@@ -620,7 +757,11 @@ index 000000000..690269d0c
 +            typeId={typeId}
 +            tools={tools}
 +            purpose={isDefault ? 'default' : 'showWhen'}
-+            {...(isDefault ? { ask: { fieldType: draft.type } } : {})}
++            // A company is an id to the language, as a person is; under its own name the server
++            // would take a result of any type, and the draft would refuse it.
++            {...(isDefault
++              ? { ask: { fieldType: draft.type === 'legalEntity' ? 'user' : draft.type } }
++              : {})}
 +            label={t(`data.formula.${text}.label`)}
 +            value={value.formula}
 +            onChange={(formula) => set({ [kind]: { formula } })}
@@ -641,12 +782,22 @@ index 000000000..690269d0c
 +  const { t, i18n } = useTranslation('builder');
 +  const { store } = useBuilder();
 +  const id = useId();
-+  const off = draft.computed !== undefined;
-+  const numbering = off ? undefined : draft.autoNumber;
++  const last = useRef(draft.autoNumber);
++  const numbering = draft.computed ? undefined : draft.autoNumber;
++  // Settings that exclude a numbering; one that is there all the same can be turned off.
++  const reason = draft.computed
++    ? t('data.formula.computed.excludes')
++    : draft.unique && !numbering
++      ? t('data.formula.pattern.unique')
++      : null;
++  const off = reason !== null;
 +  const fields = typesOf(store.objects, new Set()).find((x) => x.id === typeId)?.fields ?? [];
 +  const pattern = numbering?.pattern ?? '';
 +  const parsed = parsePattern(pattern);
 +  const invalid = pattern !== '' && !parsed;
++  const entityMissing = numbering !== undefined && lacksEntity(draft, fields);
++  const entityHint =
++    ENTITY_TOKEN.test(pattern) || fields.some((f) => f.body.type === 'legalEntity');
 +  // The server's days are UTC days.
 +  const today = new Date().toISOString().slice(0, 10);
 +
@@ -655,8 +806,6 @@ index 000000000..690269d0c
 +    if (next.pattern === '') delete next.pattern;
 +    if (next.dateFieldId === '') delete next.dateFieldId;
 +    if (next.perFieldId === '') delete next.perFieldId;
-+    // A date field counts only for a pattern with a date in it.
-+    if (parsePattern(next.pattern)?.period === 'none') delete next.dateFieldId;
 +    set({ autoNumber: next });
 +  };
 +  const select = (
@@ -664,37 +813,51 @@ index 000000000..690269d0c
 +    label: string,
 +    none: string,
 +    types: readonly string[],
-+  ) => (
-+    <div className="flex min-w-0 flex-col gap-1.5">
-+      <Label htmlFor={`${id}-${member}`}>{label}</Label>
-+      <select
-+        id={`${id}-${member}`}
-+        className={selectClass}
-+        value={numbering?.[member] ?? ''}
-+        onChange={(e) => change({ [member]: e.target.value })}
-+      >
-+        <option value="">{none}</option>
-+        {fields
-+          .filter((f) => types.includes(f.body.type))
-+          .map((f) => (
++  ) => {
++    const value = numbering?.[member] ?? '';
++    const offered = fields.filter((f) => types.includes(f.body.type));
++    return (
++      <div className="flex min-w-0 flex-col gap-1.5">
++        <Label htmlFor={`${id}-${member}`}>{label}</Label>
++        <select
++          id={`${id}-${member}`}
++          className={selectClass}
++          value={value}
++          onChange={(e) => change({ [member]: e.target.value })}
++        >
++          <option value="">{none}</option>
++          {offered.map((f) => (
 +            <option key={f.id} value={f.id}>
 +              {f.body.name[i18n.language] || f.body.name.en || f.key}
 +            </option>
 +          ))}
-+      </select>
-+    </div>
-+  );
++          {/* A field that was removed is still named by the numbering until another is chosen. */}
++          {value !== '' && !offered.some((f) => f.id === value) ? (
++            <option value={value}>{t('forms.unknownOption', { id: value })}</option>
++          ) : null}
++        </select>
++      </div>
++    );
++  };
 +
 +  return (
-+    <Section name="pattern" title={t('data.formula.pattern.title')} isSet={numbering !== undefined}>
++    <Section
++      name="pattern"
++      title={t('data.formula.pattern.title')}
++      isSet={numbering !== undefined}
++      ready={patternReady(draft, initial, fields)}
++    >
 +      <OnSwitch
 +        label={t('data.formula.pattern.on')}
 +        checked={numbering !== undefined}
 +        disabled={off}
 +        describedBy={off ? `${id}-off` : undefined}
-+        onChange={(on) => set({ autoNumber: on ? (initial?.autoNumber ?? {}) : undefined })}
++        onChange={(on) => {
++          if (!on) last.current = draft.autoNumber;
++          set({ autoNumber: on ? (last.current ?? {}) : undefined });
++        }}
 +      />
-+      {off ? hint(t('data.formula.computed.excludes'), `${id}-off`) : null}
++      {reason ? hint(reason, `${id}-off`) : null}
 +      {numbering ? (
 +        <>
 +          <div className="flex flex-col gap-1.5">
@@ -704,11 +867,21 @@ index 000000000..690269d0c
 +              dir="ltr"
 +              className="text-start font-mono"
 +              value={pattern}
-+              aria-invalid={invalid || undefined}
-+              aria-describedby={`${id}-hint${invalid ? ` ${id}-invalid` : ''}`}
++              aria-invalid={invalid || entityMissing || undefined}
++              aria-describedby={`${id}-hint${entityHint ? ` ${id}-entity` : ''}${invalid ? ` ${id}-invalid` : ''}`}
 +              onChange={(e) => change({ pattern: e.target.value })}
 +            />
 +            {hint(t('data.formula.pattern.hint'), `${id}-hint`)}
++            {entityHint ? (
++              <p
++                id={`${id}-entity`}
++                data-slot="pattern-entity"
++                role={entityMissing ? 'alert' : undefined}
++                className={`m-0 ${entityMissing ? 'text-sm text-destructive' : 'text-xs text-muted-foreground'}`}
++              >
++                {t('data.formula.pattern.entity')}
++              </p>
++            ) : null}
 +            {invalid ? (
 +              <p id={`${id}-invalid`} role="alert" className="m-0 text-sm text-destructive">
 +                {t('data.formula.pattern.invalid')}
@@ -716,7 +889,12 @@ index 000000000..690269d0c
 +            ) : null}
 +            {parsed ? (
 +              <p data-slot="pattern-example" className="m-0 text-sm break-all">
-+                {t('data.formula.pattern.example', { number: formatPattern(parsed, today, 1) })}
++                {t('data.formula.pattern.example', {
++                  number: formatPattern(parsed, today, 1, {
++                    code: 'ABC',
++                    fiscalLabel: Number(today.slice(0, 4)),
++                  }),
++                })}
 +              </p>
 +            ) : null}
 +          </div>
@@ -732,7 +910,7 @@ index 000000000..690269d0c
 +            'perFieldId',
 +            t('data.formula.pattern.perField'),
 +            t('data.formula.pattern.oneCounter'),
-+            ['choice', 'reference'],
++            ['choice', 'reference', 'legalEntity'],
 +          )}
 +        </>
 +      ) : null}
@@ -929,7 +1107,7 @@ index e414b2a7a..4b3957a23 100644
                  targets={types.map((x) => ({ id: x.id, name: nameOf(x) }))}
                  onCancel={() => setAdding(false)}
 diff --git a/packages/builder/src/schema-editor/model.ts b/packages/builder/src/schema-editor/model.ts
-index d67395ef4..cc12cda96 100644
+index d67395ef4..894bb675b 100644
 --- a/packages/builder/src/schema-editor/model.ts
 +++ b/packages/builder/src/schema-editor/model.ts
 @@ -13,7 +13,7 @@ import {
@@ -937,11 +1115,11 @@ index d67395ef4..cc12cda96 100644
    TENANT_KEY_PREFIX,
  } from '@erp/config';
 -import type { FieldTypeKey } from '@erp/records/model';
-+import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
++import { FIELD_TYPE_KEYS, type FieldTypeKey, parsePattern } from '@erp/records/model';
  
  export const OPTION_ID = /^[A-Za-z0-9_-]{1,64}$/;
  export const TEXT_MAX = 200;
-@@ -30,6 +30,13 @@ export interface FieldDraft {
+@@ -30,6 +30,15 @@ export interface FieldDraft {
    required: boolean;
    options: FieldOption[];
    targetTypeId: string;
@@ -952,10 +1130,12 @@ index d67395ef4..cc12cda96 100644
 +  showWhen?: FieldBody['showWhen'] | undefined;
 +  autoNumber?: FieldBody['autoNumber'] | undefined;
 +  indexed?: boolean | undefined;
++  /** Shown nowhere and never changed here: a field with unique values cannot be numbered. */
++  unique?: boolean | undefined;
  }
  
  export type Issue =
-@@ -102,11 +109,33 @@ export function emptyDraft(type: FieldTypeKey = 'text'): FieldDraft {
+@@ -102,10 +111,49 @@ export function emptyDraft(type: FieldTypeKey = 'text'): FieldDraft {
    return { shortKey: '', type, name: { en: '' }, required: false, options: [], targetTypeId: '' };
  }
  
@@ -977,23 +1157,38 @@ index d67395ef4..cc12cda96 100644
 +  'url',
 +  'choice',
 +  'user',
++  'legalEntity',
 +];
++
++/**
++ * A new field's draft with only the settings its type can have. The form keeps the others while the
++ * type is being chosen, so that passing over another type loses no formula.
++ */
++export function forType(draft: FieldDraft): FieldDraft {
++  const { type } = draft;
++  return {
++    ...draft,
++    ...(COMPUTED_TYPES.includes(type) ? {} : { computed: undefined, computedMode: undefined }),
++    ...(DEFAULT_TYPES.includes(type) ? {} : { defaultValue: undefined }),
++    ...(type === 'text' ? {} : { autoNumber: undefined }),
++    ...(type === 'reference' ? {} : { indexed: undefined }),
++  };
++}
 +
  /**
 - * The body of a field from the draft; options and target only where the type has them. Every
 - * other member of `previous` (`unique`, `onDelete`, `autoNumber`, …) is kept as it was, and so is
 - * a `required: false` or an absent target the draft leaves as they were: a field opened and saved
-- * without a change is sent back exactly as it was read.
 + * The body of a field from the draft; options and target only where the type has them (a type this
 + * build does not know keeps what it had). The formula members and `autoNumber` are the draft's:
-+ * one the draft lacks is removed. A computed field loses what it cannot have, and a number pattern
-+ * replaces `prefix` and `digits`. Every other member of `previous` (`unique`, `onDelete`, …) is
-+ * kept as it was, and so is a `required: false` or an absent target the draft leaves as they were:
-+ * a field opened and saved without a change is sent back exactly as it was read.
++ * one the draft lacks is removed. A computed field loses what it cannot have, and a changed number
++ * pattern replaces `prefix` and `digits` and keeps its date field only with a date in it. Every
++ * other member of `previous` (`unique`, `onDelete`, …) is kept as it was, and so is a
++ * `required: false` or an absent target the draft leaves as they were: a field opened and saved
+  * without a change is sent back exactly as it was read.
   */
  export function fieldBody(
-   typeId: string,
-@@ -123,14 +152,37 @@ export function fieldBody(
+@@ -123,14 +171,38 @@ export function fieldBody(
    };
    if (draft.required) body.required = true;
    else if (previous?.required !== false) delete body.required;
@@ -1025,8 +1220,9 @@ index d67395ef4..cc12cda96 100644
 +  else delete body.autoNumber;
 +  if (draft.indexed) body.indexed = true;
 +  else if (previous?.indexed !== false) delete body.indexed;
-+  if (body.autoNumber?.pattern !== undefined) {
++  if (body.autoNumber?.pattern !== undefined && body.autoNumber !== previous?.autoNumber) {
 +    const { prefix: _prefix, digits: _digits, ...pattern } = body.autoNumber;
++    if (parsePattern(pattern.pattern)?.period === 'none') delete pattern.dateFieldId;
 +    body.autoNumber = pattern;
 +  }
 +  if (body.computed) {
@@ -1039,7 +1235,7 @@ index d67395ef4..cc12cda96 100644
    return body;
  }
  
-@@ -143,6 +195,11 @@ export function draftOf(shortKey: string, body: FieldBody): FieldDraft {
+@@ -143,6 +215,12 @@ export function draftOf(shortKey: string, body: FieldBody): FieldDraft {
      required: body.required === true,
      options: body.options ?? [],
      targetTypeId: body.targetTypeId ?? '',
@@ -1048,15 +1244,29 @@ index d67395ef4..cc12cda96 100644
 +    ...(body.showWhen ? { showWhen: body.showWhen } : {}),
 +    ...(body.autoNumber ? { autoNumber: body.autoNumber } : {}),
 +    ...(body.indexed ? { indexed: true } : {}),
++    ...(body.unique ? { unique: true } : {}),
    };
  }
  
+@@ -228,8 +306,10 @@ export function addFieldOps(
+       },
+     },
+   ];
+-  // The first line-sized field of a type of the tenant's own labels its records.
+-  if (type.own && !type.body.labelFieldId && LABEL_TYPES.includes(draft.type)) {
++  // The first line-sized field of a type of the tenant's own labels its records. One that is only
++  // calculated when it is shown cannot: a label is read from what is stored.
++  const stored = !draft.computed || draft.computedMode !== 'read';
++  if (type.own && !type.body.labelFieldId && LABEL_TYPES.includes(draft.type) && stored) {
+     ops.push({ op: 'update', id: type.id, body: { ...type.body, labelFieldId: fieldId } });
+   }
+   return ops;
 diff --git a/packages/builder/test/schema-editor/formula-section.test.tsx b/packages/builder/test/schema-editor/formula-section.test.tsx
 new file mode 100644
-index 000000000..e068b1d99
+index 000000000..43023e6f5
 --- /dev/null
 +++ b/packages/builder/test/schema-editor/formula-section.test.tsx
-@@ -0,0 +1,810 @@
+@@ -0,0 +1,1072 @@
 +// The formula settings of the field form (QU05.23 to QU05.29 and .38): computed value, default,
 +// show when, number pattern and index. The API is the app's own oRPC client with only its link
 +// faked, and the draft is the memory source that applies the operations as the server does.
@@ -1071,7 +1281,13 @@ index 000000000..e068b1d99
 +import { afterEach, describe, expect, it } from 'vitest';
 +import { allGrants, Builder, type BuilderApi, noGrants } from '../../src/index.tsx';
 +import { FieldForm } from '../../src/schema-editor/FieldForm.tsx';
-+import { draftOf, type FieldDraft, fieldBody } from '../../src/schema-editor/model.ts';
++import {
++  addFieldOps,
++  draftOf,
++  emptyDraft,
++  type FieldDraft,
++  fieldBody,
++} from '../../src/schema-editor/model.ts';
 +import { SchemaEditor } from '../../src/schema-editor/SchemaEditor.tsx';
 +import { i18n as english, setValue } from '../forms/helpers.tsx';
 +import { COMPANY, id, live, memorySource, type Source, settle } from './helpers.tsx';
@@ -1098,6 +1314,7 @@ index 000000000..e068b1d99
 +const TOTAL = id(55);
 +const LABELLED = id(56);
 +const NUMBERED = id(57);
++const DATELESS = id(59);
 +
 +const field = (fieldId: string, key: string, body: Partial<FieldBody>): DraftOp => ({
 +  op: 'add',
@@ -1132,6 +1349,8 @@ index 000000000..e068b1d99
 +    autoNumber: { pattern: 'A-{seq}', perFieldId: STAGE },
 +  }),
 +  field(NUMBERED, 'x_numbered', { autoNumber: { prefix: 'INV-', digits: 6 } }),
++  // Allowed by the contract, though the date field says nothing here.
++  field(DATELESS, 'x_dateless', { autoNumber: { pattern: 'D-{seq}', dateFieldId: DAY } }),
 +];
 +
 +interface Input {
@@ -1149,7 +1368,7 @@ index 000000000..e068b1d99
 +  });
 +  if (formula.includes('bad')) return issue('unknown_name');
 +  if (purpose !== 'computed') return { ok: true, resultType: 'boolean', issues: [] };
-+  if (stored && formula.includes('NOW')) return issue('invalid_setting');
++  if (stored && (formula.includes('NOW') || formula === 'own')) return issue('invalid_setting');
 +  const mode = formula.includes('rel') ? (stored ? 'job' : 'read') : stored ? 'job' : 'save';
 +  return { ok: true, resultType: 'number', mode, issues: [] };
 +}
@@ -1464,6 +1683,61 @@ index 000000000..e068b1d99
 +    expect(body).not.toHaveProperty('autoNumber');
 +  });
 +
++  it('QU05.23 gives back what a switch took away when it is turned on again', async () => {
++    const o = await open();
++    await editField(o, 'labelled');
++    for (const key of ['default', 'pattern'] as const) {
++      const on = () => get(section(o, key), 'switch', o.t(`data.formula.${key}.on`));
++      await press(on());
++      await press(on());
++    }
++    expect((await areaOf(o, 'default')).textContent).toBe('"a"');
++    await settle(400);
++    const input = get(form(o), 'textbox', o.t('data.formula.pattern.label')) as HTMLInputElement;
++    expect(input.value).toBe('A-{seq}');
++    const before = bodyOf(o.source, 'x_labelled');
++    await press(saveButton(o, 'edit'));
++    expect(bodyOf(o.source, 'x_labelled')).toEqual(before);
++  });
++
++  it('QU05.23 keeps a formula while another type is passed over, and saves none the type cannot have', async () => {
++    const o = await open();
++    await addField(o, 'Sum', 'number');
++    await turnOn(o, 'computed');
++    await write(o, 'computed', 'x_amount + 1');
++    const type = () => get(form(o), 'combobox', o.t('data.field.type'));
++    await setValue(type(), 'email');
++    expect(shownSections(o)).toEqual(['default', 'showWhen']);
++    expect(
++      (get(form(o), 'checkbox', o.t('data.field.required')) as HTMLInputElement).disabled,
++    ).toBe(false);
++    await setValue(type(), 'money');
++    expect((await areaOf(o, 'computed')).textContent).toBe('x_amount + 1');
++    await setValue(type(), 'email');
++    await press(saveButton(o, 'add'));
++    expect(bodyOf(o.source, 'x_sum')).toEqual({
++      typeId: COMPANY,
++      type: 'email',
++      name: { en: 'Sum' },
++      order: 30,
++    });
++  });
++
++  it('QU05.23 does not label the records of a type with a field calculated when it is shown', () => {
++    const type = {
++      id: COMPANY,
++      key: 'x_type',
++      own: true,
++      body: { name: { en: 'A' }, pluralName: { en: 'A' }, storage: 'json' as const },
++      fields: [],
++    };
++    const draft = { ...emptyDraft('text'), shortKey: 'a', computed: { formula: 'rel.name' } };
++    const kinds = (d: FieldDraft) => addFieldOps(type, CODE, d).map((x) => x.op);
++    expect(kinds({ ...draft, computedMode: 'read' })).toEqual(['add']);
++    expect(kinds({ ...draft, computedMode: 'job' })).toEqual(['add', 'update']);
++    expect(kinds(emptyDraft('text'))).toEqual(['add', 'update']);
++  });
++
 +  it('QU05.23 says that a required field stays visible', async () => {
 +    const o = await open();
 +    await addField(o, 'Note');
@@ -1474,12 +1748,39 @@ index 000000000..e068b1d99
 +    );
 +  });
 +
++  it('QU05.23 offers a legal entity field a default and a condition, and checks the default as an id', async () => {
++    const company = {
++      type: 'legalEntity' as const,
++      indexed: true,
++      showWhen: { formula: 'true' },
++      defaultValue: { formula: 'x_other' },
++    };
++    const o = await open({ fields: [field(id(60), 'x_entity', company)] });
++    await editField(o, 'entity');
++    expect(shownSections(o)).toEqual(['default', 'showWhen']);
++    await areaOf(o, 'default');
++    await settle(400);
++    // Under its own name the server would take a result of any type for the default.
++    expect(o.checks.filter((c) => c.purpose === 'default')).toEqual([
++      { typeId: COMPANY, formula: 'x_other', purpose: 'default', fieldType: 'user' },
++    ]);
++    await write(o, 'default', 'x_next');
++    await press(saveButton(o, 'edit'));
++    expect(bodyOf(o.source, 'x_entity')).toEqual({
++      typeId: COMPANY,
++      name: { en: 'entity' },
++      order: 20,
++      ...company,
++      defaultValue: { formula: 'x_next' },
++    });
++  });
++
 +  it('QU05.23 a field type this build does not know keeps its body and offers only show when', async () => {
 +    // A type a newer server might send: this build's draft operations would refuse it, so the
 +    // form is opened by itself and what it submits is turned into the body.
 +    const body: FieldBody = {
 +      typeId: COMPANY,
-+      type: 'legalEntity' as FieldBody['type'],
++      type: 'x_no_such_type' as FieldBody['type'],
 +      name: { en: 'Entity' },
 +      order: 20,
 +      targetTypeId: COMPANY,
@@ -1588,6 +1889,32 @@ index 000000000..e068b1d99
 +    expect(bodyOf(o.source, 'x_sum').computed).toEqual({ formula: 'rel.amount', stored: true });
 +  });
 +
++  it('QU05.25 says that a formula over its own record needs no storing', async () => {
++    const o = await open();
++    await addField(o, 'Sum', 'number');
++    await turnOn(o, 'computed');
++    await write(o, 'computed', 'rel.amount');
++    await press(get(form(o), 'switch', o.t('data.formula.stored.label')));
++    await press(
++      get(
++        document.querySelector('[role="dialog"]') as HTMLElement,
++        'button',
++        o.t('data.formula.stored.accept'),
++      ),
++    );
++    await write(o, 'computed', 'own');
++    expect(section(o, 'computed').querySelector('[role="alert"]')?.textContent).toContain(
++      o.t('data.formula.stored.ownRecord'),
++    );
++    // The mode of the text before it is not shown for a refused one.
++    expect(form(o).querySelector('[data-slot="formula-mode"]')).toBeNull();
++    expect(saveButton(o, 'add').disabled).toBe(true);
++    await press(get(form(o), 'switch', o.t('data.formula.stored.label')));
++    await settle(400);
++    await press(saveButton(o, 'add'));
++    expect(bodyOf(o.source, 'x_sum').computed).toEqual({ formula: 'own' });
++  });
++
 +  it('QU05.25 says why a formula cannot be stored, and does not save it', async () => {
 +    const o = await open();
 +    await addField(o, 'Sum', 'number');
@@ -1657,6 +1984,118 @@ index 000000000..e068b1d99
 +    });
 +  });
 +
++  it('QU05.26 keeps the date field while the pattern is retyped', async () => {
++    const o = await open({
++      fields: [
++        ...FIELDS,
++        field(id(58), 'x_dated', { autoNumber: { pattern: '{YYYY}-{seq}', dateFieldId: DAY } }),
++      ],
++    });
++    await editField(o, 'dated');
++    const input = () => get(form(o), 'textbox', o.t('data.formula.pattern.label'));
++    await setValue(input(), '-{seq}');
++    await setValue(input(), '{YY}-{seq}');
++    await press(saveButton(o, 'edit'));
++    expect(bodyOf(o.source, 'x_dated').autoNumber).toEqual({
++      pattern: '{YY}-{seq}',
++      dateFieldId: DAY,
++    });
++  });
++
++  it('QU05.26 does not save a field whose pattern was cleared', async () => {
++    const o = await open();
++    await editField(o, 'labelled');
++    await areaOf(o, 'default');
++    await settle(400);
++    expect(saveButton(o, 'edit').disabled).toBe(false);
++    await setValue(get(form(o), 'textbox', o.t('data.formula.pattern.label')), '');
++    expect(saveButton(o, 'edit').disabled).toBe(true);
++  });
++
++  it('QU05.26 shows a removed field that a numbering still names, so that it can be changed', async () => {
++    const gone = id(77);
++    const o = await open({
++      fields: [
++        ...FIELDS,
++        field(id(58), 'x_dangling', { autoNumber: { pattern: 'A{seq}', perFieldId: gone } }),
++      ],
++    });
++    await editField(o, 'dangling');
++    const per = get(form(o), 'combobox', o.t('data.formula.pattern.perField')) as HTMLSelectElement;
++    expect(per.selectedOptions[0]?.textContent).toBe(o.t('forms.unknownOption', { id: gone }));
++    await setValue(per, '');
++    await press(saveButton(o, 'edit'));
++    expect(bodyOf(o.source, 'x_dangling').autoNumber).toEqual({ pattern: 'A{seq}' });
++  });
++
++  it('QU05.26 counts per legal entity, with its code and fiscal year in the pattern', async () => {
++    const [REQUIRED, OPTIONAL] = [id(60), id(61)];
++    const o = await open({
++      fields: [
++        ...FIELDS,
++        field(REQUIRED, 'x_entity', { type: 'legalEntity', required: true }),
++        field(OPTIONAL, 'x_maybe', { type: 'legalEntity' }),
++      ],
++    });
++    await addField(o, 'Number');
++    await turnOn(o, 'pattern');
++    const input = get(form(o), 'textbox', o.t('data.formula.pattern.label'));
++    const per = get(form(o), 'combobox', o.t('data.formula.pattern.perField')) as HTMLSelectElement;
++    const told = () => section(o, 'pattern').querySelector('[data-slot="pattern-entity"]');
++    expect([...per.options].map((x) => x.value)).toEqual(['', STAGE, PARENT, REQUIRED, OPTIONAL]);
++    expect(told()?.getAttribute('role')).toBeNull();
++
++    await setValue(input, '{ENTITY}-{FYY}-{seq:3}');
++    const year = new Date().toISOString().slice(2, 4);
++    expect(form(o).querySelector('[data-slot="pattern-example"]')?.textContent).toBe(
++      o.t('data.formula.pattern.example', { number: `ABC-${year}-001` }),
++    );
++    // The server refuses such a pattern without a required company field.
++    for (const value of ['', STAGE, OPTIONAL]) {
++      await setValue(per, value);
++      expect(told()?.getAttribute('role')).toBe('alert');
++      expect(told()?.textContent).toBe(o.t('data.formula.pattern.entity'));
++      expect(input.getAttribute('aria-invalid')).toBe('true');
++      expect(input.getAttribute('aria-describedby')).toContain(told()?.id);
++      expect(saveButton(o, 'add').disabled).toBe(true);
++    }
++    await setValue(per, REQUIRED);
++    expect(told()?.getAttribute('role')).toBeNull();
++    expect(input.getAttribute('aria-invalid')).toBeNull();
++    await setValue(input, '{ENTITY}-{FY}-{MM}-{seq}');
++    expect(saveButton(o, 'add').disabled).toBe(true);
++    await setValue(input, '{ENTITY}-{FY}-{seq}');
++    await press(saveButton(o, 'add'));
++    expect(bodyOf(o.source, 'x_number').autoNumber).toEqual({
++      pattern: '{ENTITY}-{FY}-{seq}',
++      perFieldId: REQUIRED,
++    });
++  });
++
++  it('QU05.26 is not offered for a field whose values must be unique, and says why', async () => {
++    const o = await open({ fields: [field(CODE, 'x_code', { unique: true })] });
++    await editField(o, 'code');
++    await press(get(section(o, 'pattern'), 'button', o.t('data.formula.pattern.title')));
++    const on = get(section(o, 'pattern'), 'switch', o.t('data.formula.pattern.on'));
++    expect((on as HTMLButtonElement).disabled).toBe(true);
++    expect(document.getElementById(on.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
++      o.t('data.formula.pattern.unique'),
++    );
++    await press(saveButton(o, 'edit'));
++    expect(bodyOf(o.source, 'x_code').unique).toBe(true);
++  });
++
++  it('QU05.24 removes unique from a field that is now calculated', async () => {
++    const o = await open({ fields: [...FIELDS, field(id(58), 'x_only', { unique: true })] });
++    await editField(o, 'only');
++    await turnOn(o, 'computed');
++    await write(o, 'computed', 'x_code');
++    await press(saveButton(o, 'edit'));
++    const body = bodyOf(o.source, 'x_only');
++    expect(body.computed).toEqual({ formula: 'x_code' });
++    expect(body).not.toHaveProperty('unique');
++  });
++
 +  it('QU05.26 replaces prefix and digits, which stay while there is no pattern', async () => {
 +    const o = await open();
 +    await editField(o, 'numbered');
@@ -1691,10 +2130,32 @@ index 000000000..e068b1d99
 +    await press(get(section(o, 'default'), 'button', o.t('data.formula.default.title')));
 +    await settle(400);
 +    expect(saveButton(o, 'add').disabled).toBe(true);
++    // The closed section says that it is the one that holds back the save.
++    expect(section(o, 'default').querySelector('[role="status"]')?.textContent).toBe(
++      o.t('invalidSettings'),
++    );
++    expect(section(o, 'pattern').querySelector('[role="status"]')).toBeNull();
 +    await press(get(section(o, 'default'), 'button', o.t('data.formula.default.title')));
 +    await areaOf(o, 'default');
 +    await settle(400);
 +    expect(saveButton(o, 'add').disabled).toBe(false);
++  });
++
++  it('QU05.27 does not wait for a formula the form has no section for', async () => {
++    const o = await open({
++      fields: [
++        field(PARENT, 'x_parent', {
++          type: 'reference',
++          targetTypeId: COMPANY,
++          defaultValue: { formula: 'id' },
++        }),
++      ],
++    });
++    const before = bodyOf(o.source, 'x_parent');
++    await editField(o, 'parent');
++    await press(saveButton(o, 'edit'));
++    expect(form(o)).toBeNull();
++    expect(bodyOf(o.source, 'x_parent')).toEqual(before);
 +  });
 +
 +  it('QU05.27 checks again when the type of a new field changes, in a closed section too', async () => {
@@ -1727,6 +2188,7 @@ index 000000000..e068b1d99
 +        ['total', 'x_total'],
 +        ['labelled', 'x_labelled'],
 +        ['numbered', 'x_numbered'],
++        ['dateless', 'x_dateless'],
 +        ['parent', 'x_parent'],
 +      ] as const) {
 +        const before = structuredClone(bodyOf(o.source, key));
@@ -1744,7 +2206,13 @@ index 000000000..e068b1d99
 +        } else expect(readOnly).toBeNull();
 +        expect(required.disabled).toBe(key === 'x_total');
 +        await press(saveButton(o, 'edit'));
++        // It was saved: a form that cannot be saved would leave the body as it was, too.
++        expect(form(o)).toBeNull();
 +        expect(bodyOf(o.source, key)).toEqual(before);
++        await editField(o, name);
++        await setValue(form(o).querySelector('input[aria-label="Text in en"]'), 'Renamed');
++        await press(saveButton(o, 'edit'));
++        expect(bodyOf(o.source, key)).toEqual({ ...before, name: { en: 'Renamed' } });
 +      }
 +      expect(o.checks).toEqual([]);
 +    },
@@ -1838,6 +2306,8 @@ index 000000000..e068b1d99
 +      const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
 +      expect(nameOf(dialog)).toBe(t('data.formula.stored.confirmTitle'));
 +      expect(dialog.contains(document.activeElement)).toBe(true);
++      // Without it the dialog stands outside the screen from right to left (seen in Chromium).
++      expect(dialog.className).toContain('rtl:translate-x-[50%]');
 +      expect(controls(dialog)).toEqual([
 +        `button ${t('data.formula.stored.cancel')}`,
 +        `button ${t('data.formula.stored.accept')}`,
@@ -1864,940 +2334,11 @@ index 000000000..e068b1d99
 +    const cell = form(o).closest('tr[data-slot="field-edit-row"] > td');
 +    expect(cell?.getAttribute('colspan')).toBe('4');
 +    expect(form(o).className).toContain('min-w-0');
++    // The table may be scrolled to its "Change" buttons: the form stays where it is seen.
++    expect(form(o).className).toContain('sticky start-0');
 +    expect(form(o).className).toContain('max-w-[calc(100vw-2rem)]');
 +  });
 +});
--- 
-2.43.0
-
-From bae73b698851b11f443d79a2813a89f6da1b424f Mon Sep 17 00:00:00 2001
-From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 07:15:38 +0000
-Subject: [PATCH] local only: S08 review
-
----
- autobuild/reports/TUI05S08.review.md          |  56 +++++
- docs/DECISIONS.md                             |   4 +
- .../builder/src/schema-editor/FieldForm.tsx   |  15 +-
- .../src/schema-editor/FormulaSection.tsx      | 137 ++++++++----
- packages/builder/src/schema-editor/model.ts   |  38 +++-
- .../schema-editor/formula-section.test.tsx    | 195 +++++++++++++++++-
- packages/i18n/locales/ar-XB.json              |   6 +-
- packages/i18n/locales/en.json                 |   6 +-
- 8 files changed, 392 insertions(+), 65 deletions(-)
- create mode 100644 autobuild/reports/TUI05S08.review.md
-
-diff --git a/autobuild/reports/TUI05S08.review.md b/autobuild/reports/TUI05S08.review.md
-new file mode 100644
-index 000000000..ce5d71729
---- /dev/null
-+++ b/autobuild/reports/TUI05S08.review.md
-@@ -0,0 +1,56 @@
-+# TUI05S08: review
-+
-+Verify: shared run, not run yet
-+
-+Verdict: good to go with the changes below, all in the working tree. No frozen contract file changed, nothing copied, no new dependency.
-+
-+## Problems found and changed
-+
-+1. **Serious, right-to-left: the dialog "Store the result" stood off the screen at 390 px in `ar-XB`** (seen in Chromium; its buttons could not be pressed). `DialogContent` of `@erp/ui` is centred for left to right only, and the thumb of `Switch` left its track. `packages/ui/src` is protected, so both are put right by a class in `FormulaSection.tsx`; now the dialog is at x=16, width 358 (at 1280 px centred).
-+2. **Serious: a chosen date field was lost while retyping a pattern.** Passing over a pattern without a date (`{YYYY}` replaced by `{YY}`) dropped `dateFieldId`, and saved numbers would be dated differently. It is now dropped only when the field is saved (`fieldBody`), and an untouched numbering goes back as it was.
-+3. **Serious: clearing a saved pattern could be saved** and wrote `autoNumber: {}`: a plain five-digit numbering, without a word. A field that had a pattern now needs one, or the switch off.
-+4. **Medium: `unique` with a number pattern** exclude each other (records.md 3.2), but the form saved both. The switch is now disabled for a unique field, with a reason.
-+5. **Medium: text lost.** A new field's formula was gone after passing over a type that cannot have it, and a formula or pattern after its switch was turned off and on. Both are kept until the field is saved; the body still holds only what the type can have.
-+6. **Medium: a field could never be saved** when it had a formula the form shows no section for (a default on a reference, or on an unknown type). The form no longer waits for it.
-+7. **Medium: Save disabled without a reason** when the formula or pattern of a closed section is not accepted. The closed section now says so (existing text `invalidSettings`).
-+8. **Medium: a wrong reason.** A stored formula over its own record only is refused too, but the text named only the two other reasons. A sentence is added, and the mode of the earlier text is no longer shown beside a refusal.
-+9. **Small:** a removed date or counter field still named by a numbering looked like "none" and could not be cleared: it is now shown as "(not found)". A text field calculated only when shown no longer becomes the label of a new record type (its label would be empty). On a table scrolled sideways the form stays in view (`sticky start-0`).
-+10. **Weak tests:** the three `QU05.28` cases also passed when Save was disabled; they now prove the save and a rename. `unique` leaving the body of a computed field had no test.
-+
-+New texts: `builder:data.formula.stored.ownRecord` and `.pattern.unique` (`ar-XB.json` by its generator). Four lines in `docs/DECISIONS.md`. 10 new tests in `formula-section.test.tsx`.
-+
-+## Asked by the coordinator
-+
-+- **70 px sideways at 390 px:** older than the step. With the three source files of the commit before it, the same 70 px in `en` (157 px in `ar-XB`) before and after the form is opened. The cause is the row of section buttons in `Builder.tsx` (button "Versions", 380 to 460), which is protected. The step adds nothing, before or with the form open.
-+- **`SchemaEditor.tsx`:** needed (A3.4 asks for `typeId`, the form's own row and the scrolling table) and as small as it can be; most of its diff is indentation. The old form was 193 px wide at 390 px, now 358.
-+- **Editor loaded only when opened:** yes. No editor is drawn while the sections are closed; it is a chunk of its own, and shell and parser are as the bundle report says below.
-+
-+## Open, not changed
-+
-+- `DialogContent` and `Switch` of `@erp/ui` are wrong from right to left for every other user of them (settings, members, admin). It needs a fix in `packages/ui/src`; the classes here do no harm after it.
-+- The section row of `Builder.tsx` scrolls the page sideways at 390 px. QU05.38 asks for none, so the scans of S11 will meet it.
-+- What the server refuses on save or finds in the draft is shown by `Builder.tsx` and `store.ts` as message, path and code, not in words; S09 (QU05.34) puts the formula problems into words. The form and its text stay open after a refused save (read in the code, not tested).
-+- If the editor's chunk cannot be loaded (network), the error is not caught in `LazyFormulaEditor.tsx` (S06), and the open form would be lost (read, not tried).
-+
-+## What was run
-+
-+All through `tui05-checks.mjs heavy bash autobuild/steps/tui05-iso.sh R08`, on the final product code. After the last typecheck and lint nothing changed; `check`, the browser specs and the bundle report ran before the last two edits, which were to the test file only (`check`: before the last one).
-+
-+- `pnpm test packages/builder/test/schema-editor packages/builder/test/formulas packages/i18n`: exit 0, 9 files, 118 tests.
-+- `node tools/verify.mjs --only typecheck`: exit 0, 43 of 43. `--only lint`: exit 0. `--only check`: exit 0.
-+- `pnpm test:e2e e2e/builder-schema.spec.ts e2e/builder-flow.spec.ts`: exit 0, 3 passed.
-+- `pnpm bundle:report`: exit 0, shell 322.87 kB, "The formula parser is not in the shell."
-+- `tui05-checks.mjs titles … 23-29 38`: exit 0, 8 requirements. `asserts TUI05S08`: exit 0; no `fc.assert` in the builder tests.
-+- A throw-away browser spec on globex against the real server: `en` and `ar-XB` at 390 and 1280 px, exit 0, 4 passed; its first run failed in `ar-XB` at 390 px on problem 1. A computed value and a condition were saved in the draft with no issues. The same spec on the code before the step: exit 0, 3 passed.
-+- 25 guards taken out one at a time: 22 red at once. "No formula tools" and "computed removes `unique`" stayed green and are red after the test changes. One stays green because it is doubled: turning "Store the result" on resets the check, and the editor does that by itself too.
-+- Not run: the full verify, `pnpm test:a11y`.
-+
-+## What was read
-+
-+- The brief, the builder's report, `autobuild/RULES.md`, `ahead-rules.md`, `autobuild/SPEC.md` A2, A3.3, A3.4, A4 to A7.
-+- `docs/contracts/configuration.md` 2.3; `docs/contracts/records.md` 2.4, 3.1, 3.2.
-+- `packages/builder/src`: `schema-editor/{FormulaSection,FieldForm,SchemaEditor}.tsx`, `schema-editor/model.ts`, `formulas/*`, `store.ts`, `Builder.tsx`.
-+- `packages/ui/src`: `formula-editor/FormulaEditor.tsx`, `components/ui/{dialog,switch,collapsible}.tsx`.
-+- `packages/records/src`: `model/{schema,pattern}.ts`, `formula/plans.ts`, `store/labels.ts`; `packages/config/src/{contract.ts,format/schema.ts}`; `packages/server/src/procedures/formulas.ts`.
-+- Tests: `formula-section.test.tsx`, `helpers.tsx`, `field-settings.test.ts`, `e2e/builder-schema.spec.ts`.
-+- Callers: `FieldForm`, `draftOf`, `updateFieldOps` and `addFieldOps` are used in `src` by `SchemaEditor.tsx` only.
-diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index df098cee0..f64c4f9ab 100644
---- a/docs/DECISIONS.md
-+++ b/docs/DECISIONS.md
-@@ -9704,3 +9704,7 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S08: a type that cannot have a setting loses it when the type of a new field changes; a field type the editor does not know keeps its `options` and `targetTypeId` and offers only "Show when".
- - TUI05S08: "Index this field" is hidden, like the sections, without the formula tools; the required box of a computed field is shown unchecked and disabled.
- - TUI05S08: the component test of QU05.38 finds controls by role and name with a small helper of its own (`@testing-library` is not installed, and no dependency was added for one test).
-+- TUI05S08 (review): a new field's draft keeps a formula its present type cannot have until the field is saved, and a switch turned off and on again gives back what it took away: no typed formula is lost on the way.
-+- TUI05S08 (review): a closed section whose formula or pattern is not accepted says so (`builder:invalidSettings`), because it keeps Save disabled.
-+- TUI05S08 (review): two texts added to `builder:data.formula`: `stored.ownRecord` (the third reason of the contract for refusing `stored`, which `stored.refused` does not name) and `pattern.unique` (`unique` and `autoNumber` exclude each other, records.md 3.2).
-+- TUI05S08 (review): a computed field whose mode is `read` does not become the label of a new record type; the next line-sized field does.
-diff --git a/packages/builder/src/schema-editor/FieldForm.tsx b/packages/builder/src/schema-editor/FieldForm.tsx
-index 0c34910d3..effa6edad 100644
---- a/packages/builder/src/schema-editor/FieldForm.tsx
-+++ b/packages/builder/src/schema-editor/FieldForm.tsx
-@@ -24,6 +24,7 @@ import {
-   emptyDraft,
-   type FieldDraft,
-   fieldIssues,
-+  forType,
-   fullKey,
-   OPTION_TYPES,
-   slug,
-@@ -64,7 +65,8 @@ export function FieldForm({
-   const { t } = useTranslation('builder');
-   const prefix = useKeyPrefix();
-   const base = useId();
--  const [draft, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
-+  const [typed, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
-+  const draft = useMemo(() => (mode === 'add' ? forType(typed) : typed), [mode, typed]);
-   // The key follows the label until the person types in the key itself.
-   const [keyTouched, setKeyTouched] = useState(false);
-   const set = useCallback(
-@@ -88,7 +90,7 @@ export function FieldForm({
-   const existing = new Set((initial?.options ?? []).map((o) => o.id));
-   const computed = draft.computed !== undefined;
-   const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial));
--  const section = { draft, set, typeId, tools, onOk };
-+  const section = { draft, set, typeId, tools, checked, onOk };
-   const errorsOf = (...names: (typeof issues)[number][]) =>
-     names.filter((n) => known.has(n)).map((n) => t(`data.issue.${n}`));
- 
-@@ -96,7 +98,7 @@ export function FieldForm({
-     <section
-       data-slot="field-form"
-       data-mode={mode}
--      className="flex min-w-0 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-md border p-3"
-+      className="sticky start-0 flex min-w-0 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-md border p-3"
-     >
-       <LocalizedTextEditor
-         label={t('data.field.label')}
-@@ -141,15 +143,10 @@ export function FieldForm({
-                 const type = e.target.value as FieldTypeKey;
-                 // What was checked against the old type counts no longer.
-                 setChecked(({ showWhen }) => (showWhen === undefined ? {} : { showWhen }));
--                // A setting the new type cannot have goes with the old type.
-                 set({
-                   type,
-                   options: OPTION_TYPES.includes(type) ? draft.options : [],
-                   computedMode: undefined,
--                  ...(COMPUTED_TYPES.includes(type) ? {} : { computed: undefined }),
--                  ...(DEFAULT_TYPES.includes(type) ? {} : { defaultValue: undefined }),
--                  ...(type === 'text' ? {} : { autoNumber: undefined }),
--                  ...(type === 'reference' ? {} : { indexed: undefined }),
-                 });
-               }}
-             >
-@@ -268,7 +265,7 @@ export function FieldForm({
-         {t('data.field.required')}
-       </label>
-       {computed ? (
--        tools ? (
-+        tools && COMPUTED_TYPES.includes(draft.type) ? (
-           <p id={`${base}-computed`} className="m-0 text-xs text-muted-foreground">
-             {t('data.formula.computed.excludes')}
-           </p>
-diff --git a/packages/builder/src/schema-editor/FormulaSection.tsx b/packages/builder/src/schema-editor/FormulaSection.tsx
-index 690269d0c..b44c4ed58 100644
---- a/packages/builder/src/schema-editor/FormulaSection.tsx
-+++ b/packages/builder/src/schema-editor/FormulaSection.tsx
-@@ -29,39 +29,45 @@ import {
- } from '../formulas/LazyFormulaEditor.tsx';
- import { formulaNames } from '../formulas/names.ts';
- import type { FormulaCheckInput, FormulaTools } from '../formulas/tools.tsx';
--import { type FieldDraft, typesOf } from './model.ts';
-+import { COMPUTED_TYPES, DEFAULT_TYPES, type FieldDraft, typesOf } from './model.ts';
- 
- /** The members of a draft that hold one formula. */
- export type FormulaKind = 'computed' | 'defaultValue' | 'showWhen';
-+type Checked = Partial<Record<FormulaKind, boolean>>;
- 
- export interface SectionProps {
-   draft: FieldDraft;
-   set(patch: Partial<FieldDraft>): void;
-   typeId: string;
-   tools: FormulaTools | null;
-+  /** Which formulas have a correct check for their present text. */
-+  checked: Checked;
-   /** Says whether the present text of a formula was checked and found correct. */
-   onOk(kind: FormulaKind, ok: boolean): void;
- }
- 
--/** Whether every formula the field would be saved with is checked and correct. */
--export function formulasReady(
--  draft: FieldDraft,
--  checked: Partial<Record<FormulaKind, boolean>>,
--): boolean {
--  if (draft.computed && !checked.computed) return false;
--  if (draft.defaultValue && !draft.computed && !checked.defaultValue) return false;
--  return !draft.showWhen || checked.showWhen === true;
-+/**
-+ * Whether every formula of the form is checked and correct. A formula the form has no section for
-+ * (a default of a reference) is sent back as it was, so nothing waits for it.
-+ */
-+export function formulasReady(draft: FieldDraft, checked: Checked): boolean {
-+  const { type, computed, defaultValue, showWhen } = draft;
-+  if (computed && COMPUTED_TYPES.includes(type) && !checked.computed) return false;
-+  if (defaultValue && !computed && DEFAULT_TYPES.includes(type) && !checked.defaultValue) {
-+    return false;
-+  }
-+  return !showWhen || checked.showWhen === true;
- }
- 
- /**
-- * Whether the numbering can be saved: a pattern must be one, and a numbering added here needs one
-- * (a field numbered by prefix and digits keeps them).
-+ * Whether the numbering can be saved: a pattern must be one, and a numbering added here, or
-+ * one that had a pattern, needs one (a field numbered by prefix and digits keeps them).
-  */
- export function patternReady(draft: FieldDraft, initial: FieldDraft | undefined): boolean {
-   const { autoNumber, computed } = draft;
-   if (!autoNumber || computed) return true;
-   if (autoNumber.pattern !== undefined) return parsePattern(autoNumber.pattern) !== null;
--  return initial?.autoNumber !== undefined;
-+  return initial?.autoNumber !== undefined && initial.autoNumber.pattern === undefined;
- }
- 
- /** A computed field as it is shown to who cannot change its formula. */
-@@ -81,18 +87,21 @@ export function ComputedReadOnly({ id, formula }: { id: string; formula: string
-   );
- }
- 
--/** One section, closed unless its setting is there. */
-+/** One section, closed unless its setting is there. A closed one says when it holds back the save. */
- function Section({
-   name,
-   title,
-   isSet,
-+  ready,
-   children,
- }: {
-   name: string;
-   title: string;
-   isSet: boolean;
-+  ready: boolean;
-   children: ReactNode;
- }) {
-+  const { t } = useTranslation('builder');
-   const id = useId();
-   const [open, setOpen] = useState(isSet);
-   return (
-@@ -118,10 +127,19 @@ function Section({
-           {children}
-         </CollapsibleContent>
-       </Collapsible>
-+      {open || ready ? null : (
-+        <p role="status" className="m-0 px-3 pb-3 text-sm text-destructive">
-+          {t('invalidSettings')}
-+        </p>
-+      )}
-     </section>
-   );
- }
- 
-+/** The thumb of `Switch` moves to the right only; from right to left it must move the other way. */
-+const switchClass =
-+  'rtl:[&>[data-slot=switch-thumb][data-state=checked]]:-translate-x-[calc(100%-2px)]';
-+
- function OnSwitch({
-   label,
-   checked,
-@@ -140,6 +158,7 @@ function OnSwitch({
-     <div className="flex items-center gap-2">
-       <Switch
-         id={id}
-+        className={switchClass}
-         checked={checked}
-         disabled={disabled}
-         aria-describedby={describedBy}
-@@ -191,13 +210,15 @@ function Editor({
-   );
- }
- 
--export function ComputedSection({ draft, set, typeId, tools, onOk }: SectionProps) {
-+export function ComputedSection({ draft, set, typeId, tools, checked, onOk }: SectionProps) {
-   const { t } = useTranslation('builder');
-   const [result, setResult] = useState<FormulaCheckResult | null>(null);
-   const [asking, setAsking] = useState(false);
-   const storedRef = useRef<HTMLButtonElement>(null);
-   const storedId = useId();
-   const { computed, computedMode: mode } = draft;
-+  /** What the switch took away: turned on again, it is there again. */
-+  const last = useRef(computed);
-   if (!tools) return null;
-   const stored = computed?.stored === true;
-   const refused = stored && result?.issues.some((i) => i.code === 'invalid_setting');
-@@ -214,6 +235,7 @@ export function ComputedSection({ draft, set, typeId, tools, onOk }: SectionProp
-       name="computed"
-       title={t('data.formula.computed.title')}
-       isSet={computed !== undefined}
-+      ready={computed === undefined || checked.computed === true}
-     >
-       <OnSwitch
-         label={t('data.formula.computed.on')}
-@@ -221,7 +243,11 @@ export function ComputedSection({ draft, set, typeId, tools, onOk }: SectionProp
-         onChange={(on) => {
-           onOk('computed', false);
-           setResult(null);
--          set({ computed: on ? { formula: '' } : undefined, computedMode: undefined });
-+          if (!on) last.current = computed;
-+          set({
-+            computed: on ? (last.current ?? { formula: '' }) : undefined,
-+            computedMode: undefined,
-+          });
-         }}
-       />
-       {computed ? (
-@@ -240,7 +266,7 @@ export function ComputedSection({ draft, set, typeId, tools, onOk }: SectionProp
-               if (next?.mode) set({ computedMode: next.mode });
-             }}
-           />
--          {mode ? (
-+          {mode && result?.ok !== false ? (
-             <p data-slot="formula-mode" className="m-0 text-sm">
-               {t(`data.formula.mode.${mode}`)}
-             </p>
-@@ -251,6 +277,7 @@ export function ComputedSection({ draft, set, typeId, tools, onOk }: SectionProp
-                 <Switch
-                   ref={storedRef}
-                   id={storedId}
-+                  className={switchClass}
-                   checked={stored}
-                   aria-describedby={`${storedId}-hint`}
-                   onCheckedChange={(on) => (on ? setAsking(true) : store(false))}
-@@ -262,7 +289,7 @@ export function ComputedSection({ draft, set, typeId, tools, onOk }: SectionProp
-           ) : null}
-           {refused ? (
-             <p role="alert" className="m-0 text-sm text-destructive">
--              {t('data.formula.stored.refused')}
-+              {t('data.formula.stored.refused')} {t('data.formula.stored.ownRecord')}
-             </p>
-           ) : null}
-         </>
-@@ -271,6 +298,8 @@ export function ComputedSection({ draft, set, typeId, tools, onOk }: SectionProp
-         <DialogContent
-           showCloseButton={false}
-           data-slot="formula-store"
-+          // `DialogContent` is centred for left to right only.
-+          className="rtl:translate-x-[50%]"
-           onCloseAutoFocus={(e) => {
-             // No trigger element: the focus goes back to the switch that asked.
-             e.preventDefault();
-@@ -308,14 +337,17 @@ export function ValueSection({
-   set,
-   typeId,
-   tools,
-+  checked,
-   onOk,
- }: SectionProps & { kind: 'defaultValue' | 'showWhen' }) {
-   const { t } = useTranslation('builder');
-   const excluded = useId();
-+  const value = draft[kind];
-+  /** What the switch took away: turned on again, it is there again. */
-+  const last = useRef(value);
-   if (!tools) return null;
-   const isDefault = kind === 'defaultValue';
-   const text = isDefault ? 'default' : 'showWhen';
--  const value = draft[kind];
-   // A computed field has no default; the one it had stays in the draft until it is saved.
-   const off = isDefault && draft.computed !== undefined;
-   return (
-@@ -323,6 +355,7 @@ export function ValueSection({
-       name={text}
-       title={t(`data.formula.${text}.title`)}
-       isSet={value !== undefined && !off}
-+      ready={value === undefined || off || checked[kind] === true}
-     >
-       <OnSwitch
-         label={t(`data.formula.${text}.on`)}
-@@ -331,7 +364,8 @@ export function ValueSection({
-         describedBy={off ? excluded : undefined}
-         onChange={(on) => {
-           onOk(kind, false);
--          set({ [kind]: on ? { formula: '' } : undefined });
-+          if (!on) last.current = value;
-+          set({ [kind]: on ? (last.current ?? { formula: '' }) : undefined });
-         }}
-       />
-       {off ? hint(t('data.formula.computed.excludes'), excluded) : null}
-@@ -366,8 +400,15 @@ export function PatternSection({
-   const { t, i18n } = useTranslation('builder');
-   const { store } = useBuilder();
-   const id = useId();
--  const off = draft.computed !== undefined;
--  const numbering = off ? undefined : draft.autoNumber;
-+  const last = useRef(draft.autoNumber);
-+  const numbering = draft.computed ? undefined : draft.autoNumber;
-+  // Settings that exclude a numbering; one that is there all the same can be turned off.
-+  const reason = draft.computed
-+    ? t('data.formula.computed.excludes')
-+    : draft.unique && !numbering
-+      ? t('data.formula.pattern.unique')
-+      : null;
-+  const off = reason !== null;
-   const fields = typesOf(store.objects, new Set()).find((x) => x.id === typeId)?.fields ?? [];
-   const pattern = numbering?.pattern ?? '';
-   const parsed = parsePattern(pattern);
-@@ -380,8 +421,6 @@ export function PatternSection({
-     if (next.pattern === '') delete next.pattern;
-     if (next.dateFieldId === '') delete next.dateFieldId;
-     if (next.perFieldId === '') delete next.perFieldId;
--    // A date field counts only for a pattern with a date in it.
--    if (parsePattern(next.pattern)?.period === 'none') delete next.dateFieldId;
-     set({ autoNumber: next });
-   };
-   const select = (
-@@ -389,37 +428,51 @@ export function PatternSection({
-     label: string,
-     none: string,
-     types: readonly string[],
--  ) => (
--    <div className="flex min-w-0 flex-col gap-1.5">
--      <Label htmlFor={`${id}-${member}`}>{label}</Label>
--      <select
--        id={`${id}-${member}`}
--        className={selectClass}
--        value={numbering?.[member] ?? ''}
--        onChange={(e) => change({ [member]: e.target.value })}
--      >
--        <option value="">{none}</option>
--        {fields
--          .filter((f) => types.includes(f.body.type))
--          .map((f) => (
-+  ) => {
-+    const value = numbering?.[member] ?? '';
-+    const offered = fields.filter((f) => types.includes(f.body.type));
-+    return (
-+      <div className="flex min-w-0 flex-col gap-1.5">
-+        <Label htmlFor={`${id}-${member}`}>{label}</Label>
-+        <select
-+          id={`${id}-${member}`}
-+          className={selectClass}
-+          value={value}
-+          onChange={(e) => change({ [member]: e.target.value })}
-+        >
-+          <option value="">{none}</option>
-+          {offered.map((f) => (
-             <option key={f.id} value={f.id}>
-               {f.body.name[i18n.language] || f.body.name.en || f.key}
-             </option>
-           ))}
--      </select>
--    </div>
--  );
-+          {/* A field that was removed is still named by the numbering until another is chosen. */}
-+          {value !== '' && !offered.some((f) => f.id === value) ? (
-+            <option value={value}>{t('forms.unknownOption', { id: value })}</option>
-+          ) : null}
-+        </select>
-+      </div>
-+    );
-+  };
- 
-   return (
--    <Section name="pattern" title={t('data.formula.pattern.title')} isSet={numbering !== undefined}>
-+    <Section
-+      name="pattern"
-+      title={t('data.formula.pattern.title')}
-+      isSet={numbering !== undefined}
-+      ready={patternReady(draft, initial)}
-+    >
-       <OnSwitch
-         label={t('data.formula.pattern.on')}
-         checked={numbering !== undefined}
-         disabled={off}
-         describedBy={off ? `${id}-off` : undefined}
--        onChange={(on) => set({ autoNumber: on ? (initial?.autoNumber ?? {}) : undefined })}
-+        onChange={(on) => {
-+          if (!on) last.current = draft.autoNumber;
-+          set({ autoNumber: on ? (last.current ?? {}) : undefined });
-+        }}
-       />
--      {off ? hint(t('data.formula.computed.excludes'), `${id}-off`) : null}
-+      {reason ? hint(reason, `${id}-off`) : null}
-       {numbering ? (
-         <>
-           <div className="flex flex-col gap-1.5">
-diff --git a/packages/builder/src/schema-editor/model.ts b/packages/builder/src/schema-editor/model.ts
-index cc12cda96..f805fee40 100644
---- a/packages/builder/src/schema-editor/model.ts
-+++ b/packages/builder/src/schema-editor/model.ts
-@@ -13,7 +13,7 @@ import {
-   type RoleBody,
-   TENANT_KEY_PREFIX,
- } from '@erp/config';
--import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
-+import { FIELD_TYPE_KEYS, type FieldTypeKey, parsePattern } from '@erp/records/model';
- 
- export const OPTION_ID = /^[A-Za-z0-9_-]{1,64}$/;
- export const TEXT_MAX = 200;
-@@ -37,6 +37,8 @@ export interface FieldDraft {
-   showWhen?: FieldBody['showWhen'] | undefined;
-   autoNumber?: FieldBody['autoNumber'] | undefined;
-   indexed?: boolean | undefined;
-+  /** Shown nowhere and never changed here: a field with unique values cannot be numbered. */
-+  unique?: boolean | undefined;
- }
- 
- export type Issue =
-@@ -129,13 +131,29 @@ export const DEFAULT_TYPES: readonly FieldTypeKey[] = [
-   'user',
- ];
- 
-+/**
-+ * A new field's draft with only the settings its type can have. The form keeps the others while the
-+ * type is being chosen, so that passing over another type loses no formula.
-+ */
-+export function forType(draft: FieldDraft): FieldDraft {
-+  const { type } = draft;
-+  return {
-+    ...draft,
-+    ...(COMPUTED_TYPES.includes(type) ? {} : { computed: undefined, computedMode: undefined }),
-+    ...(DEFAULT_TYPES.includes(type) ? {} : { defaultValue: undefined }),
-+    ...(type === 'text' ? {} : { autoNumber: undefined }),
-+    ...(type === 'reference' ? {} : { indexed: undefined }),
-+  };
-+}
-+
- /**
-  * The body of a field from the draft; options and target only where the type has them (a type this
-  * build does not know keeps what it had). The formula members and `autoNumber` are the draft's:
-- * one the draft lacks is removed. A computed field loses what it cannot have, and a number pattern
-- * replaces `prefix` and `digits`. Every other member of `previous` (`unique`, `onDelete`, …) is
-- * kept as it was, and so is a `required: false` or an absent target the draft leaves as they were:
-- * a field opened and saved without a change is sent back exactly as it was read.
-+ * one the draft lacks is removed. A computed field loses what it cannot have, and a changed number
-+ * pattern replaces `prefix` and `digits` and keeps its date field only with a date in it. Every
-+ * other member of `previous` (`unique`, `onDelete`, …) is kept as it was, and so is a
-+ * `required: false` or an absent target the draft leaves as they were: a field opened and saved
-+ * without a change is sent back exactly as it was read.
-  */
- export function fieldBody(
-   typeId: string,
-@@ -172,8 +190,9 @@ export function fieldBody(
-   else delete body.autoNumber;
-   if (draft.indexed) body.indexed = true;
-   else if (previous?.indexed !== false) delete body.indexed;
--  if (body.autoNumber?.pattern !== undefined) {
-+  if (body.autoNumber?.pattern !== undefined && body.autoNumber !== previous?.autoNumber) {
-     const { prefix: _prefix, digits: _digits, ...pattern } = body.autoNumber;
-+    if (parsePattern(pattern.pattern)?.period === 'none') delete pattern.dateFieldId;
-     body.autoNumber = pattern;
-   }
-   if (body.computed) {
-@@ -200,6 +219,7 @@ export function draftOf(shortKey: string, body: FieldBody): FieldDraft {
-     ...(body.showWhen ? { showWhen: body.showWhen } : {}),
-     ...(body.autoNumber ? { autoNumber: body.autoNumber } : {}),
-     ...(body.indexed ? { indexed: true } : {}),
-+    ...(body.unique ? { unique: true } : {}),
-   };
- }
- 
-@@ -285,8 +305,10 @@ export function addFieldOps(
-       },
-     },
-   ];
--  // The first line-sized field of a type of the tenant's own labels its records.
--  if (type.own && !type.body.labelFieldId && LABEL_TYPES.includes(draft.type)) {
-+  // The first line-sized field of a type of the tenant's own labels its records. One that is only
-+  // calculated when it is shown cannot: a label is read from what is stored.
-+  const stored = !draft.computed || draft.computedMode !== 'read';
-+  if (type.own && !type.body.labelFieldId && LABEL_TYPES.includes(draft.type) && stored) {
-     ops.push({ op: 'update', id: type.id, body: { ...type.body, labelFieldId: fieldId } });
-   }
-   return ops;
-diff --git a/packages/builder/test/schema-editor/formula-section.test.tsx b/packages/builder/test/schema-editor/formula-section.test.tsx
-index e068b1d99..c5cef002c 100644
---- a/packages/builder/test/schema-editor/formula-section.test.tsx
-+++ b/packages/builder/test/schema-editor/formula-section.test.tsx
-@@ -12,7 +12,13 @@ import { createRoot } from 'react-dom/client';
- import { afterEach, describe, expect, it } from 'vitest';
- import { allGrants, Builder, type BuilderApi, noGrants } from '../../src/index.tsx';
- import { FieldForm } from '../../src/schema-editor/FieldForm.tsx';
--import { draftOf, type FieldDraft, fieldBody } from '../../src/schema-editor/model.ts';
-+import {
-+  addFieldOps,
-+  draftOf,
-+  emptyDraft,
-+  type FieldDraft,
-+  fieldBody,
-+} from '../../src/schema-editor/model.ts';
- import { SchemaEditor } from '../../src/schema-editor/SchemaEditor.tsx';
- import { i18n as english, setValue } from '../forms/helpers.tsx';
- import { COMPANY, id, live, memorySource, type Source, settle } from './helpers.tsx';
-@@ -39,6 +45,7 @@ const PARENT = id(54);
- const TOTAL = id(55);
- const LABELLED = id(56);
- const NUMBERED = id(57);
-+const DATELESS = id(59);
- 
- const field = (fieldId: string, key: string, body: Partial<FieldBody>): DraftOp => ({
-   op: 'add',
-@@ -73,6 +80,8 @@ const FIELDS: DraftOp[] = [
-     autoNumber: { pattern: 'A-{seq}', perFieldId: STAGE },
-   }),
-   field(NUMBERED, 'x_numbered', { autoNumber: { prefix: 'INV-', digits: 6 } }),
-+  // Allowed by the contract, though the date field says nothing here.
-+  field(DATELESS, 'x_dateless', { autoNumber: { pattern: 'D-{seq}', dateFieldId: DAY } }),
- ];
- 
- interface Input {
-@@ -90,7 +99,7 @@ function answer(input: Input) {
-   });
-   if (formula.includes('bad')) return issue('unknown_name');
-   if (purpose !== 'computed') return { ok: true, resultType: 'boolean', issues: [] };
--  if (stored && formula.includes('NOW')) return issue('invalid_setting');
-+  if (stored && (formula.includes('NOW') || formula === 'own')) return issue('invalid_setting');
-   const mode = formula.includes('rel') ? (stored ? 'job' : 'read') : stored ? 'job' : 'save';
-   return { ok: true, resultType: 'number', mode, issues: [] };
- }
-@@ -405,6 +414,61 @@ describe('the sections of the field form', () => {
-     expect(body).not.toHaveProperty('autoNumber');
-   });
- 
-+  it('QU05.23 gives back what a switch took away when it is turned on again', async () => {
-+    const o = await open();
-+    await editField(o, 'labelled');
-+    for (const key of ['default', 'pattern'] as const) {
-+      const on = () => get(section(o, key), 'switch', o.t(`data.formula.${key}.on`));
-+      await press(on());
-+      await press(on());
-+    }
-+    expect((await areaOf(o, 'default')).textContent).toBe('"a"');
-+    await settle(400);
-+    const input = get(form(o), 'textbox', o.t('data.formula.pattern.label')) as HTMLInputElement;
-+    expect(input.value).toBe('A-{seq}');
-+    const before = bodyOf(o.source, 'x_labelled');
-+    await press(saveButton(o, 'edit'));
-+    expect(bodyOf(o.source, 'x_labelled')).toEqual(before);
-+  });
-+
-+  it('QU05.23 keeps a formula while another type is passed over, and saves none the type cannot have', async () => {
-+    const o = await open();
-+    await addField(o, 'Sum', 'number');
-+    await turnOn(o, 'computed');
-+    await write(o, 'computed', 'x_amount + 1');
-+    const type = () => get(form(o), 'combobox', o.t('data.field.type'));
-+    await setValue(type(), 'email');
-+    expect(shownSections(o)).toEqual(['default', 'showWhen']);
-+    expect(
-+      (get(form(o), 'checkbox', o.t('data.field.required')) as HTMLInputElement).disabled,
-+    ).toBe(false);
-+    await setValue(type(), 'money');
-+    expect((await areaOf(o, 'computed')).textContent).toBe('x_amount + 1');
-+    await setValue(type(), 'email');
-+    await press(saveButton(o, 'add'));
-+    expect(bodyOf(o.source, 'x_sum')).toEqual({
-+      typeId: COMPANY,
-+      type: 'email',
-+      name: { en: 'Sum' },
-+      order: 30,
-+    });
-+  });
-+
-+  it('QU05.23 does not label the records of a type with a field calculated when it is shown', () => {
-+    const type = {
-+      id: COMPANY,
-+      key: 'x_type',
-+      own: true,
-+      body: { name: { en: 'A' }, pluralName: { en: 'A' }, storage: 'json' as const },
-+      fields: [],
-+    };
-+    const draft = { ...emptyDraft('text'), shortKey: 'a', computed: { formula: 'rel.name' } };
-+    const kinds = (d: FieldDraft) => addFieldOps(type, CODE, d).map((x) => x.op);
-+    expect(kinds({ ...draft, computedMode: 'read' })).toEqual(['add']);
-+    expect(kinds({ ...draft, computedMode: 'job' })).toEqual(['add', 'update']);
-+    expect(kinds(emptyDraft('text'))).toEqual(['add', 'update']);
-+  });
-+
-   it('QU05.23 says that a required field stays visible', async () => {
-     const o = await open();
-     await addField(o, 'Note');
-@@ -529,6 +593,32 @@ describe('storing the result', () => {
-     expect(bodyOf(o.source, 'x_sum').computed).toEqual({ formula: 'rel.amount', stored: true });
-   });
- 
-+  it('QU05.25 says that a formula over its own record needs no storing', async () => {
-+    const o = await open();
-+    await addField(o, 'Sum', 'number');
-+    await turnOn(o, 'computed');
-+    await write(o, 'computed', 'rel.amount');
-+    await press(get(form(o), 'switch', o.t('data.formula.stored.label')));
-+    await press(
-+      get(
-+        document.querySelector('[role="dialog"]') as HTMLElement,
-+        'button',
-+        o.t('data.formula.stored.accept'),
-+      ),
-+    );
-+    await write(o, 'computed', 'own');
-+    expect(section(o, 'computed').querySelector('[role="alert"]')?.textContent).toContain(
-+      o.t('data.formula.stored.ownRecord'),
-+    );
-+    // The mode of the text before it is not shown for a refused one.
-+    expect(form(o).querySelector('[data-slot="formula-mode"]')).toBeNull();
-+    expect(saveButton(o, 'add').disabled).toBe(true);
-+    await press(get(form(o), 'switch', o.t('data.formula.stored.label')));
-+    await settle(400);
-+    await press(saveButton(o, 'add'));
-+    expect(bodyOf(o.source, 'x_sum').computed).toEqual({ formula: 'own' });
-+  });
-+
-   it('QU05.25 says why a formula cannot be stored, and does not save it', async () => {
-     const o = await open();
-     await addField(o, 'Sum', 'number');
-@@ -598,6 +688,74 @@ describe('the number pattern', () => {
-     });
-   });
- 
-+  it('QU05.26 keeps the date field while the pattern is retyped', async () => {
-+    const o = await open({
-+      fields: [
-+        ...FIELDS,
-+        field(id(58), 'x_dated', { autoNumber: { pattern: '{YYYY}-{seq}', dateFieldId: DAY } }),
-+      ],
-+    });
-+    await editField(o, 'dated');
-+    const input = () => get(form(o), 'textbox', o.t('data.formula.pattern.label'));
-+    await setValue(input(), '-{seq}');
-+    await setValue(input(), '{YY}-{seq}');
-+    await press(saveButton(o, 'edit'));
-+    expect(bodyOf(o.source, 'x_dated').autoNumber).toEqual({
-+      pattern: '{YY}-{seq}',
-+      dateFieldId: DAY,
-+    });
-+  });
-+
-+  it('QU05.26 does not save a field whose pattern was cleared', async () => {
-+    const o = await open();
-+    await editField(o, 'labelled');
-+    await areaOf(o, 'default');
-+    await settle(400);
-+    expect(saveButton(o, 'edit').disabled).toBe(false);
-+    await setValue(get(form(o), 'textbox', o.t('data.formula.pattern.label')), '');
-+    expect(saveButton(o, 'edit').disabled).toBe(true);
-+  });
-+
-+  it('QU05.26 shows a removed field that a numbering still names, so that it can be changed', async () => {
-+    const gone = id(77);
-+    const o = await open({
-+      fields: [
-+        ...FIELDS,
-+        field(id(58), 'x_dangling', { autoNumber: { pattern: 'A{seq}', perFieldId: gone } }),
-+      ],
-+    });
-+    await editField(o, 'dangling');
-+    const per = get(form(o), 'combobox', o.t('data.formula.pattern.perField')) as HTMLSelectElement;
-+    expect(per.selectedOptions[0]?.textContent).toBe(o.t('forms.unknownOption', { id: gone }));
-+    await setValue(per, '');
-+    await press(saveButton(o, 'edit'));
-+    expect(bodyOf(o.source, 'x_dangling').autoNumber).toEqual({ pattern: 'A{seq}' });
-+  });
-+
-+  it('QU05.26 is not offered for a field whose values must be unique, and says why', async () => {
-+    const o = await open({ fields: [field(CODE, 'x_code', { unique: true })] });
-+    await editField(o, 'code');
-+    await press(get(section(o, 'pattern'), 'button', o.t('data.formula.pattern.title')));
-+    const on = get(section(o, 'pattern'), 'switch', o.t('data.formula.pattern.on'));
-+    expect((on as HTMLButtonElement).disabled).toBe(true);
-+    expect(document.getElementById(on.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-+      o.t('data.formula.pattern.unique'),
-+    );
-+    await press(saveButton(o, 'edit'));
-+    expect(bodyOf(o.source, 'x_code').unique).toBe(true);
-+  });
-+
-+  it('QU05.24 removes unique from a field that is now calculated', async () => {
-+    const o = await open({ fields: [...FIELDS, field(id(58), 'x_only', { unique: true })] });
-+    await editField(o, 'only');
-+    await turnOn(o, 'computed');
-+    await write(o, 'computed', 'x_code');
-+    await press(saveButton(o, 'edit'));
-+    const body = bodyOf(o.source, 'x_only');
-+    expect(body.computed).toEqual({ formula: 'x_code' });
-+    expect(body).not.toHaveProperty('unique');
-+  });
-+
-   it('QU05.26 replaces prefix and digits, which stay while there is no pattern', async () => {
-     const o = await open();
-     await editField(o, 'numbered');
-@@ -632,12 +790,34 @@ describe('a formula that is not checked', () => {
-     await press(get(section(o, 'default'), 'button', o.t('data.formula.default.title')));
-     await settle(400);
-     expect(saveButton(o, 'add').disabled).toBe(true);
-+    // The closed section says that it is the one that holds back the save.
-+    expect(section(o, 'default').querySelector('[role="status"]')?.textContent).toBe(
-+      o.t('invalidSettings'),
-+    );
-+    expect(section(o, 'pattern').querySelector('[role="status"]')).toBeNull();
-     await press(get(section(o, 'default'), 'button', o.t('data.formula.default.title')));
-     await areaOf(o, 'default');
-     await settle(400);
-     expect(saveButton(o, 'add').disabled).toBe(false);
-   });
- 
-+  it('QU05.27 does not wait for a formula the form has no section for', async () => {
-+    const o = await open({
-+      fields: [
-+        field(PARENT, 'x_parent', {
-+          type: 'reference',
-+          targetTypeId: COMPANY,
-+          defaultValue: { formula: 'id' },
-+        }),
-+      ],
-+    });
-+    const before = bodyOf(o.source, 'x_parent');
-+    await editField(o, 'parent');
-+    await press(saveButton(o, 'edit'));
-+    expect(form(o)).toBeNull();
-+    expect(bodyOf(o.source, 'x_parent')).toEqual(before);
-+  });
-+
-   it('QU05.27 checks again when the type of a new field changes, in a closed section too', async () => {
-     const o = await open();
-     await addField(o, 'Sum', 'number');
-@@ -668,6 +848,7 @@ describe('without the formula tools', () => {
-         ['total', 'x_total'],
-         ['labelled', 'x_labelled'],
-         ['numbered', 'x_numbered'],
-+        ['dateless', 'x_dateless'],
-         ['parent', 'x_parent'],
-       ] as const) {
-         const before = structuredClone(bodyOf(o.source, key));
-@@ -685,7 +866,13 @@ describe('without the formula tools', () => {
-         } else expect(readOnly).toBeNull();
-         expect(required.disabled).toBe(key === 'x_total');
-         await press(saveButton(o, 'edit'));
-+        // It was saved: a form that cannot be saved would leave the body as it was, too.
-+        expect(form(o)).toBeNull();
-         expect(bodyOf(o.source, key)).toEqual(before);
-+        await editField(o, name);
-+        await setValue(form(o).querySelector('input[aria-label="Text in en"]'), 'Renamed');
-+        await press(saveButton(o, 'edit'));
-+        expect(bodyOf(o.source, key)).toEqual({ ...before, name: { en: 'Renamed' } });
-       }
-       expect(o.checks).toEqual([]);
-     },
-@@ -779,6 +966,8 @@ describe('names, roles and keys of every state', () => {
-       const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
-       expect(nameOf(dialog)).toBe(t('data.formula.stored.confirmTitle'));
-       expect(dialog.contains(document.activeElement)).toBe(true);
-+      // Without it the dialog stands outside the screen from right to left (seen in Chromium).
-+      expect(dialog.className).toContain('rtl:translate-x-[50%]');
-       expect(controls(dialog)).toEqual([
-         `button ${t('data.formula.stored.cancel')}`,
-         `button ${t('data.formula.stored.accept')}`,
-@@ -805,6 +994,8 @@ describe('names, roles and keys of every state', () => {
-     const cell = form(o).closest('tr[data-slot="field-edit-row"] > td');
-     expect(cell?.getAttribute('colspan')).toBe('4');
-     expect(form(o).className).toContain('min-w-0');
-+    // The table may be scrolled to its "Change" buttons: the form stays where it is seen.
-+    expect(form(o).className).toContain('sticky start-0');
-     expect(form(o).className).toContain('max-w-[calc(100vw-2rem)]');
-   });
- });
-diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 737b3fef8..6b049a946 100644
---- a/packages/i18n/locales/ar-XB.json
-+++ b/packages/i18n/locales/ar-XB.json
-@@ -1273,7 +1273,8 @@
-           "confirm": "⟦Ţĥé ŕéšüļţ íš çáļçüļáţéð ƒŕöɱ áļļ ŕéçöŕðš. Éṽéŕýöñé ŵĥö çáñ šéé ţĥíš ƒíéļð šééš ţĥé ŕéšüļţ, éṽéñ ŵĥéñ šöɱé öƒ ţĥöšé ŕéçöŕðš áŕé ĥíððéñ ƒŕöɱ ţĥéɱ.⟧",
-           "accept": "⟦Šţöŕé ţĥé ŕéšüļţ⟧",
-           "cancel": "⟦Çáñçéļ⟧",
--          "refused": "⟦Ţĥíš ƒöŕɱüļá çáññöţ ƀé šţöŕéð: íţ üšéš ţĥé çüŕŕéñţ ţíɱé öŕ üšéŕ, öŕ á ƒíéļð ţĥáţ íš öñļý çáļçüļáţéð ŵĥéñ šĥöŵñ.⟧"
-+          "refused": "⟦Ţĥíš ƒöŕɱüļá çáññöţ ƀé šţöŕéð: íţ üšéš ţĥé çüŕŕéñţ ţíɱé öŕ üšéŕ, öŕ á ƒíéļð ţĥáţ íš öñļý çáļçüļáţéð ŵĥéñ šĥöŵñ.⟧",
-+          "ownRecord": "⟦Öŕ íţ üšéš öñļý íţš öŵñ ŕéçöŕð: ţĥéñ ţüŕñ ţĥíš öƒƒ, ţĥé ŕéšüļţ íš šáṽéð ŵíţĥ ţĥé ŕéçöŕð áñýŵáý.⟧"
-         },
-         "default": {
-           "title": "⟦Ðéƒáüļţ ṽáļüé⟧",
-@@ -1297,7 +1298,8 @@
-           "dateField": "⟦Ðáţé üšéð⟧",
-           "created": "⟦Ţĥé ðáý ţĥé ŕéçöŕð íš çŕéáţéð⟧",
-           "perField": "⟦Çöüñţ šéþáŕáţéļý ƒöŕ éáçĥ⟧",
--          "oneCounter": "⟦Öñé çöüñţéŕ ƒöŕ áļļ⟧"
-+          "oneCounter": "⟦Öñé çöüñţéŕ ƒöŕ áļļ⟧",
-+          "unique": "⟦Ţĥé ṽáļüéš öƒ ţĥíš ƒíéļð ɱüšţ ƀé üñíɋüé, šö ñéŵ ŕéçöŕðš çáññöţ ƀé ñüɱƀéŕéð.⟧"
-         },
-         "indexed": "⟦Íñðéẋ ţĥíš ƒíéļð (ñééðéð ƀý šţöŕéð çáļçüļáţíöñš öṽéŕ íţ)⟧"
-       },
-diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 61ab35404..caddc322a 100644
---- a/packages/i18n/locales/en.json
-+++ b/packages/i18n/locales/en.json
-@@ -1273,7 +1273,8 @@
-           "confirm": "The result is calculated from all records. Everyone who can see this field sees the result, even when some of those records are hidden from them.",
-           "accept": "Store the result",
-           "cancel": "Cancel",
--          "refused": "This formula cannot be stored: it uses the current time or user, or a field that is only calculated when shown."
-+          "refused": "This formula cannot be stored: it uses the current time or user, or a field that is only calculated when shown.",
-+          "ownRecord": "Or it uses only its own record: then turn this off, the result is saved with the record anyway."
-         },
-         "default": {
-           "title": "Default value",
-@@ -1297,7 +1298,8 @@
-           "dateField": "Date used",
-           "created": "The day the record is created",
-           "perField": "Count separately for each",
--          "oneCounter": "One counter for all"
-+          "oneCounter": "One counter for all",
-+          "unique": "The values of this field must be unique, so new records cannot be numbered."
-         },
-         "indexed": "Index this field (needed by stored calculations over it)"
-       },
--- 
-2.43.0
-
-From 78c1237d2b6cbaa1db440ddd417c266156930287 Mon Sep 17 00:00:00 2001
-From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 08:19:32 +0000
-Subject: [PATCH] local only: S08 unknown type in the test
-
----
- packages/builder/test/schema-editor/formula-section.test.tsx | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
-
-diff --git a/packages/builder/test/schema-editor/formula-section.test.tsx b/packages/builder/test/schema-editor/formula-section.test.tsx
-index c5cef002c..2be6b9b78 100644
---- a/packages/builder/test/schema-editor/formula-section.test.tsx
-+++ b/packages/builder/test/schema-editor/formula-section.test.tsx
-@@ -484,7 +484,7 @@ describe('the sections of the field form', () => {
-     // form is opened by itself and what it submits is turned into the body.
-     const body: FieldBody = {
-       typeId: COMPANY,
--      type: 'legalEntity' as FieldBody['type'],
-+      type: 'x_no_such_type' as FieldBody['type'],
-       name: { en: 'Entity' },
-       order: 20,
-       targetTypeId: COMPANY,
 -- 
 2.43.0
 

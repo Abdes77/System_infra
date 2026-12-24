@@ -1,15 +1,15 @@
-From bde4ffff78be6e8664ca167bbce9acab54ce36ac Mon Sep 17 00:00:00 2001
+From 2d1f471224f37a0398a9d6e3182eb8bc52a0fe38 Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 07:02:34 +0000
+Date: Thu, 24 Dec 2026 10:58:50 +0000
 Subject: [PATCH] local only: S01b
 
 ---
  autobuild/reports/TUI05S01b.md   |  27 +++
- packages/i18n/locales/ar-XB.json | 347 ++++++++++++++++++++++++++++++-
- packages/i18n/locales/en.json    | 347 ++++++++++++++++++++++++++++++-
+ packages/i18n/locales/ar-XB.json | 359 ++++++++++++++++++++++++++++++-
+ packages/i18n/locales/en.json    | 359 ++++++++++++++++++++++++++++++-
  packages/i18n/src/init.ts        |   1 +
  packages/i18n/test/i18n.test.ts  |   1 +
- 5 files changed, 705 insertions(+), 18 deletions(-)
+ 5 files changed, 725 insertions(+), 22 deletions(-)
  create mode 100644 autobuild/reports/TUI05S01b.md
 
 diff --git a/autobuild/reports/TUI05S01b.md b/autobuild/reports/TUI05S01b.md
@@ -46,7 +46,7 @@ index 000000000..da1de05a1
 +
 +Skipped: none.
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 18641d637..737b3fef8 100644
+index 146b60a51..ee8a6701f 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
 @@ -402,7 +402,8 @@
@@ -69,7 +69,17 @@ index 18641d637..737b3fef8 100644
        },
        "csv": {
          "export": "⟦Éẋþöŕţ⟧",
-@@ -501,7 +503,8 @@
+@@ -480,7 +482,8 @@
+           "not_found": "⟦Ţĥé ŕéçöŕð ŵáš ñöţ ƒöüñð.⟧",
+           "conflict": "⟦Ţĥé ŕéçöŕð ŵáš çĥáñĝéð ɱéáñŵĥíļé.⟧"
+         }
+-      }
++      },
++      "filterTooLarge": "⟦Ţĥíš ƒíļţéŕ íš ţöö ļáŕĝé ţöĝéţĥéŕ ŵíţĥ ţĥé ƒíļţéŕ öƒ ţĥé ļíšţ.⟧"
+     },
+     "board": {
+       "unavailable": "⟦Ţĥíš ƀöáŕð íš ñöţ áṽáíļáƀļé.⟧",
+@@ -501,7 +504,8 @@
          "cardFieldIds": "⟦Çáŕð ƒíéļðš⟧",
          "filter": "⟦Ðéƒáüļţ ƒíļţéŕ⟧",
          "sumFieldId": "⟦Šüɱ þéŕ çöļüɱñ (ɱöñéý ƒíéļð)⟧",
@@ -79,7 +89,7 @@ index 18641d637..737b3fef8 100644
        }
      },
      "form": {
-@@ -536,7 +539,11 @@
+@@ -536,7 +540,11 @@
          "defaultValue": "⟦Ṽáļüé⟧",
          "defaultVar": "⟦Þáĝé ṽáŕíáƀļé⟧",
          "defaultPayload": "⟦Ṁéɱƀéŕ öƒ ţĥé þáýļöáð⟧"
@@ -92,7 +102,7 @@ index 18641d637..737b3fef8 100644
      },
      "detail": {
        "unavailable": "⟦Ţĥíš ṽíéŵ íš ñöţ áṽáíļáƀļé.⟧",
-@@ -622,7 +629,8 @@
+@@ -622,7 +630,8 @@
          "measureFn": "⟦Ṁéášüŕé⟧",
          "measureField": "⟦Ƒíéļð⟧",
          "label": "⟦Ļáƀéļ⟧",
@@ -102,7 +112,7 @@ index 18641d637..737b3fef8 100644
        }
      },
      "chart": {
-@@ -639,7 +647,8 @@
+@@ -639,7 +648,8 @@
          "groupBy": "⟦Ĝŕöüþ ƀý⟧",
          "groupField": "⟦Ĝŕöüþ ƀý⟧",
          "period": "⟦Þéŕíöð⟧",
@@ -112,7 +122,7 @@ index 18641d637..737b3fef8 100644
        }
      },
      "calendar": {
-@@ -916,6 +925,22 @@
+@@ -916,6 +926,22 @@
            "orientation": "⟦Öŕíéñţáţíöñ⟧"
          }
        }
@@ -135,7 +145,7 @@ index 18641d637..737b3fef8 100644
      }
    },
    "builder": {
-@@ -938,7 +963,13 @@
+@@ -938,7 +964,14 @@
        "removeLanguage": "⟦Ŕéɱöṽé {{lang}}⟧",
        "expr": {
          "asJson": "⟦Ţĥíš çöñðíţíöñ çáññöţ ƀé šĥöŵñ áš ŕüļéš. Éðíţ íţ áš ĴŠÖÑ.⟧",
@@ -146,11 +156,12 @@ index 18641d637..737b3fef8 100644
 +        "formula": "⟦Ƒöŕɱüļá⟧",
 +        "formulaLabel": "⟦Çöñðíţíöñ áš á ƒöŕɱüļá⟧",
 +        "replaces": "⟦Å çöŕŕéçţ ƒöŕɱüļá ŕéþļáçéš ţĥé çöñðíţíöñ ţĥáţ íš šéţ ñöŵ.⟧",
-+        "notCondition": "⟦Ţĥíš ƒöŕɱüļá íš çöŕŕéçţ ƀüţ çáññöţ ƀé üšéð áš á çöñðíţíöñ. Çöɱþáŕé ƒíéļðš ŵíţĥ ƒíẋéð ṽáļüéš öñļý.⟧"
++        "notCondition": "⟦Ţĥíš ƒöŕɱüļá íš çöŕŕéçţ ƀüţ çáññöţ ƀé üšéð áš á çöñðíţíöñ. Çöɱþáŕé ƒíéļðš ŵíţĥ ƒíẋéð ṽáļüéš öñļý.⟧",
++        "kept": "⟦Ţĥíš çöñðíţíöñ šţáýš áš íţ íš, ƀüţ íţ ŕéáðš ƒíéļðš ţĥáţ çáññöţ ƀé çĥöšéñ ĥéŕé: {{fields}}.⟧"
        },
        "operand": {
          "kind": "⟦Ķíñð⟧",
-@@ -996,6 +1027,19 @@
+@@ -996,6 +1029,19 @@
          "edit": "⟦Éðíţ⟧",
          "asc": "⟦Åšçéñðíñĝ⟧",
          "desc": "⟦Ðéšçéñðíñĝ⟧"
@@ -170,7 +181,7 @@ index 18641d637..737b3fef8 100644
        }
      },
      "title": "⟦Ɓüíļðéŕ⟧",
-@@ -1016,7 +1060,8 @@
+@@ -1016,7 +1062,8 @@
        "data": "⟦Ðáţá⟧",
        "roles": "⟦Ŕöļéš⟧",
        "versions": "⟦Ṽéŕšíöñš⟧",
@@ -180,7 +191,7 @@ index 18641d637..737b3fef8 100644
      },
      "previewBanner": "⟦Þŕéṽíéŵ öƒ ýöüŕ ðŕáƒţ. Öţĥéŕš šéé ţĥé þüƀļíšĥéð ṽéŕšíöñ üñţíļ ýöü þüƀļíšĥ.⟧",
      "previewLoading": "⟦Ļöáðíñĝ ţĥé þŕéṽíéŵ…⟧",
-@@ -1207,6 +1252,83 @@
+@@ -1207,6 +1254,86 @@
          "id": "⟦Íð öƒ öþţíöñ {{n}}⟧",
          "remove": "⟦Ŕéɱöṽé öþţíöñ {{n}}⟧",
          "add": "⟦Åðð áñ öþţíöñ⟧"
@@ -205,7 +216,8 @@ index 18641d637..737b3fef8 100644
 +          "confirm": "⟦Ţĥé ŕéšüļţ íš çáļçüļáţéð ƒŕöɱ áļļ ŕéçöŕðš. Éṽéŕýöñé ŵĥö çáñ šéé ţĥíš ƒíéļð šééš ţĥé ŕéšüļţ, éṽéñ ŵĥéñ šöɱé öƒ ţĥöšé ŕéçöŕðš áŕé ĥíððéñ ƒŕöɱ ţĥéɱ.⟧",
 +          "accept": "⟦Šţöŕé ţĥé ŕéšüļţ⟧",
 +          "cancel": "⟦Çáñçéļ⟧",
-+          "refused": "⟦Ţĥíš ƒöŕɱüļá çáññöţ ƀé šţöŕéð: íţ üšéš ţĥé çüŕŕéñţ ţíɱé öŕ üšéŕ, öŕ á ƒíéļð ţĥáţ íš öñļý çáļçüļáţéð ŵĥéñ šĥöŵñ.⟧"
++          "refused": "⟦Ţĥíš ƒöŕɱüļá çáññöţ ƀé šţöŕéð: íţ üšéš ţĥé çüŕŕéñţ ţíɱé öŕ üšéŕ, öŕ á ƒíéļð ţĥáţ íš öñļý çáļçüļáţéð ŵĥéñ šĥöŵñ.⟧",
++          "ownRecord": "⟦Öŕ íţ üšéš öñļý íţš öŵñ ŕéçöŕð: ţĥéñ ţüŕñ ţĥíš öƒƒ, ţĥé ŕéšüļţ íš šáṽéð ŵíţĥ ţĥé ŕéçöŕð áñýŵáý.⟧"
 +        },
 +        "default": {
 +          "title": "⟦Ðéƒáüļţ ṽáļüé⟧",
@@ -229,7 +241,9 @@ index 18641d637..737b3fef8 100644
 +          "dateField": "⟦Ðáţé üšéð⟧",
 +          "created": "⟦Ţĥé ðáý ţĥé ŕéçöŕð íš çŕéáţéð⟧",
 +          "perField": "⟦Çöüñţ šéþáŕáţéļý ƒöŕ éáçĥ⟧",
-+          "oneCounter": "⟦Öñé çöüñţéŕ ƒöŕ áļļ⟧"
++          "oneCounter": "⟦Öñé çöüñţéŕ ƒöŕ áļļ⟧",
++          "unique": "⟦Ţĥé ṽáļüéš öƒ ţĥíš ƒíéļð ɱüšţ ƀé üñíɋüé, šö ñéŵ ŕéçöŕðš çáññöţ ƀé ñüɱƀéŕéð.⟧",
++          "entity": "⟦{ENTITY}, {FY} áñð {FYY} áŕé ţĥé çöðé áñð ţĥé ƒíšçáļ ýéáŕ öƒ á çöɱþáñý. Ţĥéý ñééð á ŕéɋüíŕéð ļéĝáļ éñţíţý ƒíéļð üñðéŕ \"Çöüñţ šéþáŕáţéļý ƒöŕ éáçĥ\", áñð {FY} áñð {FYY} çáññöţ šţáñð ƀéšíðé {YYYY}, {YY} öŕ {MM}.⟧"
 +        },
 +        "indexed": "⟦Íñðéẋ ţĥíš ƒíéļð (ñééðéð ƀý šţöŕéð çáļçüļáţíöñš öṽéŕ íţ)⟧"
 +      },
@@ -264,7 +278,7 @@ index 18641d637..737b3fef8 100644
        }
      },
      "roles": {
-@@ -1365,6 +1487,130 @@
+@@ -1365,6 +1492,130 @@
        "iconTooLarge": "⟦Ţĥé áþþ íçöñ ɱáðé ƒŕöɱ ţĥíš íɱáĝé íš ļáŕĝéŕ ţĥáñ 512 ķƁ. Ûšé á šíɱþļéŕ íɱáĝé, ƒöŕ éẋáɱþļé öñé ŵíţĥ ƒéŵéŕ çöļöüŕš öŕ ðéţáíļš.⟧",
        "unreadable": "⟦Ţĥé íɱáĝé çöüļð ñöţ ƀé ŕéáð.⟧",
        "uploadFailed": "⟦Ţĥé üþļöáð ƒáíļéð áñð ñöţĥíñĝ ŵáš çĥáñĝéð. {{detail}}⟧"
@@ -395,7 +409,7 @@ index 18641d637..737b3fef8 100644
      }
    },
    "billing": {
-@@ -1731,7 +1977,12 @@
+@@ -1731,7 +1982,12 @@
          "recordsRefused": "⟦Å ţéɱþļáţé ĥáš ñö ŕéçöŕðš.⟧",
          "builder": "⟦Ţéɱþļáţé ƀüíļðéŕ⟧",
          "themeUploadRefused": "⟦Å ţéɱþļáţé'š ţĥéɱé íš éðíţéð ŵíţĥöüţ ƒíļéš. Šéţ ţĥé ñáɱé áñð ţĥé çöļöüŕš ĥéŕé; ţĥé ţéñáñţ áððš íţš öŵñ ļöĝö áñð íçöñ.⟧"
@@ -409,7 +423,19 @@ index 18641d637..737b3fef8 100644
      },
      "upgradesPage": {
        "notAllowed": "⟦Ýöüŕ ŕöļé ɱáý ñöţ ŕüñ üþĝŕáðéš.⟧",
-@@ -3301,5 +3552,83 @@
+@@ -2853,7 +3109,10 @@
+         "record": "⟦Ŕéçöŕð⟧",
+         "choice": "⟦Öþţíöñ⟧",
+         "list": "⟦Ļíšţ⟧"
+-      }
++      },
++      "loadFailed": "⟦Ţĥé ƒöŕɱüļá éðíţöŕ çöüļð ñöţ ƀé ļöáðéð.⟧",
++      "loadFailedAgain": "⟦Ţĥé ƒöŕɱüļá éðíţöŕ šţíļļ çöüļð ñöţ ƀé ļöáðéð. Çöþý ŵĥáţ ýöü ţýþéð íñ ţĥíš ƒöŕɱ, ţĥéñ ļöáð ţĥé þáĝé áĝáíñ.⟧",
++      "loadAgain": "⟦Ţŕý áĝáíñ⟧"
+     }
+   },
+   "email": {
+@@ -3347,5 +3606,83 @@
    },
    "money": {
      "unknownEntity": "⟦Ûñķñöŵñ çöɱþáñý⟧"
@@ -494,7 +520,7 @@ index 18641d637..737b3fef8 100644
    }
  }
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 8ae019895..61ab35404 100644
+index a823cfc67..984c9c7ab 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
 @@ -402,7 +402,8 @@
@@ -517,7 +543,17 @@ index 8ae019895..61ab35404 100644
        },
        "csv": {
          "export": "Export",
-@@ -501,7 +503,8 @@
+@@ -480,7 +482,8 @@
+           "not_found": "The record was not found.",
+           "conflict": "The record was changed meanwhile."
+         }
+-      }
++      },
++      "filterTooLarge": "This filter is too large together with the filter of the list."
+     },
+     "board": {
+       "unavailable": "This board is not available.",
+@@ -501,7 +504,8 @@
          "cardFieldIds": "Card fields",
          "filter": "Default filter",
          "sumFieldId": "Sum per column (money field)",
@@ -527,7 +563,7 @@ index 8ae019895..61ab35404 100644
        }
      },
      "form": {
-@@ -536,7 +539,11 @@
+@@ -536,7 +540,11 @@
          "defaultValue": "Value",
          "defaultVar": "Page variable",
          "defaultPayload": "Member of the payload"
@@ -540,7 +576,7 @@ index 8ae019895..61ab35404 100644
      },
      "detail": {
        "unavailable": "This view is not available.",
-@@ -622,7 +629,8 @@
+@@ -622,7 +630,8 @@
          "measureFn": "Measure",
          "measureField": "Field",
          "label": "Label",
@@ -550,7 +586,7 @@ index 8ae019895..61ab35404 100644
        }
      },
      "chart": {
-@@ -639,7 +647,8 @@
+@@ -639,7 +648,8 @@
          "groupBy": "Group by",
          "groupField": "Group by",
          "period": "Period",
@@ -560,7 +596,7 @@ index 8ae019895..61ab35404 100644
        }
      },
      "calendar": {
-@@ -916,6 +925,22 @@
+@@ -916,6 +926,22 @@
            "orientation": "Orientation"
          }
        }
@@ -583,7 +619,7 @@ index 8ae019895..61ab35404 100644
      }
    },
    "builder": {
-@@ -938,7 +963,13 @@
+@@ -938,7 +964,14 @@
        "removeLanguage": "Remove {{lang}}",
        "expr": {
          "asJson": "This condition cannot be shown as rules. Edit it as JSON.",
@@ -594,11 +630,12 @@ index 8ae019895..61ab35404 100644
 +        "formula": "Formula",
 +        "formulaLabel": "Condition as a formula",
 +        "replaces": "A correct formula replaces the condition that is set now.",
-+        "notCondition": "This formula is correct but cannot be used as a condition. Compare fields with fixed values only."
++        "notCondition": "This formula is correct but cannot be used as a condition. Compare fields with fixed values only.",
++        "kept": "This condition stays as it is, but it reads fields that cannot be chosen here: {{fields}}."
        },
        "operand": {
          "kind": "Kind",
-@@ -996,6 +1027,19 @@
+@@ -996,6 +1029,19 @@
          "edit": "Edit",
          "asc": "Ascending",
          "desc": "Descending"
@@ -618,7 +655,7 @@ index 8ae019895..61ab35404 100644
        }
      },
      "title": "Builder",
-@@ -1016,7 +1060,8 @@
+@@ -1016,7 +1062,8 @@
        "data": "Data",
        "roles": "Roles",
        "versions": "Versions",
@@ -628,7 +665,7 @@ index 8ae019895..61ab35404 100644
      },
      "previewBanner": "Preview of your draft. Others see the published version until you publish.",
      "previewLoading": "Loading the preview…",
-@@ -1207,6 +1252,83 @@
+@@ -1207,6 +1254,86 @@
          "id": "Id of option {{n}}",
          "remove": "Remove option {{n}}",
          "add": "Add an option"
@@ -653,7 +690,8 @@ index 8ae019895..61ab35404 100644
 +          "confirm": "The result is calculated from all records. Everyone who can see this field sees the result, even when some of those records are hidden from them.",
 +          "accept": "Store the result",
 +          "cancel": "Cancel",
-+          "refused": "This formula cannot be stored: it uses the current time or user, or a field that is only calculated when shown."
++          "refused": "This formula cannot be stored: it uses the current time or user, or a field that is only calculated when shown.",
++          "ownRecord": "Or it uses only its own record: then turn this off, the result is saved with the record anyway."
 +        },
 +        "default": {
 +          "title": "Default value",
@@ -677,7 +715,9 @@ index 8ae019895..61ab35404 100644
 +          "dateField": "Date used",
 +          "created": "The day the record is created",
 +          "perField": "Count separately for each",
-+          "oneCounter": "One counter for all"
++          "oneCounter": "One counter for all",
++          "unique": "The values of this field must be unique, so new records cannot be numbered.",
++          "entity": "{ENTITY}, {FY} and {FYY} are the code and the fiscal year of a company. They need a required legal entity field under \"Count separately for each\", and {FY} and {FYY} cannot stand beside {YYYY}, {YY} or {MM}."
 +        },
 +        "indexed": "Index this field (needed by stored calculations over it)"
 +      },
@@ -712,7 +752,7 @@ index 8ae019895..61ab35404 100644
        }
      },
      "roles": {
-@@ -1365,6 +1487,130 @@
+@@ -1365,6 +1492,130 @@
        "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
        "unreadable": "The image could not be read.",
        "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
@@ -843,7 +883,7 @@ index 8ae019895..61ab35404 100644
      }
    },
    "billing": {
-@@ -1731,7 +1977,12 @@
+@@ -1731,7 +1982,12 @@
          "recordsRefused": "A template has no records.",
          "builder": "Template builder",
          "themeUploadRefused": "A template's theme is edited without files. Set the name and the colours here; the tenant adds its own logo and icon."
@@ -857,7 +897,19 @@ index 8ae019895..61ab35404 100644
      },
      "upgradesPage": {
        "notAllowed": "Your role may not run upgrades.",
-@@ -3301,5 +3552,83 @@
+@@ -2853,7 +3109,10 @@
+         "record": "Record",
+         "choice": "Option",
+         "list": "List"
+-      }
++      },
++      "loadFailed": "The formula editor could not be loaded.",
++      "loadFailedAgain": "The formula editor still could not be loaded. Copy what you typed in this form, then load the page again.",
++      "loadAgain": "Try again"
+     }
+   },
+   "email": {
+@@ -3347,5 +3606,83 @@
    },
    "money": {
      "unknownEntity": "Unknown company"

@@ -1,6 +1,6 @@
-From 06a94c505f66e681d1f1c925b6176da73b711bb5 Mon Sep 17 00:00:00 2001
+From 743116cbfbf08242e57df34e30c19ea4ac8fe23d Mon Sep 17 00:00:00 2001
 From: tui05 <noreply@anthropic.com>
-Date: Thu, 24 Dec 2026 06:42:12 +0000
+Date: Thu, 24 Dec 2026 11:03:33 +0000
 Subject: [PATCH] local only: S07
 
 ---
@@ -342,13 +342,13 @@ index 000000000..3ddfd44d4
 +- The runtime's prefetch asks totals without `modes`: one refused, unused call for a list with a total on a `read` field. `packages/runtime/src` is protected here.
 +- When a published change makes a field `read` while a person sorts by it, the list says "could not be loaded" until the page is reloaded. Rare; not changed.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 0b239d926..43a347222 100644
+index f4b63a87a..be726a68d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -9694,3 +9694,8 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
- - TUI05S05: `UserPicker` passes `describedBy` to its input, one line outside "Owns", so that a `user` field names its rule message like the other controls.
- - TUI05S05: `describedBy` alone made the first load 0.04 kB larger. The choice, multi-choice and reference controls of `FieldInput` now report a chosen value through one function instead of three copies, so the shell stays at 321.5 kB.
- - TUI05S05: found in review: after a refused save the focus goes to the first field with a message that stops the save, else to the messages at the top; a value that cannot be calculated does not take it (SPEC A3.1 says "the first field with a message"). An empty answer of `records.computed` counts as a known empty value in a show-when condition; one with an error leaves the field drawn.
+@@ -10076,3 +10076,8 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TUI05S10 review: the answer to a formula does not replace the lines of a condition that were edited after the last key in the formula: what the person did last counts. A look at the Rules tab alone does not count as an edit.
+ - TUI05S10 review: a stored condition on a field that is not offered (calculated when shown, unknown type) stays as JSON, and a line above it names the fields (new text `forms.expr.kept`): the JSON holds only ids.
+ - TUI05S10 review: the page editor and the visual editor hand on the same lookups while their content is the same (`useSame`): before, every save of the page dropped the condition lines only begun.
 +- TUI05S07: when `records.computed` fails, every shown `read` or `job` cell without an earlier answer shows "—" with the error mark (a ready `job` value too: the block cannot tell it from an unready one); answers already shown stay.
 +- TUI05S07: "being calculated" stays while the refused read is asked again (a query without data is pending then), and ends with the first other answer or another sort or filter; a total row asks again once for all its cells.
 +- TUI05S07: a field of a type the list does not know is shown but not sorted or totalled by, and the filter offers only "is empty" and "is not empty" for it.
