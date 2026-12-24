@@ -22,6 +22,28 @@ function chunkName(chunk: { facadeModuleId?: string | null }): string {
   return entry.includes(BUILDER_ENTRY) ? 'assets/builder-[hash].js' : 'assets/[name]-[hash].js';
 }
 
+/**
+ * Two files for what the first load always needs and few releases change: the packages of
+ * `node_modules`, and `@erp/ui`. Without them the main chunk holds most of the libraries beside the
+ * build id, so every release made each browser load them again (133 of 329 kB; now 22 of 319). Not
+ * one file for the whole first load: that is smaller still, but it holds the build id, every lazy
+ * chunk names it, and each release would replace the whole client (docs/DECISIONS.md, order 185).
+ *
+ * `runtime`: the lazy `AnswerScreen` shares code with the runtime's index, so the bundler would cut
+ * the runtime in two files that compress worse. This keeps the index and what it imports
+ * statically, all of it needed at the start, in one chunk; dynamic imports stay lazy.
+ */
+const SHELL = [
+  { name: 'vendor', tags: ['$initial' as const], test: /[\\/]node_modules[\\/]/, priority: 2 },
+  {
+    name: 'ui',
+    tags: ['$initial' as const],
+    test: /[\\/]packages[\\/]ui[\\/]src[\\/]/,
+    priority: 1,
+  },
+  { name: 'runtime', test: /\/packages\/runtime\/src\/index\.ts$/ },
+];
+
 /** Serves the catalogs of `@erp/i18n` as `/locales/<lang>.json`, in development and in the build. */
 function locales(): Plugin {
   const name = /^\/locales\/([A-Za-z-]+)\.json$/;
@@ -128,17 +150,7 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     target: 'es2023',
-    rollupOptions: {
-      output: {
-        chunkFileNames: chunkName,
-        // The lazy `AnswerScreen` shares code with the runtime's index, so the bundler would cut the
-        // runtime in two files that compress worse. This keeps the index and what it imports
-        // statically, all of it needed at the start, in one chunk; dynamic imports stay lazy.
-        codeSplitting: {
-          groups: [{ name: 'runtime', test: /\/packages\/runtime\/src\/index\.ts$/ }],
-        },
-      },
-    },
+    rollupOptions: { output: { chunkFileNames: chunkName, codeSplitting: { groups: SHELL } } },
   },
   server: { port: 3000, proxy: { '/api': 'http://localhost:3001' } },
 }));

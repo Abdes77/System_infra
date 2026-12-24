@@ -3893,8 +3893,9 @@ platform function adds its entry; the suites fail on a missing one.
 The browser suite runs in the Chromium that `tools/e2e/browser.mjs` chooses for
 `playwright.config.ts`: with `E2E_BROWSER` unset (or `preinstalled`) the pre-installed
 `/opt/pw-browsers/chromium` of the build machine, where nothing is installed; with
-`E2E_BROWSER=bundled` the Chromium that `pnpm exec playwright install --with-deps chromium`
-installed. The workflow `.github/workflows/ci.yml` splits `pnpm verify` over machines, each with
+`E2E_BROWSER=bundled` the Chromium that `pnpm exec playwright install-deps chromium` and
+`pnpm exec playwright install chromium` installed, kept between runs by the version of
+Playwright; an install that hangs is cut and tried again. The workflow `.github/workflows/ci.yml` splits `pnpm verify` over machines, each with
 the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
 (`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
 `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
@@ -4762,7 +4763,7 @@ sign-in code email stays in the request. Tests: `packages/server/test/background
 
 | Procedure | Permission | What it does |
 | --- | --- | --- |
-| `jobs.overview` | `jobs.read` (owner, support) | workers with their last heartbeat (seen in 24 hours), the seven queues (waiting, running, age of the oldest ready job), waiting pointers of `jobs.due`, open failures; added up over every tenant database |
+| `jobs.overview` | `jobs.read` (owner, support) | workers with their last heartbeat (seen in 24 hours), the seven queues (waiting, running, age of the oldest ready job), waiting pointers of `jobs.due` (all of them, and how long the one due longest has been due), open failures; added up over every tenant database |
 | `jobs.failures` | `jobs.read` | rows of `jobs.failures`, newest first, filter `state` (`open`, `retried`, `discarded`) and `tenantId`, `limit` 1 to 100, a cursor that holds one position per database |
 | `jobs.retry` | `jobs.manage` (owner) | an `open` failure with an event: the outbox row's `attempts` back to 0, a pointer for that job, the failure `retried`, one staff audit row (target `job_failure:<id>`) and one tenant audit row `job.retry`; 409 `not_open` for a second try, `CONFLICT` `event_gone` when the event row is gone |
 | `jobs.discard` | `jobs.manage` | gives the failed job up: its event counts as done for this job (`markEventDone`), the failure `discarded`, one staff audit row |

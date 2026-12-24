@@ -28,6 +28,8 @@ interface Seeded {
   row: string;
   mine: string;
   theirs: string;
+  /** Why a seeded row is not there; empty when both are. */
+  missing: string[];
 }
 
 // The catalog is read before the cases are made, so every table gets its own cases.
@@ -58,10 +60,16 @@ beforeAll(async () => {
       const here = await c.query<{ name: string; key: string }>(KEYS);
       for (const { name, key } of here) {
         if (!tenantRows[name]) continue;
-        const seed = async (t: string) => {
+        const row = sameRow(name, key.split(','));
+        const missing: string[] = [];
+        // Without its row in the table "B's row is not reached" holds for nothing: the row is read
+        // back, and a factory whose insert fails or writes nothing makes the table's cases red.
+        const seed = async (whose: 'A' | 'B', t: string) => {
           await c.query('begin');
           await c.query(SET, [t]);
-          const { json } = await insertRow(c, name, t);
+          const { json, answer } = await insertRow(c, name, t);
+          const n = await countOrCode(c, verbs(name, row).select ?? '', [json]);
+          if (n !== 1) missing.push(`${db}: ${whose}'s row: insert ${answer}, read back ${n}`);
           await c.query('commit');
           return json;
         };
@@ -69,9 +77,10 @@ beforeAll(async () => {
         list.push({
           target,
           db,
-          row: sameRow(name, key.split(',')),
-          mine: await seed(a),
-          theirs: await seed(b),
+          row,
+          mine: await seed('A', a),
+          theirs: await seed('B', b),
+          missing,
         });
         seeded.set(name, list);
       }
@@ -138,6 +147,10 @@ describe('the tenant tables, as erp_client', () => {
       expect(seeded.get(name)?.length ?? 0, 'seeded in every tenant database').toBe(
         tenantDatabases().length,
       );
+      expect(
+        (seeded.get(name) ?? []).flatMap((s) => s.missing),
+        "A's and B's rows were seeded",
+      ).toEqual([]);
       expect(found).toEqual([]);
     };
 

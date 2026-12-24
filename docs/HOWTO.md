@@ -309,10 +309,11 @@ The self-test starts the check once per fixture and passes `--no-build`, `--no-d
 `--dist=client-dist`: a check that builds or needs a database leaves that out for a fixture. Keep
 the start of a check cheap (`pnpm check:selftest` has 60 s for all).
 
-A promise in test code that is neither awaited nor returned is refused by `pnpm lint`
-(`noFloatingPromises` in the overrides of `biome.json`, held by
-`tools/checks/test/floating-promises.test.ts`): await `fc.assert(...)`, `expect(...).rejects` and a
-helper that returns them.
+A promise that is neither awaited nor returned is refused by `pnpm lint`, in product code and tests
+(`noFloatingPromises` in `biome.json`, held by `tools/checks/test/floating-promises.test.ts`). In a
+test await `fc.assert(...)`, `expect(...).rejects` and a helper that returns them. In product code
+await it; where not waiting is meant, write `void` and say beside it why no error is lost (the
+promise never rejects, or its handler stands there).
 It does not see the browser suite's own promises: `expect(page.locator('a')).toBeVisible()` or `page.goto('/')`
 without `await` in `e2e/` passes the lint and proves nothing. Await each; reviewers look for it.
 
@@ -573,7 +574,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm preview:client` | builds the client app for production and serves it |
-| `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured |
+| `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured, also when the reading is red (the last line of `kpi:k1` says so; `--gate` exits 1) |
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
 | `node tools/kpi/sites.mjs [--only <ids>] [--gate]` | the KPIs of the public pages (KWS1 to KWS3), one after the other or the named ones (comma-separated); writes `autobuild/kpi.json` and `docs/KPI_LOG.md`; `--gate` exits 1 on a miss |
 | `node tools/kpi/sites/quick.mjs` | an early reading of speed and weight of the example sites; records and judges nothing |
@@ -604,7 +605,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
 | `pnpm test:live schedule-google` | **the owner's** (needs a Google account): lists the calendars and reads a week of busy times with `GOOGLE_CALENDAR_LIVE_TOKEN`, writes nothing; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-1) |
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
-| `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
+| `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
 | `pnpm exec tsx tools/config/storage.ts --to-rows\|--to-patches\|--to-documents\|--check rows\|--check patches [--tenant <id>]` | moves one tenant's configuration between storage 1 and 2, converts its overrides to patches, or lists the tenants not done (part 4) |
@@ -656,7 +657,9 @@ time, never while `pnpm dev:stack --target e2e` runs. Stop every server you star
 the Chromium that `tools/e2e/browser.mjs` chooses: with `E2E_BROWSER` unset the pre-installed
 one at `/opt/pw-browsers/chromium` (never run `playwright install` on the build machine); with
 `E2E_BROWSER=bundled`, as in job `browser` of `.github/workflows/ci.yml`, the one that
-`pnpm exec playwright install --with-deps chromium` installed.
+`pnpm exec playwright install-deps chromium` and `pnpm exec playwright install chromium`
+installed (the job keeps the browser from run to run by the version of Playwright, and cuts and
+repeats an install that hangs).
 
 ## Add a named action
 
