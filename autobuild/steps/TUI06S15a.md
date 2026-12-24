@@ -83,6 +83,7 @@ Every new screen and state of the track scanned and seen (`autobuild/SPEC.md` se
 - `e2e/money-settings.spec.ts` takes 13.4 to 14.9 of its 16 s: a state missing there costs seconds it does not have; put it into `e2e/a11y/data-in.spec.ts` instead.
 - One repair is certain (S13's review): in `apps/client/src/views/settings/imports/Runs.tsx` the table of a run's errors scrolls, but its box takes no keyboard focus. Make it a named region with `tabIndex={0}` as `PreviewRows.tsx` is, with a test, and look for the same in every table the track added.
 - Neither the builder nor the reviewer of S12 saw the imports page in a browser, so look at it with care at both widths, with long names, an opened run and the dialogs.
+- A second certain repair (S14a's review), in `apps/client/src/views/settings/oauth-accounts.tsx`: a connection of the flow `code` whose renewal was **refused** while the access still runs says "Renewed by itself.", which is untrue (`packages/server/src/connectors/oauth/refresh.ts` does not ask again until a new sign-in; read it first, and which codes count as a refusal there). It then says "Connected since <day>.", the reason (the text of its code), "Access until <time>" and offers "Connect again" at once. A failure the server tries again by itself, the flow without a sign-in, and a token without an end stay as they are. With tests for each, a `- TUI06S15a:` line in `docs/DECISIONS.md` that it changes the wording of QU06.18.
 
 ## Out of scope
 

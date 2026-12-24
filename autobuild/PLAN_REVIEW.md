@@ -95,3 +95,7 @@ server's CSV import an empty cell of a new record suppresses the field's default
 
 Main's `SCREEN_REFS` must name each setting of the blocks of a screen. Ours is `convertMoney` on four blocks; it is added at the closing merge of main, with
 an independent review, and three other entries are taken from TUI09. Written into S15b.
+
+## The text after a refused renewal (S14a's review)
+
+QU06.18 said "Renewed by itself." also when the vendor had refused; S15a says the reason and offers "Connect again" at once. Only the page changes.
