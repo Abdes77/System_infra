@@ -42,10 +42,19 @@ export const DEFAULT_SPAN = { open: '09:00', close: '16:00' };
 const byDay = <T>(value: (day: Weekday) => T): Record<Weekday, T> =>
   Object.fromEntries(WEEKDAYS.map((day) => [day, value(day)])) as Record<Weekday, T>;
 
-export function formOf(rules: ScheduleRules): Form {
+/**
+ * The stored rules as a form. The spans of `drawn` keep their rows: a new `key` would draw the
+ * inputs anew, and the one in use would lose the keyboard.
+ */
+export function formOf(rules: ScheduleRules, drawn?: Form): Form {
   return {
     timeZone: rules.timeZone,
-    weekly: byDay((day) => rules.weekly[day].map((s) => spanOf(s.open, s.close))),
+    weekly: byDay((day) =>
+      rules.weekly[day].map((s, i) => {
+        const row = drawn?.weekly[day][i];
+        return row ? { key: row.key, open: s.open, close: s.close } : spanOf(s.open, s.close);
+      }),
+    ),
     numbers: Object.fromEntries(
       NUMBER_KEYS.map((key) => [key, rules[key] === null ? '' : String(rules[key])]),
     ) as Record<NumberKey, string>,
@@ -94,8 +103,8 @@ export interface Held {
   version: number;
 }
 
-export function heldOf(stored: Stored): Held {
-  const form = formOf(stored.rules);
+export function heldOf(stored: Stored, drawn?: Form): Held {
+  const form = formOf(stored.rules, drawn);
   return { form, base: form, version: stored.version };
 }
 
@@ -104,17 +113,19 @@ export const isDirty = (held: Held): boolean => keyOf(held.form) !== keyOf(held.
 /**
  * Newer settings were read. Typed values are never replaced: when only the version moved (a bind)
  * the next save uses it; when the stored rules changed under typed values the held version stays,
- * so the next save is a conflict and writes nothing over the other save.
+ * so the next save is a conflict and writes nothing over the other save. Stored rules that are what
+ * is typed (an unanswered save that arrived after all) leave nothing unsaved.
  */
 export function withRead(held: Held, read: Stored): Held {
   if (read.version <= held.version) return held;
-  if (keyOf(formOf(read.rules)) === keyOf(held.base)) return { ...held, version: read.version };
-  return isDirty(held) ? held : heldOf(read);
+  const stored = keyOf(formOf(read.rules));
+  if (stored === keyOf(held.base)) return { ...held, version: read.version };
+  return isDirty(held) && stored !== keyOf(held.form) ? held : heldOf(read, held.form);
 }
 
 /** `sent` was saved and `read` is what is stored now; what was typed meanwhile stays. */
 export function afterSave(held: Held, sent: Form, read: Stored): Held {
-  const base = formOf(read.rules);
+  const base = formOf(read.rules, held.form);
   return {
     form: keyOf(held.form) === keyOf(sent) ? base : held.form,
     base,
@@ -159,7 +170,8 @@ function limitOf(key: NumberKey, bound: 'minimum' | 'maximum'): number {
 
 /**
  * The problem an issue stands for. `code` is the schema's issue code, or the message of a custom
- * one (the form the server answers in `VALIDATION`). Null for a path that is no field.
+ * one (the form the server answers in `VALIDATION`); of the server's `BAD_REQUEST` it is always the
+ * message (`issuesOf`). Null for a path that is no field.
  */
 export function problemOfIssue(rawPath: string, code: string): Problem | null {
   const path = rawPath.replace(/^rules\./, '');
@@ -173,9 +185,10 @@ export function problemOfIssue(rawPath: string, code: string): Problem | null {
     return { path, key: 'time' };
   }
   if (!isNumberKey(path)) return null;
-  if (code === 'too_small')
+  if (code === 'too_small' || code.startsWith('Too small'))
     return { path, key: 'tooSmall', params: { min: limitOf(path, 'minimum') } };
-  if (code === 'too_big') return { path, key: 'tooBig', params: { max: limitOf(path, 'maximum') } };
+  if (code === 'too_big' || code.startsWith('Too big'))
+    return { path, key: 'tooBig', params: { max: limitOf(path, 'maximum') } };
   const step = /multiple of (\d+)/.exec(code)?.[1];
   if (step) return { path, key: 'step', params: { step: Number(step) } };
   return { path, key: 'whole' };
@@ -233,6 +246,7 @@ export function check(form: Form): Checked {
 
 /** A refusal that names its cause; anything else counts as no answer (the save may stand). */
 const NAMED = [
+  'BAD_REQUEST',
   'VALIDATION',
   'FORBIDDEN',
   'NOT_FOUND',
@@ -249,13 +263,21 @@ const NAMED = [
 
 export const namesCause = (code: string | undefined): boolean => NAMED.includes(code ?? '');
 
+/** Refusals of any call that have a sentence of their own under `error`. */
+const OWN_TEXT = [
+  'RATE_LIMITED',
+  'QUOTA_EXCEEDED',
+  'TENANT_READ_ONLY',
+  'TENANT_LOCKED',
+  'NETWORK_NOT_ALLOWED',
+  'REFRESH_REQUIRED',
+];
+
 /** The catalog key (in `meetings`) of a refused or unanswered change of these settings. */
 export function refusalTextKey(code: string | undefined): string {
   if (code === 'FORBIDDEN') return 'settings.forbidden';
   if (code === 'UNAUTHENTICATED' || code === 'SIGNIN_REQUIRED') return 'error.SIGNIN_REQUIRED';
-  if (code === 'RATE_LIMITED' || code === 'QUOTA_EXCEEDED' || code === 'TENANT_READ_ONLY') {
-    return `error.${code}`;
-  }
+  if (code !== undefined && OWN_TEXT.includes(code)) return `error.${code}`;
   if (code === 'TENANT_BUSY' || code === 'SERVICE_UNAVAILABLE' || code === 'TENANT_MOVING') {
     return `error.${code}.write`;
   }
@@ -273,11 +295,20 @@ const BINDING_CODES = ['schedule_type_missing', 'schedule_field_missing', 'sched
 export const bindingTextKey = (code: string): string | null =>
   BINDING_CODES.includes(code) ? `settings.notSetUp.${code}` : null;
 
-/** The issues of a `VALIDATION` answer as path and code. */
+/**
+ * The issues of a refusal as path and code: `VALIDATION` as it is; `BAD_REQUEST`, which the server
+ * answers when the contract's schema refuses the input (a time zone it does not know), names the
+ * path as a list and has a message in place of the code.
+ */
 export function issuesOf(error: unknown): { path: string; code: string }[] {
   const issues = (error as { data?: { issues?: unknown } } | null)?.data?.issues;
   if (!Array.isArray(issues)) return [];
-  return issues.filter((i) => typeof i?.path === 'string' && typeof i?.code === 'string');
+  return issues
+    .map((i) => ({
+      path: Array.isArray(i?.path) ? i.path.join('.') : i?.path,
+      code: i?.code ?? i?.message,
+    }))
+    .filter((i) => typeof i.path === 'string' && typeof i.code === 'string');
 }
 
 // ---------- time zones ----------

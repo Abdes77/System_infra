@@ -3,7 +3,7 @@ import { SCHEDULE_INTERVALS_MAX, WEEKDAYS, type Weekday } from '@erp/api-contrac
 import { useTranslation } from '@erp/i18n';
 import { Button, Checkbox, Input, Label } from '@erp/ui';
 import { useRef } from 'react';
-import { CONTROL, FieldError, fieldId, invalidProps, type ProblemAt } from './fields';
+import { CHECK_LABEL, CONTROL, FieldError, fieldId, invalidProps, type ProblemAt } from './fields';
 import { copyToWeekdays, DEFAULT_SPAN, type Form, type Span, spanOf } from './model';
 
 /** The day's name in the language; 1 January 2024 was a Monday. */
@@ -76,7 +76,7 @@ function DayRow({ day, form, onChange, problemAt, focus }: DayProps) {
                     <Input
                       id={fieldId(at)}
                       type="time"
-                      className={`${CONTROL} w-32`}
+                      className={`${CONTROL} w-32 max-md:px-2`}
                       value={span[end]}
                       onChange={(e) =>
                         set(
@@ -110,7 +110,9 @@ function DayRow({ day, form, onChange, problemAt, focus }: DayProps) {
               checked={spans.length === 0}
               onCheckedChange={(checked) => setClosed(checked === true)}
             />
-            <Label htmlFor={fieldId(`${path}-closed`)}>{t('settings.hours.closed')}</Label>
+            <Label htmlFor={fieldId(`${path}-closed`)} className={CHECK_LABEL}>
+              {t('settings.hours.closed')}
+            </Label>
           </span>
           {spans.length > 0 && spans.length < SCHEDULE_INTERVALS_MAX ? (
             <Button

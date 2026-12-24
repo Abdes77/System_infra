@@ -147,20 +147,40 @@ type Saved =
   | { kind: 'refused'; code: string | undefined; problems: Problem[] }
   | { kind: 'unknown'; read: Settings | null };
 
+/** Offline a change is tried at once and says so; held back it would be sent after leaving. */
+const AT_ONCE = { networkMode: 'always' } as const;
+
 /**
  * One save. Without an answer the settings are read: when they are what was sent it is saved,
- * else it is not known.
+ * else it is not known. At a conflict they are read too, for the version may have moved without
+ * anybody else's save: a bind, or an earlier save of this page that had no answer. `mine` holds the
+ * rules (`keyOf`) this page read or sent; when it is those that are stored, the save goes out once
+ * more with the version just read.
  */
-async function save(rules: ScheduleRules, expectedVersion: number): Promise<Saved> {
+async function save(
+  rules: ScheduleRules,
+  expectedVersion: number,
+  mine: readonly string[],
+): Promise<Saved> {
   try {
     const read = await api.schedule.settings.set({ rules, expectedVersion });
     cache(read);
     return { kind: 'saved', read };
   } catch (error) {
     const code = errorCode(error);
-    if (code === 'CONFLICT') return { kind: 'conflict' };
+    if (code === 'CONFLICT') {
+      const read = await api.schedule.settings.get().catch(() => null);
+      if (read && sameRules(read.rules, rules)) {
+        cache(read);
+        return { kind: 'saved', read };
+      }
+      if (read && read.version > expectedVersion && mine.includes(keyOf(formOf(read.rules)))) {
+        return save(rules, read.version, []);
+      }
+      return { kind: 'conflict' };
+    }
     if (namesCause(code)) {
-      const problems = code === 'VALIDATION' ? issuesOf(error) : [];
+      const problems = code === 'VALIDATION' || code === 'BAD_REQUEST' ? issuesOf(error) : [];
       return {
         kind: 'refused',
         code,
@@ -186,6 +206,13 @@ function SchedulingForm({ settings }: { settings: Settings }) {
   const [focusId, setFocusId] = useState<{ id: string } | null>(null);
   /** Set when the version after a bind could not be read: the next save reads it first. */
   const versionBehind = useRef(false);
+  /** The rules (`keyOf`) this page sent without an answer: they may be stored later. */
+  const unanswered = useRef<string[]>([]);
+  /** Drops a second press at once, before the buttons are drawn as busy. */
+  const running = useRef(false);
+  const settled = () => {
+    running.current = false;
+  };
   const bottom = useBottomBarHeight();
   const { form } = held;
   const dirty = isDirty(held);
@@ -213,6 +240,8 @@ function SchedulingForm({ settings }: { settings: Settings }) {
 
   const saving = useMutation(
     {
+      ...AT_ONCE,
+      onSettled: settled,
       mutationFn: async ({ rules }: { rules: ScheduleRules; sent: Form }) => {
         let { version } = held;
         if (versionBehind.current) {
@@ -223,10 +252,11 @@ function SchedulingForm({ settings }: { settings: Settings }) {
             versionBehind.current = false;
           }
         }
-        return save(rules, version);
+        return save(rules, version, [keyOf(held.base), ...unanswered.current]);
       },
-      onSuccess: (result, { sent }) => {
+      onSuccess: (result, { rules, sent }) => {
         if (result.kind === 'saved') {
+          unanswered.current = [];
           setHeld((h) => afterSave(h, sent, result.read));
           setSubmitted(false);
           setNotice({ kind: 'saved' });
@@ -234,6 +264,7 @@ function SchedulingForm({ settings }: { settings: Settings }) {
           fail({ kind: 'conflict' });
         } else if (result.kind === 'unknown') {
           const { read } = result;
+          unanswered.current.push(keyOf(formOf(rules)));
           if (read) setHeld((h) => withRead(h, read));
           fail({ kind: 'error', key: 'settings.notKnown' });
         } else if (result.problems.length > 0) {
@@ -251,8 +282,11 @@ function SchedulingForm({ settings }: { settings: Settings }) {
 
   const loading = useMutation(
     {
+      ...AT_ONCE,
+      onSettled: settled,
       mutationFn: readSettings,
       onSuccess: (read) => {
+        unanswered.current = [];
         setHeld(heldOf(read));
         setSubmitted(false);
         setRefused([]);
@@ -266,6 +300,8 @@ function SchedulingForm({ settings }: { settings: Settings }) {
 
   const binding = useMutation(
     {
+      ...AT_ONCE,
+      onSettled: settled,
       mutationFn: async () => {
         let answer: Awaited<ReturnType<typeof bindSchedule>> | null = null;
         let error: unknown;
@@ -300,8 +336,9 @@ function SchedulingForm({ settings }: { settings: Settings }) {
           setNotice({ kind: 'bound' });
           focus('scheduling-notice');
         } else if (!error || missing.length > 0) {
-          // The card says in words how it stands and what is missing.
+          // The card says in words how it stands and what is missing; its button may be gone.
           setNotice(null);
+          focus('scheduling-set-up');
         } else {
           fail({ kind: 'error', key: refusalTextKey(errorCode(error)) });
         }
@@ -312,9 +349,15 @@ function SchedulingForm({ settings }: { settings: Settings }) {
 
   const busy = saving.isPending || loading.isPending || binding.isPending;
 
+  const start = (change: () => void) => {
+    if (running.current) return;
+    running.current = true;
+    change();
+  };
+
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || running.current) return;
     setSubmitted(true);
     setRefused([]);
     setNotice(null);
@@ -324,7 +367,8 @@ function SchedulingForm({ settings }: { settings: Settings }) {
       if (first) focus(fieldId(first.path));
       return;
     }
-    saving.mutate({ rules: checked.rules, sent: form });
+    const { rules } = checked;
+    start(() => saving.mutate({ rules, sent: form }));
   };
 
   const saveButton = (className: string) => (
@@ -373,7 +417,7 @@ function SchedulingForm({ settings }: { settings: Settings }) {
                     variant="outline"
                     className="max-md:h-11"
                     disabled={busy}
-                    onClick={() => loading.mutate()}
+                    onClick={() => start(() => loading.mutate())}
                   >
                     {t('settings.loadNew')}
                   </Button>
@@ -387,7 +431,7 @@ function SchedulingForm({ settings }: { settings: Settings }) {
           <SetUp
             issues={bindIssues.length > 0 ? bindIssues : settings.binding.issues}
             busy={busy}
-            onSetUp={() => binding.mutate()}
+            onSetUp={() => start(() => binding.mutate())}
           />
         ) : null}
 

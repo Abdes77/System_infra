@@ -52,7 +52,15 @@ export function TimeZoneField({
       </Button>
       <FieldError problem={problem} />
       <Dialog open={open} onOpenChange={show}>
-        <DialogContent closeLabel={t('book.close')} aria-describedby={undefined}>
+        <DialogContent
+          closeLabel={t('book.close')}
+          aria-describedby={undefined}
+          onCloseAutoFocus={(e) => {
+            // A dialog without a trigger of its own would leave the keyboard nowhere.
+            e.preventDefault();
+            document.getElementById(id)?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t('settings.zone.label')}</DialogTitle>
           </DialogHeader>
@@ -64,7 +72,8 @@ export function TimeZoneField({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
-              const first = found[0];
+              // Without a search the first of the list is nobody's choice.
+              const first = search.trim() ? found[0] : undefined;
               if (e.key === 'Enter' && first) {
                 e.preventDefault();
                 choose(first);

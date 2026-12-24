@@ -1,6 +1,7 @@
 // The pure part of Settings, Scheduling (step TUI17S15a): each kind of field problem by the
 // contract's schema, copying to the weekdays, typed values against newer stored ones and which
 // refusals name their cause.
+import { readFileSync } from 'node:fs';
 import { defaultWeekly, scheduleRulesSchema, WEEKDAYS } from '@erp/api-contract/schedule';
 import { describe, expect, it } from 'vitest';
 import {
@@ -22,6 +23,7 @@ import {
   withRead,
 } from '../src/views/settings/scheduling/model';
 
+const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8'));
 const rules = scheduleRulesSchema.parse({});
 const form = (): Form => formOf(rules);
 const monday = (...spans: [string, string][]): Form => {
@@ -145,6 +147,22 @@ describe('problemOfIssue, the server’s VALIDATION issues', () => {
       { path: 'a', code: 'b' },
     ]);
     expect(issuesOf(new Error('x'))).toEqual([]);
+    // As oRPC answers an input its schema refuses.
+    const refused = { rules: { ...rules, meetingMinutes: 7, maxDaysAhead: 900, minLeadHours: -1 } };
+    const issues = scheduleRulesSchema
+      .safeParse(refused.rules)
+      .error?.issues.map((i) => ({ message: i.message, path: ['rules', ...i.path] }));
+    expect(
+      issuesOf({ data: { issues } }).map((i) => {
+        const problem = problemOfIssue(i.path, i.code);
+        return [problem?.path, problem?.key];
+      }),
+    ).toEqual([
+      ['meetingMinutes', 'tooSmall'],
+      ['meetingMinutes', 'step'],
+      ['minLeadHours', 'tooSmall'],
+      ['maxDaysAhead', 'tooBig'],
+    ]);
   });
 });
 
@@ -197,6 +215,24 @@ describe('typed values and newer stored ones', () => {
     });
   });
 
+  it('has nothing unsaved when what is stored now is what was typed', () => {
+    const held = heldOf(stored);
+    const typed = {
+      ...held,
+      form: { ...held.form, numbers: { ...held.form.numbers, meetingMinutes: '30' } },
+    };
+    expect(isDirty(withRead(typed, other))).toBe(false);
+    expect(withRead(typed, other).version).toBe(3);
+  });
+
+  it('keeps the rows of the hours when newer settings are read or saved', () => {
+    const held = heldOf(stored);
+    const row = held.form.weekly.monday[0]?.key;
+    expect(withRead(held, other).form.weekly.monday[0]?.key).toBe(row);
+    expect(afterSave(held, held.form, other).form.weekly.monday[0]?.key).toBe(row);
+    expect(heldOf(other).form.weekly.monday[0]?.key).not.toBe(row);
+  });
+
   it('keeps what was typed while the save was on its way', () => {
     const held = heldOf(stored);
     const later = {
@@ -218,6 +254,8 @@ describe('typed values and newer stored ones', () => {
 describe('refusals', () => {
   it('counts only a refusal that names its cause as an answer', () => {
     expect(namesCause('FORBIDDEN')).toBe(true);
+    // The contract's schema refused the input: nothing was saved.
+    expect(namesCause('BAD_REQUEST')).toBe(true);
     for (const code of [undefined, 'INTERNAL_SERVER_ERROR', 'TENANT_BUSY', 'SERVICE_UNAVAILABLE']) {
       expect(namesCause(code), String(code)).toBe(false);
     }
@@ -227,6 +265,10 @@ describe('refusals', () => {
     expect(refusalTextKey('FORBIDDEN')).toBe('settings.forbidden');
     expect(refusalTextKey('UNAUTHENTICATED')).toBe('error.SIGNIN_REQUIRED');
     expect(refusalTextKey('RATE_LIMITED')).toBe('error.RATE_LIMITED');
+    for (const code of ['TENANT_LOCKED', 'NETWORK_NOT_ALLOWED', 'REFRESH_REQUIRED']) {
+      expect(refusalTextKey(code)).toBe(`error.${code}`);
+      expect(en.meetings.error[code], code).toBeTypeOf('string');
+    }
     expect(refusalTextKey('TENANT_BUSY')).toBe('error.TENANT_BUSY.write');
     expect(refusalTextKey('NOT_FOUND')).toBe('error.general');
     expect(refusalTextKey(undefined)).toBe('error.no_answer');

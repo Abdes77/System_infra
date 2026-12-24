@@ -20,7 +20,12 @@ export function SetUp({
   const missing = issues.filter((issue) => bindingTextKey(issue.code) !== null);
   const stale = issues.length > 0 && missing.length === 0;
   return (
-    <div data-slot="set-up" className={`${CARD} flex flex-col items-start gap-2 text-sm`}>
+    <div
+      id="scheduling-set-up"
+      tabIndex={-1}
+      data-slot="set-up"
+      className={`${CARD} flex flex-col items-start gap-2 text-sm`}
+    >
       <p>{t(stale ? 'settings.notSetUp.stale' : 'settings.notSetUp.text')}</p>
       {missing.length > 0 ? (
         <>

@@ -1,7 +1,7 @@
 // The lengths and the limits of meetings.
 import { useTranslation } from '@erp/i18n';
 import { Checkbox, Input, Label } from '@erp/ui';
-import { CONTROL, FieldError, fieldId, invalidProps, type ProblemAt } from './fields';
+import { CHECK_LABEL, CONTROL, FieldError, fieldId, invalidProps, type ProblemAt } from './fields';
 import { type Form, LENGTH_KEYS, LIMIT_KEYS, type NumberKey } from './model';
 
 const LABELS: Record<NumberKey, string> = {
@@ -53,7 +53,9 @@ export function NumberFields({
                     checked={form.noLimit}
                     onCheckedChange={(checked) => onChange({ ...form, noLimit: checked === true })}
                   />
-                  <Label htmlFor={fieldId('noLimit')}>{t('settings.limits.noLimit')}</Label>
+                  <Label htmlFor={fieldId('noLimit')} className={CHECK_LABEL}>
+                    {t('settings.limits.noLimit')}
+                  </Label>
                 </span>
               ) : null}
             </div>

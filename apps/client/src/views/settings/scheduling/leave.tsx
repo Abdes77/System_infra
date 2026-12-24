@@ -17,11 +17,17 @@ export function LeaveGuard({ dirty }: { dirty: boolean }) {
   const { t } = useTranslation('meetings');
   const latest = useRef(dirty);
   latest.current = dirty;
+  /** Where the keyboard was when the question came: "Stay" goes back there. */
+  const before = useRef<HTMLElement | null>(null);
   const shouldBlockFn = useCallback<ShouldBlockFn>(
     // The same page keeps what is typed; the sign-in page means the session is over, and nothing
     // can be saved any more.
-    ({ current, next }) =>
-      latest.current && next.pathname !== current.pathname && next.pathname !== '/login',
+    ({ current, next }) => {
+      const ask =
+        latest.current && next.pathname !== current.pathname && next.pathname !== '/login';
+      if (ask) before.current = document.activeElement as HTMLElement | null;
+      return ask;
+    },
     [],
   );
   const enableBeforeUnload = useCallback(() => latest.current, []);
@@ -33,16 +39,32 @@ export function LeaveGuard({ dirty }: { dirty: boolean }) {
         if (!open) blocker.reset?.();
       }}
     >
-      <DialogContent showCloseButton={false}>
+      <DialogContent
+        showCloseButton={false}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          before.current?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('settings.leave.title')}</DialogTitle>
           <DialogDescription>{t('settings.leave.text')}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => blocker.reset?.()}>
+          <Button
+            type="button"
+            variant="outline"
+            className="max-md:h-11"
+            onClick={() => blocker.reset?.()}
+          >
             {t('settings.leave.stay')}
           </Button>
-          <Button type="button" variant="destructive" onClick={() => blocker.proceed?.()}>
+          <Button
+            type="button"
+            variant="destructive"
+            className="max-md:h-11"
+            onClick={() => blocker.proceed?.()}
+          >
             {t('settings.leave.leave')}
           </Button>
         </DialogFooter>

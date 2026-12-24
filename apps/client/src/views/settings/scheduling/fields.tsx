@@ -29,6 +29,8 @@ export function FieldError({ problem }: { problem: Problem | undefined }) {
 export const CARD = 'rounded-[12px] border border-border bg-card px-4 py-3.5 md:px-5 md:py-4';
 /** Inputs are 36 px high, 44 px on the phone. */
 export const CONTROL = 'h-9 max-md:h-11';
+/** A checkbox is small: on the phone its label is what a finger hits. */
+export const CHECK_LABEL = 'max-md:min-h-11';
 
 export function Section({
   name,
