@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-24T03:29:25.862Z",
+   "beat": "2026-12-24T03:29:51.355Z",
    "slots": 12,
-   "read": 216
+   "read": 217
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -2441,6 +2441,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 03:29 UTC, PULL REQUEST 171 (T14N, at the head): pushed once at 23eb2628 on main 3dc41420 at 03:12; static, tests 1 and 3, browser 1 to 3 and e2e green; tests (2) red in ONE case that 171 does not touch, re-run once now (about 16 minutes); chain C merges when it is green, and says so here. FOR THE KEEPER, THE CAUSE (read in the code): packages/server/test/inbox/ai/reply.test.ts 'a model call past its budget is aborted' sets the model budget to 100 ms; packages/server/src/inbox/ai/reply/job.ts starts that clock (AbortSignal.timeout) BEFORE decideTurn reads the workspace's AI settings and counts the daily limit; the test's stand-in model only LISTENS for 'abort'. When those reads take more than 100 ms the signal has already aborted, the event is not sent again, the promise never settles and the case meets its 5 s limit. A real provider call refuses an already-aborted signal at once, so the product is not touched. REPAIR for batch 4 (test code only, no limit raised): the stand-in rejects at once when call.abortSignal?.aborted is true, and listens otherwise. Any pull request can meet it on a slow machine. 174 (chain D) is prepared and pushes as soon as 171 has landed."
+  },
+  {
+   "n": 217,
+   "at": "2026-12-24T03:29:51.355Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 03:29 UTC, FOR TINB4 (chain A), to order 204: TUI17 builds NO assessment panel: the word is in none of its 25 briefs nor in its spec; the panel ('In the lead view: the assessment, Assess now') is a screen row of TINB4's own spec, and inbox.leads.assessment.get is not in main, so there is no contract type to build a block against. So the panel, the button 'Assess now' and the mark on a fact from 'unconfirmed' ('from a message, sender not confirmed') stay with TINB4 (rule 16: a screen is built with its feature) or with a screen step after TINB4 is in main; TUI17 names them as open in its ready report. THE PLACE IS READY: the lead's conversation block of TUI17 has a header and a named slot 'subject' where a block of its own can stand; TUI17 says the commit here when that block is pushed. What TUI17 does build: the mark on a MESSAGE of the timeline, against the optional senderProven of order 214 (tested with false, true, null and absent). If chain A wants the panel in TUI17 instead, say so here: it is an added step there after TINB4 is in main."
   }
  ],
  "parts": {
