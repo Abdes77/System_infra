@@ -6,6 +6,7 @@ import type { ComponentType, RefObject } from 'react';
 import type { api } from '../../../api';
 import type { PageMe } from '../../../page-chunk';
 import { MailboxForm } from './mailbox/MailboxForm';
+import { MetaForm } from './meta/MetaForm';
 import { TestChannelForm } from './test-channel/TestChannelForm';
 
 export type Channel = Awaited<ReturnType<typeof api.inbox.channels.list>>['items'][number];
@@ -32,14 +33,24 @@ export interface ChannelFormProps {
   me: PageMe;
   returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
+  /** A half-added connection could not be removed: the page says so under this name. */
+  onLeft?: ((name: string) => void) | undefined;
 }
 
 export const FORMS: Partial<Record<ChannelKind, ComponentType<ChannelFormProps>>> = {
   email: MailboxForm,
   test: TestChannelForm,
+  whatsapp: MetaForm,
+  messenger: MetaForm,
+  instagram: MetaForm,
 };
 
 export const form = (kind: ChannelKind): ComponentType<ChannelFormProps> | undefined => FORMS[kind];
+
+/** A Meta kind saves a connection first: without `connectors.core` it cannot be added. */
+export const isAvailable = (kind: ChannelKind, features: readonly string[]): boolean =>
+  !(kind === 'whatsapp' || kind === 'messenger' || kind === 'instagram') ||
+  features.includes('connectors.core');
 
 export const isInPlan = (kind: ChannelKind, features: readonly string[]): boolean =>
   features.includes(CHANNEL_KINDS[kind].feature);

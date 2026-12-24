@@ -9636,3 +9636,9 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TUI18S05: the general text of `inbox_not_bound` no longer says "then add the channel", because the console gets the same refusal.
 - TUI18S05 (review): the console waits for and lists nothing while the inbox is not connected or its binding is stale: a stale binding still takes the message but holds it back until the inbox is connected again, so it is said at once and not after the 60 seconds as "on its way, or your role may not read it".
 - TUI18S05 (review): `FormDrawer` takes `busy`: "Save" is off, with its own words, while another change of the form ("New secret") is on its way. The words of `invalid_name` name the server's 100 characters; they said 200.
+- TUI18S06: the verify token and the webhook address are not shown (row 345 of the list): the platform's one webhook of its own Meta app serves all companies, so a company has nothing to copy and `META_WEBHOOK_VERIFY_TOKEN` is a secret of the deployment.
+- TUI18S06: "Edit" of a WhatsApp, Messenger or Instagram channel changes its name only; the account is fixed and the token has "New token".
+- TUI18S06: a cancelled attempt whose connection could not be removed says so under "Add a channel" (`onLeft` of `ChannelFormProps`); leaving the page with the drawer open gives the attempt up like "Cancel".
+- TUI18S06: a lost answer of `inbox.channels.create` is checked against `channels.list`; when that fails too, a cancel reads the channels again before it removes the connection.
+- TUI18S06: for a chosen connection the form asks no token ("New token" changes it) and sends settings only for Instagram (both ids); "New token" is offered only with `connectors.core`.
+- TUI18S06: a reading of templates that fell due while the page was hidden is done when it is shown again; a failed last reading says its error, not "nothing changed".

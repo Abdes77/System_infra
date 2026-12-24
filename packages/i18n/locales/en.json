@@ -3308,7 +3308,13 @@
       "send_failed": "The verification message could not be sent. Send it again.",
       "inbox_binding_stale": "The inbox no longer fits your conversations, messages or leads. Connect it again, then try again.",
       "not_test_channel": "This is not a test channel.",
-      "channel_inactive": "This channel is paused or switched off, so it takes no messages."
+      "channel_inactive": "This channel is paused or switched off, so it takes no messages.",
+      "inbox_connection_invalid": "The connection is missing, inactive or names another account.",
+      "inbox_account_unproven": "Meta does not confirm that this token belongs to this account. Check the ids and the token.",
+      "unknown_connector": "This kind of connection is not known.",
+      "connector_off": "Your plan does not include this kind of connection.",
+      "key_taken": "Another connection has the same key. Try again.",
+      "secret_too_long": "This token is too long."
     },
     "conflict": {
       "reading": "Someone else changed this in the meantime. Reading the current version…",
@@ -3467,7 +3473,9 @@
         "off": "Switch off",
         "test": "Test",
         "remove": "Remove",
-        "console": "Open the console"
+        "console": "Open the console",
+        "token": "New token",
+        "templates": "Templates"
       },
       "working": {
         "pause": "Pausing…",
@@ -3558,7 +3566,8 @@
         "rate_limited": "The daily limit of verification messages is reached. Try again tomorrow."
       },
       "id": {
-        "rate_limited": "The daily limit of verification messages is reached. Try again tomorrow."
+        "rate_limited": "The daily limit of verification messages is reached. Try again tomorrow.",
+        "invalid": "The connection’s id was not accepted. Close this and start again."
       },
       "secrets_imapPassword": {
         "secret_required": "Enter this password.",
@@ -3581,6 +3590,46 @@
       },
       "text": {
         "invalid_text": "Enter a message of at most 20,000 characters."
+      },
+      "settings_phoneNumberId": {
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "settings_businessAccountId": {
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "settings_pageId": {
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "settings_instagramAccountId": {
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "meta_account": {
+        "invalid_external_id": "Enter the id: 1 to 30 digits.",
+        "invalid_setting": "Enter the id: 1 to 30 digits."
+      },
+      "meta_business": {
+        "inbox_route_taken": "Another workspace already uses this WhatsApp Business account."
+      },
+      "secrets_accessToken": {
+        "secret_required": "Enter the access token.",
+        "secret_invalid": "This token is empty or has a line break.",
+        "secret_too_long": "This token is longer than 4,096 characters.",
+        "unknown_secret": "This connection takes no such token."
+      },
+      "secrets_pageAccessToken": {
+        "secret_required": "Enter the access token.",
+        "secret_invalid": "This token is empty or has a line break.",
+        "secret_too_long": "This token is longer than 4,096 characters.",
+        "unknown_secret": "This connection takes no such token."
+      },
+      "name": {
+        "invalid": "Enter a name of at most 100 characters, on one line."
+      },
+      "key": {
+        "invalid": "The connection’s key was not accepted. Try again."
+      },
+      "channelId": {
+        "rate_limited": "The templates were asked for 10 times in the last hour. Try again later."
       }
     },
     "mailbox": {
@@ -3670,6 +3719,78 @@
           "other": "Unknown"
         }
       }
+    },
+    "meta": {
+      "addTitle": {
+        "whatsapp": "Add a WhatsApp number",
+        "messenger": "Add a Facebook Page",
+        "instagram": "Add an Instagram account"
+      },
+      "editTitle": "Edit the channel",
+      "editDescription": "Change the name of this channel.",
+      "description": "Enter the ids and the access token from Meta.",
+      "add": "Add",
+      "save": "Save",
+      "name": "Name",
+      "connection": "Connection",
+      "newConnection": "A new connection",
+      "phoneNumberId": "Phone number id",
+      "businessAccountId": "WhatsApp Business account id",
+      "pageId": "Facebook Page id",
+      "instagramAccountId": "Instagram account id",
+      "optionalInstagram": "Only if an Instagram account is linked to this Page.",
+      "accessToken": "Access token",
+      "pageAccessToken": "Page access token",
+      "tokenKept": "The token is saved with the connection. Type one only to replace it.",
+      "accountFixed": "The account cannot be changed: another account is another channel.",
+      "kept": "The connection “{{name}}” is saved, but the channel is not added yet. Correct what is marked and press “Add” again, or cancel to remove a connection made here.",
+      "maybeKept": "The connection “{{name}}” may be saved, but the channel is not added. Press “Add” again, or cancel to remove it.",
+      "left": "A connection named “{{name}}” is left on the Connections page. Remove it there.",
+      "unavailable": "Not available: your plan does not include connections.",
+      "token": {
+        "title": "New token: {{name}}",
+        "text": "The new token replaces the stored one.",
+        "textPage": "The new token replaces the stored one, for every channel of this connection.",
+        "save": "Save the token",
+        "saved": "The new token is saved.",
+        "gone": "The connection of this channel no longer exists."
+      }
+    },
+    "templates": {
+      "title": "Templates: {{name}}",
+      "description": "Message templates as Meta knows them. They are written and approved in Meta’s WhatsApp Manager.",
+      "sync": "Sync now",
+      "syncing": "Asked for…",
+      "said": {
+        "asked": "The templates were asked for. This can take a moment.",
+        "updated": "The templates were read again.",
+        "unchanged": "Nothing changed yet. If this goes on, press “Test” on the channel, which checks the token again."
+      },
+      "empty": "No templates yet; they are written in Meta’s WhatsApp Manager.",
+      "name": "Name",
+      "language": "Language",
+      "categoryHead": "Category",
+      "statusHead": "Status",
+      "textHead": "Text",
+      "status": {
+        "draft": "Draft",
+        "pending": "Waiting for approval",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "paused": "Paused",
+        "disabled": "Switched off by Meta"
+      },
+      "category": {
+        "MARKETING": "Marketing",
+        "UTILITY": "Utility",
+        "AUTHENTICATION": "Sign-in codes"
+      },
+      "reason": "Meta’s reason: {{reason}}",
+      "buttons": "Buttons: {{labels}}",
+      "more": "Show all",
+      "less": "Show less",
+      "moreNamed": "Show all: {{name}}",
+      "lessNamed": "Show less: {{name}}"
     }
   }
 }

@@ -28,9 +28,11 @@ import {
 } from './channel-actions';
 import { CHANNEL_KINDS, type Channel, form, isInPlan, kindWord } from './kinds';
 import { VerifyState } from './mailbox/VerifyState';
+import { NewToken } from './meta/NewToken';
 import { AS_LOADED, inboxSettingsQuery } from './parts/queries';
 import { QueryState } from './parts/query-state';
 import { isReadOnly, ReadOnlyNote } from './parts/read-only';
+import { Templates } from './templates/Templates';
 import { TestConsole } from './test-channel/TestConsole';
 
 const BADGE = {
@@ -72,9 +74,11 @@ interface RowProps {
   readOnlyId: string | undefined;
   onEdit: (channel: Channel) => void;
   onConsole: (channel: Channel) => void;
+  onToken: (channel: Channel) => void;
+  onTemplates: (channel: Channel) => void;
 }
 
-function useRow({ channel, me, readOnlyId, onEdit, onConsole }: RowProps) {
+function useRow({ channel, me, readOnlyId, onEdit, onConsole, onToken, onTemplates }: RowProps) {
   const { t, i18n } = useTranslation('channels');
   const lastErrorText = useLastErrorText();
   const Icon = CHANNEL_KINDS[channel.kind].icon;
@@ -104,6 +108,11 @@ function useRow({ channel, me, readOnlyId, onEdit, onConsole }: RowProps) {
     lastOk: channel.lastOkAt ? formatWhen(channel.lastOkAt, i18n.language) : t('list.never'),
     edit: form(channel.kind) ? () => onEdit(channel) : undefined,
     console: channel.kind === 'test' ? () => onConsole(channel) : undefined,
+    token:
+      channel.connectionId !== null && me.features.includes('connectors.core')
+        ? () => onToken(channel)
+        : undefined,
+    templates: channel.kind === 'whatsapp' ? () => onTemplates(channel) : undefined,
     lastError:
       channel.lastErrorCode === null ? null : (
         <p
@@ -164,6 +173,8 @@ function ChannelRow(props: RowProps) {
             readOnlyId={readOnlyId}
             onEdit={row.edit}
             onConsole={row.console}
+            onToken={row.token}
+            onTemplates={row.templates}
           />
         ) : (
           <NotInPlan />
@@ -210,6 +221,8 @@ function ChannelCard(props: RowProps) {
           readOnlyId={readOnlyId}
           onEdit={row.edit}
           onConsole={row.console}
+          onToken={row.token}
+          onTemplates={row.templates}
         />
       ) : (
         <NotInPlan />
@@ -246,6 +259,20 @@ export function ChannelList({ me }: { me: PageMe }) {
     setTesting(channel);
   };
 
+  // "New token" and "Templates", kept like the console.
+  const [renewing, setRenewing] = useState<Channel | null>(null);
+  const tokenOpener = useRef<HTMLElement | null>(null);
+  const openToken = (channel: Channel) => {
+    tokenOpener.current = document.activeElement as HTMLElement | null;
+    setRenewing(channel);
+  };
+  const [reading, setReading] = useState<Channel | null>(null);
+  const templatesOpener = useRef<HTMLElement | null>(null);
+  const openTemplates = (channel: Channel) => {
+    templatesOpener.current = document.activeElement as HTMLElement | null;
+    setReading(channel);
+  };
+
   const list = (items: Channel[]) => {
     const rows = items.map((channel) => {
       const Row = phone ? ChannelCard : ChannelRow;
@@ -258,6 +285,8 @@ export function ChannelList({ me }: { me: PageMe }) {
           readOnlyId={readOnlyId}
           onEdit={edit}
           onConsole={openConsole}
+          onToken={openToken}
+          onTemplates={openTemplates}
         />
       );
     });
@@ -341,6 +370,23 @@ export function ChannelList({ me }: { me: PageMe }) {
           me={me}
           returnFocus={consoleOpener}
           onClose={() => setTesting(null)}
+        />
+      ) : null}
+      {renewing !== null ? (
+        <NewToken
+          channel={renewing}
+          me={me}
+          returnFocus={tokenOpener}
+          onSaved={() => actions.say(renewing, t('meta.token.saved'))}
+          onClose={() => setRenewing(null)}
+        />
+      ) : null}
+      {reading !== null ? (
+        <Templates
+          channel={reading}
+          me={me}
+          returnFocus={templatesOpener}
+          onClose={() => setReading(null)}
         />
       ) : null}
     </section>

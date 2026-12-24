@@ -153,6 +153,11 @@ export function useChannelActions(title: RefObject<HTMLElement | null>) {
     said,
     removing,
 
+    /** A note at the channel's row, for what was done in a drawer. */
+    say(channel: Channel, text: string) {
+      note(channel.id, text, false);
+    },
+
     setStatus(channel: Channel, action: 'pause' | 'resume' | 'off') {
       press(channel);
       const status: SetStatus = STATUS_OF[action];
@@ -227,6 +232,8 @@ export function ChannelActions({
   readOnlyId,
   onEdit,
   onConsole,
+  onToken,
+  onTemplates,
 }: {
   channel: Channel;
   actions: ChannelActionsState;
@@ -235,6 +242,10 @@ export function ChannelActions({
   onEdit?: (() => void) | undefined;
   /** Opens the console of a test channel; absent for every other kind. */
   onConsole?: (() => void) | undefined;
+  /** Opens "New token" of a Meta channel's connection. */
+  onToken?: (() => void) | undefined;
+  /** Opens the templates of a WhatsApp channel. */
+  onTemplates?: (() => void) | undefined;
 }) {
   const { t } = useTranslation('channels');
   const busy = actions.busy[channel.id];
@@ -281,6 +292,29 @@ export function ChannelActions({
             onClick={onEdit}
           >
             {t('list.actions.edit')}
+          </ActionButton>
+        ) : null}
+        {onTemplates ? (
+          <ActionButton
+            variant="outline"
+            size="sm"
+            data-action="templates"
+            aria-label={named(t('list.actions.templates'))}
+            onClick={onTemplates}
+          >
+            {t('list.actions.templates')}
+          </ActionButton>
+        ) : null}
+        {onToken ? (
+          <ActionButton
+            variant="outline"
+            size="sm"
+            data-action="token"
+            aria-label={named(t('list.actions.token'))}
+            offBecause={readOnlyId}
+            onClick={onToken}
+          >
+            {t('list.actions.token')}
           </ActionButton>
         ) : null}
         {statusActions(channel.status).map((action, at) =>
