@@ -24,6 +24,8 @@ import { PageState, TableBox, TOUCH } from '../page-parts';
 import { EmptyState } from '../shell';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** The most days `usage.daily` answers, both ends included (a test reads the server's number). */
+export const MAX_DAYS = 366;
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 function Chart({ days, label }: { days: UsageDay[]; label: string }) {
@@ -144,7 +146,11 @@ export function UsageTab({ tenantId }: { tenantId: string }) {
   const { t, i18n } = useTranslation('admin');
   const [from, setFrom] = useState(() => isoDay(Date.now() - 29 * DAY_MS));
   const [to, setTo] = useState(() => isoDay(Date.now()));
-  const valid = from !== '' && to !== '' && from <= to;
+  const valid =
+    from !== '' &&
+    to !== '' &&
+    from <= to &&
+    (Date.parse(to) - Date.parse(from)) / DAY_MS < MAX_DAYS;
   const usage = useQuery({
     queryKey: ['tenants', 'usage', tenantId, from, to],
     queryFn: () => api.usage.daily({ tenantId, from, to }),
@@ -179,36 +185,42 @@ export function UsageTab({ tenantId }: { tenantId: string }) {
             ) : (
               <div className="flex min-w-0 flex-col gap-4">
                 <Chart days={days} label={t('usage.chart')} />
-                <Table data-slot="usage-table">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t('usage.day')}</TableHead>
-                      {metrics.map((metric) => (
-                        <TableHead key={metric} data-metric={metric}>
-                          {t(`usage.metric.${metric}`, { defaultValue: metric })}
-                        </TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {[...days].reverse().map((d) => (
-                      <TableRow key={d.day} data-day={d.day}>
-                        <TableCell>{d.day}</TableCell>
+                <TableBox label={t('usage.title')}>
+                  <Table data-slot="usage-table">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{t('usage.day')}</TableHead>
                         {metrics.map((metric) => (
-                          <TableCell key={metric}>
-                            {number.format(metricValue(d, metric))}
-                          </TableCell>
+                          <TableHead key={metric} data-metric={metric}>
+                            {t(`usage.metric.${metric}`, { defaultValue: metric })}
+                          </TableHead>
                         ))}
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {[...days].reverse().map((d) => (
+                        <TableRow key={d.day} data-day={d.day}>
+                          <TableCell>{d.day}</TableCell>
+                          {metrics.map((metric) => (
+                            <TableCell key={metric}>
+                              {number.format(metricValue(d, metric))}
+                            </TableCell>
+                          ))}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableBox>
                 <BeyondLimits days={days} />
               </div>
             )
           }
         </PageState>
-      ) : null}
+      ) : (
+        <p role="alert" data-slot="usage-range" className="m-0 text-sm">
+          {t('usage.badRange', { max: number.format(MAX_DAYS) })}
+        </p>
+      )}
     </div>
   );
 }

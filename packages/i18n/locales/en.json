@@ -2271,6 +2271,7 @@
       "title": "Usage per day",
       "none": "No usage in this period.",
       "loadFailed": "The usage could not be loaded.",
+      "badRange": "Choose a first and a last day, at most {{max}} days.",
       "from": "From",
       "to": "To",
       "apiCalls": "API calls",
