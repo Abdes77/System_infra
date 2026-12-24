@@ -153,7 +153,7 @@
     "command": "pnpm kpi:k1:selftest",
     "result": "fail",
     "exitCode": 1,
-    "seconds": 570.0,
+    "seconds": 570,
     "tail": "k1-selftest: no fault: 3018 cases, 0 failed -> green\nk1-selftest: policy: 3018 cases, 1664 failed -> red\n    tenant procedure access.explain: a record of B is not found from A, for the member of both too\n    tenant procedure access.explain: an id of B in a condition of A is a null value, and no preview finds B\n    tenant procedure access.explain: a tag rule of A's role never hides B's field of the same tag\n    record field orgUnit: a create and an update in A with B's unit are unknown_org_unit\n    list filter: in over the orgUnit field with B's unit returns no row of B, with A's unit A's rows\nk1-selftest: membership: 823 cases, 533 failed -> red\n    signin: 12. an enrolment-only session: SIGNIN_REQUIRED on every tenant procedure; refused on /organization/accept-invitation\n    network: 1. A's list never blocks B, not even for a member of both from one address\n    network: 2. B's session on A's host from outside A's list: 401, not 403\n    network: 3. signin.networkSet on A leaves B's row and B's cached policy as they were\n    network: 4. a B session or a member of both cannot read or set A's list from B's host\nk1-selftest: handoff: 38 cases, 6 failed -> red\n    cross-cutting: A's hand-off token on B's host is refused, sets no cookie and is spent\n    signin: 6. a hand-off whose carried methods or sign-in time A's policy refuses: 4xx, no cookie, no session, token spent\n    signin: 9. a next of //evil.example, https://evil.example, /\\evil.example or 600 characters redirects to /\n    network: 5. A's list does not change a sign-in or a hand-off redemption on B\n    T21B 4: enroll in a support session, in a preview, with offline use off, or with a role outside roleIds is FORBIDDEN with its reason and writes nothing; the same member enrols once eligible\nk1-selftest: workspace-host: 8 cases, 1 failed -> red\n    part 19 case 11: a session issued on A's own host is refused with 401 on me.get and records.list\nk1-selftest: job without a case: the green run's reading with \"k1selftest.no-case\" expected -> red (3018 cases, 0 failed; tenant tables covered 106 of 106; tenant procedures covered 250 of 250; tenant jobs covered 54 of 55; not covered: job k1selftest.no-case)\nk1-selftest failed:\n  the fault \"membership\" was not named by \"tenant procedure me.get: A's member, with no id to swap, makes the valid call (200) and gets nothing of B\" of packages/server/test/isolation/procedures.test.ts\n  the fault \"membership\" was not named by \"tenant procedure me.get: A's session on B's host, with B's ids\" of packages/server/test/isolation/procedures.test.ts\n ELIFECYCLE  Command failed with exit code 1.",
     "at": "2026-12-23T23:13:26.000Z"
   },
@@ -709,18 +709,18 @@
     "command": "pnpm test packages/server/test/portal/signin.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 13.4,
-    "at": "2026-12-22T00:58:48.011Z",
-    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/signin.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.8 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  34 passed (34)\n   Start at  00:58:35\n   Duration  12.47s (tests 62%, import 23%, transform 15%)"
+    "seconds": 11.6,
+    "at": "2026-12-24T07:41:16.461Z",
+    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.9 s (closed 44, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  34 passed (34)\n   Start at  07:41:05\n   Duration  10.51s (tests 60%, import 26%, transform 14%)"
   },
   {
     "id": "portal:containment",
     "command": "pnpm test packages/server/test/portal/containment.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 9.4,
-    "at": "2026-12-22T00:58:57.667Z",
-    "tail": "> erp@ test /home/user/System_infra\n> vitest run packages/server/test/portal/containment.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.6 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  00:58:49\n   Duration  8.40s (tests 39%, import 37%, transform 24%)"
+    "seconds": 8.8,
+    "at": "2026-12-24T07:41:25.310Z",
+    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  15 passed (15)\n   Start at  07:41:17\n   Duration  7.81s (import 41%, tests 36%, transform 22%)"
   },
   {
     "id": "kpi:billing",
@@ -748,5 +748,14 @@
     "seconds": 9.9,
     "at": "2026-12-22T00:59:07.820Z",
     "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
+  },
+  {
+    "id": "portal:matrix",
+    "command": "pnpm test packages/permissions/test/matrix/portal.test.ts packages/config/test/portal-audience.test.ts packages/config/test/portal-resolve.test.ts packages/config/test/server/portal-access.test.ts packages/server/test/portal/access.test.ts packages/server/test/portal/records.test.ts packages/server/test/portal/writes.test.ts packages/server/test/portal/files.test.ts packages/server/test/procedures/portal-users-roles.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 18.1,
+    "at": "2026-12-24T07:41:43.392Z",
+    "tail": "> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.8 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  9 passed (9)\n      Tests  1454 passed (1454)\n   Start at  07:41:26\n   Duration  17.03s (tests 64%, import 26%, transform 10%)"
   }
 ]
