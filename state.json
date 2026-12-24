@@ -42,7 +42,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T12:40:24.457Z",
+   "beat": "2026-12-24T12:40:45.101Z",
    "slots": 14,
    "read": 340
   }
@@ -669,14 +669,6 @@
    "chain": "c",
    "deploy": "nothing",
    "at": "2026-12-24T09:19:12.772Z"
-  },
-  {
-   "pr": 203,
-   "what": "design of part 54, the workshop (TWRK1 to TWRK11, 146 steps): documents only",
-   "branch": "claude/part-54-design-b",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-24T10:50:46.967Z"
   },
   {
    "pr": 204,
