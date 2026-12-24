@@ -28,7 +28,6 @@ import { iso } from './spend-items.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 const ZONES = ['UTC', 'America/New_York', 'Asia/Kolkata'];
 
 // ---------- the stories ----------
@@ -568,6 +567,8 @@ export function tellLate(platform: AdsPlatform, made: LateStory, isOld = false):
     if (isNear) told.nearEnd += 1;
   }
 
+  const toDayOf = (action: ChangeAction) => (action.kind === 'set_end_day' ? action.toDay : '');
+
   interface Sent {
     action: ChangeAction;
     sentAt: number;
@@ -654,8 +655,9 @@ export function tellLate(platform: AdsPlatform, made: LateStory, isOld = false):
       told.aboveJudged.push(`${text}, next: ${there} over ${accountNextMinor}`);
     }
     if (fundsNeededMinor === null) return;
-    // no end day is that far ahead
-    const ever = sim.total(iso(sentAt + 400 * DAY));
+    // two days after the last end day it can have, and after the change arrived, nothing more is spent
+    const ends = [dayOf(sentAt), old.endDay ?? '', ...sent.map(({ action }) => toDayOf(action))];
+    const ever = sim.total(iso(dayStart(addDays(ends.sort().at(-1) as string, 3), zone)));
     if (ever > fundsNeededMinor) {
       told.aboveJudged.push(`${text}, ever: ${ever} over ${fundsNeededMinor}`);
     }

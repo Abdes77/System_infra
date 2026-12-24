@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01Mqro967D3xQYnPr4p7B3BF",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADKS16",
+    "phase": "review",
+    "attempt": 1,
+    "base": "980b44288137a9e3135313a9929f77c68b23e6b9",
+    "issued": false,
+    "issued_at": "2026-12-23T22:02:01Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -136,8 +145,11 @@
     },
     "TADKS16": {
       "status": "todo",
-      "attempts": 0,
-      "rescued": true
+      "attempts": 1,
+      "rescued": true,
+      "flaky_checks": [
+        "node autobuild/steps/tadk-checks.mjs time 24"
+      ]
     },
     "TADKS16B": {
       "status": "todo",
