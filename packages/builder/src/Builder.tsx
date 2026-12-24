@@ -106,6 +106,7 @@ export function Builder({
         api,
         source: own,
         registry,
+        previewApi,
         features,
         pageId,
         setPageId,

@@ -1,0 +1,421 @@
+// "Try it" (TUI06S11, QU06.13): who is offered it, that it saves before it calls and calls once
+// for one click, what it shows, and the reason it gives in our words.
+import { readdirSync, readFileSync } from 'node:fs';
+import type { DataSourceBody } from '@erp/config';
+import { I18nextProvider } from '@erp/i18n';
+import { act, useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { allGrants } from '../../src/access.ts';
+import { type BuilderContextValue, BuilderProvider } from '../../src/context.tsx';
+import { reasonOf, textOfCode, UPSTREAM_CODES } from '../../src/datasource-editor/reasons.ts';
+import { TryPanel } from '../../src/datasource-editor/TryPanel.tsx';
+import { catalog, click, i18n, mount, setValue } from '../forms/helpers.tsx';
+import { settle } from '../schema-editor/helpers.tsx';
+import {
+  card,
+  control,
+  fill,
+  form,
+  id,
+  type Opened,
+  type OpenOptions,
+  ORDERS,
+  object,
+  openBuilder,
+  ordersBody,
+  press,
+  pressed,
+  RATES,
+  ratesBody,
+} from './helpers.tsx';
+
+const column = (key: string, name: string) => ({
+  key,
+  name: { en: name },
+  type: 'text' as const,
+});
+const answerOf = (rows: string[][], truncated = false) => ({
+  columns: [column('code', 'Code'), column('rate', 'Rate')],
+  rows,
+  truncated,
+  fetchedAt: '2026-12-24T10:00:00.000Z',
+  cached: false,
+});
+
+function client(rows = vi.fn(async (_input: unknown) => answerOf([['SEK', '1']]))) {
+  return { rows, api: { dataSources: { rows } } };
+}
+
+const refusal = (code: string, issues?: { path: string; code: string }[]) =>
+  Object.assign(new Error('SERVER TEXT'), { code, ...(issues ? { data: { issues } } : {}) });
+const upstream = (code: string) => refusal('VALIDATION', [{ path: 'dataSource', code }]);
+
+let b: Opened | undefined;
+let loose: ReturnType<typeof mount> | undefined;
+afterEach(() => {
+  b?.view.unmount();
+  loose?.unmount();
+  b = undefined;
+  loose = undefined;
+});
+
+const open = async (options: OpenOptions, edit = 'Edit Rates') => {
+  b = await openBuilder(options);
+  await pressed(edit);
+  return b;
+};
+const panel = () => b?.host.querySelector<HTMLElement>('[data-slot="data-source-try"]') ?? null;
+const slot = (name: string, root: ParentNode = document) =>
+  root.querySelector(`[data-slot="data-source-try-${name}"]`)?.textContent ?? '';
+const button = (root: ParentNode) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].at(
+    -1,
+  ) as HTMLButtonElement;
+const tryIt = async () => {
+  await click(button(panel() as HTMLElement));
+  await settle();
+};
+const bodyRows = () => panel()?.querySelectorAll('tbody tr').length ?? 0;
+
+const year: DataSourceBody = {
+  ...ratesBody,
+  input: { method: 'GET', path: '/rates/{{param:city}}' },
+  params: [
+    { name: 'city', type: 'text', required: true },
+    { name: 'year', type: 'number' },
+    { name: 'open', type: 'boolean' },
+    { name: 'day', type: 'date' },
+  ],
+};
+describe('who is offered it', () => {
+  it('a holder of config.publish, with one field per parameter and a note about the calls', async () => {
+    const c = client();
+    b = await openBuilder({
+      own: [object(ORDERS, 'data_source', 'x_year', { ...year, name: { en: 'Year' } })],
+      previewApi: c.api,
+    });
+    await pressed('Edit Year');
+    const text = panel()?.textContent ?? '';
+    expect(text).toContain('Try it');
+    expect(text).toContain('counts as one call of the month');
+    expect(text).toContain('city (required)');
+    expect(panel()?.querySelector('input[type="date"]')).not.toBeNull();
+    expect(panel()?.querySelectorAll('select').length).toBe(1);
+    expect(panel()?.querySelector('[aria-required="true"]')).not.toBeNull();
+    // Opening calls nothing.
+    expect(c.rows).not.toHaveBeenCalled();
+  });
+
+  it('others read who may, and nothing is called', async () => {
+    const c = client();
+    await open({ grants: { ...allGrants(), 'config.publish': false }, previewApi: c.api });
+    expect(panel()?.textContent).toBe('Somebody who may publish can try this source.');
+    expect(panel()?.querySelector('button')).toBeNull();
+  });
+
+  it('nothing without a preview client, or one that reads no data sources', async () => {
+    await open({});
+    expect(panel()).toBeNull();
+    b?.view.unmount();
+    await open({ previewApi: { config: {} } });
+    expect(panel()).toBeNull();
+  });
+});
+
+describe('one click', () => {
+  it('sends the values by their type, once, and shows the rows', async () => {
+    const rows = [...Array(60)].map((_, i) => [`C${i}`, String(i)]);
+    const c = client(vi.fn(async () => answerOf(rows, true)));
+    b = await openBuilder({
+      own: [object(ORDERS, 'data_source', 'x_year', { ...year, name: { en: 'Year' } })],
+      previewApi: c.api,
+    });
+    await pressed('Edit Year');
+    const p = panel() as HTMLElement;
+    const inputs = p.querySelectorAll('input');
+    await setValue(inputs[0] as HTMLElement, 'Oslo');
+    await setValue(inputs[1] as HTMLElement, '2026');
+    await setValue(p.querySelector('select') as HTMLElement, 'false');
+    await setValue(inputs[2] as HTMLElement, '2026-12-24');
+    await tryIt();
+    expect(c.rows.mock.calls).toEqual([
+      [
+        {
+          dataSourceId: ORDERS,
+          params: { city: 'Oslo', year: 2026, open: false, day: '2026-12-24' },
+        },
+      ],
+    ]);
+    expect(p.querySelector('table')?.textContent).toContain('CodeRate');
+    expect(bodyRows()).toBe(50);
+    expect(p.textContent).toContain('60 rows came.');
+    expect(p.textContent).toContain('Only the first 50 rows are shown here.');
+    expect(p.textContent).toContain('more rows than a source can give');
+  });
+
+  it('says that no row came', async () => {
+    const c = client(vi.fn(async () => answerOf([])));
+    await open({ previewApi: c.api });
+    await tryIt();
+    expect(panel()?.textContent).toContain('The source has no rows.');
+    expect(panel()?.querySelector('table')).toBeNull();
+  });
+
+  it('a second click while it works does nothing', async () => {
+    let done: (a: ReturnType<typeof answerOf>) => void = () => {};
+    const c = client(vi.fn(() => new Promise<ReturnType<typeof answerOf>>((r) => (done = r))));
+    await open({ previewApi: c.api });
+    const go = button(panel() as HTMLElement);
+    await act(async () => {
+      go.click();
+      go.click();
+    });
+    await settle();
+    expect(go.getAttribute('aria-disabled')).toBe('true');
+    expect(go.disabled).toBe(false);
+    await click(go);
+    await settle();
+    expect(c.rows).toHaveBeenCalledTimes(1);
+    await act(async () => done(answerOf([['SEK', '1']])));
+    expect(go.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('a number that is none stands at its field, and nothing is called', async () => {
+    const c = client();
+    b = await openBuilder({
+      own: [object(ORDERS, 'data_source', 'x_year', { ...year, name: { en: 'Year' } })],
+      previewApi: c.api,
+    });
+    await pressed('Edit Year');
+    await setValue(panel()?.querySelectorAll('input')[1] as HTMLElement, 'twelve');
+    await tryIt();
+    expect(panel()?.textContent).toContain('This value cannot be used.');
+    expect(c.rows).not.toHaveBeenCalled();
+  });
+});
+
+describe('the draft first', () => {
+  it('saves what was changed, then calls', async () => {
+    const log: string[] = [];
+    const c = client(
+      vi.fn(async () => {
+        log.push('call');
+        return answerOf([['SEK', '1']]);
+      }),
+    );
+    await open({ previewApi: c.api });
+    const apply = b?.source.apply;
+    if (b && apply) {
+      b.source.apply = async (...args) => {
+        const next = await apply(...args);
+        log.push('saved');
+        return next;
+      };
+    }
+    await fill(control(form(b?.host as HTMLElement), 'name'), 'Rates of today');
+    await tryIt();
+    expect(log).toEqual(['saved', 'call']);
+    // What was tried is what is stored now.
+    expect(slot('old', panel() as HTMLElement)).toBe('');
+  });
+
+  it('a refused save: the reason, no call, and what was typed stays', async () => {
+    const c = client();
+    await open({ previewApi: c.api });
+    (b as Opened).source.refusal = { code: 'CONFLICT' };
+    const name = control(form(b?.host as HTMLElement), 'name');
+    await fill(name, 'Changed');
+    await tryIt();
+    expect(c.rows).not.toHaveBeenCalled();
+    expect(slot('why')).toContain('could not be saved');
+    expect(control(form(b?.host as HTMLElement), 'name').value).toBe('Changed');
+    expect(panel()?.querySelector('[data-slot="data-source-try-why"]')?.getAttribute('role')).toBe(
+      'alert',
+    );
+  });
+
+  it('a source with a mistake says why, and nothing is saved or called', async () => {
+    const c = client();
+    await open({ previewApi: c.api });
+    await fill(control(form(b?.host as HTMLElement), 'columns.from'), 'code');
+    expect(button(panel() as HTMLElement).getAttribute('aria-disabled')).toBe('true');
+    expect(slot('why')).toContain('correct its mistakes');
+    await tryIt();
+    expect(c.rows).not.toHaveBeenCalled();
+    expect(b?.source.calls).toEqual([]);
+  });
+
+  /** The panel with a draft store whose `flush` sets the state the test names, as the real one. */
+  async function withStore(flush: (set: (state: object) => void) => void) {
+    const c = client();
+    const save = vi.fn(async () => true);
+    const calls: string[] = [];
+    function Harness() {
+      const [own, setOwn] = useState<object>({
+        error: null,
+        dirty: false,
+        invalid: new Set<string>(),
+      });
+      const store = {
+        ...own,
+        state: { grants: allGrants() },
+        // The state it sets is not on screen yet when it resolves.
+        flush: async () => {
+          calls.push('flush');
+          flush((more) => setOwn((s) => ({ ...s, ...more })));
+        },
+      };
+      return (
+        <I18nextProvider i18n={i18n}>
+          <BuilderProvider value={{ store, previewApi: c.api } as unknown as BuilderContextValue}>
+            <TryPanel
+              id={RATES}
+              now={{ key: 'rates', body: ratesBody }}
+              stored={{ key: 'rates', body: ratesBody }}
+              dirty={false}
+              faulty={false}
+              busy={false}
+              save={save}
+            />
+          </BuilderProvider>
+        </I18nextProvider>
+      );
+    }
+    loose = mount();
+    await loose.render(<Harness />);
+    await click(button(loose.host));
+    await settle();
+    return { c, calls, host: loose.host };
+  }
+
+  it('flushes before the call', async () => {
+    const { c, calls, host } = await withStore(() => {});
+    expect(calls).toEqual(['flush']);
+    expect(c.rows).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('table')).not.toBeNull();
+  });
+
+  it.each([
+    ['a refusal that arrives during flush', { error: 'config (path: code)' }],
+    ['a page held back', { dirty: true }],
+    ['a cause held back', { invalid: new Set(['page']) }],
+  ])('no call after %s', async (_name, after) => {
+    const { c, host } = await withStore((set) => set(after));
+    expect(c.rows).not.toHaveBeenCalled();
+    expect(slot('why', host)).toContain('could not be saved');
+    expect(host.textContent).not.toContain('config (path: code)');
+  });
+});
+
+describe('why there are no rows', () => {
+  const reasonShown = () => slot('reason', panel() as HTMLElement);
+
+  it.each([
+    ['NOT_FOUND', refusal('NOT_FOUND'), 'limited to roles you do not hold'],
+    ['QUOTA_EXCEEDED', refusal('QUOTA_EXCEEDED'), "month's calls to outside systems are used up"],
+    ['RATE_LIMITED', refusal('RATE_LIMITED'), 'Too many requests'],
+    ['upstream_status', upstream('upstream_status'), 'error status instead of rows'],
+    ['upstream_invalid', upstream('upstream_invalid'), 'could not be read as rows'],
+    ['too_large', upstream('too_large'), 'too large'],
+    ['timeout', upstream('timeout'), 'did not answer in time'],
+    ['host_not_allowed', upstream('host_not_allowed'), 'may not be called'],
+    ['connection_disabled', upstream('connection_disabled'), 'switched off'],
+    ['an unknown code', upstream('brand_new'), 'could not be tried'],
+    ['an unknown refusal', refusal('INTERNAL'), 'could not be tried'],
+  ])('%s', async (_name, error, words) => {
+    const c = client(vi.fn(async () => Promise.reject(error)));
+    await open({ previewApi: c.api });
+    await tryIt();
+    expect(reasonShown()).toContain(words);
+    expect(panel()?.textContent).not.toContain('SERVER TEXT');
+    expect(button(panel() as HTMLElement).textContent).toBe('Try again');
+    expect(c.rows).toHaveBeenCalledTimes(1);
+  });
+
+  it('a parameter that is missing or wrong stands at its field', async () => {
+    const c = client(
+      vi.fn(async () =>
+        Promise.reject(
+          refusal('VALIDATION', [
+            { path: 'params.city', code: 'param_missing' },
+            { path: 'params.year', code: 'invalid_param' },
+          ]),
+        ),
+      ),
+    );
+    b = await openBuilder({
+      own: [object(ORDERS, 'data_source', 'x_year', { ...year, name: { en: 'Year' } })],
+      previewApi: c.api,
+    });
+    await pressed('Edit Year');
+    await tryIt();
+    const errorsOf = (name: string) =>
+      panel()?.querySelector(`[data-place="try.${name}"] [data-slot="field-errors"]`)?.textContent;
+    expect(errorsOf('city')).toBe('This parameter is required.');
+    expect(errorsOf('year')).toBe('This value cannot be used.');
+    expect(reasonShown()).toBe('');
+  });
+});
+
+describe('what was tried', () => {
+  it('is marked once the source changed, also while it has a mistake', async () => {
+    const c = client();
+    await open({ previewApi: c.api });
+    await tryIt();
+    expect(slot('old', panel() as HTMLElement)).toBe('');
+    await fill(control(form(b?.host as HTMLElement), 'columns.from'), 'code');
+    expect(slot('old', panel() as HTMLElement)).toContain('before your last change');
+    expect(bodyRows()).toBe(1);
+    await fill(control(form(b?.host as HTMLElement), 'columns.from'), '/code');
+    expect(slot('old', panel() as HTMLElement)).toBe('');
+  });
+
+  it('an answer that arrives after another source was opened is dropped', async () => {
+    let done: (a: ReturnType<typeof answerOf>) => void = () => {};
+    const c = client(vi.fn(() => new Promise<ReturnType<typeof answerOf>>((r) => (done = r))));
+    b = await openBuilder({
+      own: [object(id(52), 'data_source', 'x_orders', { ...ordersBody, params: [], input: {} })],
+      previewApi: c.api,
+    });
+    await pressed('Edit Rates');
+    await tryIt();
+    expect(c.rows).toHaveBeenCalledTimes(1);
+    await click(press('Edit Orders', card(b.host, 'x_orders')));
+    await settle();
+    await act(async () => done(answerOf([['SEK', '1']])));
+    await settle();
+    expect(panel()?.querySelector('table')).toBeNull();
+  });
+});
+
+describe('the texts', () => {
+  const texts = (catalog.datasources as { reason: Record<string, string> }).reason;
+
+  it('there is one for every code of packages/server/src/datasources/ and of the call', () => {
+    const dir = 'packages/server/src/datasources';
+    const source = readdirSync(dir)
+      .map((f) => readFileSync(`${dir}/${f}`, 'utf8'))
+      .join('\n');
+    const found = new Set<string>();
+    for (const m of source.matchAll(/(?:refused\(|error: |code: |code === )'([a-z_]+)'/g)) {
+      found.add(m[1] as string);
+    }
+    // The gate's codes and what `connectorRows` makes of an answer.
+    for (const m of source.matchAll(/^ {2}([a-z_]+): (?:true|false),$/gm))
+      found.add(m[1] as string);
+    const answered = /const ANSWERED[^\n]*\[([^\]]*)\]/.exec(source)?.[1] ?? '';
+    for (const m of answered.matchAll(/'([a-z_]+)'/g)) found.add(m[1] as string);
+    expect(found.size).toBeGreaterThan(20);
+    for (const code of found) expect(UPSTREAM_CODES, code).toContain(code);
+    for (const code of UPSTREAM_CODES) expect(texts[code], code).toEqual(expect.any(String));
+  });
+
+  it('an unknown code gives the general text', () => {
+    expect(textOfCode('nothing_like_it')).toBe('datasources:reason.other');
+    expect(reasonOf(upstream('toString')).text).toBe('datasources:reason.other');
+    expect(reasonOf(undefined).text).toBe('datasources:reason.other');
+    expect(reasonOf(refusal('VALIDATION', [{ path: 'x', code: 'y' }])).text).toBe(
+      'datasources:reason.other',
+    );
+  });
+});

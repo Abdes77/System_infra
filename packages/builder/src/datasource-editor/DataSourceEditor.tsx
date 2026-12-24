@@ -31,6 +31,7 @@ import {
 } from './model.ts';
 import type { InputField } from './OperationInputs.tsx';
 import { type Found, SourceForm, typeOf } from './SourceForm.tsx';
+import { TryPanel } from './TryPanel.tsx';
 import { pagesUsing } from './usage.ts';
 
 /**
@@ -276,16 +277,17 @@ export function DataSourceEditor() {
 
   const add = (from: Element) => leaving(() => show(newId(), null, from));
 
-  async function save() {
-    if (!open || !judged || busy) return;
+  /** Stores the form in the draft; false when it was not stored. */
+  async function save(): Promise<boolean> {
+    if (!open || !judged || busy) return false;
     if (!judged.dirty && open.stored) {
       setNotice('editor.unchanged');
-      return;
+      return true;
     }
     if (judged.found.length > 0) {
       setOpen((o) => o && { ...o, attempted: true });
       setAttempt((n) => n + 1);
-      return;
+      return false;
     }
     const { id, stored, form } = open;
     const { key, body } = judged;
@@ -300,7 +302,7 @@ export function DataSourceEditor() {
     if (!ok) {
       setRefusal(refusalKey(refused));
       setOpen((o) => o && { ...o, attempted: true });
-      return;
+      return false;
     }
     if (!stored) added.set(id, version);
     setNotice('editor.saved');
@@ -316,6 +318,7 @@ export function DataSourceEditor() {
             form: o.form === form ? formOf(key, body, prefix) : o.form,
           },
     );
+    return true;
   }
 
   /** Deletes or restores a source; the question stays open until the draft took it. */
@@ -501,46 +504,58 @@ export function DataSourceEditor() {
           className="flex min-w-0 flex-col gap-6"
         >
           {open && judged ? (
-            <SourceForm
-              key={open.id}
-              form={open.form}
-              onChange={change}
-              stored={open.stored?.body ?? null}
-              keyOpen={!open.stored || unpublished(open.id)}
-              prefix={prefixOf(open.stored, prefix)}
-              connections={connections}
-              onRetry={retry}
-              fields={fields}
-              roles={roles}
-              rolesMax={limitsOf(state).rolesPerItem}
-              found={shown}
-              title={
-                open.stored
-                  ? text(open.stored.body.name, i18n.language) || open.stored.key
-                  : t('editor.new')
-              }
-              heading={formHeading}
-              dirty={dirty}
-              busy={busy}
-              refusal={refusal === null ? null : t(refusal)}
-              notice={notice === null ? null : t(notice)}
-              attempt={attempt}
-              onFocusPlace={(place) => {
-                if (place === focused) return;
-                settled.current = new Set(shown.map(mark));
-                setFocused(place);
-              }}
-              onLeavePlace={(place) => {
-                setFocused(null);
-                setOpen((o) =>
-                  o && !o.touched.has(place)
-                    ? { ...o, touched: new Set([...o.touched, place]) }
-                    : o,
-                );
-              }}
-              onSave={() => void save()}
-              onClose={() => leaving(close)}
-            />
+            <>
+              <SourceForm
+                key={open.id}
+                form={open.form}
+                onChange={change}
+                stored={open.stored?.body ?? null}
+                keyOpen={!open.stored || unpublished(open.id)}
+                prefix={prefixOf(open.stored, prefix)}
+                connections={connections}
+                onRetry={retry}
+                fields={fields}
+                roles={roles}
+                rolesMax={limitsOf(state).rolesPerItem}
+                found={shown}
+                title={
+                  open.stored
+                    ? text(open.stored.body.name, i18n.language) || open.stored.key
+                    : t('editor.new')
+                }
+                heading={formHeading}
+                dirty={dirty}
+                busy={busy}
+                refusal={refusal === null ? null : t(refusal)}
+                notice={notice === null ? null : t(notice)}
+                attempt={attempt}
+                onFocusPlace={(place) => {
+                  if (place === focused) return;
+                  settled.current = new Set(shown.map(mark));
+                  setFocused(place);
+                }}
+                onLeavePlace={(place) => {
+                  setFocused(null);
+                  setOpen((o) =>
+                    o && !o.touched.has(place)
+                      ? { ...o, touched: new Set([...o.touched, place]) }
+                      : o,
+                  );
+                }}
+                onSave={() => void save()}
+                onClose={() => leaving(close)}
+              />
+              <TryPanel
+                key={`try:${open.id}`}
+                id={open.id}
+                now={{ key: judged.key, body: judged.body }}
+                stored={open.stored}
+                dirty={judged.dirty}
+                faulty={judged.found.length > 0}
+                busy={busy}
+                save={save}
+              />
+            </>
           ) : sources.length > 0 ? (
             <p className="m-0 text-sm text-muted-foreground">{t('editor.chooseSource')}</p>
           ) : null}

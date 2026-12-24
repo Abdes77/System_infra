@@ -19,6 +19,7 @@ import {
   allGrants,
   Builder,
   type BuilderApi,
+  type BuilderProps,
   type DraftSource,
   type DraftState,
 } from '../../src/index.tsx';
@@ -214,10 +215,12 @@ export interface OpenOptions extends SourceOptions {
   /** Null: a host without a connections client. */
   connections?: ReturnType<typeof connectionsClient> | null;
   section?: string;
+  /** The preview client, for "Try it". */
+  previewApi?: unknown;
 }
 
 export async function openBuilder(options: OpenOptions = {}) {
-  const { features = FEATURES, connections = connectionsClient(), section } = options;
+  const { features = FEATURES, connections = connectionsClient(), section, previewApi } = options;
   const source = draftSource(options);
   const view = mount();
   const api = {
@@ -226,7 +229,12 @@ export async function openBuilder(options: OpenOptions = {}) {
     ...(connections ? { connections } : {}),
   };
   await view.render(
-    <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
+    <Builder
+      api={api as unknown as BuilderApi}
+      registry={registry}
+      source={source}
+      previewApi={previewApi as BuilderProps['previewApi']}
+    />,
   );
   await settle();
   const { host } = view;
