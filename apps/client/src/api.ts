@@ -362,6 +362,8 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   } finally {
     clearTimeout(limit);
     queryClient.clear();
+    // What the signup form kept of this user (`views/signup/rules.ts`): not for the next one.
+    window.sessionStorage.removeItem('signup.asked');
     emitAppEvent('signed-out');
     // The binding first: what it is still writing would land after the wipe.
     await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));

@@ -109,13 +109,20 @@ function later<T>() {
 let page: Awaited<ReturnType<typeof mount>> | undefined;
 let assign: ReturnType<typeof vi.fn>;
 let features: string[];
+let userId: string;
 
 beforeEach(() => {
   window.sessionStorage.clear();
   link.calls.length = 0;
   for (const answer of Object.values(stub)) answer.mockReset();
   features = ['core', 'billing.self_service'];
-  stub['me.get'].mockImplementation(async () => ({ features, grants: {}, locked: false }));
+  userId = 'u-a';
+  stub['me.get'].mockImplementation(async () => ({
+    features,
+    grants: {},
+    locked: false,
+    user: { id: userId },
+  }));
   stub['billing.status'].mockResolvedValue(paid);
   stub['billing.plans'].mockResolvedValue(plansOf());
   stub['billing.preview'].mockResolvedValue(PREVIEW);
@@ -871,6 +878,42 @@ describe('without a connection', () => {
     await act(async () => onlineManager.setOnline(true));
     await settle();
     expect(calls('billing.change')).toHaveLength(sent);
+  });
+});
+
+describe('another user signs in between the confirmation and the call', () => {
+  it('the change is not sent', async () => {
+    await open();
+    await toConfirm();
+    const look = later<ReturnType<typeof plansOf>>();
+    stub['billing.plans'].mockReturnValueOnce(look.promise);
+    // A second tab signs in B; this tab's session is now theirs.
+    userId = 'u-b';
+    await act(async () => confirm()?.click());
+    await act(async () => look.answer(plansOf()));
+    await settle();
+    expect(calls('billing.change')).toHaveLength(0);
+    expect(dialog()).toBeNull();
+  });
+
+  it('confirmed without a connection: nothing is sent once it is back', async () => {
+    await open();
+    await toConfirm();
+    stub['billing.plans'].mockRejectedValue(new TypeError('Failed to fetch'));
+    stub['me.get'].mockRejectedValue(new TypeError('Failed to fetch'));
+    await act(async () => onlineManager.setOnline(false));
+    await click(confirm());
+    userId = 'u-b';
+    stub['billing.plans'].mockResolvedValue(plansOf());
+    stub['me.get'].mockImplementation(async () => ({
+      features,
+      grants: {},
+      locked: false,
+      user: { id: userId },
+    }));
+    await act(async () => onlineManager.setOnline(true));
+    await settle();
+    expect(calls('billing.change')).toHaveLength(0);
   });
 });
 

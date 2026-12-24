@@ -1,6 +1,7 @@
 // `/billing` (TUI08, QU08.9, QU08.10, QU08.15 to QU08.18): what a member, an admin and the billing
 // user see in each state, the days left of a trial, "Add payment", every refusal, the states of
 // the page and the keyboard. The API is stubbed; the catalog is the real English one.
+import { onlineManager } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LockedLayout } from '../src/views/billing/billing';
@@ -11,7 +12,12 @@ import { daysLeftOf, endsTodayOf } from '../src/views/billing/trial';
 import { accessProblems, en, mount, settle } from './plan-page';
 
 const stub = vi.hoisted(() => ({
-  me: {} as { features: string[]; grants: Record<string, boolean>; locked: boolean },
+  me: {} as {
+    features: string[];
+    grants: Record<string, boolean>;
+    locked: boolean;
+    user: { id: string };
+  },
   status: vi.fn(),
   portal: vi.fn(),
   checkout: vi.fn(),
@@ -105,7 +111,12 @@ type Role = 'member' | 'admin' | 'payer';
 const PAYER = { name: 'Pat Payer', email: 'pat@example.test' };
 
 function as(role: Role, status: object, features = ['core'], locked = false) {
-  stub.me = { features, grants: { manageMembers: role !== 'member' }, locked };
+  stub.me = {
+    features,
+    grants: { manageMembers: role !== 'member' },
+    locked,
+    user: { id: 'u-a' },
+  };
   stub.status.mockResolvedValue({
     ...status,
     billingUser: role === 'payer',
@@ -131,6 +142,7 @@ beforeEach(() => {
   as('payer', paid);
 });
 afterEach(() => {
+  onlineManager.setOnline(true);
   page?.unmount();
   page = undefined;
   vi.useRealTimers();
@@ -873,9 +885,42 @@ describe('back from the payment page', () => {
     expect(button(ADD)).toBeDefined();
   });
 
+  it('terms that another user of this browser kept count as none and are dropped', async () => {
+    window.sessionStorage.setItem(
+      KEY,
+      JSON.stringify({
+        planKey: 'standard',
+        seats: 4,
+        signature: 'x',
+        user: 'u-b',
+        at: Date.now(),
+      }),
+    );
+    as('payer', STATES.cardless());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open(<BillingPage checkoutDone />);
+    expect(window.sessionStorage.getItem(KEY)).toBeNull();
+    await pass(CHECK_AFTER_MS);
+    expect(button(CHECK)).toBeUndefined();
+    expect(stub.checkout).not.toHaveBeenCalled();
+  });
+
+  it('"Check again" without a connection is said and not sent later', async () => {
+    await comeBack();
+    await pass(CHECK_AFTER_MS);
+    stub.checkout.mockRejectedValue(new TypeError('Failed to fetch'));
+    await act(async () => onlineManager.setOnline(false));
+    await click(button(CHECK));
+    expect(stub.checkout).toHaveBeenCalledTimes(1);
+    expect(alerts().join()).toContain(en.billing.problems.other);
+    await act(async () => onlineManager.setOnline(true));
+    await settle();
+    expect(stub.checkout).toHaveBeenCalledTimes(1);
+  });
+
   it('a bookmark opened weeks later is the usual page at once', async () => {
     const at = Date.now() - 21 * DAY;
-    const old = { planKey: 'standard', seats: 4, signature: 'x', at };
+    const old = { planKey: 'standard', seats: 4, signature: 'x', at, user: 'u-a' };
     window.sessionStorage.setItem(KEY, JSON.stringify(old));
     as('payer', STATES.cardless());
     await open(<BillingPage checkoutDone />);
@@ -988,4 +1033,27 @@ describe('the states of the page', () => {
     expect(host().querySelector('nav')).toBeNull();
     expect(accessProblems(host())).toEqual([]);
   });
+});
+
+describe('a payment asked for without a connection', () => {
+  it.each(['Add payment', 'the payment page'])(
+    '%s: fails at once, never sent later',
+    async (what) => {
+      const adds = what === 'Add payment';
+      const call = adds ? stub.checkout : stub.portal;
+      as('payer', adds ? STATES.cardless() : STATES.active());
+      await open();
+      if (adds) await click(button(ADD));
+      call.mockRejectedValue(new TypeError('Failed to fetch'));
+      await act(async () => onlineManager.setOnline(false));
+      if (adds) await submit();
+      else await click(button(PORTAL_BUTTON));
+      expect(call).toHaveBeenCalledTimes(1);
+      expect(alerts().length).toBeGreaterThan(0);
+      await act(async () => onlineManager.setOnline(true));
+      await settle();
+      expect(call).toHaveBeenCalledTimes(1);
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
 });

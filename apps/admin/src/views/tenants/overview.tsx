@@ -128,6 +128,11 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
               <DialogTitle>{t('close.title', { name: tenant.name })}</DialogTitle>
               <DialogDescription>{t('close.description')}</DialogDescription>
             </DialogHeader>
+            {close.isError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {t('close.failed')}
+              </p>
+            ) : null}
             <DialogFooter>
               <Button variant="outline" onClick={() => setConfirm(false)}>
                 {t('close.cancel')}

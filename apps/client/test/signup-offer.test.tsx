@@ -610,6 +610,14 @@ describe('the values of the link', () => {
     expect(alerts()).toEqual([]);
   });
 
+  it('are not shown to a visitor who is not signed in, and dropped', async () => {
+    window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
+    session.mockResolvedValue({ ok: false, status: 401 });
+    await open();
+    expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
+    expect(host.querySelector('#offer')).toBeNull();
+  });
+
   it('give way to an address that names its own', async () => {
     window.sessionStorage.setItem('signup.asked', JSON.stringify(asked));
     stub.start.mockResolvedValue(paid);

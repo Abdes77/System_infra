@@ -70,6 +70,7 @@ const REFUSED = new Set(['VALIDATION', 'SEAT_LIMIT', 'FORBIDDEN', 'NOT_FOUND', '
 type Outcome = 'done' | 'checking' | 'notShown' | 'unknown';
 
 export function ChangePlan({
+  userId,
   plans,
   features,
   usedSeats,
@@ -82,6 +83,8 @@ export function ChangePlan({
   seatsField,
   heading,
 }: {
+  /** Whoever confirms here. */
+  userId: string;
   plans: UseQueryResult<Plans>;
   /** What the workspace can use now, for a plan that is not in the list. */
   features: readonly string[];
@@ -311,8 +314,14 @@ export function ChangePlan({
     const { terms } = shown;
     // The figures hold only for the workspace and the price they were made for: another tab, or
     // staff, may have changed them since.
-    const now = await readPlans();
+    // Another tab may have signed somebody else in: the confirmation was not theirs.
+    const [now, me] = await Promise.all([readPlans(), api.me.get()]);
     if (!alive.current) return;
+    if (me.user.id !== userId) {
+      setStep(undefined);
+      // The page then becomes that of the user who is signed in.
+      return void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+    }
     if (basisOf(now, terms.planKey) !== shown.basis) return renew(terms, now);
     sent.current = terms;
     try {

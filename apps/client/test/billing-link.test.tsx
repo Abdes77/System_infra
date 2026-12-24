@@ -14,7 +14,7 @@ vi.mock('@orpc/client/fetch', () => ({
       const name = path.join('.');
       link.calls.push({ name, input });
       if (name === 'me.get') {
-        return { features: ['core'], grants: {}, locked: false };
+        return { features: ['core'], grants: {}, locked: false, user: { id: 'u-a' } };
       }
       if (name === 'billing.status') {
         const end = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();

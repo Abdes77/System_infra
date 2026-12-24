@@ -43,7 +43,15 @@ const signatureOf = (status: Status) =>
   ].join('|');
 
 /** The payment page, "Add payment" and the sentences around them: the billing user's part. */
-function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boolean }) {
+function Payment({
+  userId,
+  status,
+  checkoutDone,
+}: {
+  userId: string;
+  status: Status;
+  checkoutDone: boolean;
+}) {
   const { t } = useTranslation('billing');
   const me = useQuery(meQuery()).data;
   const [open, setOpen] = useState(false);
@@ -84,8 +92,11 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
 
   // Given to `mutate`, not to `useMutation`: an answer that comes after the user went to another
   // page of the app does not take them away from it.
+  // `always`, on every call of this part: without a connection it fails now and is said. By default
+  // TanStack Query would keep it and send it later, by then perhaps as another user.
   const leave = { onSuccess: ({ url }: { url: string }) => window.location.assign(url) };
   const portal = useMutation({
+    networkMode: 'always',
     mutationFn: () => api.billing.portal(),
     onError: (error) => {
       // With the seats field already open, the focus goes there.
@@ -112,7 +123,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   // longer waits for its first one and, where this tab kept how things stood, the status has moved. Until
   // then the page waits; after `CHECK_AFTER_MS` it offers "Check again" with the kept terms, or
   // the form when they are not known. A way back from long ago is the usual page.
-  const [kept] = useState(() => (checkoutDone ? readTerms() : undefined));
+  const [kept] = useState(() => (checkoutDone ? readTerms(userId) : undefined));
   const terms = kept === 'old' ? undefined : kept;
   const [over, setOver] = useState(kept === 'old');
   const [due, setDue] = useState(false);
@@ -143,6 +154,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
 
   // "Add payment" and "Continue to payment" of the plan cards are this one call.
   const checkout = useMutation({
+    networkMode: 'always',
     mutationFn: (asked: { planKey: string; seats: number }) => api.billing.checkout(asked),
     onError: (error, asked) => {
       sending.current = false;
@@ -167,6 +179,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
   // knows of, and attaches it itself when its event is overdue. An address in the answer means that
   // nothing is being processed; the page does not go there by itself, the user adds payment again.
   const check = useMutation({
+    networkMode: 'always',
     mutationFn: (same: Terms) =>
       api.billing.checkout({
         planKey: same.planKey,
@@ -282,7 +295,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
       { planKey, seats: count },
       {
         onSuccess: (answer) => {
-          keepTerms({ planKey, seats: count, signature });
+          keepTerms(userId, { planKey, seats: count, signature });
           leave.onSuccess(answer);
         },
       },
@@ -429,6 +442,7 @@ function Payment({ status, checkoutDone }: { status: Status; checkoutDone: boole
       ) : null}
       {choosing ? (
         <ChangePlan
+          userId={userId}
           plans={plans}
           features={me?.features ?? []}
           usedSeats={status.seats.used}
@@ -564,7 +578,15 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
         </Alert>
         {seesTrial ? <TrialLines status={data} /> : null}
         {data.billingUser ? (
-          <Payment status={data} checkoutDone={checkoutDone} />
+          // A part of one user: another one starts it anew.
+          me ? (
+            <Payment
+              key={me.user.id}
+              userId={me.user.id}
+              status={data}
+              checkoutDone={checkoutDone}
+            />
+          ) : null
         ) : data.pastDueSince || trial === 'ended' ? (
           <p className="m-0" data-slot="billing-payer">
             {payer}

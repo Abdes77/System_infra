@@ -2,20 +2,25 @@
 // link to `/billing`. Only the billing contact receives `billingAlert` from `me.get`.
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, AlertTitle, Button } from '@erp/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
+import { meQuery } from '../../api';
 
 export interface BillingAlertData {
   pastDueSince: string;
   daysLeft: number;
 }
 
-const key = (since: string): string => `billing-alert-dismissed:${since}`;
+const key = (user: string, since: string): string => `billing-alert-dismissed:${user}:${since}`;
 
-/** Remembered for the browser tab only: a new failed payment (another start date) shows it again. */
-function dismissedBefore(since: string): boolean {
+/**
+ * Remembered for the browser tab and the user who dismissed it: a new failed payment (another start
+ * date) shows it again.
+ */
+function dismissedBefore(user: string, since: string): boolean {
   try {
-    return window.sessionStorage.getItem(key(since)) === '1';
+    return window.sessionStorage.getItem(key(user, since)) === '1';
   } catch {
     return false;
   }
@@ -23,11 +28,13 @@ function dismissedBefore(since: string): boolean {
 
 export function BillingAlert({ alert }: { alert: BillingAlertData }) {
   const { t } = useTranslation('billing');
-  const [dismissed, setDismissed] = useState(() => dismissedBefore(alert.pastDueSince));
+  // The shell has read `me` already: the alert is a part of it.
+  const user = useQuery(meQuery()).data?.user?.id ?? '';
+  const [dismissed, setDismissed] = useState(() => dismissedBefore(user, alert.pastDueSince));
   if (dismissed) return null;
   const dismiss = () => {
     try {
-      window.sessionStorage.setItem(key(alert.pastDueSince), '1');
+      window.sessionStorage.setItem(key(user, alert.pastDueSince), '1');
     } catch {
       // The alert is simply shown again next time.
     }
