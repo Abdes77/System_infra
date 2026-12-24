@@ -3,7 +3,7 @@
 // order of events, never a duration. No database: the sign-in route itself is tested in
 // signin-reset-timing.test.ts.
 import { createServer, get, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect, type Socket } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   afterAnswer,
@@ -12,6 +12,7 @@ import {
   bindAnswer,
 } from '../../src/auth/after-answer.ts';
 import { shutdown } from '../../src/shutdown.ts';
+import { testApp } from '../../src/testing.ts';
 
 const VERCEL_CONTEXT = Symbol.for('@vercel/request-context');
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -115,6 +116,101 @@ describe('afterAnswer', () => {
     goOn.open();
   });
 
+  it('when the answer ends the connection, begins the work once the client has seen its end', async () => {
+    const seen: string[] = [];
+    let connection: Socket | undefined;
+    const { server, port } = await serve([], async () => {
+      seen.push(connection?.closed ? 'closed' : 'open');
+    });
+    server.prependListener('request', (req) => {
+      connection = req.socket;
+    });
+    await new Promise<void>((resolve, reject) => {
+      const client = connect(port, '127.0.0.1');
+      client.on('error', reject).on('end', resolve).resume();
+      client.write('GET / HTTP/1.1\r\nhost: app.localhost\r\nconnection: close\r\n\r\n');
+    });
+    await afterAnswerDone();
+    expect(seen).toEqual(['closed']);
+  });
+
+  it('on a connection that stays open begins the work without waiting for its end', async () => {
+    const events: string[] = [];
+    const { port } = await serve(events, async () => {});
+    const client = connect(port, '127.0.0.1').resume();
+    client.write('GET / HTTP/1.1\r\nhost: app.localhost\r\n\r\n');
+    await vi.waitFor(() => expect(events).toEqual(['handled', 'sent', 'work']));
+    expect(client.closed).toBe(false);
+    client.destroy();
+  });
+
+  // The two ways the tie to the answer can be lost: the request was not bound to its response, or
+  // the work is given away outside the context of `answering`.
+  it.each([
+    ['the request was not bound', true],
+    ['the context is lost', false],
+  ])('waits for the open answers and says so when %s', async (_, inside) => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const events: string[] = [];
+    const give = async () => {
+      afterAnswer('test mail not sent', async () => {
+        events.push('work');
+      });
+      return new Response('answer');
+    };
+    const server = createServer(async (_req, outgoing) => {
+      outgoing.once('finish', () => events.push('sent'));
+      await (inside ? answering(new Request('http://app.localhost/'), give) : give());
+      events.push('handled');
+      await turns(50);
+      outgoing.end('answer');
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    expect(await ask((server.address() as AddressInfo).port)).toBe('answer');
+    await afterAnswerDone();
+    expect(events).toEqual(['handled', 'sent', 'work']);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[0]).toContain('is not tied to its answer');
+  });
+
+  it('a long answer of another request that has begun does not hold untied work back', async () => {
+    const streaming = createServer((_req, outgoing) => void outgoing.write('first'));
+    servers.push(streaming);
+    await new Promise<void>((resolve) => streaming.listen(0, '127.0.0.1', resolve));
+    const { port } = streaming.address() as AddressInfo;
+    await new Promise<void>((resolve) => {
+      get({ host: '127.0.0.1', port, agent: false }, (res) =>
+        res.on('error', () => {}).once('data', () => resolve()),
+      );
+    });
+    const work = vi.fn(async () => {});
+    afterAnswer('test mail not sent', work);
+    await afterAnswerDone();
+    expect(work).toHaveBeenCalledTimes(1);
+  });
+
+  it('the app of the tests hands the response of a listener on, as the product does', async () => {
+    const seen: unknown[] = [];
+    const app = testApp({
+      routes: [
+        {
+          name: 'probe',
+          stage: 'open',
+          mount(to) {
+            to.get('/api/probe', (c) => {
+              seen.push(c.env);
+              return c.text('ok');
+            });
+          },
+        },
+      ],
+    });
+    const env = { outgoing: {} };
+    expect((await app.fetch(new Request('http://app.localhost/api/probe'), env)).status).toBe(200);
+    expect(seen).toEqual([env]);
+  });
+
   it('without a server begins the work after the handler gave its answer', async () => {
     const events: string[] = [];
     await answering(new Request('http://app.localhost/'), async () => {
@@ -183,5 +279,25 @@ describe('afterAnswer', () => {
     expect(logged).toHaveBeenCalledTimes(1);
     expect(logged.mock.calls[0]?.[0]).toMatch(/^\[auth\] test mail not sent: /);
     expect(logged.mock.calls[0]?.[0]).not.toContain('a.person');
+  });
+
+  // Last here: work that is never done would hold up every later test of this file.
+  it('does the work of answers queued behind another one when the client leaves', async () => {
+    const events: string[] = [];
+    const goOn = gate();
+    const { server, port } = await serve(
+      events,
+      async () => {},
+      () => goOn.opened,
+    );
+    const client = connect(port, '127.0.0.1').on('error', () => {});
+    client.write('GET / HTTP/1.1\r\nhost: app.localhost\r\n\r\n'.repeat(3));
+    await vi.waitFor(() => expect(events).toEqual(['handled', 'handled', 'handled']));
+    client.destroy();
+    await vi.waitFor(() => expect(events.filter((e) => e === 'work')).toHaveLength(3));
+    await afterAnswerDone();
+    goOn.open();
+    // Nothing is left for a later stop to wait for.
+    await shutdown(server, undefined, afterAnswerDone);
   });
 });
