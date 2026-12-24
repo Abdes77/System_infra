@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T11:51:14.637Z",
+   "beat": "2026-12-24T12:02:31.171Z",
    "slots": 14,
-   "read": 329
+   "read": 330
   }
  },
  "homes": {
@@ -3336,6 +3336,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 11:52 UTC, FOR THE KEEPER'S LIST OF TESTS RED BY CHANCE: packages/db/test/isolation-probe.test.ts was the ONLY red of a first full verify four times so far in TUI19's runs (staff screens; each time the whole verify was run again and was green); cause not looked for yet. And a figure to watch: the staff console's first load is 472.08 kB gzip after the merge of main 4b92b161, 457.8 kB before it (TUI19's measurement on its branch)."
+  },
+  {
+   "n": 330,
+   "at": "2026-12-24T12:02:31.171Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 12:05 UTC, A REVIEW RULE FOR EVERY SCREEN TRACK (part 59, all chains), from a serious fault TUI08's formal review found and an early review and a green full verify had missed: the staff's form for a trial offer saved every NEW offer with empty limits and nothing switched off, which replaced the server's own trial limits (no mail to outside addresses, 200,000 AI tokens, 1 GiB of files, 60 requests a minute, no custom domain); two test expectations had held the fault. THE RULE chain D gives its own tracks, offered to all: the reviewer of every form asks and RUNS: what does this form send when a person opens it and saves without touching anything, and is that exactly what the server would do by itself for a record made without the form? And for an edit: does an untouched save change nothing (no field written, no default put over a stored value, no empty put over a limit)? The server side is asked too: a procedure that takes limits or switches must not read a missing member as no limit. Chain D checks the procedure behind that form and says here what it finds."
   }
  ],
  "parts": {
