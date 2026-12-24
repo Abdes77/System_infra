@@ -50,6 +50,7 @@ import {
   slug,
   type VerifiedFacts,
   verifyFacts,
+  withoutPersonal,
 } from '@erp/knowledge';
 import type { AskModelInput, ModelTurn } from '../adapters/model.ts';
 import { askModel } from '../adapters/model.ts';
@@ -320,7 +321,7 @@ export interface WebsiteFactCounts {
   kept: number;
   /** Not stored because the tenant is at a limit. */
   overLimit: number;
-  /** Proposed facts the checks of `verifyFacts` removed. */
+  /** Proposed facts that `verifyFacts` and `withoutPersonal` removed. */
   dropped: number;
 }
 
@@ -675,9 +676,16 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
       await writeUsage(extractHooks.usage ?? defaultUsageWriter, ctx.tenantId, counters);
     }
 
+    // What concerns a person and not the business goes, whatever the model was told (Q45.1110).
     const verified = verifyFacts(answer.proposed, page);
+    const { kept, refused } = withoutPersonal(verified, page.origin);
     if (ctx.signal.aborted) throw new Error('knowledge.extract: run cut off');
-    await ctx.commit(storeWebsiteFacts(ctx, page, pageUrl, verified, seen));
+    const change = storeWebsiteFacts(ctx, page, pageUrl, kept, seen);
+    const audit: typeof change.audit = (r) => ({ ...Object(change.audit(r)), people: refused });
+    await ctx.commit({ ...change, audit });
+    if (Object.keys(refused).length > 0) {
+      console.info('knowledge.extract.people', { tenantId: ctx.tenantId, ...refused });
+    }
   } catch (error) {
     if (gone(error)) return;
     throw error;

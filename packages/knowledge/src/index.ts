@@ -73,6 +73,8 @@ export type {
   MergeQuestion,
 } from './profile/merge.ts';
 export { mergeProfile } from './profile/merge.ts';
+export type { PersonalReason } from './profile/people.ts';
+export { personalFact, withoutPersonal } from './profile/people.ts';
 export { MAX_SITEMAP_FILES, readSitemap, sitemapsToAsk } from './profile/sitemap.ts';
 export { socialFrom } from './profile/social.ts';
 export type { RankRow } from './rank.ts';

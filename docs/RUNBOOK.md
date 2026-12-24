@@ -1909,6 +1909,10 @@ Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `last
 
 Two rows above, as the code has them (review of TKNWS13b): `knowledge_crawl_failed` is set only when a run of the job `knowledge.crawl` starts its last attempt (the earlier attempts threw); a source left `queued` or `crawling` for more than 30 minutes (`CRAWL_STALE_MINUTES`) keeps its status and gets no code, and "Read the site now" (`knowledge.sources.crawl`) may start it again. A link or a redirect that leaves the site's two hosts is recorded as page state `off_site` with no code; `host_not_allowed` is the gate's own refusal: on `knowledge.sources.add` as the message of `knowledge_url_refused`, on the source when the start host's robots.txt call was refused, or on a page whose call the gate refused. A source whose address no longer reads as a website ends `failed` with `knowledge_url_refused`. Other page codes: `timeout`, `http_error`, `not_html`, `too_many_redirects` and the gate's codes (such as `connect_failed` or `response_too_large`).
 
+## Knowledge: a fact about a person is missing
+
+A fact that a page states about a person can be left out on purpose (TWS11S07b). The audit row `knowledge.item.extract` of the website counts the reasons in `people`, never the text: `personal_number`, `team_elsewhere` (people come from the own website only), `private_details` (a person's mail address, telephone or home address), `sensitive` (health, faith, politics, union, sexual life, crime). Name and role stay. If the business wants the fact all the same, a person of the business writes it by hand.
+
 ## Knowledge: a picture of the website is missing
 
 `tenant.knowledge_crawl_pages.pictures` (through the tenant's own connection) lists what each page names, with `state` (`new`, `stored`, `refused`) and `code`. The audit actions `knowledge.pictures.try`, `.store`, `.refuse`, `.wait` and `.stop` show what the job `knowledge.pictures` did; they name an address by its SHA-256 only.

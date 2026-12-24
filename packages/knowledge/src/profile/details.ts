@@ -137,7 +137,7 @@ const SITE_HOSTS = new Set(
     ' ',
   ),
 );
-const ROLES = new Set(
+export const ROLES: ReadonlySet<string> = new Set(
   'info kontakt hello hej office order orders sales support booking bokning admin mail post shop butik reception service kundtjanst kundservice offert enquiries inquiries team welcome faktura ekonomi'.split(
     ' ',
   ),
