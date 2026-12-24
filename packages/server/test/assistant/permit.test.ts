@@ -388,6 +388,17 @@ describe('3. the record', () => {
     expect(open('set note to Oslo', { note: 'note' })).toBeNull();
   });
 
+  it('is not the open one when the left word is a name that is spelled like a filler', () => {
+    expect(open('set status for Mark to Lost')).toBeNull();
+    expect(open('set status for mark to Lost')).toBeNull();
+    expect(open("set Can's status to Lost")).toBeNull();
+    expect(open('set status for Can to Lost')).toBeNull();
+    expect(open('set the status, Can to Lost')).toBeNull();
+    expect(open("can's status to Lost")).toBeNull();
+    expect(open('Can you set status to Lost? Thanks')).toEqual(BOSCH_LOST);
+    expect(open('Update the status to Lost')).toEqual(BOSCH_LOST);
+  });
+
   it('is the open one for a word for "this"', () => {
     expect(open('mark this as Lost because they went away')).toEqual(BOSCH_LOST);
     expect(open('mark THIS as Lost because they went away')).toEqual(BOSCH_LOST);
@@ -494,6 +505,10 @@ describe('4. the values', () => {
     for (const text of ['+46701234567', '0 46701234567', '46701234567 89', '(0) 46701234567']) {
       expect(valueOn('phone', '46701234567', `Acme phone ${text}`), text).toBeUndefined();
     }
+    // Brackets and points do not end a number that goes on.
+    expect(valueOn('phone', '70) 1234567', 'Acme phone +46 (70) 1234567')).toBeUndefined();
+    expect(valueOn('phone', '070 123', 'Acme phone 070 123. 45 67')).toBeUndefined();
+    expect(valueOn('phone', '(070) 1234567', 'Acme phone (070) 1234567.')).toBe('0701234567');
   });
 
   it('are of no other type', () => {
@@ -667,6 +682,46 @@ describe('several changes', () => {
     const open = set(LOST, { record: 'this' });
     const here = { typeId: 'company', recordId: ACME_ID };
     expect(read('set this to Lost, set Acme to Lost', [open, set(LOST)], here)).toBeNull();
+  });
+});
+
+describe('the words of several changes together', () => {
+  const text = "set Acme's status to Lost";
+  it('give a value to one field of a record, also when the fields stand in two changes', () => {
+    expect(read(text, [set(LOST), set({ note: 'Lost' })])).toBeNull();
+    expect(read(text, [set({ alias1: 'Lost' }), set({ alias2: 'Lost' })])).toBeNull();
+    expect(read(`${text}, note Lost`, [set(LOST), set({ note: 'Lost' })])?.changes).toHaveLength(2);
+  });
+
+  it('give no value to a new record and to one that is there', () => {
+    const attic = create('deal', { name: 'Attic' });
+    const roof = (name: string) => set({ name }, { record: 'Roof' });
+    const words = 'create deal Attic, set Roof name to';
+    expect(read(`${words} Nord`, [attic, roof('Attic')])).toBeNull();
+    expect(read(`${words} Nord`, [attic, roof('Nord')])?.changes).toHaveLength(2);
+    expect(read(`${words} Attic`, [attic, roof('Attic')])?.changes).toHaveLength(2);
+  });
+
+  it('are not the name of a record in one and a value in another', () => {
+    const bosch = set(LOST, { record: 'Bosch' });
+    const words = 'set Acme and Bosch to Lost';
+    expect(read(words, [bosch, set({ name: 'Bosch' })])).toBeNull();
+    expect(read(`${words}, name Bosch`, [bosch, set({ name: 'Bosch' })])?.changes).toHaveLength(2);
+    // One value for records of two types.
+    const roof = set(LOST, { record: 'Roof' });
+    expect(read('set Acme and Roof to Lost', [set(LOST), roof])?.changes).toHaveLength(2);
+  });
+
+  it('name no type that only a change without a hold in the message gives', () => {
+    const words = "set deal Acme's company to Bosch";
+    const renamed = set({ name: 'Bosch' }, { type: 'company' });
+    expect(read(words, [renamed])).toBeNull();
+    expect(read(words, [set({}, { type: 'deal' }), renamed])).toBeNull();
+    expect(read(words, [set({ name: 'Nord' }, { type: 'deal' }), renamed])).toBeNull();
+    // There is no deal "Acme": the change is dropped, and its value is not free for another.
+    expect(read(words, [set({ company: 'Bosch' }, { type: 'deal' }), renamed])).toBeNull();
+    const both = [set(LOST, { type: 'company' }), create('deal', { name: 'Attic' })];
+    expect(read('set company Acme to Lost, create deal Attic', both)?.changes).toHaveLength(2);
   });
 });
 

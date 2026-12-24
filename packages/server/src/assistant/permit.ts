@@ -127,8 +127,12 @@ const apart: Fits = (text, start, end) => {
   );
 };
 
-/** A telephone number, whole: not a part of a longer one. */
-const wholePhone: Fits = (text, start, end) => whole(text, start, end) && apart(text, start, end);
+/** A telephone number, whole: not a part of a longer one, also past a bracket or a point. */
+const wholePhone: Fits = (text, start, end) => {
+  const before = text.slice(0, start).replace(/[^\s\p{L}\p{M}\p{N}]+$/u, '');
+  const after = /^[^\s\p{L}\p{M}\p{N}]*/u.exec(text.slice(end))?.[0] ?? '';
+  return whole(text, start, end) && apart(text, before.length, end + after.length);
+};
 
 /** A number or an amount: its digits touch nothing but space. */
 const wholeNumber: Fits = (text, start, end) =>
@@ -157,15 +161,11 @@ function placesOf(parts: readonly string[], { text, fits }: Piece): Span[] {
 }
 
 /**
- * A place of its own for every piece, in the order given and none in `taken`: a word of the message
- * is good for one piece only. The longest choose first; null when one has no place.
+ * A place of its own for every piece, in the order given: a word of the message is good for one
+ * piece only. The longest choose first; null when one has no place.
  */
-function claim(
-  parts: readonly string[],
-  pieces: readonly Piece[],
-  taken: readonly Span[] = [],
-): Span[] | null {
-  const used = [...taken];
+function claim(parts: readonly string[], pieces: readonly Piece[]): Span[] | null {
+  const used: Span[] = [];
   const claimed = new Map<Piece, Span>();
   for (const piece of [...pieces].sort((a, b) => b.text.length - a.text.length)) {
     const free = placesOf(parts, piece).find((span) => !used.some((other) => overlap(span, other)));
@@ -333,6 +333,19 @@ function fieldOf(type: Type, field: string): PermitField | null {
 
 // ---------- a change ----------
 
+/** The pieces of a change: its type, its record and its values, last and in their order. */
+function piecesOf(change: Change, type: Type | null): Piece[] {
+  const { type: typeName, record, values } = change;
+  return [
+    ...(typeName === undefined ? [] : [{ text: typeName, fits: wholeName }]),
+    ...(record === undefined || isThis(change) ? [] : [{ text: record, fits: wholeName }]),
+    ...values.map(({ field: name, piece }) => {
+      const field = type && fieldOf(type, name);
+      return { text: piece, fits: field ? fitsOf(field.type) : whole };
+    }),
+  ];
+}
+
 const isThis = (change: Change): boolean =>
   change.record !== undefined && foldName(change.record) === 'this';
 
@@ -386,7 +399,7 @@ interface Reading {
   parts: string[];
   /** The parts in lower case, each character in its place. */
   lower: string[];
-  /** The names of types in the message, and those the model gave. */
+  /** The names of types in the message, and those of the changes that stand in it (`standsIn`). */
   typeNames: Set<string>;
   givenNames: Set<string>;
 }
@@ -398,7 +411,14 @@ function accountOf(ctx: Reading, spans: Span[], type: Type, fields: PermitField[
   const own = [...spans, ...placesOfAll([...type.names, ...wordList('this')]), ...namesOf(fields)];
   /** What may come next in the sentence: another field too ("to 5 and city to Oslo"). */
   const next = [...own, ...namesOf(type.fields)];
-  const filler = placesOfAll(wordList('filler'));
+  // "Mark's", "for Can": a name can be spelled like a filler. So a filler is written small, unless a
+  // sentence starts with it, and nothing is its own.
+  const filler = placesOfAll(wordList('filler')).filter(({ part, start, end }) => {
+    const text = ctx.parts[part] ?? '';
+    const small = text.slice(start, end) === ctx.lower[part]?.slice(start, end);
+    const first = /(?:^|[.!?\n])\s*$/u.test(text.slice(0, start));
+    return (small || first) && !POSSESSIVE.test(text.slice(end));
+  });
   const covers = (places: Span[], part: number, at: number): boolean =>
     places.some((s) => {
       const tail = POSSESSIVE.exec(ctx.parts[part]?.slice(s.end) ?? '')?.[0].length ?? 0;
@@ -460,11 +480,6 @@ function readChange(change: Change, opts: PermitOptions, ctx: Reading): PermitCh
 
   const fields: PermitField[] = [];
   const values: PermitChange['values'] = [];
-  const pieces: Piece[] = [];
-  if (change.type !== undefined) pieces.push({ text: change.type, fits: wholeName });
-  if (change.record !== undefined && !isThis(change)) {
-    pieces.push({ text: change.record, fits: wholeName });
-  }
   for (const { field: given, piece } of change.values) {
     const field = fieldOf(type, given);
     if (!field || fields.includes(field)) return null;
@@ -472,11 +487,10 @@ function readChange(change: Change, opts: PermitOptions, ctx: Reading): PermitCh
     if (value === null) return null;
     fields.push(field);
     values.push({ fieldId: field.id, value });
-    pieces.push({ text: piece, fits: fitsOf(field.type) });
   }
   if (!typesFit(change, type, fields, ctx)) return null;
 
-  const spans = claim(ctx.parts, pieces);
+  const spans = claim(ctx.parts, piecesOf(change, type));
   if (!spans) return null;
   const account = accountOf(ctx, spans, type, fields);
   if (isThis(change)) {
@@ -541,39 +555,50 @@ export function namesIn(answer: unknown, opts: PermitWords): { of: string; name:
   return [...wanted.values()];
 }
 
+/** Whether the message holds every piece of a change that gives its type, and a value at least. */
+function standsIn(parts: string[], schema: PermitSchema, change: Change): boolean {
+  if (change.type === undefined || change.values.length === 0) return false;
+  return claim(parts, piecesOf(change, namedType(schema, change.type))) !== null;
+}
+
 /**
- * The changes of one answer that hold together: a field of a record stands in one of them only, and
- * each create has values of its own in the message, so "create project Roof" is one project however
+ * Whether the message has words enough for these changes together: a word that names a type or a
+ * record, or that is a value, is nothing else in another change. Changes may share the name of
+ * their type or record, and updates of several records the value of one field ("set Acme and Bosch
+ * to Lost"); a new record has values of its own, so "create project Roof" is one project however
  * often the model lists it.
  */
-function consistent(
-  read: { change: Change; result: PermitChange }[],
-  parts: string[],
-): PermitChange[] {
+function wordsSuffice(parts: string[], changes: { change: Change; type: Type | null }[]): boolean {
+  const pieces = new Map<string, Piece>();
+  for (const [i, { change, type }] of changes.entries()) {
+    const all = piecesOf(change, type);
+    const names = all.length - change.values.length;
+    for (const [k, piece] of all.entries()) {
+      const value = change.values[k - names];
+      let use = k === 0 && change.type !== undefined ? 'type' : 'record';
+      if (value) use = change.kind === 'create' ? `${i} ${k}` : useOf(type, value.field);
+      pieces.set(JSON.stringify([use, piece.text.trim()]), piece);
+    }
+  }
+  return claim(parts, [...pieces.values()]) !== null;
+}
+
+/** What tells the fields of a type apart and is the same for fields of one name in two types. */
+function useOf(type: Type | null, given: string): string {
+  const field = type && fieldOf(type, given);
+  if (!field) return `field ${given}`;
+  const name = foldName(field.names[0] ?? field.id);
+  const twins = type.fields.filter((f) => hasName(f.names.slice(0, 1), name));
+  return `field ${name} ${twins.indexOf(field)}`;
+}
+
+/** Without the changes that give one field of one record twice. */
+function withoutTwice(read: PermitChange[]): PermitChange[] {
   const keysOf = ({ typeId, recordId, values }: PermitChange) =>
     recordId === undefined ? [] : values.map((v) => `${typeId} ${recordId} ${v.fieldId}`);
   const count = new Map<string, number>();
-  for (const key of read.flatMap((r) => keysOf(r.result)))
-    count.set(key, (count.get(key) ?? 0) + 1);
-
-  const taken: Span[] = [];
-  let createsHold = true;
-  for (const { change, result } of read) {
-    if (result.kind !== 'create') continue;
-    // The places a piece fits were judged with its change; here only how many there are counts.
-    const spans = claim(
-      parts,
-      change.values.map((v) => ({ text: v.piece, fits: whole })),
-      taken,
-    );
-    if (spans) taken.push(...spans);
-    else createsHold = false;
-  }
-  return read
-    .map((r) => r.result)
-    .filter((r) =>
-      r.kind === 'create' ? createsHold : keysOf(r).every((k) => count.get(k) === 1),
-    );
+  for (const key of read.flatMap(keysOf)) count.set(key, (count.get(key) ?? 0) + 1);
+  return read.filter((change) => keysOf(change).every((key) => count.get(key) === 1));
 }
 
 /** The changes the user's own words name literally; null when there is none. */
@@ -582,16 +607,29 @@ export function readPermit(answer: unknown, opts: PermitOptions): Permit | null 
   const parsed = PermitAnswer.safeParse(answer);
   if (!parts || !parsed.success) return null;
   const { changes } = parsed.data;
+  const { schema } = opts;
+  const standing = changes.filter((change) => standsIn(parts, schema, change));
   const ctx: Reading = {
     parts,
     lower: parts.map(lowerInPlace),
-    typeNames: typeNamesIn(parts, opts.schema),
-    givenNames: new Set(changes.flatMap((c) => (c.type === undefined ? [] : plain(c.type).trim()))),
+    typeNames: typeNamesIn(parts, schema),
+    givenNames: new Set(standing.map((c) => plain(c.type ?? '').trim())),
   };
   const read = changes.flatMap((change) => {
     const result = readChange(change, opts, ctx);
     return result ? [{ change, result }] : [];
   });
-  const kept = consistent(read, parts);
-  return kept.length === 0 ? null : { source: 'words', changes: kept };
+  // A dropped change that explained the name of a type to the others still takes its words.
+  const kept = new Map(read.map(({ change, result }) => [change, result.typeId]));
+  const counted = changes
+    .filter((change) => kept.has(change) || standing.includes(change))
+    .map((change) => ({
+      change,
+      type: kept.has(change)
+        ? (schema.types.find((t) => t.id === kept.get(change)) ?? null)
+        : namedType(schema, change.type ?? ''),
+    }));
+  if (!wordsSuffice(parts, counted)) return null;
+  const result = withoutTwice(read.map((r) => r.result));
+  return result.length === 0 ? null : { source: 'words', changes: result };
 }
