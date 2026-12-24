@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "01Mqro98Md2TF28HbUgSMA4t",
   "lean": true,
@@ -90,7 +90,8 @@
     },
     "T15IS01b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "T15IS14": {
       "status": "todo",
@@ -151,6 +152,10 @@
     "T15IS20": {
       "status": "todo",
       "attempts": 0
+    },
+    "T15IS05c": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -184,5 +189,12 @@
   ],
   "watchdog": "trig_015sKHNgfFDnvTqz1tY7p7sq",
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "reason": "merge 2b"
+  "last_failure": {
+    "id": "T15IS01b",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15IS01b.md) says:\nThe step is built, its own tests pass and `seed:templates` publishes the template. It is blocked by the gate's check of the full verify: `autobuild/steps/t15i-checks.mjs` does not take the time-out of `isolation/offline.test.ts`, because its `TIMED_OUT` knows only `Error: ... timed out` and Vitest 5.1.2 writes `TestTimeoutError: Test timed out in 5000ms.` The correction is `/^(TestTimeoutError: |Error: )?(Test|Hook) timed out in \\d+ ?ms/`. I may not change that file and did not work around it.\n\nThe CRM template carries `invoice` (43 fields), `invoice_line` (15) and `invoice_tax` (10) on T15D's tables, one field for each declared column; `admin` may read them and no other role names them.\n\n## Done when\n\n1. `pnpm test packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/config`: `Test Files 57 passed (57)`, `Tests 1528 passed (1528)`.\n2. `pnpm seed:templates`: earlier on a rebuilt `erp_dev` `seed:templates crm: published version 1`; now, the template unchanged, `unchanged at version 1`.\n3. The draft test of `crm-template.test.ts` (on the real T15DS09): the stack has no issue, the `autoNumber` with `at: 'post'` is accepted, a draft with a ",
+    "log": null,
+    "at": "2026-12-24T14:33:35Z"
+  }
 }

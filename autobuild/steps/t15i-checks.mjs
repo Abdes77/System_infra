@@ -170,7 +170,7 @@ const KNOWN = [
   ['packages/db/test/snapshot.test.ts', /./],
   ['packages/server/test/inbox/ai/kpi.test.ts', /KINB9/],
 ];
-const TIMED_OUT = /^(Error: )?(Test|Hook) timed out in \d+ ?ms/;
+const TIMED_OUT = /^(TestTimeoutError: |Error: )?(Test|Hook) timed out in \d+ ?ms/;
 const OWN = /invoicing|part-15-invoicing/;
 
 /**

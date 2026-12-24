@@ -1713,7 +1713,6 @@
         "tools/script-sandbox",
         "tools/search",
         "tools/secrets",
-        "tools/seed",
         "tools/settings",
         "tools/staff",
         "tools/stripe-mock",
