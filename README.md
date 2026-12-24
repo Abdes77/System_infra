@@ -526,6 +526,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIMPVM: chain d, since 2026-12-22T22:22Z
 - TINB4: chain e, since 2026-12-24T21:14Z
 - TIP1: chain f, since 2026-12-24T23:11Z
+- TIP9: chain f, since 2026-12-24T23:11Z
 - TLFK: chain e, since 2026-12-24T21:12Z
 - TLFR: chain e, since 2026-12-23T02:05Z
 - TPO10: chain f, since 2026-12-24T23:10Z
