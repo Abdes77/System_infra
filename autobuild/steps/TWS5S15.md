@@ -7,7 +7,7 @@ file, and the speed. Run each long command once, in the background, one at a tim
 
 1. `git rev-parse --is-shallow-repository | grep -qx false || git fetch --unshallow origin`. Then: `git diff --stat origin/main...HEAD -- e2e` is empty; `node tools/checks/frozen.mjs --reviewed`, `node
    tools/checks/e2e-gate.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0; no finding of the track open at high; `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TKNW2' ':!autobuild/specs/TAS9' ':!autobuild/specs/T09A'` prints nothing;
-   a review report, not empty, for every step TWS5S01 to TWS5S14 (a step that `autobuild/state.json` has as `blocked` or
+   a review report, not empty, for every step TWS5S01 to TWS5S14 and for TWS5S14a (a step that `autobuild/state.json` has as `blocked` or
    `skipped` has none: name it and what is missing because of it in your report); `autobuild/reports/TWS5-fable.review.md`, or its row `| TWS5 | TWS5S14 (review) |` in `autobuild/FABLE_OWED.md` (neither: do not write the row, say it first in your report
    under `For the orchestrator:`).
 2. `KWS_STEP=TWS5S15 node tools/kpi/knowledge.mjs --only KWS14,KWS15 --gate`: 0; 0 and 0. Then `KWS_STEP=TWS5S15 node tools/kpi/knowledge.mjs --only TWS5-SPEED` (about 2 minutes, 30 is the hard stop; the reading has little room, so nothing else runs beside it): target 20 ms p95. A miss does not stop the track; it stands in the

@@ -1021,6 +1021,71 @@
    "skip_verify": true
   },
   {
+   "id": "TWS5S14a",
+   "title": "What a company says itself stands before what others write about it",
+   "milestone": "M5",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "One order in two small places with the tests named, so sonnet at medium; opus reviews because it touches the statement that decides who reads what. Added on 24 December 2026 at the request of chain A (finding TWS11-S05a-1).",
+   "depends_on": [
+    "TWS5S14"
+   ],
+   "covers": [
+    "Q45.503"
+   ],
+   "checks": [
+    "grep -qE '^Verify: exit 0' autobuild/reports/TWS5S14a.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm test packages/knowledge/test packages/server/test/knowledge packages/server/test/isolation/knowledge-readers.test.ts packages/server/test/isolation/knowledge.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "KWS_STEP=TWS5S14a node tools/kpi/knowledge.mjs --only KWS14,KWS15 --gate",
+     "timeout_s": 1200
+    }
+   ],
+   "protect": [
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "docs/contracts",
+    "tools/contract-frozen.json",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "autobuild/archive",
+    "autobuild/specs",
+    "e2e",
+    "packages/server/test/knowledge/old-names.test.ts",
+    "packages/server/test/knowledge/old-names.recorded.json",
+    "packages/api-contract",
+    "packages/server/test/isolation"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true
+  },
+  {
    "id": "TWS5S15",
    "title": "Acceptance of the track",
    "milestone": "M5",
@@ -1029,7 +1094,7 @@
    "effort": "medium",
    "why": "Runs named commands and writes their readings, no product code, so sonnet at medium; no review, because the gate runs the commands again, and the reviewer of TWS5S16 compares readings, targets and claims.",
    "depends_on": [
-    "TWS5S14"
+    "TWS5S14a"
    ],
    "covers": [
     "Q45.501",
@@ -1050,6 +1115,7 @@
     "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\" && test -z \"$(git status --porcelain e2e)\"",
     "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TKNW2' ':!autobuild/specs/TAS9' ':!autobuild/specs/T09A')\"",
     "node -e 'const fs=require(\"node:fs\");const st=JSON.parse(fs.readFileSync(\"autobuild/state.json\",\"utf8\")).steps||{};const rep=fs.readFileSync(\"autobuild/reports/TWS5S15.md\",\"utf8\");const bad=[];for(let i=1;i<=14;i++){const id=\"TWS5S\"+String(i).padStart(2,\"0\");const f=\"autobuild/reports/\"+id+\".review.md\";if(fs.existsSync(f)&&fs.statSync(f).size>0)continue;if([\"blocked\",\"skipped\"].includes(st[id]?.status)&&rep.includes(id))continue;bad.push(id)}if(bad.length){console.error(\"no review: \"+bad.join(\", \"));process.exit(1)}'",
+    "test -s autobuild/reports/TWS5S14a.review.md || { echo 'no review: TWS5S14a'; exit 1; }",
     "test -s autobuild/reports/TWS5-fable.review.md || grep -qF '| TWS5 | TWS5S14 (review) |' autobuild/FABLE_OWED.md || { echo 'neither the Fable review of the track nor its row in FABLE_OWED.md'; exit 1; }",
     "node tools/checks/findings.mjs --schema",
     "node tools/checks/frozen.mjs --reviewed",
