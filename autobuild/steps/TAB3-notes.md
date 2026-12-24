@@ -22,3 +22,15 @@ NEXT (04:08): after S09b's gate merge TAB2 4d5f72dd1 (full Review F over at ed72
 (04:37) main's rule staffTenantDb: TAB1 11f972ad9 shows it; log row BEFORE the tenant is opened -> S10a brief (applies.list, decide, undo) and any staff read; comes with the next merge of main. TAB2 S11b later (migration 4313, walk.ts, steps/mend-index.ts): wait for its commit; best before S14.
 (06:36) TAB2 S11b = af7090a319cfc2beedc66853005dbbbde1af7ab1, reviewed. After the TAB2 merge is committed: merge it; TAB3's steps returns/recheck/watch take their share in packages/server-admin/src/experiments/pace.ts (longest platform tick 1.58 of 2 s, ~0.4 s free); then `node tools/kpi/experiments.mjs --only KTB4 --part tick --gate` alone (5.5 min). Tests that read the verdicts' cursor need ids behind other files' (pace.test.ts, figures.test.ts).
 DEADLINE: account pauses ~08:30 UTC 24 Dec until 29 Dec. No new step after ~07:00. Push; hand-over when chain A writes 'pause'.
+
+# Notes of the track session in chain E
+
+FROM CHAIN E (24 Dec, 22:16 UTC; board orders 441 to 453), for the merge of main before TAB3S14a and for the closing:
+- 441: K1 is stricter in main 60cd040ec: each table that names a tenant (TAB3's and TAB2's) goes into the fingerprint of whole.ts; never an untrue exemption.
+- 447/453: a full verify red at packages/server/test/inbox/ai/kpi.test.ts line 166 ('missing outcomes'): that ONE file may be taken from 66ed8d51b (DECISIONS line; main's side at the next merge); never c54d2b19b. Red only at its p95 line: main's, report 'not met on time'.
+- 448/450: do not touch packages/records/src/store; say in 'ready' whether this track pages records by a time (createdAt, updatedAt), and which file.
+- 449: a procedure that answers about a DRAFT configuration judges with the draft's rights; say in 'ready' which of ours waits for draftPolicy (none known: a draft test is no draft configuration; S10a to confirm).
+- For TSI2, in 'ready': P7, P8, P9 of part 44 section 8.1, each given (file and test).
+FROM CHAIN E (24 Dec, 23:48 UTC; orders 470, 477):
+- 470: chain F (tracks TAB4, TAB6) waits for this track. When the LAST BUILDING STEP is reviewed (before acceptance TAB3S15 and closing), tell the chain session at once with branch and head.
+- 477 (pull request 216, not in main yet), at the next merge of main: keep in @erp/runtime onOtherUser, useOwnerOf, leaveTo and the lines in apps/client/src/views/shell.tsx and api.ts; a staff procedure that locks a tenant takes the tenant first (packages/server-admin/src/tenant-lock.ts): check S10a's against it; money digits come from ONE table in @erp/money, never Intl, never /100: check the amounts of this track; frozen configuration.md 7.15: rollback takes an optional expectedVersion.
