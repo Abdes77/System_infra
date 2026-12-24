@@ -13,7 +13,13 @@ import {
 } from '@erp/runtime';
 import { BrandMark, inAppHref, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Outlet, type RouterState, useRouter, useRouterState } from '@tanstack/react-router';
+import {
+  Outlet,
+  type RouterState,
+  trimPathRight,
+  useRouter,
+  useRouterState,
+} from '@tanstack/react-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
@@ -46,9 +52,18 @@ const drawnByRuntime = (href: string): boolean =>
  * last drawn match is the address's), else what is on screen (`shown`), whichever clicks and steps
  * back or forward came before. So never an address whose route is still loading, unless the runtime
  * itself opened and draws it.
+ *
+ * The router spells the path of a match its own way: without the slash at the end of an address,
+ * and for a path that does not exist the part that does. So the paths are compared without that
+ * slash, and an address the router is done with (`idle`, set after its route is drawn) is shown
+ * whatever its match says.
  */
 function shownHref(s: RouterState, shown: string | null): string {
-  if (s.matches[s.matches.length - 1]?.pathname === s.location.pathname) return s.location.href;
+  if (s.status === 'idle') return s.location.href;
+  const drawn = s.matches[s.matches.length - 1]?.pathname;
+  if (drawn !== undefined && trimPathRight(drawn) === trimPathRight(s.location.pathname)) {
+    return s.location.href;
+  }
   return shown ?? (s.resolvedLocation ?? s.location).href;
 }
 

@@ -848,6 +848,8 @@ describe("an address of the runtime that another route draws keeps the open page
     await act(async () => app.router.history.go(n));
     await settle();
   };
+  /** Whether the second page is open in a drawer, which is drawn outside the shell's element. */
+  const drawer = () => document.querySelector('[data-slot="drawer-page"]') !== null;
   const firstPage = { shell: true, pageId: PAGE_A, title: 'Alpha page', rows: true };
   /** Each state is the first page with its rows, or, from one on, the next page; no gap between. */
   function expectOneChange(states: Seen[], next: (state: Seen) => boolean): void {
@@ -1013,8 +1015,6 @@ describe("an address of the runtime that another route draws keeps the open page
     const app = await onFirstPage(() => {
       fake.me = settingsMe();
     });
-    // The drawer is drawn outside the shell's element.
-    const drawer = () => document.body.textContent?.includes('Beta page');
     await app.go(`/p/${PAGE_A}?drawer=${PAGE_B}`);
     await vi.waitFor(() => expect(drawer()).toBe(true));
     expect(app.router.state.resolvedLocation?.href).toContain('drawer=');
@@ -1028,6 +1028,69 @@ describe("an address of the runtime that another route draws keeps the open page
     expect(drawer()).toBe(false);
     await releaseMe();
     await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+  });
+
+  it('an open drawer stays while "Settings" loads, then goes with its page', async () => {
+    let chunk = hold(SETTINGS);
+    const app = await onFirstPage(() => {
+      chunk = hold(SETTINGS);
+      fake.me = settingsMe();
+    });
+    await app.go(`/p/${PAGE_A}?drawer=${PAGE_B}`);
+    await vi.waitFor(() => expect(drawer()).toBe(true));
+    await act(async () => menuLink(app.host, '/settings')?.click());
+    await settle();
+    expect(window.location.pathname).toBe('/settings');
+    expect(app.resolved()).toBe(`/p/${PAGE_A}`);
+    expect(drawer()).toBe(true);
+    await act(async () => chunk.release());
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+    await vi.waitFor(() => expect(drawer()).toBe(false));
+  });
+
+  it('a path that does not exist, under one that does, takes the page before it away with its drawer and its mark in the menu', async () => {
+    for (const to of [`/p/${PAGE_B}/more`, '/settings/nope', '/module/x/y']) {
+      const app = await onFirstPage(() => {
+        fake.me = settingsMe();
+      });
+      const marked = () => menuLink(app.host, `/p/${PAGE_A}`)?.getAttribute('aria-current');
+      expect(marked(), to).toBe('page');
+      await app.go(`/p/${PAGE_A}?drawer=${PAGE_B}`);
+      await vi.waitFor(() => expect(drawer(), to).toBe(true));
+      await app.go(to);
+      await vi.waitFor(() => expect(headings(app.host), to).toEqual([en.shell.notFoundTitle]));
+      await vi.waitFor(() => expect(drawer(), to).toBe(false));
+      expect(marked(), to).toBeNull();
+    }
+  });
+
+  it('a page whose address ends with a slash comes back with Forward, and with Back from another route', async () => {
+    const slash = `/p/${PAGE_B}/`;
+    const app = await onFirstPage(() => {
+      fake.me = meOf({
+        shell: shellOf(
+          [entry('domain', slash), entry('settings', '/settings')],
+          [entry('members', '/settings/members')],
+        ),
+      });
+    });
+    await act(async () => menuLink(app.host, slash)?.click());
+    await pageWithData(app, PAGE_B);
+    await step(app, -1);
+    await pageWithData(app, PAGE_A);
+    await step(app, 1);
+    expect(window.location.pathname).toBe(slash);
+    await pageWithData(app, PAGE_B);
+
+    await act(async () => menuLink(app.host, '/settings')?.click());
+    await vi.waitFor(() => expect(headings(app.host)).toEqual(['Settings']));
+    await vi.waitFor(() => expect(app.resolved()).toBe('/settings'));
+    const from = app.seen.length;
+    await step(app, -1);
+    await pageWithData(app, PAGE_B);
+    for (const state of app.seen.slice(from)) {
+      expect(state.text).not.toContain(en.shell.notFoundTitle);
+    }
   });
 
   it('Forward to a page the side menu opened before waits for its route, like any other step', async () => {
