@@ -255,7 +255,7 @@
     "TS6DS15",
     "TS6DS16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
   "runner_started_at": "2026-12-22T21:49:30Z",
   "taken_over_at": "2026-12-24T21:52:54Z",
   "reason": "the account pauses until Tuesday 29 December 2026, 16:00 UTC (message of chain A, 24 December 07:11 UTC); resumes when chain A or the board says so"
