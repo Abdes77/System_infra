@@ -74,6 +74,9 @@ share no file are built side by side, also with a database: `autobuild/steps/lan
   alone before you call it a failure or a pass.
 - **The review of a step may be made in its lane, before the join** (24 December 2026): by an agent that did not see the work, on Opus at
   high effort, with its report beside the builder's. Then the one full run covers the reviewer's changes too. The gates stay as they are.
+- **A review runs and tries to break** (rule of the chain session, 24 December 2026): the step's own tests, at least one planted fault in
+  each rule or function that matters (a test must catch it; it is taken out again), and every changed procedure, function or table
+  followed to all its callers and readers. The report ends with two lists, `Ran:` and `Read:`. One that ran nothing is done again.
 - **Lock order of managed advertising** (TADMS04's review, TADMS05c): the tenant's row, then its slots by id, then its tasks. A function
   that writes a task for a tenant, or reads its row, while it holds a slot locks the tenant's row (`for key share`) first; several
   tenants in the order of their ids. Test a function that locks against the real `deleteTenant` in both orders.

@@ -71,3 +71,7 @@ migrations work in both orders, and what else is in `main`.
 
 By an agent that did not see the work, on Opus at high effort. Check ten names yourself, among them every one marked "differs", and
 every line the step joined in a shared list. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADS, by the chain session: the merge notes for TADK, TADH, TADY and `main` stand in autobuild/reports/TADSS00.md on origin/claude/final-build-tads-c (head 270c4ba64); migrations 4115 and 4117 changed in place, so make new local databases after the merge.
