@@ -87,7 +87,7 @@
     },
     {
       "id": "K6",
-      "name": "Navigation and shell size (no app imports new code)",
+      "name": "Navigation and shell size of the client app (the client app imports no new code; the staff app has the one page Money)",
       "target": "not worse than main",
       "how": "pnpm kpi:k6 --gate",
       "step": "TADYS16"
@@ -2119,7 +2119,108 @@
       "skip_verify": true
     },
     {
-      "id": "TADYS13a",
+      "id": "TADYS12b",
+      "title": "A key taken away ends collection, so the money goes back",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides by itself when a customer's money goes back; ending too early or never is lost trust or lost money, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS12"
+      ],
+      "covers": [
+        "Q41.518",
+        "Q41.519"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS12b packages/server/test/advertising/funds/closeout.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qF 'Server after the merge:' autobuild/reports/TADYS12b.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS12b 'funds closeout|funds closeout: the key stays away|funds job: the key comes back|funds job: phases|funds job: switched off' packages/server/test/advertising packages/server/test/advertising/funds/closeout.test.ts packages/server/test/advertising/funds/job.test.ts packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADYS13d",
       "title": "Staff: ledger, correction, refund, comparison",
       "milestone": "M7",
       "kind": "build",
@@ -2127,7 +2228,7 @@
       "effort": "high",
       "why": "Staff procedures that read and change one tenant's money: permissions and isolation, so opus high with an independent opus high review.",
       "depends_on": [
-        "TADYS12"
+        "TADYS12b"
       ],
       "covers": [
         "Q41.524",
@@ -2135,15 +2236,11 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS13a packages/server-admin/test/advertising/funds.test.ts",
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS13d packages/server-admin/test/advertising/funds.test.ts",
           "timeout_s": 60
         },
         {
-          "cmd": "grep -qF 'Screen for later:' autobuild/reports/TADYS13a.md",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS13a 'funds staff: overview and rows|funds staff: adjust|funds staff: refund|funds staff: compare|advertisingFunds.funds|advertisingFunds.funds: refused|funds staff: money put in renews' packages/server/test/advertising/funds/staff.test.ts packages/server-admin/test/advertising packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts",
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS13d 'funds staff: overview and rows|funds staff: adjust|funds staff: refund|funds staff: compare|advertisingFunds.funds|advertisingFunds.funds: refused|funds staff: money put in renews' packages/server/test/advertising/funds/staff.test.ts packages/server-admin/test/advertising packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts",
           "timeout_s": 1200
         },
         {
@@ -2228,7 +2325,7 @@
       "effort": "high",
       "why": "Deletion is final and also ends subscriptions; the order of refusal, refund and removal must be right, so opus high with an independent opus high review.",
       "depends_on": [
-        "TADYS13a"
+        "TADYS13d"
       ],
       "covers": [
         "Q41.522",
@@ -2317,6 +2414,119 @@
       "skip_verify": true
     },
     {
+      "id": "TADYS13c",
+      "title": "The staff page \"Money\"",
+      "milestone": "M7",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A written page after existing patterns in one app, no money logic of its own; component tests, the accessibility scan and an opus high review catch what is wrong, so sonnet medium.",
+      "depends_on": [
+        "TADYS13b"
+      ],
+      "covers": [
+        "Q41.524"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS13c apps/admin/src/routes/money/page.test.tsx",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'a11y:' 'For TUI01:'; do grep -qF \"$l\" autobuild/reports/TADYS13c.md || { echo \"report lacks $l\"; exit 1; }; done; grep -qF '/money' e2e/a11y/admin.spec.ts",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS13c 'money page|money page: permissions|money of a workspace|money of a workspace: actions|the sidebar of the admin app' apps/admin/src/routes/money/page.test.tsx apps/admin/src/routes/money/tenant.test.tsx apps/admin/src/views/shell.test.tsx apps/admin packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:a11y",
+          "timeout_s": 2400
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/db",
+        "packages/server",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/blocks",
+        "apps/client",
+        "autobuild/UI_DEFERRED.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TADYS14a",
       "title": "The instrument for KAD15: real processes, lost events, kills",
       "milestone": "M7",
@@ -2325,7 +2535,7 @@
       "effort": "high",
       "why": "The instrument that decides whether tenants are charged twice; building one that can fail needs judgment, so opus high with an opus high review of the instrument itself.",
       "depends_on": [
-        "TADYS13b"
+        "TADYS13c"
       ],
       "covers": [
         "Q41.512",
@@ -2548,7 +2758,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "test \"$(grep -c 'TADY attack' packages/server/test/isolation/advertising-funds.test.ts)\" -ge 10 && node tools/checks/kpi-log.mjs KAD16 && for l in 'KAD16:' 'K1:' 'K2:'; do grep -qF \"$l\" autobuild/reports/TADYS14c.md || { echo \"report lacks $l\"; exit 1; }; done",
+          "cmd": "test \"$(grep -c 'TADY attack' packages/server/test/isolation/advertising-funds.test.ts)\" -ge 10 && node tools/checks/kpi-log.mjs KAD16 && for l in 'KAD16:' 'K1:' 'K1 self-test:' 'K2:'; do grep -qF \"$l\" autobuild/reports/TADYS14c.md || { echo \"report lacks $l\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
@@ -2570,6 +2780,10 @@
         {
           "cmd": "node tools/kpi/ads-funds.mjs --only KAD16 --gate",
           "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm kpi:k1:selftest --whole",
+          "timeout_s": 3600
         },
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -2632,7 +2846,9 @@
         "packages/server-admin/test/credits/uptime.test.ts",
         "packages/server-admin/test/export-delete/delete-cancels.test.ts",
         "packages/server-admin/test/export-delete/export-delete.test.ts",
-        "packages/server-admin/test/export-delete/object-order.test.ts"
+        "packages/server-admin/test/export-delete/object-order.test.ts",
+        "tools/kpi/k1.vitest.config.ts",
+        "packages/server/test/isolation/fresh.ts"
       ],
       "review": {
         "model": "opus",
@@ -2667,7 +2883,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "test \"$(grep -c 'TADY dodge' packages/server/test/advertising/funds/dodges.test.ts)\" -ge 15 && for l in 'Probed:' 'Repaired:'; do grep -qF \"$l\" autobuild/reports/TADYS15.md || { echo \"report lacks $l\"; exit 1; }; done",
+          "cmd": "test \"$(grep -c 'TADY dodge' packages/server/test/advertising/funds/dodges.test.ts)\" -ge 15 && grep -qE 'TADY dodge [0-9]+: a renewal paid after a stop and a new start' packages/server/test/advertising/funds/dodges.test.ts && for l in 'Probed:' 'Repaired:' 'Renewal paid after a new start:'; do grep -qF \"$l\" autobuild/reports/TADYS15.md || { echo \"report lacks $l\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
@@ -2790,11 +3006,11 @@
           "timeout_s": 30
         },
         {
-          "cmd": "test -z \"$(git diff --name-only $(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-tady' | head -1)..HEAD -- docs/contracts packages/*/test/contract)\"",
+          "cmd": "base=$(git merge-base origin/main HEAD) && test -n \"$base\" && test -z \"$(git diff --name-only $base HEAD -- docs/contracts packages/*/test/contract)\"",
           "timeout_s": 60
         },
         {
-          "cmd": "for i in TADYS01 TADYS03 TADYS04 TADYS06b TADYS07a TADYS07b TADYS08 TADYS09a TADYS09c TADYS09d TADYS09b TADYS10 TADYS11a TADYS11b TADYS12 TADYS13a TADYS13b TADYS15; do test -s autobuild/reports/$i.review.md && grep -q \"| TADY | $i |\" autobuild/FABLE_OWED.md || { echo \"missing review or FABLE_OWED line of $i\"; exit 1; }; done",
+          "cmd": "for i in TADYS01 TADYS03 TADYS04 TADYS06b TADYS07a TADYS07b TADYS08 TADYS09a TADYS09c TADYS09d TADYS09b TADYS10 TADYS11a TADYS11b TADYS12 TADYS12b TADYS13d TADYS13b TADYS15; do test -s autobuild/reports/$i.review.md && grep -q \"| TADY | $i |\" autobuild/FABLE_OWED.md || { echo \"missing review or FABLE_OWED line of $i\"; exit 1; }; done && test -s autobuild/reports/TADYS13c.review.md",
           "timeout_s": 60
         },
         {
@@ -2874,11 +3090,11 @@
       ],
       "checks": [
         {
-          "cmd": "base=$(git log -1 -E --format=%H --grep='^TADYS16[a-z]?: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "cmd": "base=$(git log -1 -E --format=%H --grep='^TADYS16[a-z]?: '); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/HOWTO.md docs/BUILD_REPORT.md docs/HUMAN_TODO.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
           "timeout_s": 60
         },
         {
-          "cmd": "grep -qxF '## Advertising funds (track TADY)' docs/ARCHITECTURE.md && for w in ads_funds ads_charges ads_funding ads_refunds syncInvoice setBudget budgetInForce setFundsAlarm advertising.funds-closeout advertising.funds.lowered bookSpend BudgetSharePort paidDays paid_at finder_shares; do awk '/^## Advertising funds \\(track TADY\\)$/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done; grep -qxF '## Work on advertising funds' docs/HOWTO.md",
+          "cmd": "grep -qxF '## Advertising funds (track TADY)' docs/ARCHITECTURE.md && for w in ads_funds ads_charges ads_funding ads_refunds syncInvoice setBudget budgetInForce setFundsAlarm advertising.funds-closeout advertising.funds.lowered bookSpend BudgetSharePort paidDays paid_at finder_shares key_off /money; do awk '/^## Advertising funds \\(track TADY\\)$/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done; grep -qxF '## Work on advertising funds' docs/HOWTO.md",
           "timeout_s": 60
         },
         {
@@ -2886,7 +3102,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TADY' && for w in KAD13 KAD15 KAD16 K1 K2 K4 K6 TADYS01 TADYS17 'Not verified'; do awk '/^## Final build, track TADY$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"BUILD_REPORT lacks $w\"; exit 1; }; done; grep -q '| TADY | TADYS13a* |' autobuild/UI_DEFERRED.md",
+          "cmd": "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TADY' && for w in KAD13 KAD15 KAD16 K1 K2 K4 K6 TADYS01 TADYS12b TADYS13c TADYS17 'Not verified'; do awk '/^## Final build, track TADY$/{s=1} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"BUILD_REPORT lacks $w\"; exit 1; }; done; base=$(git merge-base origin/main HEAD) && test -n \"$base\" && git diff --quiet $base -- autobuild/UI_DEFERRED.md",
           "timeout_s": 60
         },
         {

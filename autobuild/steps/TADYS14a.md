@@ -3,18 +3,21 @@
 ## Gate note (`autobuild/CHAIN_C.md` differences 5 and 8)
 
 **docs.stripe.com is reachable here and is to be read; a full `pnpm verify` takes about 20 minutes, whatever RULES.md says.** That is more than a gate may use, so the gate runs
-this step's checks, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for the proof of one full run of yours. Make it **once, last**, and again only if a source file changed after it:
+this step's checks, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for the proof of one full run of yours. Make it **once, last**, and again only if a source file changed after it.
+**Before every full run rebuild the local test database**, which grows with every run. No test, measure or server may be running then: `dropdb` refuses while anything is connected; stop what you started, nothing else.
 
 ```bash
 pg_ctlcluster 16 main start; mkdir -p .tmp
+su postgres -c 'dropdb erp_test' && pnpm db:setup && pnpm db:migrate --target test
 nohup node autobuild/steps/verify-proof.mjs run TADYS14a > .tmp/run-TADYS14a.out 2>&1 &   # log: .tmp/tady-TADYS14a.log
 ```
 
 One command of yours may last about 10 minutes: wait for `.tmp/tady-TADYS14a.exit` in several calls and **never end your turn while it runs**. It says `exit 0 in <s> s`: write `Verify: exit 0 in <s> s` as a line of its own in your report, then run
 `node autobuild/steps/verify-proof.mjs check TADYS14a tools/kpi/test/ads-funds.test.ts`; it must pass before you report. The proof keeps the time of the run: a source file changed later makes it void.
 
-A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`, then `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, never with plain `node`), run the full verify again, at most twice more, and
+A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the test database the same way, run the full verify again, at most twice more, and
 name the tests in the report**; do not edit them. Leave no vitest or verify process running.
+Lint refuses a promise nobody awaits, in tests too (docs/HOWTO.md): await `expect(...).rejects`, `fc.assert(...)` and every call that writes.
 
 ## Outcome
 
@@ -31,7 +34,7 @@ writes no reading. Seeds are fixed and printed; a failing tenant is printed with
 
 - autobuild/SPEC.md: "KPIs of this track", Q41.518
 - autobuild/steps/TADY-contract.md sections 5 (points), 6, 10, 13, 14
-- tools/kpi/billing.mjs: header, lines 45 to 130 (`kb3Reading` throws on an empty measure), 321 to 455 (children, database), 730 to 809 (clean-up); tools/kpi/billing-worker.ts lines 289 to 405
+- tools/kpi/billing.mjs: header, lines 95 to 240 (the readings; `kb3Reading`, line 164, throws on an empty measure), 321 to 455 (children, database), 730 to 809 (clean-up and `main`); tools/kpi/billing-worker.ts lines 289 to 405
 - tools/kpi/lib.mjs, `logRow` in tools/kpi/k3.mjs
 - packages/server/src/advertising/funds/index.ts, job.ts, events.ts; packages/server/test/advertising/funds/support.ts
 
@@ -48,6 +51,7 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 ## Interfaces
 
 - The stand-in's `reorder` is global: it swaps every two events, whoever they belong to. With tenants in parallel, an order within one tenant needs `hold` and `release { ids }` (TADYS05b).
+- Both jobs exist, `advertising.funds` and `advertising.funds-closeout`; every tenant of this measure keeps its key, so only the first one charges. The helpers of `support.ts` (`crashAt`, `whileAt`, `payCharge`, `stoppedTenant`, `wentBack`, `invoicesAt`) show how each history is made.
 - No share port is registered here, and no tenant has the key `finder.core`: KAD15 measures the track without lead finding. KAD16 (S14c) has the histories with it.
 - The worker process takes the point to die at from its command line and passes `at` to the product's functions; no product code reads an environment variable for it.
 - S14c adds `--only KAD16` to the same files. Readings are pure functions with tests, as in `billing.mjs`.

@@ -3,42 +3,40 @@
 ## Gate note
 
 This step changes documents only. Its gate runs the document checks and `node tools/verify.mjs --only check`; it needs no
-full `pnpm verify`.
+full `pnpm verify`. Should you run one all the same: first, with no test or server running, `su postgres -c 'dropdb erp_test' && pnpm db:setup && pnpm db:migrate --target test`.
 
 ## Outcome
 
-Someone who was not here can run, extend and switch on advertising money. Each document gets its own added section and nothing other tracks wrote changes:
+Someone who was not here can run, extend and switch on advertising money. The page "Money" of the staff app is built (TADYS13c), so nothing is put off: `autobuild/UI_DEFERRED.md` gets no row, and the spec's "Screens for later" no longer holds. Each document gets its own added section and nothing other tracks wrote changes:
 
 - `docs/ARCHITECTURE.md`, `## Advertising funds (track TADY)`: what is kept where, the way of a payment from `setBudget` to the ledger, the ledger's rules and signs in one table, the lock order, the
-  two jobs, refunds and disputes, the port and what TADS and TADM must do with it (`docs/design/part-41.md` 14.8; events; `budgetInForce`; `setFundsAlarm`; **every day of every account is booked up to the UTC day of the stop, 0 included**, else a refund waits up to 35 days), where
+  two jobs, refunds and disputes, the port and what TADS and TADM must do with it (`docs/design/part-41.md` 14.8; events; `budgetInForce`; `setFundsAlarm`; **every day of every account is booked up to the UTC day of the stop, 0 included**, else a refund waits up to 35 days), what ends collection when the feature key is taken away (TADYS12b: 7 days, then the refund after 30), the page `/money` of the staff app and its files, where
   this track differs from the design (contract section 0), and where the line in the deletion goes when T11F merges.
   **Lead finding's share** (contract section 17) in a part of its own: the kind `shared`, `BudgetSharePort` and who calls it, the lock order with `finder_shares` and what the port may not lock, `paidDays` with `paid_at`, the renewal's `need` with the example, `settle` before every refund and the deletion.
-- `docs/HOWTO.md`: `## Work on advertising funds` (add a kind of ledger row, with 4107 as the example: migration, `schema/tenant.ts`, type, `isWellFormed`, and every query that names kinds; add a currency; run the measures; drive the stand-in's clock and events).
+- `docs/HOWTO.md`: `## Work on advertising funds` (add a kind of ledger row, with 4107 as the example: migration, `schema/tenant.ts`, type, `isWellFormed`, and every query that names kinds, and the page's label; rows of 0 that only remember something; add a currency; run the measures; drive the stand-in's clock and events).
 - `docs/BUILD_REPORT.md`, last section `## Final build, track TADY`: what was built, steps with status, commands and results, KAD13, KAD15, KAD16, K1, K2, K4, K6 with verdicts, `Not verified:`.
-- `docs/HUMAN_TODO.md`, inside `## Advertising (part 41): applications with the platforms`, after its last line: the lines TADY-1 to TADY-6 of the spec, each `- **TADY-<n>** ...`. 41-10, 41-11 and 41-12 already hold
+- `docs/HUMAN_TODO.md`, inside `## Advertising (part 41): applications with the platforms`, after its last line: the lines TADY-1 to TADY-6 of the spec (none is there yet), each `- **TADY-<n>** ...`. 41-10, 41-11 and 41-12 already hold
   parts of TADY-1, 3, 4 and 5: name them and add only what is new (the procedure `advertisingFunds.fees.setPlan`; the twelve event names of Q41.513 in full; the tax code constant and its file; what a refund that waits
-  looks like). TADY-2 says "before `advertising.funds` is switched on". TADY-6 gives `pnpm test:live ads-funds` and what it proves. What no Stripe page settled is listed with the same command.
+  looks like). TADY-2 says "before `advertising.funds` is switched on". TADY-6 gives the command `STRIPE_SECRET_KEY=sk_test_… pnpm test:live ads-funds`, what it proves, and what it needs: the local test database, Stripe Tax with a registration for Sweden in the test account, and more than 15 minutes; it takes only a key that begins with `sk_test_`. That key was given already (docs/ACCOUNTS.md), so the line is marked "Claude Code" and asks the owner for no key. What no Stripe page settled is listed with the same command.
   For a tenant that pays with money staff put in (`advertisingFunds.funds.adjust`): put it in **before** the budget is set; an unpaid *first* charge is not made anew by it, only a renewal is.
-- `autobuild/UI_DEFERRED.md`: at the end `### Track TADY (advertising money), added by TADYS17` with the row of "Screens for later".
 - `docs/DECISIONS.md`: `- TADYS17:` lines; the spec's "Decisions taken by default" that are not there yet, one line each.
 
 ## Read
 
-- autobuild/SPEC.md: "What changes for people using the app", "Decisions taken by default", "Screens for later", "Lines for docs/HUMAN_TODO.md"
+- autobuild/SPEC.md: "What changes for people using the app", "Decisions taken by default", "Lines for docs/HUMAN_TODO.md"
 - autobuild/steps/TADY-contract.md (section 17 for lead finding)
-- autobuild/reports/TADYS16.md; the `Deviations:` and `Not confirmed:` lines of the other reports (`grep -A8`)
-- packages/server/src/advertising/funds-port.ts, share-port.ts, funds/index.ts, funds/job.ts, funds/share.ts, funds/coverage.ts
+- autobuild/reports/TADYS16.md, TADYS13c.md (files and states of the page); the `Deviations:` and `Not confirmed:` lines of the other reports (`grep -A8`)
+- packages/server/src/advertising/funds-port.ts, share-port.ts, funds/index.ts, funds/job.ts, funds/share.ts, funds/coverage.ts, funds/staff.ts, funds/deletion.ts
 - docs/HUMAN_TODO.md: the section "Advertising (part 41)"
 - docs/ARCHITECTURE.md: "Plans, trials and billing stages (track T06B)" and docs/BUILD_REPORT.md: "Final build, track T17P" (the shapes to follow)
-- the last section of autobuild/UI_DEFERRED.md
 
 ## Owns
 
-- The six documents above, added lines only. `autobuild/UI_DEFERRED.md` is named here on purpose: it is the one file under `autobuild/` besides your report that this step may change.
+- The five documents above, added lines only. Under `autobuild/` this step changes nothing but its report.
 
 ## Do not change
 
-Code, tests, tools, every line already in these documents, `docs/REQUIREMENTS.md`, `docs/design/**`, `docs/contracts/**`.
+Code, tests, tools, `autobuild/UI_DEFERRED.md`, every line already in these documents, `docs/REQUIREMENTS.md`, `docs/design/**`, `docs/contracts/**`.
 Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.mjs`, the contract file, `tools/accept`, the verify runner, `vitest.config.ts` and the existing billing tests.
 
 ## Interfaces

@@ -3,32 +3,35 @@
 ## Gate note (`autobuild/CHAIN_C.md` differences 5 and 8)
 
 **docs.stripe.com is reachable here and is to be read; a full `pnpm verify` takes about 20 minutes, whatever RULES.md says.** That is more than a gate may use, so the gate runs
-this step's checks, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for the proof of one full run of yours. Make it **once, last**, and again only if a source file changed after it:
+this step's checks, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for the proof of one full run of yours. Make it **once, last**, and again only if a source file changed after it.
+**Before every full run rebuild the local test database**, which grows with every run. No test, measure or server may be running then: `dropdb` refuses while anything is connected; stop what you started, nothing else.
 
 ```bash
 pg_ctlcluster 16 main start; mkdir -p .tmp
+su postgres -c 'dropdb erp_test' && pnpm db:setup && pnpm db:migrate --target test
 nohup node autobuild/steps/verify-proof.mjs run TADYS15 > .tmp/run-TADYS15.out 2>&1 &   # log: .tmp/tady-TADYS15.log
 ```
 
 One command of yours may last about 10 minutes: wait for `.tmp/tady-TADYS15.exit` in several calls and **never end your turn while it runs**. It says `exit 0 in <s> s`: write `Verify: exit 0 in <s> s` as a line of its own in your report, then run
 `node autobuild/steps/verify-proof.mjs check TADYS15 packages/server/test/advertising/funds/dodges.test.ts`; it must pass before you report. The proof keeps the time of the run: a source file changed later makes it void.
 
-A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the local test database (`pnpm db:setup`, then `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, never with plain `node`), run the full verify again, at most twice more, and
+A failing test of this track is fixed at its cause; never raise a limit, add a retry or loosen a test. **If only tests outside your files fail and each passes alone, rebuild the test database the same way, run the full verify again, at most twice more, and
 name the tests in the report**; do not edit them. Leave no vitest or verify process running.
+Lint refuses a promise nobody awaits, in tests too (docs/HOWTO.md): await `expect(...).rejects`, `fc.assert(...)` and every call that writes.
 
 ## Outcome
 
 You did not see this track being built. Read the code as someone who wants to lose us money or reach another tenant, and try each of these for real, against the
 stand-in: charge a period twice (also by asking for three budgets in a row while the first is paid); spend above a budget that was lowered; keep a customer's credit; get credit without paying (credit balance, zero invoice, paid out of band, currency, edited metadata, an old void invoice); refund more than was paid,
 twice, or while it is spent; spend beyond the ledger; keep a refund and win a dispute; get money back, or spend it on advertising, that lead finding has used or still keeps; make a renewal collect more every month; block a tenant's lock from another tenant; void while a payment runs; touch a subscription, its stage or a service credit; act
-without agreement or with a higher fee; use the key switched off; overflow or round amounts; leak a name, address, link or key into a log, an event, an audit row or an error; stop the server from starting
+without agreement or with a higher fee; use the key switched off; have the key taken away and given back again and again (TADYS12b: is money kept for ever, or collection ended while the key is on?); overflow or round amounts; leak a name, address, link or key into a log, an event, an audit row or an error; stop the server from starting
 when a variable is missing. Repair what you find at its cause, each with a named test. The report lists every attempt, also those that failed.
 
 ## Read
 
 - autobuild/SPEC.md (rules at the top, requirements)
 - autobuild/steps/TADY-contract.md sections 0, 3, 6 to 13, 17 (what the code promises: test the promises, do not trust them)
-- docs/design/part-41.md lines 917 to 953
+- docs/design/part-41.md lines 921 to 955
 - packages/server/src/advertising/**, packages/server/src/billing/events.ts, packages/server-admin/src/procedures/advertising/funds.ts, procedures/delete.ts, packages/db/migrations/tenant/4105_ads_funds.sql, 4107_ads_funds_shared.sql, 4108_ads_charges_paid_at.sql, platform/4106_ads_fees.sql
 - packages/server/test/advertising/funds/support.ts; the titles of the other tests there (`grep -rn "describe(" packages/server/test/advertising`)
 - Do not read `autobuild/reports/TADY*`: your view must be your own.
@@ -50,9 +53,14 @@ Also protected in the plan: the frozen contracts, `tools/checks`, `verify-proof.
 - Run a measure in the background, one at a time and never beside `pnpm verify`, and wait for the exit file in several calls:
   `nohup bash -c 'node tools/kpi/ads-funds.mjs --only KAD15 --gate > .tmp/kad15.log 2>&1; echo "exit $?" > .tmp/kad15.exit' >/dev/null 2>&1 &` (KAD16 the same way).
 
+- **A known small gap to close** (review of TADYS12, line `- TADYS12 review:` in docs/DECISIONS.md): after a loss made outside, the tax left in the ledger can be one minor unit short of Stripe's credit note over the rest (up to 0.15% of random cases), and our refund then ends in `tax_above_rest`, also when staff try again. Reproduce it with one of those amounts; make the refund go out with the ledger exact to the unit (in `refund.ts` or `splitLoss`), as a `TADY dodge` case. If it cannot be done without a wrong unit somewhere, the report says why.
+- **A suspicion that must be run**, found by reading and never tried. The renewal for next month is open (27 December, 100 a day in force). The tenant stops while Stripe does not answer, so the void stays unsettled; it sets a budget again on the same day, and fewer than 10 days are left, so the new `first` covers January too; only then the renewal turns out to be paid. `countVoid` in `sync.ts` lets a paid void `renewal` make no unpaid `first` cheaper, since contract section 7 says so in step 4. Run it with the new `first` already paid, still unpaid, and refused by the card; with the payment told by an event, found by the job, and found by the close-out job. Then compare with what was agreed: is January collected twice, or is money taken earlier than the agreement allows (Q41.504, Q41.507; contract sections 7 and 8)?
+  If so, repair it at the cause: what was paid for a month makes an unpaid charge that covers the same month cheaper, and a `first` already paid leaves the money in what is left for the next renewal. The contract file is protected, so the difference from section 7 goes into docs/DECISIONS.md. If the contract allows it, the report shows with the numbers of the case why nobody is charged more than agreed. The case stays in either way.
+
 ## Done when
 
 - `dodges.test.ts` with `describe` title `advertising funds: dodges` and at least fifteen cases `TADY dodge`
+- `dodges.test.ts` has the cases `TADY dodge <n>: a renewal paid after a stop and a new start …` (the suspicion under Interfaces, run in all its forms), and the report has a line `Renewal paid after a new start:` with what each form collected for January, the verdict, and the repair or the reason
 - the report has `Probed:` (every attempt with its result) and `Repaired:` (each fault, cause, test) or "none"
 - `packages/server/test/advertising`, `packages/server/test/billing`, `packages/server-admin/test/advertising`, `packages/server-admin/test/export-delete` and the isolation file of the track pass
 - `node tools/kpi/ads-funds.mjs --only KAD15 --gate` and `--only KAD16 --gate` still exit 0
