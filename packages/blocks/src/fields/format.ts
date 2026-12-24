@@ -78,7 +78,15 @@ export function formatMoney(m: Money, lang: string): string {
   const digits = minorDigits(m.currency);
   const major = m.amount / 10 ** digits;
   return intl(
-    () => new Intl.NumberFormat(lang, { style: 'currency', currency: m.currency }).format(major),
+    () =>
+      new Intl.NumberFormat(lang, {
+        style: 'currency',
+        currency: m.currency,
+        // Ours, not the browser's: its table can be another version (Chromium shows RSD without
+        // decimals), and an amount must never read as less than it is.
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(major),
     () => `${minorToMajor(m.amount, m.currency)} ${m.currency}`,
   );
 }
