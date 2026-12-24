@@ -549,6 +549,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   /** The command of the send under way. */
   let sending: string | null = null;
+  /** Ends the send under way; no promise, though the lint rule takes it for one (hence `void`). */
   let abortSend = noop;
   /** The error each command's last send ended in, until its outcome is stored. */
   const sendErrors = new Map<string, unknown>();
@@ -1147,7 +1148,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       // Nothing more is sent: before the first wait, and before anything is wiped.
       closed = true;
       replayer.stop();
-      abortSend();
+      void abortSend();
       setConfirmed(false);
       release(true);
       dropAsked();
@@ -1191,7 +1192,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     writer = false;
     ready = false;
     replayer.stop();
-    abortSend();
+    void abortSend();
     unfollow();
     unhear();
     schedule.stop();
