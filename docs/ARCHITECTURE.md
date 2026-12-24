@@ -236,6 +236,21 @@ reason (`healthRouteWith(ping)` in `packages/server/src/routes/health.ts`, `Admi
 503 `{ ok: false, reason: 'database-unavailable' }` when the database does not answer. The
 uptime monitors read this route (section 15, "Nightly copies and recovery").
 
+**One JSON encoding.** Every connection the product opens itself (the platform pool behind
+`platformApi` and `authDb`, the tenant pools and reporting copies, the snapshot pools, the
+migration connection, the seeds, the standby commands and the test helpers) takes the types
+`JSON_TYPES` of `packages/db/src/json-types.ts`: a text given for a `json` or `jsonb` parameter is
+sent as the JSON text it is, any other value is encoded once. So `$1`, `$1::jsonb` and
+`$1::text::jsonb` store the same for `JSON.stringify(x)`, and a text that is no JSON is refused by
+the database; to store a JSON string, pass `JSON.stringify(text)`. The driver's default would
+encode the text again and store a JSON string. The check `json-types`
+(`tools/checks/json-types.mjs`) refuses a `postgres(` call without the types, with a short list of
+tools that send no JSON; `packages/db/test/json-encoding.test.ts` holds what each kind of
+connection stores. pg-boss opens its own connections with another driver, which also sends a text
+as it is. Rows that staff saved before (`platform.plans.description`,
+`platform.trial_offers.limits`) may still hold a JSON string: `plans_public` and `billing_state` of
+`platformApi` and the staff readers accept both forms until those rows are repaired.
+
 Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
 `PUBLIC`; functions are granted by name. Default privileges give both app roles
 `SELECT, INSERT, UPDATE, DELETE` on new tables of `tenant` and `erp_admin` the same on new
