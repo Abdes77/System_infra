@@ -2338,3 +2338,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | manual | KX1 | 100 % (31 of 31 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-24 | manual | KX2 | 100 % (28 of 28 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-24 | manual | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-24 | manual | K3 | list p95 59.5 ms; total 810.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-24 | S083 | K4 | 1 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2267 ms, p95 5487 ms; queue empty after 26 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-24 | S066 | K5 | signup 7.17 s; provisioning 1.27 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-24 | S081 | K6 | navigation p95 83.4 ms; shell 331.69 kB gzip | target met; visited p95 83.4 ms, hovered p95 53.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 761 ms, p95 3776 ms; queue empty after 17 s | target met; pnpm rehearse:upgrade |

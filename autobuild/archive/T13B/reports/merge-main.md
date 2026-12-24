@@ -116,3 +116,15 @@ No new isolation test file, so the lists of the K1 self-test need nothing.
 - `ai:actions` took 30.1 s of its 40 s.
 - `accept:run --check` lists suites without an entry; main has the same gap.
 - Browser tests, `kpi:k3` to `kpi:k7` and the K1 self-test were not run.
+
+## Run after the review (24 December 2026, on 44de04715)
+
+- `pnpm test:e2e`: exit 0, 191 passed, 2,207 s.
+- `fingerprint` of `packages/server/test/isolation/world.ts` is main's, line for line. A temporary test (not kept) changed one
+  tenant's rows of `ai_proposals`, `records_v2` and `ai_conversations`; the fingerprint changed for each table.
+- `pnpm kpi:k1:selftest`: exit 0; green without a fault, red for each of the four planted leaks and for a job without a case.
+- `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,376 cases, 124 tables, 293 procedures and 65 jobs covered; 285 s, over the
+  240 s of its acceptance suite on this machine.
+- K3 59.5 ms and 810.1 ms; K5 7.17 s; K6 83.4 ms and 331.69 kB; K7 70 of 70: all met.
+- `pnpm kpi:k4 --gate`: first run missed, 1 failed of 5,115 (connection reset between the rehearsal's proxy and build A,
+  `autobuild/FINDINGS.md`); second run met, 0 of 5,112.
