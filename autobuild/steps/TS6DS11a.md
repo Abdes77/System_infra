@@ -13,10 +13,14 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
   - `moves.list` (`databases.read`): filters, an opaque cursor as the other lists page, `limit` 1 to 100;
     `progress` from `stats`, `readOnlySeconds` from the two times, `error` the stored code. No reason text of
     another field, no cursor content.
-  - `moves.schedule` (`databases.move`): `scheduleTenantMove` of `@erp/db` on `authDb('admin')`; `hasFiles`
-    through `getTenantDb(tenantId, 'admin').read` and `tenantHasFiles`; `noticeHours` 0 to 720, default 48; each
-    problem of the function is a `VALIDATION` issue with its code. Staff cannot measure: the runner's `--watch`
-    adds the expected minutes.
+  - `moves.schedule` (`databases.move`): `scheduleTenantMove` of `@erp/db` on `authDb('admin')`; `hasFiles` by
+    `tenantHasFiles`, asked only when the two regions differ and before the platform transaction begins (no platform
+    row stays locked while a tenant's database answers). A staff procedure opens a tenant only through `staffTenantDb`
+    (`tenant-access.ts`; the source guard of `logged.test.ts` refuses `getTenantDb`): a new access `move` in
+    `STAFF_TENANT_ACCESS`, so the tenant's log says that staff looked; no `exempt` entry. It answers `CONFLICT`
+    `deletion_running` while the tenant's deletion runs, which is right here; `noticeHours` 0 to 720, default 48; each
+    problem of the function is a `VALIDATION` issue with its code. Staff cannot measure: the runner's `--watch` adds
+    the expected minutes.
   - `moves.reschedule` (`databases.move`): `rescheduleTenantMove`; `too_soon` is a `VALIDATION` issue, a wrong
     state `CONFLICT`.
   - `moves.cancel` (`databases.move`): `scheduled` → `aborted` in the same transaction; `copying` and `ready` →
@@ -24,10 +28,16 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
     runner aborts (TS6DS07d); from `read_only` on `CONFLICT` with the state.
 - **Permissions**: `databases.move` in `STAFF_PERMISSIONS` (`packages/api-contract-admin/src/roles.ts`), held by
   `owner` only, with its label and description in the catalog (`docs/HOWTO.md` "Add a staff permission").
-  `databases.read` is planned for track TS6B: add it here in the same way when it does not exist yet, and say so
-  in the report.
+  `databases.read` does not exist in main as merged: add it here in the same way, for `owner` only too (a permission
+  for `support` would need a migration; `STAFF_PERMISSIONS` has 27 other names by now). If track TS6B brought it
+  meanwhile, use that one and say so in the report.
 - One staff audit row per change (`moves.schedule`, `moves.reschedule`, `moves.cancel`: move id, databases,
   window, notice hours, reason), written in the transaction of the change; a refused call writes none.
+- **One lock order.** Every transaction of these procedures takes the tenant's row in `platform.tenants` first
+  (`lockTenant` of `packages/server-admin/src/tenant-lock.ts`, which comes with pull request 216; if the file is not
+  there when the step starts, the same `select … for update` in the procedure, and a line in the report), then
+  `tenant_moves`. The engine has the same order (`changeRoute` in `copy/switch.ts`, which waits 5 s at most: these
+  transactions are short).
 - The staff API does not import `@erp/db/copy` (the engine and its owner connections stay out of the apps);
   `pnpm check` proves it by the rule of TS6DS01a.
 
@@ -39,56 +49,70 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
   audit, `CONFLICT`)
 - `packages/db/src/move-schedule.ts`, `packages/db/src/move-rules.ts`;
   `packages/api-contract-admin/src/{contract,roles,index}.ts`
-- `packages/server-admin/test/staff-roles/matrix.test.ts` (top 110 lines)
+- `packages/server-admin/test/staff-roles/matrix.test.ts` (top 110 lines);
+  `packages/server-admin/src/tenant-access.ts`; `packages/server-admin/test/tenant-access/logged.test.ts` (header,
+  `ENTRIES`, the cases per access)
 
 ## Owns
 
 - `packages/server-admin/src/procedures/moves.ts` and its line in `procedures/index.ts`; the additions in
   `packages/api-contract-admin/src/`; the catalog entries (and `pnpm i18n:test-language`);
-  `packages/server-admin/test/moves.test.ts`
+  `packages/server-admin/test/moves.test.ts`; `STAFF_TENANT_ACCESS` in `tenant-access.ts`; added entries in
+  `packages/server-admin/test/tenant-access/logged.test.ts`, `test/gate/gate.test.ts`,
+  `test/overrides/no-record-data.test.ts`, and `moves.list` in `READ_ONLY_PROCEDURES` (`src/audit.ts`)
 
 ## Done when
 
 - `pnpm test packages/server-admin/test/moves.test.ts` passes: each procedure's answer, each code of
   `moves.schedule`, paging, both kinds of cancel with the runner of `@erp/db/copy` (by path, in the test), the
-  audit rows, nothing written after a refusal
+  audit rows, nothing written on the platform after a refusal; a cancel, a reschedule and a deletion of the same
+  tenant at the same moment: no deadlock (`40P01`), one wins
+- `pnpm test packages/server-admin/test/tenant-access` passes: `moves.schedule` to another region writes
+  `staff_access.move` before the look, one within a region opens no tenant
 - the staff matrix has the four procedures: `pnpm test packages/server-admin/test/staff-roles
   packages/api-contract-admin` passes, and `support` gets `FORBIDDEN` on all four
 - no answer holds `postgres://` or a sealed value (a case over every answer of the file)
 - `pnpm kpi:k2 --gate` exits 0
-- the report has the `UI_DEFERRED:` line for the page `/databases/moves` and the tenant page's action (track,
-  step, what they must do, the four procedures)
+- the report has the `UI_DEFERRED:` line for the page `/databases/moves` and the tenant page's action, for the row that
+  stands there already (TS6DS13; track TUI20 builds them): what they must do, the four procedures
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
 
 ## Out of scope
 
 - What a deletion or restore does while a move is open (TS6DS11b), alerts (TS6DS11c); pages and browser tests
-  (deferred: owner, 9 December 2026).
+  (TUI20).
 
 ## Rules of every step of this plan
 
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
-  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
-  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
-  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
-  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
-  `Findings:`; red twice is `STATUS: BLOCKED`.
+- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+  with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
+  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
+  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
+  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
+  check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
+  each are one.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
-- No new screen and no new browser test (owner, 9 December 2026).
+- No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
+  by part 59 (TUI20, TUI24).
+- Every `postgres(` call names `types: JSON_TYPES` (`packages/db/src/json-types.ts`; the check `json-types`; `connect`
+  of `migrate.ts` has them). A JSON text given for `$n::jsonb` is stored as the document: encode once, and a test reads
+  `jsonb_typeof`. Every `fc.assert` of an async property is awaited.
 - A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
   TS6D`.
 - Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.
 
 ## For the reviewer
 
-Fable, high: a new staff permission that lets its holder change which database holds a tenant. Check who holds
-it, that every path writes its audit row in the same transaction, that a cancel cannot touch a move past
-`ready`, and that no answer tells more than design 4.4. **If the account's Fable usage is 70 % or more**, an
-Opus high review covers these points and the matrix; the orchestrator then adds the line to
-`autobuild/FABLE_OWED.md`.
+Fable, high: a new staff permission that lets its holder change which database holds a tenant. Check who holds it,
+that every path writes its audit row in the same transaction, that a cancel cannot touch a move past `ready`, that no
+answer tells more than design 4.4, and that the one look into a tenant is logged there first. **If the account's Fable
+usage is 70 % or more**, an Opus high review covers these points and the matrix; the orchestrator then adds the line
+to `autobuild/FABLE_OWED.md`.

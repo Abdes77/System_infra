@@ -16,20 +16,21 @@ records; TS6DS13b runs the full size.
 
 - **Data.** Target `multi`. The run drops and rebuilds its three databases before and after, so a big tenant
   never stays in the databases `pnpm test` uses (as `tools/kpi/jobs.mjs` and `feed.mjs` do with theirs). Records
-  and index entries come from the statements of `tools/perf/seed.ts` (export them with a size and target
-  parameter; do not copy them). They write the old layout: the online step `0250_records_split` then moves the
-  tenant to the split layout, as `pnpm perf:seed` followed by `pnpm db:online` does. Versions, audit, outbox,
+  and index entries come from the statements of `tools/perf/seed.ts` (do not copy them): `seedTenant`
+  writes a tenant of `n` records straight into the split tables (`SeedLayout` `split`, state rows and `storage_state`
+  too). It takes its type, region, database and the check of the layout from the K3 tenant of `erp_perf`, which `multi`
+  does not have: give it those as parameters, `pnpm perf:seed --tenant` unchanged. Versions, audit, outbox,
   `command_log` and `jobs_done` rows in proportion; two canaries, one in each database.
-- **Load.** Reads and writes for all three for the whole move, through a real API process on `multi`, with the
-  load generator of `tools/rehearse/load.mjs`; a worker or drain serves both databases. A request counts as
-  failed when its answer is not what a user may get at that moment: `TENANT_MOVING` is right for a write of the
-  moving tenant between `read_only_started_at` and `read_only_ended_at`, and wrong at any other time or for
-  anyone else. The load's reads are plain ones: exports and data sources also write (`autobuild/steps/TS6DS10c.md`)
-  and are not in it.
-- **Judge** (KDB5), besides the engine's own check: the load keeps a ledger of every write answered 200 (tenant,
-  id, version, value) and of every refused one. After the run each is read back through the API: every ledger
-  row is there with its value or a later version, no refused write is. Source and target sums are compared for
-  the rows older than the switch, leaving out what the ledger wrote after it.
+- **Load.** Reads and writes for all three for the whole move, through a real API process on `multi`, with the load
+  generator of `tools/rehearse/load.mjs` (it takes `keepAliveAgent` of `tools/rehearse/lib.mjs`); a worker or drain
+  serves both databases. A request counts as failed when its answer is not what a user may get at that moment:
+  `TENANT_MOVING` is right for a write of the moving tenant between `read_only_started_at` and `read_only_ended_at`,
+  and wrong at any other time or for anyone else. The load's reads are plain ones: exports and data sources also write
+  (`autobuild/steps/TS6DS10c.md`) and are not in it.
+- **Judge** (KDB5), besides the engine's own check: the load keeps a ledger of every write answered 200 (tenant, id,
+  version, value) and of every refused one. After the run each is read back through the API, by its id and never from
+  a sorted list (T20B-F17): every ledger row is there with its value or a later version, no refused write is. Source
+  and target sums are compared for the rows older than the switch, leaving out what the ledger wrote after it.
 - **A clean-up in between**: after the bulk copy and before the window the run deletes an old slice of
   `command_log` and `jobs_done` on the source, as the daily jobs do; the window must not copy those tables
   again.
@@ -73,17 +74,24 @@ records; TS6DS13b runs the full size.
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
-  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
-  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
-  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
-  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
-  `Findings:`; red twice is `STATUS: BLOCKED`.
+- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+  with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
+  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
+  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
+  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
+  check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
+  each are one.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
-- No new screen and no new browser test (owner, 9 December 2026).
+- No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
+  by part 59 (TUI20, TUI24).
+- Every `postgres(` call names `types: JSON_TYPES` (`packages/db/src/json-types.ts`; the check `json-types`; `connect`
+  of `migrate.ts` has them). A JSON text given for `$n::jsonb` is stored as the document: encode once, and a test reads
+  `jsonb_typeof`. Every `fc.assert` of an async property is awaited.
 - A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
   TS6D`.
 - Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.

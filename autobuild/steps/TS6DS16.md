@@ -13,17 +13,18 @@ wrote is rewritten.
   window (the tables of `autobuild/steps/TS6DS10c.md` and `TS6DS07e.md`), who may call what (`@erp/db/copy` for
   tools only); section 3 a
   line for `platform.tenant_moves` and the three functions; section 15 migration `3030`.
-- `docs/HOWTO.md`: "Give a new tenant table its move policy" (which policy, the `since` columns, how to run the
-  test), with a pointer to it from "Add a tenant table"; "Change a tenant's hosting state" in one sentence (only
+- `docs/HOWTO.md`: "Give a new tenant table its move policy" (which policy, the `since` columns, how to run the test),
+  with a pointer to it from "Add a tenant table" (line 1178); "Change a tenant's hosting state" in one sentence (only
   through `setHosting`, the lock first); the command in "Commands".
 - `docs/RUNBOOK.md`, four sections with exact commands:
-  - "Move a tenant": before the first one (the two grants, a worker that serves the target: until track TS6C it
-    needs `DISPATCH_TENANT_DATABASE_URL_<ID>`, credentials with a direct migrator URL, the client and admin
-    URLs, and `REPORTING_TENANT_DATABASE_URL_<ID>` where the target has a reporting copy), schedule, plan, watch, the notice, after;
-  - "A move failed its check" : each `error` code of the engine, what it means, what to do; a tenant left
-    read-only and how to see it (the alert `runner_gone`; `route_differs` and `not_hosted`, which only a person ends); a missed window; a waiting deletion or archive run;
-    a cleaning that stopped with a `MoveSafetyError` code (nothing was deleted; what to compare); `tool_running`
-    (an owner tool writes the tenant: it is tried again by itself);
+  - "Move a tenant": before the first one (the two grants, a worker that serves the target: until track TS6C it needs
+    `DISPATCH_TENANT_DATABASE_URL_<ID>`, credentials with a direct migrator URL, the client and admin URLs, and
+    `REPORTING_TENANT_DATABASE_URL_<ID>` where the target has a reporting copy), schedule, plan, watch, the notice,
+    after;
+  - "A move failed its check" : each `error` code of the engine, what it means, what to do; a tenant left read-only
+    and how to see it (the alert `runner_gone`; `route_differs` and `not_hosted`, which only a person ends); a missed
+    window; a waiting deletion or archive run; a cleaning that stopped with a `MoveSafetyError` code (nothing was
+    deleted; what to compare); `tool_running` (an owner tool writes the tenant: it is tried again by itself);
   - "Drain a database": the spread, how many per hour (the expected window and one move at a time), what is left
     over;
   - "Give the platform database its own project" as design 2.24, with `pnpm db:databases` where track TS6B's
@@ -38,6 +39,10 @@ wrote is rewritten.
   `pnpm feed:reset -- --tenant <id>` when that move has ended. Never set the move's state by hand.
 - In "Move a tenant": `--notice-hours 0` is announced as well when the window is still ahead; `run --now` may then
   begin before the time people were told.
+- In "Move a tenant", under "after": **stored totals**. A tenant with `totals.rollups` keeps its definitions; their data
+  is not copied and the epoch is raised, so its totals are computed live, right but slower (some minutes for a very
+  large tenant), until `totals.sync` has built each again. It runs by itself, needs a job worker that serves the target,
+  and is watched as the section on stored totals says; nothing is to be done.
 - `docs/HUMAN_TODO.md`: the lines of design section 8 for replica mode, long commands and the platform's own
   project, and `grant pg_read_all_stats to erp_migrator;` on each hosted database (the throttle; a move is
   refused without it), with ids `TS6D-<n>`; nothing `docs/ACCOUNTS.md` already gives.
@@ -47,11 +52,12 @@ wrote is rewritten.
 - `docs/KPI_LOG.md` already has the KDB rows (the commands wrote them): check, add nothing.
 - `autobuild/FINDINGS.md`, two lines at the end: `packages/server-admin/test/plans/billing-policies.test.ts` ("edits
   default with the values it has …") reads all plans of the shared `test` database before and after, and failed once
-  on 24 December 2026 beside another file's plan; alone 9 of 9; not repaired. And: `packages/server-admin/test/restore/swap.test.ts:676` ("writes one
-  feed.all subject row …") failed once in a large parallel run on 23 December 2026 and passed 3 of 3 alone; not
-  repaired.
+  on 24 December 2026 beside another file's plan; alone 9 of 9; not repaired. And:
+  `packages/server-admin/test/restore/swap.test.ts:793` ("T06AS04b: writes one feed.all subject row …") failed once in
+  a large parallel run on 23 December 2026 and passed 3 of 3 alone; not repaired.
 - The report carries for the orchestrator: the `UI_DEFERRED:` rows of TS6DS10b and TS6DS11a
-  (`autobuild/UI_DEFERRED.md` names old step ids: its row TS6DS11 is now TS6DS10b, its row TS6DS13 is TS6DS11a);
+  (`autobuild/UI_DEFERRED.md` names old step ids: its row TS6DS11 is now TS6DS10b, its row TS6DS13 is TS6DS11a; no new
+  row: TUI24 and TUI20 build them);
   what part 31 (TS7B) and TS6E may now rely on (`registerMoveHook`, `copyTenant`, `verifyAndRepair`,
   `openCopySide`, `setHosting`); and for TS10B: a tenant move is refused while a type is `copying`, `switching`,
   `reverting` or a column `filling`, generated migrations of a moving tenant wait, and its jobs should not start a
@@ -93,17 +99,21 @@ wrote is rewritten.
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
-  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
-  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
-  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
-  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
-  `Findings:`; red twice is `STATUS: BLOCKED`.
+- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+  with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
+  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
+  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
+  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
+  check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
+  each are one.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
-- No new screen and no new browser test (owner, 9 December 2026).
+- No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
+  by part 59 (TUI20, TUI24).
 - A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
   TS6D`.
 - Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.

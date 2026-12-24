@@ -7,14 +7,14 @@ Group 2.
 The commands that say the track is finished were run on the branch and their results are recorded. Nothing is
 repaired here: a red command is reported with its output (the KPI table of `autobuild/SPEC.md`).
 
-**Track T11F must be in `main` and `main` in this branch** before this step starts (the orchestrator sees to it):
-`frozen.mjs --reviewed` reads `autobuild/archive/T11F/reports/T11FS01.review.md`. If that file is missing, stop at
-once with `STATUS: BLOCKED` and that sentence; do not copy or write the file.
+Track T11F is in `main` and its archive in this branch since 24 December 2026 (`frozen.mjs --reviewed` reads
+`autobuild/archive/T11F/reports/T11FS01.review.md`). Should that file be missing, stop at once with `STATUS: BLOCKED`;
+do not copy or write it. The suites `copy`, `hosting-move` and `move-kpi` come from TS6DS13c.
 
 Run each once, in this order, one at a time, and stop every process you started. The gate runs none of them
 again: it reads what they recorded.
 
-1. `pnpm verify`, to its end (1,450 to 2,000 s; the suite `verify` with its 1,000 s is not in the list below).
+1. `pnpm verify`, to its end (about 2,300 s; the suite `verify` with its 1,000 s is not in the list below).
 2. `pnpm accept:run --only
    copy,hosting-move,move-kpi,hosting,registry,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k5,kpi:k6,kpi:k7,check:selftest,frozen:reviewed,e2e-gate:reviewed
    --strict`. A K3 reading without a ready record index is "not measured".
@@ -29,7 +29,7 @@ reading before; a worse one is named, not explained away.
 It also has a `Deploy:` line for the merge: every variable a process needs to start (none is expected), every
 start-up check, every migration (`3030` and any later one of this track), and that the two grants to
 `erp_migrator` are needed only before the first move. And a line `Left to others:` with what the report of TS6DS14
-says about the four findings of T11F, for the closing report.
+says it left open for others, for the closing report (the four findings of T11F are in main).
 
 ## Read
 
@@ -58,17 +58,21 @@ says about the four findings of T11F, for the closing report.
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
-  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
-  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
-  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
-  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
-  `Findings:`; red twice is `STATUS: BLOCKED`.
+- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+  with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
+  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
+  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
+  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
+  check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
+  each are one.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
-- No new screen and no new browser test (owner, 9 December 2026).
+- No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
+  by part 59 (TUI20, TUI24).
 - A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
   TS6D`.
 - Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.

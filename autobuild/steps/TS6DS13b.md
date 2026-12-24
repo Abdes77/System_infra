@@ -8,9 +8,11 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
 
 - `pnpm kpi:move --gate --log` at 1,000,000 records. It takes long: start it in the background, wait for it, and
   stop everything you started. Run it again only after a repair; try a repair first with `--records 100000`.
-- When a target is missed, measure where the time goes before changing anything. Allowed: query plans, lanes,
-  batch sizes, policies, the window's own throttle (TS6DS07b), when the last rounds and the online pass run. Not allowed: fewer rows checked, a weaker
-  check, a changed target, more load on the other tenants than the throttle gives.
+- When a target is missed, measure where the time goes before changing anything. Allowed: query plans, lanes, batch
+  sizes, policies, the window's own throttle (TS6DS07b), when the last rounds and the online pass run. Not allowed:
+  fewer rows checked, a weaker check, a changed target, more load on the other tenants than the throttle gives.
+- What was moved is proven by the engine's sums, direct sums and reads by id. A read-back in pages sorted by `createdAt`
+  or `updatedAt` is no proof until the keeper has repaired the record store's paging (T20B-F17).
 - `estimateWindow` against the real window: off by more than a factor of two, repair
   `packages/db/src/copy/plan.ts`.
 
@@ -44,17 +46,24 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
-  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
-  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
-  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
-  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
-  `Findings:`; red twice is `STATUS: BLOCKED`.
+- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+  with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
+  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
+  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
+  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
+  check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
+  each are one.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
-- No new screen and no new browser test (owner, 9 December 2026).
+- No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
+  by part 59 (TUI20, TUI24).
+- Every `postgres(` call names `types: JSON_TYPES` (`packages/db/src/json-types.ts`; the check `json-types`; `connect`
+  of `migrate.ts` has them). A JSON text given for `$n::jsonb` is stored as the document: encode once, and a test reads
+  `jsonb_typeof`. Every `fc.assert` of an async property is awaited.
 - A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
   TS6D`.
 - Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.

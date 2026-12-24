@@ -15,16 +15,21 @@ rows after the run was `copied`.
   (`packages/db/src/archive-drop.ts`) answers `waits`, `for: 'move'`, as it does for a deletion, while a move
   that is not `done`, `aborted` or `failed` has the database as its source or target and has started to copy.
 - The other way round, a cleaning or an abort (`packages/db/src/copy/clean.ts`) does not call `emptyTenant` while a
-  run of that database is `running` or `copied` and its `expected` names the tenant; it asks again before each
-  table (`beforeTable`), and the runner goes on with other work and comes back. The purge itself (`purge.ts`) is not changed.
+  run of that database is `running` or `copied` and its `expected` names the tenant; it asks again before each table
+  (`beforeTable`), and the runner goes on with other work and comes back. The purge itself (`purge.ts`) is not
+  changed.
+- `pnpm db:parts` says it: `waits` with `for: 'move'` gets its text in `WAITS` of `tools/db/parts.mjs` (without one the
+  line prints `undefined`). A run whose database the command has no URL of keeps its own line
+  (`unreachedArchiveRuns`), whether a move is open or not.
 - A run that already ended `failed` for this reason is not repaired here: the runbook of T11F says how it is run
   again.
 - The preflight's `archived_month` stays.
 
 ## Read
 
-- `packages/server-admin/src/lifecycle/archive.ts` (header, the claim, the walk over tenants),
-  `packages/db/src/archive-drop.ts` (`deletionsOf`, `waits`), `packages/db/src/dated-parts.ts`
+- `packages/server-admin/src/lifecycle/archive.ts` (header, `configuredOf`: which databases it
+  reaches, the claim, the walk over tenants), `packages/db/src/archive-drop.ts` (`deletionsOf`, `waits`,
+  `unreachedArchiveRuns`), `tools/db/parts.mjs` (`WAITS`, `formatArchiveRun`), `packages/db/src/dated-parts.ts`
   (`dropArchivedPartOn`)
 - `packages/db/src/copy/{clean,move}.ts`, `packages/db/src/move-guard.ts`
 - `packages/server-admin/test/lifecycle/archive.test.ts`, `packages/db/test/lifecycle/support.ts`
@@ -32,13 +37,15 @@ rows after the run was `copied`.
 ## Owns
 
 - `packages/server-admin/src/lifecycle/archive.ts` and `packages/db/src/archive-drop.ts` (the wait only),
-  `packages/db/src/copy/clean.ts`; `packages/db/test/copy/archive-beside-move.test.ts` and, where a part must
+  `packages/db/src/copy/clean.ts`; `WAITS` in `tools/db/parts.mjs` with a case in
+  `packages/db/test/dated/parts-cli.test.ts`; `packages/db/test/copy/archive-beside-move.test.ts` and, where a part must
   really be dropped, `packages/db/test/lifecycle/archive-drop.slow.test.ts` (one case); a case in
   `packages/server-admin/test/lifecycle/archive.test.ts`
 
 ## Done when
 
-- `pnpm test packages/db/test/copy packages/server-admin/test/lifecycle/archive.test.ts` and `ERP_SLOW_TESTS=1
+- `pnpm test packages/db/test/copy packages/server-admin/test/lifecycle/archive.test.ts
+  packages/db/test/dated/parts-cli.test.ts` and `ERP_SLOW_TESTS=1
   pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts` pass: a part 14 months old with rows of the
   moved tenant, on the source and on the target: the run waits, the cleaning or the switch and cleaning end the
   wait, then the part is archived and dropped, and every audit row of the tenant is in exactly one of the live
@@ -56,17 +63,32 @@ rows after the run was `copied`.
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
-  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
-  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
-  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
-  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
-  `Findings:`; red twice is `STATUS: BLOCKED`.
+- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+  with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
+  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
+  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
+  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
+  check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
+  each are one.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
-- No new screen and no new browser test (owner, 9 December 2026).
+- No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
+  by part 59 (TUI20, TUI24).
+- Every `postgres(` call names `types: JSON_TYPES` (`packages/db/src/json-types.ts`; the check `json-types`; `connect`
+  of `migrate.ts` has them). A JSON text given for `$n::jsonb` is stored as the document: encode once, and a test reads
+  `jsonb_typeof`. Every `fc.assert` of an async property is awaited.
 - A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
   TS6D`.
 - Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.
+
+## For the reviewer
+
+Fable, high: two processes that delete a tenant's rows by database wait for each other here. Check that no order of a
+move, a cleaning, an abort and an archive run drops a part or empties a copy whose rows are not kept elsewhere, that
+neither waits for the other for ever, and that the wait is asked in the database the delete runs in. **If the
+account's Fable usage is 70 % or more**, an Opus high review that saw none of the work covers exactly these points;
+the orchestrator then adds the line to `autobuild/FABLE_OWED.md`.

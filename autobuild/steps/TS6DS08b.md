@@ -54,6 +54,8 @@ An operator schedules, plans, runs, watches and aborts moves from the terminal, 
   `REPORTING_TENANT_DATABASE_URL` and `…_<ID>` in the command's own environment: `plan` and `run` print one line
   per move, `reporting copy of <id>: checked` or `not configured here`, so an operator who left the variable out
   sees it. No option for the rows of a batch (a very small batch may not end on a busy tenant).
+- `plan` and the estimate count main's 25 newer tables by themselves (`policies.ts`). That a tenant's stored totals are
+  built again after a move is said in the runbook (TS6DS16), not in the output.
 - **No secret in any output**: no URL, password or sealed value in stdout, stderr or the `error` column.
 
 `measureTenant` answers `refusals` as table names, not `Refusal` objects; `seconds` of `estimateWindow` includes
@@ -65,8 +67,8 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
 
 - `docs/design/part-30.md` 2.17, 2.23; the table named above
 - `tools/db/databases.mjs` and its test; `tools/jobs/rebuild.ts`; `packages/db/test/registry/no-leak.test.ts`
-- `packages/db/src/copy/index.ts`, `move.ts`, `plan.ts`, `clean.ts`, `purge.ts` (header); `packages/db/src/move-rules.ts`;
-  `packages/db/test/copy/kit.ts` (`scratchMulti`)
+- `packages/db/src/copy/index.ts`, `move.ts`, `plan.ts`, `clean.ts`, `purge.ts` (header);
+  `packages/db/src/move-rules.ts`; `packages/db/test/copy/kit.ts` (`scratchMulti`)
 
 ## Owns
 
@@ -90,9 +92,10 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
   - the command as a child process: `schedule` stores minutes; `run --now` moves a tenant whose unprocessed
     outbox events then run on the target; `abort`, `list`, a usage error for each command
   - `run --watch`: a window given up is not reopened before its time, and after `verify_failed` not at all; a move in
-    `switching` whose target is away does not keep the others from their windows; an online pass of one move gives way to the window of another; two moves whose copies take longer than the gap between their windows both keep their
-    windows; a move left in `switching` and one left `switched` without its marks are finished first; `SIGTERM`
-    during the copy and a second run; a tenant with a generated table moves and its placed type reads the same
+    `switching` whose target is away does not keep the others from their windows; an online pass of one move gives way
+    to the window of another; two moves whose copies take longer than the gap between their windows both keep their
+    windows; a move left in `switching` and one left `switched` without its marks are finished first; `SIGTERM` during
+    the copy and a second run; a tenant with a generated table moves and its placed type reads the same
   - every line printed in these cases, and every `error` stored, holds no `postgres://`, no password and no
     `v1.` value
 - the report has `Plan changes needed:` for the briefs TS6DS10b to TS6DS16, or "none"
@@ -108,17 +111,24 @@ What a run does with each state it finds: the table in `autobuild/steps/TS6DS07b
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (1,450 to 2,000 s), in the background with a timeout
-  of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it passed,
-  run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line, and
-  below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there.
-  If tests fail that this change cannot touch, run it once more and put both runs and the tests under
-  `Findings:`; red twice is `STATUS: BLOCKED`.
+- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+  with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
+  passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
+  and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
+  tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
+  twice is `STATUS: BLOCKED`.
+- Run on their own, the independent checks go at the same time in one call (`pnpm typecheck`, `pnpm lint`, `pnpm
+  check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
+  each are one.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
   checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
-- No new screen and no new browser test (owner, 9 December 2026).
+- No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
+  by part 59 (TUI20, TUI24).
+- Every `postgres(` call names `types: JSON_TYPES` (`packages/db/src/json-types.ts`; the check `json-types`; `connect`
+  of `migrate.ts` has them). A JSON text given for `$n::jsonb` is stored as the document: encode once, and a test reads
+  `jsonb_typeof`. Every `fc.assert` of an async property is awaited.
 - A decision is one line at the end of `docs/DECISIONS.md`, `- <step id>: …`, under `## Final build, track
   TS6D`.
 - Tests: own tenants and databases, no assertion on a shared total, no case over 5 s, nothing left behind.
