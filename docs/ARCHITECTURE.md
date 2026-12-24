@@ -62,7 +62,7 @@ blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print
-              + tax (T15T), einvoice (T15X)
+              + tax (T15T), einvoice (T15X), ads-signals (TADP)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
@@ -131,10 +131,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
-- `packages/ads-signals` imports nothing and has no dependency; no package may import it yet, only
-  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
-  purchasing it may import `@erp/script-sdk` types through the loop, and
-  `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
+- `packages/ads-signals` imports nothing and has no dependency; of the packages only `server` may
+  import it (track TADP, the advertising policies), and `apps/client` and `apps/admin` through the
+  loops of `.dependency-cruiser.cjs` (track TADN); like purchasing it may import `@erp/script-sdk`
+  types through the loop, and `packages/ads-signals/test/imports.test.ts` keeps `src` free of it.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`

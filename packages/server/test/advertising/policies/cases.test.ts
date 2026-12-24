@@ -254,7 +254,8 @@ describe('the case files', () => {
     expect(cases('pace')).toHaveLength(length);
     expect(() => cases('nothing')).toThrow('nothing');
     expect(() => cases('../cases/pace')).toThrow('pace');
-    expect(() => attackCase('A-0')).toThrow();
+    const unknown = 'A-0';
+    expect(() => attackCase(unknown)).toThrow();
   });
 });
 
